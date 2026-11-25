@@ -1,10 +1,12 @@
 <script lang="ts">
   // One permission rule (context-tools.md 2.9): what it allows, asks about or denies, whose it is, and
-  // the X that takes it out of its file. A removed rule stays where it stood, with Undo.
+  // the X that takes it out of its file, on the user's own click. A removed rule stays where it stood,
+  // with Undo. Its tooltip is the rule as written and its file, a line each: a line break of the rule's
+  // own shows as a token.
   import { tick } from 'svelte';
   import { Button, IconButton, SettingRow, Tip } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
-  import { visibleText } from '$lib/cards/visibleText';
+  import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { describeRule } from '$lib/permissions/describe';
   import type { RuleItem } from '$lib/permissions/model';
@@ -21,7 +23,7 @@
       ? t('permissions.organization')
       : row.scope.kind === 'user'
         ? t('tools.scope.all')
-        : visibleText(row.scope.label),
+        : visibleLine(row.scope.label),
   );
   let gone = $derived(item.gone !== null);
   let host = $state<HTMLElement>();
@@ -59,7 +61,7 @@
 >
   <SettingRow
     label={words}
-    tip={`${visibleText(row.raw)}\n${visibleText(row.place)}`}
+    tip={`${visibleLine(row.raw)}\n${visibleLine(row.place)}`}
     mono
     tone={gone || !row.inEffect ? 'faint' : 'fg'}
     struck={gone}
@@ -75,7 +77,7 @@
         size="sm"
         busy={item.busy}
         aria-label={t('permissions.undoOf', { rule: words })}
-        onclick={() => void run(() => rules.undo(item.key))}
+        onclick={(event) => void run(() => rules.undo(item.key, event))}
       >
         {t('permissions.undo')}
       </Button>
@@ -93,7 +95,7 @@
         label={t('permissions.remove', { rule: words })}
         busy={item.busy}
         why={row.locked ? t('tools.locked') : undefined}
-        onclick={() => void run(() => rules.remove(item.key))}
+        onclick={(event) => void run(() => rules.remove(item.key, event))}
       />
     {/if}
   </SettingRow>

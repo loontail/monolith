@@ -2,9 +2,13 @@
   // Settings, Permissions (docs/design/redesign/context-tools.md 2.9): the rules that allow, ask about
   // and deny, of every project, of one project and of the organization. X takes a rule out of the file
   // it stands in; Undo puts it back. They are read from the files when the page opens. Until the
-  // accounts are known it says so, and where they could not be read, why.
+  // accounts are known it says so, and where they could not be read, why. Why the last read of the
+  // rules failed, and the files it could not read, stand above the groups; what an earlier read found
+  // stays below. A group says "No rules" only when the last read read every file: while it reads, or
+  // where something could not be read, an empty group is left out.
   import { tick, untrack } from 'svelte';
   import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
+  import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { placeKey, LIST_LABELS, ruleGroups } from '$lib/permissions/model';
   import type { FileProblem } from '$lib/runtime/types';
@@ -36,7 +40,9 @@
 
   let groups = $derived(ruleGroups(rules.items));
   /** The first read of the account; later ones leave the list. */
-  let reading = $derived(rules.loading && !rules.ready);
+  let reading = $derived(!rules.ready && rules.error === null);
+  /** The last read read every file: a group without rules has none. */
+  let whole = $derived(rules.ready && rules.error === null && rules.problems.length === 0);
 
   const STATE = 'in-data-card:min-h-[42px] in-data-card:px-3.5';
   let retrying = $state(false);
@@ -66,7 +72,7 @@
   async function readRules(): Promise<void> {
     const from = document.activeElement;
     await rules.read();
-    if (rules.ready) await handOn(from, '[data-rules]');
+    if (rules.ready && rules.error === null) await handOn(from, '[data-rules]');
   }
 
   function shown(problem: FileProblem): string | undefined {
@@ -100,35 +106,44 @@
       </CardList>
     {/if}
   {:else}
-    {#each groups as group, i (group.list)}
-      <CardList label={t(LIST_LABELS[group.list])} density="settings" data-rules={group.list}>
-        {#if i === 0 && rules.error && !rules.ready}
-          <!-- Busy while it reads again: the button stays, and so does the focus. -->
-          <ErrorState
-            scale="row"
-            class={STATE}
-            text={t('permissions.notRead', { reason: rules.error.message })}
-            actions={[{ label: t('ui.tryAgain'), busy: rules.loading, onclick: () => void readRules() }]}
-          />
-        {:else if i === 0 && reading}
-          <LoadingState scale="row" class={STATE} text={t('permissions.reading')} />
-        {:else}
-          {#each group.items as item (item.key)}
-            <RuleRow {item} />
-          {/each}
-          {#if i === 0}
-            {#each rules.problems as problem (placeKey(problem.file))}
-              {@render unreadable(problem)}
-            {/each}
-          {/if}
-          {#if group.items.length === 0 && (i > 0 || rules.problems.length === 0)}
-            <EmptyState scale="row" class={STATE} text={t('permissions.none')} />
-          {/if}
-        {/if}
+    {#if rules.error}
+      <!-- Busy while it reads again: the button stays, and so does the focus. -->
+      <CardList density="settings" data-rules-error>
+        <ErrorState
+          scale="row"
+          class={STATE}
+          text={t('permissions.notRead', { reason: rules.error.message })}
+          actions={[{ label: t('ui.tryAgain'), busy: rules.loading, onclick: () => void readRules() }]}
+        />
       </CardList>
-    {/each}
-    {#if rules.truncated}
-      <p class="text-label text-muted" data-rules-truncated>{t('permissions.truncated')}</p>
+    {/if}
+    {#if rules.ready && rules.problems.length > 0}
+      <CardList density="settings" data-rules-problems>
+        {#each rules.problems as problem (placeKey(problem.file))}
+          {@render unreadable(problem)}
+        {/each}
+      </CardList>
+    {/if}
+    {#if reading}
+      <CardList label={t(LIST_LABELS.allow)} density="settings" data-rules="allow">
+        <LoadingState scale="row" class={STATE} text={t('permissions.reading')} />
+      </CardList>
+    {:else if rules.ready}
+      {#each groups as group (group.list)}
+        {#if whole || group.items.length > 0}
+          <CardList label={t(LIST_LABELS[group.list])} density="settings" data-rules={group.list}>
+            {#each group.items as item (item.key)}
+              <RuleRow {item} />
+            {/each}
+            {#if group.items.length === 0}
+              <EmptyState scale="row" class={STATE} text={t('permissions.none')} />
+            {/if}
+          </CardList>
+        {/if}
+      {/each}
+      {#if rules.truncated}
+        <p class="text-label text-muted" data-rules-truncated>{t('permissions.truncated')}</p>
+      {/if}
     {/if}
   {/if}
 </SettingsPage>
@@ -138,7 +153,7 @@
   {@const ofAccount = problem.scope.kind === 'user'}
   <SettingRow
     label={problemText(t, problem)}
-    tip={problem.place}
+    tip={visibleLine(problem.place)}
     tone="error"
     detail={shown(problem)}
     detailTone="error"
@@ -148,7 +163,7 @@
       <Button
         size="sm"
         aria-label={`${t(ofAccount ? 'tools.file.showInFolder' : 'tools.file.open')}: ${fileName(t, problem)}`}
-        onclick={() => void rules.show(problem.file)}
+        onclick={(event) => void rules.show(problem.file, event)}
       >
         {t(ofAccount ? 'tools.file.showInFolder' : 'tools.file.open')}
       </Button>

@@ -51,6 +51,9 @@ function make(port: Partial<Record<keyof PermissionsPort, unknown>> = {}) {
   return { store, permissions, ownSetup, openFile };
 }
 const keyOf = (store: RulesStore, raw: string) => store.items.find((i) => i.row.raw === raw)?.key ?? -1;
+/** The user's own click; a script's is not trusted. */
+const user = { isTrusted: true, detail: 1 };
+const script = { isTrusted: false, detail: 1 };
 
 describe('RulesStore', () => {
   it('reads an account once it is shown, and keeps nothing of another one', async () => {
@@ -60,7 +63,7 @@ describe('RulesStore', () => {
     expect([store.loading, store.ready]).toEqual([true, false]);
     await opening;
     expect([store.loading, store.ready, store.items.length]).toEqual([false, true, 2]);
-    await store.remove(keyOf(store, 'a'));
+    await store.remove(keyOf(store, 'a'), user);
     expect(store.items[0]?.gone).toBe('rule-1');
     await store.open('p2');
     expect(store.items.map((i) => i.gone)).toEqual([null, null]);
@@ -120,7 +123,7 @@ describe('RulesStore', () => {
   it('a removal names the rule as it was read; Undo names the removal', async () => {
     const { store, permissions, ownSetup } = make();
     await store.open('p1');
-    await store.remove(keyOf(store, 'a'));
+    await store.remove(keyOf(store, 'a'), user);
     expect(permissions.remove).toHaveBeenCalledWith(
       'p1',
       { file: { kind: 'user' }, list: 'allow', index: 0, raw: 'a', etag: 'e1' },
@@ -130,7 +133,7 @@ describe('RulesStore', () => {
       ['a', 0, 'rule-1'],
       ['b', 0, null],
     ]);
-    await store.undo(keyOf(store, 'a'));
+    await store.undo(keyOf(store, 'a'), user);
     expect(permissions.restore).toHaveBeenCalledWith('p1', 'rule-1', true);
     expect(store.items.map((i) => [i.row.raw, i.row.index, i.gone, i.row.etag])).toEqual([
       ['a', 0, null, 'e3'],
@@ -144,8 +147,8 @@ describe('RulesStore', () => {
     const restore = vi.fn(async () => ok({ before: 'else', etag: 'e3', index: 0 }));
     const { store, permissions } = make({ restore });
     await store.open('p1');
-    await store.remove(keyOf(store, 'a'));
-    await store.undo(keyOf(store, 'a'));
+    await store.remove(keyOf(store, 'a'), user);
+    await store.undo(keyOf(store, 'a'), user);
     expect(permissions.list).toHaveBeenCalledTimes(2);
     expect(store.items.map((i) => i.gone)).toEqual([null, null]);
   });
@@ -159,11 +162,11 @@ describe('RulesStore', () => {
     const { store, permissions } = make({ remove });
     await store.open('p1');
     const b = keyOf(store, 'b');
-    await store.remove(b);
+    await store.remove(b, user);
     expect(store.items[1]).toMatchObject({ busy: false, failed: { code: 'settingsReadOnly' } });
     expect(permissions.list).toHaveBeenCalledTimes(1);
     permissions.list.mockImplementation(async () => ok(view(row('new', 0), row('b', 1, { etag: 'e9' }))));
-    await store.remove(b);
+    await store.remove(b, user);
     expect(permissions.list).toHaveBeenCalledTimes(2);
     expect(store.items.map((i) => i.row.raw)).toEqual(['new', 'b']);
     expect(store.items[1]).toMatchObject({
@@ -171,7 +174,7 @@ describe('RulesStore', () => {
       failed: { code: 'settingsChanged' },
       row: { etag: 'e9' },
     });
-    await store.remove(b);
+    await store.remove(b, user);
     expect(remove.mock.calls.at(-1)?.[1]).toMatchObject({ raw: 'b', index: 1, etag: 'e9' });
     expect(store.items[1]).toMatchObject({ failed: null, gone: 'rule-1' });
   });
@@ -182,30 +185,79 @@ describe('RulesStore', () => {
     const list = vi.fn(async () => ok(view(row('a', 0), row('theirs', 0, { locked: true }))));
     const { store } = make({ remove, list });
     await store.open('p1');
-    const first = store.remove(keyOf(store, 'a'));
-    await store.remove(keyOf(store, 'a'));
-    await store.remove(keyOf(store, 'theirs'));
-    await store.undo(keyOf(store, 'a'));
-    expect(remove).toHaveBeenCalledTimes(1);
+    const first = store.remove(keyOf(store, 'a'), user);
+    await store.remove(keyOf(store, 'a'), user);
+    await store.remove(keyOf(store, 'theirs'), user);
+    await store.undo(keyOf(store, 'a'), user);
+    await vi.waitFor(() => expect(remove).toHaveBeenCalled());
     done(ok({ etag: 'e2', undo: 'rule-1' }));
     await first;
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing for a click that is not the user’s own', async () => {
+    const { store, permissions, ownSetup } = make();
+    await store.open('p1');
+    await store.remove(keyOf(store, 'a'), script);
+    expect(store.items[0]).toMatchObject({ busy: false, gone: null });
+    await store.remove(keyOf(store, 'a'), user);
+    await store.undo(keyOf(store, 'a'), script);
+    await store.show({ kind: 'user' }, script);
+    expect(store.items[0]?.gone).toBe('rule-1');
+    expect(
+      [permissions.remove, permissions.restore, permissions.showFile, ownSetup].map(
+        (f) => f.mock.calls.length,
+      ),
+    ).toEqual([1, 0, 0, 1]);
+  });
+
+  it('clicks on the rules of one file go one after another, each with what the one before left', async () => {
+    let first: (v: unknown) => void = () => {};
+    const remove = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (first = r)))
+      .mockImplementationOnce(async () => ok({ etag: 'e3', undo: 'rule-2' }))
+      .mockImplementation(async () => ok({ etag: 'e9', undo: 'rule-9' }));
+    const list = vi.fn(async () =>
+      ok(view(row('a', 0), row('b', 1), row('c', 0, { file: { kind: 'local', projectId: 'p' } }))),
+    );
+    const { store } = make({ remove, list });
+    await store.open('p1');
+    const one = store.remove(keyOf(store, 'a'), user);
+    const two = store.remove(keyOf(store, 'b'), user);
+    const other = store.remove(keyOf(store, 'c'), user);
+    await other;
+    expect(store.items.map((i) => i.busy)).toEqual([true, true, false]);
+    expect(remove.mock.calls).toMatchObject([
+      ['p1', { raw: 'a' }, true],
+      ['p1', { raw: 'c' }, true],
+    ]);
+    first(ok({ etag: 'e2', undo: 'rule-1' }));
+    await Promise.all([one, two]);
+    expect(remove.mock.calls[2]?.[1]).toMatchObject({ raw: 'b', index: 0, etag: 'e2' });
+    expect(store.items.map((i) => [i.gone, i.failed])).toEqual([
+      ['rule-1', null],
+      ['rule-9', null],
+      ['rule-2', null],
+    ]);
   });
 
   it('without the yes to the own setup nothing is sent', async () => {
     const { store, permissions, ownSetup } = make();
     ownSetup.mockResolvedValue(false);
     await store.open('default');
-    await store.remove(keyOf(store, 'a'));
+    await store.remove(keyOf(store, 'a'), user);
     expect(permissions.remove).not.toHaveBeenCalled();
     expect(store.items[0]).toMatchObject({ busy: false, gone: null, failed: null });
   });
 
   it('an answer for an account that is not shown any more changes nothing', async () => {
     let done: (v: unknown) => void = () => {};
-    const { store } = make({ remove: vi.fn(() => new Promise((r) => (done = r))) });
+    const remove = vi.fn(() => new Promise((r) => (done = r)));
+    const { store } = make({ remove });
     await store.open('p1');
-    const removing = store.remove(keyOf(store, 'a'));
-    await Promise.resolve();
+    const removing = store.remove(keyOf(store, 'a'), user);
+    await vi.waitFor(() => expect(remove).toHaveBeenCalled());
     await store.open('p2');
     done(ok({ etag: 'e2', undo: 'rule-1' }));
     await removing;
@@ -221,11 +273,11 @@ describe('RulesStore', () => {
       .mockImplementation(async () => refused('denied'));
     const { store, openFile } = make({ showFile });
     await store.open('p1');
-    await store.show({ kind: 'project', projectId: 'atlas' });
+    await store.show({ kind: 'project', projectId: 'atlas' }, user);
     expect(openFile).toHaveBeenCalledWith(shown, 'atlas');
-    await store.show({ kind: 'user' });
+    await store.show({ kind: 'user' }, user);
     expect(openFile).toHaveBeenCalledTimes(1);
-    await store.show({ kind: 'user' });
+    await store.show({ kind: 'user' }, user);
     expect(store.notShown).toMatchObject({ file: { kind: 'user' }, error: { code: 'denied' } });
   });
 });

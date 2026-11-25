@@ -1,12 +1,14 @@
 // The permission rules of an account (docs/design/permissions.md): Settings, Permissions reads them
-// when it opens or its account changes, and takes one out or puts it back on a click. They come from
-// files, so no chat has to run. What was removed is remembered here as the core's name for it: the page
-// cannot put in a rule that was not there.
+// when it opens or its account changes, and takes one out or puts it back on a click, the user's own
+// (a trusted event). They come from files, so no chat has to run. What was removed is remembered here as
+// the core's name for it: the page cannot put in a rule that was not there. The clicks on the rules of
+// one file go one after another, each with what the one before left of the file.
 
+import { clicked, type UserEvent } from '$lib/gate.svelte';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { CommandError, FileProblem, ProfileId, SettingsPlace, ShownFile } from '$lib/runtime/types';
-import { afterRemoval, afterUndo, merged, type RuleItem } from '$lib/permissions/model';
+import { afterRemoval, afterUndo, merged, placeKey, type RuleItem } from '$lib/permissions/model';
 
 export interface RulesDeps {
   rt: () => Runtime;
@@ -34,6 +36,9 @@ export class RulesStore {
   #lastKey = 0;
   /** The read that counts: an earlier one that comes late is not used. */
   #turn = 0;
+  /** The last change sent for each file, by its place. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  readonly #changes = new Map<string, Promise<void>>();
 
   constructor(deps: RulesDeps) {
     this.#deps = deps;
@@ -90,60 +95,74 @@ export class RulesStore {
     this.items = this.items.map((i) => (i.key === key ? { ...i, ...change } : i));
   }
 
-  /** The account may be changed; the row is busy until `#done`. */
-  async #begin(key: number): Promise<ProfileId | null> {
+  /**
+   * The user's click on a row: the account may be changed (asked once), and it is the row's file's
+   * turn. The row is busy from the click on; `change` gets the row as the changes before it left it.
+   */
+  async #change(
+    key: number,
+    event: UserEvent,
+    change: (profileId: ProfileId, item: RuleItem) => Promise<void>,
+  ): Promise<void> {
     const profileId = this.profileId;
     const item = this.#item(key);
-    if (!profileId || !item || item.busy || item.row.locked) return null;
+    if (!clicked(event) || !profileId || !item || item.busy || item.row.locked) return;
     this.#set(key, { busy: true, failed: null });
-    if (await this.#deps.ownSetup(profileId)) {
-      if (this.profileId === profileId && this.#item(key)) return profileId;
-      return null;
+    if (!(await this.#deps.ownSetup(profileId))) {
+      this.#set(key, { busy: false });
+      return;
     }
-    this.#set(key, { busy: false });
-    return null;
+    const file = placeKey(item.row.file);
+    const run = async () => {
+      const now = this.#item(key);
+      if (this.profileId === profileId && now) await change(profileId, now);
+    };
+    const before = this.#changes.get(file) ?? Promise.resolve();
+    const mine = before.then(run, run);
+    this.#changes.set(file, mine);
+    await mine;
+    if (this.#changes.get(file) === mine) this.#changes.delete(file);
   }
 
   /** X: the rule leaves its file; its row stays, with Undo. */
-  async remove(key: number): Promise<void> {
-    const profileId = await this.#begin(key);
-    const row = this.#item(key)?.row;
-    if (!profileId || !row) return;
-    const { file, list, index, raw, etag } = row;
-    const done = await call(() =>
-      this.#deps.rt().permissions.remove(profileId, { file, list, index, raw, etag }, true),
-    );
-    if (this.profileId !== profileId) return;
-    if (done.status === 'ok') {
-      this.items = afterRemoval(this.items, key, done.data);
-      return;
-    }
-    this.#set(key, { busy: false, failed: done.error });
-    // The row's place is another one now, or there is none any more.
-    if (done.error.code === 'settingsChanged' || done.error.code === 'notFound') await this.read();
+  async remove(key: number, event: UserEvent): Promise<void> {
+    await this.#change(key, event, async (profileId, { row }) => {
+      const { file, list, index, raw, etag } = row;
+      const done = await call(() =>
+        this.#deps.rt().permissions.remove(profileId, { file, list, index, raw, etag }, true),
+      );
+      if (this.profileId !== profileId) return;
+      if (done.status === 'ok') {
+        this.items = afterRemoval(this.items, key, done.data);
+        return;
+      }
+      this.#set(key, { busy: false, failed: done.error });
+      // The row's place is another one now, or there is none any more.
+      if (done.error.code === 'settingsChanged' || done.error.code === 'notFound') await this.read();
+    });
   }
 
   /** Undo: the rule is back at its place. */
-  async undo(key: number): Promise<void> {
-    const gone = this.#item(key)?.gone;
-    const profileId = gone ? await this.#begin(key) : null;
-    if (!profileId || !gone) return;
-    const etag = this.#item(key)?.row.etag;
-    const done = await call(() => this.#deps.rt().permissions.restore(profileId, gone, true));
-    if (this.profileId !== profileId) return;
-    if (done.status === 'error') {
-      this.#set(key, { busy: false, failed: done.error });
-      return;
-    }
-    this.items = afterUndo(this.items, key, done.data);
-    // Something else had changed the file: its other rules may stand elsewhere.
-    if (etag !== done.data.before) await this.read();
+  async undo(key: number, event: UserEvent): Promise<void> {
+    if (!this.#item(key)?.gone) return;
+    await this.#change(key, event, async (profileId, { row, gone }) => {
+      if (!gone) return;
+      const done = await call(() => this.#deps.rt().permissions.restore(profileId, gone, true));
+      if (this.profileId !== profileId) return;
+      if (done.status === 'error') {
+        this.#set(key, { busy: false, failed: done.error });
+        return;
+      }
+      this.items = afterUndo(this.items, key, done.data);
+      // Something else had changed the file: its other rules may stand elsewhere.
+      if (row.etag !== done.data.before) await this.read();
+    });
   }
 
-  /** "Open" and "Show in folder" of a file that cannot be read. */
-  async show(file: SettingsPlace): Promise<void> {
+  /** "Open" and "Show in folder" of a file that cannot be read, on the user's click. */
+  async show(file: SettingsPlace, event: UserEvent): Promise<void> {
     const profileId = this.profileId;
-    if (!profileId) return;
+    if (!clicked(event) || !profileId) return;
     this.notShown = null;
     const shown = await call(() => this.#deps.rt().permissions.showFile(profileId, file));
     if (shown.status === 'error') this.notShown = { file, error: shown.error };
