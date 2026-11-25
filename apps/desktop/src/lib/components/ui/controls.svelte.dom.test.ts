@@ -308,7 +308,7 @@ describe('a switch', () => {
     const props = $state({ label: 'Tray', checked: false, onchange: vi.fn<(on: boolean) => void>() });
     const control = one(show(Switch, props), '[role="switch"]');
     click(control);
-    expect(props.onchange).toHaveBeenLastCalledWith(true);
+    expect(props.onchange).toHaveBeenLastCalledWith(true, expect.anything());
     expect(control.getAttribute('aria-checked')).toBe('false');
     // A store that shows the change at once and takes it back.
     props.onchange = vi.fn<(on: boolean) => void>((on) => {
@@ -320,6 +320,22 @@ describe('a switch', () => {
     props.checked = false;
     flushSync();
     expect(control.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('hands its listener the click or the key that moved it', () => {
+    const onchange = vi.fn<(on: boolean, event: { isTrusted: boolean }) => void>();
+    const control = one(show(Switch, { label: 'Rust', checked: false, onchange }), '[role="switch"]');
+    const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+    control.dispatchEvent(press);
+    flushSync();
+    expect(onchange).toHaveBeenLastCalledWith(true, press);
+    for (const name of [' ', 'Enter']) {
+      const event = key(control, name);
+      expect(onchange, name).toHaveBeenLastCalledWith(true, event);
+    }
+    // A key that does not move it hands nothing on, and nothing is kept for a later move.
+    key(control, 'Tab');
+    expect(onchange).toHaveBeenCalledTimes(3);
   });
 
   it('is not moved while it is off, busy, or has a reason', () => {

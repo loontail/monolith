@@ -197,6 +197,36 @@ describe('Editor and terminal', () => {
     expect(lsp.language('typescript')?.on).toBe(false);
   });
 
+  it('a language’s switch moves by the user’s keys too, and a click is not kept for a later key', async () => {
+    await openEditor();
+    const knob = () => language('svelte').querySelector('[role="switch"]') as HTMLElement;
+    const key = async (name: string, isTrusted: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'isTrusted', { value: isTrusted });
+      knob().dispatchEvent(event);
+      await settle();
+    };
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    await key(' ', false);
+    expect(port.set).not.toHaveBeenCalled();
+    await key(' ', true);
+    expect(port.set).toHaveBeenLastCalledWith('svelte', false);
+    expect(knob().getAttribute('aria-checked')).toBe('false');
+    await key('Enter', true);
+    expect(port.set).toHaveBeenLastCalledWith('svelte', true);
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    // The user's click, then a script's key: only the click sets it.
+    await trusted(knob());
+    await key(' ', false);
+    expect(port.set.mock.calls).toEqual([
+      ['svelte', false],
+      ['svelte', true],
+      ['svelte', false],
+    ]);
+    await key('Enter', true);
+    expect(lsp.language('svelte')?.on).toBe(true);
+  });
+
   it('Save automatically, Format on save and the shell are settings', async () => {
     await openEditor();
     const set = core.settingsSet;

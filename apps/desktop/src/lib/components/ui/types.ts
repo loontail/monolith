@@ -109,7 +109,8 @@ export interface SwitchProps extends RootButton {
   describedby?: string;
   why?: string;
   busy?: boolean;
-  onchange?: (on: boolean) => void;
+  /** `event`: the click or key that moved it (one a script made is not `isTrusted`). */
+  onchange?: (on: boolean, event: UserEvent) => void;
 }
 
 export interface CheckboxProps extends RootButton {
