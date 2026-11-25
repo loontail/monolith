@@ -76,6 +76,22 @@ async function map<T, U>(call: () => Promise<Result<T>>, f: (data: T) => U): Pro
 }
 
 /**
+ * Follows an app event until the returned function is called (which may come before the event
+ * system answered). Outside the app there is none: nothing is heard.
+ */
+function follow(listen: () => Promise<() => void>): () => void {
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  listen()
+    .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
+/**
  * The login console fed by two channels. Writes and resizes made before the runtime
  * returned the terminal id wait for it; output that arrives before `ready()` is replay.
  */
@@ -409,19 +425,8 @@ export const ipcRuntime: Runtime = {
   },
   policy: {
     view: (profileId, projectId) => run(() => commands.policyView(profileId, projectId)),
-    onChanged: (handler) => {
-      // Outside the app there is no event system: nothing to listen to.
-      let stop: (() => void) | null = null;
-      let stopped = false;
-      events.policyChanged
-        .listen((event) => handler(event.payload.view as PolicyView))
-        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
-        .catch(() => {});
-      return () => {
-        stopped = true;
-        stop?.();
-      };
-    },
+    onChanged: (handler) =>
+      follow(() => events.policyChanged.listen((event) => handler(event.payload.view as PolicyView))),
   },
   worktrees: {
     plan: (projectId) => run(() => commands.worktreePlan(projectId)),
@@ -514,23 +519,47 @@ export const ipcRuntime: Runtime = {
   permissions: {
     rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
   },
-  // W3-11: notifications and the taskbar count; a click only opens the chat or the card.
+  // W3-11, AI-4: notifications, the taskbar count and the tray icon; a click only opens the chat,
+  // the card or the Inbox.
   attention: {
     notify: (kind, sessionId, requestId) => run(() => commands.attentionNotify(kind, sessionId, requestId)),
-    badge: (count) => run(() => commands.attentionBadge(count)),
-    onActivated: (handler) => {
-      let stop: (() => void) | null = null;
-      let stopped = false;
-      events.attentionActivated
-        .listen((event) =>
-          handler({ sessionId: event.payload.sessionId, requestId: event.payload.requestId ?? null }),
-        )
-        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
-        .catch(() => {});
-      return () => {
-        stopped = true;
-        stop?.();
-      };
-    },
+    state: (needsYou, working, unsaved) => run(() => commands.attentionState(needsYou, working, unsaved)),
+    status: () =>
+      map(
+        () => commands.attentionStatus(),
+        (r) => r.notifications,
+      ),
+    openSettings: (page) => run(() => commands.openWindowsSettings(page)),
+    onActivated: (handler) =>
+      follow(() =>
+        events.attentionActivated.listen((event) =>
+          handler({
+            sessionId: event.payload.sessionId ?? null,
+            requestId: event.payload.requestId ?? null,
+          }),
+        ),
+      ),
+    onLimitReset: (handler) =>
+      follow(() =>
+        events.limitReset.listen(({ payload }) =>
+          handler({
+            profileId: payload.profileId,
+            label: payload.label,
+            window: payload.window ?? null,
+            sessionId: payload.sessionId ?? null,
+            notice: payload.notice,
+          }),
+        ),
+      ),
+    onOpenInbox: (handler) => follow(() => events.openInbox.listen(() => handler())),
+  },
+  // AI-4 (ADR 0027): start with Windows and the quit flow.
+  lifetime: {
+    autostart: () => run(() => commands.autostartGet()),
+    setAutostart: (on) => run(() => commands.autostartSet(on)),
+    onQuitRequested: (handler) =>
+      follow(() => events.quitRequested.listen((event) => handler(event.payload))),
+    answerQuit: (request, answer) => run(() => commands.appQuit(request, answer)),
+    requestQuit: () => run(() => commands.appQuitRequest()),
   },
 };

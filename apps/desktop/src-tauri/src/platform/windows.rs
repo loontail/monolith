@@ -1,7 +1,8 @@
 //! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, opening
-//! an http(s) URL with the user's default handler, the native folder picker and save
-//! dialog, opening a folder in Explorer, and the read-only registry and AppUserModelID lookups of the
-//! WebView2 guard (webview_env.rs).
+//! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
+//! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
+//! AppUserModelID lookups of the WebView2 guard (webview_env.rs), and the two registry values that
+//! start an app with Windows (autostart.rs), the only ones Monolith ever writes.
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -10,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, HLOCAL, HWND,
-    LocalFree, RPC_E_CHANGED_MODE,
+    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
+    ERROR_UNSUPPORTED_TYPE, HANDLE, HLOCAL, HWND, LocalFree, RPC_E_CHANGED_MODE, WIN32_ERROR,
 };
 use windows::Win32::Security::Authorization::{
     EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
@@ -28,7 +29,10 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize,
 };
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY,
+    RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
@@ -37,8 +41,13 @@ use windows::Win32::UI::Shell::{
     IFileSaveDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IDYES, IsIconic, IsWindowVisible, MB_DEFBUTTON2,
+    MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW, SM_CXSMICON, SW_SHOWNORMAL, SetForegroundWindow,
+};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
+
+use super::{SettingsPage, StartupKey};
 
 /// `ACCESS_ALLOWED_ACE_TYPE` (Win32_System_SystemServices, not enabled for one constant).
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
@@ -242,7 +251,20 @@ pub fn local_app_data() -> Option<PathBuf> {
 /// Hands an already validated http(s) URL to the user's default handler (the system
 /// browser) with ShellExecuteW. Blocking: call it off the UI thread.
 pub fn open_url(url: &str) -> io::Result<()> {
-    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    shell_open(url)
+}
+
+/// Opens a page of Windows' Settings app: one of the fixed addresses, never a given one.
+/// Blocking: call it off the UI thread.
+pub fn open_settings_page(page: SettingsPage) -> io::Result<()> {
+    shell_open(match page {
+        SettingsPage::Notifications => "ms-settings:notifications",
+        SettingsPage::StartupApps => "ms-settings:startupapps",
+    })
+}
+
+fn shell_open(target: &str) -> io::Result<()> {
+    let target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
     // ShellExecuteW wants COM.
     let _com = ComApartment::enter()?;
     // SAFETY: `target` is NUL-terminated and outlives the call.
@@ -396,6 +418,152 @@ pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bo
     }
 }
 
+/// The registry path of a startup key, under HKEY_CURRENT_USER.
+fn startup_path(key: StartupKey) -> PCWSTR {
+    match key {
+        StartupKey::Run => w!(r"Software\Microsoft\Windows\CurrentVersion\Run"),
+        StartupKey::Approved => w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
+    }
+}
+
+fn registry_result(status: WIN32_ERROR) -> io::Result<()> {
+    match status {
+        ERROR_SUCCESS => Ok(()),
+        error => Err(io::Error::from_raw_os_error(error.0 as i32)),
+    }
+}
+
+/// The startup values under `root`: HKEY_CURRENT_USER, or a hive of the tests' own.
+#[derive(Clone, Copy)]
+struct StartupValues(HKEY);
+
+impl StartupValues {
+    /// The data of a value of the wanted type; `None` without one (or with another type).
+    fn read(self, key: StartupKey, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
+        let name = HSTRING::from(name);
+        let mut size = 0u32;
+        loop {
+            let mut data = vec![0u8; size as usize];
+            let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
+            // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
+            let status = unsafe { RegGetValueW(self.0, startup_path(key), &name, flags, None, out, Some(&mut size)) };
+            match status {
+                ERROR_SUCCESS if out.is_some() || size == 0 => {
+                    data.truncate(size as usize);
+                    return Ok(Some(data));
+                }
+                // The first call asked for the size; a value that grew meanwhile is read again.
+                ERROR_SUCCESS | ERROR_MORE_DATA => {}
+                ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
+                error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
+            }
+        }
+    }
+
+    fn string(self, key: StartupKey, name: &str) -> io::Result<Option<String>> {
+        Ok(self.read(key, name, RRF_RT_REG_SZ)?.map(|data| {
+            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
+            String::from_utf16_lossy(&units[..end])
+        }))
+    }
+
+    fn binary(self, key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.read(key, name, RRF_RT_REG_BINARY)
+    }
+
+    fn set_string(self, key: StartupKey, name: &str, value: &str) -> io::Result<()> {
+        let data: Vec<u8> = value.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        self.set(key, name, REG_SZ, &data)
+    }
+
+    fn set(self, key: StartupKey, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) -> io::Result<()> {
+        let name = HSTRING::from(name);
+        let bytes = u32::try_from(data.len()).map_err(io::Error::other)?;
+        // SAFETY: NUL-terminated strings that outlive the call; `data` is `bytes` long.
+        registry_result(unsafe {
+            RegSetKeyValueW(self.0, startup_path(key), &name, kind.0, Some(data.as_ptr().cast::<c_void>()), bytes)
+        })
+    }
+
+    fn delete(self, key: StartupKey, name: &str) -> io::Result<()> {
+        let name = HSTRING::from(name);
+        // SAFETY: NUL-terminated strings that outlive the call.
+        match unsafe { RegDeleteKeyValueW(self.0, startup_path(key), &name) } {
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(()),
+            status => registry_result(status),
+        }
+    }
+}
+
+const THIS_USER: StartupValues = StartupValues(HKEY_CURRENT_USER);
+
+/// A string value (REG_SZ, or REG_EXPAND_SZ expanded) of a startup key.
+pub fn registry_string(key: StartupKey, name: &str) -> io::Result<Option<String>> {
+    THIS_USER.string(key, name)
+}
+
+/// A binary value of a startup key.
+pub fn registry_binary(key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
+    THIS_USER.binary(key, name)
+}
+
+/// Writes a string value of a startup key (the key is made when it is missing).
+pub fn set_registry_string(key: StartupKey, name: &str, value: &str) -> io::Result<()> {
+    THIS_USER.set_string(key, name, value)
+}
+
+/// Deletes a value of a startup key; one that is not there is fine.
+pub fn delete_registry_value(key: StartupKey, name: &str) -> io::Result<()> {
+    THIS_USER.delete(key, name)
+}
+
+/// The size of the icons in the notification area, in pixels.
+pub fn small_icon_size() -> io::Result<u32> {
+    // SAFETY: reads a system metric (0 on failure).
+    match u32::try_from(unsafe { GetSystemMetrics(SM_CXSMICON) }) {
+        Ok(size) if size > 0 => Ok(size),
+        _ => Err(io::Error::other("Windows gave no small icon size")),
+    }
+}
+
+/// Puts a window of this process in the foreground when Windows lets it: the user just acted in this
+/// process, or the one the user acted in passed that on. `false` when another window stays in front;
+/// its taskbar button tells the user then.
+pub fn to_front(window: isize) -> io::Result<bool> {
+    // SAFETY: a plain call; a handle that is gone is refused.
+    Ok(unsafe { SetForegroundWindow(HWND(window as *mut c_void)) }.as_bool())
+}
+
+/// The user is at `window`: it is on screen, and the foreground is it or something of it (the page
+/// and the browser pane are child windows of other processes, a dialog is a window it owns). Asked
+/// of Windows at that moment: the toolkit's own flag follows which of these has the keyboard, and
+/// knows nothing before the first change.
+pub fn in_front(window: isize) -> io::Result<bool> {
+    let main = HWND(window as *mut c_void);
+    // SAFETY: plain queries; a handle that is gone answers false.
+    unsafe {
+        Ok(IsWindowVisible(main).as_bool() && !IsIconic(main).as_bool() && is_part_of(GetForegroundWindow(), main))
+    }
+}
+
+/// `window` is `main`, inside it, or owned by it.
+fn is_part_of(window: HWND, main: HWND) -> bool {
+    // SAFETY: a plain query; no window (nothing is in the foreground for a moment) has no owner.
+    !main.is_invalid() && unsafe { GetAncestor(window, GA_ROOTOWNER) } == main
+}
+
+/// Asks a yes-or-no question in a dialog of Windows' own, over `owner` (an HWND as an integer, 0 for
+/// none); "No" is the default. For the moments when the page cannot ask. Blocking (the dialog runs
+/// its own message loop): a thread of its own.
+pub fn ask_yes_no(owner: isize, title: &str, question: &str) -> io::Result<bool> {
+    let owner = (owner != 0).then_some(HWND(owner as *mut c_void));
+    let style = MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND;
+    // SAFETY: the strings outlive the call; an owner that is gone is refused.
+    let answer = unsafe { MessageBoxW(owner, &HSTRING::from(question), &HSTRING::from(title), style) };
+    if answer.0 == 0 { Err(io::Error::last_os_error()) } else { Ok(answer == IDYES) }
+}
+
 /// The AppUserModelID this process set for itself, if any (Monolith sets none today; a
 /// later version or a host could).
 pub fn explicit_app_user_model_id() -> Option<String> {
@@ -433,6 +601,140 @@ mod tests {
         std::fs::write(&file, b"MZ").unwrap();
         assert!(open_folder(&file).is_err());
         assert!(open_folder(&dir.path().join("missing")).is_err());
+    }
+
+    /// Reads only: no test writes the user's registry.
+    #[test]
+    fn a_startup_value_that_is_not_there_reads_as_none() {
+        for key in [StartupKey::Run, StartupKey::Approved] {
+            assert_eq!(registry_string(key, "Monolith test value that does not exist").unwrap(), None);
+            assert_eq!(registry_binary(key, "Monolith test value that does not exist").unwrap(), None);
+        }
+    }
+
+    /// A registry hive of this test's own: a file nobody else sees (`RegLoadAppKeyW`), gone with it.
+    struct TestHive(HKEY);
+
+    impl TestHive {
+        fn load(file: &Path) -> TestHive {
+            use windows::Win32::System::Registry::{KEY_ALL_ACCESS, REG_PROCESS_APPKEY, RegLoadAppKeyW};
+            let file = wide(file);
+            let mut key = HKEY::default();
+            // SAFETY: `file` is NUL-terminated; `key` receives a key that is closed in Drop.
+            let status =
+                unsafe { RegLoadAppKeyW(PCWSTR(file.as_ptr()), &mut key, KEY_ALL_ACCESS.0, REG_PROCESS_APPKEY, None) };
+            registry_result(status).unwrap();
+            TestHive(key)
+        }
+    }
+
+    impl Drop for TestHive {
+        fn drop(&mut self) {
+            // SAFETY: the key was opened by `load` and is closed once (which unloads the hive).
+            let _ = unsafe { windows::Win32::System::Registry::RegCloseKey(self.0) };
+        }
+    }
+
+    #[test]
+    fn startup_values_are_written_read_and_deleted() {
+        use windows::Win32::System::Registry::{REG_BINARY, REG_DWORD, REG_EXPAND_SZ};
+        let dir = tempfile::tempdir().unwrap();
+        let hive = TestHive::load(&dir.path().join("hive.dat"));
+        let values = StartupValues(hive.0);
+        let (run, approved) = (StartupKey::Run, StartupKey::Approved);
+        assert_eq!(values.string(run, "Monolith").unwrap(), None, "no key yet");
+        values.delete(run, "Monolith").unwrap();
+        let command = r#""C:\Users\Zoë 日本\Programs\Monolith\monolith.exe""#;
+        values.set_string(run, "Monolith", command).unwrap();
+        assert_eq!(values.string(run, "Monolith").unwrap().as_deref(), Some(command));
+        assert_eq!(values.string(approved, "Monolith").unwrap(), None, "the other key is its own");
+        // Written again, it is replaced.
+        values.set_string(run, "Monolith", "x").unwrap();
+        assert_eq!(values.string(run, "Monolith").unwrap().as_deref(), Some("x"));
+        let mark = [3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        values.set(approved, "Monolith", REG_BINARY, &mark).unwrap();
+        assert_eq!(values.binary(approved, "Monolith").unwrap().as_deref(), Some(mark.as_slice()));
+        // Another type is not the value that is meant; an empty one is empty.
+        assert_eq!(values.binary(run, "Monolith").unwrap(), None);
+        assert_eq!(values.string(approved, "Monolith").unwrap(), None);
+        values.set(run, "number", REG_DWORD, &[1, 0, 0, 0]).unwrap();
+        assert_eq!(values.string(run, "number").unwrap(), None);
+        values.set(approved, "empty", REG_BINARY, &[]).unwrap();
+        assert_eq!(values.binary(approved, "empty").unwrap(), Some(vec![]));
+        // Someone else's entry with variables in it reads expanded.
+        let expand: Vec<u8> = "%SystemRoot%\\x.exe\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        values.set(run, "expand", REG_EXPAND_SZ, &expand).unwrap();
+        let expanded = values.string(run, "expand").unwrap().unwrap();
+        assert!(expanded.ends_with(r"\x.exe") && !expanded.contains('%'), "{expanded}");
+        for (key, name) in [(run, "Monolith"), (approved, "Monolith")] {
+            values.delete(key, name).unwrap();
+            values.delete(key, name).unwrap();
+        }
+        assert_eq!(values.string(run, "Monolith").unwrap(), None);
+        assert_eq!(values.binary(approved, "Monolith").unwrap(), None);
+        // The user's own keys were never asked.
+        assert_eq!(registry_string(run, "number").unwrap(), None);
+    }
+
+    #[test]
+    fn a_window_that_is_gone_is_not_in_front() {
+        assert!(!to_front(0).unwrap());
+        assert!(!in_front(0).unwrap(), "whatever is in the foreground now");
+    }
+
+    /// The main window is where the user is, whatever part of it has the keyboard: the page (a child
+    /// window), a page of the browser pane (a child of a child), a dialog it owns and what is in it.
+    #[test]
+    fn every_part_of_the_main_window_counts_as_it() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_POPUP,
+        };
+        let make = |style: WINDOW_STYLE, parent: Option<HWND>| {
+            // SAFETY: a plain window of a system class, gone at the end of the test (its thread).
+            unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!("monolith test"),
+                    style,
+                    0,
+                    0,
+                    8,
+                    8,
+                    parent,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .unwrap()
+        };
+        let main = make(WS_POPUP, None);
+        let page = make(WS_CHILD, Some(main));
+        let pane = make(WS_CHILD, Some(page));
+        let dialog = make(WS_POPUP, Some(main));
+        let button = make(WS_CHILD, Some(dialog));
+        let other = make(WS_POPUP, None);
+        for (name, window) in
+            [("itself", main), ("the page", page), ("the pane", pane), ("a dialog", dialog), ("in a dialog", button)]
+        {
+            assert!(is_part_of(window, main), "{name}");
+            assert!(!is_part_of(window, other), "{name}, of another window");
+        }
+        assert!(!is_part_of(other, main), "another window");
+        assert!(!is_part_of(HWND::default(), main), "nothing is in the foreground");
+        assert!(!is_part_of(HWND::default(), HWND::default()));
+        // Hidden (in the tray, or before it is shown) it is not in front, whatever Windows has there.
+        assert!(!in_front(main.0 as isize).unwrap());
+        for window in [main, other] {
+            // SAFETY: made above, on this thread; their children and owned windows go with them.
+            unsafe { DestroyWindow(window) }.unwrap();
+        }
+    }
+
+    #[test]
+    fn the_small_icon_size_is_known() {
+        assert!((8..=256).contains(&small_icon_size().unwrap()));
     }
 
     #[test]

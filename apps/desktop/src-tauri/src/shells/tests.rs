@@ -89,6 +89,89 @@ fn kept_output_replays_without_its_queries_and_live_output_is_untouched() {
     assert!(again.exited());
 }
 
+/// Flow control: a program waits while its view has too much to take in, and only then.
+#[test]
+fn a_view_that_cannot_keep_up_holds_the_program_back() {
+    const PIECE: usize = 1 << 20;
+    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false));
+    let piece = vec![b'x'; PIECE];
+    let quick = |shell: &Shell| {
+        let start = Instant::now();
+        shell.push_output(&piece);
+        start.elapsed() < UNREAD_WAIT / 2
+    };
+    // Without a view nothing waits: the shell goes on and the ring keeps the end.
+    for _ in 0..UNREAD_MAX / PIECE + 4 {
+        assert!(quick(&shell));
+    }
+    let view = View::default();
+    let (out, ev) = view.channels();
+    shell.attach(out, ev);
+    let replayed = view.bytes.lock().unwrap().len();
+    assert_eq!(lock(&shell.state).unread, replayed, "the replay is on its way too");
+    shell.ack(replayed);
+    // Up to the mark nothing waits.
+    for _ in 0..UNREAD_MAX / PIECE {
+        assert!(quick(&shell));
+    }
+    // Beyond it the program waits until the view has taken something in.
+    let pushing = {
+        let (shell, piece) = (Arc::clone(&shell), piece.clone());
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            shell.push_output(&piece);
+            start.elapsed()
+        })
+    };
+    std::thread::sleep(UNREAD_WAIT / 4);
+    assert!(!pushing.is_finished(), "it waits");
+    shell.ack(2 * PIECE);
+    assert!(pushing.join().unwrap() < UNREAD_WAIT, "it went on with the view");
+    // Everything came, in order and whole.
+    assert_eq!(view.bytes.lock().unwrap().len(), replayed + UNREAD_MAX + PIECE);
+    assert_eq!(lock(&shell.state).unread, UNREAD_MAX - PIECE);
+}
+
+/// A page that hangs, or is gone, never stops a program.
+#[test]
+fn a_view_that_says_nothing_stops_nothing() {
+    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false));
+    let view = View::default();
+    let (out, ev) = view.channels();
+    shell.attach(out, ev);
+    let flood = vec![b'x'; UNREAD_MAX + 1];
+    let start = Instant::now();
+    shell.push_output(&flood);
+    let waited = start.elapsed();
+    assert!(waited >= UNREAD_WAIT && waited < UNREAD_WAIT * 3, "{waited:?}");
+    let waits = |shell: &Arc<Shell>| {
+        let shell = Arc::clone(shell);
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            shell.push_output(b"x");
+            start.elapsed()
+        })
+    };
+    // The page is loaded again: its view goes, the output is kept for the next one.
+    let pushing = waits(&shell);
+    std::thread::sleep(UNREAD_WAIT / 4);
+    shell.view_gone();
+    assert!(pushing.join().unwrap() < UNREAD_WAIT);
+    let before = view.bytes.lock().unwrap().len();
+    shell.push_output(b"later");
+    assert_eq!(view.bytes.lock().unwrap().len(), before, "nothing for a view that is gone");
+    let next = View::default();
+    let (out, ev) = next.channels();
+    shell.attach(out, ev);
+    assert!(next.text().ends_with("xlater"));
+    // The user ends the shell: its last output waits for nobody.
+    shell.push_output(&flood);
+    let pushing = waits(&shell);
+    std::thread::sleep(UNREAD_WAIT / 4);
+    shell.kill();
+    assert!(pushing.join().unwrap() < UNREAD_WAIT);
+}
+
 #[test]
 fn the_kept_output_is_capped_in_memory() {
     let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false);

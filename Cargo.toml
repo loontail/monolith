@@ -24,8 +24,9 @@ monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
 monolith-preview = { path = "crates/monolith-preview" }
 monolith-browser = { path = "crates/monolith-browser" }
 
-# Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
-tauri = { version = "=2.12.7", features = [] }
+# Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
+# tray-icon: "Keep working in the tray" (ADR 0027); its plugin commands are not in the capability.
+tauri = { version = "=2.12.7", features = ["tray-icon"] }
 tauri-build = { version = "=2.7.6", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "serde_json"] }

@@ -514,6 +514,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     ) => {
       const tree = treeOf(root);
       const now = tree[path];
+      if (world.flags.has('write-fails')) return fail('inUse');
       if (
         expected === null
           ? typeof now === 'string'
@@ -615,6 +616,7 @@ export function mockFileUrls(root: { id: string }, path: string): string | null 
 export const workspace: MockArea = {
   flags: {
     'keep-layout': 'keep the tab sets of an earlier load (each dev-mock load starts fresh otherwise)',
+    'write-fails': 'saving a file fails (another program holds it)',
   },
   workspace: workspaceApi,
 };
