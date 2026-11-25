@@ -123,10 +123,14 @@ export const settings: MockArea = {
       'chat.thinkingSummaries': false,
       'chat.checklist': !world.flags.has('wf-off'),
       'git.backgroundFetch': false,
+      'editor.autosave': true,
+      // The picture's switch is on.
+      'editor.formatOnSave': world.flags.has('ref'),
       'notifications.needsYou': true,
       'notifications.finished': false,
       'notifications.limitResets': true,
       'window.keepInTray': true,
+      ...(world.flags.has('shell-gone') ? { 'terminal.defaultShell': 'gitBash' } : {}),
       ...(world.flags.has('font-gone') ? { 'ui.codeFont': 'firaCode' } : {}),
     };
     const opened = async () =>
