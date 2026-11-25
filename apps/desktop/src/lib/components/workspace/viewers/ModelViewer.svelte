@@ -324,7 +324,7 @@
         {@render toggle(t('model3d.axes'), view.axes, Axis3d, { name: 'axes', on: !view.axes }, 'axes')}
         <span class="mx-1 h-4 w-px bg-line"></span>
         <select
-          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
+          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.up')}
           title={t('model3d.up')}
           disabled={off}
@@ -336,7 +336,7 @@
           <option value="z">{t('model3d.upZ')}</option>
         </select>
         <select
-          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
+          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.background')}
           title={t('model3d.background')}
           disabled={off}
@@ -352,7 +352,7 @@
           <option value="dark">{t('model3d.backgroundDark')}</option>
         </select>
         <select
-          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
+          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.units')}
           title={facts && facts.metersPerUnit === null ? t('model3d.unitsUnknown') : t('model3d.units')}
           disabled={!facts}

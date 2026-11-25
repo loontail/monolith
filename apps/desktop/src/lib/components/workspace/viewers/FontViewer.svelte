@@ -141,7 +141,7 @@
           {:else}
             <input
               type="text"
-              class="mt-4 h-8 w-full rounded-sm border border-line bg-transparent px-2.5 text-base text-fg outline-none focus:border-fg"
+              class="mt-4 h-8 w-full rounded-sm border border-line-strong bg-transparent px-2.5 text-base text-fg outline-none focus:border-fg"
               aria-label={t('preview.font.sampleLabel')}
               maxlength="200"
               bind:value={sample}

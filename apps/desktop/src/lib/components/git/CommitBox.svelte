@@ -55,7 +55,7 @@
   {#if multiline}
     <textarea
       rows="3"
-      class="min-h-[52px] w-full resize-y rounded-sm border border-line surface-card px-2 py-1.5 text-caption leading-[1.45] text-fg placeholder:text-faint focus:border-line-strong focus:outline-none"
+      class="min-h-[52px] w-full resize-y rounded-sm border border-line-strong surface-card px-2 py-1.5 text-caption leading-[1.45] text-fg outline-none placeholder:text-faint focus:border-fg"
       placeholder={amend ? t('git.commit.amendPlaceholder') : t('git.commit.placeholder')}
       aria-label={t('git.commit.message')}
       value={message}
@@ -63,7 +63,7 @@
       {onkeydown}></textarea>
   {:else}
     <input
-      class="h-7 min-w-0 flex-1 rounded-sm border border-line surface-card px-2 text-caption text-fg placeholder:text-faint focus:border-line-strong focus:outline-none"
+      class="h-7 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-2 text-caption text-fg outline-none placeholder:text-faint focus:border-fg"
       placeholder={amend ? t('git.commit.amendPlaceholder') : t('git.commit.placeholder')}
       aria-label={t('git.commit.message')}
       value={message}

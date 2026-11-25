@@ -230,7 +230,7 @@
         <ChevronLeft class="size-3.5" />
       </button>
       <input
-        class="h-6 w-10 rounded-xs border border-line bg-transparent px-1 text-center text-caption text-fg outline-none focus:border-fg"
+        class="h-6 w-10 rounded-xs border border-line-strong bg-transparent px-1 text-center text-caption text-fg outline-none focus:border-fg"
         aria-label={t('frame.pdf.pageNumber')}
         bind:value={pageInput}
         disabled={status !== 'shown'}
@@ -259,7 +259,7 @@
         <Minus class="size-3.5" />
       </button>
       <select
-        class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg"
+        class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg"
         aria-label={t('frame.pdf.zoom')}
         disabled={status !== 'shown'}
         value={ZOOMS.includes(Number(view.scale))
@@ -302,7 +302,7 @@
         <RotateCw class="size-3.5" />
       </button>
       <span class="flex-1"></span>
-      <div class="flex items-center gap-1 rounded-xs border border-line px-1.5 focus-within:border-fg">
+      <div class="flex items-center gap-1 rounded-xs border border-line-strong px-1.5 focus-within:border-fg">
         <Search class="size-3.5 text-faint" />
         <input
           bind:this={findInput}
@@ -362,7 +362,7 @@
           </p>
           <input
             type="password"
-            class="h-7 rounded-xs border border-line bg-transparent px-2 text-base text-fg outline-none focus:border-fg"
+            class="h-7 rounded-xs border border-line-strong bg-transparent px-2 text-base text-fg outline-none focus:border-fg"
             aria-label={t('frame.pdf.passwordLabel')}
             autocomplete="off"
             bind:value={password}

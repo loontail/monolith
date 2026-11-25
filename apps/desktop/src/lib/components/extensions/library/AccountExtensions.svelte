@@ -52,7 +52,7 @@
       {t('library.title', { account: label })}
     </h2>
     <select
-      class="mr-8 h-7 max-w-48 shrink-0 rounded-sm border border-line surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg"
+      class="mr-8 h-7 max-w-48 shrink-0 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg"
       aria-label={t('library.project')}
       value={library.projectId ?? ''}
       onchange={(e) => pickProject(e.currentTarget.value)}

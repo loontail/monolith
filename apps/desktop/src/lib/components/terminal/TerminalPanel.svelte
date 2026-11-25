@@ -130,7 +130,7 @@
     <div
       role="tablist"
       aria-label={t('terminal.tabs')}
-      class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none]"
+      class="flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
     >
       {#each panel.tabs as tab (tab.id)}
         {@const label = tabLabel(tab, nameOf)}
@@ -152,7 +152,7 @@
               onblur={commitRename}
               aria-label={t('terminal.renameLabel')}
               maxlength="80"
-              class="h-5 w-32 rounded-xs surface-ground px-1.5 text-caption text-fg ring-1 ring-primary outline-none"
+              class="h-4.5 w-32 rounded-xs surface-ground px-1.5 text-caption text-fg ring-1 ring-primary ring-inset outline-none"
             />
           {:else}
             <button
@@ -160,8 +160,9 @@
               role="tab"
               aria-selected={current}
               title={activePane && current ? (activePane.startedIn ?? undefined) : undefined}
-              class="flex h-full min-w-0 items-center gap-1 pr-0.5 pl-2 outline-none focus-visible:underline"
+              class="flex h-full min-w-0 items-center gap-1 pr-0.5 pl-2 focus-inset"
               onclick={() => panel.select(tab.id)}
+              onfocus={(e) => e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
               ondblclick={() => startRename(tab)}
             >
               <span class="truncate">{label}</span>

@@ -131,7 +131,7 @@
           <button
             type="button"
             class={cn(
-              'block w-full truncate px-3 py-1 text-left text-label hover:bg-hover',
+              'block w-full truncate px-3 py-1 text-left text-label focus-inset hover:bg-hover',
               i === chapter ? 'bg-hover text-fg' : 'text-muted',
             )}
             style:padding-left="{12 + item.depth * 14}px"

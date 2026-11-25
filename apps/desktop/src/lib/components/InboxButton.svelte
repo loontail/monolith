@@ -89,7 +89,7 @@
           <li>
             <button
               type="button"
-              class="flex w-full items-start gap-2.5 rounded-sm px-2.5 py-2 text-left hover:bg-hover"
+              class="flex w-full items-start gap-2.5 rounded-sm px-2.5 py-2 text-left focus-inset hover:bg-hover"
               onclick={() => openCard(entry)}
             >
               <StateIcon state="attention" class="mt-0.5" />
@@ -106,7 +106,7 @@
           <li>
             <button
               type="button"
-              class="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left hover:bg-hover"
+              class="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left focus-inset hover:bg-hover"
               onclick={() => {
                 ui.openChat(item.session.id, item.session.projectId);
                 open = false;

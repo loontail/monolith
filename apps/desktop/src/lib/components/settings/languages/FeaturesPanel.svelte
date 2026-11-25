@@ -132,7 +132,7 @@
               <label class="flex min-w-0 flex-1 items-center gap-1.5">
                 <span class="shrink-0 text-muted">{t('intel.settings.server')}</span>
                 <select
-                  class="h-7 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg"
+                  class="h-7 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus:border-fg"
                   value={current(lang.id)}
                   disabled={!on}
                   onchange={(e) => onselect(lang.id, e)}
@@ -146,12 +146,12 @@
             {#if custom === lang.id}
               <div class="flex flex-wrap items-center gap-2 pl-[7.25rem]">
                 <input
-                  class="h-7 min-w-[260px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption"
+                  class="h-7 min-w-[260px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption text-fg outline-none focus:border-fg"
                   placeholder={t('intel.settings.customProgram')}
                   bind:value={program}
                 />
                 <input
-                  class="h-7 min-w-[160px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption"
+                  class="h-7 min-w-[160px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption text-fg outline-none focus:border-fg"
                   placeholder={t('intel.settings.customArgs')}
                   bind:value={args}
                 />

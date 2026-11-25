@@ -92,7 +92,7 @@
               : values[field.key] === choice.value && ownText(field).trim() === ''}
             <label
               class={cn(
-                'flex cursor-default items-start gap-2.5 rounded-md border px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+                'flex cursor-default items-start gap-2.5 rounded-md border px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary',
                 checked ? 'border-fg/45 bg-selected' : 'border-line hover:border-line-strong hover:bg-hover',
                 disabled && 'pointer-events-none opacity-60',
               )}

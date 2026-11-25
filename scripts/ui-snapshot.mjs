@@ -13,6 +13,7 @@
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
 //   ... --look=theme:light,text:large,font:consolas   (dev mocks: the look to capture in)
 //   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
+//   ... --focus   (lists controls whose keyboard focus cannot be seen)
 //
 // Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
@@ -37,7 +38,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
-import { lowContrast, smallText } from './lib/ui-checks.mjs';
+import { hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -60,6 +61,7 @@ const outDir = join(root, option('out') ?? join('target', 'ui'));
 /** Dev-mock flags of the look (theme, text size, code font) added to every mock scenario. */
 const lookFlags = option('look');
 const checkContrast = args.includes('--contrast');
+const checkFocus = args.includes('--focus');
 
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
@@ -3606,6 +3608,9 @@ try {
     }
     if (checkContrast)
       for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${prefix.slice(0, -1)}: ${line}`);
+    // Last: it moves the focus through the page.
+    if (checkFocus)
+      for (const line of await hiddenFocus(page)) console.log(`ui-snapshot: focus ${prefix.slice(0, -1)}: ${line}`);
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),

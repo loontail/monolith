@@ -79,7 +79,8 @@
   <button
     type="button"
     class={cn(
-      'group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-base transition-colors hover:bg-hover',
+      'group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-base transition-colors focus-inset hover:bg-hover',
+      open ? 'rounded-t-sm' : 'rounded-sm',
       canStop && 'pr-[76px]',
     )}
     aria-expanded={open}
@@ -177,7 +178,7 @@
         <div class="mt-2 rounded-md border border-line surface-card">
           <button
             type="button"
-            class="flex h-8 w-full items-center gap-2 px-3 text-left text-caption text-muted hover:text-fg"
+            class="flex h-8 w-full items-center gap-2 rounded-sm px-3 text-left text-caption text-muted focus-inset hover:text-fg"
             aria-expanded={reportOpen}
             onclick={() => (reportOpen = !reportOpen)}
           >

@@ -103,7 +103,7 @@
       >
         <button
           type="button"
-          class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none focus-visible:underline"
+          class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left focus-inset"
           title={change.from ? `${change.from} → ${change.path}` : change.path}
           onclick={(e) => onopen(change, e.ctrlKey || e.metaKey)}
           ondblclick={() => onopen(change, true)}
