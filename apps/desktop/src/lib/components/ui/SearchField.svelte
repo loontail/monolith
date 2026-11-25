@@ -16,6 +16,7 @@
     size = 'md',
     toggles,
     busy = false,
+    invalid = false,
     onclear,
     class: className,
     ...rest
@@ -34,6 +35,7 @@
   role="searchbox"
   {...rest}
   size="sm"
+  {invalid}
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn('pr-1', size === 'pop' && 'h-[34px]', className)}

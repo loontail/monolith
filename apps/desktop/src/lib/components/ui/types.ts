@@ -166,6 +166,15 @@ export interface ChipsProps<V extends string> extends Root {
   onchange?: (value: V) => void;
 }
 
+export interface ChipToggleProps extends RootButton {
+  pressed?: boolean;
+  /** Its words. */
+  label: string;
+  /** Key caps in its tooltip. */
+  keys?: readonly string[];
+  onchange?: (pressed: boolean) => void;
+}
+
 export interface SelectProps<V extends string> extends RootButton {
   ref?: HTMLButtonElement | null;
   value?: V | null;
@@ -230,6 +239,8 @@ export interface SearchFieldProps extends Omit<
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
+  /** What is typed cannot be used: the border says so. */
+  invalid?: boolean;
   onclear?: () => void;
 }
 

@@ -3,6 +3,7 @@
   // Blame), or how (`radio`: Unified, Split). Arrows, Home and End move and choose.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { chipLook } from './chip';
   import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
   import TabRow from './TabRow.svelte';
@@ -26,13 +27,7 @@
   }
 
   const ROW = 'flex shrink-0 gap-1.5';
-  const look = (item: Choice<V>) =>
-    cn(
-      'relative hit-area inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border px-2 text-caption leading-[18px] whitespace-nowrap transition-colors select-none',
-      item.value === value
-        ? 'border-line-strong bg-selected text-fg forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none'
-        : 'border-line text-muted over:border-line-strong over:text-fg',
-    );
+  const look = (item: Choice<V>) => chipLook(item.value === value);
 </script>
 
 {#snippet words(item: Choice<V>)}
