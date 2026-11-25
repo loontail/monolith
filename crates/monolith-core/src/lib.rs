@@ -8,6 +8,7 @@ pub mod context;
 pub mod error;
 pub mod events;
 pub mod extensions;
+pub mod git_profile;
 pub mod ids;
 pub mod interaction;
 pub mod library;
@@ -28,9 +29,10 @@ pub use context::{
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices};
+pub use git_profile::{HostKind, IdentityDrift, IdentitySource, RemoteProtocol, RepoIdentity, RepoRemote, SignInNeed};
 pub use ids::{
-    GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId,
-    WorktreeId,
+    GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp,
+    TurnId, WorktreeId,
 };
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;

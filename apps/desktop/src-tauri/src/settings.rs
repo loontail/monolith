@@ -62,6 +62,13 @@ pub enum SettingKey {
     /// on; Quit is in the tray menu and the palette.
     #[serde(rename = "window.keepInTray")]
     WindowKeepInTray,
+    /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
+    /// "merge". A branch's own `branch.<name>.rebase` wins.
+    #[serde(rename = "git.pull")]
+    GitPull,
+    /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
+    #[serde(rename = "git.backgroundFetch")]
+    GitBackgroundFetch,
 }
 
 const THEMES: [&str; 3] = ["dark", "light", "system"];
@@ -132,6 +139,8 @@ impl SettingKey {
             SettingKey::NotificationsFinished => "notifications.finished",
             SettingKey::NotificationsLimitResets => "notifications.limitResets",
             SettingKey::WindowKeepInTray => "window.keepInTray",
+            SettingKey::GitPull => "git.pull",
+            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
         }
     }
 
@@ -141,7 +150,9 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished => Some(false),
+            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished | SettingKey::GitBackgroundFetch => {
+                Some(false)
+            }
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
@@ -149,7 +160,8 @@ impl SettingKey {
             | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
             | SettingKey::TerminalDefaultShell
-            | SettingKey::EditorLanguages => None,
+            | SettingKey::EditorLanguages
+            | SettingKey::GitPull => None,
         }
     }
 
@@ -169,7 +181,8 @@ impl SettingKey {
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
-            | SettingKey::WindowKeepInTray => match value {
+            | SettingKey::WindowKeepInTray
+            | SettingKey::GitBackgroundFetch => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
@@ -182,6 +195,10 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
+            SettingKey::GitPull => match value.as_str() {
+                Some("rebase" | "merge") => Ok(()),
+                _ => Err("expected one of: rebase, merge".to_string()),
+            },
         }
     }
 }
@@ -432,6 +449,26 @@ mod tests {
         }
         let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
         assert!(key.validate(&Value::Object(many)).is_err());
+    }
+
+    #[test]
+    fn git_settings_take_their_words_only() {
+        let pull = SettingKey::GitPull;
+        assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
+        assert_eq!(pull.as_str(), "git.pull");
+        for good in ["rebase", "merge"] {
+            assert!(pull.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("ff-only"), Value::from(""), Value::Bool(true), Value::Null] {
+            assert!(pull.validate(&bad).is_err(), "{bad}");
+        }
+        let fetch = SettingKey::GitBackgroundFetch;
+        assert_eq!(serde_json::to_string(&fetch).unwrap(), "\"git.backgroundFetch\"");
+        assert_eq!(fetch.as_str(), "git.backgroundFetch");
+        assert!(fetch.validate(&Value::Bool(true)).is_ok());
+        for bad in [Value::from("on"), Value::from(1), Value::Null] {
+            assert!(fetch.validate(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

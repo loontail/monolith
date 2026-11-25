@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Commit, GitRef, Repo, RepoStatus } from './api';
+import type { Commit, GitRef, Repo, RepoStatus } from './compat';
 import { filterCommits, groupChanges, initials, orderRepos, refsByCommit, shortAge, within } from './model';
 
 const status = (total: number): RepoStatus => ({

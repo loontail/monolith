@@ -10,7 +10,7 @@
   import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Tag from '@lucide/svelte/icons/tag';
-  import type { GitRef } from '$lib/git/api';
+  import type { GitRef } from '$lib/git/compat';
   import {
     intoPath,
     LANE_WIDTH,
