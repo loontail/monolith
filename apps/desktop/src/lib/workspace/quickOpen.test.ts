@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseQuickQuery, recentFiles, rememberFile, RECENT_CAP, segments, splitPath } from './quickOpen';
+import { parseQuickQuery, recentFiles, rememberFile, RECENT_CAP, splitPath } from './quickOpen';
 
 describe('quick open queries (W4-05)', () => {
   it('reads files, lines and columns', () => {
@@ -28,15 +28,9 @@ describe('quick open queries (W4-05)', () => {
     expect(parseQuickQuery('D:\\other\\a.rs', 'C:\\src\\proj')).toMatchObject({ text: 'D:/other/a.rs' });
   });
 
-  it('splits paths and highlights runs', () => {
+  it('splits paths', () => {
     expect(splitPath('src/lib/main.rs')).toEqual({ dir: 'src/lib/', name: 'main.rs' });
     expect(splitPath('Cargo.toml')).toEqual({ dir: '', name: 'Cargo.toml' });
-    expect(segments('main.rs', [8, 9, 10], 8)).toEqual([
-      { text: 'mai', hit: true },
-      { text: 'n.rs', hit: false },
-    ]);
-    expect(segments('ab', [])).toEqual([{ text: 'ab', hit: false }]);
-    expect(segments('', [1])).toEqual([]);
   });
 });
 

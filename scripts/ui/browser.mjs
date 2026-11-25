@@ -130,7 +130,8 @@ export const scenes = {
     await page.locator('[data-file-row="docs/previews/page.html"]').click();
     await pause(page, 900);
   }),
-  // 900 × 560: the context panel floats and the pane makes room for it.
+
+  // 900 × 560: a web page has the whole content, whichever panel is open beside a chat.
   'browser-narrow': mock('demo,open:m1,browser,panel:changes', async (page, { resize }) => {
     await resize(900, 560);
     await pause(page, 1800);
