@@ -25,7 +25,7 @@
 
 {#if kind === 'confirm' || kind === 'danger' || kind === 'settle'}
   <ConfirmDialog
-    {open}
+    bind:open
     title="Remove issue-tracker?"
     text="From atlas"
     confirm={{ label: 'Remove', danger: kind === 'danger', busy }}

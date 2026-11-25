@@ -567,6 +567,7 @@ export interface PickAddProps {
 export type CloseReason = 'esc' | 'outside' | 'button';
 
 export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   /** 440, 500, 520, 640, 820 px. */
@@ -589,6 +590,7 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
 }
 
 export interface ConfirmDialogProps {
+  /** May be bound; only the parent changes it, on `oncancel` or after `onconfirm`. */
   open: boolean;
   title: string;
   text?: string;
@@ -601,6 +603,7 @@ export interface ConfirmDialogProps {
 }
 
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   label: string;
@@ -720,6 +723,8 @@ export interface BarRowProps extends Plain {
   percent: number | null;
   value: string;
   tone?: 'muted' | 'attention';
+  /** The tooltip of the row. */
+  title?: string;
 }
 
 export interface FileRowProps extends Plain {
@@ -888,7 +893,7 @@ export interface StripProps extends Plain {
   children: Snippet;
 }
 
-export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions' | 'onclose'> {
+export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'> {
   /** Not given: nothing to remember. */
   remember?: boolean;
   settleMs?: number;

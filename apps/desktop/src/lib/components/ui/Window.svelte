@@ -11,7 +11,16 @@
   import { X } from './icons';
   import type { CloseReason, WindowProps } from './types';
 
-  let { open, title, label, nav, children, onclose, class: className, ...rest }: WindowProps = $props();
+  let {
+    open = $bindable(false),
+    title,
+    label,
+    nav,
+    children,
+    onclose,
+    class: className,
+    ...rest
+  }: WindowProps = $props();
 
   const t = i18n.t;
   const RADIUS = 14;

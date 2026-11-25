@@ -14,7 +14,7 @@
   import type { DialogProps } from './types';
 
   let {
-    open,
+    open = $bindable(false),
     title,
     size = 'lg',
     kind = 'dialog',

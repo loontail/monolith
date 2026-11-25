@@ -213,6 +213,8 @@ describe('a value', () => {
     expect(tag(html, 'role="meter"')).toMatchObject({ 'aria-label': 'Messages', 'aria-valuenow': '14' });
     expect(text(html)).toBe('Messages 22.1k');
     expect(show(BarRow, { name: 'Skills', percent: null, value: '2.1k' })).not.toContain('meter');
+    const titled = show(BarRow, { name: 'Messages', percent: 14, value: '22.1k', title: '22,140 tokens' });
+    expect(tag(titled)['data-tip']).toBe('22,140 tokens');
   });
 });
 

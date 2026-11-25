@@ -7,7 +7,7 @@
   import type { ConfirmDialogProps } from './types';
 
   let {
-    open,
+    open = $bindable(false),
     title,
     text,
     confirm,
