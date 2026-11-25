@@ -48,6 +48,14 @@ Twenty findings, all fixed (`main` 810a2795 with SH-1 merged first, b79d66a9 wit
 | `pnpm -C apps/desktop test` | 1804 + 92 passed; `node --test scripts/*.test.mjs` 61; production build, `check-dev-mocks.mjs` |
 | old scenes with the shared parts (`settings-window limit-notice quit card-permission chat-demo sidebar-states tooltip settings-general`), `--contrast --focus` | right |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `check.ps1`, full, on `main` b79d66a9 merged | 11 passed and `cargo-test` failed; `cargo-test` alone passed on its fourth run (see below) |
+
+### Load flakes of the full gate
+
+The machine stood at 96 % load (ten agents). No Rust changed on this branch; every failure was in code of other packages, and each test passed alone three times of three:
+
+- `monolith-browser` live tests, a different one in each of four runs: `identities_are_apart_and_wiped_at_exit` (`Os("0x800700AA")`, a folder still busy when it is opened again), `tabs_navigate_hide_and_stop` (a browser process alive after 15 s), `a_kept_profile_is_signed_in_after_a_restart` (`FolderInUse`), `choices_reach_what_is_being_opened` (`0x800700AA`), `stopping_an_identity_ends_what_is_being_opened` (its files not free within 8 s). All of them wait for a browser process of WebView2 to end, which took longer than their bounds under this load. The whole `--lib` suite alone also failed one of them once.
+- `monolith-bridge` `traffic::a_flood_of_rejections_is_rate_limited`: Windows error 10055 (no buffer space for sockets), as in ai-1.md and w4-08b.md.
 
 ## Deviations
 
