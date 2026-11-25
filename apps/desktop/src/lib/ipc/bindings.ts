@@ -1785,10 +1785,7 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 
@@ -1811,10 +1808,7 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 

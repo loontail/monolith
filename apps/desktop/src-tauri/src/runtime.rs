@@ -589,8 +589,7 @@ pub struct CliInfo {
     /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
     /// this Claude Code version".
     pub thinking_display: bool,
-    /// The Claude Code version Monolith was verified with: another `version` shows the
-    /// status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+    /// The Claude Code version this build was verified with.
     pub verified_version: String,
 }
 
