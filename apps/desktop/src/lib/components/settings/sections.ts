@@ -16,6 +16,7 @@ import {
   Sparkle,
   Sun,
   Terminal,
+  Users,
 } from '$lib/components/ui/icons';
 import type { IconComponent } from '$lib/components/ui';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -37,6 +38,7 @@ export const SETTINGS_ICONS: Readonly<Record<SettingsSection, IconComponent>> = 
   keyboard: Menu,
   aiAccounts: Sparkle,
   gitProfiles: Branch,
+  browserProfiles: Users,
   projects: Folder,
   tools: Plug,
   permissions: Shield,
@@ -71,6 +73,11 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
     label: 'settings.nav.gitProfiles',
     view: () => import('../git-profiles/GitProfilesPage.svelte'),
   },
+  browserProfiles: {
+    group: 1,
+    label: 'settings.nav.browserProfiles',
+    view: () => import('./browser/ProfilesPage.svelte'),
+  },
   projects: {
     group: 2,
     label: 'settings.nav.projects',
@@ -94,7 +101,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   browser: {
     group: 3,
     label: 'settings.nav.browser',
-    view: () => import('./hosted/BrowserHost.svelte'),
+    view: () => import('./browser/BrowserPage.svelte'),
   },
   about: {
     group: 3,

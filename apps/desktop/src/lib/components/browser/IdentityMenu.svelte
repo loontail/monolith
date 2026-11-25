@@ -79,7 +79,7 @@
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Divider />
-      <Menu.Item icon={Sliders} onselect={() => ui.openSettings('browser', { row: 'browserProfiles' })}>
+      <Menu.Item icon={Sliders} onselect={() => ui.openSettings('browserProfiles')}>
         {t('browser.identity.manage')}
       </Menu.Item>
     </div>

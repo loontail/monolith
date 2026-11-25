@@ -14,6 +14,7 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.nav.keyboard': 'Keyboard',
   'settings.nav.aiAccounts': 'AI accounts',
   'settings.nav.gitProfiles': 'Git profiles',
+  'settings.nav.browserProfiles': 'Browser profiles',
   'settings.nav.projects': 'Projects',
   'settings.nav.tools': 'Tools',
   'settings.nav.permissions': 'Permissions',

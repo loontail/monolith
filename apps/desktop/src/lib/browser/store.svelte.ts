@@ -55,6 +55,17 @@ export interface PageError {
 }
 
 /**
+ * Who says what went wrong with a change: a page of Settings says it under its row; without it the
+ * corner's notice does.
+ */
+export interface Said {
+  onerror?: (error: PageError) => void;
+}
+
+/** The two choices of what the engine sends Microsoft, as `BrowserSettings` names them. */
+export type MicrosoftChoice = 'smartScreen' | 'componentUpdates';
+
+/**
  * A search in a page: what is looked for and what was found (`active`: 1 is the first). `count` is
  * null while the engine has not said what it found for `text`.
  */
@@ -187,6 +198,8 @@ export class BrowserStore {
   status = $state.raw<BrowserStatus | null>(null);
   /** The last status could not be read: the browser did not answer. */
   statusFailed = $state(false);
+  /** What was sent to Microsoft that the user changed last: the open pages may keep the old one. */
+  lastChoice = $state<MicrosoftChoice | null>(null);
   readonly pages = new SvelteMap<string, Page>();
   prompts = $state.raw<Prompt[]>([]);
   downloads = $state.raw<DownloadInfo[]>([]);
@@ -854,23 +867,23 @@ export class BrowserStore {
     return this.#clearing.has(identityKey(identity));
   }
 
-  async clearData(identity: Identity): Promise<boolean> {
-    return this.#clear(identity, () => browserPort().clearData(identity));
+  async clearData(identity: Identity, said?: Said): Promise<boolean> {
+    return this.#clear(identity, () => browserPort().clearData(identity), said);
   }
 
-  async #clear(identity: Identity, call: () => Promise<BrowserResult<null>>): Promise<boolean> {
+  async #clear(identity: Identity, call: () => Promise<BrowserResult<null>>, said?: Said): Promise<boolean> {
     if (this.clearing(identity)) return false;
     const key = identityKey(identity);
     this.#clearing.add(key);
-    const done = await this.#choose(call());
+    const done = await this.#choose(call(), said);
     this.#clearing.delete(key);
     return done;
   }
 
   /** "Stay signed in". */
-  async setKeep(id: string, keepData: boolean): Promise<boolean> {
+  async setKeep(id: string, keepData: boolean, said?: Said): Promise<boolean> {
     if (this.clearing({ kind: 'profile', id })) return false;
-    return this.#choose(browserPort().updateProfile(id, { keepData }));
+    return this.#choose(browserPort().updateProfile(id, { keepData }), said);
   }
 
   /**
@@ -888,17 +901,17 @@ export class BrowserStore {
   }
 
   /** The order is shown at once; what could not be stored goes back by itself. */
-  async reorderProfiles(ids: readonly string[]): Promise<boolean> {
+  async reorderProfiles(ids: readonly string[], said?: Said): Promise<boolean> {
     if (!this.status?.profiles) return false;
     const place = (p: BrowserProfile) => (ids.includes(p.id) ? ids.indexOf(p.id) : ids.length);
     const profiles = [...this.status.profiles].sort((a, b) => place(a) - place(b));
     this.status = { ...this.status, profiles };
-    return this.#choose(browserPort().reorderProfiles([...ids]));
+    return this.#choose(browserPort().reorderProfiles([...ids]), said);
   }
 
   /** The profile goes, with its pages and its data (the user's click, after its question). */
-  async removeProfile(id: string): Promise<boolean> {
-    return this.#clear({ kind: 'profile', id }, () => browserPort().removeProfile(id));
+  async removeProfile(id: string, said?: Said): Promise<boolean> {
+    return this.#clear({ kind: 'profile', id }, () => browserPort().removeProfile(id), said);
   }
 
   /** The profile a project's new tabs open as; null: the one used last. */
@@ -929,18 +942,25 @@ export class BrowserStore {
     this.#rules.set(identityKey(identity), await this.sites(identity));
   }
 
-  async forgetSite(identity: Identity, rule: SiteRule): Promise<void> {
+  async forgetSite(identity: Identity, rule: SiteRule, said?: Said): Promise<boolean> {
     const r = await browserPort().forgetSite(identity, rule.origin, rule.feature);
-    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r)) this.#say(r.error, said);
     if (this.#rules.has(identityKey(identity))) await this.loadRules(identity);
+    return !isError(r);
   }
 
   /** A choice about an identity: a failure is said, and what is now is read again. */
-  async #choose(call: Promise<BrowserResult<null>>): Promise<boolean> {
+  async #choose(call: Promise<BrowserResult<null>>, said?: Said): Promise<boolean> {
     const r = await call;
-    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r)) this.#say(r.error, said);
     await this.refreshProfiles();
     return !isError(r);
+  }
+
+  /** What went wrong: under the row that asked for it, else in the corner. */
+  #say(error: PageError, said: Said | undefined): void {
+    if (said?.onerror) said.onerror(error);
+    else this.#deps.notify('info', error.code, error.message);
   }
 
   /** The profiles and the projects' choices as they are now. */
@@ -978,20 +998,24 @@ export class BrowserStore {
   }
 
   /** One change after the other: each starts from what the last one stored. */
-  async setSettings(patch: Partial<BrowserSettings>): Promise<boolean> {
-    const stored = this.#settled.then(() => this.#storeSettings(patch));
+  async setSettings(patch: Partial<BrowserSettings>, said?: Said): Promise<boolean> {
+    const stored = this.#settled.then(() => this.#storeSettings(patch, said));
     this.#settled = stored.catch(() => false);
     return stored;
   }
 
-  async #storeSettings(patch: Partial<BrowserSettings>): Promise<boolean> {
+  async #storeSettings(patch: Partial<BrowserSettings>, said?: Said): Promise<boolean> {
     if (!this.status) return false;
     const settings = { ...this.status.settings, ...patch };
     const r = await browserPort().setSettings(settings);
     if (isError(r)) {
-      this.#deps.notify('info', r.error.code, r.error.message);
+      this.#say(r.error, said);
       return false;
     }
+    const changed = (['smartScreen', 'componentUpdates'] as const).find(
+      (choice) => patch[choice] !== undefined && patch[choice] !== this.status?.settings[choice],
+    );
+    if (changed) this.lastChoice = changed;
     this.status = { ...this.status, settings };
     if (settings.search !== 'ask') this.#engineKnown();
     // Whether open pages keep what they started with.

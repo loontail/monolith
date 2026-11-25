@@ -2136,19 +2136,22 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
   });
 
   it('no key alone deletes anything in Settings', () => {
-    const [settings, profiles, sites] = ['BrowserSettings', 'BrowserProfiles', 'SiteAnswers'].map((name) =>
-      read(`${name}.svelte`),
+    const [settings, profiles, sites, form] = ['BrowserPage', 'ProfilesPage', 'SiteRules', 'ProfileForm'].map(
+      (name) => read(`../settings/browser/${name}.svelte`),
     );
-    for (const text of [settings, sites]) expect(text).not.toMatch(/browser\.(?:clearData|removeProfile)\(/u);
+    for (const text of [settings, sites, form])
+      expect(text).not.toMatch(/browser\.(?:clearData|removeProfile)\(/u);
     // Data goes in one place, when its question is answered with yes.
     expect(profiles?.match(/browser\.(?:clearData|removeProfile)\(/gu)).toHaveLength(2);
     expect(profiles?.match(/\bconfirmed\(\)/gu)).toHaveLength(2);
-    expect(profiles).toMatch(/<AlertDialog\.Action\s[^>]*onclick=\{\(\) => void confirmed\(\)\}/u);
+    expect(profiles).toMatch(/<ConfirmDialog\s[^>]*onconfirm=\{\(\) => void confirmed\(\)\}/u);
   });
 
   it('no component reaches past the port', () => {
-    const names = readdirSync(new URL('../components/browser/', import.meta.url)).filter((n) =>
-      n.endsWith('.svelte'),
+    const names = ['', '../settings/browser/'].flatMap((folder) =>
+      readdirSync(new URL(`../components/browser/${folder}`, import.meta.url))
+        .filter((n) => n.endsWith('.svelte'))
+        .map((n) => `${folder}${n}`),
     );
     expect(names.length).toBeGreaterThan(15);
     for (const name of names)

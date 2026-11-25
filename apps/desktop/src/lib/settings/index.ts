@@ -24,7 +24,8 @@ const WORDS: Readonly<Partial<Record<SettingsSection, string>>> = {
   tools: 'extensions plugins mcp servers skills hooks',
   permissions: 'rules allow deny',
   editor: 'languages servers shell code',
-  browser: 'web pages links search cookies',
+  browserProfiles: 'browser cookies sign in signed private colour',
+  browser: 'web pages search smartscreen microsoft camera microphone location clipboard',
   about: 'version updates programs logs licenses problems',
 };
 
@@ -45,6 +46,14 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'appearance', row: 'theme', label: 'settings.look.theme', words: 'black fog dark light' },
   { section: 'appearance', row: 'text-size', label: 'settings.look.size', words: 'text font' },
   { section: 'appearance', row: 'code-font', label: 'settings.look.font', words: 'mono' },
+  {
+    section: 'browser',
+    row: 'browser-search',
+    label: 'browser.settings.searchWith',
+    words: 'engine duckduckgo google bing',
+  },
+  { section: 'browser', row: 'browser-smartScreen', label: 'browser.settings.smart', words: 'microsoft' },
+  { section: 'browser', row: 'browser-lists', label: 'browser.settings.lists', words: 'microsoft tracking' },
   { section: 'about', row: 'folder-data', label: 'settings.about.folder.data', words: 'folder' },
   { section: 'about', row: 'folder-logs', label: 'settings.about.folder.logs', words: 'folder' },
 ];
