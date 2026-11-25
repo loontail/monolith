@@ -810,7 +810,11 @@ fn a_file_is_a_mebibyte_at_most() {
     let file = account(&tmp, &body(max - fixed));
     let etag = file.read().unwrap().etag;
     let op = SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 0, raw: "a".into(), cut: None };
-    assert_eq!(apply(&file, Known::Etag(&etag), &op).unwrap_err(), SettingsError::TooLarge, "it would become too large");
+    assert_eq!(
+        apply(&file, Known::Etag(&etag), &op).unwrap_err(),
+        SettingsError::TooLarge,
+        "it would become too large"
+    );
     std::fs::write(file.path(), body(max - fixed + 1)).unwrap();
     assert_eq!(file.read().unwrap_err(), SettingsError::TooLarge);
     std::fs::write(file.path(), body(max - fixed - 3)).unwrap();
@@ -973,7 +977,8 @@ mod clicks {
         let a = adapter(&tmp);
         let p = profile(&tmp, "ab12cd34");
         let by = clicked();
-        let put = |raw: &str| SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 0, raw: raw.into(), cut: None };
+        let put =
+            |raw: &str| SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 0, raw: raw.into(), cut: None };
         let (one, two) = tokio::join!(
             a.settings_apply(&by, &p, file.clone(), Known::Now, put("x"), false),
             a.settings_apply(&by, &p, file.clone(), Known::Now, put("y"), false),
