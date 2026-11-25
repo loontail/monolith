@@ -1040,7 +1040,7 @@ export class ChatTimeline {
       case 'usage':
         // Each API response of the main conversation: the context ring's figure.
         if (e.contextTokens !== null) this.usage = { ...this.usage, contextTokens: e.contextTokens };
-        if (e.usage) this.tokens.main(e.messageId ?? `seq-${e.seq}`, e.model, e.usage);
+        if (e.messageId && e.usage) this.tokens.main(e.messageId, e.model, e.usage);
         break;
       case 'agentUsage':
         this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage, e.agentId);

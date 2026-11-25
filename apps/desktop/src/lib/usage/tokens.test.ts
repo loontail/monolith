@@ -226,6 +226,19 @@ describe("a chat's tokens between the turns", () => {
     expect(t.total).toBe(156 + 511);
   });
 
+  it('counts a response with its message id and its usage only; the context follows any', () => {
+    const timeline = new ChatTimeline((run) => run());
+    const seen = (payload: Row['payload']) => {
+      timeline.apply(events([other('usageUpdated', payload)]));
+      return [timeline.tokens.total, timeline.usage.contextTokens];
+    };
+    expect(seen({ usage: { ...usage(2, 100, 8) }, contextTokens: 110, model: 'm' })).toEqual([0, 110]);
+    expect(seen({ messageId: 'm1', contextTokens: 120, model: 'm' })).toEqual([0, 120]);
+    expect(seen({ messageId: 'm1', usage: { ...usage(2, 100, 8) }, contextTokens: 130, model: 'm' })).toEqual(
+      [110, 130],
+    );
+  });
+
   it('a cache read is no new token', () => {
     const t = new ChatTokens();
     t.main('m1', 'm', usage(2, 100, 8, 0));

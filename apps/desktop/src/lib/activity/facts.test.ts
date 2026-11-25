@@ -157,7 +157,7 @@ describe('the events', () => {
       model: 'm',
       contextTokens: 10,
     });
-    // An event of before, and broken figures.
+    // Missing fields, and broken figures.
     expect(parse(ev('usageUpdated', { contextTokens: 10 }))).toMatchObject({ messageId: null, usage: null });
     expect(parse(ev('usageUpdated', { usage: { input: 'x', output: -4 } }))).toMatchObject({
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

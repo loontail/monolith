@@ -72,7 +72,7 @@ export type UsageEvent =
   | {
       /** An API response of the main conversation. */
       type: 'usage';
-      /** The response, by its message id; null in an event without one. */
+      /** The response, by its message id; without one its usage is not counted. */
       messageId: string | null;
       usage: Usage | null;
       contextTokens: number | null;
