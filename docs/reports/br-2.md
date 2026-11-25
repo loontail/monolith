@@ -65,11 +65,13 @@ Six findings of the reviewers, all confirmed and fixed:
 | `own_listeners_are_listed` bound `0.0.0.0` and `[::]`: a firewall prompt on the desktop and a rule left behind | loopback only | the same test |
 | No test went the whole way of a terminal's server; no test of the local page's menu | `a_server_of_a_shell_is_its_projects` (real shell, job, `of_shells`, `attribute`); the context-menu test right-clicks two links of a local page | both |
 
-Checked after the fixes: `scripts\check.ps1 -Fast` all PASS; `cargo test -p monolith-browser` 115 (two process-timing live tests failed once while the gate's lint ran beside them and passed alone), `-p monolith-desktop` 438; vitest of `lib/browser`, `components/browser` and `lib/dev`: 110; scenes `browser-find` and `browser-zoom` looked at.
+Then `main` at bfe83dc (DS-3) was merged: its `pane.dom.test.ts` (the pane under the registry's layers) and this one's are one file now, a `describe` each; the tests of the not-arrived page use the registry's `data-overlay` marks.
+
+Checked after the fixes and the merge: `scripts\check.ps1 -Fast` all PASS; `cargo test -p monolith-browser` 115: live tests that wait for tabs and processes (`identities_are_apart_and_wiped_at_exit`, `the_browser_ends_with_a_crashed_app`, `a_kept_profile_is_signed_in_after_a_restart`, `tabs_navigate_hide_and_stop`) failed now and then under the shared machine's load, `tabs_navigate_hide_and_stop` also on the engine as it was before the review, and all passed alone; `-p monolith-desktop` 438; `pnpm -C apps/desktop test` 1988 (one viewer test timed out under load and passed alone); scenes `browser-find` and `browser-zoom` looked at.
 
 ## Not verified
 
 - Ctrl chords and the context menu by hand, spelling suggestions in it, pinch zoom, several monitors, a runtime older than 139.
 - The chats' part of the local servers end to end (`ChatSession::process_ids` with a CLI that starts a server): the fake CLI starts no server.
 - The firewall rules the old listener test left on this machine (for `monolith_browser-e4ce03595eaba57f.exe` of slots s7 and s10) are still there; removing them is the user's.
-- `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry, which DS-3 builds and which is not on `main` yet (41dbeb4). The engine, `browser_place` and the port take them.
+- `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry (DS-3, on `main` since bfe83dc). The engine, `browser_place` and the port take them.
