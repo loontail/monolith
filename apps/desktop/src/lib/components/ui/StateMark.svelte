@@ -13,6 +13,18 @@
     off: 'ui.mark.off',
   };
 
+  /** A dot, a ring, or nothing; what works has a spinner instead. */
+  const LOOK: Readonly<Record<Exclude<MarkState, 'working'>, string>> = {
+    needsYou: 'dot-attention',
+    result: 'dot-ok',
+    done: 'dot-ok',
+    failed: 'dot-error',
+    stopped: 'border-[1.5px] border-muted',
+    available: 'border-[1.5px] border-muted',
+    off: 'bg-selected forced-colors:border forced-colors:border-[GrayText]',
+    none: '',
+  };
+
   /** What a mark is called; an empty one has no name. */
   export function markName(state: MarkState): MessageKey | null {
     return state === 'none' ? null : NAMES[state];
@@ -43,34 +55,6 @@
   {#if state === 'working'}
     <Spinner size={size === 'badge' ? 9 : size === 'lg' ? 22 : 12} />
   {:else}
-    <span class={cn('block rounded-full', size === 'badge' ? 'size-[7px]' : 'size-2', state)}></span>
+    <span class={cn('block rounded-full', size === 'badge' ? 'size-[7px]' : 'size-2', LOOK[state])}></span>
   {/if}
 </span>
-
-<style>
-  .needsYou {
-    background: var(--attention-fill);
-    border: 1px solid var(--edge-attention);
-  }
-  .result,
-  .done {
-    background: var(--ok-fill);
-    border: 1px solid var(--edge-ok);
-  }
-  .failed {
-    background: var(--error-fill);
-  }
-  .stopped,
-  .available {
-    border: 1.5px solid var(--fg-muted);
-  }
-  .off {
-    background: var(--selected);
-  }
-  @media (forced-colors: active) {
-    .off {
-      background: none;
-      border: 1px solid GrayText;
-    }
-  }
-</style>

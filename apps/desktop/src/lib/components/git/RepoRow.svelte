@@ -66,10 +66,7 @@
         {r.status.branch ?? t('git.detached', { id: (r.status.head ?? '').slice(0, 7) })}
       </span>
       {#if r.status.ahead > 0}
-        <span
-          class="flex shrink-0 items-center text-attention"
-          title={t('git.ahead', { count: r.status.ahead })}
-        >
+        <span class="flex shrink-0 items-center text-ok" title={t('git.ahead', { count: r.status.ahead })}>
           <ArrowUp class="size-3" />{r.status.ahead}
         </span>
       {/if}

@@ -48,8 +48,40 @@ describe('colours', () => {
     expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
   });
 
+  it('of code stay on the editor’s selection', () => {
+    const rules = sources.flatMap((f) => [...f.text.matchAll(/'[^'\n]*::selection': \{([^}]*)\}/g)]);
+    expect(rules).toHaveLength(2);
+    for (const [rule, body] of rules) expect(body, rule).toContain("color: 'currentcolor'");
+  });
+
+  it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
+    const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
+    // Bars with their percentage beside them, and the Inbox count, which is text on amber.
+    const filled = [
+      'chat/panel/UsageTab',
+      'usage/ContextRing',
+      'InboxButton',
+      'ui/CountBadge',
+      'ui/ProgressBar',
+    ];
+    expect([...new Set(bare)].sort()).toEqual(
+      filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
+    );
+  });
+
   it('follow one switch, data-theme: there is no dark class', () => {
     expect(hits(sources, /(?<![\w-])dark:[a-z-]|:global\(\.dark\)|\.dark\s|class="dark"/g)).toEqual([]);
+  });
+});
+
+describe('the base rules', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+
+  it('give placeholders and native controls the tokens, so no field or box needs a class for it', () => {
+    expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
+    expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
+    expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
   });
 });
 
@@ -72,6 +104,29 @@ describe('text', () => {
     expect(small(walk(viewers, /\.css$/))).toEqual([]);
     // Relative sizes have a floor.
     expect(hits(stylesheets, /font-size:\s*(?!max\(12px)[0-9.]*[0-9](?:em|rem|%)/g)).toEqual([]);
+  });
+
+  it('of CodeMirror’s own is sized by the app: each of its percent sizes has a rule of ours', () => {
+    // An update that brings another one fails here: give it a rule in workspace/editor/setup.ts or
+    // workspace/lsp/features.ts, then list it.
+    const PERCENT: Readonly<Record<string, readonly string[]>> = {
+      autocomplete: ['90%', '50%'], // .cm-completionIcon, .cm-completionIcon-text:after
+      commands: [],
+      language: [],
+      lint: ['70%'], // .cm-diagnosticSource
+      'lsp-client': ['80%', '70%', '80%'], // documentation, signature number, rename's label
+      merge: [],
+      search: ['80%'], // .cm-search label
+      view: ['80%', '70%', '70%'], // .cm-dialog label, .cm-button, .cm-textfield
+    };
+    for (const [name, sizes] of Object.entries(PERCENT)) {
+      const code = readFileSync(
+        fileURLToPath(new URL(`../../node_modules/@codemirror/${name}/dist/index.js`, import.meta.url)),
+        'utf8',
+      );
+      const found = [...code.matchAll(/fontSize: "([0-9.]+(?:%|em))"/g)].map((m) => m[1]);
+      expect(found, name).toEqual(sizes);
+    }
   });
 });
 

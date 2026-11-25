@@ -64,10 +64,10 @@
   const remove = (s: McpServerView, scope: LibraryScope, projectId: ProjectId | null) =>
     void mcp.startRemove({ name: s.name, scope, remote: isRemote(s) }, projectId);
   const TONE = {
-    ok: 'bg-ok-fill',
-    pending: 'bg-attention-fill',
-    attention: 'bg-attention-fill',
-    error: 'bg-error-fill',
+    ok: 'dot-ok',
+    pending: 'dot-attention',
+    attention: 'dot-attention',
+    error: 'dot-error',
     off: 'bg-faint',
   } as Readonly<Record<string, string>>;
 </script>

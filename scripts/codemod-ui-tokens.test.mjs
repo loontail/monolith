@@ -78,5 +78,11 @@ test('a converted file is left alone, and what needs a hand is named', () => {
   assert.equal(rewriteSource(done, 'x.svelte').code, done);
   const { left } = rewriteSource('<p class="text-body bg-white">x</p>\n<p class="shadow-[0_0_1px_red]">y</p>', 'x.svelte');
   assert.deepEqual(left, ['1: bg-white', '2: shadow-[0_0_1px_red]']);
+  // The blue of function names was two things: a renamed file's letter, commits to push.
+  const blue = '<p class="text-body text-[var(--syn-title)]">x</p>';
+  assert.deepEqual(rewriteSource(blue, 'x.svelte'), {
+    code: '<p class="text-nav text-[var(--syn-title)]">x</p>',
+    left: ['1: var(--syn-title)'],
+  });
   assert.equal(rewriteSource("export const c = 'text-body p-1';", 'x.ts').code, "export const c = 'text-nav p-1';");
 });

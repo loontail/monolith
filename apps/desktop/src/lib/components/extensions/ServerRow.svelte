@@ -63,10 +63,10 @@
   let status = $derived(statusKey(row.status));
 
   const DOT: Readonly<Record<string, string>> = {
-    ok: 'bg-ok-fill',
+    ok: 'dot-ok',
     pending: 'bg-muted',
-    attention: 'bg-attention-fill',
-    error: 'bg-error-fill',
+    attention: 'dot-attention',
+    error: 'dot-error',
     off: 'bg-faint',
   };
 
