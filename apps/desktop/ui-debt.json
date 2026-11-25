@@ -1,5 +1,5 @@
 {
-  "max": 232,
+  "max": 231,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -166,7 +166,6 @@
     "src/lib/components/settings/ChatsSection.svelte",
     "src/lib/components/settings/CliSection.svelte",
     "src/lib/components/settings/GeneralSection.svelte",
-    "src/lib/components/settings/NotificationsSection.svelte",
     "src/lib/components/settings/ProjectsSection.svelte",
     "src/lib/components/settings/TerminalSection.svelte",
     "src/lib/components/settings/languages/FeaturesPanel.svelte",
