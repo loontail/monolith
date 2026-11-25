@@ -8,7 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import { hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
-import type { InteractionAnswer, InteractionRequest, Result } from '$lib/runtime/types';
+import type {
+  ChatSendResult,
+  InteractionAnswer,
+  InteractionRequest,
+  OutgoingMessage,
+  Result,
+} from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
@@ -18,7 +24,7 @@ const NOW = Date.now();
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const before = runtime();
 let answer: ReturnType<typeof vi.fn<(id: string, a: InteractionAnswer) => Promise<Result<null>>>>;
-let send: ReturnType<typeof vi.fn>;
+let send: ReturnType<typeof vi.fn<(id: string, m: OutgoingMessage) => Promise<Result<ChatSendResult>>>>;
 
 function open(...requests: InteractionRequest[]): LiveSession {
   const session = new LiveSession('s1');
@@ -37,7 +43,7 @@ const answers = () => answer.mock.calls.map(([, a]) => a);
 
 beforeEach(() => {
   answer = vi.fn(async () => ok(null));
-  send = vi.fn(async () => ok({ itemId: null, held: false, queued: false }));
+  send = vi.fn(async () => ok<ChatSendResult>({ itemId: null, held: false, queued: false, reason: null }));
   useRuntime({
     ...notConnected,
     available: true,
