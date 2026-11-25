@@ -1,21 +1,30 @@
+<script lang="ts" module>
+  import type { FolderState } from '$lib/git/api';
+
+  /** What a file's Diff or Blame knows of its repository before git's view shows. */
+  export type GitFileState =
+    | { kind: 'reading' }
+    /** The folder has no repository to read it from. */
+    | { kind: 'folder'; folder: FolderState }
+    /** The file's root is gone. */
+    | { kind: 'gone' }
+    | { kind: 'failed'; message: string };
+</script>
+
 <script lang="ts">
-  // What stands in a file's Diff or Blame while git has nothing to show of it, and why.
+  // What stands in a file's Diff or Blame while git has no view of it, and why.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { FolderState } from '$lib/git/api';
-  import type { GitFileView } from '$lib/workspace/gitFile.svelte';
   import RefusedFolder from '../workspace/RefusedFolder.svelte';
 
   interface Props {
-    view: GitFileView<unknown>;
+    state: GitFileState;
     /** What is being read. */
     reading: string;
-    /** Words for a failure that has its own. */
-    failures?: Readonly<Record<string, MessageKey>>;
     onretry: () => void;
   }
 
-  let { view, reading, failures = {}, onretry }: Props = $props();
+  let { state: shown, reading, onretry }: Props = $props();
   const t = i18n.t;
 
   /** A spinner only for what takes a moment. */
@@ -35,7 +44,7 @@
 
   let late = $state(false);
   $effect(() => {
-    if (view.kind !== 'reading') return;
+    if (shown.kind !== 'reading') return;
     const timer = setTimeout(() => (late = true), WAIT_MS);
     return () => clearTimeout(timer);
   });
@@ -43,12 +52,12 @@
   let again = $derived([{ label: t('file.do.retry'), onclick: onretry }]);
 </script>
 
-{#if view.kind === 'reading'}
+{#if shown.kind === 'reading'}
   {#if late}<LoadingState scale="page" text={reading} />{/if}
-{:else if view.kind === 'gone'}
+{:else if shown.kind === 'gone'}
   <EmptyState scale="page" text={t('file.state.gone')} />
-{:else if view.kind === 'folder'}
-  {@const folder = view.folder}
+{:else if shown.kind === 'folder'}
+  {@const folder = shown.folder}
   {#if folder.state === 'refused'}
     <div class="p-4"><RefusedFolder reason={folder.reason} /></div>
   {:else}
@@ -59,11 +68,6 @@
       actions={folder.state === 'none' ? [] : again}
     />
   {/if}
-{:else if view.kind === 'failed'}
-  {@const own = view.code ? failures[view.code] : undefined}
-  {#if own}
-    <EmptyState scale="page" text={t(own)} />
-  {:else}
-    <ErrorState scale="page" text={t('file.git.failed')} details={view.message} actions={again} />
-  {/if}
+{:else}
+  <ErrorState scale="page" text={t('file.git.failed')} details={shown.message} actions={again} />
 {/if}

@@ -4,6 +4,7 @@
   // shows. A narrow header leaves out the folder, then all chips but the one that is on.
   import { Button, Chips, Menu, Pressable, Tip } from '$lib/components/ui';
   import { CircleX, TriangleAlert } from '$lib/components/ui/icons';
+  import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainTitle } from '$lib/layout/title';
@@ -38,11 +39,13 @@
   let width = $state(NO_FOLDER);
   let name = $derived(plainTitle(doc.name));
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
+  /** A file in conflict is merged where its diff would show (git.md 2.10). */
+  let merge = $derived(git.diffSource(tab.id).kind === 'conflict' || git.conflictAt(doc.path));
+  const label = (mode: FileMode) =>
+    mode === 'diff' && merge ? t('file.mode.merge') : t(`file.mode.${mode}`);
   /** What is not text has its preview, and nothing to choose. */
   let items = $derived(
-    modes.length > 1 || modes[0] === 'edit'
-      ? modes.map((value) => ({ value, label: t(`file.mode.${value}`) }))
-      : [],
+    modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: label(value) })) : [],
   );
   let found = $derived(problems.inFile(doc.path));
   let Problem = $derived(found.errors > 0 ? CircleX : TriangleAlert);
@@ -110,7 +113,7 @@
           <Menu.Trigger>
             {#snippet child({ props })}
               <Button {...props} size="sm" variant="quiet" chevron data-file-modes>
-                {t(`file.mode.${mode}`)}
+                {label(mode)}
               </Button>
             {/snippet}
           </Menu.Trigger>

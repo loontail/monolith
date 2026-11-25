@@ -41,6 +41,7 @@
   // unsaved new file has its own pane until it is a file (FE-3).
   import { untrack } from 'svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import type { TabRef } from '$lib/layout/strip';
@@ -95,6 +96,8 @@
       return;
     }
     rememberMode(doc.name, next);
+    // The chip's Diff is against the last commit; a row of the Changes panel asks for its own side.
+    if (next === 'diff') git.setDiffSource(tab.id, null);
     layout.patch(tab.id, { mode: next });
   }
 
