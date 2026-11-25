@@ -5645,7 +5645,7 @@ export type PlanWindow = PlanWindow_Serialize | PlanWindow_Deserialize;
 export type PlanWindow_Deserialize = {
 	/**
 	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
-	 *  `overage`, â€¦, or `model_scoped` with its `label`.
+	 *  `overage`, …, or `model_scoped` with its `label`.
 	 */
 	window: string,
 	/**  The display name of a model-scoped window (`get_usage`). */
@@ -5667,7 +5667,7 @@ export type PlanWindow_Deserialize = {
 export type PlanWindow_Serialize = {
 	/**
 	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
-	 *  `overage`, â€¦, or `model_scoped` with its `label`.
+	 *  `overage`, …, or `model_scoped` with its `label`.
 	 */
 	window: string,
 	/**  The display name of a model-scoped window (`get_usage`). */
