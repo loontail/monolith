@@ -256,7 +256,7 @@ mod tests {
         let roots = git.checkout(&repo).unwrap().roots.clone();
         let op = crate::git::state::Op { name: "stage", repo: "r", roots: &roots, own_locks: true };
         let err = state
-            .write(&git, &op, |run| {
+            .write(&git, &op, monolith_git::ProcessUse::Write, |run| {
                 run.cancel.cancel();
                 Err::<(), _>(monolith_git::GitError::Cancelled { command: "add".into(), gone: true })
             })
