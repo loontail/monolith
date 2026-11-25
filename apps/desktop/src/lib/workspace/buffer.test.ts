@@ -294,6 +294,9 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
     expect(state.writes).toHaveLength(1);
   });
 
+  const ms = (n: number) => new Promise<void>((r) => setTimeout(r, n));
+  const never = () => new Promise<void>(() => undefined);
+
   it('a save that runs already is waited for, but not for ever', async () => {
     disk(MIXED);
     const { store, doc } = await dirty();
@@ -302,11 +305,13 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
     expect(await store.flushForQuit()).toEqual([]);
     const slow = await dirty();
     slow.doc.saving = true;
+    const save = vi.spyOn(slow.doc, 'save');
     expect(await slow.store.flushForQuit(120)).toEqual([slow.doc]);
+    // It ends after the question opened: nothing more is saved without the user.
+    slow.doc.saving = false;
+    await ms(60);
+    expect(save).not.toHaveBeenCalled();
   });
-
-  const ms = (n: number) => new Promise<void>((r) => setTimeout(r, n));
-  const never = () => new Promise<void>(() => undefined);
 
   it('what the user types while the files are saved is saved too', async () => {
     const { state } = disk(MIXED);

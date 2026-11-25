@@ -365,7 +365,8 @@ export class FilesStore {
     const until = Date.now() + withinMs;
     const settle = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, () => Date.now() < until);
-      if (doc.isDirty && doc.blocker() === null) await doc.save();
+      // Not late: from then on the user decides about it.
+      if (doc.isDirty && Date.now() < until && doc.blocker() === null) await doc.save();
     };
     const saves = (doc: FileDoc) => [null, 'saving'].includes(doc.blocker());
     if (this.autosave.enabled)
