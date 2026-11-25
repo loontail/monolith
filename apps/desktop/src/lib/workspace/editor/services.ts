@@ -11,7 +11,7 @@ export interface BufferService {
   attach(buffer: Buffer): void;
   /** Its tab closed, or it was read again (a new buffer follows). */
   detach(buffer: Buffer): void;
-  /** Before a save the user asked for; may change the buffer (format on save). */
+  /** Before a save the user asked for; may change the buffer (format on save). A failure is logged. */
   beforeSave?(buffer: Buffer): Promise<void>;
 }
 

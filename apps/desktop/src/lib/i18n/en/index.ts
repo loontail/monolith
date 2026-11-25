@@ -25,6 +25,7 @@ import { intel } from './intel';
 import { layout } from './layout';
 import { library } from './library';
 import { lifecycle } from './lifecycle';
+import { lifetime } from './lifetime';
 import { lsp } from './lsp';
 import { mcp } from './mcp';
 import { panel } from './panel';
@@ -74,6 +75,7 @@ export const EN_AREAS = {
   documents,
   permissions,
   attention,
+  lifetime,
   review,
   git,
   search,

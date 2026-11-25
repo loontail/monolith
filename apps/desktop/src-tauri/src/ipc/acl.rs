@@ -101,6 +101,30 @@ fn the_main_webview_reaches_every_app_command() {
     assert_eq!(invoke(&main, "plugin:app|version", APP_ORIGIN), Ok(json!(env!("CARGO_PKG_VERSION"))));
 }
 
+/// The tray and its menu are the core's own (tray.rs): the `tray-icon` feature registers their
+/// plugins, and the capability grants neither, so no page can make, read or change one.
+#[test]
+fn the_page_reaches_no_tray_and_no_menu_command() {
+    let app = app();
+    let main = webview(&app, "main");
+    for cmd in [
+        "plugin:tray|new",
+        "plugin:tray|get_by_id",
+        "plugin:tray|remove_by_id",
+        "plugin:tray|set_icon",
+        "plugin:tray|set_menu",
+        "plugin:tray|set_tooltip",
+        "plugin:tray|set_visible",
+        "plugin:menu|new",
+        "plugin:menu|create_default",
+        "plugin:menu|popup",
+        "plugin:menu|set_as_app_menu",
+        "plugin:menu|set_as_window_menu",
+    ] {
+        assert_refused(invoke(&main, cmd, APP_ORIGIN), cmd);
+    }
+}
+
 #[test]
 fn a_second_webview_with_a_local_page_reaches_no_command() {
     let app = app();

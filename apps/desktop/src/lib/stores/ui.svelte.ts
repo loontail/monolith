@@ -22,8 +22,6 @@ export interface ViewEntry<Id extends string = string> {
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'settings.general' },
   { id: 'chats', label: 'settings.chats' },
-  // W3-11: a switch per kind of Windows notification, and the taskbar count.
-  { id: 'notifications', label: 'attention.section' },
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'terminal', label: 'settings.terminal' },
@@ -132,6 +130,8 @@ export class UiStore {
   /** The text the palette opens with (e.g. a filter token). */
   paletteQuery = $state('');
   settingsOpen = $state(false);
+  /** The Inbox shows (the title bar's popover). */
+  inboxOpen = $state(false);
   section = $state<SettingsSection>('general');
   /** The open chat; null shows the home screen. */
   chatId = $state<string | null>(null);
@@ -163,6 +163,13 @@ export class UiStore {
 
   closeSettings(): void {
     this.settingsOpen = false;
+  }
+
+  /** The Inbox, over whatever is on screen (a notification without a chat, the tray menu). */
+  openInbox(): void {
+    this.paletteOpen = false;
+    this.settingsOpen = false;
+    this.inboxOpen = true;
   }
 
   /** Shows `panel` in the bottom panel, or hides the panel when it already shows it. */

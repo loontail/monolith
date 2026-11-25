@@ -14,7 +14,6 @@
   import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
-  let open = $state(false);
   const kindLabel: Record<CardKind, MessageKey> = {
     permission: 'card.kind.permission',
     question: 'card.kind.question',
@@ -28,7 +27,7 @@
   let waiting = $derived(
     app.sessions.filter((s) => !s.session.archived && s.openInteractions > 0 && !withCards.has(s.session.id)),
   );
-  // The same count as the taskbar's (W3-11).
+  // The chats that wait: the same count as the taskbar's and the tray's.
   let count = $derived(needsYouCount(cards, app.sessions));
 
   function line(entry: CardEntry): string {
@@ -43,11 +42,11 @@
     const chat = app.chat(entry.request.sessionId);
     if (chat) ui.openChat(chat.session.id, chat.session.projectId);
     sessions.requestFocus(entry.request.id);
-    open = false;
+    ui.inboxOpen = false;
   }
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open={ui.inboxOpen}>
   <Popover.Trigger>
     {#snippet child({ props })}
       <IconButton
@@ -109,7 +108,7 @@
               class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover"
               onclick={() => {
                 ui.openChat(item.session.id, item.session.projectId);
-                open = false;
+                ui.inboxOpen = false;
               }}
             >
               <StateIcon state={chatState(item.session.status)} />

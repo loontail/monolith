@@ -1,4 +1,4 @@
-// English UI strings for the window shell: title bar, Inbox, warnings, palette, links, About, quit.
+// English UI strings for the window shell: title bar, Inbox, warnings, palette, links, About.
 
 import { area } from './area';
 
@@ -15,7 +15,6 @@ export const app = area(
     'cmd.',
     'link.',
     'about.',
-    'quit.',
     'common.',
   ],
   {
@@ -127,13 +126,6 @@ export const app = area(
     'link.reason.noHost': 'it has no site name.',
     'link.reason.credentials': 'it carries a user name or password.',
     'link.openFailed': 'The browser could not be started: {message}',
-
-    'quit.title': 'Quit Monolith?',
-    'quit.body':
-      'These chats are still running. Stopping them ends each one the way its terminal would, then Monolith closes.',
-    'quit.untitled': 'Untitled chat',
-    'quit.stop': 'Stop them and quit',
-    'quit.stopping': 'Stopping…',
 
     'common.dismiss': 'Dismiss',
     'common.cancel': 'Cancel',

@@ -2,7 +2,7 @@
 // `Api` so tests can pass a fake; components import `api` from here. Debug builds can put
 // the dev mocks behind `api` (useApi, called only from $lib/dev before anything loads).
 
-import { commands, events, type RunningSession } from './bindings';
+import { commands } from './bindings';
 
 export type Api = Pick<
   typeof commands,
@@ -36,17 +36,6 @@ export function useApi(next: Api): void {
 /** The generated bindings themselves (the dev mocks pass some calls through). */
 export const bindings: Api = commands;
 
-/**
- * Quitting with running sessions (docs/design/session-runtime.md "Exit"): the core keeps
- * the window open and sends `quit-requested`; `answer(true)` stops the sessions and quits,
- * `answer(false)` cancels. Outside the app `onRequested` rejects (no event system).
- */
-export const quit = {
-  onRequested: (handler: (sessions: RunningSession[]) => void) =>
-    events.quitRequested.listen((event) => handler(event.payload.sessions)),
-  answer: (stopSessions: boolean) => commands.appQuit(stopSessions),
-};
-
 export type {
   AppInfo,
   AppWarning,
@@ -54,7 +43,6 @@ export type {
   Profile,
   ProjectId,
   ProjectItem,
-  RunningSession,
   SessionListItem,
   SessionStatus,
   SettingKey,

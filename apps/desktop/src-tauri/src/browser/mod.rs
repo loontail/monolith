@@ -120,6 +120,21 @@ pub struct BrowserState {
     last_slot: Mutex<u8>,
     /// The start sweep ran (a tab waits for it).
     swept: Mutex<bool>,
+    /// Why the pages are off: the main window is minimized, or in the tray.
+    away: Mutex<Away>,
+}
+
+/// The main window is not on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Away {
+    minimized: bool,
+    hidden: bool,
+}
+
+impl Away {
+    fn any(self) -> bool {
+        self.minimized || self.hidden
+    }
 }
 
 impl BrowserState {
@@ -141,6 +156,7 @@ impl BrowserState {
             sites_loaded: Mutex::default(),
             last_slot: Mutex::default(),
             swept: Mutex::new(false),
+            away: Mutex::default(),
         }
     }
 
@@ -328,9 +344,28 @@ impl BrowserState {
 
     /// The main window was resized, minimized or restored.
     pub fn window_resized(&self, app: &AppHandle) {
+        let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok()).unwrap_or(false);
+        self.window_minimized(minimized);
+    }
+
+    fn window_minimized(&self, minimized: bool) {
+        self.set_away(|away| away.minimized = minimized);
+    }
+
+    /// The main window went to the tray, or came back (tray.rs): its pages are off meanwhile, as
+    /// while it is minimized. Coming back shows the active tab again.
+    pub fn window_hidden(&self, hidden: bool) {
+        self.set_away(|away| away.hidden = hidden);
+    }
+
+    fn set_away(&self, change: impl FnOnce(&mut Away)) {
+        let any = {
+            let mut away = lock(&self.away);
+            change(&mut away);
+            away.any()
+        };
         if let Some(engine) = self.running() {
-            let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok());
-            engine.window_minimized(minimized.unwrap_or(false));
+            engine.window_minimized(any);
         }
     }
 

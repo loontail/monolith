@@ -6,7 +6,7 @@ use std::sync::Arc;
 use monolith_core::Profile;
 use monolith_store::SessionFilter;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use super::{AppInfo, AppState, BuildInfo, IpcError, SessionListItem, StorageMode, join_error};
 use crate::settings::SettingKey;
@@ -40,7 +40,8 @@ pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, IpcError> {
     Ok(app_info_for(&state))
 }
 
-/// The stored value of a whitelisted setting, or null when unset (the UI has defaults).
+/// The stored value of a whitelisted setting. Unset, a switch reads as its default
+/// ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result<Option<Value>, IpcError> {
@@ -48,14 +49,16 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
     let value =
         tauri::async_runtime::spawn_blocking(move || store.setting_get(key.as_str())).await.map_err(join_error)??;
     // A stored value outside the whitelist (older build, manual edit) reads as unset.
-    Ok(value.filter(|v| key.validate(v).is_ok()))
+    Ok(value.filter(|v| key.validate(v).is_ok()).or_else(|| key.default_flag().map(Value::Bool)))
 }
 
 /// Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-/// from the next chat launch on.
+/// from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
+/// chat needs you") at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
+    app: AppHandle,
     state: State<'_, AppState>,
     rt: State<'_, Arc<crate::runtime::Runtime>>,
     key: SettingKey,
@@ -67,8 +70,13 @@ pub async fn settings_set(
     tauri::async_runtime::spawn_blocking(move || store.setting_set(key.as_str(), &saved))
         .await
         .map_err(join_error)??;
-    if key == SettingKey::ChatThinkingSummaries {
-        rt.adapter.set_thinking_summaries(value.as_bool().unwrap_or(true));
+    match key {
+        SettingKey::ChatThinkingSummaries => {
+            rt.adapter.set_thinking_summaries(value.as_bool().unwrap_or(true));
+        }
+        SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
+        SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
+        _ => {}
     }
     tracing::info!(key = key.as_str(), "setting saved");
     Ok(())

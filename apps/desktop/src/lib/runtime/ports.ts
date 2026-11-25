@@ -17,6 +17,7 @@ import type {
   FolderRule,
   TerminalCommand,
   ApplyOutcome,
+  AutostartView,
   BackgroundResult,
   ChatOptions,
   ChatSendResult,
@@ -26,11 +27,13 @@ import type {
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
+  LimitReset,
   LineageLink,
   LineagePage,
   BypassResult,
   ChatMode,
   ModelInfo,
+  NotificationsState,
   NotifyKind,
   NotifyOutcome,
   OutgoingMessage,
@@ -41,12 +44,16 @@ import type {
   ProfileId,
   ProfileView,
   ProjectId,
+  QuitAnswer,
+  QuitOutcome,
+  QuitRequested,
   RequestId,
   Result,
   RuntimeStatus,
   SessionEvent,
   SessionId,
   SettingsApplied,
+  SettingsPage,
   SignInEvent,
   StopIdleResult,
   TaskOutputView,
@@ -85,6 +92,8 @@ export interface TerminalSource {
   write(data: string, cause?: InputCause): void;
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
+  /** The view has taken in this much output: more may come (a shell -> `shell_ack`). */
+  ack?(bytes: number): void;
   /**
    * Delivers output (raw bytes) and terminal events to one view. `replay` marks scrollback
    * replayed by `terminal_attach`: the view must not answer queries inside it. Returns the
@@ -562,19 +571,61 @@ export interface PermissionsPort {
 }
 
 /**
- * Attention (W3-11; docs/design/attention.md): Windows notifications and the taskbar count.
- * The UI decides when; the core builds the text from the store (the chat's name and the
- * tool, never a command, path or prompt), shows it only while the window is not focused and
- * with its switch on. A click reaches the UI as `onActivated` with the chat and the card,
- * which only opens them: nothing here answers a card (brief 8.4, C4).
+ * Attention (W3-11, AI-4; docs/design/attention.md): Windows notifications, the taskbar count and
+ * the tray icon. The UI says when a chat has something to say; the core builds the text from the
+ * store (the chat's name and the tool, never a command, path or prompt) and shows it only while the
+ * window is not in front and with its switch on (it alone decides that). A click reaches the UI as
+ * `onActivated` with the chat and the card, which only opens them: nothing here answers a card
+ * (brief 8.4, C4).
  */
 export interface AttentionPort {
   /** -> `attention_notify(kind, sessionId, requestId)`: what it did. */
   notify(kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null): Promise<Result<NotifyOutcome>>;
-  /** -> `attention_badge(count)`: the cards that wait, on the taskbar button (0 clears it). */
-  badge(count: number): Promise<Result<null>>;
-  /** `attention-activated`: the user clicked a notification. Returns the unsubscribe function. */
-  onActivated(handler: (target: { sessionId: SessionId; requestId: RequestId | null }) => void): () => void;
+  /**
+   * -> `attention_state(needsYou, working, unsaved)`: the chats that wait, whether something works
+   * and the files that are not saved, for the taskbar count, the tray icon and a quit.
+   */
+  state(needsYou: number, working: boolean, unsaved: number): Promise<Result<null>>;
+  /** -> `attention_status()`: whether Windows shows the app's notifications. */
+  status(): Promise<Result<NotificationsState>>;
+  /** -> `open_windows_settings(page)`: a page of Windows' own Settings, on the user's click. */
+  openSettings(page: SettingsPage): Promise<Result<null>>;
+  /**
+   * `attention-activated`: the user clicked a notification; without a chat it opens the Inbox.
+   * Returns the unsubscribe function, as the two below do.
+   */
+  onActivated(
+    handler: (target: { sessionId: SessionId | null; requestId: RequestId | null }) => void,
+  ): () => void;
+  /**
+   * `limit-reset`: a limit of an account has reset (once, whatever the switch says). `notice`: the
+   * UI says it, because Windows does not.
+   */
+  onLimitReset(handler: (reset: LimitReset) => void): () => void;
+  /** `open-inbox`: Inbox in the tray menu. */
+  onOpenInbox(handler: () => void): () => void;
+}
+
+/**
+ * The app's own lifetime (ADR 0027): start with Windows and the quit flow. Every quit asks the UI
+ * (`onQuitRequested`), which answers at once when nothing would be lost, else says that it asks, and
+ * answers with the user's click. Only that ends a chat with work, and only one that was listed.
+ */
+export interface LifetimePort {
+  /** -> `autostart_get()`: as the system has it. */
+  autostart(): Promise<Result<AutostartView>>;
+  /** -> `autostart_set(on)`: the user's switch; what the system has then. */
+  setAutostart(on: boolean): Promise<Result<AutostartView>>;
+  /** `quit-requested`: the chats that would lose work. Returns the unsubscribe function. */
+  onQuitRequested(handler: (quit: QuitRequested) => void): () => void;
+  /**
+   * -> `app_quit(request, answer)`: the dialog is open (`asking`), the user goes on (`cancel`), or
+   * quits (`quit`, with the chats that were listed). A quit is answered with `ask` when another
+   * chat works by now: nothing ended, and its list is the next question.
+   */
+  answerQuit(request: number, answer: QuitAnswer): Promise<Result<QuitOutcome>>;
+  /** -> `app_quit_request()`: "Quit Monolith", as in the tray menu. */
+  requestQuit(): Promise<Result<null>>;
 }
 
 export interface Runtime {
@@ -596,4 +647,5 @@ export interface Runtime {
   readonly extensions: ExtensionsPort;
   readonly permissions: PermissionsPort;
   readonly attention: AttentionPort;
+  readonly lifetime: LifetimePort;
 }
