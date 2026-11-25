@@ -42,7 +42,11 @@ Keys of one thing are not `SettingKey`s and are written only by their commands: 
 - **Folders** (`project_folder_add/remove`): folders every chat of the project gets as `--add-dir` from its next start, and the folders one chat was granted ("Only in <chat>", removed through the chat). An account's folder is refused.
 - **Trust**: Trusted, Not trusted yet, Changed since you trusted it, Blocked: <reason>, or why it could not be read; Review opens the trust dialog over Settings, which offers Stop trusting when the folder is trusted (`project_trust_revoke`; the next start asks again).
 - **Removal** (`RemoveProjectDialog`, `project_remove(id, deleteChats)`): the folder stays; the project's chats go with it when it has any; refused while one of them works (only Close).
-- **Slots** (`projects/cards.ts`): `PROJECT_CARDS` between the head and the folders (GP-4: Git profile, New worktree) and `TRUST_ROWS` under the trust row. An area adds a line.
+- **Slots** (`projects/cards.ts`): `PROJECT_CARDS` between the head and the folders and `TRUST_ROWS` under the trust row. An area adds a line. GP-4's (redesign/git-profiles.md 2.5):
+  - **Git profile** (`ProjectGitCard`, `lib/git-profiles/projects.svelte.ts` over `git_project_identities`): "Commits" and the profile select for one repository; a row per repository (nested ones and submodules, not worktrees) for several, the path under a name two share. The select (`git-profiles/ProfileSelect`) is the commit button's pick: the compact menu, then "Git's own settings"; the dot and the state line of 2.3; a pick that could not be written goes back with its reason and Try again. Looking, no repository, a list that failed and a repository git cannot read each have their row.
+  - **New worktree** (`ProjectWorktreeCard`, `lib/worktrees/setup.svelte.ts`), only in a repository: Copy files (the patterns, or "Nothing") and Run (the command in mono, or "Nothing"), each with Edit. `CopyFilesDialog` (Save or Ctrl+Enter; a file changed on disk meanwhile offers "Use the new file" and "Save anyway") and `RunDialog` (Save or Enter) are the only writers ([worktrees.md](worktrees.md)).
+  - **Browser profile** (`ProjectBrowserCard`, browser.md 0.1): "Last used" or a browser profile for the project's new tabs.
+  - **Folders of other Windows users** (`ForeignFolderRow` in the Trust card, `git_trusted_folders`): each with Remove (`git_untrust_folder`), after which Monolith's git refuses the folder again.
 
 ## Editor and terminal
 
