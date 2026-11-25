@@ -509,7 +509,7 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let folders = [(id("app"), project.path().to_path_buf()), (id("tools"), exe.parent().unwrap().to_path_buf())];
         let base_env = || monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string());
-        // No Git profile's keys for the shell of this test.
+        // No Git profile's tools: the shell's folder is no repository of one.
         let host = ShellHost::new(ShellHostConfig {
             bundled_conpty: None,
             base_env: Box::new(base_env),
