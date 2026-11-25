@@ -256,7 +256,7 @@ impl GitIdentities {
             M::Token => keeps,
         });
         let accounts = match (kind, tools.credential_manager.as_deref()) {
-            (HostKind::Github, Some(exe)) if manager && !act.profile.machine => {
+            (HostKind::Github, Some(exe)) if manager => {
                 let m = monolith_git::credential::Manager {
                     git,
                     exe,
@@ -368,10 +368,7 @@ impl GitIdentities {
         if let Some(account) = &patch.account {
             let options = self.host_options(Some(git), &act.profile.id, host.kind, &host.address)?;
             let known = options.accounts.iter().chain(host.credential_user.iter()).any(|a| a == account);
-            if host.kind != HostKind::Github
-                || host.method != SignInMethod::CredentialManager
-                || !known && !act.profile.machine
-            {
+            if host.kind != HostKind::Github || host.method != SignInMethod::CredentialManager || !known {
                 return Err(refused("accountUnknown", "no such account is signed in"));
             }
             host.credential_user = Some(account.clone());
