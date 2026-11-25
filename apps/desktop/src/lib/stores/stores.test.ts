@@ -67,8 +67,9 @@ describe('AppStore', () => {
     expect(store.loading).toBe(true);
     await first;
     expect([store.loaded, store.loading, store.unreachable]).toEqual([true, false, true]);
-    // An error is an answer, and no list.
+    // An error is an answer, and no list; it says why.
     expect([store.chatsRead, store.projectsRead, store.lists]).toEqual([true, false, null]);
+    expect(store.projectsFailed).toBe('The database is locked');
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists).toBeNull();
@@ -77,6 +78,7 @@ describe('AppStore', () => {
     Object.assign(api, good);
     await store.load();
     expect(store.unreachable).toBe(false);
+    expect(store.projectsFailed).toBeNull();
     expect(store.lists?.projects.map((p) => p.id)).toEqual(['a']);
     expect(store.lists?.sessions).toEqual([]);
     expect(known).toHaveBeenCalledTimes(1);

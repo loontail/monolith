@@ -131,7 +131,11 @@ const locked = () => ({
 });
 
 export const sidebar: MockArea = {
-  flags: { 'lists-locked': 'the chats and projects cannot be read the first time' },
+  flags: {
+    'lists-locked': 'the chats and projects cannot be read the first time',
+    'projects-locked':
+      'the projects cannot be read at the start nor when Settings › Projects reads them again',
+  },
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')
@@ -140,6 +144,7 @@ export const sidebar: MockArea = {
   },
   api: (world) => {
     const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    let projectsLocked = world.flags.has('projects-locked') ? 2 : 0;
     return {
       listSessions: async () =>
         refuses.delete('chats')
@@ -155,7 +160,13 @@ export const sidebar: MockArea = {
                 ),
               ) as SessionListItem_Serialize[],
             ),
-      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+      projectsList: async () => {
+        if (projectsLocked > 0) {
+          projectsLocked--;
+          return locked();
+        }
+        return refuses.delete('projects') ? locked() : okData(world.projects);
+      },
     };
   },
 };

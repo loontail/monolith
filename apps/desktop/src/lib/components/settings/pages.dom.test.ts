@@ -189,6 +189,25 @@ describe('Projects', () => {
     expect(all('[data-master] [role="tab"]').map((t) => t.textContent?.trim())).not.toContain('web-admin');
   });
 
+  it('a list that could not be read is read once more, says why it could not, and Try again reads it', async () => {
+    const before = app.projects;
+    app.projects = [];
+    app.projectsRead = false;
+    let answer: (value: unknown) => void = () => undefined;
+    core.projectsList.mockImplementationOnce(() => new Promise((done) => (answer = done)) as never);
+    ui.openSettings('projects');
+    await there('[data-master-loading]');
+    // While it is read once more it is on its way, not failed.
+    expect(all('[data-row-state="failed"]')).toHaveLength(0);
+    answer({ status: 'error', error: { kind: 'storage', message: 'The database is locked' } });
+    const failed = await there('[data-row-state="failed"]');
+    expect(failed.textContent).toContain('Projects could not be read');
+    expect(failed.textContent).toContain('The database is locked');
+    await click(button(failed, 'Try again'));
+    await there('[data-master] [role="tab"]');
+    expect([app.projectsRead, app.projectsFailed, app.projects.length]).toEqual([true, null, before.length]);
+  });
+
   it('renames in Settings: the window stays, the side bar does not rename', async () => {
     await openProjects('billing-api');
     await projectMenu('Rename');
