@@ -671,9 +671,8 @@ mod tests {
     #[test]
     fn servers_lose_every_name_a_chat_loses() {
         use monolith_adapter_claude::env as chat;
-        let servers = monolith_lsp_manager::launch::REMOVE_PREFIXES;
         for prefix in chat::REMOVE_PREFIXES {
-            assert!(servers.iter().any(|p| prefix.starts_with(p)), "{prefix}");
+            assert!(monolith_lsp_manager::launch::REMOVE_PREFIXES.contains(prefix), "{prefix}");
         }
         let mut base: Vec<(String, String)> = vec![("Path".into(), r"C:\Windows".into())];
         for name in chat::REMOVE_NAMES.iter().chain(chat::NEVER_SET) {
