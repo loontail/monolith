@@ -34,6 +34,10 @@
 //! keys. Edits elsewhere in the settings files (for example the `permissions.allow` rules
 //! an "always allow" answer writes to `settings.local.json`) do not re-ask; any change to
 //! what runs does. A new [`SCHEME`] changes every fingerprint once (the dialog says why).
+//!
+//! [`TrustReport::portable`] is the same canonical form without the folder's own path: every other
+//! part names its files relative to the folder. Two folders with the same portable fingerprint run
+//! the same things (a new worktree of a trusted project, docs/design/redesign/chat.md 6.7).
 
 pub(crate) mod frontmatter;
 pub mod scan;
@@ -146,6 +150,8 @@ pub struct TrustReport {
     pub folder: PathBuf,
     /// The folder's fingerprint: what the user trusts per project.
     pub fingerprint: String,
+    /// The fingerprint without the folder's path: equal for two folders that run the same things.
+    pub portable: String,
     /// The session mods' fingerprint, when a resume loads mods ([`Self::with_session_mods`]).
     pub mods_fingerprint: Option<String>,
     pub items: Vec<TrustItem>,
@@ -406,8 +412,16 @@ fn inspect_at(folder: &Path, home: Option<&Path>) -> TrustReport {
     let layers: Vec<Value> = scan::layers(folder, home).iter().map(|p| scan::layer(p, &mut items)).collect();
     canon.insert("layers".into(), Value::Array(layers));
     canon.insert("nested".into(), scan::nested(folder, &mut items));
-    let fingerprint = fingerprint(&Value::Object(canon));
-    TrustReport { folder: folder.to_path_buf(), fingerprint, mods_fingerprint: None, items }
+    let fingerprint_of_folder = fingerprint(&Value::Object(canon.clone()));
+    canon.remove("folder");
+    let portable = fingerprint(&Value::Object(canon));
+    TrustReport {
+        folder: folder.to_path_buf(),
+        fingerprint: fingerprint_of_folder,
+        portable,
+        mods_fingerprint: None,
+        items,
+    }
 }
 
 /// Size and modification time of an unreadable file (so a change still re-asks).
@@ -521,6 +535,38 @@ mod tests {
         assert_eq!(r.launch_fingerprint(), r.fingerprint, "no session mods");
         let other = repo();
         assert_ne!(inspect(other.path()).fingerprint, r.fingerprint, "the folder is part of it");
+        // Without its path the other folder runs the same: nothing.
+        assert_eq!(inspect(other.path()).portable, r.portable);
+        assert_ne!(r.portable, r.fingerprint);
+    }
+
+    #[test]
+    fn the_portable_fingerprint_follows_what_runs_not_where() {
+        let (a, b) = (repo(), repo());
+        for dir in [a.path(), b.path()] {
+            write(
+                dir,
+                r".claude\settings.json",
+                r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "x" }] }] } }"#,
+            );
+            write(dir, r".claude\skills\deploy\SKILL.md", "---\nname: deploy\n---\nShip it.");
+        }
+        assert_eq!(inspect(a.path()).portable, inspect(b.path()).portable);
+        // One hook more, one skill changed: not the same any more.
+        write(
+            b.path(),
+            r".claude\settings.json",
+            r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "y" }] }] } }"#,
+        );
+        assert_ne!(inspect(a.path()).portable, inspect(b.path()).portable);
+        write(
+            b.path(),
+            r".claude\settings.json",
+            r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "x" }] }] } }"#,
+        );
+        assert_eq!(inspect(a.path()).portable, inspect(b.path()).portable);
+        write(b.path(), r".claude\skills\deploy\SKILL.md", "---\nname: deploy\n---\nShip it now.");
+        assert_ne!(inspect(a.path()).portable, inspect(b.path()).portable);
     }
 
     #[test]

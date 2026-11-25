@@ -9,8 +9,12 @@
 //! recorded for exactly those mods, per chat.
 //!
 //! A Monolith worktree (W2-11) is its own folder: chats in it run in the worktree, so the
-//! worktree asks for its own trust, recorded per worktree. The project's trust does not
-//! carry over (the worktree's files can differ from the checkout's at any time).
+//! worktree has its own trust, recorded per worktree. It inherits the project's only while it
+//! runs exactly what the user trusted there (docs/design/redesign/chat.md 6.7, plan R25): the
+//! portable fingerprint (the same form without the folder's path) equal to the one recorded with
+//! the project's trust. The worktree's own record is then written with its own fingerprint; any
+//! difference, or a project that is not trusted, asks. No record comes without the user's click
+//! on the project's own dialog.
 //!
 //! The records live in the settings table (`project.trust.<projectId>`,
 //! `worktree.trust.<worktreeId>`, `session.trust.mods.<sessionId>`); the inspection reads
@@ -56,6 +60,9 @@ struct TrustRecord {
     accepted_at: Timestamp,
     /// The [`trust::SCHEME`] the fingerprint was computed with.
     scheme: u32,
+    /// The folder's fingerprint without its path ([`TrustReport::portable`]): what a new worktree
+    /// of the project must equal to inherit the trust.
+    portable: Option<String>,
 }
 
 /// The session mods the user trusted for one chat.
@@ -167,6 +174,15 @@ fn mods_record(rt: &Runtime, session: &SessionId) -> Option<ModsRecord> {
     rt.store.setting_get(&mods_key(session)).ok().flatten().and_then(|v| serde_json::from_value(v).ok())
 }
 
+/// A worktree that runs exactly what the user trusted in its project (6.7): the project's record,
+/// of the current scheme, carries the worktree's portable fingerprint.
+fn inherits(rt: &Runtime, project: &Project, worktree: Option<&Worktree>, report: &TrustReport) -> bool {
+    worktree.is_some()
+        && report.blocking().is_none()
+        && record(rt, &key(&project.id))
+            .is_some_and(|r| r.scheme == trust::SCHEME && r.portable.as_deref() == Some(report.portable.as_str()))
+}
+
 fn status(
     rt: &Runtime,
     project: &Project,
@@ -175,7 +191,8 @@ fn status(
     report: TrustReport,
 ) -> TrustStatus {
     let rec = record(rt, &place_key(project, worktree));
-    let folder_trusted = rec.as_ref().is_some_and(|r| r.fingerprint == report.fingerprint);
+    let folder_trusted =
+        rec.as_ref().is_some_and(|r| r.fingerprint == report.fingerprint) || inherits(rt, project, worktree, &report);
     let mods_trusted = match (&report.mods_fingerprint, session) {
         (None, _) => true,
         (Some(m), Some(s)) => mods_record(rt, s).is_some_and(|r| &r.fingerprint == m),
@@ -263,6 +280,12 @@ pub(crate) fn require_trusted_in(
     }
     match stored_fingerprint(rt, project, worktree) {
         Some(f) if f == report.fingerprint => Ok(f),
+        _ if inherits(rt, project, worktree, &report) => {
+            // The worktree has its own record from now on: what it runs, as the project's click trusted.
+            write_record(rt, &place_key(project, worktree), &report)?;
+            tracing::info!(project = %project.id, "worktree trusted as its project");
+            Ok(report.fingerprint)
+        }
         Some(_) => {
             Err(CommandError::refused("trustRequired", "what this folder runs changed; review it and trust it again"))
         }
@@ -274,6 +297,20 @@ pub(crate) fn require_trusted_in(
             Err(CommandError::refused("trustRequired", "this folder is not trusted for chats yet; review it first"))
         }
     }
+}
+
+/// Records that the folder of `report` is trusted for chats, now; returns when.
+fn write_record(rt: &Runtime, key: &str, report: &TrustReport) -> Result<Timestamp, CommandError> {
+    let at = now();
+    let rec = TrustRecord {
+        fingerprint: report.fingerprint.clone(),
+        accepted_at: at,
+        scheme: trust::SCHEME,
+        portable: Some(report.portable.clone()),
+    };
+    let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
+    rt.store.setting_set(key, &v)?;
+    Ok(at)
 }
 
 fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
@@ -381,10 +418,7 @@ pub(crate) fn accept(
             format!("{} in {} would replace the subscription login", item.name, item.source),
         ));
     }
-    let at = now();
-    let rec = TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: at, scheme: trust::SCHEME };
-    let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
-    rt.store.setting_set(&place_key(&project, worktree.as_ref()), &v)?;
+    let at = write_record(rt, &place_key(&project, worktree.as_ref()), &report)?;
     if let (Some(mods), Some(id)) = (&report.mods_fingerprint, session_id) {
         let rec = ModsRecord { fingerprint: mods.clone(), accepted_at: at };
         let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
@@ -414,8 +448,12 @@ mod tests {
         let err = require_trusted(&rt, &project).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let report = inspect(&project, None).unwrap();
-        let rec =
-            TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(1), scheme: trust::SCHEME };
+        let rec = TrustRecord {
+            fingerprint: report.fingerprint.clone(),
+            accepted_at: Timestamp(1),
+            scheme: trust::SCHEME,
+            portable: None,
+        };
         rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap(), report.fingerprint);
         assert!(status(&rt, &project, None, None, inspect(&project, None).unwrap()).trusted);
@@ -439,15 +477,23 @@ mod tests {
         std::fs::create_dir_all(folder.join(".git")).unwrap();
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
         // A record of another canonical form: an earlier scheme, another fingerprint.
-        let old =
-            TrustRecord { fingerprint: "sha256:old".into(), accepted_at: Timestamp(1), scheme: trust::SCHEME - 1 };
+        let old = TrustRecord {
+            fingerprint: "sha256:old".into(),
+            accepted_at: Timestamp(1),
+            scheme: trust::SCHEME - 1,
+            portable: None,
+        };
         rt.store.setting_set(&key(&project.id), &serde_json::to_value(&old).unwrap()).unwrap();
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
         assert!(!s.trusted && s.gate_updated);
         // Trusted again: the record carries the current scheme and the note is gone.
         let report = inspect(&project, None).unwrap();
-        let rec =
-            TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(2), scheme: trust::SCHEME };
+        let rec = TrustRecord {
+            fingerprint: report.fingerprint.clone(),
+            accepted_at: Timestamp(2),
+            scheme: trust::SCHEME,
+            portable: None,
+        };
         rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
         assert!(s.trusted && !s.gate_updated);
@@ -455,6 +501,74 @@ mod tests {
         std::fs::write(project.path.join(".mcp.json"), r#"{ "mcpServers": { "x": { "command": "x" } } }"#).unwrap();
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
         assert!(!s.trusted && !s.gate_updated);
+    }
+
+    /// 6.7, R25: a new worktree that runs exactly what its trusted project runs is trusted as the
+    /// project was; one hook more, one setting changed or a project that is not trusted asks.
+    #[test]
+    fn a_worktree_inherits_the_trust_only_on_an_equal_fingerprint() {
+        use monolith_core::WorktreeId;
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let write = |dir: &std::path::Path, rel: &str, text: &str| {
+            let p = dir.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        const HOOK: &str = r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "lint" }] }] } }"#;
+        let folder = tmp.path().join("proj");
+        std::fs::create_dir_all(folder.join(".git")).unwrap();
+        write(&folder, ".claude/settings.json", HOOK);
+        let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder.clone(), repo: None };
+        let made = |id: &str| {
+            let dir = tmp.path().join("worktrees").join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(".git"), "gitdir: elsewhere").unwrap();
+            write(&dir, ".claude/settings.json", HOOK);
+            let w = Worktree {
+                id: WorktreeId::new(id),
+                project_id: project.id.clone(),
+                path: dir,
+                branch: format!("monolith/{id}"),
+                base: "main".into(),
+                base_commit: None,
+                main_checkout: folder.clone(),
+                subdir: String::new(),
+                ports: None,
+                created_at: Timestamp(1),
+                removed_at: None,
+            };
+            rt.db().unwrap().upsert_worktree(&w).unwrap();
+            w
+        };
+        rt.db().unwrap().upsert_project(&project).unwrap();
+        let equal = made("w-equal");
+        // The project is not trusted: the worktree asks.
+        assert!(!status_of(&rt, &project.id, None, Some(&equal.id)).unwrap().trusted);
+        assert_eq!(require_trusted_in(&rt, &project, Some(&equal)).unwrap_err().code.as_deref(), Some("trustRequired"));
+        // The user trusts the project: the worktree that runs the same is trusted, with its own record.
+        let plain = status_of(&rt, &project.id, None, None).unwrap();
+        accept(&rt, &project.id, &plain.fingerprint, None, None).unwrap();
+        assert!(status_of(&rt, &project.id, None, Some(&equal.id)).unwrap().trusted);
+        assert!(stored_fingerprint(&rt, &project, Some(&equal)).is_none(), "a status writes nothing");
+        let own = require_trusted_in(&rt, &project, Some(&equal)).unwrap();
+        assert_eq!(stored_fingerprint(&rt, &project, Some(&equal)).as_deref(), Some(own.as_str()));
+        assert_ne!(own, plain.fingerprint, "its own folder's fingerprint");
+        // One hook more: asks.
+        let more = made("w-more");
+        write(
+            &more.path,
+            ".claude/settings.local.json",
+            r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "x" }] }] } }"#,
+        );
+        assert!(!status_of(&rt, &project.id, None, Some(&more.id)).unwrap().trusted);
+        assert!(require_trusted_in(&rt, &project, Some(&more)).is_err());
+        // One setting changed: asks.
+        let changed = made("w-changed");
+        write(&changed.path, ".claude/settings.json", &HOOK.replace("lint", "lint --fix"));
+        assert!(require_trusted_in(&rt, &project, Some(&changed)).is_err());
+        assert!(stored_fingerprint(&rt, &project, Some(&changed)).is_none());
     }
 
     /// SDK-30: the mods a chat's resume loads are listed and trusted per chat; the folder's
