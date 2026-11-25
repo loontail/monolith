@@ -126,6 +126,15 @@ export const scenes = {
   ...accounts('limits-all', ',acc-limits-all'),
   ...accounts('limits-loading', ',acc-limits-loading'),
   ...accounts('limits-failed', ',acc-limits-failed'),
+  // The CLI has none to give: said, and nothing offers to ask again.
+  ...accounts('limits-unreported', ',acc-limits-none,acc-limits-unreported', async (page) => {
+    await page.locator('[data-limits-check]').click();
+    await page.locator('[data-limits-unreported]').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the row has no button', () =>
+      document.querySelector('[data-settings-group="limits"] button') === null || 'it has one',
+    );
+  }),
   ...accounts('limits-checking', ',acc-limits-none,acc-limits-checking', async (page) => {
     await page.locator('[data-limits-check]').click();
     await pause(page, 400);
