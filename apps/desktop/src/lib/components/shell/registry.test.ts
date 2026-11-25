@@ -104,7 +104,7 @@ describe('tabs', () => {
     const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'a.html' };
     const ids = [
       browser.newTab(null, { kind: 'private' }),
-      browser.newTab(null, { kind: 'git', id: 'work' }),
+      browser.newTab(null, { kind: 'profile', id: 'work' }),
     ];
     const icons = ids.map((id) => TABS.browser.icon({ ...tab('browser'), id }));
     icons.push(TABS.browser.icon(tab('browser', { target })));
