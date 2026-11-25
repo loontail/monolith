@@ -55,7 +55,7 @@ Built in phase B:
 | Centre | `layout/CenterArea.svelte` | One tab on screen. Chat tabs stay mounted while hidden: invisible and inert, not `display: none`, so the windowed list keeps its measures. |
 | Tab views | `layout/{ChatTabView,FileTabView}.svelte`, `workspace/ReviewTab.svelte`, `browser/BrowserTab.svelte` | `file`: a read-only viewer over `fs_read_text`, opened at a line or at an Edit's first added line (W3-14 swaps in the editor). `review` and `diff` (W4-03): a chat's review queue, and one file of it. `gitRepo` (W4-04) and `browser` (W4-08b, docs/design/browser.md "UI") have their views. |
 | Context panel | `layout/ContextPanel.svelte`, `layout/PanelTabs.svelte`, `layout/FilesView.svelte` | Two sections with slim tabs, folding, a resizable divider and a resizable width (280–560 px). It floats under 1100 px and narrows to 300 px under 1280 px. Files lists `ws_roots` and `fs_list` lazily, with a root switcher (the project and its worktrees). |
-| Path links | `lib/workspace/links.ts`, `chat/paths.ts`, `markdown/CodeSpan.svelte`, `chat/rows/ToolRow.svelte` | §7, resolved through `fs_resolve` and `fs_stat`, with the touched-file suffix fallback. |
+| Path links | `lib/workspace/links.ts`, `chat/paths.ts`, `markdown/CodeSpan.svelte`, `chat/rows/StepRow.svelte`, `chat/PathLink.svelte` | §7, resolved through `fs_resolve` and `fs_stat`, with the touched-file suffix fallback. |
 | Bottom panel | `layout/BottomPanel.svelte`, `terminal/TerminalPanel.svelte` | W3-15's panel under the centre; its height per project; Maximize in its strip. |
 | Keys | `lib/keys.ts`, `lib/terminal/keys.ts` | §11, with Ctrl+P and Ctrl+Shift+F since W4-05. Ctrl+Shift+G does nothing until W4-04's view lands, and a shell keeps it meanwhile. |
 

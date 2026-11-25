@@ -165,50 +165,15 @@ Rules:
 `ChatOptions` is `{ model?, permissionMode?, effort?, ultracode?, addDirs? }` (left out: `ultracode` off, no `addDirs`); `session_start` takes it. `addDirs` is the chat's Folders list (§1); the desktop keeps it from each `foldersChanged`.
 
 ## 5. Chat UI
-- **Layout:** the UI v2 frame (sidebar, title bar). The session view is a centred column (max width about 820px) with the message list and a composer pinned at the bottom. A slim header holds:
-  - title (editable);
-  - project;
-  - account;
-  - model;
-  - permission mode;
-  - state.
-  
-  An optional right panel (toggle) shows Changes / Todos / Usage.
-- **Messages:**
-  - User messages sit in a subtle surface bubble aligned right, with attachment thumbnails.
-  - Assistant text is full-width markdown:
-    - safe rendering with no raw HTML;
-    - code blocks with a language label and a copy button (syntax highlighting if a CSP-safe, licence-allowed highlighter fits; otherwise plain mono);
-    - tables, lists and blockquotes.
-  - Streaming appends per animation frame with no layout jump, and a soft caret while streaming.
-- **Thinking:** a collapsed "Thought for Ns" row that expands to muted text.
-- **Tool calls:**
-  - compact rows: an icon by `kind`, a verb plus target ("Read `src/lib.rs`", "Ran `cargo test`", "Edited `session.rs` +3 −1", "Searched 'foo' in 12 files");
-  - a spinner while running and a red mark on failure;
-  - expand to see input and result (truncated with "Show more"); edits show the existing diff view;
-  - consecutive reads and searches collapse into one group row ("Explored 3 files, 2 searches"), consecutive edits and writes into another ("Edited 3 files +10 −2"; W2-05).
-- **Subagents:** a collapsible block "Agent · <type> · <description>" holding its own rows, with a live count while running.
-- **Todos:** the latest TodoWrite list renders as a sticky checklist card above the composer while a turn runs (collapsible) and in the right panel.
-- **Cards:** inline at their place in the stream and focused (permission with diff, question form, plan as markdown). The title-bar Inbox lists them.
-- **Composer:**
-  - multi-line, autosizing; Enter sends, Shift+Enter adds a newline;
-  - paste or drop images become attachments;
-  - `/` opens a command menu built from `slashCommands` of the init event;
-  - chips for model, permission mode (Manual / Accept edits / Plan / Auto) and effort with Ultracode;
-  - while working, Send becomes Stop (interrupt), and Esc interrupts.
-- **Turn footer:** after `turnCompleted`, a muted line with duration, tokens and cost if present.
-- **States:**
-  - starting ("Starting Claude Code…");
-  - trust gate dialog;
-  - refusals (existing);
-  - errors with a [Retry] button that resumes on a user click;
-  - exited sessions resume on the next message.
-- **Performance:** the list is windowed for long chats; markdown is parsed once per completed block; rAF p95 stays under 16 ms while streaming.
-- **Removed:**
-  - the Terminal | Chat | Split control;
-  - the terminal component in sessions;
-  - the "Answer in terminal" button;
-  - the terminal drawer.
+The chat is drawn as docs/design/redesign/chat.md says (CH-1: the transcript). In short:
+- **Frame:** the header of the tab, a centred column of 700 px (748 with its sides) with the transcript, and under it the dock: a notice, the checklist line, the queue, then the composer or, in its place, the card that waits for the user (a card that comes while the user types waits for a pause).
+- **Turns** (`chat/turns.ts`): a message of the user starts a turn. A finished turn folds what led to its answer into one line ("Worked", "Thought", or why the CLI began by itself); texts of 800 characters or more, records, dividers and lines never fold. A running turn shows every block and, last, the live line (`chat/live.ts`: "Running cargo test", "Retrying in 8s", "Compacting the context", "Thinking", "Working"; no clock, no tokens). "Started agents" opens the Agents panel on its agents.
+- **Opened work** (`chat/steps.ts`): a click opens a line into its steps, each a row of the windowed list: time since the turn began, a verb of one table (`chat/tools.ts`), what it acted on, what came of it, its mark and a card's answer. Reads and searches in a row are one "Explored" step, edits in a row one "Edited" step. A step opens to its details: the edit as a diff, a command with its output, links, pictures, its input. The last row of a finished line has the turn's time and tokens.
+- **Lines** (`chat/failure.ts`): a turn that ended badly ends with one line by its `turnFailed.cause` (6.2 of the redesign spec), the CLI's sentence under it and at most one thing to do; a limit says until when and offers nothing, never another account. The CLI's error sentence is never shown as an answer.
+- **Records** (`chat/records.ts`): an answered or lapsed question, plan or form stays in the conversation; a permission's answer stands in the step of its call.
+- **Foot:** "Changed files" under a turn that changed some, and Copy under the chat's last answer.
+- **Performance:** the list is windowed, its rows are measured as they show, and what is read keeps its place when rows above it fold or open; the rows of a finished turn are kept while nothing they are made of changed; markdown is parsed once per completed block.
+- **Removed:** the tool rows and groups, the subagent blocks, the activity line and its kept note, the turn footer and its cost (and the `chat.showCostEstimate` setting), the sticky todo card and the panel's Todos tab, warning and notification rows (the Context panel's Log takes them), and bare keys on a card.
 
 ## 6. Sign-in without a console
 - **Add account.** `profile_login_start(profileId, mode: "browser", cols, rows, onOutput, onEvents) -> terminalId` runs `claude auth login` on the user's click, with the profile's environment in `profiles\<id>\login\`, on pipes, without a console and with no input. No method flag is passed: claude.ai is the CLI's default (`auth login --claudeai` is documented as the default, cli-help.md) and Monolith does not pick a method for the user (constraint 1). The CLI opens the browser itself. `onEvents` gets `started { mode: "browser" }`, then `exited { exitCode }`, then `signIn { profile }` (the "Check sign-in" with `auth status`); `onOutput` stays silent. `terminal_close(terminalId)` cancels (the job ends it); `terminal_attach` re-attaches after a UI reload (`started`, then `exited` if it already ended).
@@ -338,7 +303,7 @@ Text changes only; no code changed with them. New events of later work packages 
 
 ## 19. W3-01a changes (Activity)
 - §1: `initialize` carries `perTaskStopAffordance: true` (L4): Esc's interrupt ends the turn only; background agents and workflows keep running.
-- §5: the activity line above the composer replaces the Working tail row (its states and their precedence: activity.md "The Activity view"); the Activity tab is the panel's first tab; Esc with background work shows "N background tasks keep running · Stop all"; the chat menu's Stop confirm offers End process (`session_stop` with `force: true`); the footers of CLI-started turns say why they ran.
+- §5 (until CH-1): the activity line above the composer replaced the Working tail row (its states and their precedence: activity.md "The Activity view"); the Activity tab is the panel's first tab; Esc with background work shows "N background tasks keep running · Stop all"; the chat menu's Stop confirm offers End process (`session_stop` with `force: true`); the footers of CLI-started turns say why they ran.
 
 ## 20. W3-12 changes (Branch chat in the same account)
 - **Model:** `Session.fork: Option<ForkOrigin { parent, parentProfile, parentVendorSession, forkPointSeq, parentTitle, kind: branch | account, at, failed }>` (JSON in `data`), with `parent_session_id` set to the same parent. `Session::pending_fork()`: the origin while the chat still follows the id Monolith assigned and the fork did not fail. Another account's copy is W4-09's.
