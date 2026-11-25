@@ -69,6 +69,8 @@ export class PaneController {
   #tab: number | null = null;
   /** The pane hides although it has a tab: the pane's own view is shown instead. */
   #hold = false;
+  /** Something of its page has arrived: before, the engine shows nothing, and nothing covers it. */
+  #ready = true;
   #sent: Place = HIDDEN;
   #busy = false;
   #again = false;
@@ -83,13 +85,14 @@ export class PaneController {
   }
 
   /** The pane's slot is on screen, with `tab` in it (null: none yet). */
-  attach(slot: HTMLElement, tab: number | null, hold = false): void {
+  attach(slot: HTMLElement, tab: number | null, hold = false, ready = true): void {
     if (tab !== this.#tab) {
       // Another page: its picture is not this one's.
       this.frozen = null;
     }
     this.#tab = tab;
     this.#hold = hold;
+    this.#ready = ready;
     if (slot !== this.#slot) {
       this.#stop?.();
       this.#slot = slot;
@@ -151,7 +154,7 @@ export class PaneController {
     const box = slot.getBoundingClientRect();
     const whole: Rect = { x: box.x, y: box.y, width: box.width, height: box.height };
     const rect = paneRect(whole, rectsOf(CUTS, slot));
-    const covered = !!rect && isCovered(rect, rectsOf(OVERLAYS, slot));
+    const covered = this.#ready && !!rect && isCovered(rect, rectsOf(OVERLAYS, slot));
     if (covered && !this.covered) {
       this.covered = true;
       void this.#freeze(this.#tab);

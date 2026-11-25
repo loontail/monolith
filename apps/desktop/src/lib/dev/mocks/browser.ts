@@ -136,6 +136,8 @@ function mockPort(world: MockWorld): BrowserPort {
   let shown: number | null = null;
   function draw(info: TabInfo): string[] {
     const site = siteFor(info);
+    // Nothing shows before something has arrived, as in the engine.
+    view.style.display = info.ready ? 'block' : 'none';
     view.style.borderTop = `6px solid ${site.color}`;
     const find = finds.get(info.id);
     let match = 0;
@@ -421,7 +423,7 @@ function mockPort(world: MockWorld): BrowserPort {
     place: async (rect, active, holes) => {
       const info = active === null ? undefined : tabs.get(active);
       shown = rect && info ? info.id : null;
-      view.style.display = rect && info ? 'block' : 'none';
+      view.style.display = 'none';
       // As a region of a window: in a hole, what is below is seen and gets the mouse.
       view.style.clipPath = rect && holes.length > 0 ? clip(rect, holes) : '';
       if (rect && info) {

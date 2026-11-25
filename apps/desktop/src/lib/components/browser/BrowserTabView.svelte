@@ -29,8 +29,8 @@
 
   $effect(() => {
     if (!slot || !visible) return;
-    const [at, shown, hold] = [slot, page?.tab ?? null, !live];
-    untrack(() => browserPane.attach(at, shown, hold));
+    const [at, shown, hold, ready] = [slot, page?.tab ?? null, !live, page?.ready === true];
+    untrack(() => browserPane.attach(at, shown, hold, ready));
   });
   // The pane goes with its slot, at once.
   $effect(() => {

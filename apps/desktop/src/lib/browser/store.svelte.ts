@@ -636,13 +636,14 @@ export class BrowserStore {
     const before = page.info;
     const blank = isBlank(info.url);
     const moved = before ? before.url !== info.url : !blank;
-    if (moved || (info.loading && !before?.loading)) {
+    const another = !!before && before.document !== info.document;
+    if (moved || another || (info.loading && !before?.loading)) {
       // What was blocked on the page, and what was entered over it, is of the last one.
       page.blocked = [];
       page.search = null;
     }
     // A search ends with its document.
-    if (before && before.document !== info.document) this.#endFind(page);
+    if (another) this.#endFind(page);
     if (moved) {
       page.going = null;
       page.draft = null;
