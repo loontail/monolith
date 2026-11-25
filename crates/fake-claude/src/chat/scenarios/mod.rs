@@ -14,6 +14,7 @@ mod commands;
 mod denials;
 mod edit;
 mod elicit;
+mod hooks;
 mod mcpcall;
 mod notices;
 mod outside;
@@ -40,6 +41,7 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
+pub(super) use hooks::IdleHooks;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -156,6 +158,15 @@ impl Chat {
         }
         if lower.contains("diskfull") {
             self.disk_full(acc);
+        }
+        if lower.contains("hookrun") {
+            self.hook_runs()?;
+        }
+        if lower.contains("hookflood") || lower.contains("hookfails") {
+            self.hook_flood(lower.contains("hookfails"));
+        }
+        if lower.contains("hookidle") {
+            self.hooks_while_idle();
         }
         if lower.contains("skill") {
             self.skill(acc, notes)?;

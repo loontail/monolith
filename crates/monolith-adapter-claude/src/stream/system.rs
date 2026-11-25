@@ -188,6 +188,8 @@ impl StreamMapper {
             "task_updated" => self.task_updated(v, ts, out),
             "session_state_changed" => self.session_state(v, ts, out),
             "elicitation_complete" => self.elicitation_complete(v, ts, out),
+            "hook_started" => self.hook_started(v, ts),
+            "hook_response" => self.hook_response(v, ts, out),
             other => {
                 let key = format!("system/{}", other.chars().take(64).collect::<String>());
                 if !KNOWN_QUIET.contains(&key.as_str()) {

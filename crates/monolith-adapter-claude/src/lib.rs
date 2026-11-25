@@ -18,6 +18,8 @@
 //! - [`extmcp`]: adding, signing out of and removing MCP servers through the CLI's own
 //!   commands, with the configuration on stdin (W4-07).
 //! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
+//! - [`hooks_config`]: which hook events the user's, the organization's and the plugins' own
+//!   configuration handles (names only).
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
 //!   start, pinned (W4-07; the requests are the desktop's, on a click).
 //! - [`mapper`]: decision payloads to interaction cards and the answers to them.
@@ -60,6 +62,7 @@ pub mod extcli;
 pub mod extfiles;
 pub mod extmcp;
 pub mod extprobe;
+pub mod hooks_config;
 pub mod hub;
 pub mod identity;
 pub mod locks;
