@@ -243,6 +243,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_archive,
             crate::sessions::manage::session_delete,
             crate::sessions::manage::session_export_markdown,
+            crate::sessions::manage::session_export_show,
             crate::sessions::manage::session_send_now,
             // CH-4: chats not used archive by themselves (archive.rs).
             crate::archive::sessions_keep,
@@ -574,6 +575,7 @@ mod tests {
             "sessionArchive",
             "sessionDelete",
             "sessionExportMarkdown",
+            "sessionExportShow",
             "sessionSendNow",
             "sessionsKeep",
             "sessionsUnarchive",

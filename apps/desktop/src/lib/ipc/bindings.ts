@@ -311,6 +311,11 @@ export const commands = {
 	 */
 	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
 	/**
+	 *  "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
+	 *  with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+	 */
+	sessionExportShow: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_export_show", { path }, options)),
+	/**
 	 *  Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
 	 *  Take back does (`cancel_async_message`, the receipt), then the same message again with
 	 *  `priority: "now"`; the result names the new message (`itemId`). `notQueued` when it no

@@ -23,6 +23,11 @@ use super::export;
 
 /// Stored events read per page while exporting.
 const EXPORT_PAGE: u32 = 2000;
+/// The exports of this run that "Show in Explorer" may show, the newest last.
+const EXPORTS_KEPT: usize = 32;
+
+/// The files this run's exports wrote: the only ones [`session_export_show`] opens Explorer on.
+static EXPORTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
 
 /// Archive (`true`) or unarchive a chat, on the user's click: it leaves the side bar and the
 /// strip, or comes back. An idle process ends quietly. Work that would stop (a turn, an open card,
@@ -198,7 +203,31 @@ pub async fn session_export_markdown(
     .await
     .map_err(CommandError::join)??;
     tracing::info!(session = %session_id, "chat exported");
+    {
+        let mut kept = lock(&EXPORTED);
+        kept.retain(|p| p != &path);
+        kept.push(path.clone());
+        let over = kept.len().saturating_sub(EXPORTS_KEPT);
+        kept.drain(..over);
+    }
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
+/// with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_export_show(path: String) -> Result<(), CommandError> {
+    let path = std::path::PathBuf::from(path);
+    if !lock(&EXPORTED).contains(&path) {
+        return Err(CommandError::refused("notExported", "only a file an export wrote can be shown"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::external::open(crate::external::ExternalTarget::Explorer, &path, false, None, None)
+    })
+    .await
+    .map_err(CommandError::join)?
+    .map_err(|e| CommandError::new(crate::runtime::CommandErrorKind::Platform, None, e.to_string()))
 }
 
 /// Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
@@ -301,6 +330,15 @@ mod tests {
         assert!(db.get_session(&s.id).unwrap().is_none());
         assert!(!folder.exists(), "its attachments are gone");
         assert!(rt.store.setting_get(&options_key(&s.id)).unwrap().is_none());
+    }
+
+    #[test]
+    fn explorer_shows_only_what_an_export_wrote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tmp.path().join("notes.md");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let shown = tauri::async_runtime::block_on(session_export_show(elsewhere.display().to_string()));
+        assert_eq!(shown.unwrap_err().code.as_deref(), Some("notExported"));
     }
 
     #[test]
