@@ -32,9 +32,9 @@ import {
   type SearchEngine,
   type TabInfo,
 } from './model';
-import type { TabInput } from '$lib/stores/layout.svelte';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings, type SiteRule } from './port';
 import type { BrowserProfile } from './profiles.svelte';
+import type { TabInput } from '$lib/stores/layout.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
@@ -146,10 +146,10 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
-  /** Identities whose data is being cleared. */
-  readonly #clearing = new SvelteSet<string>();
   /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
   readonly pageKeys = new WeakSet<Event>();
+  /** Identities whose data is being cleared. */
+  readonly #clearing = new SvelteSet<string>();
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
@@ -833,7 +833,7 @@ export class BrowserStore {
     return page.info?.title || (page.target ? '' : hostOf(page.address));
   }
 
-  /** Where the page is; null while it is nowhere yet. */
+  /** Where the page is, or opens; null while it is nowhere yet. */
   address(id: string): string | null {
     return this.pages.get(id)?.address || null;
   }

@@ -151,6 +151,9 @@ const CAPABILITIES = {
   isolatedWorld: false,
 };
 
+/** The app's facts a layout is restored from. */
+const APP = { sessions: [], projects: [{ id: 'p1', name: 'app', path: 'C:\\src\\app', missing: false }] };
+
 /** What the store knows of the Git profiles; by default none. */
 interface Known {
   profiles?: BrowserProfile[];
@@ -160,9 +163,6 @@ interface Known {
   root?: () => Promise<{ id: string } | null>;
 }
 
-/** The app's facts a layout is restored from. */
-const APP = { sessions: [], projects: [{ id: 'p1', name: 'app', path: 'C:\\src\\app', missing: false }] };
-
 function make(known: Known = {}) {
   const stored = new Map<string, string>();
   const layout = new LayoutStore({
@@ -170,6 +170,8 @@ function make(known: Known = {}) {
       getItem: (k) => stored.get(k) ?? null,
       setItem: (k, v) => void stored.set(k, v),
     },
+    // The project in view.
+    composerProject: () => 'p1',
   });
   layout.restore(APP);
   const links: string[] = [];
@@ -180,7 +182,7 @@ function make(known: Known = {}) {
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
-    project: () => 'p1',
+    project: () => layout.key || null,
     loadProfiles: known.load ?? noProfiles.ensure,
     profiles: () => known.profiles ?? noProfiles.list(),
     profileOfProject: () => known.ofProject ?? null,

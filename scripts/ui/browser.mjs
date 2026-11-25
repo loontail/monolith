@@ -50,6 +50,7 @@ export const scenes = {
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
+
   // An HTML file: offline with the popover open (the page is frozen under it).
   'browser-file': mock('demo,open:m1,browser-file', async (page) => {
     await pause(page, 1600);
@@ -94,6 +95,7 @@ export const scenes = {
     await page.locator('[data-browser-confirm]').click();
     await pause(page, 500);
   }),
+
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page, { shot }) => {
     await pause(page, 600);
@@ -109,7 +111,8 @@ export const scenes = {
     await page.locator('[data-file-row="docs/previews/page.html"]').click();
     await pause(page, 900);
   }),
-  // 900 × 560: the context panel floats and the pane makes room for it.
+
+  // 900 × 560: a web page has the whole content, whichever panel is open beside a chat.
   'browser-narrow': mock('demo,open:m1,browser,panel:changes', async (page, { resize }) => {
     await resize(900, 560);
     await pause(page, 1800);

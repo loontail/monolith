@@ -28,14 +28,13 @@ export async function start(): Promise<void> {
   await app.load();
   // Notification clicks open their chat or card from now on.
   attention.listen();
-  await Promise.all([
-    readAccounts(),
-    // The chats may come later, with "Try again": until then no card has a place.
-    app.known.then(() => sessions.refreshCards(null)),
-  ]);
+  // The chats may be read later, with "Try again": until then no card has a place.
+  const cards = app.known.then(() => sessions.refreshCards(null));
+  await readAccounts();
+  // A reloaded window ends the browser pages it cannot show any more.
+  void browser.reclaim();
+  await cards;
   // After a webview reload the chats that still run are attached, so their cards, marks and
   // finished turns are known without opening them.
   await sessions.attachRunning(app.sessions, layout.chatId);
-  // A reloaded window ends the browser pages it cannot show any more.
-  await browser.reclaim();
 }

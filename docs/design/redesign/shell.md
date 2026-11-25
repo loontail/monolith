@@ -452,7 +452,7 @@ class LayoutStore {
   togglePanel(id); toggleLastPanel(); openPanel(id, focus?: PanelFocus); closePanel();
   terminalOpen: boolean; terminalHeight: number; toggleTerminal();
   split: boolean; setSplit(on);                // "Beside the chat": wanted; shown on a browser tab (browser.md 2.9)
-  restore(app): void;                          // after app.load()
+  follow(lists): void;                         // app.lists, whenever they change: restores, then drops what is gone
 }
 ```
 

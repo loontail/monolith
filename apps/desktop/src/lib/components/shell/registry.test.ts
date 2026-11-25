@@ -6,7 +6,7 @@ import { en } from '$lib/i18n/en';
 import { BINDABLE_ACTIONS, FIXED_ACTIONS } from '$lib/keys/actions';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { MAX_TITLE } from '$lib/layout/title';
-import { app, layout, projects, ui } from '$lib/stores';
+import { app, browser, layout, projects, ui } from '$lib/stores';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
@@ -98,6 +98,19 @@ describe('tabs', () => {
     for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
     expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('a gnp.exe, a gnp.exe');
     expect([...(tabTip(tab('chat', { chatId: 'c2' })) ?? '')]).toHaveLength(MAX_TITLE + ', billing'.length);
+  });
+
+  it('tell a page that keeps nothing and a local one from the others', () => {
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'a.html' };
+    const ids = [
+      browser.newTab(null, { kind: 'private' }),
+      browser.newTab(null, { kind: 'git', id: 'work' }),
+    ];
+    const icons = ids.map((id) => TABS.browser.icon({ ...tab('browser'), id }));
+    icons.push(TABS.browser.icon(tab('browser', { target })));
+    expect(new Set(icons).size).toBe(3);
+    expect(TABS.browser.icon(tab('browser'))).toBe(icons[1]);
+    expect(TABS.file.icon(tab('file'))).toBe(icons[2]);
   });
 
   it('carry the mark of their chat', () => {
