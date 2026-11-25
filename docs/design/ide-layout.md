@@ -123,7 +123,7 @@ The screenshots are in §12, and the three questions for the user in §13.
 | `preview` | W3-06b | type | yes | images, media, Markdown, CSV, JSON, hex |
 | `diff`, `review` | W4-03 | compare | yes | working tree against HEAD; the review queue |
 | `repo` | W4-04 | graph | yes | one repository's full git view (§6.3); titled "Git", with the repo's name as the faint hint |
-| `browser` | W4-08b | the site's icon, else a globe | yes | per project (as built); a web page's tab is not restored, an HTML file's is |
+| `browser` | W4-08b, BR-1 | a globe; the file mark for an HTML file, the "private" mark for Private | yes | per project (as built); a web page's tab is not restored, an HTML file's is |
 
 ### 2.2 Scope: one tab set per project (recommended)
 

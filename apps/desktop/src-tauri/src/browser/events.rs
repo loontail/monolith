@@ -1,7 +1,7 @@
 //! The engine's events on their way to the UI. A page decides how often it changes its title,
 //! navigates or asks for something refused, so events wait for a moment and are joined: one
-//! entry per tab's state, icon and download, one per kind of refusal, and an upper bound on the
-//! rest. Questions are never left out; the engine keeps them few.
+//! entry per tab's state and download, one per kind of refusal, and an upper bound on the rest.
+//! Questions are never left out; the engine keeps them few.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -46,7 +46,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn is_newer(new: &EngineEvent, old: &EngineEvent) -> bool {
     match (new, old) {
         (EngineEvent::Tab { tab }, EngineEvent::Tab { tab: waiting }) => tab.id == waiting.id,
-        (EngineEvent::Icon { tab, .. }, EngineEvent::Icon { tab: waiting, .. }) => tab == waiting,
         (EngineEvent::Download { download }, EngineEvent::Download { download: waiting }) => download.id == waiting.id,
         _ => false,
     }
@@ -56,8 +55,8 @@ impl EventQueue {
     pub fn push(&self, event: EngineEvent) {
         let mut p = lock(&self.pending);
         match &event {
-            // The latest state of a tab, its icon or a download replaces the one that waits.
-            EngineEvent::Tab { .. } | EngineEvent::Icon { .. } | EngineEvent::Download { .. } => {
+            // The latest state of a tab or a download replaces the one that waits.
+            EngineEvent::Tab { .. } | EngineEvent::Download { .. } => {
                 let same = p.events.iter_mut().find(|e| is_newer(&event, e));
                 if let Some(waiting) = same {
                     *waiting = event;
@@ -135,7 +134,7 @@ mod tests {
         EngineEvent::Tab {
             tab: TabInfo {
                 id: TabId(id),
-                identity: Identity::Clean,
+                identity: Identity::Private,
                 opener: None,
                 local: false,
                 web: Vec::new(),
@@ -168,7 +167,6 @@ mod tests {
             q.push(refused(1, &format!("{i}.claude.ai")));
         }
         for n in 0..1000u32 {
-            q.push(EngineEvent::Icon { tab: TabId(1), png: Some(n.to_string()) });
             q.push(EngineEvent::Link { tab: TabId(1), url: format!("https://x.example/{n}") });
             let received = f64::from(n);
             q.push(EngineEvent::Download {
@@ -191,9 +189,6 @@ mod tests {
         q.push(EngineEvent::Closed { tab: TabId(1), reason: CloseReason::Page });
         let changed = q.next().unwrap();
         assert!(changed.events.len() <= MAX_PENDING + 5, "{}", changed.events.len());
-        let icons: Vec<&EngineEvent> =
-            changed.events.iter().filter(|e| matches!(e, EngineEvent::Icon { .. })).collect();
-        assert_eq!(icons, [&EngineEvent::Icon { tab: TabId(1), png: Some("999".into()) }]);
         let downloads = changed.events.iter().filter_map(|e| match e {
             EngineEvent::Download { download } => Some(download.received),
             _ => None,
