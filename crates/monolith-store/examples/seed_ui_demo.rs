@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("refusing {}: the data root must be a folder named ui-demo*", root.display()).into());
     }
     std::fs::create_dir_all(root.join("db"))?;
-    let store = Store::open(&root.join("db").join("monolith.sqlite"))?;
+    let store = Store::open_in(&root.join("db"))?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis();
     let now = i64::try_from(now)?;
 

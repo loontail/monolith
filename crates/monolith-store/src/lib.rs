@@ -1,6 +1,6 @@
-//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): migrations, the
-//! append-only per-session event log, projections the UI reads (sessions, profiles,
-//! projects, open interactions, rate limits), settings, and FTS5 search.
+//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): the append-only
+//! per-session event log, projections the UI reads (sessions, profiles, projects, open
+//! interactions), settings, and FTS5 search.
 //!
 //! The API is synchronous; async callers wrap calls in `spawn_blocking`. One `Store`
 //! holds one connection behind a mutex (WAL mode, foreign keys on).
@@ -9,10 +9,12 @@
 //! implemented by the store task.
 //!
 //! Implementation notes:
-//! - Schema: `migrations/0001_initial.sql`; the attachment index is
+//! - Tables: `migrations/0001_initial.sql`; the attachment index is
 //!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
 //!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
 //!   timestamps, path key); one write path per table keeps the two in step.
+//! - There are no migrations. A build has a database file per layout of its tables
+//!   (`migrations/mod.rs`): changed SQL starts a new file, the earlier one is not read.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
 //!   (another process) waits on `busy_timeout` instead of failing on a lock upgrade.
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
@@ -46,8 +48,9 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
     #[error("not found: {0}")]
     NotFound(String),
-    #[error("database schema {found} is newer than this build supports ({supported})")]
-    TooNew { found: u32, supported: u32 },
+    /// The file's tables are not the ones this build creates.
+    #[error("the database has another layout ({found:08x}, not {expected:08x})")]
+    OtherLayout { found: u32, expected: u32 },
     #[error("invalid: {0}")]
     Invalid(String),
     /// Refused because rows still refer to it (a project that sessions belong to).
@@ -118,16 +121,24 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens (or creates) the database file, enables WAL and foreign keys, and runs
-    /// pending migrations. Refuses a schema newer than this build.
+    /// Opens (or creates) this build's database in `dir`, the data root's `db` folder. The
+    /// file's name carries the layout of the tables, so a file of another layout (an earlier
+    /// build's, a later one's) is neither read nor changed: it stays next to this one.
     ///
-    /// The parent folder must exist: it is created by the caller with the protected DACL
-    /// of brief 9.4. A file that is not a Monolith database is refused as `Invalid`.
+    /// The folder must exist: it is created by the caller with the protected DACL of brief
+    /// 9.4.
+    pub fn open_in(dir: &Path) -> Result<Store> {
+        Self::open(&dir.join(migrations::file_name()))
+    }
+
+    /// Opens (or creates) the database file, enables WAL and foreign keys, and creates the
+    /// tables in an empty one. Refuses a file that is not a Monolith database (`Invalid`) and
+    /// one of another layout (`OtherLayout`), both untouched.
     pub fn open(path: &Path) -> Result<Store> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        migrations::check_compatible(&conn)?;
+        migrations::check(&conn)?;
         let _mode: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
         Self::init(conn)
     }
@@ -145,12 +156,8 @@ impl Store {
         if !foreign_keys {
             return Err(StoreError::Invalid("SQLite foreign keys are unavailable".to_string()));
         }
-        migrations::migrate(&mut conn)?;
+        migrations::create(&mut conn)?;
         Ok(Store { conn: Mutex::new(conn) })
-    }
-
-    pub fn schema_version(&self) -> Result<u32> {
-        migrations::user_version(&self.lock())
     }
 
     /// The connection; a poisoned mutex is recovered (an interrupted transaction was
@@ -227,7 +234,7 @@ impl Store {
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
-    /// Deletes a profile and its rate limits. Refused (`Invalid`) while sessions still
+    /// Deletes a profile. Refused (`Invalid`) while sessions still
     /// belong to it: their history is deleted explicitly with [`Store::delete_session`].
     pub fn delete_profile(&self, id: &ProfileId) -> Result<()> {
         self.write(|conn| {
@@ -431,11 +438,7 @@ impl Store {
     /// The sidebar projection: sessions with their profile badge, project folder, last
     /// activity and open interaction count, most recently active first.
     ///
-    /// `running_subagents` is 0 until the Tasks projection exists (Phase 2): a later
-    /// migration adds a `session_tasks` table (one row per background task, kept from the
-    /// task snapshots in `BackgroundTasksChanged` / `TaskListChanged` events, never from
-    /// Start/Stop pairs, brief 8.5), and this query counts its rows with kind `subagent` in
-    /// state `running` or `requiresAction`.
+    /// `running_subagents` is 0: the database keeps no tasks.
     pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>> {
         let open = enum_text(&InteractionState::Open)?;
         let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;

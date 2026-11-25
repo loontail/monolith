@@ -1,11 +1,11 @@
--- 0001: the Phase 1-3 schema (brief 6.2, 6.3, 8.2, 8.4, 8.6).
+-- 0001: the first tables (brief 6.2, 6.3, 8.2, 8.4, 8.6).
 --
 -- Domain structs are kept whole as JSON in `data`/`request`; the columns next to them are
 -- denormalized copies for filtering, ordering and joins, written by the same statement.
 -- Timestamps are milliseconds since the Unix epoch (UTC). Enum columns hold the serde tag
 -- ("idle", "userPrompt", "open", ...), so they read the same as the JSON the UI gets.
 
-PRAGMA application_id = 1146242126; -- "DRDN"
+PRAGMA application_id = 1296976980; -- "MNLT"
 
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY NOT NULL,
