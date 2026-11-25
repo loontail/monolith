@@ -175,7 +175,7 @@
     items={[
       { value: 'p', label: 'Claude Personal', detail: '9% left', leading: personal },
       { value: 'w', label: 'Claude Work', detail: 'Limit until 21:00', leading: work },
-      { value: 'x', label: 'Codex Personal', leading: codex, why: 'It is signed out' },
+      { value: 'x', label: 'Team Shared', leading: team, why: 'It is signed out' },
     ]}
     add={{ label: 'Link an AI account', onselect: () => undefined }}
     data-walk="select-account"
@@ -217,5 +217,5 @@
 
 {#snippet personal()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={18} />{/snippet}
 {#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
-{#snippet codex()}<AccountAvatar letter="X" color={ACCOUNTS[3]} size={18} />{/snippet}
+{#snippet team()}<AccountAvatar letter="T" color={ACCOUNTS[3]} size={18} />{/snippet}
 {#snippet ring()}<ProfileRing initials="Pe" color={RINGS[0]} size={18} />{/snippet}

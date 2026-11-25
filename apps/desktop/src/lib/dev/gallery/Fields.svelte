@@ -17,7 +17,7 @@
 <Row name="input">
   <Input class="w-[200px]" aria-label="Name" bind:value={name} data-measure="input-md" data-walk="input" />
   <Input class="w-[160px]" aria-label="Empty" placeholder="gitlab.com" />
-  <Input class="w-[160px]" aria-label="Focus" value="Focused" data-force-inside="focus" />
+  <Input class="w-[160px]" aria-label="Focus" value="Focused" data-force="focus" />
   <Input class="w-[160px]" aria-label="Wrong" value="not an address" invalid />
   <Input class="w-[160px]" aria-label="Off" value="Off" disabled />
   <Input class="w-[160px]" aria-label="Read" value="Only to read" readonly />
@@ -72,7 +72,10 @@
       data-walk="textarea"
     />
   </span>
-  <span class="grid w-[300px] rounded-md border border-line px-3.5 py-[11px] surface-card">
+  <!-- The focus of a bare field is its card's. -->
+  <span
+    class="grid w-[300px] rounded-md border border-line px-3.5 py-[11px] surface-card transition-colors focus-within:border-fg"
+  >
     <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
   </span>
   <span class="grid w-[300px]">

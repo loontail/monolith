@@ -36,6 +36,7 @@
     Shield,
     Sparkle,
     Stop,
+    Terminal,
     Video,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
@@ -57,7 +58,7 @@
   let size = $state<'small' | 'normal' | 'large'>('normal');
   let pull = $state<'merge' | 'rebase'>('rebase');
   let view = $state<'edit' | 'diff' | 'blame'>('diff');
-  let account = $state<'claude' | 'codex'>('claude');
+  let open = $state<'chat' | 'terminal'>('chat');
   let host = $state<'github' | 'gitlab' | 'bitbucket' | 'gitea'>('gitlab');
   let theme = $state<'dark' | 'light' | 'system'>('dark');
   let tray = $state(true);
@@ -107,7 +108,7 @@
 </Row>
 
 <Row name="new, composer">
-  <span class="flex items-center gap-0.5 rounded-md border border-line-strong surface-card p-2">
+  <span class="flex flex-wrap items-center gap-0.5 rounded-md border border-line-strong surface-card p-2">
     <IconButton label="Attach" icon={Paperclip} />
     <Button variant="outline" size="chip" icon={Folder} chevron data-measure="drawn-project">atlas</Button>
     <Button variant="outline" size="chip" chevron data-measure="drawn-new-account">
@@ -208,12 +209,12 @@
 
 <Row name="slink">
   <ChoiceTiles
-    label="Program"
+    label="What to open"
     class="w-[394px]"
-    bind:value={account}
+    bind:value={open}
     items={[
-      { value: 'claude', label: 'Claude', icon: Sparkle },
-      { value: 'codex', label: 'Codex', icon: Sparkle },
+      { value: 'chat', label: 'Chat', icon: Sparkle },
+      { value: 'terminal', label: 'Terminal', icon: Terminal },
     ]}
     data-measure="drawn-tiles"
   />
