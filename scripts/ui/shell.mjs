@@ -176,8 +176,11 @@ export const scenes = {
       await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
       'Loading…',
     );
-    const spinner = await box(page, '[data-center-loading] > span');
-    same('its size', [spinner.width, spinner.height].map(Math.round), [12, 12]);
+    // Its layout box: the one on screen turns.
+    const spinner = await page
+      .locator('[data-center-loading] > span')
+      .evaluate((el) => [el.offsetWidth, el.offsetHeight]);
+    same('its size', spinner, [12, 12]);
   }),
   'side-failed': mock('lists-locked', (page) => pause(page, 500)),
   'side-keys': checked('side-keys', 'ref,open:done', async (page) => {
