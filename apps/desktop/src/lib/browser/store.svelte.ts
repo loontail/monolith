@@ -466,11 +466,13 @@ export class BrowserStore {
     page.ended = null;
     this.#last = identity;
     const tab = page.tab;
+    if (address) page.pending = address;
     if (tab !== null) {
       this.#detach(page);
       await this.#end(tab);
     }
-    if (address) await this.go(id, address);
+    // Unless something else was entered or picked meanwhile.
+    if (address && page.pending === address) await this.go(id, address);
   }
 
   /** "Load from the web" for a local page: exactly these hosts (none: offline). */

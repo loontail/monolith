@@ -512,6 +512,29 @@ describe('whose sign-ins a new tab uses', () => {
     expect(retry.calls).toHaveLength(1);
     expect(store.page(blank)).toMatchObject({ tab: null, identity: home, busy: false, pending: null });
   });
+
+  it('are the last that was picked, and an address entered meanwhile is where it goes', async () => {
+    const ends: (() => void)[] = [];
+    const closed = { status: 'ok' as const, data: null };
+    const e = engine({ close: () => new Promise((done) => ends.push(() => done(closed))) });
+    const { store } = make({ profiles: both, ofProject: 'work' });
+    const id = store.newTab('example.org');
+    await tick();
+    // The page of the first pick is still closing when the second one comes.
+    const first = store.setIdentity(id, home);
+    const second = store.setIdentity(id, incognito);
+    ends.splice(0).forEach((end) => end());
+    await Promise.all([first, second]);
+    expect(e.calls).toEqual(['open work example.org', 'open private https://example.org/']);
+    expect(store.page(id)).toMatchObject({ tab: 2, identity: incognito, pending: null });
+    // Or an address.
+    const third = store.setIdentity(id, home);
+    const typed = store.go(id, 'other.example');
+    ends.splice(0).forEach((end) => end());
+    await Promise.all([third, typed]);
+    expect(e.calls.slice(2)).toEqual(['open home other.example']);
+    expect(store.page(id)).toMatchObject({ tab: 3, identity: home, pending: null });
+  });
 });
 
 describe('what is entered in the address bar', () => {
