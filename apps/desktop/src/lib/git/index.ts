@@ -48,6 +48,7 @@ export const git = new GitProjects({
   askRemoval: (target) => void worktrees.openRemoval(target),
   // "Pull origin/main, rebase": what Settings says, read as a view comes.
   onattach: () => void readPull(),
+  rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
 });
 
 async function readPull(): Promise<void> {
