@@ -14,6 +14,7 @@ import {
   type ShellsView,
 } from '$lib/terminal/shells';
 import { later, ok, type MockArea } from './registry';
+import type { MockWorld } from './world';
 
 const enc = new TextEncoder();
 const bytes = (text: string): ArrayBuffer => enc.encode(text).buffer as ArrayBuffer;
@@ -47,6 +48,14 @@ const STATUS = [
 /** What the shell of the approved picture ran. */
 const TESTED = 'cargo test -p runtime';
 const TEST = ['\x1b[90mCompiling runtime v0.4.0\x1b[m', '\x1b[32mtest resize::clamps_to_limits ... ok\x1b[m'];
+/** What a new worktree's setup prints (`pnpm install`, the command of the pictures). */
+const INSTALL = [
+  'Lockfile is up to date, resolution step is skipped',
+  'Packages: \x1b[32m+812\x1b[m',
+  'Progress: resolved 812, reused 812, downloaded 0, added 812, done',
+  '',
+  'Done in 3.4s',
+];
 
 class MockShell {
   readonly info: ShellInfo;
@@ -54,8 +63,18 @@ class MockShell {
   #line = '';
   readonly #counts: InputCounts = { key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 };
 
-  /** `ran`: a command the user ran in it before; `gone`: the folder it was asked for is gone. */
-  constructor(id: string, kind: ShellKind, cwd: string, ran: string | null, gone: boolean) {
+  /**
+   * `ran`: a command the user ran in it before; `gone`: the folder it was asked for is gone; `setup`:
+   * the command it was started with (a new worktree's), whose output comes before the first prompt.
+   */
+  constructor(
+    id: string,
+    kind: ShellKind,
+    cwd: string,
+    ran: string | null,
+    gone: boolean,
+    setup: string | null = null,
+  ) {
     this.info = {
       shellId: id,
       kind,
@@ -81,7 +100,8 @@ class MockShell {
       kind === 'cmd'
         ? 'Microsoft Windows [Version 10.0.26200]\r\n(c) Microsoft Corporation. All rights reserved.\r\n\r\n'
         : '';
-    const before = ran === null ? '' : `${this.#prompt()}${ran}\r\n${this.#run(ran)}`;
+    const before =
+      setup !== null ? this.#run(setup) : ran === null ? '' : `${this.#prompt()}${ran}\r\n${this.#run(ran)}`;
     queueMicrotask(() => this.source.push(bytes(banner + before + this.#prompt())));
   }
 
@@ -123,6 +143,7 @@ class MockShell {
     if (command === 'dir' || command === 'ls') return lines(LISTING);
     if (command === 'git status') return lines(STATUS);
     if (command === TESTED) return lines(TEST);
+    if (command === 'pnpm install') return lines(INSTALL);
     if (command === 'cls' || command === 'clear') return '\x1b[2J\x1b[H';
     if (command.startsWith('title ')) return `\x1b]0;${command.slice(6)}\x07`;
     if (/^exit( \d+)?$/u.test(command)) {
@@ -160,7 +181,22 @@ function found(has: (flag: string) => boolean): ShellsView {
   return SHELLS;
 }
 
-function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPort {
+const REFUSED = {
+  status: 'error' as const,
+  error: {
+    kind: 'refused' as const,
+    code: 'devCdpActive',
+    message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
+  },
+};
+
+const refusal = (code: string, message: string) => ({
+  status: 'error' as const,
+  error: { kind: 'refused' as const, code, message },
+});
+
+function mockShells(world: MockWorld, ran: string | null): ShellPort {
+  const has = (flag: string) => world.flags.has(flag);
   const shells = new Map<string, MockShell>();
   let counter = 0;
   return {
@@ -168,15 +204,7 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
     detect: async () => ok(found(has)),
     open: async (kind, cwd) => {
       if (has('terminal-slow')) return new Promise(() => {});
-      if (has('terminal-refused'))
-        return {
-          status: 'error',
-          error: {
-            kind: 'refused',
-            code: 'devCdpActive',
-            message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
-          },
-        };
+      if (has('terminal-refused')) return REFUSED;
       counter += 1;
       const shell = new MockShell(
         `sh-${counter}`,
@@ -184,6 +212,28 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
         cwd ?? `${HOME}\\src\\monolith`,
         counter === 1 ? ran : null,
         has('terminal-gone'),
+      );
+      shells.set(shell.info.shellId, shell);
+      return ok({ info: shell.info, source: shell.source });
+    },
+    // The core's checks of a setup: the command, once, in the worktree's chat folder.
+    openSetup: async (worktreeId) => {
+      if (has('terminal-refused')) return REFUSED;
+      const chat = world.chats.find((c) => c.worktreeId === worktreeId);
+      const command = chat ? world.runs.get(chat.projectId) : undefined;
+      if (!command) return refusal('noCommand', 'the project has no command for new worktrees');
+      if (world.setups.has(worktreeId))
+        return refusal('setupStarted', 'this worktree’s setup started already');
+      world.setups.add(worktreeId);
+      counter += 1;
+      const folder = world.folders.get(worktreeId) ?? `${HOME}\\src\\monolith`;
+      const shell = new MockShell(
+        `sh-${counter}`,
+        found(has).default ?? 'pwsh',
+        folder,
+        null,
+        false,
+        command,
       );
       shells.set(shell.info.shellId, shell);
       return ok({ info: shell.info, source: shell.source });
@@ -211,7 +261,7 @@ export const terminal: MockArea = {
   init: (world) => {
     if (!import.meta.env.DEV) return;
     const ran = world.flags.has('ref') ? TESTED : null;
-    useShellPort(mockShells((flag) => world.flags.has(flag), ran));
+    useShellPort(mockShells(world, ran));
     // Once the chats are there: the shell starts in the folder of the project in view.
     if (world.flags.has('terminal')) later(0, () => layout.toggleTerminal());
   },

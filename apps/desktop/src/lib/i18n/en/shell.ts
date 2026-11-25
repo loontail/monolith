@@ -71,6 +71,7 @@ export const shell = area(['shell.'], {
   'shell.terminal.gitBash': 'Git Bash',
   'shell.terminal.wsl': 'WSL',
   'shell.terminal.unknown': 'Shell',
+  'shell.terminal.setup': 'Setup, {project}',
 
   // The + menu (2.4).
   'shell.plus.open': 'Open',

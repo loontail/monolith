@@ -218,6 +218,8 @@ export interface SessionHooks {
   titleOf?(id: SessionId): string;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
+  /** The first chat of a worktree started, and the worktree's setup is due (git-profiles.md 6.16). */
+  setupDue?(worktreeId: WorktreeId, projectId: ProjectId): void;
 }
 
 /** Stored statuses of a chat whose process may still run (after a webview reload). */

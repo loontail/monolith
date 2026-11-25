@@ -103,6 +103,9 @@ export class WorktreesStore {
   readonly #rt: () => Runtime;
   readonly #deps: WorktreeDeps;
   #loading: Promise<void> | null = null;
+  /** Setups that are due before anything opens them (`onSetup`). */
+  #setups: { worktreeId: WorktreeId; projectId: ProjectId }[] = [];
+  #opensSetup: ((worktreeId: WorktreeId, projectId: ProjectId) => void) | null = null;
 
   constructor(rt: () => Runtime, deps: WorktreeDeps) {
     this.#rt = rt;
@@ -273,6 +276,24 @@ export class WorktreesStore {
       },
     });
     if (started) this.home.set(request.projectId, { ...this.homeOf(request.projectId), ready: null });
+  }
+
+  // -------------------------------------------------------------------------------------
+  // The setup of a new worktree (git-profiles.md 6.16)
+
+  /**
+   * The first chat of a worktree started and its project has a command for new worktrees: what opens
+   * it (the terminal panel, `onSetup`) is told, now or once it is there. The command is the core's.
+   */
+  setupDue(worktreeId: WorktreeId, projectId: ProjectId): void {
+    if (this.#opensSetup) this.#opensSetup(worktreeId, projectId);
+    else this.#setups.push({ worktreeId, projectId });
+  }
+
+  /** What opens a worktree's setup; setups that were due meanwhile open at once. */
+  onSetup(open: (worktreeId: WorktreeId, projectId: ProjectId) => void): void {
+    this.#opensSetup = open;
+    for (const due of this.#setups.splice(0)) open(due.worktreeId, due.projectId);
   }
 
   // -------------------------------------------------------------------------------------

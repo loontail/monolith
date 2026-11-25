@@ -183,6 +183,10 @@ export class MockWorld {
   trusted = new Set<string>();
   /** Folders other than the projects' (worktrees), by the same key. */
   folders = new Map<string, string>();
+  /** The command each project's new worktrees run (Settings › Projects, New worktree). */
+  readonly runs = new Map<string, string>();
+  /** The worktrees whose setup started. */
+  readonly setups = new Set<string>();
   #nextId = 1;
 
   constructor(

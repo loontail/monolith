@@ -41,6 +41,11 @@ export interface ShellPort {
   detect(): Promise<Result<ShellsView>>;
   /** -> `shell_open`: only when the user opened the panel or asked for a new terminal. */
   open(kind: ShellKind | null, cwd: string | null, size: TerminalSize): Promise<Result<ShellHandle>>;
+  /**
+   * -> `shell_open_setup`: a new worktree's setup, once its first chat started and answered `setup`.
+   * The core starts the default shell with the project's command; nothing here knows the command.
+   */
+  openSetup(worktreeId: string, size: TerminalSize): Promise<Result<ShellHandle>>;
   /** -> `shell_attach` for a shell still running after a UI reload. */
   attach(shellId: string): Promise<Result<ShellHandle>>;
   /** -> `shells_list`. */
@@ -109,6 +114,13 @@ export const ipcShells: ShellPort = {
     const shell = new ChannelShell();
     const result = await run(() =>
       commands.shellOpen(kind, cwd, size.cols, size.rows, shell.output, shell.events),
+    );
+    return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
+  },
+  openSetup: async (worktreeId, size) => {
+    const shell = new ChannelShell();
+    const result = await run(() =>
+      commands.shellOpenSetup(worktreeId, size.cols, size.rows, shell.output, shell.events),
     );
     return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
   },

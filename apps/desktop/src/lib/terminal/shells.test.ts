@@ -11,6 +11,7 @@ import { InputGate, isProtocolReply } from './input';
 import { placeName, shownTitle, tabName } from './names';
 import { osc52Text } from './osc52';
 import { ShellPanelStore, type PanelDeps } from './panel.svelte';
+import { openSetup } from './setup';
 import {
   SHELL_KINDS,
   type ShellHandle,
@@ -152,6 +153,10 @@ interface Fake {
   resizes: [string, number, number][];
   closed: string[];
   opened: { kind: ShellKind | null; cwd: string | null }[];
+  /** The worktrees whose setup the panel asked for. */
+  setups: string[];
+  /** The next setup is refused with this code. */
+  refuseSetup: string | null;
   handles: Map<string, ShellHandle>;
 }
 
@@ -162,6 +167,8 @@ function fakePort(view: ShellsView, running: ShellInfo[] = []): Fake {
     resizes: [],
     closed: [],
     opened: [],
+    setups: [],
+    refuseSetup: null,
     handles: new Map(),
   };
   let n = running.length;
@@ -194,6 +201,24 @@ function fakePort(view: ShellsView, running: ShellInfo[] = []): Fake {
         shellId: `sh-${++n}`,
         kind: kind ?? 'cmd',
         cwd: cwd ?? 'C:\\Users\\u',
+        cwdFallback: false,
+        ended: false,
+        exitCode: null,
+        input: zero(),
+      };
+      return ok(handleOf(info));
+    }),
+    openSetup: vi.fn(async (worktreeId: string) => {
+      fake.setups.push(worktreeId);
+      const code = fake.refuseSetup;
+      if (code) {
+        fake.refuseSetup = null;
+        return { status: 'error' as const, error: { kind: 'refused' as const, code, message: code } };
+      }
+      const info: ShellInfo = {
+        shellId: `sh-${++n}`,
+        kind: 'windowsPowerShell',
+        cwd: 'C:\\Users\\u\\worktrees\\cedar',
         cwdFallback: false,
         ended: false,
         exitCode: null,
@@ -427,6 +452,38 @@ describe('the terminal panel', () => {
     // Opened by the user, it takes the focus as ever.
     await panel.opened();
     expect(panel.wantsFocus).toBe(true);
+  });
+
+  it('opens a new worktree’s setup once, and Restart is the shell again without its command', async () => {
+    const fake = fakePort(VIEW);
+    let shown = false;
+    const panel = panelWith(fake, { shown: () => shown, show: () => (shown = true) });
+    const opening = openSetup(panel, () => fake.port, 'wt1', 'Setup, atlas');
+    await Promise.all([panel.opened(), opening]);
+    expect(fake.setups).toEqual(['wt1']);
+    expect(panel.tabs.map((tab) => [tab.label, tab.state])).toEqual([['Setup, atlas', 'running']]);
+    expect(panel.wantsFocus).toBe(false);
+    const id = panel.activeTab ?? '';
+    panel.markExited(id, 1);
+    await panel.restart(id);
+    // The command ran once: the shell starts again where it was, as a plain terminal.
+    expect(fake.setups).toEqual(['wt1']);
+    expect(fake.opened.at(-1)).toEqual({ kind: 'windowsPowerShell', cwd: 'C:\\Users\\u\\worktrees\\cedar' });
+    expect(panel.tab(id)?.state).toBe('running');
+    expect(fake.writes).toEqual([]);
+  });
+
+  it('asks for a setup again only when it did not start', async () => {
+    const fake = fakePort(VIEW);
+    fake.refuseSetup = 'trustRequired';
+    const panel = panelWith(fake, { shown: () => true });
+    await openSetup(panel, () => fake.port, 'wt1', 'Setup, atlas');
+    const id = panel.activeTab ?? '';
+    expect(panel.tab(id)).toMatchObject({ state: 'failed', error: 'trustRequired' });
+    await panel.restart(id);
+    expect(fake.setups).toEqual(['wt1', 'wt1']);
+    expect(panel.tab(id)?.state).toBe('running');
+    expect(fake.opened.filter((o) => o.cwd !== null)).toEqual([]);
   });
 
   it('keeps the terminal the user types in on screen while another starts beside it', async () => {

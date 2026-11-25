@@ -233,6 +233,8 @@ export class HomeStore {
       await this.#ctx.send(session, request.text, request.attachments);
       await this.#ctx.hooks.reloadSessions();
       request.onStarted?.(session.id);
+      // The worktree's own trust is behind the start: its setup may run now, beside the chat.
+      if (result.data.setup) this.#ctx.hooks.setupDue?.(result.data.setup, request.projectId);
       return session.id;
     } finally {
       this.starting = false;

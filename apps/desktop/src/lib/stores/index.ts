@@ -66,6 +66,7 @@ export const sessions = new SessionsStore(runtime, {
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+  setupDue: (worktreeId, projectId) => worktrees.setupDue(worktreeId, projectId),
 });
 /** What Settings, Projects shows of each project. */
 export const projectSettings = new ProjectSettingsStore(api, {

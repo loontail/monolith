@@ -356,7 +356,7 @@ export const ipcRuntime: Runtime = {
       map(
         () =>
           commands.sessionStart(projectId, profileId, options, worktreeId ?? null, eventsChannel(onEvents)),
-        (started) => ({ sessionId: started.sessionId }),
+        (started) => ({ sessionId: started.sessionId, setup: started.setup }),
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),

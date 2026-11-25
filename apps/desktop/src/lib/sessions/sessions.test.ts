@@ -362,7 +362,7 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       ...notConnected.sessions,
       start: vi.fn(async (_p, _a, _o, onEvents) => {
         handler = onEvents;
-        return ok({ sessionId: 's1' });
+        return ok({ sessionId: 's1', setup: null });
       }),
       send,
       interrupt: vi.fn(async () => ok(null)),
@@ -442,7 +442,7 @@ describe('SessionsStore', () => {
     const start = vi
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))
-      .mockResolvedValueOnce(ok({ sessionId: 's1' }));
+      .mockResolvedValueOnce(ok({ sessionId: 's1', setup: null }));
     const { rt, send } = runtime({ start });
     const onStarted = vi.fn();
     const store = new SessionsStore(() => rt, hooks(), noFrames);

@@ -179,7 +179,8 @@ export interface SessionPort {
   /**
    * -> `session_start(projectId, profileId, options, worktreeId, onEvents)`. Refused with
    * code `trustRequired` while the folder is not trusted (TrustPort); with `worktreeId`
-   * the chat runs in that Monolith worktree, whose folder asks for its own trust.
+   * the chat runs in that Monolith worktree, whose folder asks for its own trust. `setup`: it is
+   * the worktree's first chat and its project's command for new worktrees is due there.
    */
   start(
     projectId: ProjectId,
@@ -187,7 +188,7 @@ export interface SessionPort {
     options: ChatOptions,
     onEvents: EventsHandler,
     worktreeId?: WorktreeId | null,
-  ): Promise<Result<{ sessionId: SessionId }>>;
+  ): Promise<Result<{ sessionId: SessionId; setup: WorktreeId | null }>>;
   /**
    * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the
    * CLI queues it; sent to a chat whose process ended, the runtime starts it again with
