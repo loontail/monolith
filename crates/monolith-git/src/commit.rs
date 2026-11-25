@@ -96,8 +96,12 @@ mod tests {
         assert_eq!(id, head(&git, &repo));
         assert_eq!(git.message_of(&repo, &id).unwrap().as_deref(), Some("Add a\n\n  with a body"));
         assert_eq!(git.subject(&repo, &id).unwrap().as_deref(), Some("Add a"));
-        std::fs::write(repo.join("b.txt"), "b
-").unwrap();
+        std::fs::write(
+            repo.join("b.txt"),
+            "b
+",
+        )
+        .unwrap();
         git_ok(&git, &repo, &["add", "b.txt"]);
         let amended = git.commit(&repo, &new("", true, false), &go().run()).unwrap();
         assert_ne!(amended, id);
