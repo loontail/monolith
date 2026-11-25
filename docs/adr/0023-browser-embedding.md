@@ -124,10 +124,10 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 ### Confirmation
 
-* `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
+* `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`, `live/functions.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
 * `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, removed profiles, what a clear left, and source scans (one guard proof, one environment, the commands that make a click).
 * `apps/desktop/src/lib/browser/*.test.ts` (W4-08b, BR-1): no page before a click, answers, whose sign-ins a new tab uses, nothing sent before an engine is picked, storage, C5.
-* Real-app checks in docs/reports/w4-08a.md, w4-08b.md and br-1.md. R1-R8 of S8 before W5-01.
+* Real-app checks in docs/reports/w4-08a.md, w4-08b.md, br-1.md and br-2.md. R1-R8 of S8 before W5-01.
 
 ## Pros and Cons of the Options
 
