@@ -165,6 +165,16 @@ impl Config {
         Config { entries: self.entries.iter().filter(|e| e.scope.is_protected()).cloned().collect() }
     }
 
+    /// The settings as git reads them where the entry at `at` includes `file`: the file's entries
+    /// in that entry's place, with its scope. Those after it still win over them.
+    pub fn with_included(&self, at: usize, file: &Config) -> Config {
+        let Some(include) = self.entries.get(at) else { return self.clone() };
+        let mut entries = self.entries[..=at].to_vec();
+        entries.extend(file.entries.iter().map(|e| ConfigEntry { scope: include.scope, ..e.clone() }));
+        entries.extend_from_slice(&self.entries[at + 1..]);
+        Config { entries }
+    }
+
     /// The value the user's own setup gives a key.
     pub fn protected(&self, key: &str) -> Option<&str> {
         let of_key = |e: &&ConfigEntry| e.scope.is_protected() && same_key(&e.key, key);
@@ -508,6 +518,25 @@ mod tests {
         assert!(!c.has_promisor());
         assert_eq!(parse(b"").unwrap(), Config::default());
         assert!(parse(b"local\0file:x\0").is_err());
+    }
+
+    #[test]
+    fn an_included_file_counts_where_it_is_included() {
+        let own = config(&[
+            ("global", "file:C:/Users/u/.gitconfig", "user.signingkey", Some("ABC")),
+            ("global", "file:C:/Users/u/.gitconfig", "commit.gpgsign", Some("true")),
+            ("global", "file:C:/Users/u/.gitconfig", "includeif.gitdir:C:/work/.path", Some(".gitconfig-work")),
+            ("global", "file:C:/Users/u/.gitconfig", "user.name", Some("Sam")),
+        ]);
+        let file = config(&[
+            ("command", "file:C:/Users/u/.gitconfig-work", "user.email", Some("sam@corp")),
+            ("command", "file:C:/Users/u/.gitconfig-work", "user.name", Some("Sam at work")),
+        ]);
+        let there = own.with_included(2, &file);
+        assert_eq!((there.get("user.email"), there.get("user.signingkey")), (Some("sam@corp"), Some("ABC")));
+        assert_eq!((there.bool("commit.gpgsign"), there.get("user.name")), (Some(true), Some("Sam")), "after it wins");
+        assert!(there.entries().iter().all(|e| e.scope == ConfigScope::Global));
+        assert_eq!(own.with_included(9, &file), own);
     }
 
     fn pin(pins: &[(String, String)], key: &str) -> Option<String> {

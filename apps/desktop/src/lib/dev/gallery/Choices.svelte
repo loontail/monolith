@@ -5,6 +5,7 @@
     Checkbox,
     ChoiceTiles,
     Chips,
+    ColorDots,
     ProfileRing,
     Radio,
     RadioGroup,
@@ -54,6 +55,7 @@
   let days = $state('30 days');
   let account = $state<'p' | 'w' | 'x'>('p');
   let profile = $state<string | null>(null);
+  let color = $state<string>(RINGS[1]);
   let zoom = $state(40);
   let far = $state('25');
   let none = $state<'one' | 'two' | 'three' | null>(null);
@@ -369,6 +371,15 @@
       ]}
     />
   </span>
+</Row>
+
+<Row name="colours">
+  <ColorDots
+    label="Colour"
+    items={RINGS.map((value, i) => ({ value, label: `Colour ${i + 1}` }))}
+    bind:value={color}
+    data-measure="color-dots"
+  />
 </Row>
 
 <Row name="slider">

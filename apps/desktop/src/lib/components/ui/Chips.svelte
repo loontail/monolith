@@ -20,6 +20,7 @@
   }: ChipsProps<V> = $props();
 
   function choose(next: V): void {
+    if (next === value) return;
     if (onchange) onchange(next);
     else value = next;
   }

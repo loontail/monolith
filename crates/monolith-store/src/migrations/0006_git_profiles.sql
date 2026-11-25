@@ -1,4 +1,4 @@
--- 0006 (gp-1; the lead renumbers at merge): Git profiles
+-- 0006 (gp-1): Git profiles
 -- (docs/design/redesign/git-profiles.md 6.3).
 --
 -- No password and no token is ever in these tables: sign-ins are in Windows Credential Manager,
@@ -30,7 +30,7 @@ CREATE TABLE git_hosts (
 CREATE TABLE git_repos (
     repo_key   TEXT PRIMARY KEY NOT NULL,  -- path key of the common git folder, as git_folders.key
     profile_id TEXT REFERENCES git_profiles (id) ON DELETE SET NULL,
-    state      TEXT NOT NULL,              -- "seen", "applied", "pending" or "writing"
+    state      TEXT NOT NULL,              -- "seen", "own", "applied", "pending" or "writing"
     updated_at INTEGER NOT NULL,
     data       TEXT NOT NULL
 ) STRICT;

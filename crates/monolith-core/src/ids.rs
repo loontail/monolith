@@ -68,9 +68,14 @@ id_type!(
     RootId
 );
 id_type!(
-    /// A Git profile: who commits and pushes, and whose sign-ins the browser uses. It names a
-    /// browser data folder, so an id is never used again after its profile was removed.
+    /// A Git profile: who commits and pushes. An id is never used again after its profile was
+    /// removed.
     GitProfileId
+);
+id_type!(
+    /// A browser profile: whose sign-ins a page of the browser uses. It names a browser data
+    /// folder, so an id is never used again after its profile was removed.
+    BrowserProfileId
 );
 id_type!(
     /// One host a Git profile signs in to.
@@ -134,6 +139,18 @@ impl GitHostId {
     }
 }
 
+impl BrowserProfileId {
+    /// A new random id, as [`ProfileId::from_random`].
+    pub fn from_random(bytes: [u8; 5]) -> BrowserProfileId {
+        BrowserProfileId(short_id(bytes))
+    }
+
+    /// The rule of [`ProfileId::is_valid`]: such ids are safe as folder names.
+    pub fn is_valid(&self) -> bool {
+        names_a_folder(&self.0)
+    }
+}
+
 /// Milliseconds since the Unix epoch (UTC).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -158,6 +175,7 @@ mod tests {
         assert_ne!(id, ProfileId::from_random([0, 0, 0, 0, 1]));
         assert_eq!(GitProfileId::from_random([0xde, 0xad, 0xbe, 0xef, 0x01]).as_str(), id.as_str());
         assert_eq!(GitHostId::from_random([0, 0, 0, 0, 1]).as_str(), "aaaaaaab");
+        assert_eq!(BrowserProfileId::from_random([0xde, 0xad, 0xbe, 0xef, 0x01]).as_str(), id.as_str());
         assert!(ProfileId::new("default").is_default());
         assert!(!ProfileId::new("Bad_Id").is_valid());
         assert!(!ProfileId::new("..").is_valid());
@@ -168,10 +186,12 @@ mod tests {
         let longest = "a".repeat(32);
         for good in ["g1", "default", "spike-a", "0", "ab12cd34", longest.as_str()] {
             assert!(ProfileId::new(good).is_valid() && GitProfileId::new(good).is_valid(), "{good:?}");
+            assert!(BrowserProfileId::new(good).is_valid(), "{good:?}");
         }
         let too_long = "a".repeat(33);
         for bad in ["", "-a", "..", "a/b", r"a\b", "A", "a b", "a.b", "c:", "\u{e4}", too_long.as_str()] {
             assert!(!ProfileId::new(bad).is_valid() && !GitProfileId::new(bad).is_valid(), "{bad:?}");
+            assert!(!BrowserProfileId::new(bad).is_valid(), "{bad:?}");
         }
     }
 }

@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use monolith_core::{
     ApiAccess, AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState,
@@ -11,7 +12,9 @@ use monolith_core::{
     ToolEnv, ToolEnvChange,
 };
 use monolith_git::identity::branch_of;
-use monolith_git::{FailureCode, GitError, HookConsent, IdentityRefusal, ProcessIdentities, ProcessUse, WriteRun};
+use monolith_git::{
+    FailureCode, GitError, HookConsent, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, WriteRun,
+};
 use monolith_store::path_key;
 
 use super::profiles::{GitProfilePatch, GitProfileView};
@@ -150,7 +153,7 @@ impl Fixture {
     }
 
     fn listed(&self, id: &GitProfileId) -> GitProfileView {
-        let list = self.ids().list(None);
+        let list = self.ids().list(None, &self.view.ws);
         list.profiles.into_iter().find(|p| p.profile.id == *id).unwrap()
     }
 
@@ -203,7 +206,11 @@ fn a_pick_writes_the_profiles_keys_and_gits_own_settings_gives_the_file_back() {
     assert!(back.kept.is_empty());
     assert_eq!((back.identity.source, back.identity.email.as_str()), (IdentitySource::Own, "mine@example.invalid"));
     assert_eq!(f.config(&f.repo), before);
-    assert!(f.row_of(&f.repo).is_none());
+    let chosen = f.row_of(&f.repo).unwrap();
+    assert_eq!(
+        (chosen.state, chosen.profile_id, chosen.data.written),
+        (AssignmentState::Own, None, Default::default())
+    );
     assert!(std::fs::read_dir(f.rt.adapter.config().paths.git()).unwrap().flatten().all(|e| e.path().is_dir()));
     // Once more is no error.
     f.own(&id).unwrap();
@@ -383,16 +390,191 @@ fn what_the_end_of_the_app_cut_off_is_repaired_by_the_next_click() {
     cut.data.written = monolith_core::Written::default();
     db.upsert_git_repo(&cut).unwrap();
     assert_eq!(f.who(&id).drift, None, "it is there");
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let pending = |git: Option<&monolith_git::Git>| {
+        let list = f.ids().list(git, &f.view.ws).profiles;
+        let shown = list.into_iter().find(|p| p.profile.id == work).unwrap().pending;
+        shown.into_iter().map(|p| p.code).collect::<Vec<_>>()
+    };
+    assert!(pending(Some(&git)).is_empty(), "the settings page says what the chip says");
+    assert_eq!(pending(None), ["notWritten"], "without git nobody can tell");
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
     // Kept, and not written.
+    cut.data.problem = Some("configLocked".into());
     db.upsert_git_repo(&cut).unwrap();
     assert_eq!(f.who(&id).drift, Some(IdentityDrift::NotWritten));
-    assert_eq!(f.listed(&work).pending.len(), 1);
+    assert_eq!(pending(Some(&git)), ["notWritten"], "the reason of before is none now");
     f.pick(&id, &work).unwrap();
     assert_eq!(f.who(&id).drift, None);
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
+}
+
+#[test]
+fn a_pick_beside_another_write_of_the_settings_keeps_what_was_there_before() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let before = f.config(&f.repo);
+    let (one, two) = (add(&f, "one", "one@x.example", false), add(&f, "two", "two@x.example", false));
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let c = git.checkout(&f.repo).unwrap();
+    let act = |id: &GitProfileId| f.ids().acts().unwrap().into_iter().find(|a| a.profile.id == *id).unwrap();
+    let db = f.rt.store.database().unwrap();
+    // Another pick holds the settings and keeps what it wrote only after this one began.
+    let race = |id: &GitProfileId, release: bool| {
+        let done = f.row_of(&f.repo).unwrap();
+        db.delete_git_repo(&done.key).unwrap();
+        let held = f.rt.git.begin(&c.roots, &[Class::Config]).unwrap();
+        let act = act(id);
+        std::thread::scope(|s| {
+            let pick = s.spawn(|| f.ids().assign(&git, &c, &act, AssignmentSource::User).unwrap());
+            std::thread::sleep(Duration::from_millis(150));
+            db.upsert_git_repo(&done).unwrap();
+            if release {
+                drop(held);
+                pick.join().unwrap()
+            } else {
+                let row = pick.join().unwrap();
+                drop(held);
+                row
+            }
+        })
+    };
+    f.pick(&id, &one).unwrap();
+    let first = f.row_of(&f.repo).unwrap();
+    let row = race(&two, true);
+    assert_eq!((row.state, row.profile_id.as_ref()), (AssignmentState::Applied, Some(&two)));
+    assert_eq!(row.data.written.previous, first.data.written.previous, "the values of before the first pick");
+    assert_eq!(f.git(&f.repo, &["config", "user.email"]), "two@x.example");
+    // It cannot write: it waits, and what is kept of the settings stays as the other left it.
+    let second = f.row_of(&f.repo).unwrap();
+    let row = race(&one, false);
+    assert_eq!((row.state, row.data.problem.as_deref()), (AssignmentState::Pending, Some("configLocked")));
+    assert_eq!((row.profile_id.as_ref(), &row.data.written), (Some(&one), &second.data.written));
+    f.own(&id).unwrap();
+    assert_eq!(f.config(&f.repo), before);
+}
+
+#[test]
+fn what_is_taken_out_is_what_is_there_by_then() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let before = f.config(&f.repo);
+    let (one, two) = (add(&f, "one", "one@x.example", false), add(&f, "two", "two@x.example", false));
+    let git = f.rt.git.git(&f.rt).unwrap();
+    f.pick(&id, &one).unwrap();
+    let seen = f.row_of(&f.repo).unwrap();
+    f.pick(&id, &two).unwrap();
+    // The profile that goes has the repository no more: the other one stays, with its row.
+    assert!(f.ids().release(&git, &seen, None).unwrap().is_empty());
+    assert_eq!(f.row_of(&f.repo).unwrap().profile_id.as_ref(), Some(&two));
+    assert_eq!(f.git(&f.repo, &["config", "user.email"]), "two@x.example");
+    // Git's own settings from a copy of before anything was written: what is written by now goes.
+    let mut stale = seen.clone();
+    stale.data.written = Default::default();
+    let own = super::assign::own_row(&git.checkout(&f.repo).unwrap().roots);
+    assert!(f.ids().release(&git, &stale, Some(&own)).unwrap().is_empty());
+    assert_eq!(f.config(&f.repo), before);
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+    // A profile that goes later leaves that choice as it is.
+    f.ids().release(&git, &seen, None).unwrap();
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+}
+
+#[test]
+fn gits_own_settings_stay_the_users_choice() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    // Git's own e-mail here is that of a profile of its own.
+    let work = add(&f, "work", "test@example.invalid", false);
+    f.connect(&work, HostKind::Github, "github.com");
+    f.git(&f.repo, &["remote", "add", "origin", "https://github.com/o/r"]);
+    f.list();
+    let was = f.who(&id);
+    assert_eq!((was.source, was.profile_id.as_ref()), (IdentitySource::Matched, Some(&work)));
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Seen);
+    let before = f.config(&f.repo);
+    let chosen = f.own(&id).unwrap();
+    assert_eq!((chosen.identity.source, chosen.identity.profile_id), (IdentitySource::Own, None));
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+    // Neither a commit nor a fetch of the app's gives it the profile.
+    f.app_commit(&id, "a.txt").unwrap();
+    assert!(f.process(&f.repo, ProcessUse::Network).unwrap().profile.is_none());
+    assert_eq!(f.config(&f.repo), before);
+    assert!(f.last(&f.repo).starts_with("Test <test@example.invalid>"));
+    f.list();
+    assert_eq!((f.who(&id).source, f.row_of(&f.repo).unwrap().state), (IdentitySource::Own, AssignmentState::Own));
+    assert_eq!(f.ids().for_folder(&f.repo), ToolEnvChange::default());
+    assert_eq!(f.listed(&work).used_by, 0);
+    // A pick is the user's choice too, and so is the way back.
+    f.pick(&id, &work).unwrap();
+    assert_eq!(f.who(&id).source, IdentitySource::Assigned);
+    f.own(&id).unwrap();
+    assert_eq!(f.config(&f.repo), before);
+    assert_eq!(f.who(&id).source, IdentitySource::Own);
+}
+
+#[test]
+fn a_write_needs_no_folder_git_can_read() {
+    let Some(f) = fixture() else { return };
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let work = add(&f, "work", "sam@work.example", false);
+    f.pick(&f.root_id(), &work).unwrap();
+    // The folder of a worktree went; git's record of it is pruned from the main checkout.
+    let mut roots = git.checkout(&f.repo).unwrap().roots.clone();
+    roots.top_level = f.tmp.path().join("gone");
+    assert_eq!(f.ids().process(&git, &roots, ProcessUse::Write), Ok(ProcessIdentity::none()));
+    for use_ in [ProcessUse::Commit, ProcessUse::Network] {
+        assert!(matches!(f.ids().process(&git, &roots, use_), Err(IdentityRefusal::Unreadable { .. })), "{use_:?}");
+    }
+}
+
+#[test]
+fn a_git_file_that_leads_to_another_repository_is_no_submodule() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let work = add(&f, "work", "sam@work.example", false);
+    // Another repository of the user's, and a folder of this one that says it is that one.
+    let other = f.tmp.path().join("personal-oss");
+    f.init(&other);
+    let lib = f.repo.join("vendor").join("lib");
+    std::fs::create_dir_all(&lib).unwrap();
+    let to = other.join(".git").display().to_string().replace('\\', "/");
+    std::fs::write(lib.join(".git"), format!("gitdir: {to}\n")).unwrap();
+    std::fs::write(f.repo.join(".gitmodules"), "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = ../lib\n").unwrap();
+    assert!(git_top_is(&f, &lib), "git takes the folder for a checkout of that repository");
+    let before = f.config(&other);
+    f.pick(&id, &work).unwrap();
+    assert_eq!(f.config(&other), before, "nothing of the profile is written there");
+    assert!(f.row_of(&other).is_none());
+}
+
+/// Git says that `dir` is the top of a checkout.
+fn git_top_is(f: &Fixture, dir: &Path) -> bool {
+    let top = PathBuf::from(f.git(dir, &["rev-parse", "--show-toplevel"]).trim());
+    monolith_git::same_folder(&top, dir)
+}
+
+#[test]
+fn an_edit_of_a_profile_does_not_change_how_a_repository_it_never_got_signs() {
+    let Some(f) = fixture() else { return };
+    let (plain, signed) = (f.nested("plain"), f.nested("signed"));
+    let work = add(&f, "work", "sam@work.example", false);
+    for dir in [&plain, &signed] {
+        f.git(dir, &["config", "user.email", "sam@work.example"]);
+    }
+    f.git(&signed, &["config", "commit.gpgsign", "true"]);
+    f.list();
+    assert_eq!(f.row_of(&signed).unwrap().state, AssignmentState::Seen);
+    let before = f.config(&signed);
+    let saved = f.update(&work, "new@work.example");
+    assert!(saved.pending.is_empty(), "{:?}", saved.pending);
+    assert_eq!(f.git(&plain, &["config", "user.email"]), "new@work.example");
+    assert_eq!(f.config(&signed), before, "it signs, and the profile does not");
+    // It is not the profile's any more, nor anybody's.
+    f.list();
+    assert!(f.row_of(&signed).is_none());
 }
 
 #[test]
@@ -486,7 +668,7 @@ fn profiles_are_checked_and_take_the_next_colour() {
         make(&format!("P{n}"), "Sam", "a@b").unwrap();
     }
     assert_eq!(code(make("One too many", "Sam", "a@b")).as_deref(), Some("tooManyProfiles"));
-    let list = f.ids().list(Some(&f.rt.git.git(&f.rt).unwrap()));
+    let list = f.ids().list(Some(&f.rt.git.git(&f.rt).unwrap()), &f.view.ws);
     assert_eq!((list.profiles.len(), list.problem, list.importing), (20, None, false));
     assert!(list.tools.git.is_some_and(|g| g.usable && g.version.is_some()));
     let json = serde_json::to_value(&list.profiles[0]).unwrap();
@@ -499,7 +681,7 @@ fn without_a_database_git_answers_everywhere() {
     let id = f.root_id();
     let who = f.who(&id);
     assert_eq!((who.source, who.email.as_str()), (IdentitySource::Own, "test@example.invalid"));
-    let list = f.ids().list(None);
+    let list = f.ids().list(None, &f.view.ws);
     assert_eq!((list.profiles.len(), list.problem.as_deref()), (0, Some("databaseUnavailable")));
     assert!(f.ids().create("Work", "Sam", "a@b").is_err());
     assert_eq!(f.ids().for_folder(&f.repo), ToolEnvChange::default());
@@ -741,7 +923,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     // A name alone is nobody.
     std::fs::write(&global, "[user]\n\tname = Sam\n").unwrap();
     f.ids().import(&git).unwrap();
-    assert!(f.ids().list(None).profiles.is_empty());
+    assert!(f.ids().list(None, &f.view.ws).profiles.is_empty());
     assert!(f.ids().import_due(), "the next start looks again");
     let text = format!(
         "[user]\n\tname = Sam\n\temail = sam@gmail.com\n{}{}{}{}[alias]\n\tgithub = \"!f() {{ echo sam-hub; }}; f\"\n",
@@ -753,7 +935,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     std::fs::write(&global, &text).unwrap();
     let before = (snapshot(&home), snapshot(&f.repo.join(".git")));
     f.ids().import(&git).unwrap();
-    let list = f.ids().list(None).profiles;
+    let list = f.ids().list(None, &f.view.ws).profiles;
     let shown: Vec<(&str, &str, &str, bool)> = list
         .iter()
         .map(|p| {
@@ -781,6 +963,37 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
 }
 
 #[test]
+fn an_included_identity_signs_as_git_signs_where_it_applies() {
+    let Some(f) = fixture() else { return };
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let home = f.tmp.path().join("own");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join(".gitconfig-work"), "[user]\n\temail = sam@corp.example\n").unwrap();
+    std::fs::write(home.join(".gitconfig-oss"), "[user]\n\temail = sam@oss.example\n[commit]\n\tgpgsign = false\n")
+        .unwrap();
+    let include = |file: &str| {
+        let path = home.join(file).display().to_string().replace('\\', "/");
+        format!("[includeIf \"gitdir:C:/{file}/\"]\n\tpath = {path}\n")
+    };
+    let text = format!(
+        "[user]\n\tname = Sam\n\temail = sam@gmail.com\n\tsigningkey = ABC\n[commit]\n\tgpgsign = true\n{}{}",
+        include(".gitconfig-work"),
+        include(".gitconfig-oss"),
+    );
+    std::fs::write(f.tmp.path().join("gitconfig"), &text).unwrap();
+    f.ids().import(&git).unwrap();
+    let list = f.ids().list(None, &f.view.ws).profiles;
+    let signing: Vec<(&str, bool, Option<&str>)> = list
+        .iter()
+        .map(|p| {
+            let signing = &p.profile.signing;
+            (p.profile.label.as_str(), signing.on, signing.key.as_ref().map(|k| k.value.as_str()))
+        })
+        .collect();
+    assert_eq!(signing, [("Personal", true, Some("ABC")), ("Work", true, Some("ABC")), ("Oss", false, Some("ABC"))]);
+}
+
+#[test]
 fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
     let Some(f) = fixture() else { return };
     let git = f.rt.git.git(&f.rt).unwrap();
@@ -798,7 +1011,7 @@ fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
         let tools = monolith_git::Tools { credential_manager: Some(git.exe().to_path_buf()), ..Default::default() };
         *super::lock(&ids.tools) = Some((std::time::Instant::now(), Arc::new(tools)));
         ids.import(&git).unwrap();
-        let mut list = ids.list(None).profiles;
+        let mut list = ids.list(None, &f.view.ws).profiles;
         assert_eq!(list.len(), 1);
         list.remove(0).hosts
     };

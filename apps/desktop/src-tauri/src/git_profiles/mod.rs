@@ -337,7 +337,9 @@ impl GitIdentities {
             return Who { source, act: Some(act.clone()), row };
         }
         let (_, email) = own_author(git, &c.config);
-        match match_email(&acts, &email) {
+        // The user chose git's own settings: whose e-mail it is does not count.
+        let chosen = row.as_ref().is_some_and(|r| r.state == AssignmentState::Own);
+        match match_email(&acts, &email).filter(|_| !chosen) {
             Some(act) => Who { source: IdentitySource::Matched, act: Some(act.clone()), row },
             None if email.is_empty() => Who { source: IdentitySource::None, act: None, row },
             None => Who { source: IdentitySource::Own, act: None, row },
@@ -406,11 +408,12 @@ impl GitIdentities {
     }
 
     /// Remembers a listed repository whose e-mail is a profile's, so that a change of the profile
-    /// reaches it; and forgets one whose e-mail is none any more.
+    /// reaches it; and forgets one whose e-mail is none any more. One with a profile or with git's
+    /// own settings by the user's choice stays as it is.
     pub fn note_seen(&self, c: &Checkout, identity: &RepoIdentity) {
         let key = path_key(&c.roots.common_dir);
         let row = self.row(&key);
-        if row.as_ref().is_some_and(|r| r.state.assigned()) {
+        if row.as_ref().is_some_and(|r| r.state != AssignmentState::Seen) {
             return;
         }
         let matched = identity.profile_id.clone().filter(|_| identity.source == IdentitySource::Matched);
@@ -431,7 +434,8 @@ impl GitIdentities {
     }
 
     /// A project went: the repositories only seen in its folder are nobody's any more. What was
-    /// written into repositories stays there, and stays known.
+    /// written into repositories stays there, and stays known, as does the user's choice of git's
+    /// own settings.
     pub fn forget_seen(&self, folder: &Path) {
         let Ok(db) = self.store.database() else { return };
         let others = self.store.list_projects().unwrap_or_default();
@@ -540,7 +544,7 @@ impl GitIdentities {
 fn drifted(row: Option<&GitRepoRow>, c: &Checkout) -> (Option<IdentityDrift>, Option<String>) {
     let Some(row) = row else { return (None, None) };
     match row.state {
-        AssignmentState::Seen => (None, None),
+        AssignmentState::Seen | AssignmentState::Own => (None, None),
         AssignmentState::Pending => (Some(IdentityDrift::NotWritten), row.data.problem.clone()),
         AssignmentState::Writing => match &row.data.next {
             Some(next) if written_in(Some(row), c) == *next && c.config.holds(&c.roots, next) => (None, None),
@@ -556,7 +560,16 @@ fn drifted(row: Option<&GitRepoRow>, c: &Checkout) -> (Option<IdentityDrift>, Op
 impl ProcessIdentities for GitIdentities {
     fn process(&self, git: &Git, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
         let open = || git.checkout(&roots.top_level).map_err(|e| IdentityRefusal::Unreadable { detail: e.line() });
-        let mut c = open()?;
+        let mut c = match open() {
+            Ok(c) => c,
+            // A write that needs nobody's name may run where git can say nothing of the folder:
+            // git's record of a worktree whose folder went is pruned from the main checkout.
+            Err(refusal) if use_ == ProcessUse::Write => {
+                tracing::info!(code = refusal.code(), "a write runs as git's own");
+                return Ok(ProcessIdentity::none());
+            }
+            Err(refusal) => return Err(refusal),
+        };
         let mut who = self.who(git, &c);
         if who.source == IdentitySource::None && use_ == ProcessUse::Commit {
             return Err(IdentityRefusal::NoIdentity);
