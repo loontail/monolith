@@ -1,6 +1,6 @@
 # GP-1: Git profiles, identity core (report)
 
-Date: 2026-11-25. Branch `task/gp-1`, with `main` (577c6470: AI-4, DS-1, PT-1, BR-1, DS-2) and `task/gt-1a` (add6222e) merged. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 6.1-6.8, 6.14, 6.15, 6.18, import; [git.md](../design/redesign/git.md) 6.2, 6.3; plan R7, R7a, R12. Decision: [ADR 0029](../adr/0029-git-profiles-one-identity-per-repository.md).
+Date: 2026-11-25. Branch `task/gp-1`, with `main` (48e57236: AI-4, DS-1, PT-1, BR-1, DS-2, CT-2) and `task/gt-1a` (8450a2bd) merged. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 6.1-6.8, 6.14, 6.18, import; [git.md](../design/redesign/git.md) 6.2, 6.3; plan R7, R7a, R12, R27 (6.15 is void). Decision: [ADR 0029](../adr/0029-git-profiles-one-identity-per-repository.md).
 
 ## Built
 
@@ -8,9 +8,9 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (577c6470: AI-4, DS-1, PT-1, B
 - **monolith-git:** `settings_file` (keys into a repository's own settings and back, byte for byte, under `config.lock`), `keys` (table 6.5), `identity` (what the app's own runs get; `ProcessIdentities` is wired into `GitState::write`), `risky` (6.8), `hosts`, `tools`, additions to `config`, `discover`, `invocation`, `errors` (why a signature failed).
 - **Desktop `git_profiles/`:** list, create, update, retry, remove with its plan; `git_identity`, `git_identity_set`, `git_project_identities`; `RepoView.identity`; event `GitProfilesChanged`; the one import; first commit or network run of a matched profile that signs in by itself; submodules follow; drift, pending, and what the end of the app cut off.
 - **Chats and terminals (6.14):** `GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, four names removed; `follow_tool_env` ends idle chats a click changed this for.
-- **Browser (6.15):** `GitIdentities` is its `BrowserProfiles`; removing a profile calls `retire`; `RemovePlan.browserTabs`. The UI's port stays empty until GP-3, so it offers Private only.
+- **Browser (6.15):** nothing. What was built of it was taken out again when R27 came (bb7d7982, fae01471); the browser's files are BR-1's, unchanged.
 - **Fakes:** `crates/fake-git-tools` (`fake-gcm`); `MONOLITH_DEV_GIT_TOOLS` in `clean-env.ps1`; fake-claude logs the two folders.
-- **Docs:** ADR 0029; brief (C2, C12, 6.4, 9.4, App. B.3), ADR 0003 (T48-T53), ADR 0013, session-runtime, portability, browser.
+- **Docs:** ADR 0029; brief (C2, C12, 6.4, 9.4, App. B.3), ADR 0003 (T48-T53), ADR 0013, session-runtime, portability.
 
 ## Acceptance
 
@@ -27,8 +27,8 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (577c6470: AI-4, DS-1, PT-1, B
 
 ## Checked
 
-- `check.ps1 -Fast`: all PASS; `-Only deny`: PASS. `cargo test`: core 39, store 45, git 211, adapter 299 and its integration tests, desktop 436, fake-git-tools 3, fake-claude, all runtime-tests. `pnpm -C apps/desktop test`: 1667 and 92. Script tests 62. The old product name: no hit.
-- Dev app with the fakes (ports 1530 and 9303, two runs): import; pick; commits by the app and by `git.exe`; drift; a held `config.lock`, pending, retry; update; remove; a shell's environment; browser identities before and after a removal. No secret in database and logs. Stopped, its data deleted.
+- `check.ps1 -Fast`: all PASS; `-Only deny`: PASS. `cargo test`: core 39, store 45, git 211, adapter 299 and its integration tests, desktop 437, fake-git-tools 3, fake-claude, all runtime-tests. `pnpm -C apps/desktop test`: 1667 and 92. Script tests 62. The old product name: no hit. `buffer.test.ts` ("Save and quit" gives up) failed once in one full run under load before gt-1a's cbcbc1b0 was merged, and not since.
+- Dev app with the fakes (ports 1530 and 9303, two runs): import; pick; commits by the app and by `git.exe`; drift; a held `config.lock`, pending, retry; update; remove; a shell's environment. No secret in database and logs. Stopped, its data deleted.
 
 ## Deviations
 
@@ -43,9 +43,9 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (577c6470: AI-4, DS-1, PT-1, B
 ## Not verified
 
 - The real Git Credential Manager, gh, glab, SSH agents, GPG. A repository on a share or in WSL; another Windows user's sandbox; macOS, Linux.
-- A chat's environment in the running app (tests only). `retire` with open tabs of a profile from the remove command (BR-1's tests cover `retire`). The link test of `settings_file` needs the right to make symbolic links, which this machine does not give.
+- A chat's environment in the running app (tests only). The link test of `settings_file` needs the right to make symbolic links, which this machine does not give.
 
 ## Follow-ups
 
-- gt-1b, gt-3: `Config::risky` (accept by key and `sha`, in `git_folders.programs`), `push_plan`, `note_failure`, `note_success`, `for_new_repo`; a handler that may assign calls `live.chat.follow_tool_env`. GT-3 replaces `git-askpass`.
+- gt-1b, gt-3: `Config::risky` (accept by key and `sha`, in `git_folders.programs`), `push_plan`, `note_failure`, `note_success`, `for_new_repo`; a handler that may assign calls `live.chat.follow_tool_env`. GT-3 replaces `git-askpass` with `monolith-askpass`.
 - gp-2: `signOut`; host commands call `follow_tool_env`. gp-3: `useBrowserProfiles`; re-read `git_identity` after a failed pick. CH-4: `GitIdentities::for_folder` for the resume command. Installer: a note about the keys left in repositories.
