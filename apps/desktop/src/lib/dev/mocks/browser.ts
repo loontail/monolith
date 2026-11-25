@@ -3,19 +3,30 @@
 // everything, as the real engine's window is: what the UI draws under it is covered, so the
 // freeze and the cuts are seen. Nothing is fetched and no page runs.
 //
-// Flags: `browser` (SmartScreen answered, a page open), `browser-first` (the first-use question),
-// `browser-ask` (a page asks for the camera), `browser-dialog` (a page's prompt), `browser-download`
-// (a download asks, one is done), `browser-file` (an HTML file, offline), `browser-web` (with web
-// access), `browser-error` (a page that did not load), `browser-guard` (the start guard refuses),
-// `browser-two` (a second tab as an account).
+// Flags: `browser` (a page open as Private), `browser-ask` (a page asks for the camera),
+// `browser-dialog` (a page's prompt), `browser-download` (a download asks, one is done),
+// `browser-file` (an HTML file, offline), `browser-web` (with web access), `browser-error` (a page
+// that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
+// Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
+// profile), `browser-stale` (open pages keep an old setting), `browser-slow` (the Git profiles are
+// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored).
 
-import { CLEAN, identityKey, type EngineEvent, type Identity, type TabInfo } from '$lib/browser/model';
+import {
+  identityKey,
+  inputKind,
+  PRIVATE,
+  type EngineEvent,
+  type Identity,
+  type SearchEngine,
+  type TabInfo,
+} from '$lib/browser/model';
 import {
   useBrowserPort,
   type BrowserPort,
   type BrowserResult,
   type BrowserSettings,
 } from '$lib/browser/port';
+import { useBrowserProfiles, type BrowserProfile } from '$lib/browser/profiles.svelte';
 import { targetId } from '$lib/layout/tabs';
 import { browser, layout, ui } from '$lib/stores';
 import { later, type MockArea } from './registry';
@@ -27,19 +38,19 @@ const refuse = (code: string, message: string): BrowserResult<never> => ({
   error: { kind: 'refused', code, message },
 });
 
-/** A 16 px icon, drawn here. */
-function icon(color: string): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 16;
-  const g = canvas.getContext('2d');
-  if (g) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.arc(8, 8, 7, 0, 7);
-    g.fill();
-  }
-  return canvas.toDataURL('image/png').split(',')[1] ?? '';
-}
+/** The Git profiles of the pictures. */
+const PROFILES: readonly BrowserProfile[] = [
+  { id: 'g1', label: 'Personal', color: '#8457c9' },
+  { id: 'g2', label: 'Work', color: '#2f6fd0' },
+  { id: 'g3', label: 'Open source', color: '#12877d' },
+];
+const WORK: Identity = { kind: 'git', id: 'g2' };
+const SEARCHES: Readonly<Record<SearchEngine, string | null>> = {
+  ask: null,
+  duckduckgo: 'https://duckduckgo.com/?q=',
+  google: 'https://www.google.com/search?q=',
+  bing: 'https://www.bing.com/search?q=',
+};
 
 interface Site {
   title: string;
@@ -75,29 +86,21 @@ function mockPort(world: MockWorld): BrowserPort {
   let listener: ((events: EngineEvent[], dropped: number) => void) | null = null;
   const tabs = new Map<number, TabInfo>();
   const emit = (...events: EngineEvent[]) => later(30, () => listener?.(events, 0));
-  let settings: BrowserSettings = {
-    smartScreen: false,
-    smartScreenAsked: !flags.has('browser-first'),
-    doNotTrack: false,
-    componentUpdates: true,
-    search: '',
-    linksInPane: false,
-  };
-  const prefs = new Map<string, { keepData: boolean; keepAsked: boolean }>();
+  let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
+  const kept = new Set(['git:g1']);
+  const slow = () => new Promise<void>((done) => later(flags.has('browser-slow') ? 4000 : 0, done));
+  const full = () => refuse('browserFailed', 'the choice cannot be stored');
   const answers = new Map<string, { origin: string; feature: 'camera' | 'location'; allow: boolean }[]>([
     [
-      'account:mockwork',
+      identityKey(WORK),
       [
         { origin: 'https://meet.example.org', feature: 'camera', allow: true },
         { origin: 'https://maps.example.org', feature: 'location', allow: false },
       ],
     ],
   ]);
-  const identities: Identity[] = [
-    { kind: 'account', id: 'mockwork' },
-    { kind: 'account', id: 'mockhome' },
-    CLEAN,
-  ];
+  const profiles = flags.has('browser-none') ? [] : PROFILES;
+  const identities: Identity[] = [...profiles.map((p): Identity => ({ kind: 'git', id: p.id })), PRIVATE];
 
   // The page's window: over everything, as the real one is.
   const view = document.createElement('div');
@@ -136,6 +139,16 @@ function mockPort(world: MockWorld): BrowserPort {
     return SITES[host] ?? { title: host, color: '#777', lines: [host] };
   }
 
+  /** What was typed as the core reads it, or the code it is refused with. */
+  function typed(text: string): { url: string } | { code: string } {
+    const kind = inputKind(text);
+    const search = SEARCHES[settings.search];
+    if (kind === 'search' && search) return { url: search + encodeURIComponent(text.trim()) };
+    if (kind !== 'address') return { code: 'blockedInvalid' };
+    if (/claude|openai/u.test(text)) return { code: 'blockedVendor' };
+    return { url: /^(?:[a-z]+:\/\/|about:)/u.test(text) ? text : `http://${text.trim()}/` };
+  }
+
   function open(identity: Identity, url: string, more: Partial<TabInfo> = {}): TabInfo {
     const info: TabInfo = {
       id: next++,
@@ -159,10 +172,18 @@ function mockPort(world: MockWorld): BrowserPort {
       if (!tabs.has(info.id)) return;
       tabs.set(info.id, loaded);
       listener?.([{ kind: 'tab', tab: loaded }], 0);
-      if (!error) listener?.([{ kind: 'icon', tab: info.id, png: icon(siteFor(info).color) }], 0);
       ask(loaded);
     });
     return info;
+  }
+
+  /** The identity's pages close. */
+  function end(key: string): void {
+    for (const info of [...tabs.values()]) {
+      if (identityKey(info.identity) !== key) continue;
+      tabs.delete(info.id);
+      emit({ kind: 'closed', tab: info.id, reason: 'host' });
+    }
   }
 
   /** What the page asks, by flag. */
@@ -250,9 +271,7 @@ function mockPort(world: MockWorld): BrowserPort {
           prompts: true,
           downloads: true,
           localWeb: true,
-          icons: true,
           devTools: true,
-          doNotTrack: true,
           smartScreen: true,
           runtimeServices: true,
           trustedInput: false,
@@ -262,21 +281,18 @@ function mockPort(world: MockWorld): BrowserPort {
           isolatedWorld: false,
         },
         refusals: [],
-        identities: identities.map((identity) => {
-          const p = prefs.get(identityKey(identity));
-          return {
-            identity,
-            inPrivate: identity.kind !== 'account',
-            keepData: p?.keepData ?? false,
-            keepAsked: p?.keepAsked ?? !flags.has('browser-keep'),
-            running: [...tabs.values()].some((x) => identityKey(x.identity) === identityKey(identity)),
-          };
-        }),
+        identities: identities.map((identity) => ({
+          identity,
+          inPrivate: identity.kind !== 'git',
+          keepData: kept.has(identityKey(identity)),
+          running: [...tabs.values()].some((x) => identityKey(x.identity) === identityKey(identity)),
+        })),
         tabs: [...tabs.values()],
         prompts: [],
         downloads: [],
         downloadsFolder: 'C:\\Users\\<user>\\Downloads',
         settings,
+        stale: flags.has('browser-stale'),
         managed: { blockExternal: false, externalToolsOff: false },
         managedUnknown: false,
       }),
@@ -286,11 +302,8 @@ function mockPort(world: MockWorld): BrowserPort {
           'browserGuard',
           'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; MONOLITH_DEV_CDP is on',
         );
-      const text = address ?? 'about:blank';
-      if (/claude|openai/u.test(text)) return refuse('blockedVendor', 'the address is blocked: vendor');
-      if (/\s/u.test(text)) return refuse('blockedInvalid', 'the address is blocked: invalid');
-      const url = /^[a-z]+:/u.test(text) && !text.startsWith('localhost') ? text : `http://${text}/`;
-      return ok(open(identity, url));
+      const to = typed(address ?? 'about:blank');
+      return 'url' in to ? ok(open(identity, to.url)) : refuse(to.code, 'the address is blocked');
     },
     openFile: async () =>
       ok(
@@ -305,9 +318,10 @@ function mockPort(world: MockWorld): BrowserPort {
     },
     navigate: async (tab, address) => {
       const info = tabs.get(tab);
-      if (/claude|openai/u.test(address)) return refuse('blockedVendor', 'the address is blocked: vendor');
       if (!info) return refuse('noTab', 'there is no such tab');
-      const url = address.includes('://') ? address : `http://${address}/`;
+      const to = typed(address);
+      if ('code' in to) return refuse(to.code, 'the address is blocked');
+      const { url } = to;
       const moved = { ...info, url, title: siteFor({ ...info, url }).title, canGoBack: true };
       tabs.set(tab, moved);
       emit({ kind: 'tab', tab: moved });
@@ -368,13 +382,14 @@ function mockPort(world: MockWorld): BrowserPort {
       return ok(open(identity, old.url, { local: true, web: hosts }));
     },
     setSettings: async (value) => {
-      if (value.search && !/^https:\/\/[^%]+%s/u.test(value.search))
-        return refuse('searchAddress', 'not a search address');
+      if (flags.has('browser-refuse')) return full();
       settings = value;
       return ok(null);
     },
-    setPrefs: async (identity, value) => {
-      prefs.set(identityKey(identity), value);
+    setPrefs: async (identity, { keepData }) => {
+      if (flags.has('browser-refuse')) return full();
+      if (keepData) kept.add(identityKey(identity));
+      else kept.delete(identityKey(identity));
       return ok(null);
     },
     sites: async (identity) => ok(answers.get(identityKey(identity)) ?? []),
@@ -386,8 +401,13 @@ function mockPort(world: MockWorld): BrowserPort {
       );
       return ok(null);
     },
-    clearData: async () => ok(null),
-    deleteIdentity: async () => ok(null),
+    clearData: async (identity) => {
+      const key = identityKey(identity);
+      end(key);
+      await slow();
+      answers.delete(key);
+      return ok(null);
+    },
     listen: (on) => {
       listener = on;
       return () => (listener = null);
@@ -407,29 +427,36 @@ const PAGES = [
 export const browserMocks: MockArea = {
   flags: {
     browser: 'a browser tab with a page on localhost',
-    'browser-first': 'the first browser tab: the SmartScreen question',
+    'browser-search': 'words in the address bar wait for a search engine',
     'browser-ask': 'a page asks for the camera',
     'browser-dialog': "a page's own prompt",
     'browser-download': 'a download asks; one runs and one is done',
-    'browser-keep': '"Keep cookies?" for the account',
+    'browser-none': 'no Git profile: only Private',
+    'browser-stale': 'open pages keep a setting that was changed',
+    'browser-slow': 'the Git profiles are read for a while; clearing takes its time',
+    'browser-refuse': 'no choice can be stored',
     'browser-file': 'an HTML file of the project, offline',
     'browser-web': 'an HTML file with web access',
     'browser-error': 'a page that did not load',
     'browser-guard': 'the start guard refuses',
-    'browser-two': 'a second browser tab as an account',
+    'browser-two': 'a second browser tab as a Git profile',
   },
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;
     useBrowserPort(mockPort(world));
     const flags = world.flags;
-    const work: Identity = { kind: 'account', id: 'mockwork' };
+    useBrowserProfiles({
+      ensure: () => new Promise((done) => later(flags.has('browser-slow') ? 4000 : 0, done)),
+      list: () => (flags.has('browser-none') ? [] : PROFILES),
+      ofProject: () => 'g1',
+      ofHost: (host) => (host === 'git.example.com' ? 'g2' : null),
+    });
     later(500, () => {
-      if (PAGES.some((f) => flags.has(f))) browser.newTab('localhost:3000', CLEAN);
-      if (flags.has('browser-first')) browser.newTab('docs.example.org', CLEAN);
-      if (flags.has('browser-keep')) browser.newTab('https://docs.example.org/', work);
+      if (PAGES.some((f) => flags.has(f))) browser.newTab('localhost:3000', PRIVATE);
+      if (flags.has('browser-search')) browser.newTab('svelte runes');
       if (flags.has('browser-two'))
-        later(200, () => browser.newTab('https://docs.example.org/conpty?view=all', work));
+        later(200, () => browser.newTab('https://docs.example.org/conpty?view=all', WORK));
       if (flags.has('browser-file') || flags.has('browser-web')) {
         const project = layout.key || ui.composerProjectId || 'mockp1';
         const target = {

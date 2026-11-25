@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use base64::Engine as _;
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
@@ -15,7 +14,7 @@ use super::com::{self, flag, text, wide};
 use super::tab::Ctx;
 use super::{Shared, lock, ui};
 use crate::approvals::SiteOrigin;
-use crate::engine::{EngineError, EngineEvent, EngineResult, MAX_ICON, Refused, TabId, shown_text};
+use crate::engine::{EngineError, EngineEvent, EngineResult, Refused, TabId, shown_text};
 use crate::grant::BrowserClick;
 use crate::identity::Identity;
 use crate::policy::{RequestKind, SiteClass};
@@ -437,40 +436,6 @@ pub fn download_path(id: PromptId) -> EngineResult<PathBuf> {
     ui(|u| u.downloads.get(&id).map(|d| d.path.clone())).ok_or(EngineError::NoDownload)
 }
 
-// ---- Icons -------------------------------------------------------------------------------
-
-/// Reads the page's icon (the engine decodes it and gives a PNG) and reports it.
-pub fn icon(c: &Ctx) {
-    let Ok(core) = super::core_of(c.id) else { return };
-    let ctx = c.clone();
-    let handler = GetFaviconCompletedHandler::create(Box::new(move |hr, stream| {
-        let png = hr.ok().and(stream).and_then(|s| com::read_stream(&s).ok()).filter(|b| is_small_png(b));
-        let png = png.map(|b| base64::engine::general_purpose::STANDARD.encode(b));
-        if let Some(shared) = ctx.shared.upgrade() {
-            shared.emit(EngineEvent::Icon { tab: ctx.id, png });
-        }
-        Ok(())
-    }));
-    // SAFETY: the handler outlives the call.
-    unsafe {
-        if let Ok(core) = core.cast::<ICoreWebView2_15>() {
-            let _ = core.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &handler);
-        }
-    }
-}
-
-/// A PNG of at most [`MAX_ICON`] bytes and 256 pixels a side.
-fn is_small_png(b: &[u8]) -> bool {
-    let side = |at: usize| {
-        b.get(at..at + 4).and_then(|x| <[u8; 4]>::try_from(x).ok()).map(u32::from_be_bytes).unwrap_or(u32::MAX)
-    };
-    b.len() <= MAX_ICON
-        && b.starts_with(b"\x89PNG\r\n\x1a\n")
-        && b.get(12..16) == Some(&b"IHDR"[..])
-        && (1..=256).contains(&side(16))
-        && (1..=256).contains(&side(20))
-}
-
 /// Whether the event came from the user's own input, as far as the engine can tell.
 pub fn by_user(a: &ICoreWebView2NavigationStartingEventArgs) -> bool {
     // SAFETY: reads an out-parameter on the UI thread.
@@ -480,24 +445,6 @@ pub fn by_user(a: &ICoreWebView2NavigationStartingEventArgs) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_small_pngs_are_icons() {
-        let png = |w: u32, h: u32, extra: usize| {
-            let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-            b.extend(w.to_be_bytes());
-            b.extend(h.to_be_bytes());
-            b.extend(vec![0; extra]);
-            b
-        };
-        assert!(is_small_png(&png(16, 16, 10)) && is_small_png(&png(256, 256, 10)));
-        assert!(
-            !is_small_png(&png(257, 16, 10)) && !is_small_png(&png(0, 16, 10)) && !is_small_png(&png(16, 16, MAX_ICON))
-        );
-        for bad in [&b""[..], b"GIF89a", b"<svg/>", b"\x89PNG\r\n\x1a\n"] {
-            assert!(!is_small_png(bad));
-        }
-    }
 
     #[test]
     fn only_four_features_are_asked_about() {

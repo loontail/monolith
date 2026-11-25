@@ -10,6 +10,7 @@
 //!   start does not fetch about 20 MB again. A folder the list does not know is deleted.
 //! - **Kept:** nothing is deleted but crash reports: those older than a week, and the oldest
 //!   beyond [`MAX_CRASH_REPORTS`].
+//! - **Gone:** the folder of a Git profile that no longer exists is deleted whole.
 //! - **Crash reports** stay in the identity's folder and are never uploaded (C12; the
 //!   environment's options say so). Clearing the identity's data deletes them.
 //!
@@ -55,6 +56,8 @@ pub enum Retention {
     Keep,
     /// Delete its browsing data.
     Wipe,
+    /// Nothing opens it any more: delete the folder.
+    Remove,
     /// Not known now (the settings cannot be read): leave it alone.
     Unknown,
 }
@@ -63,6 +66,7 @@ pub enum Retention {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SweepReport {
     pub wiped: usize,
+    pub removed: usize,
     pub kept: usize,
     pub skipped: usize,
     /// Identities with something left that could not be deleted.
@@ -82,16 +86,26 @@ fn is_link(path: &Path) -> io::Result<bool> {
     }
 }
 
+/// A folder that is really there, not a link to one.
+fn is_plain_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
+}
+
+fn invalid(what: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, what)
+}
+
+fn refuse_link(path: &Path) -> io::Result<()> {
+    if is_link(path)? { Err(invalid("the browser's data folder is a link")) } else { Ok(()) }
+}
+
 /// Creates the identity's folder and returns it. Refused when the folder, or the one above it,
 /// is a link: the data would go somewhere else.
 pub fn prepare(root: &Path, identity: &Identity) -> io::Result<PathBuf> {
-    let dir = identity_dir(root, identity)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the account id is not a folder name"))?;
+    let dir = identity_dir(root, identity).ok_or_else(|| invalid("the identity has no folder name"))?;
     fs::create_dir_all(root)?;
     for path in [root, dir.as_path(), &dir.join(ENGINE_DIR)] {
-        if is_link(path)? {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the browser's data folder is a link"));
-        }
+        refuse_link(path)?;
     }
     fs::create_dir_all(&dir)?;
     Ok(dir)
@@ -167,23 +181,41 @@ pub fn wipe_within(dir: &Path, within: Duration) -> bool {
     }
 }
 
-/// Deletes an identity's folder entirely (Delete identity, W4-08b).
-pub fn delete(root: &Path, identity: &Identity) -> io::Result<()> {
-    match identity_dir(root, identity) {
-        Some(dir) => remove_entry(&dir),
-        None => Ok(()),
+/// Deletes an identity's folder entirely, the components too, again until it is gone or
+/// `within` has passed. A link is removed as one.
+pub fn delete_within(dir: &Path, within: Duration) -> bool {
+    let start = Instant::now();
+    loop {
+        // The wipe goes past what is held, so as much as possible is gone either way.
+        let empty = !is_plain_dir(dir) || matches!(wipe(dir), Ok(0));
+        if empty && remove_entry(dir).is_ok() {
+            return true;
+        }
+        if start.elapsed() >= within {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// The entries of a folder inside an identity's that is really there.
+fn read_plain_dir(dir: &Path) -> Vec<fs::DirEntry> {
+    if is_plain_dir(dir) { read_dir(dir).unwrap_or_default() } else { Vec::new() }
 }
 
 /// Deletes crash reports older than [`CRASH_REPORT_AGE`], the oldest beyond
 /// [`MAX_CRASH_REPORTS`], and what was attached to any.
 pub fn prune_crash_reports(dir: &Path, now: SystemTime) {
-    let crashes = dir.join(ENGINE_DIR).join("Crashpad");
-    for entry in read_dir(&crashes.join("attachments")).unwrap_or_default() {
+    let engine = dir.join(ENGINE_DIR);
+    let crashes = engine.join("Crashpad");
+    // Behind a link they are not this identity's.
+    if ![dir, engine.as_path(), crashes.as_path()].into_iter().all(is_plain_dir) {
+        return;
+    }
+    for entry in read_plain_dir(&crashes.join("attachments")) {
         let _ = remove_entry(&entry.path());
     }
-    let mut reports: Vec<(SystemTime, u64, PathBuf)> = read_dir(&crashes.join("reports"))
-        .unwrap_or_default()
+    let mut reports: Vec<(SystemTime, u64, PathBuf)> = read_plain_dir(&crashes.join("reports"))
         .iter()
         .map(|e| {
             let meta = e.metadata().ok();
@@ -206,9 +238,7 @@ pub fn prune_crash_reports(dir: &Path, now: SystemTime) {
 /// Every identity folder under `root` gets what `retention` says. Other entries stay.
 pub fn sweep(root: &Path, retention: impl Fn(&Identity) -> Retention, now: SystemTime) -> io::Result<SweepReport> {
     let mut report = SweepReport::default();
-    if is_link(root)? {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "the browser's data folder is a link"));
-    }
+    refuse_link(root)?;
     for entry in read_dir(root)? {
         let Some(identity) = entry.file_name().to_str().and_then(Identity::from_folder) else { continue };
         let dir = entry.path();
@@ -223,6 +253,8 @@ pub fn sweep(root: &Path, retention: impl Fn(&Identity) -> Retention, now: Syste
                 Ok(0) => report.wiped += 1,
                 Ok(_) | Err(_) => report.failed += 1,
             },
+            Retention::Remove if delete_within(&dir, Duration::ZERO) => report.removed += 1,
+            Retention::Remove => report.failed += 1,
         }
     }
     Ok(report)
@@ -232,20 +264,20 @@ pub fn sweep(root: &Path, retention: impl Fn(&Identity) -> Retention, now: Syste
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
 
-    fn account(id: &str) -> Identity {
-        Identity::Account(ProfileId::new(id))
+    fn profile(id: &str) -> Identity {
+        Identity::Git(GitProfileId::new(id))
     }
 
     /// A folder as the runtime leaves it: site data, components, and something new.
     fn fill(root: &Path, identity: &Identity) -> PathBuf {
         let dir = prepare(root, identity).unwrap();
         for file in [
-            r"EBWebView/WV2Profile_account/Network/Cookies",
-            r"EBWebView/WV2Profile_account/Local Storage/leveldb/000003.log",
+            r"EBWebView/WV2Profile_git/Network/Cookies",
+            r"EBWebView/WV2Profile_git/Local Storage/leveldb/000003.log",
             r"EBWebView/Default/Preferences",
             r"EBWebView/Local State",
             r"EBWebView/Crashpad/reports/a.dmp",
@@ -282,7 +314,7 @@ mod tests {
     #[test]
     fn a_wipe_leaves_only_the_runtimes_components() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = fill(tmp.path(), &account("ab12cd34"));
+        let dir = fill(tmp.path(), &profile("ab12cd34"));
         assert_eq!(wipe(&dir).unwrap(), 0);
         assert_eq!(
             files(&dir),
@@ -300,35 +332,43 @@ mod tests {
     fn the_sweep_wipes_what_is_not_kept_and_touches_nothing_else() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let (kept, wiped, unknown) = (account("kept1234"), account("gone1234"), account("what1234"));
-        for identity in [&kept, &wiped, &unknown, &Identity::Clean, &Identity::LocalPages] {
+        let (kept, wiped, unknown) = (profile("kept1234"), profile("left1234"), profile("what1234"));
+        let gone = profile("gone1234");
+        for identity in [&kept, &wiped, &unknown, &gone, &Identity::Private, &Identity::LocalPages] {
             fill(root, identity);
         }
-        for other in ["import-tmp/x", "notes.txt", "acct-/x", "wv2/Cookies"] {
+        let others = ["import-tmp/x", "notes.txt", "git-/x", "git-A/x", "private2/x", "wv2/Cookies"];
+        for other in others {
             let path = root.join(other);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, b"x").unwrap();
         }
-        let retention = |i: &Identity| match i.account().map(ProfileId::as_str) {
+        let retention = |i: &Identity| match i.git().map(GitProfileId::as_str) {
             Some("kept1234") => Retention::Keep,
             Some("what1234") => Retention::Unknown,
+            // The Git profile does not exist any more.
+            Some("gone1234") => Retention::Remove,
             // The InPrivate identities are wiped whatever is answered.
             None => Retention::Keep,
             _ => Retention::Wipe,
         };
         let report = sweep(root, retention, SystemTime::now()).unwrap();
-        assert_eq!(report, SweepReport { wiped: 3, kept: 1, skipped: 1, failed: 0 });
-        let cookies = r"EBWebView/WV2Profile_account/Network/Cookies";
+        assert_eq!(report, SweepReport { wiped: 3, removed: 1, kept: 1, skipped: 1, failed: 0 });
+        let cookies = r"EBWebView/WV2Profile_git/Network/Cookies";
         for (identity, left) in [
             (&kept, true),
             (&unknown, true),
             (&wiped, false),
-            (&Identity::Clean, false),
+            (&gone, false),
+            (&Identity::Private, false),
             (&Identity::LocalPages, false),
         ] {
             assert_eq!(identity_dir(root, identity).unwrap().join(cookies).exists(), left, "{identity:?}");
         }
-        for other in ["import-tmp/x", "notes.txt", "acct-/x", "wv2/Cookies"] {
+        // A wiped one's components stay for its next start; a profile that is gone has none.
+        assert!(identity_dir(root, &wiped).unwrap().join("EBWebView/WidevineCdm/latest").exists());
+        assert!(!identity_dir(root, &gone).unwrap().exists());
+        for other in others {
             assert!(root.join(other).exists(), "{other}");
         }
     }
@@ -336,7 +376,7 @@ mod tests {
     #[test]
     fn kept_identities_lose_only_old_crash_reports() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = fill(tmp.path(), &account("kept1234"));
+        let dir = fill(tmp.path(), &profile("kept1234"));
         let before = files(&dir).len();
         sweep(tmp.path(), |_| Retention::Keep, SystemTime::now()).unwrap();
         assert_eq!(files(&dir).len(), before);
@@ -351,7 +391,7 @@ mod tests {
     #[test]
     fn crash_reports_are_bounded_and_go_with_the_data() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = prepare(tmp.path(), &account("kept1234")).unwrap();
+        let dir = prepare(tmp.path(), &profile("kept1234")).unwrap();
         let crashes = dir.join("EBWebView/Crashpad");
         fs::create_dir_all(crashes.join("reports")).unwrap();
         fs::create_dir_all(crashes.join("attachments/x")).unwrap();
@@ -386,15 +426,44 @@ mod tests {
     #[test]
     fn read_only_files_go_too_and_delete_removes_the_folder() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = fill(tmp.path(), &account("ab12cd34"));
-        let path = dir.join("EBWebView/WV2Profile_account/Network/Cookies");
-        let mut p = fs::metadata(&path).unwrap().permissions();
-        p.set_readonly(true);
-        fs::set_permissions(&path, p).unwrap();
+        let dir = fill(tmp.path(), &profile("ab12cd34"));
+        let read_only = |file: &str| {
+            let path = dir.join(file);
+            let mut p = fs::metadata(&path).unwrap().permissions();
+            p.set_readonly(true);
+            fs::set_permissions(&path, p).unwrap();
+        };
+        read_only("EBWebView/WV2Profile_git/Network/Cookies");
         assert!(wipe_within(&dir, Duration::from_secs(1)));
-        delete(tmp.path(), &account("ab12cd34")).unwrap();
+        fill(tmp.path(), &profile("ab12cd34"));
+        read_only("EBWebView/WV2Profile_git/Network/Cookies");
+        read_only("EBWebView/WidevineCdm/latest");
+        assert!(delete_within(&dir, Duration::from_secs(1)));
         assert!(!dir.exists());
-        delete(tmp.path(), &account("ab12cd34")).unwrap();
+        assert!(delete_within(&dir, Duration::ZERO), "again: nothing left to do");
+    }
+
+    /// Something holds a file: the rest goes, the folder is not said to be gone, and it goes once
+    /// the file is free.
+    #[cfg(windows)]
+    #[test]
+    fn a_held_file_is_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let cookies = "EBWebView/WV2Profile_git/Network/Cookies";
+        // No sharing: nobody else may delete it.
+        let hold = |dir: &Path| fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(cookies)).unwrap();
+        let dir = fill(tmp.path(), &profile("ab12cd34"));
+        let held = hold(&dir);
+        assert!(!delete_within(&dir, Duration::from_millis(120)));
+        assert!(dir.join(cookies).exists() && !dir.join("EBWebView/Local State").exists());
+        let freed = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        assert!(delete_within(&dir, Duration::from_secs(10)));
+        assert!(!dir.exists());
+        freed.join().unwrap();
     }
 
     #[cfg(windows)]
@@ -419,27 +488,39 @@ mod tests {
         let root = tmp.path().join("browser");
         fs::create_dir_all(&root).unwrap();
         // The identity's folder is a junction: refused for use, removed as a link by a wipe.
-        junction(&root.join("acct-ab12cd34"), &outside);
-        assert!(prepare(&root, &account("ab12cd34")).is_err());
+        junction(&root.join("git-ab12cd34"), &outside);
+        assert!(prepare(&root, &profile("ab12cd34")).is_err());
         assert_eq!(sweep(&root, |_| Retention::Wipe, SystemTime::now()).unwrap().wiped, 1);
-        assert!(!root.join("acct-ab12cd34").exists());
+        assert!(!root.join("git-ab12cd34").exists());
         assert!(outside.join("precious.txt").exists());
+        // Kept: what is behind it is not pruned either.
+        let dump = outside.join("EBWebView/Crashpad/reports/a.dmp");
+        fs::create_dir_all(dump.parent().unwrap()).unwrap();
+        fs::write(&dump, b"x").unwrap();
+        junction(&root.join("git-ab12cd34"), &outside);
+        let later = SystemTime::now() + CRASH_REPORT_AGE * 2;
+        sweep(&root, |_| Retention::Keep, later).unwrap();
+        assert!(dump.exists());
+        // A removed profile's: the link goes, and nothing behind it.
+        assert_eq!(sweep(&root, |_| Retention::Remove, later).unwrap().removed, 1);
+        assert!(!root.join("git-ab12cd34").exists());
+        assert!(dump.exists() && outside.join("precious.txt").exists());
         // A junction inside, one posing as a component included.
-        let dir = fill(&root, &account("ab12cd35"));
+        let dir = fill(&root, &profile("ab12cd35"));
         junction(&dir.join("EBWebView").join("hyphen-data"), &outside);
-        junction(&dir.join("EBWebView").join("WV2Profile_account").join("link"), &outside);
+        junction(&dir.join("EBWebView").join("WV2Profile_git").join("link"), &outside);
         assert_eq!(wipe(&dir).unwrap(), 0);
         assert!(!dir.join("EBWebView").join("hyphen-data").exists());
         assert!(outside.join("precious.txt").exists());
         // The engine folder itself, and the root.
-        let dir = prepare(&root, &account("ab12cd36")).unwrap();
+        let dir = prepare(&root, &profile("ab12cd36")).unwrap();
         junction(&dir.join(ENGINE_DIR), &outside);
-        assert!(prepare(&root, &account("ab12cd36")).is_err());
+        assert!(prepare(&root, &profile("ab12cd36")).is_err());
         assert_eq!(wipe(&dir).unwrap(), 0);
         assert!(outside.join("precious.txt").exists());
         let linked_root = tmp.path().join("linked");
         junction(&linked_root, &outside);
-        assert!(prepare(&linked_root, &Identity::Clean).is_err());
+        assert!(prepare(&linked_root, &Identity::Private).is_err());
         assert!(sweep(&linked_root, |_| Retention::Wipe, SystemTime::now()).is_err());
         assert!(outside.join("precious.txt").exists());
     }

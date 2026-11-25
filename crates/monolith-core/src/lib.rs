@@ -34,7 +34,8 @@ pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
 pub use ids::{
-    ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId, WorktreeId,
+    GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId,
+    WorktreeId,
 };
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;

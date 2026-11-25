@@ -2842,11 +2842,31 @@ const SCENARIOS = {
     await page.keyboard.press('Control+Shift+KeyB');
     await pause(page, 900);
   }),
-  'browser-first-use': mock('demo,open:m1,browser-first', (page) => pause(page, 1600)),
+  // Words that are no address: nothing is sent before an engine is picked. Over a page the bar
+  // keeps the page's own address (writes browser-search-1-page.png).
+  'browser-search': mock('demo,open:m1,browser,browser-search', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: 'Issue tracker' }).click();
+    await pause(page, 500);
+    await page.locator('[data-browser-address]').fill('accounts.example.com secure sign-in');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'browser-search-1-page.png') });
+    await page.getByRole('tab', { name: 'New tab' }).click();
+    await pause(page, 500);
+  }),
+  // What was typed stays while the Git profiles are read.
+  'browser-pending': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('localhost:3000/issues');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
-  'browser-keep': mock('demo,open:m1,browser-keep', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
   // An HTML file: offline with the popover open (the page is frozen under it).
@@ -2865,6 +2885,8 @@ const SCENARIOS = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
+  // Without a Git profile there is nothing to choose.
+  'browser-private': mock('demo,open:m1,browser,browser-none', (page) => pause(page, 1600)),
   'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
     await page.locator('[data-browser-menu]').click();
@@ -2872,12 +2894,24 @@ const SCENARIOS = {
     await page.getByRole('menuitem', { name: 'Open in system browser…' }).click();
     await pause(page, 600);
   }),
-  'browser-settings': mock('demo,open:m1', async (page) => {
+  'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
     await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator('[data-browser-sites="account:mockwork"]').click();
+    await page.locator('[data-browser-sites="git:g2"]').click();
     await pause(page, 400);
+  }),
+  // The question before a profile's data is cleared, and the row while it is
+  // (writes browser-clear-1-question.png).
+  'browser-clear': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 5200);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-browser-clear="git:g2"]').click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'browser-clear-1-question.png') });
+    await page.locator('[data-browser-confirm]').click();
+    await pause(page, 500);
   }),
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page) => {

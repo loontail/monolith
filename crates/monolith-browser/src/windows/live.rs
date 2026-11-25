@@ -16,13 +16,13 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use monolith_core::ProfileId;
+use monolith_core::GitProfileId;
 use serde_json::{Value, json};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2_13, ICoreWebView2Environment11,
     ICoreWebView2EnvironmentOptions2, ICoreWebView2EnvironmentOptions3, ICoreWebView2EnvironmentOptions5,
-    ICoreWebView2EnvironmentOptions6, ICoreWebView2Settings3, ICoreWebView2Settings4,
+    ICoreWebView2EnvironmentOptions6, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2Settings8,
 };
 use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, WebMessageReceivedEventHandler};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -169,7 +169,6 @@ struct Hit {
     path: String,
     cookie: String,
     upgrade: bool,
-    dnt: bool,
 }
 
 struct Server {
@@ -239,7 +238,6 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
         path: target.clone(),
         cookie: headers.get("cookie").cloned().unwrap_or_default(),
         upgrade: headers.contains_key("upgrade"),
-        dnt: headers.get("dnt").is_some_and(|v| v == "1"),
     });
     let (path, query) = target.split_once('?').unwrap_or((&target, ""));
     let arg = |name: &str| {
@@ -261,12 +259,6 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
             ("200 OK", "Content-Disposition: attachment; filename=\"set up.exe\"\r\n".to_string(), "MZ".to_string())
         }
         "/favicon.ico" => ("404 Not Found", String::new(), String::new()),
-        "/icon.svg" => (
-            "200 OK",
-            String::new(),
-            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='#0a0'/></svg>"
-                .to_string(),
-        ),
         p => match pages.get(p.trim_start_matches('/')) {
             Some(text) => ("200 OK", String::new(), text.clone()),
             None => ("200 OK", String::new(), "reached".to_string()),
@@ -276,7 +268,6 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
     let mime = match path {
         "/file.zip" => "application/zip",
         "/setup.exe" => "application/octet-stream",
-        "/icon.svg" => "image/svg+xml",
         _ => mime,
     };
     write!(
@@ -307,8 +298,8 @@ impl Drop for Live {
 
 const CHORD: Chord = Chord { ctrl: false, shift: false, alt: false, key: 0x75 };
 
-fn account(id: &str) -> Identity {
-    Identity::Account(ProfileId::new(id))
+fn profile(id: &str) -> Identity {
+    Identity::Git(GitProfileId::new(id))
 }
 
 /// Browser arguments for tests only: nothing but loopback leaves the process.
@@ -595,7 +586,7 @@ fn no_page_reaches_the_app() {
     let policy = UrlPolicy { app_ports: BTreeSet::from([app.port]), ..UrlPolicy::default() };
     let live = Live::start(tmp.path(), policy);
     let url = server.url("localhost", "probe.html");
-    let tab = live.open(account("ab12cd34"), &url).id;
+    let tab = live.open(profile("ab12cd34"), &url).id;
     live.wait_loaded(tab, &url);
 
     // 1. Nothing of Tauri, in the page and in a frame (Tauri puts its bridge into both).
@@ -729,7 +720,7 @@ fn hostile_pages_are_refused() {
     let tls = tls_server();
     let live = Live::start(tmp.path(), UrlPolicy::default());
     let url = server.url("localhost", "probe.html");
-    let tab = live.open(Identity::Clean, &url).id;
+    let tab = live.open(Identity::Private, &url).id;
     live.wait_loaded(tab, &url);
 
     // The host's own call is judged before anything happens.
@@ -746,7 +737,7 @@ fn hostile_pages_are_refused() {
     ] {
         let refused = live.engine.navigate(tab, &Url::parse(bad).unwrap());
         assert_eq!(refused, Err(EngineError::Blocked(reason)), "{bad}");
-        assert_eq!(live.try_open(Identity::Clean, bad).unwrap_err(), EngineError::Blocked(reason), "{bad}");
+        assert_eq!(live.try_open(Identity::Private, bad).unwrap_err(), EngineError::Blocked(reason), "{bad}");
     }
     assert_eq!(live.engine.tabs().unwrap().len(), 1);
 
@@ -871,7 +862,7 @@ fn hostile_pages_are_refused() {
     live.eval_with(tab, "(window.popup = window.open('/second.html'), 1)", true);
     let popup =
         live.wait("the popup", || live.engine.tabs().unwrap().into_iter().find(|t| t.url == second && !t.loading));
-    assert_eq!((popup.opener, &popup.identity), (Some(tab), &Identity::Clean));
+    assert_eq!((popup.opener, &popup.identity), (Some(tab), &Identity::Private));
     assert_eq!(live.pid(popup.id), live.pid(tab), "the opener's browser process");
     assert_eq!(live.eval(popup.id, "window.opener !== null"), true);
     // Its guards were armed before it loaded.
@@ -912,13 +903,13 @@ fn identities_are_apart_and_wiped_at_exit() {
     let server = Server::start(probe_pages());
     let live = Live::start(tmp.path(), UrlPolicy::default());
     let set = server.url("localhost", "set-cookie");
-    let (a, b) = (account("aaaa1111"), account("bbbb2222"));
+    let (a, b) = (profile("aaaa1111"), profile("bbbb2222"));
     let ids: Vec<TabId> =
-        [&a, &b, &Identity::Clean].iter().map(|i| live.open((*i).clone(), "about:blank").id).collect();
+        [&a, &b, &Identity::Private].iter().map(|i| live.open((*i).clone(), "about:blank").id).collect();
     // Its own browser process, folder and profile each.
     let pids: BTreeSet<u32> = ids.iter().map(|t| live.pid(*t)).collect();
     assert_eq!(pids.len(), 3);
-    for (tab, (identity, in_private)) in ids.iter().zip([(&a, false), (&b, false), (&Identity::Clean, true)]) {
+    for (tab, (identity, in_private)) in ids.iter().zip([(&a, false), (&b, false), (&Identity::Private, true)]) {
         let (path, private) = live.with_core(*tab, |core| unsafe {
             let p = core.cast::<ICoreWebView2_13>().unwrap().Profile().unwrap();
             (com::text(|x| p.ProfilePath(x)), com::flag(|x| p.IsInPrivateModeEnabled(x)))
@@ -970,7 +961,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     }
     assert!(live.info(ids[0]).is_some(), "the first one's tab is untouched");
 
-    let all: Vec<u32> = [&a, &b, &Identity::Clean].iter().flat_map(|i| live.pids(i)).collect();
+    let all: Vec<u32> = [&a, &b, &Identity::Private].iter().flat_map(|i| live.pids(i)).collect();
     assert!(all.len() >= 9, "{all:?}");
     let events = Arc::clone(&live.events);
     // The app exits with A kept for now: it gets time to write.
@@ -989,10 +980,10 @@ fn identities_are_apart_and_wiped_at_exit() {
     let on_disk = [files_with(&dir(&a), "STORAGE-MARKER-4711"), files_with(&dir(&a), "live_marker")];
     assert!(on_disk.iter().all(|f| !f.is_empty()), "control: {on_disk:?}");
     for marker in ["STORAGE-MARKER-4711", "live_marker", "COOKIE-MARKER-4711"] {
-        assert_eq!(files_with(&dir(&Identity::Clean), marker), Vec::<String>::new(), "{marker}");
+        assert_eq!(files_with(&dir(&Identity::Private), marker), Vec::<String>::new(), "{marker}");
     }
     // Keep A: nothing goes. Not kept: everything goes.
-    let now = std::time::SystemTime::now();
+    let now = SystemTime::now();
     let kept = data::sweep(&root, |_| data::Retention::Keep, now).unwrap();
     assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, 0));
     assert!(!files_with(&dir(&a), "live_marker").is_empty());
@@ -1008,7 +999,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     again.stop();
 }
 
-/// What an engine of another process gets on account A's folder.
+/// What an engine of another process gets on profile A's folder.
 fn second_process(root: &Path, args: &str) -> String {
     let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "windows::live::second_engine_child", "--ignored", "--nocapture", "--test-threads=1"])
@@ -1028,8 +1019,173 @@ fn second_engine_child() {
     let Some(root) = std::env::var_os("MONOLITH_LIVE_ROOT") else { return };
     let live = Live::start(Path::new(&root), UrlPolicy::default());
     *lock(&live.engine.shared.test_args) = std::env::var("MONOLITH_LIVE_ARGS").unwrap();
-    let result = live.try_open(account("aaaa1111"), "about:blank");
+    let result = live.try_open(profile("aaaa1111"), "about:blank");
     println!("SECOND {}", result.map_or_else(|e| e.code(), |_| "ok"));
+    live.stop();
+}
+
+/// "Stay signed in": after a restart of the app a kept profile has its cookies (encrypted with a
+/// key in its folder) and its storage, in the page and on the wire; nobody else sees any of it.
+#[test]
+fn a_kept_profile_is_signed_in_after_a_restart() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let server = Server::start(probe_pages());
+    let url = server.url("localhost", "second.html");
+    let (kept, other) = (profile("kept1234"), profile("othr1234"));
+    let live = Live::start(root, UrlPolicy::default());
+    let tab = live.open(kept.clone(), &url).id;
+    live.wait_loaded(tab, &url);
+    live.eval(tab, "(document.cookie = 'sign_in=KEPT-COOKIE-4711; path=/; max-age=86400', 1)");
+    live.eval(tab, "(localStorage.setItem('k', 'KEPT-STORAGE-4711'), 1)");
+    live.engine.shutdown(&|_| Duration::from_secs(10));
+    live.stop();
+    let report = data::sweep(root, |_| data::Retention::Keep, SystemTime::now()).unwrap();
+    assert_eq!((report.kept, report.failed), (1, 0));
+
+    let live = Live::start(root, UrlPolicy::default());
+    for (identity, signed_in) in [(&other, false), (&kept, true), (&Identity::Private, false)] {
+        let tab = live.open(identity.clone(), &url).id;
+        live.wait_loaded(tab, &url);
+        let cookie = live.eval(tab, "document.cookie");
+        assert_eq!(cookie == json!("sign_in=KEPT-COOKIE-4711"), signed_in, "{identity:?}: {cookie}");
+        let stored = live.eval(tab, "localStorage.getItem('k')");
+        assert_eq!(stored == json!("KEPT-STORAGE-4711"), signed_in, "{identity:?}: {stored}");
+        // And the server gets it.
+        let echo = server.url("localhost", &format!("echo-{}", identity.key()));
+        live.engine.navigate(tab, &Url::parse(&echo).unwrap()).unwrap();
+        live.wait_loaded(tab, &echo);
+        let path = format!("/echo-{}", identity.key());
+        let sent = lock(&server.hits).iter().find(|h| h.path == path).unwrap().cookie.clone();
+        assert_eq!(sent.contains("KEPT-COOKIE-4711"), signed_in, "{path}: {sent}");
+    }
+    live.stop();
+}
+
+/// All Private tabs are one session, apart from every profile's, and it is gone with the last of
+/// them, also when the next one opens at once (its browser process may still be there).
+#[test]
+fn private_ends_with_its_last_tab() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let url = server.url("localhost", "second.html");
+    let open = |identity: Identity| {
+        let tab = live.open(identity, &url).id;
+        live.wait_loaded(tab, &url);
+        tab
+    };
+    let known = |tab: TabId| live.eval(tab, "document.cookie + '|' + localStorage.getItem('k')");
+    let first = open(Identity::Private);
+    live.eval(first, "(document.cookie = 'p=1; path=/; max-age=86400', localStorage.setItem('k', 'v'), 1)");
+    // What the user told its sites is of this session, too.
+    let geo = "navigator.geolocation.getCurrentPosition(() => {}, (e) => { window.geo = e.code }, { timeout: 4000 })";
+    live.start_script(first, geo);
+    live.answer(&live.asked(first), Answer::Remember { allow: false });
+    live.wait("refused", || (live.eval(first, "window.geo") == json!(1)).then_some(()));
+    let mine = profile("ab12cd34");
+    let origin = crate::approvals::SiteOrigin::of(&Url::parse(&url).unwrap()).unwrap();
+    let rule = crate::sites::SiteRule { origin, feature: SiteFeature::Camera, allow: false };
+    live.sites.remember(&click(), &mine, rule.clone());
+    let second = open(Identity::Private);
+    assert_eq!(known(second), "p=1|v");
+    let theirs = open(mine.clone());
+    assert_eq!(known(theirs), "|null");
+    live.engine.close_tab(first).unwrap();
+    let third = open(Identity::Private);
+    assert_eq!(known(third), "p=1|v", "one is still open");
+    live.eval(third, &format!("({geo}, 1)"));
+    live.wait("refused at once", || (live.eval(third, "window.geo") == json!(1)).then_some(()));
+    assert_eq!(live.sites.list(&Identity::Private).len(), 1);
+    for tab in live.engine.tabs().unwrap().iter().filter(|t| t.identity == Identity::Private) {
+        live.engine.close_tab(tab.id).unwrap();
+    }
+    assert!(live.sites.list(&Identity::Private).is_empty(), "gone with the last one");
+    let again = open(Identity::Private);
+    assert_eq!(known(again), "|null");
+    live.start_script(again, geo);
+    live.asked(again);
+    // Gone in any way, a browser that ends included; a profile's answers stay.
+    live.sites.remember(&click(), &Identity::Private, rule.clone());
+    live.engine.stop_identity(&Identity::Private, Duration::ZERO).unwrap();
+    assert!(live.sites.list(&Identity::Private).is_empty());
+    live.engine.close_tab(theirs).unwrap();
+    assert_eq!(live.sites.list(&mine), [rule]);
+    live.stop();
+}
+
+/// Ending an identity's browser ends what is still being opened as well: from then on no page of
+/// it opens, its browser is gone and its folder is free (a profile that is cleared, moved or
+/// removed while a page of it opens).
+#[test]
+fn stopping_an_identity_ends_what_is_being_opened() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let me = profile("ab12cd34");
+    let dir = data::identity_dir(tmp.path(), &me).unwrap();
+    let opening = || live.on_ui(|| ui(|u| u.opening > 0));
+    let mut stopped = 0;
+    // Its first page, and one beside another; the creation is somewhere else each time.
+    for (beside, ms) in [(false, 0), (false, 20), (false, 60), (false, 150), (true, 0), (true, 10)] {
+        if beside {
+            live.open(me.clone(), "about:blank");
+        }
+        let opened = std::thread::scope(|scope| {
+            let open = scope.spawn(|| live.try_open(me.clone(), "about:blank"));
+            while !open.is_finished() && !opening() {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(ms));
+            live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+            assert!(data::delete_within(&dir, Duration::from_secs(8)), "its files are free ({beside}, {ms} ms)");
+            open.join().unwrap()
+        });
+        // Open a moment before, or not at all; never after.
+        assert!(matches!(opened, Ok(_) | Err(EngineError::Stopped)), "({beside}, {ms} ms): {opened:?}");
+        stopped += usize::from(opened.is_err());
+        assert_eq!(live.engine.tabs().unwrap(), [], "({beside}, {ms} ms)");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!dir.exists(), "nothing fills it again ({beside}, {ms} ms)");
+        let left = live.on_ui(|| ui(|u| (u.slots.len(), u.ending.len(), u.opening)));
+        assert_eq!(left, (0, 0, 0), "({beside}, {ms} ms)");
+    }
+    assert!(stopped > 0, "none was still being opened");
+    // Nobody waits for two that end at once, and the engine's end answers who waits.
+    let ended = std::thread::scope(|scope| {
+        let open = scope.spawn(|| live.try_open(me.clone(), "about:blank"));
+        while !open.is_finished() && !opening() {
+            std::thread::yield_now();
+        }
+        let both = [scope.spawn(|| live.engine.stop_identity(&me, Duration::ZERO)), {
+            scope.spawn(|| live.engine.stop_identity(&me, Duration::ZERO))
+        }];
+        assert!(both.into_iter().all(|stop| stop.join().unwrap().is_ok()));
+        open.join().unwrap()
+    });
+    assert!(matches!(ended, Ok(_) | Err(EngineError::Stopped)), "{ended:?}");
+    // It opens again as ever.
+    let tab = live.open(me.clone(), "about:blank").id;
+    assert!(process::is_browser(live.pid(tab)));
+    let other = profile("ab12cd35");
+    let cut_off = std::thread::scope(|scope| {
+        let open = scope.spawn(|| live.try_open(other.clone(), "about:blank"));
+        while !open.is_finished() && !opening() {
+            std::thread::yield_now();
+        }
+        let asked = Instant::now();
+        live.engine.shutdown(&|_| Duration::ZERO);
+        let result = open.join().unwrap();
+        assert!(asked.elapsed() < Duration::from_secs(20), "long before its deadline");
+        result
+    });
+    assert!(matches!(cut_off, Ok(_) | Err(EngineError::Stopped)), "{cut_off:?}");
+    assert_eq!(live.engine.tabs().unwrap(), []);
     live.stop();
 }
 
@@ -1070,8 +1226,8 @@ fn crash_dumps_stay_local_in_every_environment() {
     let local = |site: &LocalSite| TabContent::Local(site.clone(), site.url("index.html").unwrap());
     let blank = TabContent::Page(Url::parse("about:blank").unwrap());
     for (identity, content) in [
-        (account("ab12cd34"), blank.clone()),
-        (Identity::Clean, blank),
+        (profile("ab12cd34"), blank.clone()),
+        (Identity::Private, blank),
         (Identity::LocalPages, local(&site)),
         (Identity::LocalWeb(1), local(&web)),
     ] {
@@ -1113,10 +1269,10 @@ fn the_browser_ends_with_a_crashed_app() {
     assert!(pids.len() >= 4, "{pids:?}");
     assert_eq!(wait_ended(&pids), Vec::<u32>::new(), "processes outlived the app");
     // What the crash left behind, and the start's sweep.
-    let a = account("aaaa1111");
+    let a = profile("aaaa1111");
     let dir = data::identity_dir(tmp.path(), &a).unwrap();
     assert!(!files_with(&dir, "STORAGE-MARKER-4711").is_empty(), "control: the crash left data");
-    let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, std::time::SystemTime::now()).unwrap();
+    let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, SystemTime::now()).unwrap();
     assert_eq!((report.wiped, report.failed), (1, 0));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(tmp.path(), marker), Vec::<String>::new(), "{marker}");
@@ -1137,7 +1293,7 @@ fn crash_child() {
     let Some(root) = std::env::var_os("MONOLITH_LIVE_ROOT") else { return };
     let url = std::env::var("MONOLITH_LIVE_URL").unwrap();
     let live = Live::start(Path::new(&root), UrlPolicy::default());
-    let a = account("aaaa1111");
+    let a = profile("aaaa1111");
     let tab = live.open(a.clone(), &url).id;
     live.wait_loaded(tab, &url);
     live.eval(tab, "(localStorage.setItem('k', 'STORAGE-MARKER-4711'), 1)");
@@ -1161,7 +1317,7 @@ fn a_start_with_a_debugging_switch_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let live = Live::start(tmp.path(), UrlPolicy::default());
     *lock(&live.engine.shared.test_args) = format!("{} --remote-debugging-port=0", offline_args());
-    let refused = live.try_open(Identity::Clean, "about:blank").unwrap_err();
+    let refused = live.try_open(Identity::Private, "about:blank").unwrap_err();
     assert_eq!(refused, EngineError::Tampered("--remote-debugging-port"));
     assert!(live.engine.tabs().unwrap().is_empty());
     assert!(!lock(&live.events).iter().any(|e| matches!(e, EngineEvent::Tab { .. })));
@@ -1210,7 +1366,7 @@ fn a_local_page_is_offline() {
         live.engine.open_tab(cleared(), OpenTab { identity, content, choices: choices() })
     };
     // Only as the local identity, only at its own host, and that identity opens no web page.
-    assert!(open(Identity::Clean, &site, &url).is_err());
+    assert!(open(Identity::Private, &site, &url).is_err());
     assert_eq!(
         open(Identity::LocalPages, &site, &other.url("index.html").unwrap()).unwrap_err(),
         EngineError::Blocked(BlockReason::Offline)
@@ -1310,7 +1466,7 @@ fn tabs_navigate_hide_and_stop() {
     let live = Live::start(tmp.path(), UrlPolicy::default());
     let (first, second) = (server.url("localhost", "anim.html"), server.url("localhost", "second.html"));
     let start = Instant::now();
-    let tab = live.open(Identity::Clean, &first).id;
+    let tab = live.open(Identity::Private, &first).id;
     eprintln!("first tab: {} ms", start.elapsed().as_millis());
     live.wait_loaded(tab, &first);
     let info = live.wait("the title", || live.info(tab).filter(|t| t.title == "anim"));
@@ -1336,7 +1492,7 @@ fn tabs_navigate_hide_and_stop() {
     live.wait_loaded(tab, &first);
 
     // Placing shows one tab; hiding hides its window only, and it keeps rendering.
-    let other = live.open(Identity::Clean, &second).id;
+    let other = live.open(Identity::Private, &second).id;
     assert!(!live.visible(tab) && !live.visible(other), "nothing shows before it is placed");
     let rect = PixelRect { x: 100, y: 50, width: 800, height: 600 };
     live.engine.place(Some(rect), Some(tab)).unwrap();
@@ -1401,8 +1557,8 @@ fn tabs_navigate_hide_and_stop() {
     assert_eq!(server.total(), hits);
 
     // At most MAX_TABS.
-    let more: Vec<TabId> = (2..MAX_TABS).map(|_| live.open(Identity::Clean, "about:blank").id).collect();
-    assert_eq!(live.try_open(Identity::Clean, "about:blank").unwrap_err(), EngineError::TabLimit);
+    let more: Vec<TabId> = (2..MAX_TABS).map(|_| live.open(Identity::Private, "about:blank").id).collect();
+    assert_eq!(live.try_open(Identity::Private, "about:blank").unwrap_err(), EngineError::TabLimit);
     for id in more {
         live.engine.close_tab(id).unwrap();
     }
@@ -1413,20 +1569,20 @@ fn tabs_navigate_hide_and_stop() {
     let pid = live.pid(tab);
     live.engine.close_tab(tab).unwrap();
     live.engine.close_tab(other).unwrap();
-    let again = live.open(Identity::Clean, &first).id;
+    let again = live.open(Identity::Private, &first).id;
     live.wait_loaded(again, &first);
     live.engine.close_tab(again).unwrap();
     assert_eq!(wait_ended(&[pid]), Vec::<u32>::new());
     live.wait("the environment is given up", || {
-        live.on_ui(|| ui(|u| u.slots.get(&Identity::Clean).is_none_or(|s| s.env.is_none() && s.running.is_none())))
+        live.on_ui(|| ui(|u| u.slots.get(&Identity::Private).is_none_or(|s| s.env.is_none() && s.running.is_none())))
             .then_some(())
     });
-    let last = live.open(Identity::Clean, &second).id;
+    let last = live.open(Identity::Private, &second).id;
     live.wait_loaded(last, &second);
     // A browser process that dies closes its tabs, and says why.
     let pid = live.pid(last);
     live.on_ui(|| {
-        ui(|u| u.slots.get(&Identity::Clean).map(|s| s.running.as_ref().unwrap().kill()));
+        ui(|u| u.slots.get(&Identity::Private).map(|s| s.running.as_ref().unwrap().kill()));
     });
     live.wait("the tab closed with its browser", || live.info(last).is_none().then_some(()));
     assert!(lock(&live.events).iter().any(|e| matches!(
@@ -1435,10 +1591,10 @@ fn tabs_navigate_hide_and_stop() {
     )));
     assert_eq!(wait_ended(&[pid]), Vec::<u32>::new());
     // Stopping one identity leaves the others.
-    let kept = live.open(account("ab12cd34"), &first).id;
-    let gone = live.open(Identity::Clean, &first).id;
+    let kept = live.open(profile("ab12cd34"), &first).id;
+    let gone = live.open(Identity::Private, &first).id;
     let pid = live.pid(gone);
-    live.engine.stop_identity(&Identity::Clean, Duration::ZERO).unwrap();
+    live.engine.stop_identity(&Identity::Private, Duration::ZERO).unwrap();
     assert_eq!(wait_ended(&[pid]), Vec::<u32>::new());
     assert!(live.info(gone).is_none() && live.info(kept).is_some());
     // The UI thread never waits for itself.
@@ -1461,25 +1617,13 @@ fn pages_ask_and_the_user_answers() {
     let _turn = turn();
     let tmp = tempfile::tempdir().unwrap();
     let mut pages = probe_pages();
-    pages.insert(
-        "ask.html",
-        "<!doctype html><title>ask</title><link rel=icon type=image/svg+xml href=/icon.svg><p>ask</p>".into(),
-    );
+    pages.insert("ask.html", "<!doctype html><title>ask</title><p>ask</p>".into());
     let server = Server::start(pages);
     let live = Live::start(tmp.path(), UrlPolicy::default());
     let url = server.url("localhost", "ask.html");
-    let me = account("ab12cd34");
+    let me = profile("ab12cd34");
     let tab = live.open(me.clone(), &url).id;
     live.wait_loaded(tab, &url);
-
-    // The site's icon, as the engine's own small PNG.
-    let icon = live.wait("the icon", || {
-        lock(&live.events).iter().find_map(|e| match e {
-            EngineEvent::Icon { tab: t, png: Some(png) } if *t == tab => Some(png.clone()),
-            _ => None,
-        })
-    });
-    assert!(icon.starts_with("iVBORw0KGgo"), "{icon}");
 
     // A feature: asked with its origin, and nothing happens until the answer.
     let geo = "navigator.geolocation.getCurrentPosition(() => { window.geo = 'allowed' }, (e) => { window.geo = e.code }, { timeout: 4000 })";
@@ -1535,7 +1679,7 @@ fn pages_ask_and_the_user_answers() {
     );
     assert_eq!(live.engine.prompts().unwrap(), []);
     // Another identity is asked anew.
-    let other = live.open(Identity::Clean, &url).id;
+    let other = live.open(Identity::Private, &url).id;
     live.wait_loaded(other, &url);
     live.start_script(other, geo);
     let theirs = live.asked(other);
@@ -1606,7 +1750,7 @@ fn downloads_wait_for_the_user() {
     let server = Server::start(probe_pages());
     let live = Live::start_with(&tmp.path().join("data"), UrlPolicy::default(), Some(saved.clone()));
     let url = server.url("localhost", "second.html");
-    let tab = live.open(Identity::Clean, &url).id;
+    let tab = live.open(Identity::Private, &url).id;
     live.wait_loaded(tab, &url);
     let files = || {
         let mut names: Vec<String> =
@@ -1937,44 +2081,47 @@ fn links_leave_a_local_page_only_by_the_user() {
     live.stop();
 }
 
-/// Do Not Track goes on every request when the user turned it on, and on none otherwise; a
-/// suspended tab goes on when it is shown; the developer tools are a window of their own.
+/// What the user's choices reach in pages that are open, and what waits for the identity's next
+/// start; a suspended tab goes on when it is shown; the developer tools are a window of their own.
 #[test]
 fn choices_and_suspended_tabs() {
     need_runtime!();
     let _turn = turn();
     let tmp = tempfile::tempdir().unwrap();
-    let mut pages = probe_pages();
-    pages.insert("dnt.html", "<!doctype html><title>dnt</title><script src='/a.js'></script><img src='/b.png'>".into());
-    let server = Server::start(pages);
+    let server = Server::start(probe_pages());
     let live = Live::start(tmp.path(), UrlPolicy::default());
-    let url = server.url("localhost", "dnt.html");
-    let open = |identity: Identity, do_not_track: bool| {
-        let content = TabContent::Page(Url::parse(&url).unwrap());
-        let choices = EngineChoices { do_not_track, ..choices() };
-        let tab = live.engine.open_tab(cleared(), OpenTab { identity, content, choices }).unwrap().id;
-        live.wait_loaded(tab, &url);
-        tab
+    let anim = server.url("localhost", "anim.html");
+    assert!(!live.engine.runs_with_other(EngineChoices::default()), "nothing runs");
+    let tab = live.open(profile("ab12cd34"), &anim).id;
+    live.wait_loaded(tab, &anim);
+
+    // SmartScreen is off, stays off when it is turned on (it was not there at the start), and the
+    // user is told: until the pages are closed. (It is never on here: it would ask Microsoft.)
+    let checks = || {
+        live.with_core(tab, |core| unsafe {
+            let s: ICoreWebView2Settings8 = core.Settings().unwrap().cast().unwrap();
+            com::flag(|b| s.IsReputationCheckingRequired(b))
+        })
     };
-    let without = open(account("ab12cd34"), false);
-    live.wait("loaded", || server.at("localhost").contains(&"/favicon.ico".to_string()).then_some(()));
-    assert!(lock(&server.hits).iter().all(|h| !h.dnt));
-    live.engine.close_tab(without).unwrap();
-    lock(&server.hits).clear();
-    let tab = open(Identity::Clean, true);
-    live.wait("loaded", || server.at("localhost").contains(&"/b.png".to_string()).then_some(()));
-    live.eval(tab, "fetch('/fetched').then(() => 1)");
-    // Requests only: the first tab's browser may close a spare connection it never used.
-    let hits: Vec<Hit> = lock(&server.hits).iter().filter(|h| !h.path.is_empty()).cloned().collect();
-    assert!(hits.len() >= 4 && hits.iter().all(|h| h.dnt), "{hits:?}");
-    // The guard still stands with every request asked about.
-    let mark = live.mark();
-    assert_eq!(live.eval(tab, "fetch('https://claude.ai/').then((r) => r.status, () => 'failed')"), "failed");
-    live.wait_refused(mark, Refused::Request, Some(BlockReason::Vendor));
+    let with_smart_screen = EngineChoices { smart_screen: true, ..choices() };
+    assert!(!checks() && !live.engine.runs_with_other(choices()));
+    live.engine.set_choices(with_smart_screen).unwrap();
+    assert!(!checks());
+    assert!(live.engine.runs_with_other(with_smart_screen));
+    live.engine.set_choices(choices()).unwrap();
+    assert!(!live.engine.runs_with_other(choices()));
+    // The runtime's services: from the next start on, for the web; a local page has none anyway.
+    let with_services = EngineChoices { runtime_services: true, ..choices() };
+    assert!(live.engine.runs_with_other(with_services));
+    let site = LocalSite::new(Arc::new(Folder(HashMap::from([("index.html", "<p>x</p>")]), Mutex::default()))).unwrap();
+    let content = TabContent::Local(site.clone(), site.url("index.html").unwrap());
+    let open = OpenTab { identity: Identity::LocalPages, content, choices: choices() };
+    live.engine.open_tab(cleared(), open).unwrap();
+    live.engine.stop_identity(&profile("ab12cd34"), Duration::ZERO).unwrap();
+    assert!(!live.engine.runs_with_other(with_services), "only the local page is open");
 
     // Suspended while hidden; shown again, it goes on by itself. What is shown is not suspended.
-    let anim = server.url("localhost", "anim.html");
-    live.engine.navigate(tab, &Url::parse(&anim).unwrap()).unwrap();
+    let tab = live.open(Identity::Private, &anim).id;
     live.wait_loaded(tab, &anim);
     let rect = PixelRect { x: 0, y: 0, width: 400, height: 300 };
     let is_suspended =
@@ -1991,6 +2138,65 @@ fn choices_and_suspended_tabs() {
     let before = frames();
     live.wait("it renders again", || (frames() > before + 3).then_some(()));
     assert_eq!(live.engine.open_dev_tools(TabId(999)), Err(EngineError::NoTab));
+    live.stop();
+}
+
+/// A change of the user's choices also reaches what is being opened: a tab whose choices were read
+/// before it, and a window a page opens. (Nothing is loaded and nothing can be asked: the only
+/// address is `about:blank`, and every request goes to a dead proxy.)
+#[test]
+fn choices_reach_what_is_being_opened() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let (off, on) = (choices(), EngineChoices { smart_screen: true, ..choices() });
+    let checks = |tab: TabId| {
+        live.with_core(tab, |core| unsafe {
+            let s: ICoreWebView2Settings8 = core.Settings().unwrap().cast().unwrap();
+            com::flag(|b| s.IsReputationCheckingRequired(b))
+        })
+    };
+    let open = |identity: &Identity, choices| {
+        let content = TabContent::Page(Url::parse("about:blank").unwrap());
+        live.engine.open_tab(cleared(), OpenTab { identity: identity.clone(), content, choices }).unwrap().id
+    };
+    // Turned off after the host had read "on": the environment starts without it, too.
+    live.engine.set_choices(off).unwrap();
+    let me = profile("ab12cd34");
+    let tab = open(&me, on);
+    assert!(!checks(tab) && !live.engine.runs_with_other(off));
+    let line = process::command_line_of(live.pid(tab)).unwrap();
+    assert!(line.contains("msSmartScreenProtection"), "{line}");
+    live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+
+    // While the tab is being opened, at whatever point.
+    for ms in [0, 20, 60, 150, 250] {
+        live.engine.set_choices(on).unwrap();
+        let tab = std::thread::scope(|scope| {
+            let open = scope.spawn(|| open(&me, on));
+            while !open.is_finished() && !live.on_ui(|| ui(|u| u.opening > 0)) {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(ms));
+            live.engine.set_choices(off).unwrap();
+            assert!(!live.engine.runs_with_other(off), "{ms} ms");
+            open.join().unwrap()
+        });
+        assert!(!checks(tab) && !live.engine.runs_with_other(off), "{ms} ms");
+        live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+    }
+
+    // A window a page opens has the user's choices, not its opener's.
+    live.engine.set_choices(on).unwrap();
+    let tab = open(&me, on);
+    assert!(checks(tab), "the environment started with it");
+    *lock(&live.engine.shared.choices) = Some(off);
+    live.eval_with(tab, "(window.open('about:blank'), 1)", true);
+    let popup = live.wait("the window", || live.engine.tabs().unwrap().into_iter().find(|t| t.opener == Some(tab))).id;
+    assert!(checks(tab) && !checks(popup));
+    live.engine.set_choices(off).unwrap();
+    assert!(!checks(tab) && !checks(popup));
     live.stop();
 }
 

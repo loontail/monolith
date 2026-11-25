@@ -16,9 +16,7 @@ use windows::core::Interface;
 
 use super::com::{self, flag, text, wide};
 use super::{Shared, TabRequest, ask, close_tab, create_tab, load, scope_of, ui, update_tab};
-use crate::engine::{
-    Chord, CloseReason, EngineChoices, EngineError, EngineEvent, EngineResult, LoadError, Refused, TabId,
-};
+use crate::engine::{Chord, CloseReason, EngineError, EngineEvent, EngineResult, LoadError, Refused, TabId};
 use crate::guard::{self, FilterScope, REFUSED_STATUS};
 use crate::local::{LocalAnswer, LocalSite, MAX_REPORT, not_found, reported_host};
 use crate::policy::{BlockReason, MAX_ADDRESS, RequestKind, SiteClass, TabScope};
@@ -54,13 +52,18 @@ pub fn configure(
         s4.SetIsPasswordAutosaveEnabled(false)?;
         s4.SetIsGeneralAutofillEnabled(false)?;
         s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
-        s.cast::<ICoreWebView2Settings8>()?.SetIsReputationCheckingRequired(smart_screen)?;
         // A page must not be able to move the app's window.
         s.cast::<ICoreWebView2Settings9>()?.SetIsNonClientRegionSupportEnabled(false)?;
         // A file dropped on the pane is not opened by it.
         controller.cast::<ICoreWebView2Controller4>()?.SetAllowExternalDrop(false)?;
     }
-    Ok(())
+    set_smart_screen(core, smart_screen)
+}
+
+/// SmartScreen for a tab, from its next navigation on.
+pub fn set_smart_screen(core: &ICoreWebView2, on: bool) -> windows::core::Result<()> {
+    // SAFETY: COM calls on the UI thread.
+    unsafe { core.Settings()?.cast::<ICoreWebView2Settings8>()?.SetIsReputationCheckingRequired(on) }
 }
 
 /// A document-start script, then `done` on the UI thread.
@@ -97,8 +100,6 @@ pub struct Ctx {
     pub id: TabId,
     pub shared: Weak<Shared>,
     pub local: Option<LocalSite>,
-    /// `DNT` on every request.
-    do_not_track: bool,
     /// Refusals already in the log: each kind once per tab, so a page cannot fill it.
     logged: Rc<RefCell<Logged>>,
 }
@@ -167,15 +168,8 @@ pub fn arm(
     controller: &ICoreWebView2Controller,
     core: &ICoreWebView2,
     local: Option<&LocalSite>,
-    choices: EngineChoices,
 ) -> windows::core::Result<()> {
-    let ctx = Ctx {
-        id,
-        shared: Arc::downgrade(shared),
-        local: local.cloned(),
-        do_not_track: choices.do_not_track && local.is_none(),
-        logged: Rc::default(),
-    };
+    let ctx = Ctx { id, shared: Arc::downgrade(shared), local: local.cloned(), logged: Rc::default() };
     navigation(&ctx, core)?;
     windows_and_files(&ctx, core)?;
     prompts(&ctx, core)?;
@@ -276,13 +270,7 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             c.update(|_| {});
             Ok(())
         }));
-        core.add_DocumentTitleChanged(&h, &mut token)?;
-        let c = ctx.clone();
-        let h = FaviconChangedEventHandler::create(Box::new(move |_, _| {
-            ask::icon(&c);
-            Ok(())
-        }));
-        core.cast::<ICoreWebView2_15>()?.add_FaviconChanged(&h, &mut token)
+        core.add_DocumentTitleChanged(&h, &mut token)
     }
 }
 
@@ -615,11 +603,7 @@ fn requests(
     core: &ICoreWebView2,
 ) -> windows::core::Result<()> {
     let scope = if ctx.local.is_some() { FilterScope::Local } else { FilterScope::Web };
-    let mut patterns = guard::filter_patterns(&shared.config.policy.get(), scope);
-    if ctx.do_not_track {
-        // The header goes on every request, so every request comes here.
-        patterns = vec!["*".to_string()];
-    }
+    let patterns = guard::filter_patterns(&shared.config.policy.get(), scope);
     let core22: ICoreWebView2_22 = core.cast()?;
     let mut token = 0i64;
     let (c, env) = (ctx.clone(), env.clone());
@@ -669,7 +653,6 @@ fn request(
                 serve_local(c, env, a, site.clone(), method, uri)
             }
             // An ordinary page's request the filter over-matched, or one a local page may make.
-            (Ok(_), _) if c.do_not_track => request.Headers()?.SetHeader(&wide("DNT"), &wide("1")),
             (Ok(_), _) => Ok(()),
         }
     }

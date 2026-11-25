@@ -11,6 +11,7 @@ import type {
   Identity,
   Prompt_Serialize,
   Refused,
+  SearchEngine,
   SiteFeature,
   TabInfo_Serialize,
 } from '$lib/ipc/bindings';
@@ -21,14 +22,14 @@ export type EngineEvent = EngineEvent_Serialize;
 export type TabInfo = TabInfo_Serialize;
 export type Prompt = Prompt_Serialize;
 export type DownloadInfo = DownloadInfo_Serialize;
-export type { Identity };
+export type { Identity, SearchEngine };
 
 /** The same identity means the same key. */
 export function identityKey(identity: Identity): string {
   return 'id' in identity ? `${identity.kind}:${identity.id}` : identity.kind;
 }
 
-export const CLEAN: Identity = { kind: 'clean' };
+export const PRIVATE: Identity = { kind: 'private' };
 
 /** A local page's identity: nothing to choose. */
 export function isLocalIdentity(identity: Identity): boolean {
@@ -74,20 +75,82 @@ export function addressParts(url: string): { before: string; host: string; after
   }
 }
 
-export function originOf(url: string): string {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return 'null';
-  }
-}
-
 /** The address bar's text while it has the focus: the page's address, nothing for a blank one. */
 export function editable(url: string | null | undefined): string {
   return !url || url === 'about:blank' ? '' : url;
 }
 
 export const isBlank = (url: string | null | undefined): boolean => editable(url) === '';
+
+/** What a text in the address bar is. */
+export type InputKind = 'empty' | 'address' | 'search' | 'invalid';
+
+/** The longest address the user may type, in bytes. */
+const MAX_ADDRESS = 8 * 1024;
+const SPACE = /^\p{White_Space}$/u;
+/** Control characters, bidi overrides, zero-width characters and soft hyphens. */
+const NOT_TYPED =
+  /[\p{Cc}\u{ad}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/u;
+
+/**
+ * What a text in the address bar is: the twin of the core's `policy::input_kind`, which decides
+ * (both run the table fixtures/browser/input-kinds.json). It is here so that nothing is sent
+ * before the user has picked a search engine.
+ */
+export function inputKind(typed: string): InputKind {
+  const text = trimmed(typed);
+  if (!text) return 'empty';
+  // The bytes are counted of what could be short enough only.
+  if (text.length > MAX_ADDRESS || new TextEncoder().encode(text).length > MAX_ADDRESS) return 'invalid';
+  if (NOT_TYPED.test(text)) return 'invalid';
+  if (!looksLikeAddress(text)) return 'search';
+  try {
+    const url = new URL(hasScheme(text) ? text : `https://${text}`);
+    return hasScheme(text) || url.hostname ? 'address' : 'invalid';
+  } catch {
+    return 'invalid';
+  }
+}
+
+/** Without the white space around it, as the core sees it (`trim` knows other characters). */
+function trimmed(text: string): string {
+  let [start, end] = [0, text.length];
+  // None of them is more than one unit long. An expression that ends in `$` would go through a
+  // long run of spaces once for each of them.
+  while (start < end && SPACE.test(text.charAt(start))) start += 1;
+  while (end > start && SPACE.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+}
+
+/** One word with a scheme, a port, a path or a dot, or a name of this machine. */
+function looksLikeAddress(text: string): boolean {
+  if (/\p{White_Space}/u.test(text)) return false;
+  if (hasScheme(text) || text.startsWith('[')) return true;
+  const host = text.split(/[/?#]/u)[0] ?? '';
+  const name = host.split(':')[0] ?? '';
+  return (
+    (text.includes('/') && host !== '') ||
+    host.includes(':') ||
+    (name.includes('.') && !name.startsWith('.') && !name.endsWith('.')) ||
+    /^(?:.*\.)?localhost$/u.test(asciiLower(name))
+  );
+}
+
+/** As the core compares: other letters stay what they are (the Kelvin sign is no k). */
+const asciiLower = (text: string) => text.replace(/[A-Z]/gu, (c) => c.toLowerCase());
+
+/** `scheme:` at the start, and not `host:port`. */
+function hasScheme(text: string): boolean {
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/u.exec(text)?.[0];
+  return scheme !== undefined && !/^\d+(?:[/?#]|$)/u.test(text.slice(scheme.length));
+}
+
+/** The search engines that are offered; nothing is searched for before one is picked. */
+export const ENGINES: readonly { id: Exclude<SearchEngine, 'ask'>; label: string }[] = [
+  { id: 'duckduckgo', label: 'DuckDuckGo' },
+  { id: 'google', label: 'Google' },
+  { id: 'bing', label: 'Bing' },
+];
 
 /** Something a page asked for and did not get, for the pane's "Blocked" list. */
 export interface Blocked {
@@ -173,9 +236,10 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   browserStopped: 'browser.error.stopped',
   browserDownload: 'browser.error.download',
   browserNotCleared: 'browser.error.notCleared',
-  searchAddress: 'browser.error.searchAddress',
+  gitProfileGone: 'browser.error.gitProfileGone',
   tabLimit: 'browser.error.tabLimit',
   noTab: 'browser.error.noTab',
+  fileGone: 'browser.error.fileGone',
   blockedInvalid: 'browser.reason.invalid',
   blockedScheme: 'browser.reason.scheme',
   blockedCredentials: 'browser.reason.credentials',
@@ -295,16 +359,4 @@ export function downloadShare(d: Pick<DownloadInfo, 'received' | 'total'>): numb
   const received = d.received ?? 0;
   if (!d.total || d.total <= 0) return null;
   return Math.min(1, Math.max(0, received / d.total));
-}
-
-/** The search engines offered by name; any other https address with %s is "Custom". */
-export const SEARCH_ENGINES: readonly { id: string; label: string; url: string }[] = [
-  { id: 'duckduckgo', label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
-  { id: 'bing', label: 'Bing', url: 'https://www.bing.com/search?q=%s' },
-  { id: 'google', label: 'Google', url: 'https://www.google.com/search?q=%s' },
-];
-
-export function searchChoice(url: string): string {
-  if (!url) return 'none';
-  return SEARCH_ENGINES.find((e) => e.url === url)?.id ?? 'custom';
 }

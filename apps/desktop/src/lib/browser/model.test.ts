@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import inputKinds from '../../../../../fixtures/browser/input-kinds.json';
 import { shortcutFor } from '$lib/keys';
 import { en } from '$lib/i18n/en';
 import {
@@ -8,18 +9,20 @@ import {
   chordEvent,
   downloadShare,
   editable,
+  ENGINES,
   errorKey,
   FEATURE_LABEL,
   identityKey,
+  inputKind,
   isCovered,
+  isLocalIdentity,
   LOAD_ERROR,
   MAX_BLOCKED,
   paneKey,
   paneRect,
+  PRIVATE,
   REASON_LABEL,
   REFUSED_LABEL,
-  SEARCH_ENGINES,
-  searchChoice,
   siteOf,
   wantedHosts,
   type Blocked,
@@ -104,6 +107,9 @@ describe('what was blocked', () => {
       for (const key of Object.values(labels)) expect(en[key], key).toBeTruthy();
     expect(errorKey('browserGuard')).toBe('browser.error.guard');
     expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
+    // What a choice about an identity, or a file that is gone, is refused with.
+    for (const code of ['gitProfileGone', 'browserNotCleared', 'fileGone'])
+      expect(en[errorKey(code)], code).not.toBe(en['browser.error.failed']);
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
   });
@@ -194,6 +200,29 @@ describe('placing (airspace)', () => {
   });
 });
 
+describe('the address bar (one table with the core)', () => {
+  it('tells an address from words, and takes neither invisible characters nor what is too long', () => {
+    expect(inputKinds.length).toBeGreaterThan(60);
+    for (const { text, kind } of inputKinds) expect(inputKind(text), JSON.stringify(text)).toBe(kind);
+    // In bytes, as the core counts.
+    expect(inputKind('a'.repeat(8 * 1024))).toBe('search');
+    expect(inputKind('a'.repeat(8 * 1024 + 1))).toBe('invalid');
+    expect(inputKind('\u00e4'.repeat(4 * 1024))).toBe('search');
+    expect(inputKind('\u00e4'.repeat(4 * 1024 + 1))).toBe('invalid');
+  });
+
+  it('reads a long run of spaces as fast as any other text', () => {
+    // A page can put one on the clipboard, and it is read on the UI thread.
+    const spaces = ' '.repeat(1_000_000);
+    const started = performance.now();
+    expect(inputKind(`a${spaces}b`)).toBe('invalid');
+    expect(inputKind(`a${spaces}`)).toBe('search');
+    expect(inputKind(`${spaces}example.com${spaces}`)).toBe('address');
+    expect(inputKind(spaces)).toBe('empty');
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe('downloads, identities, search', () => {
   it('shows a share only when the size is known', () => {
     expect(downloadShare({ received: 5, total: 10 })).toBe(0.5);
@@ -203,17 +232,18 @@ describe('downloads, identities, search', () => {
   });
 
   it('tells identities apart', () => {
-    expect(identityKey({ kind: 'account', id: 'a' })).not.toBe(identityKey({ kind: 'account', id: 'b' }));
-    expect(identityKey({ kind: 'clean' })).toBe('clean');
+    expect(identityKey({ kind: 'git', id: 'a' })).not.toBe(identityKey({ kind: 'git', id: 'b' }));
+    expect(identityKey({ kind: 'git', id: 'private' })).not.toBe(identityKey(PRIVATE));
+    expect(identityKey(PRIVATE)).toBe('private');
     expect(identityKey({ kind: 'localWeb', id: 2 })).toBe('localWeb:2');
+    expect(isLocalIdentity({ kind: 'localWeb', id: 2 }) && isLocalIdentity({ kind: 'localPages' })).toBe(
+      true,
+    );
+    expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'git', id: 'a' })).toBe(false);
   });
 
-  it('has no search engine by default, and offers addresses the core accepts', () => {
-    expect(searchChoice('')).toBe('none');
-    expect(searchChoice('https://search.example/?q=%s')).toBe('custom');
-    for (const engine of SEARCH_ENGINES) {
-      expect(searchChoice(engine.url)).toBe(engine.id);
-      expect(engine.url).toMatch(/^https:\/\/[^%]+%s$/u);
-    }
+  it('offers three search engines by name; no address of one is here', () => {
+    expect(ENGINES.map((e) => e.id)).toEqual(['duckduckgo', 'google', 'bing']);
+    expect(JSON.stringify(ENGINES)).not.toMatch(/https?:|%s/u);
   });
 });

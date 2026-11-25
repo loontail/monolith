@@ -67,9 +67,7 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     prompts: true,
     downloads: true,
     local_web: true,
-    icons: true,
     dev_tools: true,
-    do_not_track: true,
     smart_screen: true,
     runtime_services: true,
     trusted_input: false,
@@ -102,6 +100,8 @@ struct Shared {
     /// The downloads of this run, for [`BrowserEngine::downloads`].
     downloads: Mutex<BTreeMap<PromptId, DownloadInfo>>,
     started: Mutex<BTreeSet<Identity>>,
+    /// The user's choices as last given ([`BrowserEngine::set_choices`]).
+    choices: Mutex<Option<EngineChoices>>,
     /// Reads local pages' files off the UI thread (one thread, started with the first page).
     reader: Mutex<Option<mpsc::Sender<ReadJob>>>,
     /// Extra browser arguments of a test (the post-start check, network off).
@@ -120,6 +120,12 @@ impl Shared {
 
     fn on_ui_thread(&self) -> bool {
         self.ui_thread.get() == Some(&std::thread::current().id())
+    }
+
+    /// The user's choices now. `read` are those the host read before it asked for a tab: they may
+    /// be older than a change that came meanwhile.
+    fn choices_now(&self, read: EngineChoices) -> EngineChoices {
+        lock(&self.choices).unwrap_or(read)
     }
 
     /// Posts `f` to the UI thread.
@@ -167,6 +173,9 @@ impl<T> Reply<T> {
 #[derive(Default)]
 struct Ui {
     slots: BTreeMap<Identity, Slot>,
+    /// What was being created for identities that were stopped meanwhile.
+    ending: BTreeMap<Identity, Ending>,
+    next_creation: u64,
     tabs: BTreeMap<TabId, Tab>,
     /// Tabs being created.
     opening: usize,
@@ -181,17 +190,46 @@ struct Ui {
     downloads: BTreeMap<PromptId, ask::Download>,
 }
 
+impl Ui {
+    /// A number for something that is being created: the engine answers later, and by then the
+    /// identity may have been stopped ([`close_identity`]).
+    fn next_creation(&mut self) -> u64 {
+        self.next_creation += 1;
+        self.next_creation
+    }
+}
+
 type EnvWaiter = Box<dyn FnOnce(EngineResult<ICoreWebView2Environment>)>;
 
 /// One identity's environment.
 #[derive(Default)]
 struct Slot {
     env: Option<ICoreWebView2Environment>,
+    /// Which creation it came from.
+    created: u64,
+    /// The creation that is under way.
+    starting: Option<u64>,
     /// The web hosts the environment resolves for a local page.
     web: Vec<String>,
-    /// Tabs waiting for the environment; non-empty while it is being created.
+    /// The choices it started with.
+    choices: EngineChoices,
+    /// Tabs waiting for the environment while it is being created.
     waiting: Vec<EnvWaiter>,
+    /// Tabs whose controller is being created, with who waits for them.
+    creating: BTreeMap<u64, TabDone>,
     running: Option<Running>,
+}
+
+/// What was being created for an identity when it was stopped. It ends as soon as it is there;
+/// until then the identity's browser may still start.
+#[derive(Default)]
+struct Ending {
+    /// How much has not come yet.
+    left: usize,
+    /// The browser processes that came with it.
+    running: Vec<Running>,
+    /// Who stopped the identity, and ends them.
+    waiting: Vec<Reply<Vec<Running>>>,
 }
 
 struct Tab {
@@ -202,6 +240,7 @@ struct Tab {
     /// The host of a local page.
     local: Option<LocalSite>,
     suspended: bool,
+    /// The choices in force for it (a popup takes them).
     choices: EngineChoices,
     /// The page was told to show no more dialogs (until it is left).
     muted: bool,
@@ -240,6 +279,7 @@ impl WebView2Engine {
                 tabs: Mutex::default(),
                 downloads: Mutex::default(),
                 started: Mutex::default(),
+                choices: Mutex::default(),
                 reader: Mutex::default(),
                 #[cfg(test)]
                 test_args: Mutex::default(),
@@ -294,10 +334,7 @@ fn with_environment(
     web: &[String],
     then: EnvWaiter,
 ) {
-    let (ready, same) = ui(|u| {
-        let slot = u.slots.entry(identity.clone()).or_default();
-        (slot.env.clone(), slot.web == web)
-    });
+    let (ready, same) = ui(|u| u.slots.get(identity).map_or((None, false), |s| (s.env.clone(), s.web == web)));
     if let Some(env) = ready {
         // A running environment keeps the hosts it started with; one whose browser process ended
         // must not join another engine's.
@@ -313,27 +350,42 @@ fn with_environment(
         return then(Err(EngineError::Stopped));
     };
     let first = ui(|u| {
+        let creation = u.next_creation();
         let slot = u.slots.entry(identity.clone()).or_default();
         slot.waiting.push(then);
         slot.web = web.to_vec();
-        slot.waiting.len() == 1
+        if slot.starting.is_some() {
+            return None;
+        }
+        slot.starting = Some(creation);
+        slot.choices = choices;
+        Some(creation)
     });
-    if first {
-        create_environment(shared, identity, cleared, choices, web);
+    if let Some(creation) = first {
+        create_environment(shared, identity, creation, cleared, choices, web);
     }
 }
 
-fn environment_ready(shared: &Arc<Shared>, identity: &Identity, result: EngineResult<ICoreWebView2Environment>) {
+fn environment_ready(
+    shared: &Arc<Shared>,
+    identity: &Identity,
+    creation: u64,
+    result: EngineResult<ICoreWebView2Environment>,
+) {
+    let waiting = ui(|u| {
+        let slot = u.slots.get_mut(identity).filter(|s| s.starting == Some(creation))?;
+        slot.starting = None;
+        slot.created = creation;
+        slot.env = result.as_ref().ok().cloned();
+        Some(std::mem::take(&mut slot.waiting))
+    });
+    // The identity was stopped meanwhile, and who waited has heard of it.
+    let Some(waiting) = waiting else { return ended(shared, identity, None) };
     if result.is_err()
         && let Some(dir) = data::identity_dir(&shared.config.data_root, identity)
     {
         claims::give_up(&dir, shared);
     }
-    let waiting = ui(|u| {
-        let slot = u.slots.entry(identity.clone()).or_default();
-        slot.env = result.as_ref().ok().cloned();
-        std::mem::take(&mut slot.waiting)
-    });
     for then in waiting {
         then(result.clone());
     }
@@ -361,17 +413,18 @@ fn environment_options(arguments: String, language: String) -> ICoreWebView2Envi
 fn create_environment(
     shared: &Arc<Shared>,
     identity: &Identity,
+    creation: u64,
     cleared: EnvironmentCleared,
     choices: EngineChoices,
     web: &[String],
 ) {
     let config = &shared.config;
     let Some(dir) = data::identity_dir(&config.data_root, identity) else {
-        return environment_ready(shared, identity, Err(EngineError::Folder("not a folder name".into())));
+        return environment_ready(shared, identity, creation, Err(EngineError::Folder("not a folder name".into())));
     };
     if !claims::take(&dir, shared) {
         tracing::error!(identity = %identity.key(), "browser: another engine of this process holds the folder");
-        return environment_ready(shared, identity, Err(EngineError::FolderInUse));
+        return environment_ready(shared, identity, creation, Err(EngineError::FolderInUse));
     }
     let arguments = args::browser_arguments(&config.policy.get(), identity, choices, web);
     #[cfg(test)]
@@ -386,7 +439,7 @@ fn create_environment(
                 .and_then(|()| env.ok_or_else(|| EngineError::Os("no environment".into())))
                 .and_then(|env| check_environment(&env, &dir).map(|()| env));
             if let Ok(env) = &result {
-                watch_exit(&shared, env, &identity);
+                watch_exit(&shared, env, &identity, creation);
                 lock(&shared.started).insert(identity.clone());
                 tracing::info!(
                     identity = %identity.key(),
@@ -395,7 +448,7 @@ fn create_environment(
                     "browser: environment ready"
                 );
             }
-            environment_ready(&shared, &identity, result);
+            environment_ready(&shared, &identity, creation, result);
             Ok(())
         }))
     };
@@ -406,7 +459,7 @@ fn create_environment(
         CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &com::wide(&dir.to_string_lossy()), &options, &handler)
     };
     if let Err(e) = call {
-        environment_ready(shared, identity, Err(com::creation_error(&e)));
+        environment_ready(shared, identity, creation, Err(com::creation_error(&e)));
     }
 }
 
@@ -427,7 +480,7 @@ fn check_environment(env: &ICoreWebView2Environment, dir: &std::path::Path) -> E
 
 /// Tabs end with their browser process; the next tab starts a new environment (and so asks the
 /// start guard again).
-fn watch_exit(shared: &Arc<Shared>, env: &ICoreWebView2Environment, identity: &Identity) {
+fn watch_exit(shared: &Arc<Shared>, env: &ICoreWebView2Environment, identity: &Identity, creation: u64) {
     let Ok(env5) = env.cast::<ICoreWebView2Environment5>() else { return };
     let (identity, shared) = (identity.clone(), Arc::downgrade(shared));
     let handler = BrowserProcessExitedEventHandler::create(Box::new(move |_, args| {
@@ -439,7 +492,7 @@ fn watch_exit(shared: &Arc<Shared>, env: &ICoreWebView2Environment, identity: &I
             }
         }
         if let Some(shared) = shared.upgrade() {
-            browser_exited(&shared, &identity, pid);
+            browser_exited(&shared, &identity, creation, pid);
         }
         Ok(())
     }));
@@ -450,13 +503,11 @@ fn watch_exit(shared: &Arc<Shared>, env: &ICoreWebView2Environment, identity: &I
     }
 }
 
-fn browser_exited(shared: &Arc<Shared>, identity: &Identity, pid: u32) {
+fn browser_exited(shared: &Arc<Shared>, identity: &Identity, creation: u64, pid: u32) {
     let (gone, running) = ui(|u| {
-        let Some(slot) = u.slots.get_mut(identity) else { return (Vec::new(), None) };
-        if slot.running.as_ref().is_some_and(|r| r.pid != pid) {
-            // An older process of the same identity; its tabs are gone already.
-            return (Vec::new(), None);
-        }
+        // An older environment or process of the same identity: its tabs are gone already.
+        let current = |s: &Slot| s.created == creation && s.running.as_ref().is_none_or(|r| r.pid == pid);
+        let Some(slot) = u.slots.get_mut(identity).filter(|s| current(s)) else { return (Vec::new(), None) };
         slot.env = None;
         let running = slot.running.take();
         let gone: Vec<TabId> = u.tabs.iter().filter(|(_, t)| &t.info.identity == identity).map(|(id, _)| *id).collect();
@@ -513,7 +564,7 @@ fn create_tab(shared: &Arc<Shared>, cleared: Option<EnvironmentCleared>, request
         ui(|u| u.opening = u.opening.saturating_sub(1));
         done(result);
     });
-    let (identity, choices) = (request.identity.clone(), request.choices);
+    let (identity, choices) = (request.identity.clone(), shared.choices_now(request.choices));
     let web: Vec<String> = request.site().map(|s| s.web().to_vec()).unwrap_or_default();
     let then: EnvWaiter = {
         let shared = Arc::clone(shared);
@@ -525,25 +576,31 @@ fn create_tab(shared: &Arc<Shared>, cleared: Option<EnvironmentCleared>, request
     with_environment(shared, &identity, cleared, choices, &web, then);
 }
 
+/// Who waits for a tab whose controller is being created. `None`: its identity was stopped, and
+/// they have heard of it.
+fn waits_for(identity: &Identity, creation: u64) -> Option<TabDone> {
+    ui(|u| u.slots.get_mut(identity)?.creating.remove(&creation))
+}
+
 fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, request: TabRequest, done: TabDone) {
-    // Called by exactly one of the two paths below.
-    let done = Rc::new(RefCell::new(Some(done)));
-    let finish = {
-        let done = Rc::clone(&done);
-        move |result| {
-            let done = done.borrow_mut().take();
-            if let Some(done) = done {
-                done(result);
-            }
-        }
-    };
     let rect = ui(|u| u.rect);
     let size = rect.map_or(DEFAULT_SIZE, |r| (r.width, r.height));
     let host = match HostWindow::new(shared.config.parent.0, size) {
         Ok(host) => host,
-        Err(e) => return finish(Err(com::os(&e))),
+        Err(e) => return done(Err(com::os(&e))),
     };
     let hwnd = host.hwnd();
+    let identity = request.identity.clone();
+    let creation = ui(|u| {
+        let creation = u.next_creation();
+        let Some(slot) = u.slots.get_mut(&identity) else { return Err(done) };
+        slot.creating.insert(creation, done);
+        Ok(creation)
+    });
+    let creation = match creation {
+        Ok(creation) => creation,
+        Err(done) => return done(Err(EngineError::Stopped)),
+    };
     let asked = Instant::now();
     let start = || -> windows::core::Result<()> {
         let env10: ICoreWebView2Environment10 = env.cast()?;
@@ -553,7 +610,7 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
             options.SetProfileName(&com::wide(request.identity.profile_name()))?;
             options.SetIsInPrivateModeEnabled(request.identity.in_private())?;
             let handler = {
-                let (shared, env, finish) = (Arc::clone(shared), env.clone(), finish.clone());
+                let (shared, env) = (Arc::clone(shared), env.clone());
                 let mut pending = Some((request, host));
                 CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, controller| {
                     let Some((request, host)) = pending.take() else { return Ok(()) };
@@ -562,9 +619,10 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
                     let controller = hr
                         .map_err(|e| com::creation_error(&e))
                         .and_then(|()| controller.ok_or_else(|| EngineError::Os("no controller".into())));
-                    match controller {
-                        Ok(controller) => adopt(&shared, &env, &controller, host, request, Box::new(finish.clone())),
-                        Err(e) => finish(Err(e)),
+                    match (waits_for(&request.identity, creation), controller) {
+                        (Some(done), Ok(controller)) => adopt(&shared, &env, &controller, host, request, done),
+                        (Some(done), Err(e)) => done(Err(e)),
+                        (None, controller) => ended(&shared, &request.identity, controller.ok().map(|c| (&env, c))),
                     }
                     Ok(())
                 }))
@@ -572,8 +630,50 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
             env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &handler)
         }
     };
-    if let Err(e) = start() {
-        finish(Err(com::creation_error(&e)));
+    if let Err(e) = start()
+        && let Some(done) = waits_for(&identity, creation)
+    {
+        done(Err(com::creation_error(&e)));
+    }
+}
+
+/// Something that was being created when its identity was stopped has come, or will not: a page
+/// closes before anything loads in it, and whoever stopped the identity ends its browser.
+fn ended(
+    shared: &Arc<Shared>,
+    identity: &Identity,
+    late: Option<(&ICoreWebView2Environment, ICoreWebView2Controller)>,
+) {
+    let dir = data::identity_dir(&shared.config.data_root, identity);
+    let running = late.and_then(|(env, controller)| {
+        let mut pid = 0u32;
+        // SAFETY: reads an out-parameter of the controller we just got.
+        let known = unsafe { controller.CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) };
+        let running = known.ok().and_then(|()| {
+            if let Some(dir) = &dir {
+                claims::runs(dir, shared, pid);
+            }
+            Running::tie(env, pid).ok()
+        });
+        // SAFETY: closes it; nothing has loaded in it.
+        unsafe {
+            let _ = controller.Close();
+        }
+        running
+    });
+    let over = ui(|u| {
+        let ending = u.ending.get_mut(identity)?;
+        ending.left = ending.left.saturating_sub(1);
+        ending.running.extend(running);
+        if ending.left > 0 { None } else { u.ending.remove(identity) }
+    });
+    let Some(Ending { mut running, waiting, .. }) = over else { return };
+    if let Some(dir) = dir.filter(|_| !ui(|u| u.slots.contains_key(identity))) {
+        claims::give_up(&dir, shared);
+    }
+    // Nobody waits (any more): the job ends them with its last handle.
+    for reply in waiting {
+        reply.send(Ok(std::mem::take(&mut running)));
     }
 }
 
@@ -588,14 +688,16 @@ fn adopt(
     done: TabDone,
 ) {
     let local = request.site().cloned();
-    let choices = request.choices;
+    let started = ui(|u| u.slots.get(&request.identity).map(|s| s.choices)).unwrap_or(request.choices);
+    let now = shared.choices_now(request.choices);
+    let choices = EngineChoices { smart_screen: started.smart_screen_now(now), ..now };
     let id = TabId(shared.next_tab.fetch_add(1, Ordering::Relaxed));
     let prepared = (|| -> EngineResult<ICoreWebView2> {
         // SAFETY: COM calls on the UI thread.
         let core = unsafe { controller.CoreWebView2() }.map_err(|e| com::os(&e))?;
         tie(shared, env, &core, &request.identity)?;
         tab::configure(controller, &core, choices.smart_screen && local.is_none()).map_err(|e| tab::too_old(&e))?;
-        tab::arm(shared, id, env, controller, &core, local.as_ref(), choices).map_err(|e| tab::too_old(&e))?;
+        tab::arm(shared, id, env, controller, &core, local.as_ref()).map_err(|e| tab::too_old(&e))?;
         // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
         // window's (spike-s8 5.3).
         unsafe {
@@ -647,6 +749,10 @@ fn adopt(
             },
         )
     });
+    // A change that came meanwhile found no tab.
+    if local.is_none() && shared.choices_now(request.choices) != now {
+        apply_choices(id, shared.choices_now(request.choices));
+    }
     lock(&shared.tabs).insert(id, info.clone());
     shared.emit(EngineEvent::Tab { tab: info.clone() });
     match request.content {
@@ -718,9 +824,12 @@ fn tie(
         running.kill();
         return Err(e);
     }
-    let old = ui(|u| u.slots.entry(identity.clone()).or_default().running.replace(running));
-    drop(old);
-    Ok(())
+    // What is replaced, or comes too late, ends outside the borrow.
+    let tied = ui(|u| match u.slots.get_mut(identity) {
+        Some(slot) => Ok(slot.running.replace(running)),
+        None => Err(running),
+    });
+    tied.map(drop).map_err(|_| EngineError::Stopped)
 }
 
 /// Closes a tab and reports it. Nothing when it is gone already.
@@ -739,8 +848,13 @@ fn close_tab(shared: &Arc<Shared>, id: TabId, reason: CloseReason) {
     unsafe {
         let _ = tab.controller.Close();
     }
+    let identity = tab.info.identity.clone();
     // The window goes after its controller.
     drop(tab);
+    if identity.in_private() && !ui(|u| u.tabs.values().any(|t| t.info.identity == identity)) {
+        // Its session ends with its last page, and so does what its sites were told.
+        shared.config.sites.clear(&identity);
+    }
     lock(&shared.tabs).remove(&id);
     shared.emit(EngineEvent::Closed { tab: id, reason });
 }
@@ -800,7 +914,7 @@ impl BrowserEngine for WebView2Engine {
             {
                 policy.check_url(url, RequestKind::Page, scope_of(Some(site))).map_err(EngineError::Blocked)?;
             }
-            // A page as the local identity, or a local page as an account.
+            // A page as the local identity, or a local page as a profile.
             _ => return Err(EngineError::Os("this identity does not open that".into())),
         }
         let dir = data::prepare(&self.shared.config.data_root, &tab.identity)
@@ -1034,11 +1148,50 @@ impl BrowserEngine for WebView2Engine {
         })
     }
 
+    fn set_choices(&self, choices: EngineChoices) -> EngineResult<()> {
+        // First: a tab that is being opened takes them when it is there.
+        *lock(&self.shared.choices) = Some(choices);
+        self.run(move |_| {
+            for id in ui(|u| web_tabs(u)) {
+                apply_choices(id, choices);
+            }
+            Ok(())
+        })
+    }
+
+    fn runs_with_other(&self, choices: EngineChoices) -> bool {
+        let differs = self.run(move |_| {
+            let other = |id: TabId| {
+                let (_, started, checks) = started_with(id)?;
+                Some(started.differs_while_running(choices) || (checks && !choices.smart_screen))
+            };
+            Ok(ui(|u| web_tabs(u)).into_iter().any(|id| other(id) == Some(true)))
+        });
+        differs.unwrap_or(false)
+    }
+
     fn stop_identity(&self, identity: &Identity, grace: Duration) -> EngineResult<()> {
-        let identity = identity.clone();
-        let running = self.run(move |shared| Ok(close_identity(shared, &identity)))?;
+        let stopped = identity.clone();
+        let running = self.run(move |shared| Ok(close_identity(shared, &stopped)))?;
         if let Some(running) = running {
             running.stop(grace);
+        }
+        // What was being created then: its browser may be starting only now.
+        let stopped = identity.clone();
+        let late = self.call(CALL_DEADLINE, move |_, reply| {
+            let nothing = ui(|u| match u.ending.get_mut(&stopped) {
+                Some(ending) => {
+                    ending.waiting.push(reply);
+                    None
+                }
+                None => Some(reply),
+            });
+            if let Some(reply) = nothing {
+                reply.send(Ok(Vec::new()));
+            }
+        })?;
+        for running in late {
+            running.stop(Duration::ZERO);
         }
         Ok(())
     }
@@ -1073,6 +1226,33 @@ impl BrowserEngine for WebView2Engine {
         for (identity, r) in kept {
             r.stop(grace_for(&identity).saturating_sub(start.elapsed()));
         }
+    }
+}
+
+/// The open web pages. (A local page's choices are always the same.)
+fn web_tabs(u: &Ui) -> Vec<TabId> {
+    u.tabs.iter().filter(|(_, t)| t.local.is_none()).map(|(id, _)| *id).collect()
+}
+
+/// A tab, the choices its environment started with, and whether SmartScreen checks it.
+fn started_with(id: TabId) -> Option<(ICoreWebView2, EngineChoices, bool)> {
+    ui(|u| {
+        let t = u.tabs.get(&id)?;
+        Some((t.core.clone(), u.slots.get(&t.info.identity)?.choices, t.choices.smart_screen))
+    })
+}
+
+/// Gives an open web page the user's choices, as far as its environment can take them. One that
+/// cannot be set keeps what it has, and counts as such ([`BrowserEngine::runs_with_other`]).
+fn apply_choices(id: TabId, choices: EngineChoices) {
+    let Some((core, started, _)) = started_with(id) else { return };
+    let smart_screen = started.smart_screen_now(choices);
+    if tab::set_smart_screen(&core, smart_screen).is_ok() {
+        ui(|u| {
+            if let Some(t) = u.tabs.get_mut(&id) {
+                t.choices = EngineChoices { smart_screen, ..choices };
+            }
+        });
     }
 }
 
@@ -1130,7 +1310,8 @@ fn suspend_tab(
     Ok(true)
 }
 
-/// Closes an identity's tabs and gives up its environment; returns its process to end.
+/// Closes an identity's tabs, also those that are being opened, and gives up its environment;
+/// returns its process to end. What is being created goes on to [`Ending`].
 fn close_identity(shared: &Arc<Shared>, identity: &Identity) -> Option<Running> {
     let ids: Vec<TabId> =
         ui(|u| u.tabs.iter().filter(|(_, t)| &t.info.identity == identity).map(|(id, _)| *id).collect());
@@ -1138,8 +1319,17 @@ fn close_identity(shared: &Arc<Shared>, identity: &Identity) -> Option<Running> 
         close_tab(shared, id, CloseReason::Host);
     }
     ask::downloads_ended(shared, identity);
-    let slot = ui(|u| u.slots.remove(identity))?;
+    let slot = ui(|u| {
+        let slot = u.slots.remove(identity)?;
+        let left = slot.creating.len() + usize::from(slot.starting.is_some());
+        if left > 0 {
+            u.ending.entry(identity.clone()).or_default().left += left;
+        }
+        Some((slot, left > 0))
+    });
+    let (slot, more) = slot?;
     if slot.running.is_none()
+        && !more
         && let Some(dir) = data::identity_dir(&shared.config.data_root, identity)
     {
         claims::give_up(&dir, shared);
@@ -1147,6 +1337,9 @@ fn close_identity(shared: &Arc<Shared>, identity: &Identity) -> Option<Running> 
     drop(slot.env);
     for then in slot.waiting {
         then(Err(EngineError::Stopped));
+    }
+    for done in slot.creating.into_values() {
+        done(Err(EngineError::Stopped));
     }
     slot.running
 }
@@ -1159,5 +1352,7 @@ fn close_all(shared: &Arc<Shared>) -> Vec<(Identity, Running)> {
             out.push((identity, running));
         }
     }
+    // Who stopped an identity and still waits hears that the engine ended.
+    drop(ui(|u| std::mem::take(&mut u.ending)));
     out
 }
