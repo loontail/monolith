@@ -6,7 +6,6 @@ import { area } from './area';
 
 export const browser = area(['browser.'], {
   'browser.newTab': 'New tab',
-  'browser.open': 'Browser',
   'browser.newTabAction': 'New browser tab',
   'browser.openFile': 'Open in browser',
   'browser.openFileHint': 'Runs the page with its scripts, offline',
@@ -18,8 +17,7 @@ export const browser = area(['browser.'], {
   'browser.bar.stop': 'Stop',
   'browser.bar.address': 'Address',
   'browser.bar.go': 'Go to the address',
-  'browser.bar.placeholder': 'Type an address',
-  'browser.bar.placeholderSearch': 'Type an address or search',
+  'browser.bar.placeholder': 'Type an address or search',
   'browser.bar.more': 'More',
   'browser.bar.secure': 'Encrypted connection',
   'browser.bar.plain': 'Not encrypted: others on the network can read this page',
@@ -32,14 +30,15 @@ export const browser = area(['browser.'], {
   'browser.bar.devTools': 'Developer tools',
   'browser.bar.settings': 'Browser settings',
 
-  'browser.identity.clean': 'Clean',
-  'browser.identity.cleanNote': 'private, keeps nothing',
+  'browser.identity.private': 'Private',
+  'browser.identity.privateNote': 'keeps nothing',
+  'browser.identity.gone': 'Removed profile',
   'browser.identity.local': 'Local file',
-  'browser.identity.heading': 'Browse as',
-  'browser.identity.label': 'Browsing as {name}',
-  'browser.identity.note': 'Each identity has its own cookies and storage.',
+  'browser.identity.heading': 'Signed in as',
+  'browser.identity.label': 'Signed in as {name}',
+  'browser.identity.note': 'Each Git profile has its own cookies and storage.',
   'browser.identity.reopens': 'The page opens again as the one you pick.',
-  'browser.identity.kept': 'keeps cookies',
+  'browser.identity.kept': 'stays signed in',
   'browser.identity.notKept': 'not kept',
 
   'browser.state.starting': 'Starting the browser…',
@@ -55,18 +54,9 @@ export const browser = area(['browser.'], {
   'browser.start.title': 'New tab',
   'browser.start.body':
     'Pages run in a browser of their own, apart from Monolith and from your other browsers.',
-  'browser.start.noSearch': 'No search engine is set: type an address.',
 
-  'browser.smart.title': 'Use SmartScreen in this browser?',
-  'browser.smart.body':
-    'Microsoft SmartScreen warns about known harmful sites and downloads. For that, it sends the addresses you open to Microsoft. It is off unless you turn it on, and you can change it in Settings.',
-  'browser.smart.off': 'Leave it off',
-  'browser.smart.on': 'Turn it on',
-
-  'browser.keep.ask': 'Keep the cookies of {name} after Monolith closes?',
-  'browser.keep.note': 'Kept cookies can be read by other programs of your Windows account.',
-  'browser.keep.yes': 'Keep them',
-  'browser.keep.no': 'Do not keep',
+  'browser.search.with': 'Search with',
+  'browser.search.words': '“{words}”',
 
   'browser.ask.camera': '{origin} wants to use your camera.',
   'browser.ask.microphone': '{origin} wants to use your microphone.',
@@ -90,7 +80,6 @@ export const browser = area(['browser.'], {
 
   'browser.download.ask': 'Save {file}?',
   'browser.download.from': 'from {host}',
-  'browser.download.size': '{size}',
   'browser.download.to': 'It goes to {folder}.',
   'browser.download.runs':
     'This file can run a program on your computer. Save it only if you trust the site.',
@@ -170,7 +159,8 @@ export const browser = area(['browser.'], {
   'browser.error.fileGone': 'This file is no longer there.',
   'browser.error.download': 'The file could not be saved.',
   'browser.error.notCleared': 'Some files are still held. They are deleted when Monolith starts again.',
-  'browser.error.searchAddress': 'A search address starts with https:// and has one %s for the words.',
+  'browser.error.notStored': 'The answer could not be stored. It counts until Monolith closes.',
+  'browser.error.gitProfileGone': 'This Git profile was removed.',
   'browser.error.failed': 'The browser could not do that.',
 
   'browser.feature.camera': 'Camera',
@@ -179,47 +169,34 @@ export const browser = area(['browser.'], {
   'browser.feature.clipboardRead': 'Clipboard',
 
   'browser.link.pane': 'Open in Monolith',
-  'browser.link.as': 'In Monolith it would open as {name}.',
 
   'browser.section': 'Browser',
   'browser.section.body':
     'The browser inside Monolith. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
-  'browser.setting.links': 'Web links of a chat',
-  'browser.setting.links.note': 'The dialog with the full address always comes first.',
-  'browser.setting.links.system': 'System browser',
-  'browser.setting.links.pane': 'Monolith',
-  'browser.setting.search': 'Search engine',
-  'browser.setting.search.note': 'What you type and that is not an address goes there. None sends nothing.',
-  'browser.setting.search.none': 'None',
-  'browser.setting.search.custom': 'Other…',
-  'browser.setting.search.address': 'Search address',
-  'browser.setting.dnt': 'Send Do Not Track',
-  'browser.setting.dnt.note': 'Asks sites not to follow you. They may ignore it.',
+  'browser.setting.search': 'Search with',
+  'browser.setting.search.note': 'What you type and that is not an address goes there.',
+  'browser.setting.search.ask': 'Ask',
   'browser.setting.smart': 'SmartScreen',
   'browser.setting.smart.note':
     'Warns about harmful sites and downloads. It sends the addresses you open to Microsoft.',
   'browser.setting.components': 'Component downloads',
   'browser.setting.components.note':
     'The browser engine fetches certificate, tracking-protection and media components from Microsoft. Off keeps it quiet, with older lists.',
-  'browser.setting.next': 'Applies when an identity’s browser starts again.',
+  'browser.setting.unread': 'Could not be read.',
+  'browser.setting.stale': 'Open pages keep the old setting until they are closed.',
   'browser.identities': 'Identities',
   'browser.identities.note':
-    'One per account, and a clean one that keeps nothing. Data that is kept can be read by other programs of your Windows account.',
-  'browser.identities.keep': 'Keep cookies after Monolith closes',
+    'One per Git profile, and Private, which keeps nothing. Other programs of this Windows account can read kept sign-ins.',
+  'browser.identities.keep': 'Stay signed in',
   'browser.identities.sites': 'Sites',
   'browser.identities.noSites': 'No site was given anything.',
   'browser.identities.allowed': 'allowed',
   'browser.identities.refused': 'never',
   'browser.identities.forget': 'Forget',
   'browser.identities.clear': 'Clear data…',
-  'browser.identities.delete': 'Delete…',
   'browser.identities.running': 'open',
-  'browser.clear.title': 'Clear the data of {name}?',
-  'browser.clear.body': 'Its open pages close. Cookies, storage, history and site answers are deleted.',
+  'browser.clear.title': 'Clear {name}’s data?',
+  'browser.clear.body': 'Its pages close. Sign-ins, storage and site answers are deleted.',
   'browser.clear.yes': 'Clear data',
-  'browser.delete.title': 'Delete the browser identity of {name}?',
-  'browser.delete.body':
-    'Its open pages close, and its folder and choices are deleted. The account itself stays; a new tab starts an empty identity.',
-  'browser.delete.yes': 'Delete',
   'browser.cancel': 'Cancel',
 });

@@ -1034,7 +1034,7 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  "Keep cookies after Monolith closes", and that the question about it was answered. */
+	/**  "Stay signed in". */
 	browserSetPrefs: (identity: Identity, prefs: IdentityPrefs_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_prefs", { identity, prefs }, options)),
 	/**  What the sites of an identity may use (the user's remembered answers). */
 	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
@@ -1045,11 +1045,6 @@ export const commands = {
 	 *  cache and the sites' answers go.
 	 */
 	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
-	/**
-	 *  Deletes an identity: its tabs close and its folder and choices go. The account stays; its
-	 *  next tab starts an empty one.
-	 */
-	browserDeleteIdentity: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_delete_identity", { identity }, options)),
 };
 
 /** Events */
@@ -1522,44 +1517,26 @@ export type BrowserSettings = BrowserSettings_Serialize | BrowserSettings_Deseri
 export type BrowserSettings_Deserialize = {
 	/**  SmartScreen in the pane (D4: off by default). */
 	smartScreen?: boolean,
-	/**  The question about it, asked on first use, was answered. */
-	smartScreenAsked?: boolean,
-	/**  `DNT: 1` on every request. */
-	doNotTrack?: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
 	 *  (the lead's default; the user may turn them off).
 	 */
 	componentUpdates?: boolean,
-	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
-	search?: string,
-	/**
-	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
-	 *  still asks).
-	 */
-	linksInPane?: boolean,
+	/**  Where words that are not an address go: nowhere before the user picked an engine. */
+	search?: SearchEngine,
 };
 
 /**  Settings › Browser. */
 export type BrowserSettings_Serialize = {
 	/**  SmartScreen in the pane (D4: off by default). */
 	smartScreen: boolean,
-	/**  The question about it, asked on first use, was answered. */
-	smartScreenAsked: boolean,
-	/**  `DNT: 1` on every request. */
-	doNotTrack: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
 	 *  (the lead's default; the user may turn them off).
 	 */
 	componentUpdates: boolean,
-	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
-	search: string,
-	/**
-	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
-	 *  still asks).
-	 */
-	linksInPane: boolean,
+	/**  Where words that are not an address go: nowhere before the user picked an engine. */
+	search: SearchEngine,
 };
 
 /**  The pane as the UI shows it. */
@@ -1570,7 +1547,7 @@ export type BrowserStatus_Deserialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per account, then the clean one. */
+	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
 	tabs: TabInfo_Deserialize[],
 	/**  What pages ask and nobody answered yet. */
@@ -1580,6 +1557,8 @@ export type BrowserStatus_Deserialize = {
 	/**  Where downloads go. */
 	downloadsFolder?: string | null,
 	settings: BrowserSettings_Deserialize,
+	/**  Pages are open that keep the settings they started with until they are closed. */
+	stale: boolean,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Monolith cannot read. */
@@ -1591,7 +1570,7 @@ export type BrowserStatus_Serialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per account, then the clean one. */
+	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
 	tabs: TabInfo_Serialize[],
 	/**  What pages ask and nobody answered yet. */
@@ -1601,6 +1580,8 @@ export type BrowserStatus_Serialize = {
 	/**  Where downloads go. */
 	downloadsFolder: string | null,
 	settings: BrowserSettings_Serialize,
+	/**  Pages are open that keep the settings they started with until they are closed. */
+	stale: boolean,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Monolith cannot read. */
@@ -2493,12 +2474,8 @@ export type EngineCapabilities = {
 	downloads: boolean,
 	/**  A local page may load from named web sites. */
 	localWeb: boolean,
-	/**  The sites' icons. */
-	icons: boolean,
 	/**  The page's developer tools in a window of their own. */
 	devTools: boolean,
-	/**  `DNT` on requests. */
-	doNotTrack: boolean,
 	/**  SmartScreen can be turned on. */
 	smartScreen: boolean,
 	/**  The runtime's own downloads (certificate and filter lists) can be turned off. */
@@ -2536,8 +2513,6 @@ export type EngineEvent_Deserialize =
 { kind: "prompt"; prompt: Prompt_Deserialize } | 
 /**  The question is gone: answered, or its page was left. */
 { kind: "promptGone"; tab: TabId; prompt: PromptId } | 
-/**  The page's icon changed (PNG as base64); `None` for none. */
-{ kind: "icon"; tab: TabId; png?: string | null } | 
 /**  A download the user accepted went on or ended. */
 { kind: "download"; download: DownloadInfo_Deserialize } | 
 /**  The user followed a link out of a local page. The host asks before it goes anywhere. */
@@ -2562,8 +2537,6 @@ export type EngineEvent_Serialize =
 { kind: "prompt"; prompt: Prompt_Serialize } | 
 /**  The question is gone: answered, or its page was left. */
 { kind: "promptGone"; tab: TabId; prompt: PromptId } | 
-/**  The page's icon changed (PNG as base64); `None` for none. */
-{ kind: "icon"; tab: TabId; png: string | null } | 
 /**  A download the user accepted went on or ended. */
 { kind: "download"; download: DownloadInfo_Serialize } | 
 /**  The user followed a link out of a local page. The host asks before it goes anywhere. */
@@ -3811,15 +3784,15 @@ export type Hunk_Serialize = {
 /**  Who a tab browses as. */
 export type Identity = 
 /**
- *  The identity of a Monolith account: a normal profile. Its data goes when Monolith
- *  closes unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
+ *  The identity of a Git profile: a normal profile. Its data goes when Monolith closes
+ *  unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
  */
-{ kind: "account"; id: ProfileId } | 
-/**  No account: InPrivate, never kept. */
-{ kind: "clean" } | 
+{ kind: "git"; id: GitProfileId } | 
+/**  No Git profile: InPrivate, one environment for all Private tabs, never kept. */
+{ kind: "private" } | 
 /**
  *  Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
- *  Never offered as a choice, so a local page sees no account's cookies.
+ *  Never offered as a choice, so a local page sees no profile's cookies.
  */
 { kind: "localPages" } | 
 /**
@@ -3891,23 +3864,19 @@ export type IdentityPrefs = IdentityPrefs_Serialize | IdentityPrefs_Deserialize;
 /**  The user's choices for one identity. */
 export type IdentityPrefs_Deserialize = {
 	/**
-	 *  "Keep cookies after Monolith closes": off by default (D4). Ignored for the InPrivate
-	 *  identities.
+	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
+	 *  the InPrivate identities.
 	 */
 	keepData?: boolean,
-	/**  The one-time question about it was answered (D4). */
-	keepAsked?: boolean,
 };
 
 /**  The user's choices for one identity. */
 export type IdentityPrefs_Serialize = {
 	/**
-	 *  "Keep cookies after Monolith closes": off by default (D4). Ignored for the InPrivate
-	 *  identities.
+	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
+	 *  the InPrivate identities.
 	 */
 	keepData: boolean,
-	/**  The one-time question about it was answered (D4). */
-	keepAsked: boolean,
 };
 
 /**  Where a repository's identity comes from. */
@@ -3928,10 +3897,8 @@ export type IdentityView = {
 	identity: Identity,
 	/**  InPrivate: nothing is written to disk. */
 	inPrivate: boolean,
-	/**  "Keep cookies after Monolith closes". */
+	/**  "Stay signed in". */
 	keepData: boolean,
-	/**  The one-time question about it was answered. */
-	keepAsked: boolean,
 	/**  Its browser runs. */
 	running: boolean,
 };
@@ -7083,6 +7050,14 @@ export type SaveEncoding = {
 	encoding: string,
 	bom: boolean,
 };
+
+/**
+ *  Where words that are not an address go. Their addresses are fixed here: no setting, page or
+ *  IPC call names one.
+ */
+export type SearchEngine = 
+/**  Nowhere before the user picked one (L14). */
+"ask" | "duckduckgo" | "google" | "bing";
 
 /**
  *  What a search sends while it runs: batches of files at least 16 ms apart, then the

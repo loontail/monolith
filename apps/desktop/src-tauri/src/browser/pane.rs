@@ -28,10 +28,7 @@ pub async fn browser_answer(
         let remembers = matches!(answer, Answer::Remember { .. });
         let identity = engine.tabs().map_err(engine_error)?.into_iter().find(|t| t.id == tab).map(|t| t.identity);
         engine.answer(&click, tab, prompt, answer).map_err(engine_error)?;
-        if let Some(identity) = identity.filter(|_| remembers) {
-            browser.store_sites(&identity);
-        }
-        Ok(())
+        identity.filter(|_| remembers).map_or(Ok(()), |identity| browser.store_sites(&identity))
     })
     .await
 }
