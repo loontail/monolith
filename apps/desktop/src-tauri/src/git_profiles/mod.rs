@@ -556,7 +556,16 @@ fn drifted(row: Option<&GitRepoRow>, c: &Checkout) -> (Option<IdentityDrift>, Op
 impl ProcessIdentities for GitIdentities {
     fn process(&self, git: &Git, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
         let open = || git.checkout(&roots.top_level).map_err(|e| IdentityRefusal::Unreadable { detail: e.line() });
-        let mut c = open()?;
+        let mut c = match open() {
+            Ok(c) => c,
+            // A write that needs nobody's name may run where git can say nothing of the folder:
+            // git's record of a worktree whose folder went is pruned from the main checkout.
+            Err(refusal) if use_ == ProcessUse::Write => {
+                tracing::info!(code = refusal.code(), "a write runs as git's own");
+                return Ok(ProcessIdentity::none());
+            }
+            Err(refusal) => return Err(refusal),
+        };
         let mut who = self.who(git, &c);
         if who.source == IdentitySource::None && use_ == ProcessUse::Commit {
             return Err(IdentityRefusal::NoIdentity);

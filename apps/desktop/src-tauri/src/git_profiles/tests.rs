@@ -11,7 +11,9 @@ use monolith_core::{
     ToolEnv, ToolEnvChange,
 };
 use monolith_git::identity::branch_of;
-use monolith_git::{FailureCode, GitError, HookConsent, IdentityRefusal, ProcessIdentities, ProcessUse, WriteRun};
+use monolith_git::{
+    FailureCode, GitError, HookConsent, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, WriteRun,
+};
 use monolith_store::path_key;
 
 use super::profiles::{GitProfilePatch, GitProfileView};
@@ -402,6 +404,21 @@ fn what_the_end_of_the_app_cut_off_is_repaired_by_the_next_click() {
     assert_eq!(f.who(&id).drift, None);
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
+}
+
+#[test]
+fn a_write_needs_no_folder_git_can_read() {
+    let Some(f) = fixture() else { return };
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let work = add(&f, "work", "sam@work.example", false);
+    f.pick(&f.root_id(), &work).unwrap();
+    // The folder of a worktree went; git's record of it is pruned from the main checkout.
+    let mut roots = git.checkout(&f.repo).unwrap().roots.clone();
+    roots.top_level = f.tmp.path().join("gone");
+    assert_eq!(f.ids().process(&git, &roots, ProcessUse::Write), Ok(ProcessIdentity::none()));
+    for use_ in [ProcessUse::Commit, ProcessUse::Network] {
+        assert!(matches!(f.ids().process(&git, &roots, use_), Err(IdentityRefusal::Unreadable { .. })), "{use_:?}");
+    }
 }
 
 #[test]
