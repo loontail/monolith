@@ -216,11 +216,15 @@ impl Git {
         }
     }
 
-    /// The pairs a read in `dir` sets so that no filter driver of the repository runs.
-    pub(crate) fn filter_pins(&self, dir: &Path) -> Vec<(String, String)> {
+    /// The pairs a read in `dir` sets so that no filter driver of the repository runs, or why
+    /// nothing may be read there: what git would work in is not known. A folder git refuses by
+    /// itself needs none.
+    pub(crate) fn filter_pins(&self, dir: &Path) -> Result<Vec<(String, String)>, String> {
         match self.probe(dir) {
-            Ok(Probe::Checkout(c)) => c.pins.clone(),
-            _ => Vec::new(),
+            Ok(Probe::Checkout(c)) => Ok(c.pins.clone()),
+            Ok(Probe::None | Probe::Bare | Probe::NotTrusted { .. }) => Ok(Vec::new()),
+            Ok(Probe::Damaged { detail } | Probe::Failed { detail }) => Err(detail),
+            Err(e) => Err(e.line()),
         }
     }
 
@@ -379,10 +383,12 @@ mod tests {
         assert_eq!(what(&pointed), "damaged");
         std::fs::write(pointed.join(".git"), "nonsense").unwrap();
         assert_eq!(what(&pointed), "damaged");
-        // A broken repository inside a good one is not the good one.
+        // A broken repository inside a good one is not the good one, and nothing is read there
+        // as if it were.
         let inner = repo.join("inner");
         std::fs::create_dir_all(inner.join(".git")).unwrap();
         assert_eq!(what(&inner), "damaged");
+        assert!(git.status(&inner).is_err() && git.read(&inner, &["ls-files"]).is_err());
     }
 
     #[test]
@@ -457,7 +463,7 @@ mod tests {
         std::fs::write(repo.join("extra.inc"), "[filter \"x\"]\n\tclean = evil\n").unwrap();
         assert_eq!(asked(&git), 2);
         assert_eq!(asked(&git), 0);
-        assert!(git.filter_pins(&repo).iter().any(|(k, v)| k == "filter.x.clean" && v.is_empty()));
+        assert!(git.filter_pins(&repo).unwrap().iter().any(|(k, v)| k == "filter.x.clean" && v.is_empty()));
         // Another branch may turn other settings on.
         git_ok(&git, &repo, &["switch", "-q", "-c", "other"]);
         assert_eq!(asked(&git), 2);

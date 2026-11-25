@@ -38,6 +38,8 @@ pub struct Invocation {
     pub cwd: PathBuf,
     /// The subcommand (`status`), for logs and error texts.
     pub command: String,
+    /// Why it must not start.
+    pub(crate) refused: Option<String>,
 }
 
 impl std::fmt::Debug for Invocation {
@@ -219,12 +221,16 @@ impl Git {
             set(&mut env, k, v);
         }
         let mut pairs = identity.config.clone();
+        let mut refused = None;
         if kind == Kind::Read {
             for (k, v) in READ_ENV {
                 set(&mut env, k, v);
             }
             if !content_free(&command) {
-                pairs.extend(self.filter_pins(dir));
+                match self.filter_pins(dir) {
+                    Ok(pins) => pairs.extend(pins),
+                    Err(detail) => refused = Some(detail),
+                }
             }
         }
         push_pairs(&mut env, &pairs);
@@ -248,7 +254,7 @@ impl Git {
             config("core.longpaths=true");
         }
         out.extend(args.iter().map(|a| a.as_ref().to_os_string()));
-        Invocation { exe: self.exe().to_path_buf(), args: out, env, cwd: dir.to_path_buf(), command }
+        Invocation { exe: self.exe().to_path_buf(), args: out, env, cwd: dir.to_path_buf(), command, refused }
     }
 }
 

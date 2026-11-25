@@ -499,7 +499,10 @@ impl Git {
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> Result<RunOut, GitError> {
         let RunSpec { invocation, kind, stdin, limit, first_output, cancel, progress, .. } = spec;
-        let Invocation { exe, args, env, cwd, command } = invocation;
+        let Invocation { exe, args, env, cwd, command, refused } = invocation;
+        if let Some(detail) = refused {
+            return Err(GitError::Failed { command, code: "refused".into(), stderr: detail });
+        }
         // Waiting for a place does not count towards the limits.
         let _slot = match kind {
             Kind::Read => match self.shared.slots.take(&cwd, cancel.as_ref()) {
