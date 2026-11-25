@@ -330,6 +330,23 @@ describe('the chords a page hands over', () => {
     expect(last().length).toBeLessThanOrEqual(64);
   });
 
+  it('a key that came from a page is never one of the chat’s, whatever it is bound to', async () => {
+    const pages = new WeakSet<object>();
+    const { store } = keymap({ 'card.allow': 'Alt+KeyM' }, { fromPage: (e) => pages.has(e) });
+    await store.load();
+    const allow = press('Alt+KeyM');
+    const stop = press('Ctrl+Period');
+    const browserKey = press('Ctrl+Shift+KeyB');
+    for (const e of [allow, stop, browserKey]) pages.add(e);
+    expect([allow, stop].map((e) => store.match(e, CHAT))).toEqual([null, null]);
+    expect([press('Alt+KeyM'), press('Ctrl+Period')].map((e) => store.match(e, CHAT))).toEqual([
+      'card.allow',
+      'chat.stop',
+    ]);
+    // The app's own keys stay the app's.
+    expect(store.match(browserKey, NOWHERE)).toBe('browser');
+  });
+
   it('are never the chat’s, whatever those are bound to', async () => {
     const { store, last } = keymap({
       'chat.send': 'Ctrl+KeyM',

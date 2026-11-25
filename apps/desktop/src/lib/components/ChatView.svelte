@@ -17,7 +17,8 @@
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, chatActions, lineage, links, sessions, ui } from '$lib/stores';
+  import { chatHasKeys } from '$lib/keys/column';
+  import { accounts, app, browser, chatActions, layout, lineage, links, sessions, ui } from '$lib/stores';
   import { createResolver, touchedPaths } from '$lib/workspace/links';
   import { fileUrl, workspace } from '$lib/workspace';
   import { openResolved } from '$lib/workspace/open';
@@ -190,8 +191,10 @@
     if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey)
       return;
     // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
-    // must not stop a hidden chat).
+    // must not stop a hidden chat). Beside a page only an Esc typed in the chat's column
+    // (browser.md 2.12).
     if (!visible) return;
+    if (!chatHasKeys(event, { fromPage: browser.pageKeys.has(event), beside: layout.beside })) return;
     if (!live?.working || ui.search.open || ui.settings.open || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;

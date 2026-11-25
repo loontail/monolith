@@ -58,6 +58,7 @@ export const keymap = new KeymapStore({
   write: (value) => settings.set('ui.keymap', value),
   hand: (chords) => void browserPort().setChords(chords),
   labels: layoutLabels,
+  fromPage: (e) => e instanceof Event && browser.pageKeys.has(e),
 });
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
