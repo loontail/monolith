@@ -311,7 +311,6 @@ pub struct UndoView {
 }
 
 /// Why Undo or Redo is off.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by Undo and Redo (gt-1b)"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum UndoOff {
@@ -1043,7 +1042,6 @@ pub enum GitOp {
     Redo,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpEvent {
@@ -1051,7 +1049,6 @@ pub enum OpEvent {
     Progress { phase: Option<String>, percent: Option<u8>, line: Option<String> },
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the programs gate (gt-1b)"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ProgramKind {
@@ -1073,7 +1070,7 @@ pub struct RepoProgram {
 }
 
 /// A question; nothing has changed yet.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b, gt-3)"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "the questions of the network are asked by gt-3"))]
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpNeed {
@@ -1141,15 +1138,25 @@ pub enum OpAnswer {
 }
 
 /// What a finished operation left to say.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b, gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpNote {
+    /// Changes that were brought along did not fit back: they wait in a stash.
     CarryConflict,
     AutostashConflict,
-    KeptOut { files: Vec<String> },
-    Submodules { paths: Vec<String> },
+    /// Files that hold an AI sign-in stayed out.
+    KeptOut {
+        files: Vec<String>,
+    },
+    Submodules {
+        paths: Vec<String>,
+    },
+    /// It stopped on conflicts.
     Stopped,
+    /// An undone commit's message, for an empty draft.
+    Draft {
+        message: String,
+    },
 }
 
 /// A failed operation.
@@ -1168,7 +1175,6 @@ pub struct GitFailure {
     pub op: OpId,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b)"))]
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpResult {

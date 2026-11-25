@@ -345,6 +345,43 @@ fn user_sid() -> Option<String> {
 }
 
 #[test]
+fn bytes_are_written_as_they_are_and_their_folders_made() {
+    let c = corpus();
+    let r = &c.root.id;
+    let bytes = [0u8, 255, 13, 10, 7];
+    c.ws.create_parents(r, "made/for/it.bin").unwrap();
+    c.ws.create_parents(r, "made/for/another.bin").unwrap();
+    let version = c.ws.write_bytes(r, "made/for/it.bin", &bytes, None, false).unwrap();
+    assert_eq!(std::fs::read(c.proj.join("made").join("for").join("it.bin")).unwrap(), bytes);
+    assert_eq!(c.ws.write_bytes(r, "made/for/it.bin", b"x", None, false), Err(FsErrorCode::Conflict));
+    let next = c.ws.write_bytes(r, "made/for/it.bin", b"x", Some(&version), false).unwrap();
+    assert_eq!(c.ws.write_bytes(r, "made/for/it.bin", b"y", Some(&version), false), Err(FsErrorCode::Conflict));
+    assert_eq!(next.size, 1);
+    // A file where a folder would be, a place that is protected, a way out.
+    assert!(c.ws.create_parents(r, "made/for/it.bin/below/x").is_err());
+    for rel in ["../out/x", ".mcp.json", ""] {
+        assert!(c.ws.write_bytes(r, rel, b"x", None, false).is_err(), "{rel}");
+    }
+}
+
+#[test]
+fn a_bin_of_the_callers_takes_what_passed_every_check() {
+    let c = corpus();
+    let r = &c.root.id;
+    let taken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = std::sync::Arc::clone(&taken);
+    c.ws.use_bin(move |paths| {
+        seen.lock().unwrap().extend(paths.iter().cloned());
+        Ok(())
+    });
+    write(&c.proj.join("gone.txt"), "x");
+    c.ws.trash(r, &["gone.txt".into()], 0).unwrap();
+    assert_eq!(c.ws.trash(r, &[".mcp.json".into()], 0), Err(FsErrorCode::Denied));
+    let taken = taken.lock().unwrap();
+    assert!(taken.len() == 1 && taken[0].ends_with("gone.txt"), "{taken:?}");
+}
+
+#[test]
 fn delete_goes_to_the_recycle_bin() {
     let c = corpus();
     let r = &c.root.id;
