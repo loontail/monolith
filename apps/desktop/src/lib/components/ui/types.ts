@@ -36,6 +36,8 @@ export interface Choice<V extends string = string> {
   detail?: string;
   icon?: IconComponent;
   leading?: Snippet;
+  /** The font its name is written in, where that is what is chosen (`Select`). */
+  font?: string;
   disabled?: boolean;
   /** Why it cannot be picked: it stays reachable and says so. */
   why?: string;
@@ -166,6 +168,15 @@ export interface ChipsProps<V extends string> extends Root {
   onchange?: (value: V) => void;
 }
 
+export interface ColorDotsProps extends Root {
+  /** #rrggbb */
+  value?: string;
+  label: string;
+  /** Each colour, and its name. */
+  items: readonly { value: string; label: string }[];
+  onchange?: (value: string) => void;
+}
+
 export interface SelectProps<V extends string> extends RootButton {
   ref?: HTMLButtonElement | null;
   value?: V | null;
@@ -214,6 +225,8 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
+  /** Without a box. */
+  bare?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -295,6 +308,15 @@ export interface ProfileRingProps extends Root {
   color: string;
   size?: 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
+}
+
+export interface BrowserProfileMarkProps extends Root {
+  /** The profile's name: its first letter is drawn. */
+  label: string;
+  color: string;
+  size?: 18 | 20 | 24;
+  /** Its name does not stand beside it: the mark says it. */
+  alone?: boolean;
 }
 
 export interface HostBadgeProps extends Root {
@@ -644,6 +666,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Under the label: a line about all of it. */
+  note?: Snippet;
   /** The label folds the card away. */
   fold?: boolean;
   open?: boolean;

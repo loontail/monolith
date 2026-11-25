@@ -53,7 +53,7 @@ Aligned with the sibling specs as they stood when this one was closed. Theirs, u
 | `components/accounts/AccountsSection` (394) | List, rename, colour, kind, badges, checklist | Replace |
 | `accounts/AddAccountDialog` (463), `accounts/flow.svelte.ts` (397) | Steps identity → sign-in → result; adoption | Replace: `LinkAccountDialog`, `SignInDialog`, `SignInSteps`, `stores/link.svelte.ts` |
 | `accounts/AccountKindDialog` (141), `FolderRules` (188), `ChecklistSwitches` (67), `AccountSignIn` (29), `ContinueAccountItem` (21), `slots.ts` (14) | Kind, rules, per-account checklist, dead item, badge slot | Remove |
-| `accounts/TerminalDialog` (184), `TerminalItem` (27) | Copy a resume command | Chat area (menu item "Open in terminal") |
+| `accounts/TerminalDialog` (184), `TerminalItem` (27) | Copy a resume command | Deleted (plan R29) |
 | `accounts/model.ts` (180), `accounts/rules.ts` (125) | Labels, plans, colours, states; folder patterns | Split into `accounts/{names,signin,limits,resolve}.ts`; rules removed |
 | `components/AccountMenu.svelte` (183) | Side-bar footer, "New chats use" | Remove (shell) |
 | `composer/AccountChip` (96), `HomeAccountChip` (123), `AccountContradiction` (49), `accountReason.ts` (21) | Chat chip with a dead item; home chip with reasons; warning line | Replace: `accounts/AccountChip`, `DraftAccountChip`, `AccountMenu` |
@@ -140,7 +140,6 @@ Behaviour:
 | Chats | Permissions | select with the second lines of `chat.md` 2.10: Ask first, Accept edits, Plan, Auto; Bypass is never listed | `chat.defaultPermission`, `default` | CH-3 |
 | Chats | Thinking summaries | switch | `chat.thinkingSummaries`, off | exists; from each chat's next start |
 | Chats | Checklist | switch | `chat.checklist`, on | CH-3; from each chat's next start |
-| Chats | Archive after | select: 7 days, 30 days, 90 days, Never | `chat.archiveAfterDays` (7, 30, 90, 0), 30 | CH-4 |
 | Git | Pull | segmented Merge, Rebase | `git.pull`, `rebase` | Git area |
 | Git | Fetch in the background | switch | `git.backgroundFetch`, off | Git area |
 
@@ -411,7 +410,7 @@ Reads `keymap.caps(id)`, sets `keymap.recording`, calls `keymap.set(id, chord | 
 
 ### 6.1 Settings
 
-`settings.rs` whitelist after the redesign (owner of the effect in brackets): `ui.theme`, `ui.textSize`, `ui.codeFont` [DS], `ui.keymap` [shell], `window.keepInTray`, `notifications.needsYou|finished|limitResets` [AI-4], `chat.defaultPermission`, `chat.thinkingSummaries`, `chat.checklist`, `chat.archiveAfterDays` [chat], `git.pull`, `git.backgroundFetch` [Git], `editor.autosave`, `editor.formatOnSave`, `editor.languages`, `terminal.defaultShell` [files]. Each area adds its keys; AS-1 adds the ones whose owner has not landed, so that the rows of 2.2 work. `settings_get_all() → Map<SettingKey, Value>` (invalid values left out) replaces the nine reads at start; `settings_get` stays. `settings_set` applies side effects from one table (`thinkingSummaries`, `checklist` → providers; `window.keepInTray` → AI-4; `ui.keymap` → shell).
+`settings.rs` whitelist after the redesign (owner of the effect in brackets): `ui.theme`, `ui.textSize`, `ui.codeFont` [DS], `ui.keymap` [shell], `window.keepInTray`, `notifications.needsYou|finished|limitResets` [AI-4], `chat.defaultPermission`, `chat.thinkingSummaries`, `chat.checklist` [chat], `git.pull`, `git.backgroundFetch` [Git], `editor.autosave`, `editor.formatOnSave`, `editor.languages`, `terminal.defaultShell` [files]. Each area adds its keys; AS-1 adds the ones whose owner has not landed, so that the rows of 2.2 work. `settings_get_all() → Map<SettingKey, Value>` (invalid values left out) replaces the nine reads at start; `settings_get` stays. `settings_set` applies side effects from one table (`thinkingSummaries`, `checklist` → providers; `window.keepInTray` → AI-4; `ui.keymap` → shell).
 
 ### 6.2 Migration
 
@@ -426,7 +425,7 @@ A failing step logs its name only and leaves the version, so it runs again; unkn
 
 ### 6.3 Names and plans
 
-`accounts.rs` shrinks to `AccountMeta {plan: AccountPlan, planAt}`, `note_plan`, `display_name(&Profile, &ProviderInfo)`, continue rules and memory (`session_terminal_command` goes with `chat.md` 6.4). `AccountPlan { word, label, kind }` is the provider's (PC 6.1); Claude's adapter parses `subscriptionType` of `auth status` (the checked plan word only, `auth.rs`) and hands it over with the sign-in check, so the kind is known before any chat ran. Keys: `accounts.continueTo` = `{ "<from>": ["<to>", …] }`; `project.account.<projectId>` = profile id, written by `session_start` after the launch succeeded, deleted with the project or the account.
+`accounts.rs` shrinks to `AccountMeta {plan: AccountPlan, planAt}`, `note_plan`, `display_name(&Profile, &ProviderInfo)`, continue rules and memory (`session_terminal_command` is deleted, plan R29). `AccountPlan { word, label, kind }` is the provider's (PC 6.1); Claude's adapter parses `subscriptionType` of `auth status` (the checked plan word only, `auth.rs`) and hands it over with the sign-in check, so the kind is known before any chat ran. Keys: `accounts.continueTo` = `{ "<from>": ["<to>", …] }`; `project.account.<projectId>` = profile id, written by `session_start` after the launch succeeded, deleted with the project or the account.
 
 ### 6.4 Linking without ghosts (`link.rs`)
 

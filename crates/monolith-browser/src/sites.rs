@@ -131,7 +131,7 @@ fn insert(rules: &mut Rules, rule: SiteRule) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::GitProfileId;
+    use monolith_core::BrowserProfileId;
 
     use super::*;
 
@@ -147,7 +147,7 @@ mod tests {
     fn answers_are_per_identity_origin_and_feature() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let (a, b) = (Identity::Git(GitProfileId::new("ab12cd34")), Identity::Private);
+        let (a, b) = (Identity::Profile(BrowserProfileId::new("ab12cd34")), Identity::Private);
         assert_eq!(book.decide(&a, &origin("https://x.example/"), SiteFeature::Camera), None, "asked by default");
         assert!(book.remember(&click, &a, rule("https://x.example/p?q", SiteFeature::Camera, true)));
         let other = book.clone();
@@ -172,7 +172,7 @@ mod tests {
     fn the_file_reads_back_and_junk_is_left_out() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let a = Identity::Git(GitProfileId::new("ab12cd34"));
+        let a = Identity::Profile(BrowserProfileId::new("ab12cd34"));
         book.remember(&click, &a, rule("https://x.example/", SiteFeature::Camera, true));
         book.remember(&click, &a, rule("http://localhost:3000/", SiteFeature::Location, false));
         let text = book.to_json(&a);

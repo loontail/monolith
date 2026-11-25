@@ -144,7 +144,8 @@ impl From<AdapterError> for CommandError {
     }
 }
 
-/// A runtime problem for the status bar; the UI words it from `code`.
+/// A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+/// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeWarning {
@@ -172,6 +173,8 @@ pub struct Runtime {
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and what runs with it (git/state.rs).
     pub git: crate::git::GitState,
+    /// Who commits and pushes where (git_profiles/).
+    pub git_identities: Arc<crate::git_profiles::GitIdentities>,
     /// The worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
@@ -264,8 +267,7 @@ impl Runtime {
             config.elicitation_hook = false;
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
-        adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
-        crate::profiles::seed_features(&store, &adapter);
+        crate::settings::hand_to_chats(&store, &adapter);
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -280,6 +282,7 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -290,7 +293,8 @@ impl Runtime {
             cdp,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })
@@ -300,9 +304,11 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
+        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
-            adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
+            adapter,
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(Vec::new()),
@@ -310,7 +316,8 @@ impl Runtime {
             cdp: false,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })
@@ -527,8 +534,7 @@ pub struct CliInfo {
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
     /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-    /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
-    /// this Claude Code version".
+    /// (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
     pub thinking_display: bool,
     /// The Claude Code version this build was verified with.
     pub verified_version: String,

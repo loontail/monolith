@@ -10,7 +10,7 @@
 //      confirmation card, and only its Start click (`lsp_confirm_start`) starts the server.
 //      Confirmed: it starts (one server per launch and folder, shared by its languages);
 //   4. the buffer gets the server's extensions (features.ts) and opens on the server.
-// A file of a language whose switch is off (Settings › Language servers) gets none of this.
+// A file of a language whose switch is off (Settings › Editor and terminal) gets none of this.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { EditorView } from '@codemirror/view';

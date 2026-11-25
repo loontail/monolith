@@ -350,7 +350,6 @@ export const ipcRuntime: Runtime = {
       run(() => commands.projectSetDefaultProfile(projectId, profileId)),
     setRules: (rules) => run(() => commands.accountRulesSet(rules)),
     setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
-    setFeature: (profileId, feature, on) => run(() => commands.profileSetFeature(profileId, feature, on)),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>
@@ -430,8 +429,8 @@ export const ipcRuntime: Runtime = {
   },
   worktrees: {
     plan: (projectId) => run(() => commands.worktreePlan(projectId, null)),
-    create: (projectId, base, branch) =>
-      run(() => commands.worktreeCreate(projectId, null, { kind: 'new', name: branch }, base)),
+    create: (projectId, base, branch, hooks) =>
+      run(() => commands.worktreeCreate(projectId, null, { kind: 'new', name: branch }, base, hooks)),
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),

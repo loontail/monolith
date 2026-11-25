@@ -42,16 +42,7 @@ function options() {
       },
     },
   };
-  const kept: boolean[] = [];
-  const settings = {
-    keepInTray: true,
-    setKeepInTray: async (on: boolean) => {
-      kept.push(on);
-      settings.keepInTray = on;
-      return true;
-    },
-  };
-  return { store: new WindowOptionsStore(() => rt, settings), system, set, opened, kept };
+  return { store: new WindowOptionsStore(() => rt), system, set, opened };
 }
 
 describe('WindowOptionsStore', () => {
@@ -107,11 +98,8 @@ describe('WindowOptionsStore', () => {
     expect([store.autostart, store.autostartError]).toEqual([null, 'The registry is locked.']);
   });
 
-  it('"Keep working in the tray" is the stored setting', async () => {
-    const { store, kept, opened } = options();
-    expect(store.keepInTray).toBe(true);
-    expect(await store.setKeepInTray(false)).toBe(true);
-    expect([store.keepInTray, kept]).toEqual([false, [false]]);
+  it('opens the pages of Windows’ own settings', async () => {
+    const { store, opened } = options();
     await store.openSettings('notifications');
     await store.openSettings('startupApps');
     expect(opened).toEqual(['notifications', 'startupApps']);

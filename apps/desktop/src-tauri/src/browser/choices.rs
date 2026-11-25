@@ -4,7 +4,7 @@
 //!
 //! What a site may use is stored in the identity's own folder, with its cookies, and lives
 //! exactly as long as they do; nothing of a page is in the database. The database holds only the
-//! choices: the settings below and one `IdentityPrefs` per Git profile (`identities`).
+//! choices: the settings below and the profiles (`profiles`).
 
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
@@ -18,7 +18,7 @@ use monolith_browser::{BrowserClick, EngineChoices, Identity, SearchEngine, Site
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::identities::PROFILE_GONE;
+use super::profiles::PROFILE_GONE;
 use super::{BrowserState, blocking, lock};
 use crate::runtime::{CommandError, CommandErrorKind};
 
@@ -126,13 +126,19 @@ impl BrowserState {
     fn write_sites(&self, identity: &Identity, file: &Path) -> io::Result<()> {
         // One writer at a time, so the last one wrote what is so now.
         let _turn = lock(&self.sites_loaded);
-        if self.sites.list(identity).is_empty() {
+        let text = (!self.sites.list(identity).is_empty()).then(|| self.sites.to_json(identity));
+        self.put(identity, file, text.as_deref())
+    }
+
+    /// Writes a file of the identity's folder; `None`: there is none.
+    pub(super) fn put(&self, identity: &Identity, file: &Path, text: Option<&str>) -> io::Result<()> {
+        let Some(text) = text else {
             return fs::remove_file(file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) });
-        }
+        };
         data::prepare(&self.root, identity)?;
         let part = file.with_extension("json.part");
         let mut out = fs::File::create(&part)?;
-        out.write_all(self.sites.to_json(identity).as_bytes())?;
+        out.write_all(text.as_bytes())?;
         // It is on the disk before it takes the old one's place: a power cut leaves one of them.
         out.sync_all()?;
         drop(out);
@@ -162,7 +168,7 @@ fn unread(e: &io::Error) -> CommandError {
 
 /// The text of a file, `None` when there is no such file (a link, or one that is too large, is
 /// none). One that another program holds is read again for a moment.
-fn read_held(file: &Path) -> io::Result<Option<String>> {
+pub(super) fn read_held(file: &Path) -> io::Result<Option<String>> {
     for _ in 1..READ_TRIES {
         if let Ok(text) = read_text(file) {
             return Ok(text);

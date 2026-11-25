@@ -7,6 +7,7 @@ import {
   addressParts,
   canBeNamed,
   chordEvent,
+  colorScheme,
   downloadShare,
   editable,
   ENGINES,
@@ -25,7 +26,10 @@ import {
   REASON_LABEL,
   REFUSED_LABEL,
   siteOf,
+  staysInPage,
   wantedHosts,
+  ZOOM_STEPS,
+  zoomStep,
   type Blocked,
 } from './model';
 
@@ -118,7 +122,10 @@ describe('what was blocked', () => {
     expect(errorKey('browserGuard')).toBe('browser.error.guard');
     expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
     // What a choice about an identity, or a file that is gone, is refused with.
-    for (const code of ['gitProfileGone', 'browserNotCleared', 'browserNotStored', 'fileGone'])
+    for (const code of [
+      ...['profileGone', 'profileLast', 'profileLabel', 'profileLabelHidden', 'profileLabelTaken'],
+      ...['browserNotCleared', 'browserNotStored', 'fileGone'],
+    ])
       expect(en[errorKey(code)], code).not.toBe(en['browser.error.failed']);
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
@@ -177,6 +184,19 @@ describe('keys in a page', () => {
       [key('F12'), 'devTools'],
       [key('ArrowLeft', { altKey: true }), 'back'],
       [key('ArrowRight', { altKey: true }), 'forward'],
+      [key('KeyF', { ctrlKey: true }), 'find'],
+      [key('F3'), 'findNext'],
+      [key('F3', { shiftKey: true }), 'findPrevious'],
+      [key('Equal', { ctrlKey: true, key: '=' }), 'zoomIn'],
+      [key('Equal', { ctrlKey: true, shiftKey: true, key: '+' }), 'zoomIn'],
+      [key('NumpadAdd', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      // A plus of its own, and the minus where a US keyboard has its slash, on a German keyboard.
+      [key('BracketRight', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      [key('Slash', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('Minus', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('NumpadSubtract', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('Digit0', { ctrlKey: true, key: '0' }), 'zoomReset'],
+      [key('Numpad0', { ctrlKey: true, key: '0' }), 'zoomReset'],
     ];
     for (const [event, what] of cases) {
       expect(paneKey(event)).toBe(what);
@@ -185,6 +205,73 @@ describe('keys in a page', () => {
     expect(paneKey(key('KeyT', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(paneKey(key('ArrowLeft'))).toBeNull();
     expect(paneKey(key('KeyA', { ctrlKey: true }))).toBeNull();
+    for (const none of [
+      key('KeyF'),
+      key('KeyF', { ctrlKey: true, shiftKey: true }),
+      key('KeyF', { ctrlKey: true, altKey: true }),
+      key('F3', { ctrlKey: true, altKey: true }),
+      key('Equal'),
+      key('Minus', { ctrlKey: true, shiftKey: true, key: '_' }),
+      key('Digit0', { ctrlKey: true, shiftKey: true, key: ')' }),
+      // A German keyboard's keys where a US one has its = and -.
+      key('Equal', { ctrlKey: true, key: 'Dead' }),
+      key('Minus', { ctrlKey: true, key: 'ß' }),
+      key('F5', { shiftKey: true }),
+      key('ArrowLeft', { altKey: true, shiftKey: true }),
+      key('ArrowLeft', { altKey: true, ctrlKey: true }),
+    ])
+      expect(paneKey(none), JSON.stringify(none)).toBeNull();
+    // A digit's key stays the app's, also where the layout types a sign with it (Czech, French).
+    for (const sign of ['+', '-', '=']) {
+      const digit = key('Digit1', { ctrlKey: true, key: sign });
+      expect([paneKey(digit), action(digit)], sign).toEqual([null, 'chatTab']);
+    }
+  });
+
+  it('turns the chords a page hands over into the pane keys', () => {
+    const pressed = (key: number, more: Partial<Record<'ctrl' | 'shift' | 'alt', boolean>> = {}) => {
+      const event = chordEvent({ ctrl: false, shift: false, alt: false, ...more, key });
+      expect(event, String(key)).not.toBeNull();
+      return paneKey({ code: '', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...event });
+    };
+    const ctrl = { ctrl: true };
+    for (const [key, more, what] of [
+      [0x46, ctrl, 'find'],
+      [0x72, {}, 'findNext'],
+      [0x72, { shift: true }, 'findPrevious'],
+      [0xbb, ctrl, 'zoomIn'],
+      [0xbb, { ctrl: true, shift: true }, 'zoomIn'],
+      [0x6b, ctrl, 'zoomIn'],
+      [0xbd, ctrl, 'zoomOut'],
+      [0x6d, ctrl, 'zoomOut'],
+      [0x30, ctrl, 'zoomReset'],
+      [0x60, ctrl, 'zoomReset'],
+      [0x4c, ctrl, 'address'],
+      [0x74, {}, 'reload'],
+      [0x25, { alt: true }, 'back'],
+    ] as const)
+      expect(pressed(key, more), `${key} ${JSON.stringify(more)}`).toBe(what);
+  });
+
+  it('leaves the focus in the page for what the page does', () => {
+    for (const stays of ['reload', 'back', 'forward', 'devTools', 'findNext', 'zoomIn', 'zoomReset'] as const)
+      expect(staysInPage(stays), stays).toBe(true);
+    for (const goes of ['address', 'newTab', 'find', null] as const)
+      expect(staysInPage(goes), String(goes)).toBe(false);
+  });
+});
+
+describe('zoom and colours', () => {
+  it('steps through the sizes', () => {
+    const all: number[] = [];
+    for (let at = 25; all.at(-1) !== 500; at = zoomStep(at, 'in')) all.push(at);
+    expect(all).toEqual([...ZOOM_STEPS]);
+    expect([zoomStep(500, 'in'), zoomStep(25, 'out'), zoomStep(333, 'reset')]).toEqual([500, 25, 100]);
+    expect([zoomStep(100, 'out'), zoomStep(121, 'in'), zoomStep(121, 'out')]).toEqual([90, 125, 110]);
+  });
+
+  it('follow the theme, or the system with it', () => {
+    expect((['dark', 'light', 'system'] as const).map(colorScheme)).toEqual(['dark', 'light', 'auto']);
   });
 });
 
@@ -252,14 +339,14 @@ describe('downloads, identities, search', () => {
   });
 
   it('tells identities apart', () => {
-    expect(identityKey({ kind: 'git', id: 'a' })).not.toBe(identityKey({ kind: 'git', id: 'b' }));
-    expect(identityKey({ kind: 'git', id: 'private' })).not.toBe(identityKey(PRIVATE));
+    expect(identityKey({ kind: 'profile', id: 'a' })).not.toBe(identityKey({ kind: 'profile', id: 'b' }));
+    expect(identityKey({ kind: 'profile', id: 'private' })).not.toBe(identityKey(PRIVATE));
     expect(identityKey(PRIVATE)).toBe('private');
     expect(identityKey({ kind: 'localWeb', id: 2 })).toBe('localWeb:2');
     expect(isLocalIdentity({ kind: 'localWeb', id: 2 }) && isLocalIdentity({ kind: 'localPages' })).toBe(
       true,
     );
-    expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'git', id: 'a' })).toBe(false);
+    expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'profile', id: 'a' })).toBe(false);
   });
 
   it('offers three search engines by name; no address of one is here', () => {

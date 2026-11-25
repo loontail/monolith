@@ -6,7 +6,7 @@
 //! git would start itself there with the settings of a repository nobody checked, and run the
 //! filters those name. Each submodule is asked as the checkout it is.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::checkout::{Checkout, Probe};
@@ -14,13 +14,30 @@ use crate::checks::is_commit_id;
 use crate::discover;
 use crate::porcelain;
 use crate::run::{Git, GitError, LONG_READ_TIMEOUT};
-use crate::{native_path, same_folder};
+use crate::{RepoRoots, native_path, same_folder};
 
 /// Submodules of a repository that are asked, and how deep.
 const MAX_SUBMODULES: usize = 100;
 const MAX_DEPTH: usize = 4;
 /// The paths named to one git, in bytes.
 const NAMED_BYTES: usize = 24 << 10;
+
+/// Submodules looked through before a write.
+const MAX_INNER: usize = 1_000;
+/// The mode of a commit, as an index keeps it.
+const GITLINK: [u8; 4] = [0, 0, 0xe0, 0];
+
+/// The index may record commits: their mode is in its bytes. No process.
+fn may_hold_submodules(roots: &RepoRoots) -> bool {
+    let holds = |file: &Path| match std::fs::read(file) {
+        Ok(bytes) => bytes.windows(GITLINK.len()).any(|w| w == GITLINK),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    };
+    // A split index keeps most of its entries in another file.
+    let shared = std::fs::read_dir(&roots.git_dir).into_iter().flatten().flatten().map(|e| e.path());
+    let shared = shared.filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("sharedindex.")));
+    std::iter::once(roots.git_dir.join("index")).chain(shared).any(|file| holds(&file))
+}
 
 /// What a submodule's checkout holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -86,6 +103,55 @@ impl Git {
     pub(crate) fn is_gitlink(&self, top: &Path, path: &str) -> Result<bool, GitError> {
         let out = self.read(top, &["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path])?;
         Ok(recorded_in_index(&out).iter().any(|p| p == path))
+    }
+
+    /// What a write sets so that git, where it looks into submodules on its own (a stash does),
+    /// runs no filter their settings name: those the repository itself has are its own, all others
+    /// are off. An error when git would start where nobody can look.
+    pub fn inner_pins(&self, checkout: &Checkout) -> Result<Vec<(String, String)>, GitError> {
+        let mut drivers: BTreeSet<String> = BTreeSet::new();
+        if may_hold_submodules(&checkout.roots) {
+            self.inner_drivers(checkout, 0, &mut drivers)?;
+        }
+        let mut pins = Vec::new();
+        for driver in drivers {
+            for (name, blank) in [("clean", ""), ("smudge", ""), ("process", ""), ("required", "false")] {
+                let key = format!("filter.{driver}.{name}");
+                let value = checkout.config.get(&key).unwrap_or(blank).to_string();
+                pins.push((key, value));
+            }
+        }
+        Ok(pins)
+    }
+
+    fn inner_drivers(&self, checkout: &Checkout, depth: usize, drivers: &mut BTreeSet<String>) -> Result<(), GitError> {
+        let top = &checkout.roots.top_level;
+        let paths = self.gitlinks(top)?;
+        if paths.len() > MAX_INNER {
+            return Err(GitError::Invalid("the repository has too many submodules".into()));
+        }
+        for path in paths {
+            let dir = top.join(native_path(&path));
+            if !discover::has_git(&dir) {
+                continue;
+            }
+            let inner = match self.probe(&dir)? {
+                Probe::Checkout(c) => c,
+                // Git refuses these by itself.
+                Probe::None | Probe::Bare | Probe::NotTrusted { .. } => continue,
+                Probe::Damaged { detail } | Probe::Failed { detail } => {
+                    return Err(GitError::Invalid(format!("the submodule {path}: {detail}")));
+                }
+            };
+            drivers.extend(inner.config.own_filters());
+            if same_folder(&inner.roots.top_level, &dir) && may_hold_submodules(&inner.roots) {
+                if depth == MAX_DEPTH {
+                    return Err(GitError::Invalid("the repository's submodules are nested too deeply".into()));
+                }
+                self.inner_drivers(&inner, depth + 1, drivers)?;
+            }
+        }
+        Ok(())
     }
 
     /// What the submodule at `path` holds; `None` when there is no checkout of its own. Never

@@ -162,6 +162,8 @@ fn drop_kills_the_job_tree(source: &ConptySource) {
     };
     assert!(rec.wait_until(TIMEOUT, |r| pid_line(r).is_some()), "{:?}", rec.text());
     let grandchild = pid_line(&rec).unwrap();
+    let pids = session.process_ids().unwrap();
+    assert!(pids.contains(&session.pid()) && pids.contains(&grandchild), "{pids:?}");
     let child = ProcessProbe::open(session.pid());
     let grand = ProcessProbe::open(grandchild);
     assert!(!child.ended_within(Duration::ZERO));

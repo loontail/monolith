@@ -111,6 +111,7 @@ export { default as Globe } from '@lucide/svelte/icons/globe';
 export { default as Goal } from '@lucide/svelte/icons/goal';
 export { default as Grid2x2 } from '@lucide/svelte/icons/grid-2x2';
 export { default as Grid3x3 } from '@lucide/svelte/icons/grid-3x3';
+export { default as GripVertical } from '@lucide/svelte/icons/grip-vertical';
 export { default as Hand } from '@lucide/svelte/icons/hand';
 export { default as HardDrive } from '@lucide/svelte/icons/hard-drive';
 export { default as Hash } from '@lucide/svelte/icons/hash';

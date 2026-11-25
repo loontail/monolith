@@ -122,6 +122,7 @@ states rest on the call that set them.
 | 5.11 | Focus | **pass** | `MoveFocus(PROGRAMMATIC)` raised `GotFocus` and `document.hasFocus()` was true. |
 | 5.12 | Accelerators | **pass for keys sent to the pane's window** | Keys posted to the pane's own Chromium window raised `AcceleratorKeyPressed`. With `Handled=true` (F6) the page got no `keydown`; without it (Escape, F9) it did. **Keys sent by CDP never raise it**, so an agent cannot trigger Monolith's chords. Chords with Ctrl or Shift were not sent: that needs real keyboard input. |
 | 5.13 | Leaving the page by Tab | **finding** | A CDP Tab from the last field raised `MoveFocusRequested`. The host must ignore it when an agent caused it, or the agent moves focus into Monolith's UI. |
+| 5.14 | A hole in the pane's window (2026-11-25, BR-2; `S8_RUN=cutouts`) | **pass** | `SetWindowRgn` on the container without a 330x185 CSS px rounded rectangle, 150 % DPI, 165 Hz, the same runtime. Inside the hole: the UI's overlay on the screen and the topmost window there is not the pane's, up to 3 px from each edge; 3 px outside and in its rounded corners: the page. rAF 165/s with and without it, set in 2.5 ms. A resized pane keeps the region in its own coordinates until it is set again. 20 times open and closed: the overlay showed 20 times, the page came back 20 times, and 1194 samples of two points outside the hole never had another colour. Control: without the hole the overlay is not visible. |
 
 ## 6. "Open in browser" for local HTML (for W4-08b)
 

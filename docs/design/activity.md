@@ -123,8 +123,8 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
   - The row says "The message is in the box. Send it to ask Claude."
 - **Checklist.** `taskListChanged` keeps each item's `id` (the task tools') and its `source` (`tasks` or `todo`). Where it shows:
   - the checklist line above the composer (CH-1): what is done now and how far the list is, opened to its items; it shows while the list moved in the turn that runs or the one before it.
-- **"Show Claude's checklist" (D7 (3), L17).** It is a per-profile switch, off by default, stored as `profile.features.<id>` (`ProfileFeatures { checklist }`, `ProfileView.features`). The user sets it with the switches in Settings › Accounts.
-  - IPC: `profile_set_feature(profileId, feature: "checklist", on) -> ProfileView` (ACL list; `profileRemoved` for a removed profile). At start the desktop hands every profile's switches to the adapter (`ClaudeAdapter::set_checklist`), and each structured launch reads them, so a change applies from each chat's next start.
+- **The checklist.** It is the setting `chat.checklist` ("Checklist" in Settings › General), one switch for every account, on by default; `settings::hand_to_chats` gives it to the adapter at the app's start and whenever it changes.
+  - Each structured launch reads it (`ClaudeAdapter::set_checklist`), so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
   - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one.
   - `processStarted.checklist` says whether the process started with the tools.
