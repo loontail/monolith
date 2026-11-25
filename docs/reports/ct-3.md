@@ -73,21 +73,21 @@ Twelve findings of the independent review (two of them the same), each checked a
 | `rules::list` blocked on an unreachable share | Each project's folder is looked at and read on a thread of its own; one that has not answered within 3 s is a problem `unavailable` ("settings.json of X cannot be opened here"), and the others are listed at once. Test with a folder that answers late. |
 | A rule's line break added lines to its tooltip; the problem row's tooltip had raw bidi characters | Tooltips keep line breaks only where they ask (`lines`); before, the branch had turned them on for every tooltip of the app. `visibleLine` shows line breaks as tokens; rule words, project names, file names and both tooltips use it. |
 | A problem row's reason was cut | A `SettingRow` with `tone="error"` wraps; the tooltip is the file. |
-| The account select drew "C" for every account | `accounts/names.ts`: short name and letter of accounts-settings.md 2.10 (P, W, C as drawn). |
+| The account select drew "C" for every account | The letter of the label without the vendor's word, as drawn (P, W, C): first a `shortName`/`letter` of this branch, then, once SH-2 landed `accounts/names.ts` with `accountLetter`, that one, as in the side bar. |
 | No "Settings: Permissions" in Search | Added, with a test. |
 
 Deviation 6: file problems stand in a card of their own above the groups, not "a row in its group" (2.9 by 2.7): a settings file holds rules of all three lists, so no group is its own.
 
-Deviation 7: `accounts/names.ts` is AS-2's file (accounts-settings.md 5) with `shortName` and `letter` only; AS-2 adds the rest.
 
 Also on the way: the source scan `user_actions_come_only_from_click_handlers` keeps every `settings_files::edit(` in a command handler (the turn's bookkeeping is `RuleUndos::{removal_turn, undo_turn, removed, restored}`); two adapter tests of clicks at once used the account's file, whose CLI lock the tests give 50 ms, and could fail as `Busy` on a loaded machine: they use a project's file. A mutation check (the Undo's turn left out) makes `undos_close_together_each_find_their_place` fail with the rules out of order.
 
-`main` 523bbb63 (GT-1b) merged without conflicts; bindings unchanged by it. The merge commit has no Co-Authored-By line (made by `git merge --no-edit`; not amended, as history is not rewritten).
+`main` 523bbb63 (GT-1b) merged without conflicts; bindings unchanged by it. That merge commit has no Co-Authored-By line (made by `git merge --no-edit`; not amended, as history is not rewritten). Then `main` 32815627 (SH-2 and what came with it): `accounts/names.ts` is SH-2's (`accountLetter`), this branch's `shortName`/`letter` went; `ui-debt.json` is main's without the two deleted Permissions view files (188); the palette takes main's icons, with `Shield`.
 
 | Check | Result |
 |---|---|
-| `check.ps1 -Fast` after the merge and the last fix | 8 passed, 0 failed, 0 skipped |
-| `cargo test --no-fail-fast -p monolith-core -p monolith-adapter-claude -p monolith-desktop` after the merge | core and adapter (361) passed; desktop 536 of 537 after the last fix: `browser::tests::answers_that_cannot_be_read_are_not_lost` failed once with a sharing violation (its 60 ms hold under load, BR's test, nothing of this package) and passed when run again |
-| `cargo test -p runtime-tests --test settings_rules` after the merge | 1 passed |
-| vitest: ui, settings, stores, permissions, tools, accounts, cards, shell, after the merge | 850 passed |
+| `check.ps1 -Fast` after the merge of 32815627 | 8 passed, 0 failed, 0 skipped |
+| `cargo test --no-fail-fast -p monolith-core -p monolith-adapter-claude -p monolith-desktop` after that merge | all passed (adapter 361, desktop 537); bindings regenerated, unchanged. Before it, `browser::tests::answers_that_cannot_be_read_are_not_lost` (BR's, a 60 ms hold) failed once under load with a sharing violation and passed when run again |
+| `cargo test -p runtime-tests --test settings_rules` after that merge | 1 passed |
+| vitest: ui, settings, stores, permissions, tools, accounts, cards, shell, after that merge | 929 passed; `sections.test.ts` "load the page of general" timed out once at 30 s while cargo built beside it, and passed when run again |
+| `node --test scripts/ui-debt.test.mjs` | passed |
 | `ref:sperm`, `ref-light:sperm`, `sperm-reading`, `-refused`, `-problem` (both themes), `-changed`, `-managed`, `-removed`, `-undo`, `-changed-again`, `-account`, `-own-setup-answers`, `-no-account` over Vite (1530) | 16 of 16, looked at: the select reads P, W, C; reading is one row in Allow; a refused read is one card; problems stand above Allow |
