@@ -1,11 +1,11 @@
 <script lang="ts">
-  // The language server in the status bar while its file tab is active (W4-10): its name and state, the file's problem
+  // The file's language server, in the footer under the editor (W4-10): its name and state, the file's problem
   // counts, and a menu with Problems, Restart, Stop and Output. Every item is a click.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { layout, ui } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
@@ -47,8 +47,7 @@
   );
 
   function showProblems(): void {
-    ui.bottomPanel = 'problems';
-    ui.bottomOpen = true;
+    layout.openPanel('files', { list: 'problems' });
   }
 </script>
 

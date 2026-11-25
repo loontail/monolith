@@ -1,0 +1,744 @@
+// DEV ONLY. The world of the approved picture (docs/design/redesign; flag `ref`): its projects,
+// accounts and chats, in the state every screen shows them in. It takes the place of the demo
+// chats; each area adds what it shows of these in its own `reference` hook (registry.ts): Git
+// its repositories, Files its trees, Context its servers, the browser its pages.
+//
+// The picture's clock reads about 19:30: scripts/ui sets it, so "until 21:00" and "20:15" are
+// ahead of it. Nothing here is real data; paths use placeholders.
+
+import type { Value } from '$lib/ipc/client';
+import type { InteractionRequest, PlanWindow } from '$lib/runtime/types';
+import { rememberFile } from '$lib/workspace/quickOpen';
+import { ui } from '$lib/stores';
+import { mockProfile, mockView } from './accounts';
+import { opt, pickable, request, ruleSuggestion } from './cards';
+import { REFERENCE_PICKED } from './referenceFiles';
+import type { MockArea } from './registry';
+import { Script } from './script';
+import { initScript } from './session';
+import type { MockChat } from './sidebar';
+import type { MockSession, MockWorld } from './world';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The projects, by id: the id is also the name. */
+export const ATLAS = 'atlas';
+export const LOONTAIL = 'loontail-launcher';
+export const BILLING = 'billing-api';
+export const ADMIN = 'web-admin';
+const folder = (project: string): string => `C:\\src\\${project}`;
+
+/** The accounts, by the letter of their avatar. */
+export const ACCOUNT = { P: 'refpersonal', W: 'refwork', C: 'refclient' } as const;
+
+/** The chats. */
+export const CHAT = {
+  working: 'working',
+  decide: 'decide',
+  done: 'done',
+  limit: 'limit',
+  sketch: 'sketch',
+  tray: 'tray',
+  invoice: 'invoice',
+  audit: 'audit',
+} as const;
+
+const chat = (
+  id: string,
+  projectId: string,
+  profileId: string,
+  title: string,
+  status: MockChat['status'],
+  minutesAgo: number,
+): MockChat => ({ id, projectId, profileId, title, status, minutesAgo });
+
+/** Most recent first, as the side bar lists them. */
+const CHATS: readonly MockChat[] = [
+  chat(CHAT.working, ATLAS, ACCOUNT.P, 'Map the session runtime', { state: 'working' }, 1),
+  chat(CHAT.decide, ATLAS, ACCOUNT.W, 'Review hook responses', { state: 'blocked', kind: 'permission' }, 4),
+  chat(CHAT.done, ATLAS, ACCOUNT.P, 'Clamp terminal resize', { state: 'idle' }, 9),
+  chat(CHAT.limit, ATLAS, ACCOUNT.W, 'Fix flaky migration', { state: 'idle' }, 26),
+  chat(CHAT.sketch, ATLAS, ACCOUNT.C, 'Sketch the usage pane', { state: 'exited' }, 95),
+  chat(CHAT.tray, LOONTAIL, ACCOUNT.P, 'Port the tray menu', { state: 'working' }, 2),
+  chat(CHAT.invoice, BILLING, ACCOUNT.W, 'Invoice rounding', { state: 'blocked', kind: 'question' }, 3),
+  chat(CHAT.audit, BILLING, ACCOUNT.C, 'Nightly audit', { state: 'working' }, 5),
+];
+
+/** The next time the clock reads this. */
+function next(now: number, hours: number, minutes: number): number {
+  const at = new Date(now).setHours(hours, minutes, 0, 0);
+  return at > now ? at : at + DAY;
+}
+
+const limits = (
+  now: number,
+  fiveHour: [percent: number, resetsAt: number],
+  week: [percent: number, resetsAt: number],
+): PlanWindow[] => [
+  {
+    window: 'five_hour',
+    label: null,
+    usedPercent: fiveHour[0],
+    resetsAt: fiveHour[1],
+    status: fiveHour[0] >= 100 ? 'rejected' : 'allowed',
+    at: now - 4 * MINUTE,
+  },
+  {
+    window: 'seven_day',
+    label: null,
+    usedPercent: week[0],
+    resetsAt: week[1],
+    status: 'allowed',
+    at: now - 4 * MINUTE,
+  },
+];
+
+function accounts(world: MockWorld): void {
+  const now = world.now;
+  const view = (id: string, label: string, color: string, plan: string) =>
+    mockView(mockProfile(id, label, color, true, now), 'signedIn', now, {
+      account: {
+        plan,
+        planAt: now - DAY,
+        kind: plan === 'team' ? 'organization' : null,
+        zdr: null,
+        hipaa: null,
+      },
+    });
+  world.views = [
+    view(ACCOUNT.P, 'Claude Personal', '#8457c9', 'max'),
+    view(ACCOUNT.W, 'Claude Work', '#2f6fd0', 'team'),
+    view(ACCOUNT.C, 'Claude Client', '#12877d', 'pro'),
+  ];
+  world.limits.set(ACCOUNT.P, limits(now, [38, next(now, 22, 10)], [91, next(now, 9, 0) + 2 * DAY]));
+  world.limits.set(ACCOUNT.W, limits(now, [100, next(now, 21, 0)], [34, next(now, 9, 0) + 3 * DAY]));
+  world.limits.set(ACCOUNT.C, limits(now, [4, next(now, 23, 0)], [12, next(now, 9, 0) + 4 * DAY]));
+}
+
+// ---- Tokens ----
+
+const OPUS = 'claude-opus-5-5';
+const SONNET = 'claude-sonnet-5-5';
+const HAIKU = 'claude-haiku-5-5';
+
+/** `tokens` as responses use them, each once (usage/tokens.ts `countOnce`), besides cache reads. */
+function used(
+  tokens: number,
+  cacheRead = 0,
+): { input: number; output: number; cacheWrite: number; cacheRead: number } {
+  const output = Math.round(tokens * 0.08);
+  const input = Math.round(tokens * 0.02);
+  return { input, output, cacheWrite: tokens - input - output, cacheRead };
+}
+
+/** A turn ends; the CLI's running totals of the chat are `models`. */
+function turnEnds(
+  s: Script,
+  turn: { ms: number; contextTokens: number; costUsd: number },
+  models: readonly [model: string, tokens: number][],
+): void {
+  s.add(
+    'turnCompleted',
+    {
+      durationMs: turn.ms,
+      numTurns: 6,
+      costUsd: turn.costUsd,
+      usage: used(6_000, turn.contextTokens),
+      contextTokens: turn.contextTokens,
+      contextWindow: 200_000,
+      modelUsage: models.map(([model, tokens]) => {
+        const u = used(tokens, tokens * 3);
+        return {
+          model,
+          inputTokens: u.input,
+          outputTokens: u.output,
+          cacheReadTokens: u.cacheRead,
+          cacheWriteTokens: u.cacheWrite,
+        };
+      }),
+    },
+    60,
+  );
+}
+
+/** A response of the main conversation in the turn that runs. */
+const responded = (s: Script, tokens: number, contextTokens: number): Script =>
+  s.add(
+    'usageUpdated',
+    { messageId: `${s.id}-used`, model: OPUS, usage: used(tokens, contextTokens), contextTokens },
+    20,
+  );
+
+// ---- The chats' histories ----
+
+const ROOT = folder(ATLAS);
+const file = (rel: string): string => `${ROOT}\\${rel.replaceAll('/', '\\')}`;
+
+/** The first turn every atlas chat starts with. */
+function firstTurn(s: Script): void {
+  s.status('idle', 0);
+  s.user('Why does the login console break on resize?');
+  s.status('working', 30);
+  s.tool(
+    'Read',
+    'read',
+    { file_path: file('crates/runtime/src/session.rs') },
+    'pub fn resize(&self, cols: u16, rows: u16) {',
+  );
+  s.tool(
+    'Grep',
+    'search',
+    { pattern: 'fn resize', path: file('crates') },
+    'crates\\runtime\\src\\session.rs:88:    pub fn resize(&self, cols: u16, rows: u16) {',
+  );
+  s.text(
+    'The window size goes to the pseudo console without any limit. Above 1000 columns the host refuses it and the frame is never redrawn.',
+  );
+  turnEnds(s, { ms: 21_000, contextTokens: 20_400, costUsd: 0.04 }, [[OPUS, 40_000]]);
+  s.status('idle', 30);
+}
+
+/** The turn "Clamp terminal resize" is about, with the files the Changes panel lists. */
+function clampTurn(s: Script): void {
+  s.user('Clamp terminal resize to the runtime limits and cover it with a test.');
+  s.status('working', 30);
+  s.tool(
+    'Edit',
+    'edit',
+    {
+      file_path: file('crates/runtime/src/session.rs'),
+      old_string: '        self.pty.resize(cols, rows);',
+      new_string:
+        '        let (cols, rows) = size_for(cols, rows);\n        self.last_size.store(pack(cols, rows));\n        self.pty.resize(cols, rows);',
+    },
+    'The file was updated.',
+  );
+  s.tool(
+    'Edit',
+    'edit',
+    {
+      file_path: file('crates/pty/src/lib.rs'),
+      old_string: 'mod ring;',
+      new_string: 'mod ring;\n\npub use ring::Ring;',
+    },
+    'The file was updated.',
+  );
+  s.tool(
+    'Edit',
+    'edit',
+    {
+      file_path: file('README.md'),
+      old_string: 'A host for agent sessions.',
+      new_string: 'A desktop host for agent sessions.',
+    },
+    'The file was updated.',
+  );
+  s.tool(
+    'Write',
+    'write',
+    { file_path: file('crates/runtime/tests/resize.rs'), content: '#[test]\nfn clamps_to_limits() {}\n' },
+    'File created.',
+  );
+  s.tool(
+    'Bash',
+    'bash',
+    { command: 'cargo test -p runtime', description: 'Run the runtime tests' },
+    'test resize::clamps_to_limits ... ok',
+    { ms: 6_200 },
+  );
+  s.text(
+    'Resize now goes through `size_for`, so the terminal never gets more than 1000 × 500. The last size is kept, so a replay after re-attach starts at the right width.',
+  );
+  turnEnds(s, { ms: 94_000, contextTokens: 42_000, costUsd: 0.21 }, [
+    [OPUS, 125_000],
+    [SONNET, 79_000],
+    [HAIKU, 10_000],
+  ]);
+  s.status('idle', 30);
+}
+
+interface Task {
+  id: string;
+  call: string;
+  kind: 'agent' | 'shell';
+  /** What its responses come from. */
+  model?: string;
+  description: string;
+  type: string | null;
+  parent: string | null;
+  /** What its progress reports: tokens, tool calls, time, and what it does now. */
+  progress?: { tokens: number; uses: number; ms: number; tool: string; now: string };
+}
+
+const TRACE = 'ref_trace';
+/** What runs in "Map the session runtime", in the order it started. */
+const TASKS: readonly Task[] = [
+  {
+    id: TRACE,
+    call: 'working-trace',
+    kind: 'agent',
+    model: SONNET,
+    description: 'Trace how a session starts',
+    type: 'Explore',
+    parent: null,
+    progress: { tokens: 48_100, uses: 5, ms: 48_000, tool: 'Read', now: 'Reading lifecycle.rs' },
+  },
+  {
+    id: 'ref_manifests',
+    call: 'working-manifests',
+    kind: 'agent',
+    model: HAIKU,
+    description: 'Read the manifests',
+    type: 'general-purpose',
+    parent: TRACE,
+    progress: { tokens: 9_600, uses: 3, ms: 22_000, tool: 'Read', now: 'Reading Cargo.toml' },
+  },
+  {
+    id: 'ref_tests',
+    call: 'working-tests',
+    kind: 'agent',
+    model: HAIKU,
+    description: 'Find the tests',
+    type: 'general-purpose',
+    parent: TRACE,
+    progress: { tokens: 6_200, uses: 2, ms: 12_000, tool: 'Glob', now: 'Listing tests' },
+  },
+  {
+    id: 'ref_callers',
+    call: 'working-callers',
+    kind: 'agent',
+    model: SONNET,
+    description: 'Check resize callers',
+    type: 'Explore',
+    parent: null,
+    progress: { tokens: 31_200, uses: 4, ms: 41_000, tool: 'Grep', now: 'Searching for size_for' },
+  },
+  {
+    id: 'ref_dev',
+    call: 'working-dev',
+    kind: 'shell',
+    description: 'npm run dev',
+    type: null,
+    parent: null,
+  },
+];
+
+const started = (task: Task): Record<string, Value> => ({
+  taskId: task.id,
+  runId: `run_${task.id}`,
+  toolUseId: task.call,
+  rootToolUseId: task.parent ? 'working-trace' : task.call,
+  parentTaskId: task.parent,
+  depth: task.kind === 'shell' ? 0 : task.parent ? 2 : 1,
+  taskType: task.kind === 'shell' ? 'local_bash' : 'local_agent',
+  kind: task.kind,
+  subagentType: task.type,
+  description: task.description,
+  background: true,
+  ambient: false,
+});
+
+const liveSet = (tasks: readonly Task[]): Record<string, Value> => ({
+  tasks: tasks.map(
+    (t) =>
+      ({
+        taskId: t.id,
+        runId: `run_${t.id}`,
+        kind: t.kind,
+        taskType: t.kind === 'shell' ? 'local_bash' : 'local_agent',
+        description: t.description,
+        subagentType: t.type,
+        parentTaskId: t.parent,
+      }) as unknown as Value,
+  ),
+  ambient: 0,
+});
+
+/** An agent's call, `lead` milliseconds after the event before it, and its start. */
+function agent(s: Script, lead: number, task: Task, input: { prompt: string; model: string }): void {
+  const parent = TASKS.find((t) => t.id === task.parent)?.call ?? null;
+  s.add(
+    'toolCallStarted',
+    {
+      toolUseId: task.call,
+      name: 'Agent',
+      kind: 'task',
+      input: {
+        subagent_type: task.type,
+        description: task.description,
+        prompt: input.prompt,
+        model: input.model,
+        run_in_background: true,
+      },
+      parentToolUseId: parent,
+      mcpServer: null,
+    },
+    lead,
+  );
+  s.add('subagentStarted', { toolUseId: task.call, agentType: task.type, description: task.description }, 0);
+  s.add('taskStarted', started(task), 0);
+  s.add(
+    'toolCallFinished',
+    {
+      toolUseId: task.call,
+      result: { text: 'Async agent launched successfully.', truncated: false, bytes: 34 },
+      background: { status: 'async_launched', taskId: task.id },
+    },
+    0,
+  );
+  s.add('subagentBackgrounded', { toolUseId: task.call, taskId: task.id, via: 'launch' }, 0);
+  s.add(
+    'agentUsage',
+    {
+      toolUseId: task.call,
+      agentId: task.id,
+      messageId: `${task.call}-used`,
+      model: task.model ?? OPUS,
+      usage: used(task.progress?.tokens ?? 0),
+    },
+    0,
+  );
+}
+
+/** A call of an agent, `lead` milliseconds after the event before it; it is done at once. */
+function step(
+  s: Script,
+  lead: number,
+  task: Task,
+  name: string,
+  kind: string,
+  input: Record<string, Value>,
+  done = true,
+): void {
+  const toolUseId = `${task.call}-${s.events.length}`;
+  s.add(
+    'toolCallStarted',
+    { toolUseId, name, kind, input, parentToolUseId: task.call, mcpServer: null },
+    lead,
+  );
+  if (!done) return;
+  const result = { text: 'ok', truncated: false, bytes: 2 };
+  s.add('toolCallFinished', { toolUseId, result, durationMs: 0 }, 0);
+}
+
+/** "Map the session runtime": the dev server, the planned check, and its agents. */
+function workingTurn(s: Script, now: number): void {
+  s.user('Map the session runtime and check every resize caller.');
+  s.status('working', 30);
+  s.text('I will split this between agents.');
+  // With the first turn and the agents the chat has used 214k.
+  responded(s, 45_900, 61_000);
+  const [trace, manifests, tests, callers, dev] = TASKS as [Task, Task, Task, Task, Task];
+  s.add('toolCallStarted', {
+    toolUseId: dev.call,
+    name: 'Bash',
+    kind: 'bash',
+    input: { command: 'npm run dev', description: 'Start the dev server', run_in_background: true },
+    parentToolUseId: null,
+    mcpServer: null,
+  });
+  s.add('taskStarted', started(dev), 10);
+  s.add(
+    'toolCallFinished',
+    {
+      toolUseId: dev.call,
+      result: { text: `Command running in background with ID: ${dev.id}`, truncated: false, bytes: 48 },
+      durationMs: 400,
+    },
+    10,
+  );
+  s.add(
+    'scheduleChanged',
+    {
+      jobs: [
+        {
+          id: 'cron:check-the-build',
+          source: 'cron',
+          toolUseId: null,
+          prompt: 'Check the build',
+          humanSchedule: 'at 20:15',
+          recurring: false,
+          durable: true,
+          nextFireAt: next(now, 20, 15),
+          expiresAt: null,
+        },
+      ],
+      reason: 'scheduled',
+    },
+    10,
+  );
+  // Finished: the plan.
+  const plan: Task = {
+    id: 'ref_fix',
+    call: 'working-fix',
+    kind: 'agent',
+    model: OPUS,
+    description: 'Draft the fix',
+    type: 'Plan',
+    parent: null,
+    progress: { tokens: 33_000, uses: 9, ms: 31_000, tool: 'Read', now: '' },
+  };
+  agent(s, 120, plan, { prompt: 'Draft the smallest fix for the resize.', model: 'opus' });
+  s.add(
+    'taskEnded',
+    {
+      taskId: plan.id,
+      toolUseId: plan.call,
+      runId: `run_${plan.id}`,
+      status: 'completed',
+      summary: 'Agent "Draft the fix" completed',
+      usage: { tokens: plan.progress?.tokens ?? 0, toolUses: 9, durationMs: 31_000 },
+    },
+    31_000,
+  );
+  // The trace has run for 48 seconds, and what started meanwhile for as long as it says.
+  const after = (seconds: number) => seconds * 1000;
+  agent(s, 120, trace, {
+    prompt: 'Map how a session starts, resizes and ends. List every caller with its file and line.',
+    model: 'sonnet',
+  });
+  step(s, after(6), trace, 'Read', 'read', { file_path: file('Cargo.toml') });
+  agent(s, after(1), callers, { prompt: 'List the callers of resize.', model: 'sonnet' });
+  step(s, after(13), trace, 'Glob', 'search', { pattern: 'crates/**/session*.rs' });
+  agent(s, after(6), manifests, { prompt: 'Read every Cargo.toml.', model: 'haiku' });
+  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/session.rs') });
+  agent(s, after(3), tests, { prompt: 'Find the tests that resize.', model: 'haiku' });
+  step(s, after(5), trace, 'Grep', 'search', { pattern: 'fn launch' });
+  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/lifecycle.rs') }, false);
+  s.add('backgroundTasksChanged', liveSet(TASKS), 0);
+}
+
+/** What every agent reported last; live only, so it is told again to every view. */
+function report(s: MockSession): void {
+  for (const task of TASKS) {
+    if (!task.progress) continue;
+    s.emit(
+      'taskProgress',
+      {
+        taskId: task.id,
+        runId: `run_${task.id}`,
+        usage: { tokens: task.progress.tokens, toolUses: task.progress.uses, durationMs: task.progress.ms },
+        lastTool: task.progress.tool,
+        description: task.progress.now,
+        summary: null,
+      },
+      { transient: true },
+    );
+  }
+}
+
+const asked = (project: string) => ({
+  hookEvent: 'PermissionRequest',
+  cwd: folder(project),
+  permissionMode: 'default',
+  permissionSuggestions: [],
+});
+
+/** "Review hook responses" waits on a command. */
+const decision = (): InteractionRequest =>
+  request(
+    'ref-decide',
+    CHAT.decide,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...asked(ATLAS),
+      toolName: 'Bash',
+      toolInput: { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+      route: 'canUseTool',
+      decisionReason: 'No allow rule matches Bash(cargo test:*)',
+      decisionReasonType: 'rule',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Always allow Bash(cargo test:*) in this project (for you)',
+        'allowAlways',
+        'localSettings',
+        ruleSuggestion('Bash', 'cargo test:*', 'localSettings'),
+        pickable('localSettings'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** "Invoice rounding" asks two questions about currency. */
+function currency(): InteractionRequest {
+  const questions = [
+    {
+      question: 'Which currency are the totals rounded in?',
+      header: 'Currency',
+      multiSelect: false,
+      options: [
+        { label: 'The invoice', description: 'Round each line in its own currency.' },
+        { label: 'The account', description: 'Convert first, then round once.' },
+      ],
+    },
+    {
+      question: 'How are halves of the smallest unit rounded?',
+      header: 'Halves',
+      multiSelect: false,
+      options: [
+        { label: 'To even', description: 'As the ledger does.' },
+        { label: 'Up', description: 'As the old invoices did.' },
+      ],
+    },
+  ];
+  const ownWords = { type: 'string', minLength: 1, maxLength: 4000 };
+  return request(
+    'ref-currency',
+    CHAT.invoice,
+    { type: 'question' },
+    'AskUserQuestion',
+    { ...asked(BILLING), toolName: 'AskUserQuestion', toolInput: { questions } },
+    [opt('submit', 'Submit answers', 'allowOnce'), opt('decline', 'Decline', 'deny')],
+    {
+      type: 'object',
+      properties: Object.fromEntries(
+        questions.map((q, i) => [
+          `q${i}`,
+          {
+            anyOf: [{ type: 'string', enum: q.options.map((o) => o.label) }, ownWords],
+            title: q.question,
+            description: q.header,
+            'x-optionDescriptions': q.options.map((o) => o.description),
+          },
+        ]),
+      ),
+      required: questions.map((_q, i) => `q${i}`),
+      additionalProperties: false,
+    },
+    null,
+  );
+}
+
+/** A chat whose process runs: its history ends `secondsAgo`. */
+function running(world: MockWorld, id: string): MockSession {
+  const s = world.session(world.chat(id));
+  s.running = true;
+  s.options = { ...s.options, model: 'opus', effort: 'medium', permissionMode: 'default' };
+  const project = world.project(s.chat.projectId)?.path ?? '';
+  s.record(initScript(id, true, project));
+  return s;
+}
+
+/** The time a history's events take, so its last one is now. */
+function endNow(world: MockWorld, s: MockSession, script: Script): void {
+  s.lastTs = world.now - script.events.reduce((n, e) => n + e.delay, 0);
+  s.record(script);
+}
+
+function histories(world: MockWorld): void {
+  const working = running(world, CHAT.working);
+  const map = new Script(CHAT.working);
+  firstTurn(map);
+  workingTurn(map, world.now);
+  endNow(world, working, map);
+
+  const decide = running(world, CHAT.decide);
+  const review = new Script(CHAT.decide);
+  firstTurn(review);
+  review.user('Review the hook responses and run the bridge tests.');
+  review.status('working', 30);
+  review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
+  review.tool(
+    'Bash',
+    'bash',
+    { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+    null,
+  );
+  review.card(decision()).status('needsYou');
+  endNow(world, decide, review);
+
+  const done = running(world, CHAT.done);
+  const clamp = new Script(CHAT.done);
+  firstTurn(clamp);
+  clampTurn(clamp);
+  endNow(world, done, clamp);
+
+  const limit = running(world, CHAT.limit);
+  const migration = new Script(CHAT.limit);
+  firstTurn(migration);
+  clampTurn(migration);
+  migration.user('Now update the docs.');
+  migration.status('working', 30);
+  const until = next(world.now, 21, 0);
+  migration.add('rateLimitUpdated', {
+    status: 'rejected',
+    resetsAt: until,
+    utilization: 1,
+    rateLimitType: 'five_hour',
+  });
+  migration.add('turnFailed', {
+    subtype: 'usage_limit',
+    message: 'You have reached your limit.',
+    interrupted: false,
+  });
+  migration.status('idle', 30);
+  endNow(world, limit, migration);
+
+  const sketch = world.session(world.chat(CHAT.sketch));
+  const usage = new Script(CHAT.sketch);
+  usage.status('idle', 0).user('Sketch the usage pane: the context, the tokens and the plan limits.');
+  usage.text(
+    'A first sketch: the context as a bar, the tokens as a small table, the limits with their times.',
+  );
+  usage.turn(6_100, 600, 300, 9_000, 0.03);
+  usage.add('processExited', { exitCode: 0, stopRequested: false }, MINUTE).status('exited');
+  endNow(world, sketch, usage);
+
+  const tray = running(world, CHAT.tray);
+  const port = new Script(CHAT.tray);
+  port.user('Port the tray menu to the new launcher.');
+  port.status('working', 30);
+  port.text('I will start with the menu itself.');
+  responded(port, 61_000, 38_000);
+  port.tool('Read', 'read', { file_path: `${folder(LOONTAIL)}\\src\\tray.ts` }, null);
+  endNow(world, tray, port);
+
+  const invoice = running(world, CHAT.invoice);
+  const rounding = new Script(CHAT.invoice);
+  rounding.user('Make the invoice totals add up.');
+  rounding.status('working', 30);
+  rounding.text('Two things decide how the totals round.');
+  rounding.card(currency()).status('needsYou');
+  endNow(world, invoice, rounding);
+
+  const audit = running(world, CHAT.audit);
+  const nightly = new Script(CHAT.audit);
+  nightly.user('Run the nightly audit of the ledger.');
+  nightly.status('working', 30);
+  nightly.text('Comparing every account with its entries.');
+  responded(nightly, 388_000, 120_000);
+  nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
+  endNow(world, audit, nightly);
+}
+
+export const reference: MockArea = {
+  flags: {
+    ref: 'the world of the approved picture: its projects, accounts and chats in place of the demo ones',
+  },
+  reference: (world) => {
+    world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
+      id,
+      name: id,
+      path: folder(id),
+      missing: false,
+    }));
+    world.trusted = new Set(world.projects.map((p) => p.id));
+    world.chats = CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
+    accounts(world);
+    histories(world);
+    // A result the user has not seen, and the files picked before, in the + menu's order.
+    ui.resultArrived(CHAT.done);
+    for (const path of [...REFERENCE_PICKED].reverse()) rememberFile(ATLAS, { base: ROOT, path });
+  },
+  afterAttach: (world, s) => {
+    if (world.flags.has('ref') && s.chat.id === CHAT.working) report(s);
+  },
+};

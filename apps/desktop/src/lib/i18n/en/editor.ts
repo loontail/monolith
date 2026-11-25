@@ -66,7 +66,6 @@ export const editor = area(['editor.', 'files.'], {
   'editor.footer.eol': 'Line breaks are kept per line; W4-02 adds Change EOL',
   'editor.footer.mixed': 'Mixed',
   'editor.footer.guessed': 'guessed',
-  'editor.saveAll': 'Save all',
   'editor.unsavedTitle': 'Save your changes?',
   'editor.unsavedOne': '{name} has changes that are not saved.',
   'editor.unsavedMany': '{count} files have changes that are not saved.',

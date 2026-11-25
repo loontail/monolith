@@ -1,0 +1,80 @@
+// What the actions of keys/actions.ts do (docs/design/redesign/shell.md 2.14). The chat's own
+// (Send, New line, Allow once, Deny, Stop) are the chat area's, Save is the editor's.
+
+import { tabNumber, type ActionId } from '$lib/keys/actions';
+import { api, type ProjectItem } from '$lib/ipc/client';
+import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+
+/** Git of the project in view; with several projects and none in view, the user picks one. */
+export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
+  const id = layout.projectId ?? (app.projects.length === 1 ? app.projects[0]?.id : undefined);
+  if (id) open(id);
+  else if (app.projects.length > 0) ui.openPlus('git');
+}
+
+/** Find a file of the project in view. */
+export function findFile(query = ''): void {
+  if (app.projects.length > 0) ui.openPlus('file', layout.projectId, query);
+}
+
+/** The folder picker; the new project opens expanded, and New chat on screen takes it. */
+export async function addProject(): Promise<ProjectItem | null> {
+  const added = await projects.addFromPicker();
+  if (!added) return null;
+  if (!ui.expanded.has(added.id)) ui.toggleExpanded(added.id);
+  if (layout.active.kind === 'new') ui.composerProjectId = added.id;
+  return added;
+}
+
+/** The folder of the app's log files, in Explorer. */
+export async function openLogs(): Promise<void> {
+  try {
+    const result = await api.openLogsFolder();
+    if (result.status === 'error') notices.push('error', result.error.message);
+  } catch (e) {
+    notices.push('error', e instanceof Error ? e.message : String(e));
+  }
+}
+
+const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
+  newChat: () => {
+    ui.closeSearch();
+    ui.newChat();
+  },
+  search: () => ui.toggleSearch(),
+  commands: () => {
+    if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
+    else ui.openSearch('>', 'commands');
+  },
+  leftSide: () => layout.setSideBar(!layout.sideBar),
+  rightSide: () => layout.toggleLastPanel(),
+  terminal: () => layout.toggleTerminal(),
+  git: () => openGit((id) => layout.toggleGit(id)),
+  browser: () => layout.toggleBrowser(() => browser.newTab()),
+  findFile: () => findFile(),
+  nextNeedsYou: () => attention.openNext(),
+  settings: () => ui.openSettings(),
+  findInFiles: () => layout.openPanel('files', { find: '' }),
+  filesPanel: () => layout.openPanel('files', { list: 'tree' }),
+  closeTab: () => {
+    if (layout.closable(layout.active.id)) layout.close(layout.active.id);
+  },
+  reopenTab: () => layout.reopen(),
+  nextRecent: () => layout.cycle(1, 'recent'),
+  prevRecent: () => layout.cycle(-1, 'recent'),
+  nextTab: () => layout.cycle(1, 'strip'),
+  prevTab: () => layout.cycle(-1, 'strip'),
+  chatTab: () => layout.goTo(1),
+};
+
+/** Runs an action of the window; false for one that another area handles. */
+export function runAction(id: ActionId): boolean {
+  const n = tabNumber(id);
+  if (n !== null) {
+    layout.goTo(n);
+    return true;
+  }
+  const run = RUN[id];
+  run?.();
+  return run !== undefined;
+}

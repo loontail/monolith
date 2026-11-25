@@ -57,13 +57,7 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = [
-      'chat/panel/UsageTab',
-      'usage/ContextRing',
-      'InboxButton',
-      'ui/CountBadge',
-      'ui/ProgressBar',
-    ];
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'ui/CountBadge', 'ui/ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -277,8 +271,9 @@ describe('the focus', () => {
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
     // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the one field of a search
-    // dialog, the name box of the file tree and `Textarea` (their border is in the next string) and
-    // two lists that scripts focus.
+    // dialog, the name box of the file tree and `Textarea` (their border is in the next string),
+    // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
+    // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'CommandPalette.svelte',
       'browser/BrowserBar.svelte',
@@ -287,10 +282,13 @@ describe('the focus', () => {
       'extensions/library/mcp/RegistryBrowser.svelte',
       'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
+      'ui/Dialog.svelte',
       'ui/Input.svelte',
+      'ui/PickListList.svelte',
+      'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
+      'ui/Window.svelte',
       'workspace/FileTree.svelte',
-      'workspace/QuickOpen.svelte',
       'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);

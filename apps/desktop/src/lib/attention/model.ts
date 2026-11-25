@@ -1,5 +1,5 @@
-// Attention (W3-11; docs/design/attention.md): what the status bar, the taskbar count, the tray icon
-// and the Windows notifications show, as pure functions. Limits and expiry only inform: nothing here
+// Attention (W3-11; docs/design/attention.md): what the taskbar count, the tray icon and the Windows
+// notifications show, and what of limits and sign-ins moves to the accounts area (AS-2), as pure functions. Limits and expiry only inform: nothing here
 // picks, suggests or names another account (C5), and nothing answers a card (brief 8.4).
 
 import type { RateLimit } from '$lib/chat/events';
@@ -13,18 +13,6 @@ const DAY = 24 * 60 * 60 * 1000;
 export const LOGIN_EARLY_MS = 3 * DAY;
 /** The warning starts this long before `loginExpiresAt` (B2 CLN-13, brief 5.2). */
 export const LOGIN_WARN_MS = 10 * DAY;
-
-/** The chats that wait for the user: the Inbox's number, the taskbar's and the tray's. */
-export function needsYouCount(
-  cards: readonly { request: { sessionId: string } }[],
-  chats: readonly Pick<SessionListItem, 'session' | 'openInteractions'>[],
-): number {
-  // A chat with open cards this run has not read yet (not attached) waits by its stored number.
-  const waiting = new Set(cards.map((c) => c.request.sessionId));
-  for (const chat of chats)
-    if (!chat.session.archived && chat.openInteractions > 0) waiting.add(chat.session.id);
-  return waiting.size;
-}
 
 /**
  * Something works in some chat: a turn runs or starts, or agents' work runs (`agents`; a command or
@@ -66,12 +54,12 @@ export function loginExpiry(
   return { level, earliest, latest };
 }
 
-/** The level the status bar shows a warning for. */
+/** A level that is worth a warning. */
 export const warns = (level: ExpiryLevel): boolean =>
   level === 'warning' || level === 'urgent' || level === 'expired';
 
 /**
- * The window the status bar names for an account: one that refused, else the fullest one that
+ * The window that is named for an account: one that refused, else the fullest one that
  * has not reset since it was reported. A window without a figure ("allowed") is not named.
  */
 export function headlineWindow(windows: readonly RateLimit[] | null, now: number): RateLimit | null {
@@ -91,7 +79,7 @@ export function windowTone(w: RateLimit): 'ok' | 'near' | 'limit' {
   return 'ok';
 }
 
-/** The short name of a window in the status bar ("5h", "7d"); others as named. */
+/** The short name of a window ("5h", "7d"); others as named. */
 export function windowShort(w: Pick<RateLimit, 'window' | 'label'>): string {
   switch (w.window) {
     case 'five_hour':

@@ -217,16 +217,18 @@ describe('notes', () => {
 });
 
 describe('a chat switch (CU-11)', () => {
-  const source = import.meta.glob(['../../layout/ChatTabView.svelte', '../../composer/PromptBox.svelte'], {
+  const source = import.meta.glob(['../../shell/views/ChatTab.svelte', '../../composer/PromptBox.svelte'], {
     query: '?raw',
     import: 'default',
     eager: true,
   }) as Record<string, string>;
 
   it('mounts a fresh chat view per chat, so scroll, row heights and the composer start over', () => {
-    // Since W3-13 phase B a chat tab holds the view (components/layout/ChatTabView.svelte).
-    const view = source['../../layout/ChatTabView.svelte'] ?? '';
-    expect(view).toMatch(/\{#key chat\.session\.id\}\s*<ChatView \{chat\} \{visible\} \/>\s*\{\/key\}/u);
+    const view = source['../../shell/views/ChatTab.svelte'] ?? '';
+    const own = /\{#key chat\.session\.id\}([\s\S]*?)\{\/key\}/u.exec(view)?.[1] ?? '';
+    expect(own).toContain('<ChatView {chat} {visible} />');
+    // Its header too: a title that is being renamed is this chat's.
+    expect(own).toContain('<ChatHeader {chat}');
     // The attachment error and a pending paste are the prompt box's own state: a remount
     // clears them.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let problem = \$state/u);

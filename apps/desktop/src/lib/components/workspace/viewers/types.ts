@@ -3,7 +3,7 @@
 
 import type { Component } from 'svelte';
 import type { FsStat, RootInfo } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import type { ViewerKind } from '$lib/workspace/preview';
 
 export interface ViewerProps {

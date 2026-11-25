@@ -17,13 +17,13 @@ import type { LimitReset, NotifyKind, Result, SessionEvent } from '$lib/runtime/
 import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
+import { needsYouChats } from './inbox';
 import {
   LOGIN_EARLY_MS,
   LOGIN_WARN_MS,
   anyWorking,
   headlineWindow,
   loginExpiry,
-  needsYouCount,
   warns,
   windowShort,
 } from './model';
@@ -159,6 +159,7 @@ function world(over: Partial<AttentionDeps> = {}) {
     agentsRunning: (id) => store.activity.agentsRunning(id),
     openChat: (id) => id !== 'gone' && opened.push(id) > 0,
     showCard: (id) => shown.push(id),
+    nextWaiting: () => null,
     openInbox: () => inbox.push('inbox'),
     limitNotice: (reset) => limitNotices.push(reset),
     ...over,
@@ -285,7 +286,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     );
     await Promise.resolve();
     expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'finished']);
-    expect(w.store.activity.backgroundOf('s1').running).toBe(2);
+    expect(w.store.get('s1')?.parts.activity.liveTasks).toHaveLength(2);
   });
 
   it('"finished" waits for every other kind of work', async () => {
@@ -416,19 +417,22 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
 });
 
 describe('what the core is told (W3-11, AI-4)', () => {
-  it('counts the chats that wait, as the Inbox does, not their cards', () => {
-    const cards = [{ request: { sessionId: 's1' } }, { request: { sessionId: 's1' } }];
+  it('counts the chats that need the user, as the Inbox lists them, not their cards', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit(
+      's1',
+      ev('s1', 'interactionOpened', card('s1', 'r1')),
+      ev('s1', 'interactionOpened', card('s1', 'r2')),
+    );
     const chats = [
       chat('s1', 'p1', {}, 0, { openInteractions: 2 }),
-      chat('s2', 'p1', {}, 0, { openInteractions: 3 }),
+      chat('s2', 'p1', { status: { state: 'blocked', kind: 'question' } }),
       chat('s3', 'p1', { archived: true }, 0, { openInteractions: 4 }),
-      chat('s4', 'p1', {}, 0, { openInteractions: 0 }),
+      chat('s4', 'p1', { status: { state: 'working' } }),
     ];
-    // s1's cards are known; s2 waits by its stored number; an archived chat does not wait.
-    expect(needsYouCount(cards, chats)).toBe(2);
-    expect(needsYouCount([], chats)).toBe(2);
-    expect(needsYouCount([{ request: { sessionId: 's9' } }], [])).toBe(1);
-    expect(needsYouCount([], [])).toBe(0);
+    // Two cards of one chat are one chat; an archived chat never counts.
+    expect(needsYouChats(chats, (id) => w.store.get(id)).map((c) => c.session.id)).toEqual(['s2', 's1']);
   });
 
   it('something works while a turn or an agent runs; a command or a watcher alone does not', () => {
@@ -449,7 +453,11 @@ describe('what the core is told (W3-11, AI-4)', () => {
       ev('s1', 'interactionOpened', card('s1', 'r1')),
       ev('s1', 'interactionOpened', card('s1', 'r2')),
     );
-    const count = () => needsYouCount(w.store.inbox, []);
+    const count = () => {
+      const open = w.store.get('s1')?.openCards.length ?? 0;
+      const listed = chat('s1', 'p1', {}, 0, { openInteractions: open });
+      return needsYouChats([listed], (id) => w.store.get(id)).length;
+    };
     w.attention.sync(count(), false, 0);
     w.attention.sync(count(), false, 0);
     // One card answered: the chat still waits, nothing changed.
@@ -505,6 +513,30 @@ describe('a limit that has reset (AI-4, C5)', () => {
     expect(w.limitNotices).toEqual([{ ...reset, window: 'Opus', notice: true }]);
     expect(w.calls).toEqual([]);
     expect([...w.opened, ...w.inbox]).toEqual([]);
+  });
+});
+
+describe('the next chat that needs you (Ctrl+J)', () => {
+  it('opens the chat and shows its card, or the Inbox when none waits; it answers nothing', () => {
+    let next: { id: string; requestId: string | null } | null = { id: 's1', requestId: 'r1' };
+    const w = world({ nextWaiting: () => next });
+    w.attention.openNext();
+    expect(w.opened).toEqual(['s1']);
+    expect(w.shown).toEqual(['r1']);
+    // Its card is not known here yet: the chat opens.
+    next = { id: 's2', requestId: null };
+    w.attention.openNext();
+    expect(w.opened).toEqual(['s1', 's2']);
+    expect(w.shown).toEqual(['r1']);
+    next = null;
+    w.attention.openNext();
+    expect(w.inbox).toEqual(['inbox']);
+    // The chat is gone meanwhile: the Inbox, as for a notification of one.
+    next = { id: 'gone', requestId: 'r9' };
+    w.attention.openNext();
+    expect(w.inbox).toEqual(['inbox', 'inbox']);
+    expect(w.shown).toEqual(['r1']);
+    expect(w.calls).toEqual([]);
   });
 });
 
@@ -610,11 +642,10 @@ describe('after a reload the chats that still run are attached (W3-01b follow-up
     expect(await w.store.attachRunning(chats, 'c')).toEqual([]);
   });
 
-  it('a background count shows for a chat that was not opened', async () => {
+  it('what runs is known of a chat that was not opened', async () => {
     const w = world();
     await w.store.attachRunning([chat('b', 'p1', { status: { state: 'idle' } })]);
     w.emit('b', taskStarted('b', 'a1'), liveSet('b', ['a1']));
-    expect(w.store.activity.backgroundOf('b').running).toBe(1);
-    expect(w.store.activity.appWide.total.total).toBe(1);
+    expect(w.store.activity.agentsRunning('b')).toBe(1);
   });
 });

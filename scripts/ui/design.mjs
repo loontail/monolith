@@ -1,8 +1,8 @@
 // Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
 // primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
-// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page;
-// a walk with the keyboard through every control; whether its focus is seen; the names in the
-// accessibility tree; how large what is pressed is.
+// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page
+// (./layers.mjs); a walk with the keyboard through every control; whether its focus is seen; the
+// names in the accessibility tree; how large what is pressed is.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
 //
@@ -10,7 +10,9 @@
 // what it must be; the runner captures what is on screen then.
 
 import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
-import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES } from './sizes.mjs';
+import layerScenes from './layers.mjs';
+import { readNames } from './names.mjs';
+import { checkFit, checkSizes, GALLERY_SIZES, MENU_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
 
@@ -75,7 +77,7 @@ async function forceStates(page) {
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
-    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { words, complete: true })),
+    ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
     ...(await checkFit(page)),
   ]);
   await forceStates(page);
@@ -97,7 +99,7 @@ const scaled = (scale) => async (page, tools) => {
   fail(`the gallery at ${scale * 100} %`, [
     // Emulated over a display that is scaled itself it is right to seven digits.
     ...(Math.abs((await page.evaluate(() => window.devicePixelRatio)) - scale) < 0.001 ? [] : ['it is not scaled']),
-    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { complete: true })),
+    ...(await checkSizes(page, GALLERY_SIZES, { complete: true })),
     ...(await checkFit(page)),
     ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
   ]);
@@ -485,47 +487,25 @@ async function walk(page, tools) {
 
 // ---- Names ----
 
-const INTERACTIVE = new Set([
-  'button',
-  'checkbox',
-  'combobox',
-  'link',
-  'menuitem',
-  'menuitemradio',
-  'meter',
-  'radio',
-  'radiogroup',
-  'searchbox',
-  'slider',
-  'switch',
-  'tab',
-  'tablist',
-  'textbox',
-]);
-
 /** Every control and every mark that says something has a name in the accessibility tree. */
 async function names(page, tools) {
   await openGallery(page, tools);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Accessibility.enable');
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  const value = (v) => v?.value ?? '';
-  const problems = [];
-  const counts = {};
-  for (const node of nodes) {
-    if (node.ignored) continue;
-    const role = value(node.role);
-    if (role === 'image') counts.image = (counts.image ?? 0) + 1;
-    if (!INTERACTIVE.has(role)) continue;
-    counts[role] = (counts[role] ?? 0) + 1;
-    if (value(node.name).trim() === '') problems.push(`a ${role} has no name`);
-    // The name says it once: a description only adds to it.
-    if (value(node.description) !== '' && value(node.description) === value(node.name))
-      problems.push(`${role} "${value(node.name)}" says its name twice`);
-  }
-  for (const role of ['button', 'checkbox', 'radio', 'switch', 'tab', 'slider', 'meter', 'textbox', 'searchbox', 'image'])
+  const { problems, counts, descriptions } = await readNames(page);
+  for (const role of [
+    'button',
+    'checkbox',
+    'radio',
+    'switch',
+    'tab',
+    'slider',
+    'meter',
+    'textbox',
+    'searchbox',
+    'treeitem',
+    'image',
+  ])
     if (!counts[role]) problems.push(`no ${role} in the tree`);
-  const reasons = nodes.filter((n) => value(n.description) === 'Set by your organization').length;
+  const reasons = descriptions.filter((text) => text === 'Set by your organization').length;
   if (reasons < 6) problems.push(`only ${reasons} controls say why they cannot be used`);
   fail('names in the accessibility tree', problems);
 }
@@ -543,6 +523,8 @@ async function targets(page, tools) {
     const found = [];
     for (const el of theme.querySelectorAll('button, input[type="range"]')) {
       if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      // A row of a panel that scrolls.
+      el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
       const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
       const missed = [
@@ -611,7 +593,9 @@ const forcedColours = (colorScheme) => async (page, tools) => {
       const s = getComputedStyle(el);
       const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';
       const border = parseFloat(s.borderTopWidth) > 0 && seen(s.borderTopColor);
-      if (!seen(s.backgroundColor) && !border) found.push(`${what}: not to be seen`);
+      // A ring stays where the colours are the element's own.
+      const rings = s.forcedColorAdjust === 'none' ? (s.boxShadow.match(/rgba?\([^)]*\)/g) ?? []) : [];
+      if (!seen(s.backgroundColor) && !border && !rings.some(seen)) found.push(`${what}: not to be seen`);
     };
     for (const state of ['needsYou', 'result', 'done', 'failed', 'stopped', 'available', 'off', 'working'])
       visible(`mark ${state}`, one(`[data-measure="mark-${state}"] span`));
@@ -672,6 +656,7 @@ const SCENES = {
   'design:names': names,
   'design:focus': focus,
   'design:targets': targets,
+  ...layerScenes,
 };
 
-export default Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));
+export const scenes = Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));

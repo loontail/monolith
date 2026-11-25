@@ -1,6 +1,7 @@
-// Pure helpers for chats (sessions) in the sidebar, the title bar and the palette.
+// Pure helpers for chats (sessions): their states, lists and the account a new one starts with.
 
 import { matchRule } from '$lib/accounts/rules';
+import type { ChatMark } from '$lib/attention/marks';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { FolderRule, ProfileId, ProfileView, ProjectDefault } from '$lib/runtime/types';
 
@@ -54,14 +55,6 @@ export function rowState(
   return unseen ? 'result' : 'idle';
 }
 
-/** The projects with a live (not archived) chat that needs the user. */
-export function waitingProjects(items: readonly SessionListItem[]): Set<ProjectId> {
-  const out = new Set<ProjectId>();
-  for (const item of items)
-    if (!item.session.archived && rowState(item) === 'attention') out.add(item.session.projectId);
-  return out;
-}
-
 /** Most recent activity first. */
 export function lastActivity(item: SessionListItem): number {
   return item.lastEventAt ?? item.session.createdAt;
@@ -82,37 +75,32 @@ export function chatsByProject(items: readonly SessionListItem[]): Map<ProjectId
   return groups;
 }
 
-/** The archived chats (the sidebar's Archived section, W3-08), most recently active first. */
-export function archivedChats(items: readonly SessionListItem[]): SessionListItem[] {
-  return items.filter((item) => item.session.archived).sort(byActivity);
+/** How many of a project's chats are always listed. */
+export const LISTED_CHATS = 5;
+
+export interface ListedOptions {
+  /** "Show all". */
+  all: boolean;
+  /** The open chat. */
+  openId: string | null;
+  marks(chat: SessionListItem): ChatMark | null;
 }
 
-/** How many chats an expanded project shows before "Show all (N)". */
-export const VISIBLE_CHATS = 5;
-
-export function visibleChats<T>(chats: readonly T[], showAll: boolean): { shown: T[]; hidden: number } {
-  if (showAll || chats.length <= VISIBLE_CHATS) return { shown: [...chats], hidden: 0 };
-  return { shown: chats.slice(0, VISIBLE_CHATS), hidden: chats.length - VISIBLE_CHATS };
-}
-
-export interface ChatCounts {
-  /** Open interactions (approvals, questions) waiting across all live chats. */
-  inbox: number;
-  background: number;
-  archived: number;
-}
-
-export function chatCounts(items: readonly SessionListItem[]): ChatCounts {
-  const counts: ChatCounts = { inbox: 0, background: 0, archived: 0 };
-  for (const item of items) {
-    if (item.session.archived) {
-      counts.archived += 1;
-      continue;
-    }
-    counts.inbox += item.openInteractions;
-    if (item.session.status.state === 'background') counts.background += 1;
-  }
-  return counts;
+/**
+ * The chats an expanded project lists: its most recent ones, and every chat that needs the user,
+ * works or is the open one, however old it is. `chats` and the result come most recent first.
+ */
+export function listedChats(
+  chats: readonly SessionListItem[],
+  { all, openId, marks }: ListedOptions,
+): { shown: SessionListItem[]; hidden: number } {
+  const listed = (chat: SessionListItem, i: number): boolean => {
+    if (all || i < LISTED_CHATS || chat.session.id === openId) return true;
+    const mark = marks(chat);
+    return mark === 'needsYou' || mark === 'working';
+  };
+  const shown = chats.filter(listed);
+  return { shown, hidden: chats.length - shown.length };
 }
 
 /** Chats of one project, archived ones included (a project with chats cannot be removed). */
@@ -164,7 +152,7 @@ export type AccountReason =
   | { kind: 'rule'; rule: FolderRule }
   /** The account of the project's most recent chat. */
   | { kind: 'recent' }
-  /** "New chats use" in the footer (`ui.defaultProfile`). */
+  /** The stored default (`ui.defaultProfile`). */
   | { kind: 'default' }
   /** The first signed-in account in display order (else the first one left). */
   | { kind: 'first' };
@@ -245,37 +233,4 @@ export function accountContradiction<V extends Pick<ProfileView, 'profile' | 're
   if (reason.kind === 'project' || (reason.kind === 'rule' && reason.rule.warn))
     return { picked: picked.view, expected: expected.view, reason };
   return null;
-}
-
-/**
- * Per account, how many of its chats work and how many need the user (the footer overview,
- * profiles.md 3.8): the sidebar's own states, never usage.
- */
-export function accountActivity(
-  items: readonly SessionListItem[],
-): Map<ProfileId, { working: number; needsYou: number }> {
-  const out = new Map<ProfileId, { working: number; needsYou: number }>();
-  for (const item of items) {
-    if (item.session.archived) continue;
-    const state = rowState(item);
-    if (state !== 'working' && state !== 'attention') continue;
-    const c = out.get(item.session.profileId) ?? { working: 0, needsYou: 0 };
-    if (state === 'working') c.working += 1;
-    else c.needsYou += 1;
-    out.set(item.session.profileId, c);
-  }
-  return out;
-}
-
-/**
- * Whether the sidebar shows account avatars (profiles.md 3.7): only while more than one
- * account is in sight, the live accounts and those the listed chats ran under.
- */
-export function showsAccountAvatars(
-  views: readonly Pick<ProfileView, 'profile' | 'removed'>[],
-  chats: readonly Pick<SessionListItem, 'session'>[],
-): boolean {
-  const ids = new Set(views.filter((v) => !v.removed).map((v) => v.profile.id));
-  for (const c of chats) if (!c.session.archived) ids.add(c.session.profileId);
-  return ids.size > 1;
 }

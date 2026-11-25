@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AppShell from '$lib/components/AppShell.svelte';
+  import AppShell from '$lib/components/shell/AppShell.svelte';
 
   // Debug builds only: `?gallery` shows the design system's primitives in place of the app. The whole
   // branch is dropped from production builds.

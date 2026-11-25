@@ -1,0 +1,112 @@
+<script lang="ts">
+  import { DropdownMenu } from 'bits-ui';
+  import { tick } from 'svelte';
+  import { overlay } from '$lib/overlays.svelte';
+  import { cn } from '$lib/utils';
+  import type { MenuContentProps } from '../types';
+  import { menuPanel } from './look';
+  import { heightOfPicks, PANEL_RADIUS, WINDOW_GAP } from './place';
+  import { menuAround } from './state';
+  import { typeahead } from './typeahead';
+
+  let {
+    width,
+    maxPicks,
+    side = 'bottom',
+    align = 'start',
+    offset = 4,
+    alignOffset = 0,
+    label,
+    class: className,
+    children,
+  }: MenuContentProps = $props();
+
+  const menu = menuAround('Content');
+  const find = typeahead();
+
+  let panel = $state<HTMLElement | null>(null);
+  /** Px, where it has more rows than it may show. */
+  let height = $state<number>();
+
+  let box = $derived(
+    [
+      width === undefined ? '' : `width: ${width}px`,
+      `max-height: min(${height === undefined ? '' : `${height}px, `}60vh, var(--bits-dropdown-menu-content-available-height))`,
+    ]
+      .filter(Boolean)
+      .join('; '),
+  );
+
+  function measure(): void {
+    if (panel && maxPicks !== undefined) height = heightOfPicks(panel, maxPicks);
+  }
+
+  $effect(() => {
+    if (!panel || maxPicks === undefined) return;
+    const frame = requestAnimationFrame(measure);
+    const changes = new MutationObserver(measure);
+    changes.observe(panel, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+    };
+  });
+
+  /** The focus goes to what is picked, and that into the middle of what is seen of the rows. */
+  async function goToPick(): Promise<void> {
+    if (!menu.open || !panel) return;
+    measure();
+    await tick();
+    const row =
+      panel.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      panel.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])');
+    (row ?? panel).focus({ preventScroll: true });
+    if (!row) return;
+    // Only the menu scrolls, not what is under it.
+    const [box, at] = [panel.getBoundingClientRect(), row.getBoundingClientRect()];
+    panel.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+  }
+
+  /**
+   * A menu that picks opens on what is picked. In the next frame it has its place and its height,
+   * and the press that opened it, which would take the focus back, is over.
+   */
+  function enter(event: Event): void {
+    if (menu.kind !== 'pick') return;
+    event.preventDefault();
+    requestAnimationFrame(() => void goToPick());
+  }
+
+  /** A press outside, also on the trigger, closes the menu and leaves the focus nowhere. */
+  function leave(): void {
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (!menu.open && (at === null || at === document.body)) menu.trigger?.focus({ preventScroll: true });
+    });
+  }
+</script>
+
+<DropdownMenu.Portal>
+  <DropdownMenu.Content
+    bind:ref={panel}
+    {side}
+    {align}
+    {alignOffset}
+    sideOffset={offset}
+    collisionPadding={WINDOW_GAP}
+    strategy="fixed"
+    preventScroll={false}
+    onkeydowncapture={find}
+    onOpenAutoFocus={enter}
+    onCloseAutoFocus={leave}
+    aria-label={label}
+    aria-labelledby={label === undefined ? menu.trigger?.id || undefined : undefined}
+    class={cn(menuPanel, 'origin-(--bits-dropdown-menu-content-transform-origin)', className)}
+    style={box}
+    data-overlay="menu"
+    data-own-esc
+    {@attach overlay('menu', PANEL_RADIUS, menu.close)}
+  >
+    {@render children()}
+  </DropdownMenu.Content>
+</DropdownMenu.Portal>

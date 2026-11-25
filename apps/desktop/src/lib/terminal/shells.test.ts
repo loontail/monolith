@@ -1,24 +1,16 @@
 // W3-15 acceptance on the UI side: the write counter (writes only from key, paste and
 // pointer events, plus terminal replies; resizes counted), the panel hidden at start and
-// lazy, tabs, split, rename and kill, the folder rule, Ctrl+` even while a terminal has
-// focus, OSC 52 write-only, and the source checks that no chat code reaches a shell.
+// lazy, tabs, split, rename and kill, the folder rule, OSC 52 write-only, and the source
+// checks that no chat code reaches a shell.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '$lib/i18n/en';
 import type { InputCounts } from '$lib/ipc/bindings';
-import { shortcutFor, SHORTCUT_KEYS, type KeyLike } from '$lib/keys';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { Result } from '$lib/runtime/types';
-import { BOTTOM_PANELS, UiStore } from '$lib/stores/ui.svelte';
+import { clampTerminal, LayoutStore, TERMINAL_HEIGHT } from '$lib/stores/layout.svelte';
 import { parseShell } from '$lib/stores/settings.svelte';
-import {
-  BOTTOM_PANEL_VIEWS,
-  clampHeight,
-  DEFAULT_HEIGHT,
-  MIN_HEIGHT,
-} from '$lib/components/layout/bottom-panels';
 import { InputGate, isProtocolReply } from './input';
-import { terminalKeyAction, xtermHandlesKey } from './keys';
 import { shownTitle, tabLabel } from './names';
 import { osc52Text } from './osc52';
 import { MAX_PANES, ShellPanelStore } from './panel.svelte';
@@ -236,22 +228,22 @@ function panelWith(
 
 describe('the terminal panel', () => {
   it('is hidden at start and starts nothing until the user opens it', async () => {
-    const ui = new UiStore();
-    expect(ui.bottomOpen).toBe(false);
+    const layout = new LayoutStore({ storage: null });
+    expect(layout.terminalOpen).toBe(false);
     const fake = fakePort(VIEW);
     const panel = panelWith(fake);
     expect(panel.started).toBe(false);
     expect(fake.port.detect).not.toHaveBeenCalled();
     expect(fake.port.open).not.toHaveBeenCalled();
 
-    ui.toggleBottom('terminal');
-    expect(ui.bottomOpen).toBe(true);
+    layout.toggleTerminal();
+    expect(layout.terminalOpen).toBe(true);
     await panel.opened(SIZE);
     await panel.opened(SIZE);
     expect(fake.opened).toEqual([{ kind: 'windowsPowerShell', cwd: 'C:\\src\\app' }]);
     expect(panel.tabs).toHaveLength(1);
-    ui.toggleBottom('terminal');
-    expect(ui.bottomOpen).toBe(false);
+    layout.toggleTerminal();
+    expect(layout.terminalOpen).toBe(false);
     // Hiding keeps the shells running.
     expect(fake.closed).toEqual([]);
   });
@@ -419,34 +411,6 @@ describe('the terminal panel', () => {
   });
 });
 
-describe('keys (W3-13 key table: Ctrl+` toggles the panel)', () => {
-  const key = (init: Partial<KeyLike & { type: string }>) => ({
-    type: 'keydown',
-    key: '',
-    code: '',
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-    metaKey: false,
-    ...init,
-  });
-
-  it('toggles even while a terminal has focus, on any layout', () => {
-    const backquote = key({ code: 'Backquote', key: '`', ctrlKey: true });
-    expect(shortcutFor(backquote, false)).toBe('terminal');
-    expect(shortcutFor(backquote, true)).toBe('terminal');
-    expect(shortcutFor(key({ code: 'Backquote', key: 'ё', ctrlKey: true }), true)).toBe('terminal');
-    expect(terminalKeyAction(backquote, false)).toBe('app');
-    expect(xtermHandlesKey(terminalKeyAction(backquote, false))).toBe(false);
-    // Without Ctrl the key is the shell's.
-    expect(shortcutFor(key({ code: 'Backquote', key: '`' }), true)).toBeNull();
-    expect(terminalKeyAction(key({ code: 'Backquote', key: '`' }), false)).toBe('pty');
-    // The shell keeps Ctrl+K, Ctrl+B and Ctrl+, while it has focus.
-    expect(shortcutFor(key({ code: 'KeyK', ctrlKey: true }), true)).toBeNull();
-    expect(SHORTCUT_KEYS.terminal).toEqual(['Ctrl', '`']);
-  });
-});
-
 describe('OSC 52: the clipboard is written, never read', () => {
   it('decodes a set and refuses a read or junk', () => {
     expect(osc52Text(`c;${btoa('git push')}`)).toBe('git push');
@@ -459,16 +423,14 @@ describe('OSC 52: the clipboard is written, never read', () => {
   });
 });
 
-describe('the bottom panel region', () => {
-  it('registers the terminal with a label and a view, and keeps its height in bounds', () => {
-    expect(BOTTOM_PANELS.map((p) => p.id)).toEqual(['terminal', 'problems']);
-    for (const panel of BOTTOM_PANELS) {
-      expect(en[panel.label]).toBeTypeOf('string');
-      expect(BOTTOM_PANEL_VIEWS[panel.id]).toBeTypeOf('function');
-    }
-    expect(clampHeight(10, 900)).toBe(MIN_HEIGHT);
-    expect(clampHeight(5000, 900)).toBe(450);
-    expect(clampHeight(Number.NaN, 900)).toBe(DEFAULT_HEIGHT);
+describe('the panel’s height and the default shell', () => {
+  it('keeps the height in bounds and reads only known shells', () => {
+    expect(clampTerminal(10, 900)).toBe(TERMINAL_HEIGHT.min);
+    expect(clampTerminal(5000, 900)).toBe(540);
+    expect(clampTerminal(300, 900)).toBe(300);
+    expect(clampTerminal(Number.NaN, 900)).toBe(TERMINAL_HEIGHT.default);
+    // A window too low for both still shows the panel.
+    expect(clampTerminal(300, 100)).toBe(TERMINAL_HEIGHT.min);
     expect(parseShell('gitBash')).toBe('gitBash');
     expect(parseShell('bash')).toBeNull();
     expect(SHELL_KINDS).toHaveLength(5);

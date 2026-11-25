@@ -1,0 +1,112 @@
+<script lang="ts" module>
+  import { tv } from './tv';
+
+  const look = tv({
+    slots: {
+      root: 'relative flex min-w-0 items-center',
+      text: 'grid min-w-0 flex-1',
+      value: 'max-w-[50%] shrink-0 truncate text-right text-muted tabular-nums',
+    },
+    variants: {
+      size: {
+        two: { root: 'gap-[13px] px-[13px] py-[9px]', text: 'leading-[1.45]', value: 'text-row' },
+        one: {
+          root: 'min-h-[38px] gap-[13px] px-[13px] py-[9px]',
+          text: 'leading-[1.45]',
+          value: 'text-row',
+        },
+        compact: { root: 'h-[38px] gap-[11px] px-[13px]', value: 'text-label' },
+      },
+    },
+  });
+</script>
+
+<script lang="ts">
+  // A thing in a card: a mark or an icon, its name over a second line, and at the right a value, a
+  // status or a chevron.
+  import { cn } from '$lib/utils';
+  import { ChevronDown, ChevronRight } from './icons';
+  import RadioItem from './RadioItem.svelte';
+  import RadioMark from './RadioMark.svelte';
+  import RowFrame from './RowFrame.svelte';
+  import StateMark from './StateMark.svelte';
+  import { fullText } from './text';
+  import { toneText } from './tone';
+  import type { ItemRowProps } from './types';
+
+  let {
+    size,
+    mark,
+    icon: Icon,
+    iconSize = 15,
+    leading,
+    title,
+    mono = false,
+    source,
+    detail,
+    detailTone = 'muted',
+    value,
+    status,
+    trailing,
+    chevron,
+    hasKids = false,
+    option,
+    class: className,
+    ...rest
+  }: ItemRowProps = $props();
+
+  let s = $derived(look({ size: size ?? (detail ? 'two' : 'one') }));
+  let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
+</script>
+
+{#if option === undefined}
+  <RowFrame {...rest} class={cn(s.root(), className)}>{@render content(null)}</RowFrame>
+{:else}
+  <RadioItem
+    {...rest}
+    value={option}
+    class={cn('focus-inset w-full text-left over:bg-hover', s.root(), className)}
+  >
+    {#snippet children({ checked })}{@render content(checked)}{/snippet}
+  </RadioItem>
+{/if}
+
+{#snippet content(checked: boolean | null)}
+  {#if checked !== null}<RadioMark {checked} />{/if}
+  {#if leading}
+    <span class="flex shrink-0">{@render leading()}</span>
+  {:else if mark}
+    <StateMark state={mark} />
+  {:else if Icon}
+    <span class="grid w-4 shrink-0 place-items-center text-muted"><Icon size={iconSize} /></span>
+  {/if}
+  <span class={s.text()}>
+    <span class={cn('truncate', mono && 'mono')} use:fullText>
+      {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}{#if source}<span
+          class="ml-[7px] font-sans text-label text-muted"
+        >
+          {source}
+        </span>{/if}
+    </span>
+    {#if typeof detail === 'string'}
+      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
+    {:else if detail}
+      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>
+        {@render detail()}
+      </span>
+    {/if}
+  </span>
+  {#if value !== undefined}<span class={s.value()} use:fullText>{value}</span>{/if}
+  {#if status}
+    <span class={cn('max-w-[50%] shrink-0 truncate text-label', toneText[status.tone])} use:fullText>
+      {status.text}
+    </span>
+  {/if}
+  {@render trailing?.()}
+  {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
+  {#if hasKids}
+    <!-- Where the line to its children starts. -->
+    <span class="absolute top-[calc(50%+11px)] bottom-0 left-5 w-0.5 bg-line-strong" aria-hidden="true"
+    ></span>
+  {/if}
+{/snippet}

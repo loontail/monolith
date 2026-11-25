@@ -1,0 +1,189 @@
+// Menus (design-system.md 2.10): a menu that picks only picks.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { $, all, cleanup, click, focused, press, show } from './dom';
+import Menus from './fixtures/Menus.svelte';
+
+let seen: string[] = [];
+const log = (what: string) => void seen.push(what);
+
+beforeEach(() => void (seen = []));
+afterEach(cleanup);
+
+const rows = () => all('[role^="menuitem"]');
+const row = (text: string) => {
+  const el = rows().find((r) => r.textContent?.includes(text));
+  if (!el) throw new Error(`no row ${text}`);
+  return el;
+};
+
+describe('a menu that picks', () => {
+  it.each(['item', 'toggle', 'stepper'] as const)('throws when a %s stands in it', (wrong) => {
+    expect(() => show(Menus, { log, wrong, open: true })).toThrow(/picks only picks/);
+  });
+
+  it('opens on what is picked, moves with the arrows and picks', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect(focused()).toContain('Claude Work');
+    expect(row('Claude Work').getAttribute('aria-checked')).toBe('true');
+    await press('ArrowDown');
+    expect(focused()).toContain('Claude Personal');
+    await press('Enter');
+    expect(all('[role="menu"]')).toEqual([]);
+    expect($('#pick').textContent).toContain('personal');
+    expect(seen).toEqual(['personal']);
+  });
+
+  it('with a listener leaves the choice to its parent', async () => {
+    show(Menus, { log, decides: true });
+    await click('#pick');
+    await click(row('Claude Personal'));
+    expect(seen).toEqual(['personal', 'asked personal']);
+    expect($('#pick').textContent).toContain('work');
+  });
+
+  it('names its groups by the label over them', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    const group = $('[role="menu"] [role="group"]');
+    expect(document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Account');
+  });
+
+  it('is named by what opens it, or by its own name', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect($('[role="menu"]').getAttribute('aria-labelledby')).toBe('pick');
+    await press('Escape');
+    await click('#action');
+    expect($('[role="menu"]').getAttribute('aria-label')).toBe('More');
+  });
+
+  it('opens on its first row while nothing is picked; an empty value is one like any other', async () => {
+    const models = [
+      ['', 'As the account'],
+      ['opus', 'Opus'],
+    ] as const;
+    show(Menus, { log, models });
+    await click('#plain');
+    expect(focused()).toBe('As the account');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    await press('Enter');
+    expect(seen).toEqual(['model ']);
+    await click('#plain');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  });
+
+  it('says that there is nothing to pick, to the keys too', async () => {
+    show(Menus, { log });
+    await click('#plain');
+    expect(focused()).toBe('Nothing to choose');
+    expect(row('Nothing to choose').getAttribute('aria-disabled')).toBe('true');
+    await press('Enter');
+    expect(all('[role="menu"]')).toHaveLength(1);
+  });
+
+  it('is not used by the key that opened it, while that is held', async () => {
+    show(Menus, { log });
+    $('#pick').focus();
+    await press('Enter');
+    await press('ArrowDown');
+    for (const held of ['Enter', ' ']) await press(held, { repeat: true });
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect(seen).toEqual([]);
+    await press('Enter');
+    expect(seen).toEqual(['personal']);
+  });
+
+  it('gives the focus back to its trigger when a press outside leaves it nowhere', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    await click(document.body);
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(focused()).toBe('pick');
+  });
+
+  it('keeps a row that cannot be picked reachable, says why, and stays open', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    const off = row('Claude Client');
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    expect(off.getAttribute('aria-description')).toBe('Off for Claude Work chats');
+    await click(off);
+    expect(all('[role="menu"]')).toHaveLength(1);
+    await click(row('Claude Shared'));
+    expect(row('Claude Shared').getAttribute('aria-busy')).toBe('true');
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect($('#pick').textContent).toContain('work');
+  });
+
+  it('shows what is on its way and what failed, and reads it again without closing', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect($('[role="menu"]').textContent).toContain('Loading…');
+    expect($('[role="menu"] [role="alert"]').textContent).toBe('The rest could not be read');
+    await click(row('Try again'));
+    expect(seen).toEqual(['retry']);
+    expect(all('[role="menu"]')).toHaveLength(1);
+    await click(row('Link an AI account'));
+    expect(seen).toEqual(['retry', 'add']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it('closes on a second click on its trigger', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect(all('[role="menu"]')).toHaveLength(1);
+    await click('#pick');
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(focused()).toBe('pick');
+  });
+});
+
+describe('a menu of actions', () => {
+  it('runs one and closes; a disabled row does nothing', async () => {
+    show(Menus, { log });
+    await click('#action');
+    expect(row('Disabled').getAttribute('aria-disabled')).toBe('true');
+    await click(row('Disabled'));
+    expect(seen).toEqual([]);
+    await click(row('Find in page'));
+    expect(seen).toEqual(['find']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it('steps a value with the arrows, the buttons and Enter, and stays open', async () => {
+    show(Menus, { log });
+    await click('#action');
+    row('Zoom').focus();
+    await press('ArrowRight');
+    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 110%');
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 90%');
+    await click($('[aria-label="Larger"]'));
+    await click($('[aria-label="Larger"]'));
+    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 110%');
+    row('Zoom').focus();
+    await press('Enter');
+    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 100%');
+    expect(all('[role="menu"]')).toHaveLength(1);
+  });
+
+  it('toggles', async () => {
+    show(Menus, { log });
+    await click('#action');
+    expect(row('Word wrap').getAttribute('aria-checked')).toBe('false');
+    await click(row('Word wrap'));
+    await click('#action');
+    expect(row('Word wrap').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says the keys of a row to a screen reader once', async () => {
+    show(Menus, { log });
+    await click('#action');
+    const find = row('Find in page');
+    expect(find.getAttribute('aria-keyshortcuts')).toBe('Control+F');
+    expect(find.querySelector('[aria-hidden="true"]')?.textContent).toBe('Ctrl F');
+  });
+});

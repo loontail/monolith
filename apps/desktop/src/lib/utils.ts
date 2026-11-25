@@ -21,6 +21,7 @@ export const twMergeExtension = {
         'surface-card',
         'surface-detail',
         'surface-paper',
+        'surface-own',
         'dot-attention',
         'dot-ok',
         'dot-error',

@@ -1,0 +1,40 @@
+<script lang="ts">
+  // The lines of one row of a tree (design-system.md 2.10): for every level above it that goes on
+  // below, a bar; for its own the corner that leads to its mark and, unless it is the last, the bar.
+  // Row under row they are one unbroken line from the parent's mark to the last child.
+  import type { TreeLinesProps } from './types';
+
+  let { level, bars, last }: TreeLinesProps = $props();
+
+  /** The line of a level hangs under the middle of its parent's mark. */
+  const x = (of: number) => 20 + 33 * (of - 1);
+</script>
+
+<span aria-hidden="true">
+  {#each bars as bar, i (i)}
+    {#if bar}<span class="bar" style:left="{x(i + 1)}px"></span>{/if}
+  {/each}
+  <span class="corner" style:left="{x(level)}px"></span>
+  {#if !last}<span class="bar" style:left="{x(level)}px"></span>{/if}
+</span>
+
+<style>
+  .bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--line-strong);
+    pointer-events: none;
+  }
+  .corner {
+    position: absolute;
+    top: 0;
+    width: 17px;
+    height: 17px;
+    border: solid var(--line-strong);
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 8px;
+    pointer-events: none;
+  }
+</style>

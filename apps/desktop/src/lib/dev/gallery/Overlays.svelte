@@ -1,0 +1,411 @@
+<script lang="ts">
+  // DEV ONLY: what opens over the page. `acc`, `webm`, `plusf`, `cont` and `set` as drawn.
+  import {
+    AccountAvatar,
+    Button,
+    CardList,
+    ConfirmDialog,
+    ContextMenu,
+    Dialog,
+    IconButton,
+    Input,
+    Menu,
+    NavRow,
+    PickList,
+    Popover,
+    Select,
+    SettingRow,
+    Window,
+    type CloseReason,
+  } from '$lib/components/ui';
+  import {
+    ArrowRight,
+    Book,
+    Branch,
+    Ellipsis,
+    EyeOff,
+    File,
+    Folder,
+    Git,
+    Globe,
+    Menu as List,
+    Plug,
+    Shield,
+    Sliders,
+    Sparkle,
+    Sun,
+    Terminal,
+  } from '$lib/components/ui/icons';
+  import { ACCOUNTS } from './colors';
+  import { LONG } from './long';
+  import SetPage from './SetPage.svelte';
+
+  let { half = '' }: { half?: string } = $props();
+
+  let account = $state('work');
+  const pick = (to: string) => (account = to);
+  let zoom = $state(100);
+  let wrap = $state(true);
+  let query = $state('');
+  let project = $state<string | null>('atlas');
+  let step = $state<'root' | 'file'>('file');
+  let dialog = $state<'cont' | 'confirm' | 'settle' | 'long' | 'words' | 'set' | 'over' | 'search' | null>(
+    null,
+  );
+  let last = $state('');
+  const closed = (reason: CloseReason) => {
+    last = reason;
+    dialog = null;
+  };
+  const nothing = () => undefined;
+
+  const FILES = [
+    ['session.rs', 'crates/runtime/src'],
+    ['resize.rs', 'crates/runtime/tests'],
+    ['lib.rs', 'crates/pty/src'],
+    ['report.html', 'docs'],
+    ['README.md', ''],
+    ['Cargo.toml', ''],
+  ] as const;
+  let files = $derived(FILES.filter(([name]) => name.includes(query)));
+  const NAV = [
+    [Sliders, 'General'],
+    [Sun, 'Appearance'],
+    [List, 'Keyboard'],
+    null,
+    [Sparkle, 'AI accounts'],
+    [Branch, 'Git profiles'],
+    null,
+    [Folder, 'Projects'],
+    [Plug, 'Tools'],
+    [Shield, 'Permissions'],
+    null,
+    [Terminal, 'Editor and terminal'],
+    [Globe, 'Browser'],
+    [Book, 'About'],
+  ] as const;
+</script>
+
+<div class="flex flex-wrap items-center gap-2" data-overlays={half}>
+  <Menu.Root kind="pick">
+    <Menu.Trigger>
+      {#snippet child({ props })}
+        <Button {...props} size="sm" chevron data-open="acc">
+          {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
+          Claude Work
+        </Button>
+      {/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={344} align="end">
+      <Menu.Label>Account</Menu.Label>
+      <Menu.Picks value={account} onchange={pick}>
+        <Menu.Pick value="work" detail="Limit until 21:00" tone="attention">
+          {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={26} />{/snippet}
+          Claude Work <span class="text-muted">Team</span>
+        </Menu.Pick>
+      </Menu.Picks>
+      <Menu.Label>Continue in</Menu.Label>
+      <Menu.Picks value={account} onchange={pick}>
+        <Menu.Pick value="personal" detail="9% left" tone="attention">
+          {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={26} />{/snippet}
+          Claude Personal <span class="text-muted">Max</span>
+        </Menu.Pick>
+        <Menu.Pick value="client">
+          {#snippet leading()}<AccountAvatar letter="C" color={ACCOUNTS[2]} size={26} />{/snippet}
+          Claude Client <span class="text-muted">Pro</span>
+        </Menu.Pick>
+        <Menu.Pick value="lab" detail="Signed out" tone="error">
+          {#snippet leading()}<AccountAvatar letter="L" color={ACCOUNTS[3]} size={26} />{/snippet}
+          Claude Lab <span class="text-muted">Max</span>
+        </Menu.Pick>
+      </Menu.Picks>
+      <Menu.Add onselect={nothing}>Link an AI account</Menu.Add>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Menu.Root kind="action">
+    <Menu.Trigger>
+      {#snippet child({ props })}<IconButton
+          {...props}
+          label="More"
+          icon={Ellipsis}
+          data-open="webm"
+        />{/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={250} align="end">
+      <Menu.Item keys="Ctrl F" onselect={nothing}>Find in page</Menu.Item>
+      <Menu.Stepper
+        label="Zoom"
+        value="{zoom}%"
+        less="Smaller"
+        more="Larger"
+        onless={() => (zoom -= 10)}
+        onmore={() => (zoom += 10)}
+        reset={zoom === 100 ? undefined : { label: 'Reset zoom', onselect: () => (zoom = 100) }}
+      />
+      <Menu.Divider />
+      <Menu.Item onselect={nothing}>Copy address</Menu.Item>
+      <Menu.Item onselect={nothing} why="Not for a file">Open in system browser</Menu.Item>
+      <Menu.Item keys="F12" onselect={nothing}>Developer tools</Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Menu.Root kind="action">
+    <Menu.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="ghost" size="sm" chevron data-open="action">
+          Actions
+        </Button>{/snippet}
+    </Menu.Trigger>
+    <Menu.Content>
+      <Menu.Item icon={File} more onselect={nothing}>File</Menu.Item>
+      <Menu.Item icon={Git} iconSize={18} detail="Sign in to GitLab" tone="error" onselect={nothing}>
+        infra <span class="text-muted">main</span>
+      </Menu.Item>
+      <Menu.Item icon={Globe} busy onselect={nothing}>Browser</Menu.Item>
+      <Menu.Item icon={EyeOff} disabled onselect={nothing}>Private</Menu.Item>
+      <Menu.Toggle bind:checked={wrap} keys="Alt Z">Word wrap</Menu.Toggle>
+      <Menu.Loading />
+      <Menu.Failed text="The branches could not be read" onretry={nothing} />
+      <Menu.Divider />
+      <Menu.Item danger onselect={() => (dialog = 'confirm')}>Delete…</Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Popover.Root>
+    <Popover.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="ghost" size="sm" data-open="plusf">
+          + menu, File
+        </Button>{/snippet}
+    </Popover.Trigger>
+    <Popover.Content width={step === 'root' ? 200 : 330} label="Open">
+      {#if step === 'root'}
+        <PickList.Root label="Open">
+          <PickList.List>
+            <PickList.Item
+              value="file"
+              label="File"
+              icon={File}
+              iconSize={17}
+              more
+              onselect={() => (step = 'file')}
+            />
+            <PickList.Item value="git" label="Git" icon={Git} iconSize={17} more onselect={nothing} />
+            <PickList.Item value="web" label="Browser" icon={Globe} iconSize={17} onselect={nothing} />
+          </PickList.List>
+        </PickList.Root>
+      {:else}
+        <Popover.Head title="File" onback={() => (step = 'root')}>
+          {#snippet right()}
+            <Menu.Root kind="pick">
+              <Menu.Trigger>
+                {#snippet child({ props })}<Button
+                    {...props}
+                    variant="ghost"
+                    size="sm"
+                    chevron
+                    data-open="project"
+                  >
+                    {project}
+                  </Button>{/snippet}
+              </Menu.Trigger>
+              <Menu.Content align="end" label="Project">
+                <Menu.Picks bind:value={project} label="Project">
+                  <Menu.Pick value="atlas" icon={Folder}>atlas</Menu.Pick>
+                  <Menu.Pick value="billing-api" icon={Folder}>billing-api</Menu.Pick>
+                </Menu.Picks>
+              </Menu.Content>
+            </Menu.Root>
+          {/snippet}
+        </Popover.Head>
+        <PickList.Root bind:value={query} label="Find a file">
+          <PickList.Field placeholder="Find a file" />
+          <PickList.List max={288}>
+            {#each files as [name, folder] (name)}
+              <PickList.Item
+                value={name}
+                label={name}
+                match={query ? [[name.indexOf(query), name.indexOf(query) + query.length]] : []}
+                path={folder}
+                icon={File}
+                onselect={nothing}
+              />
+            {/each}
+            <PickList.Empty text="No file matches" />
+            <PickList.Add label="New file" onselect={nothing} />
+          </PickList.List>
+        </PickList.Root>
+      {/if}
+    </Popover.Content>
+  </Popover.Root>
+
+  <ContextMenu.Root>
+    <ContextMenu.Trigger>
+      {#snippet child({ props })}
+        <div
+          {...props}
+          class="rounded-md border border-dashed border-line-strong px-3 py-1"
+          data-open="context"
+        >
+          Right click
+        </div>
+      {/snippet}
+    </ContextMenu.Trigger>
+    <ContextMenu.Content label="File">
+      <ContextMenu.Item onselect={nothing}>Open</ContextMenu.Item>
+      <ContextMenu.Item keys="F2" onselect={nothing}>Rename</ContextMenu.Item>
+      <ContextMenu.Divider />
+      <ContextMenu.Item keys="Del" danger onselect={nothing}>Delete</ContextMenu.Item>
+    </ContextMenu.Content>
+  </ContextMenu.Root>
+
+  <Menu.Root kind="pick">
+    <Menu.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" chevron data-open="names">
+          Long names
+        </Button>{/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={230}>
+      <Menu.Label>{LONG}</Menu.Label>
+      <Menu.Picks bind:value={project}>
+        <Menu.Pick value="long" icon={Folder} detail={LONG} mark="needsYou">{LONG}</Menu.Pick>
+        <Menu.Pick value="off" icon={Folder} why="Not in {LONG}">{LONG}</Menu.Pick>
+      </Menu.Picks>
+      <Menu.Failed text={LONG} onretry={nothing} />
+      <Menu.Add onselect={nothing}>{LONG}</Menu.Add>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Popover.Root>
+    <Popover.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" data-open="info">
+          Long words
+        </Button>{/snippet}
+    </Popover.Trigger>
+    <Popover.Content width={330} pad="info" label="This page">
+      <div class="grid gap-3" data-narrow>
+        <span class="font-semibold">{LONG}</span>
+        <span class="text-muted">Not secure: {LONG}</span>
+        <Button full>Turn off all</Button>
+      </div>
+    </Popover.Content>
+  </Popover.Root>
+
+  {#each ['cont', 'confirm', 'settle', 'long', 'words', 'search', 'set'] as const as name (name)}
+    <Button variant="outline" size="sm" data-open={name} onclick={() => (dialog = name)}>{name}</Button>
+  {/each}
+  <span class="text-label text-muted" data-last>{last}</span>
+</div>
+
+<Dialog
+  open={dialog === 'cont'}
+  title="Continue in Claude Personal"
+  initialFocus="safe"
+  onclose={closed}
+  data-measure="dialog"
+>
+  <div
+    class="flex items-center gap-[13px] rounded-md border border-line px-4 py-[13px] leading-[1.35]"
+    data-measure="move"
+  >
+    <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />
+    <span>Claude Work<br /><span class="text-muted">Team</span></span>
+    <ArrowRight size={20} class="mx-2.5 shrink-0" />
+    <AccountAvatar letter="P" color={ACCOUNTS[0]} size={34} />
+    <span>Claude Personal<br /><span class="text-muted">Max</span></span>
+  </div>
+  <ul class="grid list-disc gap-[5px] pl-[18px]">
+    <li>The whole conversation is sent again.</li>
+    <li class="text-attention">Work conversation moves to a personal plan and its data terms.</li>
+  </ul>
+  {#snippet actions()}
+    <Button variant="ghost" data-safe onclick={() => closed('button')}>Cancel</Button>
+    <Button variant="primary" onclick={() => closed('button')}>Continue</Button>
+  {/snippet}
+</Dialog>
+
+<ConfirmDialog
+  open={dialog === 'confirm'}
+  title="Remove issue-tracker?"
+  text="From atlas"
+  confirm={{ label: 'Remove', danger: true }}
+  onconfirm={() => closed('button')}
+  oncancel={() => closed('esc')}
+/>
+<ConfirmDialog
+  open={dialog === 'settle'}
+  title="Run its programs?"
+  confirm={{ label: 'Allow' }}
+  settleMs={700}
+  onconfirm={() => closed('button')}
+  oncancel={() => closed('esc')}
+/>
+<Dialog open={dialog === 'long'} title="A form that does not fit" size="sm" onclose={closed}>
+  <CardList density="settings">
+    {#each Array.from({ length: 24 }, (_, i) => i) as i (i)}
+      <SettingRow label="Value {i}"><Input class="w-[200px]" aria-label="Value {i}" /></SettingRow>
+    {/each}
+  </CardList>
+  {#snippet aside()}<Button variant="ghost" onclick={() => closed('button')}>Cancel</Button>{/snippet}
+  {#snippet actions()}
+    <Button>Save as…</Button>
+    <Button variant="primary">Save</Button>
+  {/snippet}
+</Dialog>
+<Dialog open={dialog === 'words'} title="Delete {LONG}?" kind="alert" size="sm" onclose={closed} data-narrow>
+  <p class="text-muted">It is only on this computer: {LONG}</p>
+  {#snippet aside()}<Button variant="ghost" onclick={() => closed('button')}>Cancel</Button>{/snippet}
+  {#snippet actions()}<Button variant="danger" onclick={() => closed('button')}>Delete</Button>{/snippet}
+</Dialog>
+<Dialog open={dialog === 'search'} title="Search" placement="top" size="xl" onclose={closed}>
+  <PickList.Root bind:value={query} label="Search" class="flex-1">
+    <PickList.Field
+      placeholder="Search chats, files, commands and settings"
+      class="h-12 rounded-none border-x-0 border-t-0 border-line"
+    />
+    <PickList.List max={null} class="p-1.5">
+      <PickList.Group label="Files" strong>
+        {#each files as [name, folder] (name)}
+          <PickList.Item value={name} label={name} path={folder} icon={File} onselect={nothing} />
+        {/each}
+      </PickList.Group>
+      <PickList.Empty />
+    </PickList.List>
+  </PickList.Root>
+</Dialog>
+
+<Window
+  open={dialog === 'set' || dialog === 'over'}
+  title="Settings"
+  label="Settings"
+  onclose={closed}
+  data-measure="window"
+>
+  {#snippet nav()}
+    <div class="grid gap-px">
+      {#each NAV as entry, i (i)}
+        {#if entry}
+          <NavRow icon={entry[0]} iconSize={15} label={entry[1]} selected={i === 0} onclick={nothing} />
+        {:else}
+          <span class="h-[13px]"></span>
+        {/if}
+      {/each}
+    </div>
+  {/snippet}
+  <SetPage onask={() => (dialog = 'over')} />
+</Window>
+<Dialog
+  open={dialog === 'over'}
+  title="Over the window"
+  size="sm"
+  onclose={(reason) => ((last = reason), (dialog = 'set'))}
+>
+  <Select
+    value="30"
+    label="Archive after"
+    items={[
+      { value: '30', label: '30 days' },
+      { value: '90', label: '90 days' },
+    ]}
+  />
+  {#snippet actions()}<Button variant="ghost" onclick={() => (dialog = 'set')}>Cancel</Button>{/snippet}
+</Dialog>

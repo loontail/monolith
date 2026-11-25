@@ -180,9 +180,9 @@ describe('C5: where an account can change (source scan)', () => {
         expect(text, path).not.toMatch(/setDefaultProfile|pickAccount|setProjectDefault/u);
   });
 
-  it('the composer pick never writes the global default; only the footer does', () => {
+  it('nothing writes the global default', () => {
     const writers = Object.keys(SOURCES).filter((p) => /\.setDefaultProfile\(/u.test(SOURCES[p] ?? ''));
-    expect(writers).toEqual(['components/AccountMenu.svelte']);
+    expect(writers).toEqual([]);
     for (const path of [
       'components/Composer.svelte',
       'components/composer/HomeAccountChip.svelte',

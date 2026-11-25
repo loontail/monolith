@@ -4,16 +4,23 @@
 // - the pane is put exactly at its slot, and gone the moment the slot is;
 // - while a dialog, menu or popover is over the slot, the pane is frozen: a picture stands in
 //   and the engine's window is hidden until the overlay closes (about 70 ms, S8 5.10);
-// - what stays for longer (the floating context panel, notices) takes its part of the slot
-//   instead. Tooltips of the pane's own bar open upwards.
+// - what stays for longer (notices) takes its part of the slot instead. Tooltips of the pane's own
+//   bar open upwards.
 //
 // Calls are made one at a time and only the last wanted place is sent.
 
 import { isCovered, paneRect, type Rect } from './model';
 import { browserPort } from './port';
 
-/** Overlays that freeze the pane. Tooltips are not among them. */
+/**
+ * Overlays that freeze the pane: the primitives of components/ui (`data-overlay`) and, until the
+ * last area left them, the dialogs and menus before the redesign. Tooltips are not among them.
+ */
 const OVERLAYS = [
+  '[data-overlay="menu"]',
+  '[data-overlay="popover"]',
+  '[data-overlay="dialog"]',
+  '[data-overlay="sheet"]',
   '[data-slot="dialog-overlay"]',
   '[data-slot="dialog-content"]',
   '[data-slot="alert-dialog-overlay"]',
@@ -28,7 +35,7 @@ const OVERLAYS = [
 ].join(',');
 
 /** What stays over the centre for longer: the pane makes room for it. */
-const CUTS = '[data-context-overlay], [data-notices] > *';
+const CUTS = '[data-notices] > *, [data-overlay="notice"]';
 
 /** How long the picture stays under the live page after a freeze (it is live after 0.5 s). */
 const THAW_MS = 700;

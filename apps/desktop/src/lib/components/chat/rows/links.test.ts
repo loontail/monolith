@@ -150,7 +150,7 @@ describe('an Agent’s facts (W3-06b)', () => {
 });
 
 describe('opening a path (W3-06b)', () => {
-  beforeEach(() => layout.use('p-open-test'));
+  beforeEach(() => layout.forceClose(layout.tabs.map((tab) => tab.id)));
 
   it('a link with a line opens the source there; images and data open their viewers', () => {
     openResolved(known['src/main.rs'] as Resolved, 3);
@@ -162,8 +162,8 @@ describe('opening a path (W3-06b)', () => {
     openResolved(known['README.md'] as Resolved, 12);
     expect(layout.active).toMatchObject({ kind: 'file', title: 'README.md', line: 12 });
     // A folder opens nothing here.
-    const before = layout.set.tabs.length;
+    const before = layout.tabs.length;
     openResolved({ ...(known['README.md'] as Resolved), isDir: true }, null);
-    expect(layout.set.tabs.length).toBe(before);
+    expect(layout.tabs.length).toBe(before);
   });
 });
