@@ -8,7 +8,8 @@
   let { title, actions, children }: { title?: string; actions?: Snippet; children: Snippet } = $props();
 </script>
 
-<div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[34px] pb-2.5" data-settings-page>
+<!-- Room above for the focus ring of what stands beside the title. -->
+<div class="-mt-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[34px] pt-1 pb-2.5" data-settings-page>
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[22px] pb-[30px]">
     {#if title || actions}
       <div class="flex min-w-0 items-center gap-2">

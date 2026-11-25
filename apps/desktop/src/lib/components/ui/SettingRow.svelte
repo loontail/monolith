@@ -5,11 +5,15 @@
   import RowFrame from './RowFrame.svelte';
   import { setRowLabel } from './row-label';
   import { fullText } from './text';
+  import Tip from './Tip.svelte';
   import { toneText } from './tone';
   import type { SettingRowProps } from './types';
 
   let {
     label,
+    tip,
+    tone = 'fg',
+    struck = false,
     detail,
     detailTone = 'muted',
     icon: Icon,
@@ -23,6 +27,7 @@
   }: SettingRowProps = $props();
 
   const id = $props.id();
+  let name = $derived(cn('truncate', mono && 'mono', toneText[tone], struck && 'line-through'));
 
   setRowLabel({
     labelledby: `${id}-label`,
@@ -39,7 +44,15 @@
     <Icon size={16} class="shrink-0" />
   {/if}
   <span class="grid min-w-0 flex-1">
-    <span id="{id}-label" class={cn('truncate', mono && 'mono')} use:fullText>{label}</span>
+    {#if tip}
+      <Tip text={tip}>
+        {#snippet children({ props })}
+          <span {...props} id="{id}-label" class={name}>{label}</span>
+        {/snippet}
+      </Tip>
+    {:else}
+      <span id="{id}-label" class={name} use:fullText>{label}</span>
+    {/if}
     {#if detail}
       <!-- Why it was not done is read out when it comes. -->
       <span

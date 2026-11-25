@@ -170,7 +170,7 @@
     data-overlay="tooltip"
     {@attach overlay('tooltip', RADIUS)}
   >
-    <span class="min-w-0">{tip.text}</span>
+    <span class="min-w-0 whitespace-pre-line">{tip.text}</span>
     {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
   </div>
 {/if}
