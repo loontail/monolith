@@ -348,7 +348,7 @@ Text changes only; no code changed with them. New events of later work packages 
 - §1: while the setting "Checklist" is on (the default), a structured launch's generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, never the process env; `processStarted.checklist` says so.
 - §2: `taskListChanged` items keep `id`, and the event names its `source` (`tasks` or `todo`).
 - §3: a Workflow call's permission card has its own body (name, planned phases, usage caution, Ultracode note); its options and click-only answer are unchanged.
-- §4: `profile_set_feature(profileId, "checklist", on)`.
+- §4: `settings_set("chat.checklist", on)`, one switch for every account (AS-1).
 - §5: the Activity tab's Scheduled section with "Ask to cancel" (it fills the draft only) and its Checklist section; workflow and scheduling rows show live facts; the activity line's checklist chip replaces the sticky todo card. Details: activity.md "Workflows, schedules and the checklist (W3-01c)".
 ## 22. W3-07 changes (Permissions view, elicitation route)
 - §2: `elicitationCompleted {mcpServerName, elicitationId}` (stored, from `system/elicitation_complete`); `interactionClosed.reason` gains `completed` (a URL card the server confirmed while it was open; nothing is written); `processStarted.elicitationHook`.
