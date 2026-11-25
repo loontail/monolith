@@ -10,7 +10,7 @@
   import Notices from './Notices.svelte';
   import { projectRow, sideGroups, sideRows } from './side';
   import SideList from './SideList.svelte';
-  import { readAgain } from './start';
+  import { noCore, readAgain } from './start';
 
   const t = i18n.t;
 
@@ -44,9 +44,12 @@
   /** The button that reads the lists again after they could not be read. */
   const AGAIN = 'again';
 
-  /** What stands in the list's place, as it is drawn: nothing while it loads, Try again, Add project or the rows. */
+  /**
+   * What stands in the list's place, as it is drawn: nothing while it loads or while the core never
+   * answered (the centre says so), Try again, Add project or the rows.
+   */
   function middle(): string[] {
-    if (!app.loaded) return [];
+    if (!app.loaded || noCore()) return [];
     if (app.lists === null) return [AGAIN];
     if (app.projects.length === 0) return ['add'];
     return rows.filter((row) => row.kind !== 'empty').map((row) => row.id);
@@ -133,6 +136,8 @@
 
   {#if !app.loaded}
     <div class="flex h-[30px] shrink-0 items-center px-2.5"><LoadingState scale="row" /></div>
+  {:else if noCore()}
+    <!-- The core never answered: the centre says so, with the one Try again. -->
   {:else if app.lists === null}
     <!-- What the core did not say is not "none". -->
     <div class="shrink-0 px-2.5 py-1" data-side-failed>
