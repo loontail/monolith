@@ -186,6 +186,8 @@ export interface SelectProps<V extends string> extends RootButton {
   items?: readonly Choice<V>[];
   groups?: readonly { label: string; items: readonly Choice<V>[] }[];
   placeholder?: string;
+  /** What it shows is a problem ("Not found": the chosen one is gone): said in that tone, and named. */
+  tone?: 'attention';
   /** What the menu says when there is nothing to choose. */
   empty?: string;
   /** The button's width in px, where there is room. */

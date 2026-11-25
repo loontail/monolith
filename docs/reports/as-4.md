@@ -32,7 +32,7 @@ Date: 2026-11-25. Branch `task/as-4` on `main` (b79d66a9) with `task/as-1` (ce9e
 5. "Stopped after N crashes" counts real crashes (one automatic restart: 2).
 6. "Running" for removal and Locate is the quit's notion (would lose work); idle processes are ended.
 7. Project folders are roots of the chats only, not of Files.
-8. The WSL distribution name is read from the registry (`platform::wsl_distribution`); a gone shell says "Not found" without a tone (the Select has none).
+8. The WSL distribution name is read from the registry (`platform::wsl_distribution`).
 9. Merge with main: `git.pull`/`git.backgroundFetch` existed in AS-1 and in GT-1a; one definition kept, GT-1a's test kept.
 
 ## After its dependencies landed

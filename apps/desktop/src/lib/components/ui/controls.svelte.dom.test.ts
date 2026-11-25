@@ -521,6 +521,18 @@ describe('a select', () => {
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
     const empty = one(show(Select, { label: 'Profile', items: CHOICES, placeholder: 'Choose' }), 'button');
     expect([empty.getAttribute('aria-label'), empty.textContent.trim()]).toEqual(['Profile', 'Choose']);
+    expect(one(empty, 'span').classList.contains('text-faint')).toBe(true);
+    // A chosen one that is gone is a problem: in the attention tone, and named.
+    const gone = one(
+      show(Select, { label: 'Shell', items: CHOICES, placeholder: 'Not found', tone: 'attention' }),
+      'button',
+    );
+    expect([gone.getAttribute('aria-label'), gone.textContent.trim()]).toEqual([
+      'Shell: Not found',
+      'Not found',
+    ]);
+    expect([...one(gone, 'span').classList].filter((c) => c.startsWith('text-'))).toContain('text-attention');
+    expect(one(gone, 'span').classList.contains('text-faint')).toBe(false);
   });
 
   it('opens on its choice, and a pick chooses', async () => {
