@@ -1,6 +1,6 @@
 # FE-1: cleanup, file tab, editor (report)
 
-Date: 2026-11-25. Branch `task/fe-1` from `main` 48e57236 with `task/ds-3` and `task/sh-2` merged; `main` (b79d66a9: GT-1a, SH-1, R28) and `task/ds-3` (dd585968) merged again before the end. Spec: [redesign/files-editor.md](../design/redesign/files-editor.md) FE-1 (3.1, 3.2, 5.1, 5.3, 5.4, 2.5 to 2.8, 2.12, 2.13 closing).
+Date: 2026-11-25, integrated 2026-11-26. Branch `task/fe-1` from `main` 48e57236 with `task/ds-3` and `task/sh-2` merged; `main` (b79d66a9: GT-1a, SH-1, R28) and `task/ds-3` (dd585968) merged again; `main` 32815627 (all dependencies landed) merged last. Spec: [redesign/files-editor.md](../design/redesign/files-editor.md) FE-1 (3.1, 3.2, 5.1, 5.3, 5.4, 2.5 to 2.8, 2.12, 2.13 closing).
 
 ## What is built
 
@@ -27,6 +27,30 @@ Date: 2026-11-25. Branch `task/fe-1` from `main` 48e57236 with `task/ds-3` and `
 | all 68 `ref:` scenes, `tabs-*`, `plus-*`, `preview-*`, `layout-reload`, `shell-perf` | get there; no size failure (`tabs-keys` now looks for the strip's tab, not a chip) |
 | `node --test scripts/*.test.mjs` | 72 pass (`ui-debt.json` shorter by 9) |
 | `check.ps1 -Fast` after the last merge | 8 passed, 0 failed, 0 skipped |
+
+### Integration on main 32815627 (DS-3, BP-1, GP-1, BR-2, AS-1, GT-1b and SH-2 landed)
+
+All of FE-1's dependencies are on `main` now; it was merged into the branch with nine conflicts.
+
+- **Shell** (`TabStrip`, `actions.ts`): SH-2's last imports (`cn`, `focusPanelButton`) beside the file tab's focus requests; `dialogs.ts` hosts AS-1's `SettingsWindow` and FE-1's `file/UnsavedDialog`.
+- **Turn footer:** FE-1's "Changed files" (one in Diff, several as a menu) without the cost estimate AS-1 removed.
+- **Picked files:** both sides had written `pickedRoot`; `main`'s `roots.ts` and `FilesStore.rootOf` stay. AS-1's `openPicked` (the licences of About) opens through `openFile`, kept, in Edit. `roots.test.ts` builds `FilesStore` without the removed `chatsOf`.
+- **Git mocks:** `dev/mocks/git.ts` (one repository a project, `git-fails`) now builds its stand-in with `worldGitApi(world, over)`; `fileGit` (flag `file-git`) adds the diff and blame of `session.rs` on top of it and runs after it, so neither replaces the other.
+- **Settings:** the popover's Install opens Settings at Editor and terminal (AS-1 has no `languageServers` section).
+- `ui-debt.json`: the union of both lists, 181 files.
+- Found on the way: a read-only root that is one file (a picked file, the licences) said "This folder is read-only here."; it now says "This file is read-only here." (strip 10, `file.strip.rootFile`). The dev mocks give the licences a text, so `settings-licenses` shows the read-only file instead of "no longer there".
+
+No dependency left work waiting here: Diff and Blame wait for GT-4, the rest for FE-2 to FE-4 as below. `bindings.ts` was regenerated and equals the merge.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change |
+| `cargo test -p monolith-desktop` | 522 pass, 1 ignored |
+| `pnpm -C apps/desktop test` | 2214 and 92 pass |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `ref:file`, `ref-light:file`, `ref:chd`, `ref-light:chd` over Vite | pass sizes.mjs; looked at beside the pictures (the Files and Changes panels are FE-2's and GT-2's) |
+| `file-*` (17), `tabs-*`, `plus-*`, `preview-*`, `layout-reload`, `settings-licenses` | all get there, no console error |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 
 ## Deviations
 
