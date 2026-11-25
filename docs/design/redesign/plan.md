@@ -17,7 +17,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R5 | Unsaved files | Local drafts (hot exit); quitting never asks about them. The quit dialog lists only chats that would lose work and texts that neither save nor draft holds |
 | R6 | HTML files | A plain click in Files, the + menu and Search opens the browser, offline; "Open as text" is in the menu; chat links and text results open the source |
 | R7 | Git identity | `git-profiles.md` owns it: keys in the repository's local config on the user's pick with exact undo, `ProcessIdentity` for the app's own git, `monolith-hosts` for host APIs, GCM namespaces per profile. No token is stored by the app |
-| R7a | Host crate, prompts | One crate, `monolith-hosts` (the name `monolith-forge` in a draft means the same). HTTPS never prompts: a missing or refused sign-in is the typed failure "Sign in". An SSH key passphrase and an unknown host key are asked in Monolith's own Prompt dialog, through `monolith-relay` as `SSH_ASKPASS` with a one-operation token, only for an operation the user's click started; the answer is never stored or logged. GT-3 builds it, GP-2 may rely on it |
+| R7a | Host crate, prompts | One crate, `monolith-hosts` (the name `monolith-forge` in a draft means the same). HTTPS never prompts: a missing or refused sign-in is the typed failure "Sign in". An SSH key passphrase and an unknown host key are asked in Monolith's own Prompt dialog, through a small helper program as `SSH_ASKPASS` with a one-operation token (a new crate `monolith-askpass`: PT-1 removed the relay and its staging), only for an operation the user's click started; the answer is never stored or logged. GT-3 builds it, GP-2 may rely on it |
 | R8 | Git order | `gt-1a` (GT-1 step 1), then `gp-1`, then `gt-1b` (GT-1 step 2) |
 | R9 | Review queue | Deleted by FE-1 (both sides) |
 | R10 | Browser | Holes in the engine window first; the still picture is the fallback. Popover shadow over a live page only with the fallback. Identities of the old AI accounts are simply not read any more (R20): no listing, no move, no temporary card |
@@ -37,6 +37,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R24 | Hooks | Accepted at first sight in a trusted project, new or changed ones and config-named programs ask once |
 | R25 | Worktree trust | A new worktree whose trust items are byte-identical to its trusted project's inherits trust; anything else asks |
 | R26 | Data root and process names | Dev data `%LOCALAPPDATA%\Monolith-dev\<package>`; agents never touch another app's data or processes |
+| R27 | **Three separate kinds of profile** (user, 2026-11-25: "better make separate profiles: AI profiles, Git profiles and browser profiles") | AI accounts, Git profiles and browser profiles are independent: each has its own list, settings section, mark and choice per project, and none is derived from or linked to another. The rules are `browser.md` 0.1, which replaces every "identity by Git profile" in all specs. BP-1 builds the core, store, IPC, chip and rows; BR-3 draws the menu from it; BR-4 gives it its own settings section; GP-4 adds the row "Browser profile" to Settings › Projects. GP-1 and GP-3 have nothing to do with the browser: no `impl BrowserProfiles for GitIdentities`, no call of `retire` or `tabs_of`, no `browserTabs` in the remove plan; what is already written of it is deleted |
 
 ## 2. Packages
 
@@ -71,7 +72,7 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | gt-3 | GT-3 network, clone, pull requests | gt-1b, gp-2, gt-2 |
 | gt-4 | GT-4 diff, blame, history, conflicts | gt-1b, gt-2, fe-1 |
 | gp-3 | GP-3 Settings, Git profiles and commit picker | gp-1, as-1, gt-2 |
-| gp-4 | GP-4 Settings, Projects cards | gp-1, as-4, sh-4 |
+| gp-4 | GP-4 Settings, Projects cards (and the row "Browser profile", R27) | gp-1, as-4, sh-4 |
 | fe-1 | FE-1 cleanup, file tab, editor | ds-3, sh-2 |
 | fe-2 | FE-2 Files panel and find in files | fe-1 |
 | fe-3 | FE-3 saving, drafts, Diff and Blame hosts | fe-1, gt-4, ai-4 |
@@ -82,9 +83,10 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | ct-1 | CT-1 Context panel and CT-2 UI half | ds-3, sh-2, ai-1, ct-2, pt-1 |
 | ct-3 | CT-3 settings writer and Permissions | as-1, pt-1 |
 | ct-4 | CT-4 Settings, Tools and Add | ct-3, as-2, fe-3 |
+| bp-1 | BP-1 browser profiles (R27), own run beside the program | br-1 |
 | br-2 | BR-2 engine functions | br-1, sh-1 |
-| br-3 | BR-3 the pane's face | ds-3, sh-2, br-2 |
-| br-4 | BR-4 beside the chat, settings, focus | br-3, as-1, gp-3 |
+| br-3 | BR-3 the pane's face (identity menu of `browser.md` 0.1; merge task/bp-1 first if it has not landed) | ds-3, sh-2, br-2, bp-1 |
+| br-4 | BR-4 beside the chat, settings (with the section "Browser profiles"), focus | br-3, as-1, gp-3 |
 | ds-4 | DS-4 sweep and lock | all of the above |
 
 After ds-4: quality rounds over the whole app (every reference screen in both themes against its picture, live flows with the fakes, adversarial code review per crate and area, performance, accessibility), fixes, docs, STATUS.

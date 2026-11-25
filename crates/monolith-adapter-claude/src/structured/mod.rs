@@ -1,7 +1,7 @@
 //! A chat on the structured transport (ADR 0008; docs/design/chat-structured.md §1-§4):
 //! `claude -p --input-format stream-json --output-format stream-json --verbose
-//! --include-partial-messages --permission-prompt-tool stdio` on pipes, inside the
-//! kill-on-close job, with the Appendix B environment.
+//! --include-partial-messages --include-hook-events --permission-prompt-tool stdio` on pipes,
+//! inside the kill-on-close job, with the Appendix B environment.
 //!
 //! A [`ChatSession`] lives as long as the chat is open in the app and outlives its
 //! processes: one long-lived process at a time, each user message one stdin line. After
@@ -91,6 +91,7 @@ pub const STREAM_FLAGS: &[&str] = &[
     "stream-json",
     "--verbose",
     "--include-partial-messages",
+    "--include-hook-events",
     "--permission-prompt-tool",
     "stdio",
 ];
