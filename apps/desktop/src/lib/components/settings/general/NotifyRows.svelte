@@ -3,7 +3,7 @@
   // notification. They show only while Monolith is not the active window, name only the chat and
   // the tool (or the account and its limit), and a click only opens, never answers (brief 8.4, 8.8).
   // "A chat needs you" also drives the count on the taskbar button.
-  import { Button } from '$lib/components/ui/button/index.js';
+  import { Button } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { settings, windowOptions } from '$lib/stores';
   import SwitchRow from './SwitchRow.svelte';
@@ -46,12 +46,7 @@
       data-notify-state="offInWindows"
     >
       {t('notify.offInWindows')}
-      <Button
-        variant="ghost"
-        size="sm"
-        class="h-6"
-        onclick={() => void windowOptions.openSettings('notifications')}
-      >
+      <Button variant="ghost" size="sm" onclick={() => void windowOptions.openSettings('notifications')}>
         {t('lifetime.openWindowsSettings')}
       </Button>
     </p>

@@ -5,13 +5,13 @@
   import { cn } from '$lib/utils';
   import type { MenuContentProps } from '../types';
   import { menuPanel } from './look';
-  import { PANEL_RADIUS, WINDOW_GAP } from './place';
-  import { contentMenu } from './state';
+  import { heightOfPicks, PANEL_RADIUS, WINDOW_GAP } from './place';
+  import { menuAround } from './state';
   import { typeahead } from './typeahead';
 
   let {
     width,
-    maxHeight,
+    maxPicks,
     side = 'bottom',
     align = 'start',
     offset = 4,
@@ -21,30 +21,68 @@
     children,
   }: MenuContentProps = $props();
 
-  const menu = contentMenu();
+  const menu = menuAround('Content');
   const find = typeahead();
 
   let panel = $state<HTMLElement | null>(null);
+  /** Px, where it has more rows than it may show. */
+  let height = $state<number>();
 
   let box = $derived(
     [
       width === undefined ? '' : `width: ${width}px`,
-      `max-height: min(${maxHeight === undefined ? '60vh' : `${maxHeight}px`}, var(--bits-dropdown-menu-content-available-height))`,
+      `max-height: min(${height === undefined ? '' : `${height}px, `}60vh, var(--bits-dropdown-menu-content-available-height))`,
     ]
       .filter(Boolean)
       .join('; '),
   );
 
-  /** A menu that picks opens on what is picked. */
-  async function enter(e: Event) {
-    if (menu.kind !== 'pick') return;
-    e.preventDefault();
+  function measure(): void {
+    if (panel && maxPicks !== undefined) height = heightOfPicks(panel, maxPicks);
+  }
+
+  $effect(() => {
+    if (!panel || maxPicks === undefined) return;
+    const frame = requestAnimationFrame(measure);
+    const changes = new MutationObserver(measure);
+    changes.observe(panel, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+    };
+  });
+
+  /** The focus goes to what is picked, and that into the middle of what is seen of the rows. */
+  async function goToPick(): Promise<void> {
+    if (!menu.open || !panel) return;
+    measure();
     await tick();
     const row =
-      panel?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
-      panel?.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled], [aria-disabled="true"])');
-    (row ?? panel)?.focus({ preventScroll: true });
-    row?.scrollIntoView?.({ block: 'nearest' });
+      panel.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      panel.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])');
+    (row ?? panel).focus({ preventScroll: true });
+    if (!row) return;
+    // Only the menu scrolls, not what is under it.
+    const [box, at] = [panel.getBoundingClientRect(), row.getBoundingClientRect()];
+    panel.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+  }
+
+  /**
+   * A menu that picks opens on what is picked. In the next frame it has its place and its height,
+   * and the press that opened it, which would take the focus back, is over.
+   */
+  function enter(event: Event): void {
+    if (menu.kind !== 'pick') return;
+    event.preventDefault();
+    requestAnimationFrame(() => void goToPick());
+  }
+
+  /** A press outside, also on the trigger, closes the menu and leaves the focus nowhere. */
+  function leave(): void {
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (!menu.open && (at === null || at === document.body)) menu.trigger?.focus({ preventScroll: true });
+    });
   }
 </script>
 
@@ -60,7 +98,9 @@
     preventScroll={false}
     onkeydowncapture={find}
     onOpenAutoFocus={enter}
+    onCloseAutoFocus={leave}
     aria-label={label}
+    aria-labelledby={label === undefined ? menu.trigger?.id || undefined : undefined}
     class={cn(menuPanel, 'origin-(--bits-dropdown-menu-content-transform-origin)', className)}
     style={box}
     data-overlay="menu"

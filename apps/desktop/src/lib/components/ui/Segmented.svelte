@@ -2,6 +2,7 @@
   // One of two or three short words, in one control (design-system.md 2.10).
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
   import type { SegmentedProps } from './types';
 
@@ -15,13 +16,14 @@
     ...rest
   }: SegmentedProps<V> = $props();
 
-  function set(next: string): void {
-    if (onchange) onchange(next as V);
-    else value = next as V;
+  function set(key: string): void {
+    const next = fromKey<V>(key);
+    if (onchange) onchange(next);
+    else value = next;
   }
 </script>
 
-<RadioGroup.Root bind:value={() => value ?? '', set} {disabled} orientation="horizontal">
+<RadioGroup.Root bind:value={() => toKey(value), set} {disabled} orientation="horizontal">
   {#snippet child({ props })}
     <div
       aria-label={label}

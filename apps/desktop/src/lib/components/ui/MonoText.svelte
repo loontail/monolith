@@ -18,5 +18,5 @@
     <bdi dir="ltr">{text}</bdi>
   </span>
 {:else}
-  <span {...rest} class={cn('mono select-text', className)}>{text}</span>
+  <span {...rest} class={cn('mono wrap-anywhere select-text', className)}>{text}</span>
 {/if}

@@ -3,7 +3,9 @@
   import { Popover } from 'bits-ui';
   import type { MenuTriggerProps } from './types';
 
-  let { child, disabled = false }: MenuTriggerProps = $props();
+  const uid = $props.id();
+
+  let { id, child, disabled = false }: MenuTriggerProps = $props();
 </script>
 
-<Popover.Trigger {disabled} {child} />
+<Popover.Trigger id={id ?? uid} {disabled} {child} />

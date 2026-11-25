@@ -1,6 +1,6 @@
 <script lang="ts">
   // A field that finds (design-system.md 2.10): panels (30 px) and popovers (34 px). The clear button
-  // stands there while there is something to clear; `FieldToggle`s before it.
+  // stands there while there is something to clear and it may be; `FieldToggle`s after it.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -44,7 +44,7 @@
     </span>
   {/snippet}
   {#snippet trailing()}
-    {#if value !== ''}
+    {#if value !== '' && !rest.disabled && !rest.readonly}
       <IconButton label={i18n.t('ui.clear')} icon={X} size="xs" class="mx-0.5" onclick={clear} />
     {/if}
     {@render toggles?.()}

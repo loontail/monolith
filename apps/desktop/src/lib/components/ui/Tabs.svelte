@@ -1,11 +1,9 @@
 <script lang="ts" generics="V extends string">
   // Underlined tabs of a panel (Loaded, Usage, Log). Arrows, Home and End move and switch. They stay
   // at the top while the panel scrolls under them.
-  import { mergeProps, Tabs } from 'bits-ui';
   import { cn } from '$lib/utils';
-  import Pressable from './Pressable.svelte';
-  import { tabKeys } from './tab-keys';
-  import type { TabsProps } from './types';
+  import TabRow from './TabRow.svelte';
+  import type { Choice, TabsProps } from './types';
 
   let {
     value = $bindable(),
@@ -17,43 +15,28 @@
     ...rest
   }: TabsProps<V> = $props();
 
-  function set(next: string): void {
-    if (next === value) return;
-    if (onchange) onchange(next as V);
-    else value = next as V;
+  function choose(next: V): void {
+    if (onchange) onchange(next);
+    else value = next;
   }
+
+  const look = (item: Choice<V>) =>
+    cn(
+      'flex h-10 items-center border-b-2 px-2.5 whitespace-nowrap',
+      item.value === value ? 'border-fg text-fg' : 'border-transparent text-muted over:text-fg',
+    );
 </script>
 
-<Tabs.Root bind:value={() => value ?? '', set} class="contents">
-  <Tabs.List>
-    {#snippet child({ props })}
-      <div
-        aria-label={label}
-        {...mergeProps(props, rest)}
-        class={cn(
-          'sticky top-0 z-sticky flex shrink-0 gap-0.5 border-b border-line surface-own px-2',
-          className,
-        )}
-      >
-        {#each items as item (item.value)}
-          <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
-            {#snippet child({ props: tab })}
-              <Pressable
-                {...tabKeys(tab, set)}
-                inset
-                why={item.why}
-                aria-controls={controls}
-                class={cn(
-                  'flex h-10 items-center border-b-2 px-2.5 whitespace-nowrap',
-                  item.value === value ? 'border-fg text-fg' : 'border-transparent text-muted over:text-fg',
-                )}
-              >
-                {item.label}
-              </Pressable>
-            {/snippet}
-          </Tabs.Trigger>
-        {/each}
-      </div>
-    {/snippet}
-  </Tabs.List>
-</Tabs.Root>
+<TabRow
+  {...rest}
+  {value}
+  {label}
+  {items}
+  {controls}
+  {choose}
+  {look}
+  inset
+  class={cn('sticky top-0 z-sticky flex shrink-0 gap-0.5 border-b border-line surface-own px-2', className)}
+>
+  {#snippet children(item)}{item.label}{/snippet}
+</TabRow>

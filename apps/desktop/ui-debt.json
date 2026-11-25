@@ -1,5 +1,5 @@
 {
-  "max": 200,
+  "max": 197,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -145,9 +145,6 @@
     "src/lib/components/settings/GeneralSection.svelte",
     "src/lib/components/settings/ProjectsSection.svelte",
     "src/lib/components/settings/TerminalSection.svelte",
-    "src/lib/components/settings/general/NotifyRows.svelte",
-    "src/lib/components/settings/general/SwitchRow.svelte",
-    "src/lib/components/settings/general/WindowRows.svelte",
     "src/lib/components/settings/languages/FeaturesPanel.svelte",
     "src/lib/components/settings/languages/ServerRow.svelte",
     "src/lib/components/settings/languages/ServersPanel.svelte",

@@ -10,6 +10,7 @@
     Skeleton,
     Tip,
   } from '$lib/components/ui';
+  import { LONG } from './long';
   import Row from './Row.svelte';
 
   const PATH = 'C:\\src\\atlas\\crates\\runtime\\src\\session\\lifecycle\\resize.rs';
@@ -31,6 +32,8 @@
   <span>Commit <MonoText text="3f9c2ab" /> of today</span>
   <span class="w-[230px] min-w-0"><MonoText text={PATH} path /></span>
   <span class="w-[230px] min-w-0"><MonoText text="docs/a.md" path /></span>
+  <p class="w-[230px]" data-narrow>Failed in <MonoText text={LONG} />.</p>
+  <p class="w-[230px]" data-narrow>Failed in <CodeText>{LONG}</CodeText>.</p>
 </Row>
 <Row name="cut text">
   <span class="w-[160px] truncate" use:fullText>Rename symbols through the language server</span>
@@ -42,6 +45,12 @@
   </Tip>
   <Tip text="Opens above" side="top" keys={['Ctrl', 'K']}>
     {#snippet children({ props })}<span {...props} class="text-muted">above</span>{/snippet}
+  </Tip>
+  <Tip text="Opens on the left" side="left">
+    {#snippet children({ props })}<span {...props} class="text-muted" data-tip-left>left</span>{/snippet}
+  </Tip>
+  <Tip text="Opens on the right" side="right">
+    {#snippet children({ props })}<span {...props} class="text-muted" data-tip-right>right</span>{/snippet}
   </Tip>
   <Tip text="None" off>
     {#snippet children({ props })}<span {...props} class="text-muted">none</span>{/snippet}
@@ -57,6 +66,7 @@
 <Row name="divider">
   <Divider data-measure="divider" />
   <Divider label="Continued in Claude Personal, 19:42" />
+  <span class="w-[258px]" data-narrow><Divider label={LONG} /></span>
   <span class="flex items-center">left<Divider vertical />right</span>
 </Row>
 <Row name="skeleton">

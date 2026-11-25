@@ -10,7 +10,11 @@
       return kind;
     },
     look: 'menu',
+    get open() {
+      return open;
+    },
     close: () => (open = false),
+    trigger: null,
     label: undefined,
   });
 </script>

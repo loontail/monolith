@@ -7,12 +7,15 @@
     IconButton,
     PanelButton,
     Pressable,
+    Select,
     Spinner,
+    Switch,
     type ButtonProps,
     type IconButtonProps,
   } from '$lib/components/ui';
   import {
     ArrowLeft,
+    ArrowUp,
     Branch,
     Ellipsis,
     PanelAgents,
@@ -39,6 +42,19 @@
   const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['md', 'sm', 'strip', 'chip'];
   const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'sm', 'md', 'lg'];
   const PRESSED = 'hover active';
+
+  /** The states of a button, forced or as props. */
+  const STATES = [
+    {},
+    { 'data-force': 'hover' },
+    { 'data-force': PRESSED },
+    { 'data-force': 'focus-visible' },
+    { 'aria-expanded': 'true' },
+    { disabled: true },
+    { why: 'Set by your organization' },
+    { busy: true },
+  ] as const;
+  const TABS = [{ name: 'Rest' }, { name: 'On', on: true }, { name: 'Focus', force: 'focus-visible' }];
 
   let presses = $state(0);
   let wrap = $state(false);
@@ -95,6 +111,54 @@
   </span>
 </Row>
 
+<Row name="on">
+  {#each ['ghost', 'outline'] as const as variant (variant)}
+    <Button {variant} pressed>On</Button>
+    <Button {variant} pressed data-force="hover">On, hover</Button>
+    <Button {variant} pressed data-force="focus-visible">On, focus</Button>
+    <Button {variant} pressed disabled>On, off</Button>
+  {/each}
+</Row>
+
+<!-- A running button is as wide as it was. -->
+{#each [false, true] as busy (busy)}
+  <Row name={busy ? 'busy' : 'at rest'}>
+    <Button {busy} variant="primary" data-same="words">Commit</Button>
+    <Button {busy} variant="primary" hint="Ctrl Enter" data-same="hint">Allow once</Button>
+    <Button {busy} variant="danger" data-same="danger">Delete</Button>
+    <Button {busy} variant="link" data-same="link">Open</Button>
+    {#each SIZES as size (size)}
+      <Button {busy} {size} icon={Plus} data-same="icon-{size}">Add</Button>
+      <Button {busy} {size} variant="outline" chevron data-same="chevron-{size}">30 days</Button>
+    {/each}
+    <Button {busy} size="sm" chevron data-same="leading">
+      {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
+      Claude Work
+    </Button>
+    <Button {busy} size="chip" variant="ghost" class="max-w-[90px]" data-same="cut">
+      <span class="truncate">a-name-that-does-not-fit</span>
+    </Button>
+    <Select
+      {busy}
+      label="Account"
+      value="w"
+      items={[{ value: 'w', label: 'Claude Work', leading: work }]}
+      onchange={() => undefined}
+      data-same="select-leading"
+    />
+    <Select
+      {busy}
+      label="Shell"
+      value="a"
+      items={[{ value: 'a', label: 'PowerShell 7' }]}
+      onchange={() => undefined}
+      data-same="select"
+    />
+    <Switch {busy} label="Saving" checked onchange={() => undefined} data-same="switch" />
+    <IconButton {busy} label="Search" icon={Search} data-same="icon" />
+  </Row>
+{/each}
+
 {#each ICON_SIZES as size (size)}
   <Row name="icon {size}">
     <IconButton label="Close" icon={X} {size} data-measure="icon-{size}" data-walk="icon-{size}" />
@@ -107,6 +171,14 @@
     <IconButton label="Close" icon={X} {size} busy />
     <IconButton label="Stop" icon={Stop} {size} variant="outline" />
     <IconButton label="Search" icon={Search} {size} variant="primary" keys={['Ctrl', 'K']} />
+  </Row>
+{/each}
+
+{#each ['outline', 'primary'] as const as variant (variant)}
+  <Row name="icon {variant}">
+    {#each STATES as state, i (i)}
+      <IconButton label="Send" icon={ArrowUp} size="lg" {variant} {...state} />
+    {/each}
   </Row>
 {/each}
 
@@ -131,7 +203,17 @@
     <PanelButton label="Files" icon={PanelFiles} on onclick={() => undefined} />
     <PanelButton label="Context" icon={PanelContext} mark="needsYou" on={false} onclick={() => undefined} />
     <PanelButton label="Context" icon={PanelContext} mark="failed" on onclick={() => undefined} />
-    <PanelButton label="Files" icon={PanelFiles} on={false} onclick={() => undefined} data-force="hover" />
+  </span>
+</Row>
+<Row name="their states">
+  <span class="flex items-center gap-0.5 px-3 py-2 surface-side">
+    {#each [false, true] as on (on)}
+      <PanelButton label="Files" icon={PanelFiles} {on} onclick={() => undefined} />
+      {#each ['hover', PRESSED, 'focus-visible'] as force (force)}
+        <PanelButton label="Files" icon={PanelFiles} {on} onclick={() => undefined} data-force={force} />
+      {/each}
+      <PanelButton label="Files" icon={PanelFiles} {on} onclick={() => undefined} disabled />
+    {/each}
   </span>
 </Row>
 
@@ -164,4 +246,19 @@
       <Spinner size={16} />Fetch
     </Pressable>
   </span>
+  <!-- In a box that clips: the focus is inside. -->
+  <span class="flex overflow-hidden rounded-md border border-line">
+    {#each TABS as tab (tab.name)}
+      <Pressable
+        inset
+        pressed={tab.on ?? false}
+        class="px-3 py-1.5 text-label text-muted over:bg-hover over:text-fg aria-pressed:bg-selected aria-pressed:text-fg"
+        data-force={tab.force}
+      >
+        {tab.name}
+      </Pressable>
+    {/each}
+  </span>
 </Row>
+
+{#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}

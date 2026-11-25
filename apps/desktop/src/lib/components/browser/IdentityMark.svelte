@@ -1,8 +1,8 @@
 <script lang="ts">
   // The mark of an identity: the Git profile's letters on its colour, or the mark of one that
   // keeps nothing. Its name stands beside it.
-  import { EyeOff, GitBranch } from '$lib/components/ui/icons';
   import type { Identity } from '$lib/browser/model';
+  import { EyeOff, GitBranch } from '$lib/components/ui/icons';
   import { browser } from '$lib/stores';
   import ProfileAvatar from '../ProfileAvatar.svelte';
 
@@ -18,6 +18,6 @@
 {:else}
   <!-- Its own box: a menu sizes the icons of its rows. -->
   <span class="shrink-0" style:width="{size}px" style:height="{size}px">
-    <Icon class="size-full text-faint" aria-hidden="true" />
+    <Icon class="size-full text-faint" />
   </span>
 {/if}

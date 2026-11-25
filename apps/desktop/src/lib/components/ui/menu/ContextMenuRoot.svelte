@@ -7,7 +7,16 @@
 
   let { open = $bindable(false), children }: { open?: boolean; children: Snippet } = $props();
 
-  setMenu({ kind: 'action', look: 'context', close: () => (open = false), label: undefined });
+  setMenu({
+    kind: 'action',
+    look: 'context',
+    get open() {
+      return open;
+    },
+    close: () => (open = false),
+    trigger: null,
+    label: undefined,
+  });
 </script>
 
 <ContextMenu.Root bind:open>

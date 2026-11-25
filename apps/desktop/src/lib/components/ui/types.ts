@@ -62,7 +62,10 @@ export interface SpinnerProps {
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
-  /** Before the label; a running button has a spinner there. */
+  /**
+   * Before the label. A running button has its spinner there; without an icon or a mark it stands in
+   * the chevron's place, or over the words. The width stays.
+   */
   icon?: IconComponent;
   leading?: Snippet;
   /** It opens a menu. */
@@ -171,7 +174,9 @@ export interface SelectProps<V extends string> extends RootButton {
   items?: readonly Choice<V>[];
   groups?: readonly { label: string; items: readonly Choice<V>[] }[];
   placeholder?: string;
-  /** The button's width in px. */
+  /** What the menu says when there is nothing to choose. */
+  empty?: string;
+  /** The button's width in px, where there is room. */
   width?: number;
   why?: string;
   busy?: boolean;
@@ -313,7 +318,7 @@ export type FileStatus = 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | '?' | '!';
 
 export interface StatusLetterProps extends Root {
   status: FileStatus;
-  /** Where a renamed or copied file came from, and its name now: the tooltip. */
+  /** Where a renamed or copied file came from, and its name now: the tooltip and the description. */
   from?: string;
   to?: string;
 }
@@ -370,6 +375,8 @@ export interface MenuRootProps {
 }
 
 export interface MenuTriggerProps {
+  /** The id of what opens it. */
+  id?: string;
   disabled?: boolean;
   /** Spread `props` on what opens the menu. */
   child: Snippet<[{ props: Record<string, unknown> }]>;
@@ -378,8 +385,8 @@ export interface MenuTriggerProps {
 export interface MenuContentProps {
   /** Px; without it as wide as its rows, at least 200. */
   width?: number;
-  /** It scrolls from this height, px (60 % of the window). */
-  maxHeight?: number;
+  /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
+  maxPicks?: number;
   side?: Side;
   align?: Align;
   offset?: number;
@@ -448,6 +455,11 @@ export interface MenuStepperProps {
 export interface MenuAddProps {
   onselect: () => void;
   children: Snippet;
+}
+
+export interface MenuEmptyProps {
+  /** "Nothing to choose" */
+  text?: string;
 }
 
 export interface MenuFailedProps {
@@ -818,10 +830,7 @@ export interface BarProps extends Plain {
   children?: Snippet;
 }
 
-export interface TabsProps<V extends string> extends Omit<
-  HTMLAttributes<HTMLDivElement>,
-  'onchange' | 'title' | 'role'
-> {
+export interface TabsProps<V extends string> extends Root {
   value?: V;
   label: string;
   items: readonly Choice<V>[];

@@ -11,11 +11,11 @@
   <div
     {...rest}
     class={cn(
-      'flex w-full items-center gap-3.5 text-label text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line',
+      'flex w-full items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line',
       className,
     )}
   >
-    {label}
+    <span class="min-w-0 text-center wrap-anywhere">{label}</span>
   </div>
 {:else if vertical}
   <span

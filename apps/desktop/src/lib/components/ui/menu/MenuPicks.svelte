@@ -2,6 +2,7 @@
   // Rows of which one is the current one. With a listener the parent decides: a pick that asks first
   // does not move the check.
   import { DropdownMenu } from 'bits-ui';
+  import { fromKey, toKey } from '../choice';
   import type { MenuPicksProps } from '../types';
   import { menuOf } from './state';
 
@@ -11,13 +12,14 @@
   const labelledby = menu.label;
   menu.label = undefined;
 
-  function set(next: string) {
+  function set(key: string) {
+    const next = fromKey(key);
     if (onchange) onchange(next);
     else value = next;
   }
 </script>
 
-<DropdownMenu.RadioGroup bind:value={() => value ?? '', set}>
+<DropdownMenu.RadioGroup bind:value={() => toKey(value), set}>
   {#snippet child({ props })}
     <div {...props} aria-label={label} aria-labelledby={label ? undefined : labelledby}>
       {@render children()}
