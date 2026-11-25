@@ -267,8 +267,13 @@ describe('a diff', () => {
     show(Parts, { part: 'diff', log, rows: rows(30), cap: 10 });
     expect(drawn()).toBe(10);
     expect($('[role="group"]').getAttribute('style')).toContain('color: red');
+    button('Show all').focus();
     await click(button('Show all'));
     expect(drawn()).toBe(30);
+    // The button went; the focus is on the first row that came in its place.
+    expect(focused()).toContain('line 10');
+    (document.activeElement as HTMLElement).blur();
+    expect(all('[role="group"] [tabindex]')).toEqual([]);
   });
 
   it('says which fold was asked for', async () => {

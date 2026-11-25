@@ -22,11 +22,10 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { git } from '$lib/git';
-  import { gitApi, type GitLog, type Repo } from '$lib/git/api';
+  import { readLog, type GitLog, type GitLogScope, type Repo } from '$lib/git/compat';
   import { layoutGraph, withWorkingRow, WORKING_ID, type GraphItem } from '$lib/git/graph';
   import { filterCommits, refsByCommit, type Change } from '$lib/git/model';
   import { openRepo } from '$lib/git/open';
-  import type { GitLogScope } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import IconButton from '../IconButton.svelte';
   import type { TabViewProps } from '../shell/registry';
@@ -78,8 +77,7 @@
     let done = false;
     loading = true;
     const started = performance.now();
-    void gitApi
-      .gitLog(id, asked.scope, asked.max)
+    void readLog(id, asked.scope, asked.max)
       .then((r) => {
         if (loadedKey !== key) return;
         if (r.status === 'ok') {
@@ -174,6 +172,7 @@
   let changeSource = $derived.by(() => {
     if (!change) return null;
     if (change.untracked) return { kind: 'untracked' as const, path: change.path };
+    if (change.group === 'conflict') return { kind: 'conflict' as const, path: change.path };
     if (change.group === 'staged') return { kind: 'staged' as const, path: change.path, from: change.from };
     return { kind: 'unstaged' as const, path: change.path, from: change.from };
   });

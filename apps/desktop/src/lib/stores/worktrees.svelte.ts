@@ -3,7 +3,7 @@
 // create dialog and the removal dialog. Reads (the plan, the list, the removal checks) run
 // when the user turns the toggle on or opens a dialog. Every write is a method a click calls:
 // create (git runs the repository's hooks, only after the project's trust, C10), remove
-// (after the BG-56 checks) and Open folder (C4). Monolith never fetches, commits or pushes.
+// (after the BG-56 checks) and Open folder (C4). Nothing here fetches, commits or pushes.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -214,7 +214,7 @@ export class WorktreesStore {
     if (!prompt?.plan || !this.canCreate() || !prompt.base) return false;
     const { request, plan, base } = prompt;
     this.create = { ...prompt, busy: true, error: null };
-    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.name));
+    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.branch));
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
       // Not trusted (any more), or the name was taken meanwhile: show the fresh plan.
@@ -293,7 +293,7 @@ export class WorktreesStore {
     const prompt = this.removal;
     if (!prompt?.check || !this.canRemove()) return false;
     const { worktreeId } = prompt;
-    const branch = prompt.check.worktree.branch;
+    const branch = prompt.check.branch ?? '';
     this.removal = { ...prompt, busy: true, error: null };
     const result = await call(() => this.#rt().worktrees.remove(worktreeId, prompt.confirmed));
     if (this.removal?.worktreeId !== worktreeId) return false;

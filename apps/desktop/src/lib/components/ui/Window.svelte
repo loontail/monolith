@@ -1,28 +1,46 @@
 <script lang="ts">
   // A window over the app (Settings): its menu at the left, its pages at the right. It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
-  // first, alone.
+  // first, alone. Menus and popovers close when it opens.
   import { Dialog, mergeProps } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { overlay } from '$lib/overlays.svelte';
+  import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
+  import { setModal } from './around';
   import { focusables, giveBack, openers } from './focus';
   import IconButton from './IconButton.svelte';
   import { X } from './icons';
   import type { CloseReason, WindowProps } from './types';
 
-  let { open, title, label, nav, children, onclose, class: className, ...rest }: WindowProps = $props();
+  let {
+    open = $bindable(false),
+    title,
+    label,
+    nav,
+    children,
+    onclose,
+    class: className,
+    ...rest
+  }: WindowProps = $props();
 
   const t = i18n.t;
   const RADIUS = 14;
+  setModal();
 
   let content = $state<HTMLElement | null>(null);
   let menu = $state<HTMLElement>();
   let back: HTMLElement[] = [];
 
+  // Before its content is there: a field in it takes the focus as soon as it is, and what floats over
+  // the page would float over it, and hear Esc after it.
+  $effect.pre(() => {
+    if (!open) return;
+    back = openers();
+    overlays.closeFloating();
+  });
+
   function enter(e: Event) {
     e.preventDefault();
-    back = openers();
     (focusables(menu)[0] ?? menu)?.focus({ preventScroll: true });
   }
 

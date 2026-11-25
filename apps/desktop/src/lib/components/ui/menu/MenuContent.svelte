@@ -3,6 +3,8 @@
   import { tick } from 'svelte';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
+  import { setFloating } from '../around';
+  import { otherPress } from '../other-press';
   import type { MenuContentProps } from '../types';
   import { menuPanel } from './look';
   import { heightOfPicks, PANEL_RADIUS, WINDOW_GAP } from './place';
@@ -23,6 +25,7 @@
 
   const menu = menuAround('Content');
   const find = typeahead();
+  setFloating();
 
   let panel = $state<HTMLElement | null>(null);
   /** Px, where it has more rows than it may show. */
@@ -106,6 +109,7 @@
     data-overlay="menu"
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}
+    {@attach otherPress(menu.close)}
   >
     {@render children()}
   </DropdownMenu.Content>

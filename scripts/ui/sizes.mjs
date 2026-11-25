@@ -2,11 +2,13 @@
 // (docs/design/redesign/design-system.md 2.6, 5.11). One pixel of tolerance: text is not laid out
 // on whole pixels.
 //
-// An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at? }`: the element's border
-// box, its top left corner and its padding, or with `inner` those of the first element inside it that
-// matches. `text` marks a width that its words make and `lines` a height that they make, which hold
-// at the normal text size only; `edges` is how many 1 px lines stand in the width, where they are
-// more than two. `at` is a selector for what has no `data-measure`.
+// An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at?, x?, right?, of?, min? }`:
+// the element's border box, its top left corner and its padding, or with `inner` those of the first
+// element inside it that matches. `text` marks a width that its words make and `lines` a height that
+// they make, which hold at the normal text size only; `edges` is how many 1 px lines stand in the
+// width, where they are more than two. `at` is a selector for what has no `data-measure`. `x` and
+// `right` are how far it stands from the left and the right edge of what matches `of` around it, and
+// `min` the least width.
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
@@ -137,8 +139,23 @@ export const ROW_SIZES = {
   'row-one': { h: 38, pad: '9px 13px' },
   'row-compact': { h: 38, pad: '0px 13px' },
   kid: { h: 34, pad: '0px 13px 0px 46px' },
+  'kid-2': { h: 34, pad: '0px 13px 0px 79px' },
+  // The middle of a mark stands 54 px in, and 33 more for every level; the line of the next level
+  // hangs under it.
+  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 46 },
+  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
+  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
+  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 17, x: 53 },
   detail: { pad: '11px 13px 12px 40px' },
-  'file-row': { h: 38, pad: '0px 4px 0px 13px' },
+  'file-row': { h: 38, pad: '0px 4px 0px 0px' },
+  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },
+  'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
+  'file-row-plain': { h: 38, pad: '0px' },
+  'a file’s counts': {
+    at: '[data-measure="file-row-plain"] .whitespace-nowrap',
+    of: '[data-measure="file-row-plain"]',
+    right: 14,
+  },
   'kv-row': { h: 36, pad: '0px 13px' },
   'bar-row': { h: 36, pad: '0px 13px' },
   'log-row': { pad: '7px 13px' },
@@ -156,12 +173,18 @@ export const ROW_SIZES = {
   tabs: { h: 41, pad: '0px 8px' },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },
+  // Its words have room where it is narrow.
+  'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
+  'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   notice: { radius: 8, pad: '10px 10px 10px 14px' },
+  'notice-narrow': { radius: 8, pad: '10px 10px 10px 14px' },
+  'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
   decision: { radius: 14, pad: '16px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },
+  'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
   'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
 };
 
@@ -198,6 +221,7 @@ export const LAYER_SIZES = {
     move: { w: 474, h: 64.4, radius: 8, pad: '13px 16px' },
   },
   confirm: { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14, pad: '22px' } },
+  'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440 } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 440, h: 852, radius: 14 } },
   words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14 } },
   names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 12 } },
@@ -264,6 +288,13 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
           if (want.pad !== undefined && style.padding !== want.pad)
             problems.push(`${name}: padding ${style.padding}, not ${want.pad}`);
           off('radius', Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack), want.radius);
+          const of = want.of === undefined ? undefined : el.closest(want.of)?.getBoundingClientRect();
+          if (of) {
+            off('from the left', box.left - of.left, want.x);
+            off('from the right', of.right - box.right, want.right);
+          }
+          if (want.min !== undefined && size.w < want.min - slack)
+            problems.push(`${name}: width ${size.w.toFixed(2)}, less than ${want.min}`);
         }
       }
       return [...new Set(problems)];
