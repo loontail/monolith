@@ -173,6 +173,11 @@ pub struct Hooks {
     pub present: Vec<(String, PathBuf)>,
 }
 
+/// SHA-256 of a hook's file: what accepting it accepts.
+pub fn hook_sha(file: &Path) -> std::io::Result<String> {
+    hash_file(file)
+}
+
 fn hash_file(file: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(file)?;
     let mut hash = Sha256::new();
