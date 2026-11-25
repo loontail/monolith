@@ -223,6 +223,8 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
+  /** Without a box. */
+  bare?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;

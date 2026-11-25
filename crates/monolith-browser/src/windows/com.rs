@@ -4,17 +4,20 @@ use std::sync::Once;
 
 use webview2_com::take_pwstr;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetStockObject, HBRUSH, WHITE_BRUSH};
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GetStockObject, HBRUSH, HRGN, NULL_BRUSH, RGN_DIFF,
+    RGN_ERROR, SetWindowRgn,
+};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOP, RegisterClassExW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE,
-    SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_ERASEBKGND, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
-use crate::engine::{EngineError, PixelRect};
+use crate::engine::{EngineError, PixelHole, PixelRect};
 
 /// A COM string out-parameter; empty when the call failed.
 pub fn text(f: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
@@ -58,8 +61,12 @@ pub fn os(e: &windows::core::Error) -> EngineError {
 const CLASS: PCWSTR = w!("MonolithBrowserTab");
 
 unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    // SAFETY: forwards the arguments Windows gave us.
-    unsafe { DefWindowProcW(h, m, w, l) }
+    match m {
+        // Nothing of the window itself is ever drawn: what is in it is the engine's.
+        WM_ERASEBKGND => LRESULT(1),
+        // SAFETY: forwards the arguments Windows gave us.
+        _ => unsafe { DefWindowProcW(h, m, w, l) },
+    }
 }
 
 fn register_class() {
@@ -73,7 +80,7 @@ fn register_class() {
                 lpfnWndProc: Some(host_proc),
                 hInstance: module.into(),
                 lpszClassName: CLASS,
-                hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0),
+                hbrBackground: HBRUSH(GetStockObject(NULL_BRUSH).0),
                 ..Default::default()
             };
             RegisterClassExW(&class);
@@ -119,6 +126,86 @@ pub fn place_window(hwnd: HWND, r: PixelRect) {
     unsafe {
         let _ = SetWindowPos(hwnd, Some(HWND_TOP), r.x, r.y, r.width, r.height, SWP_NOACTIVATE);
     }
+}
+
+/// What a tab's window leaves out: holes in its own coordinates, made for its size. Without holes
+/// it is whole.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shape {
+    size: (i32, i32),
+    holes: Vec<PixelHole>,
+}
+
+impl Shape {
+    /// The shape of a window at `at` in the main window, without `holes` of the main window.
+    pub fn of(at: PixelRect, holes: &[PixelHole]) -> Shape {
+        if holes.is_empty() {
+            return Shape::default();
+        }
+        let own = |hole: &PixelHole| PixelHole {
+            rect: PixelRect { x: hole.rect.x - at.x, y: hole.rect.y - at.y, ..hole.rect },
+            ..*hole
+        };
+        Shape { size: (at.width, at.height), holes: holes.iter().map(own).collect() }
+    }
+}
+
+/// A region of ours, deleted unless the system took it.
+struct Region(HRGN);
+
+impl Region {
+    fn rect(x: i32, y: i32, width: i32, height: i32) -> Option<Region> {
+        // SAFETY: plain numbers; the region is ours.
+        let region = unsafe { CreateRectRgn(x, y, x + width, y + height) };
+        (!region.is_invalid()).then_some(Region(region))
+    }
+
+    fn hole(hole: &PixelHole) -> Option<Region> {
+        let (PixelRect { x, y, width, height }, r) = (hole.rect, hole.radius);
+        if r <= 0 {
+            return Region::rect(x, y, width, height);
+        }
+        // A rounded region ends one pixel before its right and bottom coordinates.
+        // SAFETY: as above.
+        let region = unsafe { CreateRoundRectRgn(x, y, x + width + 1, y + height + 1, 2 * r, 2 * r) };
+        (!region.is_invalid()).then_some(Region(region))
+    }
+
+    fn without(&self, other: &Region) -> bool {
+        // SAFETY: three regions of ours.
+        unsafe { CombineRgn(Some(self.0), Some(self.0), Some(other.0), RGN_DIFF) != RGN_ERROR }
+    }
+
+    /// The system takes the region when it sets it.
+    fn give(self, hwnd: HWND) -> bool {
+        // SAFETY: one of our own windows (a dead one is refused).
+        let set = unsafe { SetWindowRgn(hwnd, Some(self.0), true) } != 0;
+        if set {
+            std::mem::forget(self);
+        }
+        set
+    }
+}
+
+impl Drop for Region {
+    fn drop(&mut self) {
+        // SAFETY: a region the system has not taken, deleted once.
+        unsafe {
+            let _ = DeleteObject(self.0.into());
+        }
+    }
+}
+
+/// Gives a tab's window its shape: in a hole the window below it is seen and gets the mouse, also
+/// through what the engine draws (spike-s8 5.14). `false`: it keeps the one it had.
+pub fn shape_window(hwnd: HWND, shape: &Shape) -> bool {
+    if shape.holes.is_empty() {
+        // SAFETY: as in `Region::give`; no region: the whole window.
+        return unsafe { SetWindowRgn(hwnd, None, true) } != 0;
+    }
+    let Some(region) = Region::rect(0, 0, shape.size.0, shape.size.1) else { return false };
+    let cut = shape.holes.iter().all(|hole| Region::hole(hole).is_some_and(|hole| region.without(&hole)));
+    cut && region.give(hwnd)
 }
 
 /// Shows or hides a tab's window; never activates it.
@@ -199,6 +286,48 @@ mod tests {
         assert_eq!(of(0x8007_139F), EngineError::FolderInUse);
         assert_eq!(of(0x8007_0002), EngineError::RuntimeMissing);
         assert_eq!(of(0x8007_0005), EngineError::Os("0x80070005".into()));
+    }
+
+    #[test]
+    fn holes_are_in_the_windows_own_coordinates() {
+        let hole = |x, y, radius| PixelHole { rect: PixelRect { x, y, width: 30, height: 20 }, radius };
+        let at = PixelRect { x: 100, y: 50, width: 400, height: 300 };
+        assert_eq!(
+            Shape::of(at, &[hole(110, 60, 4), hole(90, 40, 0)]),
+            Shape { size: (400, 300), holes: vec![hole(10, 10, 4), hole(-10, -10, 0)] }
+        );
+        // Moved with its holes it keeps its shape; another size is another shape.
+        let moved = PixelRect { x: 110, y: 60, ..at };
+        assert_eq!(Shape::of(moved, &[hole(120, 70, 4)]), Shape::of(at, &[hole(110, 60, 4)]));
+        assert_ne!(Shape::of(PixelRect { width: 401, ..at }, &[hole(110, 60, 4)]), Shape::of(at, &[hole(110, 60, 4)]));
+        assert_eq!(Shape::of(at, &[]), Shape::of(moved, &[]), "whole in every place");
+    }
+
+    #[test]
+    fn regions_leave_out_their_holes() {
+        use windows::Win32::Graphics::Gdi::PtInRegion;
+        let region = Region::rect(0, 0, 100, 80).unwrap();
+        let hole = |x, y, width, height, radius| {
+            Region::hole(&PixelHole { rect: PixelRect { x, y, width, height }, radius }).unwrap()
+        };
+        assert!(region.without(&hole(10, 10, 20, 10, 0)));
+        assert!(region.without(&hole(50, 40, 30, 30, 8)));
+        // Past the edges: cut there, straight.
+        assert!(region.without(&hole(90, -20, 40, 40, 10)));
+        // SAFETY: a region of ours.
+        let has = |x, y| unsafe { PtInRegion(region.0, x, y) }.as_bool();
+        for (x, y) in [(10, 10), (29, 19), (50, 55), (79, 55), (65, 40), (65, 69), (65, 55), (99, 0), (90, 5)] {
+            assert!(!has(x, y), "{x} {y} is in a hole");
+        }
+        for (x, y) in [(9, 10), (30, 10), (10, 20), (49, 55), (80, 55), (65, 39), (65, 70), (89, 5), (0, 79), (99, 79)]
+        {
+            assert!(has(x, y), "{x} {y} is the window's");
+        }
+        // The rounded one's corners are the window's, the plain one's are not.
+        for (x, y) in [(50, 40), (79, 40), (50, 69), (79, 69)] {
+            assert!(has(x, y), "{x} {y} is outside the curve");
+        }
+        assert!(!has(100, 10) && !has(-1, 10));
     }
 
     #[test]

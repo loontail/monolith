@@ -186,6 +186,20 @@ fn feature_of(kind: COREWEBVIEW2_PERMISSION_KIND) -> Option<SiteFeature> {
     }
 }
 
+/// What a refused permission is called.
+fn refused_of(kind: COREWEBVIEW2_PERMISSION_KIND) -> Refused {
+    match kind {
+        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => Refused::Notification,
+        COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS => Refused::Sensors,
+        COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE => Refused::FileAccess,
+        COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS => Refused::LocalFonts,
+        COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES => Refused::Midi,
+        COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT => Refused::WindowPlacement,
+        COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY => Refused::Autoplay,
+        _ => Refused::Permission,
+    }
+}
+
 pub fn permission(c: &Ctx, a: &ICoreWebView2PermissionRequestedEventArgs) -> windows::core::Result<()> {
     // SAFETY: reads and answers the event's arguments on the UI thread.
     unsafe {
@@ -210,7 +224,7 @@ pub fn permission(c: &Ctx, a: &ICoreWebView2PermissionRequestedEventArgs) -> win
         let (Some(feature), Some(origin), Some(identity), true, Some(shared)) =
             (feature_of(kind), origin, identity, site && c.local.is_none(), c.shared.upgrade())
         else {
-            c.refused(Refused::Permission, None, &uri);
+            c.refused(refused_of(kind), None, &uri);
             return Ok(());
         };
         match shared.config.sites.decide(&identity, &origin, feature) {
@@ -458,5 +472,28 @@ mod tests {
                 COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ.0
             ]
         );
+    }
+
+    #[test]
+    fn a_refused_permission_has_its_name() {
+        let named: Vec<Refused> = (-1..64)
+            .map(|k| refused_of(COREWEBVIEW2_PERMISSION_KIND(k)))
+            .filter(|r| *r != Refused::Permission)
+            .collect();
+        assert_eq!(
+            named,
+            [
+                Refused::Notification,
+                Refused::Sensors,
+                Refused::FileAccess,
+                Refused::Autoplay,
+                Refused::LocalFonts,
+                Refused::Midi,
+                Refused::WindowPlacement,
+            ]
+        );
+        for asked in (-1..64).map(COREWEBVIEW2_PERMISSION_KIND).filter(|k| feature_of(*k).is_some()) {
+            assert_eq!(refused_of(asked), Refused::Permission, "the user's own answer");
+        }
     }
 }
