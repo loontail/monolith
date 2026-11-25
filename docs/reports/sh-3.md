@@ -24,15 +24,40 @@ Date: 2026-11-25. Branch `task/sh-3` on `main` (b79d66a9, with SH-1 and GT-1a), 
 | Running app with fake-claude (1550, 9305, `Monolith-dev\sh-3`) | sign-in, a project, a chat; Archive (notice with Undo), Ctrl+K "zephyr anchor" finds the archived chat by its answer through the real `chats_search`, Enter opens it with the two words lit |
 | 36 scenes over the mocks (`scripts/ui/search.mjs`), both themes, Vite on 1550 | all pass; the checked ones measure Search (640, top 96, field 48, scopes 40, rows 36/54, labels 28), walk it with keys, find an archived chat by a sentence of an old answer and light it, take an archive back, keep a notice clear of composer and terminal at 900 x 560, bring a dead core back, count the first steps (46 high). Looked at in Black and Fog |
 
+### After the dependencies landed (main 32815627)
+
+SH-2, AS-1, GT-1b, BR-2, BP-1 and GP-1 as they landed were merged (49d176cb). The branch had merged early versions of SH-2 and AS-1, so 24 files conflicted; they were merged three-way against the branch's own start (17e2d0f3), which left the real ones:
+
+- **Problems of the app.** SH-2's `ProblemsStore` (with `problemsOf`, `APP_PROBLEMS`, `RUNTIME_PROBLEMS`, `ProblemAction` and AS-1's About card) is the one that stays. SH-3 brings to it its words (`shell.problem.*`, with main's `identityUnavailable`, `databaseUnavailable` and `devCliOverrideRefused`; `warning.*` is gone), a closed strip that shows again once what it says went and came back (`follow`, which does not count Settings hiding a setting's strip), every failed save as a strip of its own (`setting:<n>`), and its "Try again" that saves again (`ProblemAction` `save`, `settings.retry()`). A core that never answered stays the centre's "Monolith could not start". The tests are main's, moved to the new words, with these cases added.
+- **Keyboard.** AS-1's "Shortcuts reset" line keeps its Undo, labelled with `ui.undo`; `settings.keys.undo` stays deleted.
+- **Shell.** The + menu and `actions.ts` keep SH-2's states and focus rules beside Search's `openFound` and `worktreeOf`. `readAgain` is main's again: `AppShell` reads the settings and the keys once the core answers, so Search's extra `keymap.load()` went.
+- **BR-2's browser menu** showed its keys through `Shortcut.svelte`, which this branch deleted; it uses `Keys` now.
+- **Words.** `lifecycle.ts` takes main's Archive hint and adds only `archivedNotice`; the core's docs (`quit.rs`, `settings.rs`) and `projects.svelte.ts` name Search's commands, not the palette. `bindings.ts` was regenerated.
+
+What waited for AS-1 and was finished now:
+
+- **First steps** read Claude Code as Settings › About does (`programs.rs` after AS-1's review): an install that is new enough but cannot be started said "too old"; it now says why ("Claude Code cannot be used: …"), and a search that could not run says so too. For this, the core's `CliInfo` carries `problemCode`. The vendor's page is offered to the system browser only (`links.request(…, { pane: false })`): Monolith's browser refuses AI vendors' hosts. New scene `first-steps-unusable` (both themes).
+- `ui-debt.json`: the deleted `Notices.svelte` and the now clean `Home.svelte` left the list (`scripts/ui-debt.test.mjs` failed on them).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 2200 and 92 pass (a first run under load timed out once in `sections.test.ts` importing General; it passed alone and in the next full run) |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `cargo test -p monolith-store -p monolith-desktop` | 54 (1 ignored) and 528 (1 ignored) pass; the desktop crate again after the `CliInfo` change: 528 (1 ignored) pass |
+| 41 scenes over the mocks, Vite on 1610 (`Monolith-dev\sh-3`) | the 37 of `search.mjs` (with `first-steps-unusable`), SH-2's `problems` and `problems-about`, AS-1's `settings-about-unusable`, `search-quit`: all pass, no console error. Looked at: Search empty, with text (Fog), commands, the archive notice with Undo and the undone archive, the strip of a setting with Try again, the dead core, About's problems, the first steps old and unusable |
+
 ## Deviations
 
 1. "How to install" is one button to the vendor's page (behind the link dialog), not a menu: there is one provider (R12).
 2. A chat found by its title and by a message is one row with the message as its second line (the spec lists them apart).
-3. The first steps also say an old or unusable program by its version ("Claude Code 2.1.200, needs 2.1.330").
+3. The first steps also say an old program by its version ("Claude Code 2.1.200, needs 2.1.330") and one that cannot be used by its reason; a long reason is cut and shown whole on hover (the design system's rule for cut text).
 4. Two commits are grouped wrongly: 64b4bf6f (Undo) also deletes the old notices, `prerequisites.ts` and moves the problems test; fd86c564 (notices, problems) also holds the first steps. Not rewritten (CLAUDE.md).
 5. `scripts/ui/shell.mjs` exports six helpers for the new scene file.
+6. `CliInfo` (main's `runtime.rs`) has a new field, `problemCode`, for the first steps; SH-2's `ProblemAction` has a third action, `save`.
 
 ## Not verified
 
 - A real screen reader; the notices over a live browser page (the engine does not start under CDP); notices, problems and first steps in the running app (mocks only).
+- The running app after the merge of main 32815627 (mocks only this time); the first steps with a real Claude Code that cannot be started.
 - The FTS prefix index on a user's large database (it grows about a third; measured on synthetic text only).
