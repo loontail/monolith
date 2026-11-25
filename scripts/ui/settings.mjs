@@ -409,6 +409,22 @@ export const scenes = {
       await pause(page, 300);
     },
   ),
+  // Claude Code is new enough, but the launches cannot start it: why, and no "How to update".
+  ...both(
+    "settings-about-unusable",
+    "about",
+    ",about-unusable",
+    async (page) => {
+      await expectThat(page, "the row says why", () => {
+        const row = document.querySelector(
+          '[data-setting-row="program-claude"]',
+        );
+        const text = row?.textContent ?? "";
+        if (row?.querySelector("button")) return "it offers a button";
+        return text.includes("Not usable: could not read the version") || text;
+      });
+    },
+  ),
   "settings-about-reading": at("about", ",settings-slow"),
   "settings-about-development": mock(
     "demo,about-problems,settings:about",

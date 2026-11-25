@@ -23,12 +23,18 @@ function cliInfo(world: MockWorld): CliInfo {
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
   const current = world.flags.has('ref') ? '2.1.330' : '2.1.331';
+  // New enough, but the launches could not start it.
+  const unusable = !old && world.flags.has('about-unusable');
   return {
-    selected: old ? null : CLAUDE,
-    version: old ? '2.1.200' : current,
+    selected: old || unusable ? null : CLAUDE,
+    version: old ? '2.1.200' : unusable ? null : current,
     gate: '2.1.330',
-    meetsGate: !old,
-    problem: old ? 'The installed version is below the gate.' : null,
+    meetsGate: !old && !unusable,
+    problem: old
+      ? 'The installed version is below the gate.'
+      : unusable
+        ? `could not read the version of ${CLAUDE}: it did not answer within 5 seconds`
+        : null,
     candidates: [
       { path: CLAUDE, version: old ? '2.1.200' : current, source: 'PATH', meetsGate: !old },
       {
@@ -48,14 +54,28 @@ function programs(world: MockWorld): ProgramRow[] {
   const cli = cliInfo(world);
   const bare = world.flags.has('about-missing');
   const git = world.flags.has('about-old') ? '2.30.1' : '2.51';
+  // As programs.rs reads the launches' answer.
+  const usable = cli.candidates.find((c) => c.meetsGate);
+  const found = usable ?? cli.candidates.find((c) => c.version !== null) ?? cli.candidates[0];
   return [
     {
       id: 'claude',
-      state: cli.meetsGate ? 'ok' : cli.candidates.length > 0 ? 'old' : 'missing',
-      version: cli.version,
+      state:
+        cli.meetsGate && cli.selected
+          ? 'ok'
+          : usable
+            ? 'failed'
+            : found?.version
+              ? 'old'
+              : found
+                ? 'silent'
+                : 'missing',
+      version: cli.selected ? cli.version : (found?.version ?? null),
       required: cli.gate,
-      path: cli.candidates[0]?.path ?? null,
+      path: cli.selected ?? found?.path ?? null,
+      problem: !cli.selected && usable ? cli.problem : null,
       page: 'https://code.claude.com/docs/en/setup',
+      pane: false,
     },
     {
       id: 'git',
@@ -63,7 +83,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: bare ? null : git,
       required: '2.36.0',
       path: bare ? null : 'C:\\Program Files\\Git\\cmd\\git.exe',
+      problem: null,
       page: 'https://git-scm.com/downloads',
+      pane: true,
     },
     {
       id: 'gh',
@@ -71,7 +93,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: bare || world.flags.has('about-old') ? null : '2.80',
       required: null,
       path: bare ? null : 'C:\\Program Files\\GitHub CLI\\gh.exe',
+      problem: null,
       page: 'https://cli.github.com/',
+      pane: true,
     },
     {
       id: 'glab',
@@ -79,7 +103,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: null,
       required: null,
       path: null,
+      problem: null,
       page: 'https://gitlab.com/gitlab-org/cli#installation',
+      pane: true,
     },
   ];
 }
@@ -110,6 +136,7 @@ export const settings: MockArea = {
     'font-gone': 'the code font that was chosen is not installed any more',
     'about-missing': 'none of the programs but Claude Code is installed',
     'about-old': 'Git is too old, GitHub CLI does not say its version',
+    'about-unusable': 'Claude Code is new enough, but the launches cannot start it',
     'about-failed': 'the programs cannot be read',
     'about-feed': 'a build that can ask for a newer version: there is none',
     'about-update': 'a build that can ask for a newer version: there is one',

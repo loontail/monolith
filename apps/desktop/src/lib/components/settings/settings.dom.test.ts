@@ -4,12 +4,12 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { api, useApi, type Api } from '$lib/ipc/client';
+import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
 import { en } from '$lib/i18n/en';
 import { SETTINGS_INDEX } from '$lib/settings';
 import type { SettingsSection } from '$lib/settings/sections';
-import { app, cli, keymap, notices, settings, ui, windowOptions } from '$lib/stores';
+import { app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
 import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
@@ -381,9 +381,95 @@ describe('About', () => {
       expect(asked).toHaveBeenCalledTimes(1);
       expect($('[data-about-head]').textContent).toContain('0.2.0 is available');
       expect($('[data-about-head] button').textContent).toContain('Open the download page');
+      // The button that was pressed gave way: the one in its place has the focus.
+      expect(focused()).toBe('Open the download page');
     } finally {
       app.info = info;
     }
+  });
+
+  it('says it is not affiliated whatever the check found (hard constraint 6)', async () => {
+    const info = app.info;
+    app.info = info && { ...info, updateFeed: true };
+    const notice = 'Not affiliated with the AI providers it works with';
+    try {
+      core.appUpdateCheck
+        .mockResolvedValueOnce({
+          status: 'ok',
+          data: { current: '0.1.0', latest: '0.1.0', newer: false, page: 'https://example.org/get' },
+        })
+        .mockResolvedValueOnce({
+          status: 'error',
+          error: { kind: 'unavailable', code: 'offline', message: 'the server took too long' },
+        });
+      await page('about');
+      expect($('[data-about-notice]').textContent).toBe(notice);
+      await click($('[data-about-head] button'));
+      expect($('[data-update]').textContent?.trim()).toBe('This is the newest version');
+      expect($('[data-about-notice]').textContent).toBe(notice);
+      // The button stays where it was, and so does the focus.
+      expect(focused()).toBe('Check for updates');
+      await click($('[data-about-head] button'));
+      expect($('[data-update]').textContent?.trim()).toBe('No answer: the server took too long');
+      expect($('[data-about-head]').textContent).toContain(notice);
+    } finally {
+      app.info = info;
+    }
+  });
+
+  const claude = (over: Partial<ProgramRow>): ProgramRow => ({
+    id: 'claude',
+    state: 'ok',
+    version: '2.1.331',
+    required: '2.1.330',
+    path: 'C:/a/claude.exe',
+    problem: null,
+    page: 'https://code.claude.com/docs/en/setup',
+    pane: false,
+    ...over,
+  });
+
+  it('a Claude Code new enough that the launches cannot start says why, and is not old', async () => {
+    const late = 'could not read the version of C:/a/claude.exe: timed out';
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'ok',
+      data: [claude({ state: 'failed', problem: late })],
+    });
+    await page('about');
+    await there('[data-program="failed"]');
+    const text = row('program-claude').textContent ?? '';
+    expect(text).toContain('2.1.331');
+    expect(text).toContain(`Not usable: ${late}`);
+    expect(text).not.toContain('needs');
+    expect(all('[data-setting-row="program-claude"] button')).toHaveLength(0);
+  });
+
+  it('an AI vendor’s page is offered to the system browser only', async () => {
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'ok',
+      data: [claude({ state: 'missing', version: null, path: null })],
+    });
+    await page('about');
+    await there('[data-program="missing"]');
+    try {
+      await click($('[data-setting-row="program-claude"] button'));
+      expect(links.pending).toMatchObject({ url: 'https://code.claude.com/docs/en/setup', pane: false });
+    } finally {
+      links.cancel();
+    }
+  });
+
+  it('"Try again" reads the programs again, and the focus stays in the page', async () => {
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the environment cannot be read' },
+    });
+    await page('about');
+    await there('[data-row-state="failed"]');
+    expect($('[data-settings-group="programs"]').textContent).toContain('the environment cannot be read');
+    await click($('[data-row-state="failed"] button'));
+    await there('[data-program="ok"]');
+    expect(document.activeElement?.getAttribute('data-setting-row')).toBe('program-claude');
   });
 });
 
