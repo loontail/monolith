@@ -3,7 +3,7 @@
   // they were made, and the chosen one. Opened at a profile or with New profile or Connect a host
   // when Settings is opened so.
   import { untrack } from 'svelte';
-  import { Button, EmptyState, Spinner } from '$lib/components/ui';
+  import { Button, Spinner } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import { codeWords, LIMITS } from '$lib/git-profiles/model';
@@ -62,7 +62,7 @@
   add={{
     label: t('gitProfiles.new'),
     run: () => gitProfiles.openNew(),
-    hidden: gitProfiles.profiles.length >= LIMITS.profiles,
+    hidden: gitProfiles.profiles.length >= LIMITS.profiles || failed !== null,
   }}
   item={(profile) => ({ label: profile.label })}
   loading={!gitProfiles.loaded}
@@ -88,7 +88,7 @@
       </div>
     {:else}
       <div class="grid flex-1 place-items-center content-center gap-3 py-24" data-git-profiles-empty>
-        <EmptyState scale="page" title={t('gitProfiles.none')} />
+        <p class="text-title">{t('gitProfiles.none')}</p>
         <Button variant="primary" onclick={() => gitProfiles.openNew()}>{t('gitProfiles.new')}</Button>
       </div>
     {/if}

@@ -34,6 +34,7 @@
     text = start;
     editing = true;
     await tick();
+    field?.focus();
     field?.select();
   }
 

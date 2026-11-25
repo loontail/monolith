@@ -1,6 +1,7 @@
 <script lang="ts">
   // A Git profile in Settings (docs/design/redesign/git-profiles.md 2.1): its ring and name with
   // Rename and Remove, its author, what is not written yet, and its hosts.
+  import { tick } from 'svelte';
   import { Button, Menu, Notice, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
@@ -21,11 +22,28 @@
   let retrying = $state(false);
   let retryFailed = $state<string | null>(null);
 
-  // Rename from the list (F2) or the head's menu.
+  /** What had the focus before a rename: it has it again after. */
+  let before: HTMLElement | null = null;
+
+  // Rename from the list (F2).
   $effect(() => {
     if (gitProfiles.renaming !== profile.id) return;
     gitProfiles.renaming = null;
+    startRename(document.activeElement);
+  });
+
+  function startRename(from: Element | null): void {
+    before = from instanceof HTMLElement ? from : null;
     renaming = true;
+  }
+
+  $effect(() => {
+    if (renaming || !before) return;
+    const back = before;
+    before = null;
+    void tick().then(() => {
+      if (!document.activeElement || document.activeElement === document.body) back.focus();
+    });
   });
 
   const others = (): string[] => gitProfiles.profiles.filter((p) => p.id !== profile.id).map((p) => p.label);
@@ -35,7 +53,7 @@
     return problem ? t(FIELD_WORDS[problem], { max: LIMITS.label }) : null;
   }
 
-  async function rename(label: string): Promise<string | null> {
+  async function saveLabel(label: string): Promise<string | null> {
     const refused = await gitProfiles.update(profile.id, { label });
     if (refused === null) return null;
     const words = codeWords(refused.code);
@@ -58,12 +76,14 @@
 <DetailHead
   title={profile.label}
   bind:renaming
-  rename={{ value: profile.label, max: LIMITS.label, validate, save: rename }}
+  rename={{ value: profile.label, max: LIMITS.label, validate, save: saveLabel }}
   menuLabel={t('gitProfiles.headMenu')}
 >
   {#snippet media()}<GitProfileMark letters={profile.initials} color={profile.color} size={44} />{/snippet}
   {#snippet menu()}
-    <Menu.Item onselect={() => (renaming = true)}>{t('gitProfiles.rename')}</Menu.Item>
+    <Menu.Item onselect={() => startRename(document.querySelector('[data-detail-head] button'))}>
+      {t('gitProfiles.rename')}
+    </Menu.Item>
     <Menu.Item danger onselect={() => void gitProfiles.askRemove(profile.id)}>
       {t('gitProfiles.remove')}
     </Menu.Item>

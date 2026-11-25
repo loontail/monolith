@@ -86,7 +86,14 @@
       </Button>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={322} side="top" align="start" offset={11} label={t('gitProfiles.picker.head')}>
+  <Menu.Content
+    width={322}
+    side="top"
+    align="start"
+    offset={11}
+    alignOffset={8}
+    label={t('gitProfiles.picker.head')}
+  >
     {#if gitProfiles.failed && gitProfiles.profiles.length === 0}
       <Menu.Failed text={t('gitProfiles.notRead')} onretry={() => void gitProfiles.reload()} />
     {:else}

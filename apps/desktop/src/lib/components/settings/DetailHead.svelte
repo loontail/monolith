@@ -50,7 +50,10 @@
     if (!renaming || !rename) return;
     value = rename.value;
     problem = null;
-    void tick().then(() => field?.select());
+    void tick().then(() => {
+      field?.focus();
+      field?.select();
+    });
   });
 
   async function save(): Promise<void> {

@@ -6,8 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   GitHostView,
   GitProfilesChanged,
+  GitProfilesView,
   GitProfileView,
   HostsPort,
+  IdentityChanged,
   RepoIdentity,
   Result,
 } from './contract';
@@ -141,7 +143,7 @@ describe('GitProfilesStore', () => {
   });
 
   it('says why the profiles cannot be read, and reads again on the next call', async () => {
-    const { port } = fake({ list: vi.fn(() => no('databaseUnavailable')) });
+    const { port } = fake({ list: vi.fn(() => no<GitProfilesView>('databaseUnavailable')) });
     const store = new GitProfilesStore(() => port, shell());
     await store.ensure();
     expect(store.failed?.code).toBe('databaseUnavailable');
@@ -176,7 +178,7 @@ describe('GitProfilesStore', () => {
   });
 
   it('puts the old profile back when a pick cannot be written, says why, and reads the repository again', async () => {
-    const { port } = fake({ setIdentity: vi.fn(() => no('configLocked')) });
+    const { port } = fake({ setIdentity: vi.fn(() => no<IdentityChanged>('configLocked')) });
     const store = new GitProfilesStore(() => port, shell());
     await store.ensure();
     const r = repo();

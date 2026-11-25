@@ -2,7 +2,6 @@
 // page's list, head, author and hosts, their keys, New profile, and the profile of a commit that
 // shows a pick at once and goes back when it cannot be written.
 
-import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitProfiles } from '$lib/git-profiles';
@@ -32,7 +31,7 @@ describe('Settings â€º Git profiles', () => {
   beforeEach(() => world());
 
   it('lists the profiles as they were made and shows the first', async () => {
-    show(GitProfilesPage as Component, {});
+    show(GitProfilesPage, {});
     await there('[data-detail-head]');
     expect(texts('[role="tab"]')).toEqual(['Personal', 'Work', 'Open source']);
     expect($('[data-detail-head] h3').textContent).toBe('Personal');
@@ -46,7 +45,7 @@ describe('Settings â€º Git profiles', () => {
   });
 
   it('chooses with the arrows and renames with F2', async () => {
-    show(GitProfilesPage as Component, {});
+    show(GitProfilesPage, {});
     await there('[data-detail-head]');
     $('[role="tab"][aria-selected="true"]').focus();
     await press('ArrowDown');
@@ -58,7 +57,7 @@ describe('Settings â€º Git profiles', () => {
   });
 
   it('edits the e-mail in its row: what is wrong stands under the label, Esc keeps the old one', async () => {
-    show(GitProfilesPage as Component, {});
+    show(GitProfilesPage, {});
     await there('[data-detail-head]');
     await click($('[data-setting-row="git-profile-email"]'));
     const field = $('[data-setting-row="git-profile-email"] input') as HTMLInputElement;
@@ -73,7 +72,7 @@ describe('Settings â€º Git profiles', () => {
   });
 
   it('opens one host at a time, and Esc closes it with the focus on its row', async () => {
-    show(GitProfilesPage as Component, {});
+    show(GitProfilesPage, {});
     await there('[data-host-row]');
     const [github, gitlab] = all('[data-host-row]');
     await click(github as HTMLElement);
@@ -89,7 +88,7 @@ describe('Settings â€º Git profiles', () => {
   });
 
   it('makes a profile with New profile and shows it', async () => {
-    show(GitProfilesPage as Component, {});
+    show(GitProfilesPage, {});
     await there('[data-master-add]');
     await click('[data-master-add]');
     const label = (await there(
@@ -124,7 +123,7 @@ describe('the profile of a commit', () => {
 
   it('names the profile and lists every one with what a commit here gets', async () => {
     await world();
-    show(IdentityPicker as Component, { repo: repo(personal) });
+    show(IdentityPicker, { repo: repo(personal) });
     await settle();
     const chip = $('[data-identity-picker]');
     expect(chip.getAttribute('aria-label')).toBe('Commit and push as Personal');
@@ -140,7 +139,7 @@ describe('the profile of a commit', () => {
 
   it('says there is nobody to commit as', async () => {
     await world();
-    show(IdentityPicker as Component, {
+    show(IdentityPicker, {
       repo: repo({ ...personal, profileId: null, source: 'none', name: '', email: '' }),
     });
     await settle();
@@ -150,7 +149,7 @@ describe('the profile of a commit', () => {
 
   it('marks a profile something else changed', async () => {
     await world();
-    show(IdentityPicker as Component, { repo: repo({ ...personal, drift: 'changed' }) });
+    show(IdentityPicker, { repo: repo({ ...personal, drift: 'changed' }) });
     await settle();
     expect(all('[data-identity-picker] [data-mark-dot]')).toHaveLength(1);
   });
@@ -158,7 +157,7 @@ describe('the profile of a commit', () => {
   it('puts the old profile back when a pick cannot be written', async () => {
     await world('git-pick-failed');
     const state = repo(personal);
-    show(IdentityPicker as Component, { repo: state });
+    show(IdentityPicker, { repo: state });
     await settle();
     const pick = gitProfiles.setIdentity(state, { kind: 'profile', id: 'work' });
     await settle();

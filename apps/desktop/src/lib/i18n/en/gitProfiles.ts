@@ -126,7 +126,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.command.open': '{label}, Git profile',
 
   // The core's codes (6.19).
-  'gitProfiles.error.labelEmpty': 'Enter a name for the profile',
+  'gitProfiles.error.labelEmpty': 'Enter a name',
   'gitProfiles.error.labelTooLong': 'At most {max} characters',
   'gitProfiles.error.labelTaken': 'There is already a profile with this name',
   'gitProfiles.error.nameInvalid': 'Enter a name',
@@ -157,7 +157,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.error.configLocked': 'Another program is changing the repository’s settings',
   'gitProfiles.error.configReadOnly': 'The repository’s settings cannot be written',
   'gitProfiles.error.noIdentity': 'Choose a Git profile',
-  'gitProfiles.error.databaseUnavailable': 'Git profiles could not be read',
+  'gitProfiles.error.databaseUnavailable': 'The app’s database is not open',
   'gitProfiles.error.repoUnknown': 'The repository is not there any more',
   'gitProfiles.error.gitBusy': 'Git is busy in this repository',
   'gitProfiles.error.notBuilt': 'This cannot be done here',

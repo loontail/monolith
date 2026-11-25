@@ -124,6 +124,7 @@
     typedProblem = null;
     typing = true;
     await tick();
+    field?.focus();
     field?.select();
   }
 

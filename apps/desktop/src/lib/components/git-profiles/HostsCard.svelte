@@ -1,7 +1,6 @@
 <script lang="ts">
   // The card "Hosts" of a Git profile (docs/design/redesign/git-profiles.md 2.1): one row per host,
   // one open at a time, and the row that connects another.
-  import { tick } from 'svelte';
   import { AddRow, CardList } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
@@ -13,13 +12,20 @@
 
   let opened = $state<string | null>(null);
 
-  // A host that was just connected has the focus.
+  // A host that was just connected has the focus, once the dialog has given back its own.
   $effect(() => {
     const done = gitProfiles.flow.done;
     if (!done || done.profileId !== profile.id) return;
     gitProfiles.flow.done = null;
-    void tick().then(() => document.querySelector<HTMLElement>(`[data-host-row="${done.id}"]`)?.focus());
+    focusWhenClosed(done.id);
   });
+
+  function focusWhenClosed(id: string, frames = 90): void {
+    requestAnimationFrame(() => {
+      if (document.querySelector('[data-connect-host]') && frames > 0) return focusWhenClosed(id, frames - 1);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-host-row="${id}"]`)?.focus());
+    });
+  }
 </script>
 
 <CardList label={t('gitProfiles.hosts')} labelTone="plain" density="settings" data-settings-group="git-hosts">

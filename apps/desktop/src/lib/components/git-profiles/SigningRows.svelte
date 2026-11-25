@@ -28,7 +28,7 @@
    * the key of the user's own Git settings until another is picked.
    */
   let keyShown = $derived(
-    choosing || (profile.signing.on && (profile.signing.key !== null || !profile.machine)),
+    choosing || failed !== null || (profile.signing.on && (profile.signing.key !== null || !profile.machine)),
   );
   let current = $derived(
     keys?.find((k) => k.id === profile.signing.key?.value || k.name === profile.signing.key?.label) ?? null,
@@ -100,7 +100,7 @@
 
   // Closing the menu without a choice turns the switch back off.
   $effect(() => {
-    if (!open && choosing && !making) choosing = false;
+    if (!open && choosing && !making && !busy) choosing = false;
   });
 
   async function copy(): Promise<void> {

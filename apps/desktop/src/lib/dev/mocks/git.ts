@@ -50,7 +50,8 @@ const DAY = 24 * HOUR;
 const SAM = { name: 'Sam', email: 'sam@home.example' };
 /** The author name of the user's Git profiles. */
 const SAM_REED = 'Sam Reed';
-const KIM = { name: 'Kim', email: 'kim@work.example' };
+// The ring of the pictures: her address hashes to rust (AUTHOR_RINGS[0]).
+const KIM = { name: 'Kim', email: 'k.kim@work.example' };
 
 /** A commit's id from a few letters: always the same one. */
 const oid = (seed: string): string => {
