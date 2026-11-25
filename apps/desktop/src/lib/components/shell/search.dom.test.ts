@@ -210,6 +210,15 @@ describe('chats', () => {
     expect(chatsSearch).toHaveBeenCalledWith('resize', 50);
   });
 
+  it('found by their title and by a message, stand there once, at the message', async () => {
+    hits = [hit('c1', 9)];
+    await open('resize');
+    expect(rows().filter((value) => value.endsWith(':c1'))).toEqual(['chat:c1']);
+    expect(text(row('chat:c1'))).toContain('…the resize is clamped');
+    await press('Enter');
+    expect(sessions.revealing).toEqual({ id: 'c1', target: hits[0] });
+  });
+
   it('open in the first tab, an archived one too', async () => {
     await open('old resize');
     await press('Enter');

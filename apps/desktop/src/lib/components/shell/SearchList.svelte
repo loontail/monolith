@@ -17,13 +17,13 @@
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markName } from '$lib/attention/marks';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { ProjectId, SessionListItem } from '$lib/ipc/client';
+  import type { ChatHit, ProjectId, SessionListItem } from '$lib/ipc/client';
   import { plainPlace, plainTitle } from '$lib/layout/title';
   import {
     ALL_ROWS,
+    chatHits,
     chatRows,
     commandRows,
-    messageRows,
     RECENT_CHATS,
     SCOPE_ROWS,
     settingRows,
@@ -77,21 +77,17 @@
   // ---- Chats ----
 
   const messages = new MessageFinder(() => (looksIn('chats') ? text : ''));
-  let titled = $derived.by(() => {
-    if (!looksIn('chats')) return [];
+  let found = $derived.by(() => {
+    if (!looksIn('chats')) return chatHits([], [], () => undefined, chatTitle);
     const rows = chatRows(app.sessions, words, chatTitle);
-    return empty && scope === 'all'
-      ? rows.filter((row) => !row.item.session.archived).slice(0, RECENT_CHATS)
-      : rows;
+    const titled =
+      empty && scope === 'all'
+        ? rows.filter((row) => !row.item.session.archived).slice(0, RECENT_CHATS)
+        : rows;
+    return chatHits(titled, messages.hits, (id) => app.chat(id), chatTitle);
   });
-  let written = $derived(
-    messageRows(
-      messages.hits,
-      (id) => app.chat(id),
-      new Set(titled.map((row) => row.item.session.id)),
-      chatTitle,
-    ),
-  );
+  let titled = $derived(found.titled);
+  let written = $derived(found.written);
   let shownTitled = $derived(empty ? titled.slice(0, SCOPE_ROWS) : titled.slice(0, cap));
   let shownWritten = $derived(written.slice(0, Math.max(0, cap - shownTitled.length)));
   let moreChats = $derived(
@@ -247,6 +243,13 @@
 
 {#snippet turning()}<Spinner />{/snippet}
 
+<!-- What was written, its words apart. -->
+{#snippet said(hit: ChatHit)}
+  {#each hit.parts as part, i (i)}{#if part.hit}<span class="font-medium text-fg">
+        {plainPlace(part.text)}
+      </span>{:else}{plainPlace(part.text)}{/if}{/each}
+{/snippet}
+
 <PickList.Root
   bind:value={ui.search.query}
   label={t('shell.search.title')}
@@ -280,16 +283,29 @@
             <PickList.Failed value="retry:chats" text={t('inbox.failed')} onretry={() => void readAgain()} />
           {/if}
         {/if}
-        {#each shownTitled as { item, match } (item.session.id)}
-          <PickList.Item
-            value="chat:{item.session.id}"
-            label={chatTitle(item)}
-            {match}
-            onselect={() => openChat(item)}
-          >
-            {#snippet leading()}{@render state(item)}{/snippet}
-            {#snippet right()}{@render facts(item)}{/snippet}
-          </PickList.Item>
+        {#each shownTitled as { item, match, hit } (item.session.id)}
+          {#if hit}
+            <PickList.Item
+              value="chat:{item.session.id}"
+              label={chatTitle(item)}
+              {match}
+              onselect={() => openMessage({ item, hit })}
+            >
+              {#snippet leading()}{@render state(item)}{/snippet}
+              {#snippet sub()}{@render said(hit)}{/snippet}
+              {#snippet right()}{@render facts(item)}{/snippet}
+            </PickList.Item>
+          {:else}
+            <PickList.Item
+              value="chat:{item.session.id}"
+              label={chatTitle(item)}
+              {match}
+              onselect={() => openChat(item)}
+            >
+              {#snippet leading()}{@render state(item)}{/snippet}
+              {#snippet right()}{@render facts(item)}{/snippet}
+            </PickList.Item>
+          {/if}
         {/each}
         {#each shownWritten as row (row.item.session.id)}
           <PickList.Item
@@ -298,11 +314,7 @@
             onselect={() => openMessage(row)}
           >
             {#snippet leading()}{@render state(row.item)}{/snippet}
-            {#snippet sub()}
-              {#each row.hit.parts as part, i (i)}{#if part.hit}<span class="font-medium text-fg">
-                    {plainPlace(part.text)}
-                  </span>{:else}{plainPlace(part.text)}{/if}{/each}
-            {/snippet}
+            {#snippet sub()}{@render said(row.hit)}{/snippet}
             {#snippet right()}{@render facts(row.item)}{/snippet}
           </PickList.Item>
         {/each}

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatHit, SessionListItem } from '$lib/ipc/client';
 import { chat } from '$lib/testing';
-import { chatRows, commandRows, messageRows, rank, repeatsTitle, settingRows, wordsOf } from './all';
+import { chatHits, chatRows, commandRows, rank, repeatsTitle, settingRows, wordsOf } from './all';
 
 const title = (c: SessionListItem) => c.session.title;
 const ids = (rows: readonly { item: SessionListItem }[]) => rows.map((row) => row.item.session.id);
@@ -72,22 +72,34 @@ describe('chats', () => {
 
   it('are found by what is written in them, each with its chat', () => {
     const find = (id: string) => list.find((c) => c.session.id === id);
-    const rows = messageRows([hit('old', 'see the import'), hit('deleted', 'x')], find, new Set(), title);
-    expect(rows.map((row) => row.item.session.id)).toEqual(['old']);
+    const { titled, written } = chatHits(
+      [],
+      [hit('old', 'see the import'), hit('deleted', 'x')],
+      find,
+      title,
+    );
+    expect(titled).toEqual([]);
+    expect(written.map((row) => row.item.session.id)).toEqual(['old']);
   });
 
-  it('stand there once where the first message is the title', () => {
+  it('found by their title too, stand there once, with what was written unless it is the title', () => {
     const find = (id: string) => list.find((c) => c.session.id === id);
+    const rows = chatRows(list, ['resolve'], title).filter((row) =>
+      ['new', 'old', 'word'].includes(row.item.session.id),
+    );
     const first = hit('new', 'Resolve conflicts…', 'user');
     const other = hit('old', '…then resolve the last one', 'user');
-    const answer = hit('word', 'Fix the resolver', 'answer');
-    const titled = new Set(['new', 'old', 'word']);
-    const shown = messageRows([first, other, answer], find, titled, title);
-    expect(shown.map((row) => row.hit)).toEqual([other, answer]);
-    // Not listed by its title: the message is all there is of it.
-    expect(messageRows([first], find, new Set(), title)).toHaveLength(1);
+    const answer = hit('other', 'resolve the tray', 'answer');
+    const { titled, written } = chatHits(rows, [first, other, answer], find, title);
+    expect(titled.map((row) => [row.item.session.id, row.hit])).toEqual([
+      ['new', null],
+      ['old', other],
+      ['word', null],
+    ]);
+    expect(written.map((row) => row.hit)).toEqual([answer]);
     expect(repeatsTitle(hit('x', 'resolve  CONFLICTS and more', 'user'), 'Resolve conflicts')).toBe(true);
     expect(repeatsTitle(hit('x', 'resolve', 'user'), 'Resolve conflicts in the…')).toBe(true);
+    expect(repeatsTitle(hit('x', 'resolve', 'answer'), 'Resolve')).toBe(false);
     expect(repeatsTitle(hit('x', 'resolve', 'user'), '')).toBe(false);
   });
 });

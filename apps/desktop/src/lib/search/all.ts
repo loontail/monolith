@@ -144,16 +144,31 @@ export function repeatsTitle(hit: ChatHit, title: string): boolean {
   return name !== '' && text !== '' && (text.startsWith(name) || name.startsWith(text));
 }
 
-/** The chats whose messages match; `titled` are the ones that are listed by their title. */
-export function messageRows(
+/** A chat its title finds, with what was written in it where that says more than the title. */
+export interface TitledRow extends Row<SessionListItem> {
+  readonly hit: ChatHit | null;
+}
+
+/**
+ * The chats their titles find, each with its message, then the chats that only their messages find,
+ * best first. A chat that is gone is none.
+ */
+export function chatHits(
+  titled: readonly Row<SessionListItem>[],
   hits: readonly ChatHit[],
   chat: (id: string) => SessionListItem | undefined,
-  titled: ReadonlySet<string>,
   title: (chat: SessionListItem) => string,
-): MessageRow[] {
-  return hits.flatMap((hit) => {
-    const item = chat(hit.sessionId);
-    if (!item || (titled.has(item.session.id) && repeatsTitle(hit, title(item)))) return [];
-    return [{ item, hit }];
-  });
+): { titled: TitledRow[]; written: MessageRow[] } {
+  const byChat = new Map(hits.map((hit) => [hit.sessionId, hit]));
+  const ids = new Set(titled.map((row) => row.item.session.id));
+  return {
+    titled: titled.map((row) => {
+      const hit = byChat.get(row.item.session.id);
+      return { ...row, hit: hit && !repeatsTitle(hit, title(row.item)) ? hit : null };
+    }),
+    written: hits.flatMap((hit) => {
+      const item = ids.has(hit.sessionId) ? undefined : chat(hit.sessionId);
+      return item ? [{ item, hit }] : [];
+    }),
+  };
 }

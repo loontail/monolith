@@ -60,7 +60,8 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <span class="grid min-w-0 flex-1 gap-0.5">
+  <!-- With a second line 54 high (Search). -->
+  <span class="grid min-w-0 flex-1 gap-[3px]">
     <span class="flex min-w-0 gap-1">
       <!-- What comes after the label gives way first. -->
       <span class="min-w-0 shrink truncate" use:fullText>
