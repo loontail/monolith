@@ -14,6 +14,7 @@ import type {
   HTMLInputAttributes,
   HTMLTextareaAttributes,
 } from 'svelte/elements';
+import type { Gate } from '$lib/gate.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error';
@@ -602,3 +603,95 @@ export interface ResizeHandleProps extends Plain {
   onend?: (value: number) => void;
 }
 
+// ---- States and messages ----
+
+export interface StateViewProps extends Plain {
+  scale?: 'page' | 'panel' | 'row';
+  title?: string;
+  text?: string | Snippet;
+  /** The raw message, unfolded on request. */
+  details?: string;
+  actions?: readonly { label: string; busy?: boolean; why?: string; onclick: () => void }[];
+}
+
+export interface NoticeProps extends Plain {
+  icon: IconComponent;
+  tone?: Tone;
+  action?: { label: string; busy?: boolean; onclick: () => void };
+  /** Several actions: small buttons. */
+  actions?: Snippet;
+  onclose?: () => void;
+  role?: 'status' | 'alert';
+  children: Snippet;
+}
+
+export interface NoticeCardProps extends Omit<NoticeProps, 'actions' | 'role'> {
+  onclose: () => void;
+}
+
+export interface StripProps extends Plain {
+  icon: IconComponent;
+  tone?: Tone;
+  role?: 'status' | 'alert' | 'alertdialog';
+  actions?: Snippet;
+  onclose?: () => void;
+  children: Snippet;
+}
+
+export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions' | 'onclose'> {
+  /** Not given: nothing to remember. */
+  remember?: boolean;
+  settleMs?: number;
+  /** 0 to 1: a hairline at the bottom. */
+  progress?: number | null;
+  actions: Snippet<[Gate]>;
+}
+
+export interface DecisionFrameProps extends Plain {
+  title: string;
+  context?: string;
+  tone?: 'attention' | 'plain';
+  children: Snippet;
+  actions: Snippet;
+}
+
+export interface DecisionBoxProps extends Plain {
+  mono?: boolean;
+  children: Snippet;
+}
+
+// ---- Code and diffs ----
+
+export interface CodeBlockProps extends Plain {
+  code: string;
+  language?: string;
+  /** The code's lines in coloured runs; their text is the code. */
+  runs?: readonly (readonly { text: string; cls: string | null }[])[];
+  /** Copies it; without it the block does. */
+  oncopy?: () => void;
+}
+
+export type DiffLine =
+  | { kind: 'context' | 'add' | 'del'; old: number | null; new: number | null; text: string }
+  | { kind: 'hunk' | 'note'; text: string }
+  /** `count` unchanged lines from `from` are folded away. */
+  | { kind: 'fold'; from: number; count: number; text?: string };
+
+export interface DiffRowProps {
+  row: DiffLine;
+  gutter?: 'both' | 'none';
+  selected?: boolean;
+  /** Renders the text of a line (hidden characters shown). */
+  text?: Snippet<[string]>;
+  onunfold?: () => void;
+}
+
+export interface DiffRowsProps extends Plain {
+  rows: readonly DiffLine[];
+  label: string;
+  gutter?: 'both' | 'none';
+  /** So many rows, then "Show all". */
+  cap?: number;
+  text?: Snippet<[string]>;
+  onunfold?: (row: number) => void;
+}

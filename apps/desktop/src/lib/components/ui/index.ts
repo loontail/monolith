@@ -69,5 +69,19 @@ export { default as ResizeHandle } from './ResizeHandle.svelte';
 export { default as StickyFoot } from './StickyFoot.svelte';
 export { default as Tabs } from './Tabs.svelte';
 
+export { default as DecisionBox } from './DecisionBox.svelte';
+export { default as DecisionFrame } from './DecisionFrame.svelte';
+export { default as EmptyState } from './EmptyState.svelte';
+export { default as ErrorState } from './ErrorState.svelte';
+export { default as LoadingState } from './LoadingState.svelte';
+export { default as Notice } from './Notice.svelte';
+export { default as NoticeCard } from './NoticeCard.svelte';
+export { default as QuestionStrip } from './QuestionStrip.svelte';
+export { default as Strip } from './Strip.svelte';
+
+export { default as CodeBlock } from './CodeBlock.svelte';
+export { default as DiffRow } from './DiffRow.svelte';
+export { default as DiffRows } from './DiffRows.svelte';
+
 export { fullText } from './text';
 export type * from './types';

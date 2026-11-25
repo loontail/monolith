@@ -17,6 +17,8 @@ export const ui = area(['ui.'], {
   'ui.nothingMatches': 'Nothing matches',
   'ui.remember': 'Remember',
   'ui.cancel': 'Cancel',
+  'ui.showMore': 'Show more',
+  'ui.showAll': 'Show all',
   // A file of the tree with edits that are not on disk, and a folder with changed files in it.
   'ui.unsaved': 'Unsaved',
   // What a mark is called (`StateMark`).
@@ -38,6 +40,8 @@ export const ui = area(['ui.'], {
   'ui.status.untracked': 'Untracked',
   'ui.status.conflict': 'Conflict',
   'ui.status.inside': 'Changed inside',
+  // A row of a diff.
+  'ui.status.removed': 'Removed',
   // Where a renamed or copied file came from, in the letter's tooltip.
   'ui.status.from': '{from} -> {to}',
 });
