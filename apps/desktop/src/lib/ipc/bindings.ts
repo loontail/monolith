@@ -6818,6 +6818,11 @@ export type TabInfo_Deserialize = {
 	zoom: number,
 	/**  Something of a page has arrived: from then on its window shows where it is placed. */
 	ready: boolean,
+	/**
+	 *  Another number is another document (also the same address again); moving within one
+	 *  changes nothing.
+	 */
+	document: number,
 };
 
 /**
@@ -6845,6 +6850,11 @@ export type TabInfo_Serialize = {
 	zoom: number,
 	/**  Something of a page has arrived: from then on its window shows where it is placed. */
 	ready: boolean,
+	/**
+	 *  Another number is another document (also the same address again); moving within one
+	 *  changes nothing.
+	 */
+	document: number,
 };
 
 /**  One page of a CSV or TSV file. */

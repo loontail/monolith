@@ -74,6 +74,7 @@ impl BrowserEngine for Counting {
             crashed: false,
             zoom: 100,
             ready: true,
+            document: 1,
         };
         lock(&self.tabs).push(info.clone());
         Ok(info)

@@ -149,6 +149,7 @@ mod tests {
                 crashed: false,
                 zoom: 100,
                 ready: true,
+                document: 1,
             },
         }
     }

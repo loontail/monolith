@@ -40,6 +40,7 @@ function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
     crashed: false,
     zoom: 100,
     ready: true,
+    document: 1,
     ...more,
   };
 }
@@ -52,7 +53,7 @@ function engine(over: Partial<BrowserPort> = {}) {
   const closed = new Set<number>();
   /** As the real one: a tab opens blank, loads, and is at its address when the site has answered. */
   const arrives = (at: TabInfo): TabInfo => {
-    const blank = { ...at, url: 'about:blank', title: '', ready: false };
+    const blank = { ...at, url: 'about:blank', title: '', ready: false, document: 0 };
     const states = [{ ...blank, loading: true }, { ...at, loading: true }, at];
     void turns(12).then(() => {
       for (const tab of states) if (!closed.has(at.id)) emit([{ kind: 'tab', tab }]);
@@ -1543,11 +1544,15 @@ describe('find in page', () => {
     store.find(id, 'needle');
     vi.advanceTimersByTime(FIND_AFTER);
     e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
+    // A page that is asked for and does not answer yet, and one that became a download.
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
     expect(page.find?.text).toBe('needle');
-    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/', loading: true }) });
+    // Reloaded, or another page: as it ends up (what was between may be joined).
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', document: 2 }) });
     expect(page.find).toBeNull();
     // And with its tab.
-    e.emit({ kind: 'tab', tab: info(1) });
+    e.emit({ kind: 'tab', tab: info(1, { document: 3 }) });
     store.openFind(id);
     store.find(id, 'more');
     e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });

@@ -433,6 +433,9 @@ pub struct TabInfo {
     pub zoom: u16,
     /// Something of a page has arrived: from then on its window shows where it is placed.
     pub ready: bool,
+    /// Another number is another document (also the same address again); moving within one
+    /// changes nothing.
+    pub document: u32,
 }
 
 /// Why a tab closed.
@@ -769,6 +772,7 @@ mod tests {
             crashed: false,
             zoom: 110,
             ready: true,
+            document: 2,
         };
         let v = serde_json::to_value(EngineEvent::Tab { tab }).unwrap();
         assert_eq!((v["tab"]["zoom"].as_u64(), v["tab"]["ready"].as_bool()), (Some(110), Some(true)));

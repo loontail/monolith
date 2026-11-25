@@ -756,6 +756,7 @@ fn adopt(
         crashed: false,
         zoom: NO_ZOOM,
         ready: false,
+        document: 0,
     };
     ui(|u| {
         u.tabs.insert(

@@ -202,7 +202,6 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
                     // The page is left: what it asked is refused, and it may ask anew.
                     if let Some(shared) = c.shared.upgrade() {
                         ask::refuse_all(&shared, c.id, false);
-                        find::left(&shared, c.id);
                     }
                     ui(|u| {
                         if let Some(t) = u.tabs.get_mut(&c.id) {
@@ -295,7 +294,8 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
     }
 }
 
-/// What each document of the tab begins with: its window shows, at its site's zoom.
+/// What each document of the tab begins with: the search of the last one ends, and its window shows,
+/// at its site's zoom.
 fn documents(ctx: &Ctx, controller: &ICoreWebView2Controller, core: &ICoreWebView2) -> windows::core::Result<()> {
     let mut token = 0i64;
     // SAFETY: as in `navigation`.
@@ -303,6 +303,8 @@ fn documents(ctx: &Ctx, controller: &ICoreWebView2Controller, core: &ICoreWebVie
         let c = ctx.clone();
         let h = ContentLoadingEventHandler::create(Box::new(move |_, _| {
             if let Some(shared) = c.shared.upgrade() {
+                find::stop(&shared, c.id);
+                c.update(|t| t.document = t.document.wrapping_add(1));
                 zoom::document(&shared, c.id);
                 tab_ready(&shared, c.id);
             }

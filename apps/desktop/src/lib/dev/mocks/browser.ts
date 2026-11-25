@@ -228,6 +228,7 @@ function mockPort(world: MockWorld): BrowserPort {
         error,
         zoom,
         ready: true,
+        document: (tabs.get(id)?.document ?? 0) + 1,
         ...more,
       });
       if (at) ask(at);
@@ -251,6 +252,7 @@ function mockPort(world: MockWorld): BrowserPort {
       crashed: false,
       zoom: 100,
       ready: false,
+      document: 0,
       ...more,
     };
     tabs.set(info.id, info);

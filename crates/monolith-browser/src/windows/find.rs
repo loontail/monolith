@@ -37,11 +37,6 @@ pub fn request(shared: &Arc<Shared>, id: TabId, request: FindRequest) -> EngineR
     }
 }
 
-/// The document was left: its search ends with it.
-pub fn left(shared: &Arc<Shared>, id: TabId) {
-    stop(shared, id);
-}
-
 /// The text as it is looked for.
 fn term_of(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(MAX_FIND).collect()
@@ -104,8 +99,8 @@ fn step(shared: &Arc<Shared>, id: TabId, forward: bool) -> EngineResult<()> {
     Ok(())
 }
 
-/// Nothing is looked for any more, and nothing is marked.
-fn stop(shared: &Arc<Shared>, id: TabId) {
+/// Nothing is looked for any more, and nothing is marked: also when its document has gone.
+pub fn stop(shared: &Arc<Shared>, id: TabId) {
     let find = ui(|u| {
         let finder = u.tabs.get_mut(&id)?.find.as_mut()?;
         if finder.term.is_empty() {
