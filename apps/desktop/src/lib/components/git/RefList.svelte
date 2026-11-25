@@ -14,7 +14,7 @@
   import Tag from '@lucide/svelte/icons/tag';
   import type { Component } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import type { GitRef, Repo } from '$lib/git/api';
+  import type { GitRef, Repo } from '$lib/git/compat';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { kindLabel } from './labels';

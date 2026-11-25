@@ -11,10 +11,10 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { SvelteSet } from 'svelte/reactivity';
   import { git } from '$lib/git';
-  import type { Repo } from '$lib/git/api';
+  import type { Repo } from '$lib/git/compat';
   import { orderRepos } from '$lib/git/model';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions, worktrees } from '$lib/stores';
+  import { app, sessions, worktrees } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
   import RefusedFolder from '../workspace/RefusedFolder.svelte';
@@ -31,6 +31,7 @@
 
   let pstate = $derived(git.state(projectId));
   let list = $derived(pstate?.list ?? null);
+  let folder = $derived(app.projects.find((p) => p.id === projectId)?.path ?? '');
   // What the workspace guard refuses is not listed, and the panel says why.
   let refusedRepos = $derived(pstate?.error ? [] : (list?.refusedRepos ?? []));
   let live = $derived(chat ? sessions.get(chat.session.id) : undefined);
@@ -76,15 +77,12 @@
 
 <div class="flex min-h-0 flex-1 flex-col" data-git-panel>
   <div class="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5 text-[11.5px] text-faint">
-    <span class="min-w-0 flex-1 truncate" title={single?.repo.path ?? list?.folder}>
+    <span class="min-w-0 flex-1 truncate" title={single?.repo.path ?? folder}>
       {#if single}
         <span class="font-medium text-foreground">{single.repo.name}</span>
         <span class="ml-1">{single.repo.path}</span>
       {:else if list}
-        {t('git.panel.count', {
-          count: order.open.length + order.clean.length + list.more,
-          folder: list.folder,
-        })}
+        {t('git.panel.count', { count: order.open.length + order.clean.length, folder })}
       {:else if pstate?.error}
         {t('git.panel.failed')}
       {:else}
@@ -104,9 +102,7 @@
     {#if pstate?.error}
       <p class="px-2.5 py-1 text-[12px] text-state-error select-text" role="alert">{pstate.error.message}</p>
     {:else if list?.problem}
-      <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">
-        {list.problemDetail ?? list.problem}
-      </p>
+      <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">{list.problem}</p>
     {:else if list?.refused}
       <RefusedFolder reason={list.refused} />
     {:else if list && list.repos.length === 0}
@@ -157,9 +153,6 @@
             />
           {/each}
         {/if}
-      {/if}
-      {#if list.more > 0}
-        <p class="px-2.5 py-1 text-[11.5px] text-faint">{t('git.panel.more', { count: list.more })}</p>
       {/if}
     {/if}
     {#each refusedRepos as entry (entry.path)}

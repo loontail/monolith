@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { git } from '$lib/git';
-import type { Repo } from '$lib/git/api';
+import type { Repo } from '$lib/git/compat';
 import { closable, CHAT_TAB, emptySet } from '$lib/layout/tabs';
 import { layout } from '$lib/stores';
 import { CENTER_TAB_KINDS, PANEL_TABS, PROJECT_VIEWS } from '$lib/stores/ui.svelte';
@@ -41,14 +41,11 @@ describe('the layout registries (W3-13 phase B)', () => {
     layout.use('p-registry-git');
     git.projects['p-registry-git'] = {
       list: {
-        folder: 'C:/p',
         repos: [repo('a', 2), repo('b', 1)],
         refused: null,
         refusedRepos: [],
-        more: 0,
         partial: false,
         problem: null,
-        problemDetail: null,
       },
       loading: false,
       error: null,

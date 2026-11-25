@@ -7,7 +7,8 @@ import RepoTab from '$lib/components/git/RepoTab.svelte';
 import SearchPanel from '$lib/components/workspace/SearchPanel.svelte';
 import { shownProjectViews, type ProjectViewProps } from '$lib/components/layout/project-views';
 import { git } from '$lib/git';
-import type { GitApi, Repo, RepoList } from '$lib/git/api';
+import type { GitApi } from '$lib/git/api';
+import type { Repo, RepoList } from '$lib/git/compat';
 import { GitStore } from '$lib/git/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { RefusedRoot, RootRefusal } from '$lib/ipc/bindings';
@@ -42,14 +43,11 @@ const show = (panel: Component<ProjectViewProps>) =>
 const repoList = (over: Partial<RepoList> = {}) => {
   git.projects[P] = {
     list: {
-      folder: 'C:/p',
       refused: null,
       refusedRepos: [],
       repos: [],
-      more: 0,
       partial: false,
       problem: null,
-      problemDetail: null,
       ...over,
     },
     loading: false,
@@ -147,6 +145,8 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
     let asked = 0;
     const store = new GitStore({
       api: {
+        gitWatch: async () => ({ status: 'ok', data: 1 }),
+        gitUnwatch: async () => ({ status: 'ok', data: null }),
         gitRepos: async () => {
           asked++;
           return { status: 'error', error: { kind: 'platform', code: null, message: '' } };

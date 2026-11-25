@@ -214,7 +214,7 @@ export class WorktreesStore {
     if (!prompt?.plan || !this.canCreate() || !prompt.base) return false;
     const { request, plan, base } = prompt;
     this.create = { ...prompt, busy: true, error: null };
-    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.name));
+    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.branch));
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
       // Not trusted (any more), or the name was taken meanwhile: show the fresh plan.
@@ -293,7 +293,7 @@ export class WorktreesStore {
     const prompt = this.removal;
     if (!prompt?.check || !this.canRemove()) return false;
     const { worktreeId } = prompt;
-    const branch = prompt.check.worktree.branch;
+    const branch = prompt.check.branch ?? '';
     this.removal = { ...prompt, busy: true, error: null };
     const result = await call(() => this.#rt().worktrees.remove(worktreeId, prompt.confirmed));
     if (this.removal?.worktreeId !== worktreeId) return false;

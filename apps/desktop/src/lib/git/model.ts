@@ -2,7 +2,7 @@
 // status in groups, the order of a project's repositories, refs by commit, the log filter
 // and short dates. No IO.
 
-import type { Commit, GitRef, Repo, RepoStatus, StatusFile } from './api';
+import type { Commit, GitRef, Repo, RepoStatus, StatusFile } from './compat';
 
 export type ChangeGroup = 'conflict' | 'staged' | 'unstaged';
 

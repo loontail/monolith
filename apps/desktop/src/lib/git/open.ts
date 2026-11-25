@@ -4,7 +4,7 @@
 
 import { targetId, type TabTarget } from '$lib/layout/tabs';
 import { layout } from '$lib/stores';
-import type { Repo } from './api';
+import type { Repo } from './compat';
 import { git } from './index';
 import type { GitFocus } from './store.svelte';
 

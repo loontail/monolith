@@ -424,8 +424,9 @@ export const ipcRuntime: Runtime = {
     },
   },
   worktrees: {
-    plan: (projectId) => run(() => commands.worktreePlan(projectId)),
-    create: (projectId, base, name) => run(() => commands.worktreeCreate(projectId, base, name)),
+    plan: (projectId) => run(() => commands.worktreePlan(projectId, null)),
+    create: (projectId, base, branch) =>
+      run(() => commands.worktreeCreate(projectId, null, { kind: 'new', name: branch }, base)),
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),

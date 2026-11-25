@@ -1,43 +1,77 @@
-// The UI's way to W4-04's git commands: the generated bindings behind a swappable target,
-// like `workspace` in $lib/workspace, so tests and the dev mocks can stand in. Every
-// command takes a repository id the core handed out in `gitRepos`; nothing here names a
-// path for the core to open.
+// The UI's way to git (docs/design/redesign/git.md 6.15): the generated bindings behind a
+// swappable target, so tests and the dev mocks can stand in. Every command takes a repository
+// id the core handed out; nothing here names a folder for the core to open. What a click starts
+// (`gitOp` and its neighbours) is called from event handlers only.
 
+import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
 import type {
+  ChangeEntry_Serialize,
   CommandError_Serialize,
-  CommitDetailsView_Serialize,
   CommitDone_Serialize,
-  CommitRow,
+  CommitView_Serialize,
+  ConflictView_Serialize,
   DiffSource_Deserialize,
-  FileDiff,
-  GitLog_Serialize,
-  GitRefKind,
-  GitWrite,
+  FileDiff_Serialize,
+  GitEvent_Deserialize,
+  GitFailure_Serialize,
+  GitOp_Deserialize,
+  HeadView_Serialize,
   HookPlan_Serialize,
-  RefView_Serialize,
+  Hunk_Serialize,
+  InProgress_Serialize,
+  LocalRef_Serialize,
+  OpEvent_Deserialize,
+  OpNeed_Serialize,
+  OpResult_Serialize,
+  PrList_Serialize,
+  RefsView_Serialize,
+  RemoteGroup_Serialize,
+  RemoteView_Serialize,
+  RepoBrief_Serialize,
+  RepoDetail_Serialize,
+  RepoIdentity_Serialize,
   RepoList_Serialize,
-  RepoStatus_Serialize,
   RepoView_Serialize,
-  StatusFile_Serialize,
+  StashRef_Serialize,
+  TagRef_Serialize,
+  WorktreeRef_Serialize,
 } from '$lib/ipc/bindings';
 
 export type GitApi = Pick<
   typeof commands,
   | 'gitRepos'
-  | 'gitStatus'
-  | 'gitLog'
-  | 'gitCommitDetails'
+  | 'gitRepo'
+  | 'gitRefs'
+  | 'gitGraph'
+  | 'gitFind'
+  | 'gitCommitView'
   | 'gitDiff'
+  | 'gitBlob'
+  | 'gitBlame'
+  | 'gitFileHistory'
+  | 'gitConflict'
+  | 'gitLocate'
+  | 'gitPrs'
+  | 'gitPublishOptions'
+  | 'gitOp'
+  | 'gitOpCancel'
+  | 'gitOutput'
+  | 'gitInit'
+  | 'gitClone'
+  | 'gitTrustFolder'
+  | 'gitUntrustFolder'
+  | 'gitTrustedFolders'
+  | 'gitWatch'
+  | 'gitUnwatch'
+  | 'gitWorktreeCheck'
+  // The W4-04 view's writes, until the write pipeline replaces them.
   | 'gitHooks'
   | 'gitStage'
   | 'gitUnstage'
   | 'gitCommit'
   | 'gitSwitch'
   | 'gitBranchCreate'
-  | 'wsRoots'
-  | 'wsWatch'
-  | 'wsUnwatch'
 >;
 
 let target: GitApi = commands;
@@ -54,17 +88,77 @@ export function useGitApi(next: GitApi): void {
 
 export const gitBindings: GitApi = commands;
 
+/** A channel for what a command streams; a plain receiver without a core (tests, dev mocks). */
+export function gitChannel<T>(): Channel<T> {
+  try {
+    return new Channel<T>();
+  } catch {
+    return { onmessage: () => {} } as unknown as Channel<T>;
+  }
+}
+
 export type GitError = CommandError_Serialize;
+export type GitResult<T> = { status: 'ok'; data: T } | { status: 'error'; error: GitError };
+
 export type RepoList = RepoList_Serialize;
-export type Repo = RepoView_Serialize;
-export type RepoStatus = RepoStatus_Serialize;
-export type StatusFile = StatusFile_Serialize;
-export type GitLog = GitLog_Serialize;
-export type Commit = CommitRow;
-export type GitRef = RefView_Serialize;
-export type RefKind = GitRefKind;
-export type CommitDetails = CommitDetailsView_Serialize;
-export type CommitDone = CommitDone_Serialize;
+export type RepoView = RepoView_Serialize;
+export type RepoBrief = RepoBrief_Serialize;
+export type HeadView = HeadView_Serialize;
+export type RepoDetail = RepoDetail_Serialize;
+export type RemoteView = RemoteView_Serialize;
+export type RepoIdentity = RepoIdentity_Serialize;
+export type ChangeEntry = ChangeEntry_Serialize;
+export type InProgress = InProgress_Serialize;
+export type RefsView = RefsView_Serialize;
+export type LocalRef = LocalRef_Serialize;
+export type RemoteGroup = RemoteGroup_Serialize;
+export type TagRef = TagRef_Serialize;
+export type WorktreeRef = WorktreeRef_Serialize;
+export type StashRef = StashRef_Serialize;
+export type CommitView = CommitView_Serialize;
 export type DiffSource = DiffSource_Deserialize;
-export type { FileDiff, GitWrite };
+export type FileDiff = FileDiff_Serialize;
+export type Hunk = Hunk_Serialize;
+export type ConflictView = ConflictView_Serialize;
+export type PrList = PrList_Serialize;
+export type GitOp = GitOp_Deserialize;
+export type OpEvent = OpEvent_Deserialize;
+export type OpNeed = OpNeed_Serialize;
+export type OpResult = OpResult_Serialize;
+export type GitFailure = GitFailure_Serialize;
+export type GitEvent = GitEvent_Deserialize;
 export type HookPlan = HookPlan_Serialize;
+export type CommitDone = CommitDone_Serialize;
+export type {
+  Author,
+  BlameView,
+  BlobSide,
+  ChangeGroup,
+  ConflictKind,
+  FolderState,
+  GitWrite,
+  GraphChunk,
+  GraphEnd,
+  GraphRow,
+  HistoryPage,
+  HistoryRow,
+  Located,
+  OpAnswer,
+  OpNote,
+  Picks,
+  PublishOptions,
+  PushInfo,
+  RepoChange,
+  RepoKind,
+  RepoLevel,
+  RepoProblem,
+  RepoProgram,
+  SubState,
+  SwitchTarget,
+  Tip,
+  TipKind,
+  UndoOff,
+  UndoView,
+  Upstream,
+  WorktreeFacts,
+} from '$lib/ipc/bindings';
