@@ -2,10 +2,10 @@
 // (docs/design/redesign/design-system.md 2.6, 5.11). One pixel of tolerance: text is not laid out
 // on whole pixels.
 //
-// An entry is `{ w?, h?, radius?, inner?, text?, at? }`: the element's border box and its top left
-// corner, or with `inner` those of the first element inside it that matches. `text` marks a width
-// that its words make, which holds at the normal text size only. `at` is a selector for what has
-// no `data-measure`.
+// An entry is `{ w?, h?, radius?, inner?, text?, edges?, at? }`: the element's border box and its top
+// left corner, or with `inner` those of the first element inside it that matches. `text` marks a
+// width that its words make, which holds at the normal text size only; `edges` is how many 1 px lines
+// stand in it, where they are more than two. `at` is a selector for what has no `data-measure`.
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
@@ -108,7 +108,7 @@ export const DRAWN_SIZES = {
   'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
   'drawn-hosts': { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
-  'drawn-chips': { w: 141, h: 22, text: true },
+  'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
   'drawn-ref-head': { w: 55.9, h: 20, text: true },
   'drawn-ref-local': { w: 110.7, h: 20, text: true },
   'drawn-ref-remote': { w: 92, h: 20, text: true },
@@ -139,6 +139,12 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true } = {}) {
   return page.evaluate(
     ([table, slack, withWords]) => {
       const problems = [];
+      // A line is a whole number of the display's pixels: at 150 % it is one, two thirds of a CSS px.
+      const line = document.createElement('div');
+      line.style.borderLeft = '1px solid';
+      document.body.append(line);
+      const lost = 1 - parseFloat(getComputedStyle(line).borderLeftWidth);
+      line.remove();
       for (const [name, want] of Object.entries(table)) {
         const found = [...document.querySelectorAll(want.at ?? `[data-measure="${name}"]`)]
           .map((el) => (want.inner ? el.querySelector(want.inner) : el))
@@ -160,7 +166,8 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true } = {}) {
             if (should !== undefined && Math.abs(is - should) > slack)
               problems.push(`${name}: ${what} ${is.toFixed(2)}, not ${should}`);
           };
-          if (!want.text || withWords) off('width', size.w, want.w);
+          if (!want.text || withWords)
+            off('width', size.w, want.edges === undefined ? want.w : want.w - want.edges * lost);
           if (!(want.text && want.inner) || withWords) off('height', size.h, want.h);
           off('radius', Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack), want.radius);
         }

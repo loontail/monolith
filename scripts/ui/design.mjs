@@ -85,7 +85,8 @@ const scaled = (scale) => async (page, tools) => {
   await tools.resize(WIDTH, height, scale);
   await pause(page, 400);
   fail(`the gallery at ${scale * 100} %`, [
-    ...((await page.evaluate(() => window.devicePixelRatio)) === scale ? [] : ['it is not scaled']),
+    // Emulated over a display that is scaled itself it is right to seven digits.
+    ...(Math.abs((await page.evaluate(() => window.devicePixelRatio)) - scale) < 0.001 ? [] : ['it is not scaled']),
     ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES })),
     ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
   ]);
