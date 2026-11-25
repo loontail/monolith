@@ -516,6 +516,7 @@ export const scenes = {
     await tool(page, 'redo').click();
     await pause(page, 500);
     same('redone', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
+    same('the box after Redo', await box.inputValue(), '');
     // A branch is made and checked out.
     await tool(page, 'branch').click();
     await page.locator('[data-git-new-branch] input').fill('scene/new');

@@ -96,7 +96,7 @@
     if (repo?.detail?.undo && repo.detail.op === null && !repo.busy('index')) void repo.undo();
   }
   function redo() {
-    if (repo?.detail?.redo && repo.detail.op === null && !repo.busy('index')) repo.redo();
+    if (repo?.detail?.redo && repo.detail.op === null && !repo.busy('index')) void repo.redo();
   }
 </script>
 

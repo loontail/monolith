@@ -181,6 +181,24 @@ describe('the message', () => {
     expect(repo.draft).toBe('Mine');
   });
 
+  it('Undo puts the message of a commit back, and Redo takes it again', async () => {
+    let detail = repoDetail({
+      undo: { kind: 'commit', label: 'Clamp' },
+      headMessage: 'Clamp terminal resize',
+    });
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null }),
+    });
+    await repo.refresh();
+    await repo.undo();
+    expect(repo.draft).toBe('Clamp terminal resize');
+    detail = repoDetail({ redo: { kind: 'commit', label: 'Clamp' } });
+    repo.take(detail);
+    await repo.redo();
+    expect(repo.draft).toBe('');
+  });
+
   it('Commit waits for a message and something staged', async () => {
     const repo = repoWith({ gitRepo: () => ok(repoDetail({ files: [change('a.rs')] })) });
     await repo.refresh();

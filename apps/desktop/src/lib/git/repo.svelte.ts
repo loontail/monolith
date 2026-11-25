@@ -111,6 +111,8 @@ export class RepoState implements OpTarget {
   #before: string | null = null;
   /** The prepared message that was offered. */
   #offered: string | null = null;
+  /** The message of the commit Undo took back, put into the box. */
+  #restored: string | null = null;
 
   // Bookkeeping, never rendered: plain sets and maps on purpose.
   /* eslint-disable svelte/prefer-svelte-reactivity */
@@ -583,13 +585,20 @@ export class RepoState implements OpTarget {
   async undo(): Promise<void> {
     const { undo, headMessage } = this.detail ?? {};
     const result = await this.act({ op: 'undo' });
+    this.#restored = null;
     // The message of a commit that was taken back is not lost.
-    if (result?.kind === 'done' && undo?.kind === 'commit' && this.draft.trim() === '' && headMessage)
+    if (result?.kind === 'done' && undo?.kind === 'commit' && this.draft.trim() === '' && headMessage) {
       this.draft = headMessage;
+      this.#restored = headMessage;
+    }
   }
 
-  redo(): void {
-    void this.act({ op: 'redo' });
+  async redo(): Promise<void> {
+    const { redo } = this.detail ?? {};
+    const result = await this.act({ op: 'redo' });
+    // The commit is back, and the message Undo put into the box is its own again.
+    if (result?.kind === 'done' && redo?.kind === 'commit' && this.draft === this.#restored) this.draft = '';
+    this.#restored = null;
   }
 
   /** A new branch, checked out. */

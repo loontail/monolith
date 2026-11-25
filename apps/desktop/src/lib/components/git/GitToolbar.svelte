@@ -109,7 +109,7 @@
     if (tool === 'branch')
       gitUi.toggleNewBranch({ repo, start: null, from: repo.head?.label ?? '', anchor, align: 'center' });
     else if (tool === 'undo') void repo.undo();
-    else if (tool === 'redo') repo.redo();
+    else if (tool === 'redo') void repo.redo();
     else if (tool === 'fetch') repo.fetch();
     else if (tool === 'pull') repo.pull();
     else if (tool === 'push') repo.push();
