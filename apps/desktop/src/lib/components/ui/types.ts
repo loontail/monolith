@@ -405,6 +405,8 @@ export interface MenuTriggerProps {
 export interface MenuContentProps {
   /** Px; without it as wide as its rows, at least 200. */
   width?: number;
+  /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
+  at?: { x: number; y: number };
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;

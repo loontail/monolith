@@ -1,5 +1,5 @@
 {
-  "max": 142,
+  "max": 141,
   "files": [
     "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
@@ -34,7 +34,6 @@
     "src/lib/components/cards/SchemaForm.svelte",
     "src/lib/components/cards/WorkflowBody.svelte",
     "src/lib/components/chat/CompactDialog.svelte",
-    "src/lib/components/chat/PathMenu.svelte",
     "src/lib/components/chat/PathsHarness.svelte",
     "src/lib/components/chat/TrustDialog.svelte",
     "src/lib/components/chat/lifecycle/GoalChip.svelte",
