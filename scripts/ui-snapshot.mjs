@@ -8,6 +8,7 @@
 //                                [--type=<text>] [--select=<css>::<value>] ...
 //   node scripts/ui-snapshot.mjs --scenario=<name>[,<name>...] | --scenario=all | --list
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
+//   node scripts/ui-snapshot.mjs --scenario=design:*   (every scenario whose name starts so)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
@@ -38,6 +39,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 import { lowContrast, smallText } from './lib/ui-checks.mjs';
+import designScenes from './ui/design.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -3435,6 +3437,10 @@ const LIVE_MODELS = [
   'models/plate.3mf',
 ];
 
+// The primitives of the design system (scripts/ui/design.mjs): function scenarios that open the
+// gallery themselves, so they need no dev mocks.
+Object.assign(SCENARIOS, designScenes);
+
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
@@ -3466,7 +3472,9 @@ const names =
     ? Object.keys(SCENARIOS)
     : requested === 'mocks'
       ? Object.keys(SCENARIOS).filter((n) => typeof SCENARIOS[n] === 'object')
-      : (requested?.split(',') ?? []);
+      : (requested?.split(',') ?? []).flatMap((n) =>
+          n.endsWith('*') ? Object.keys(SCENARIOS).filter((name) => name.startsWith(n.slice(0, -1))) : [n],
+        );
 const runs = requested
   ? names.map((name) => {
       const scenario = SCENARIOS[name];
@@ -3474,9 +3482,11 @@ const runs = requested
         console.error(`ui-snapshot: unknown scenario ${name}; --list shows them`);
         process.exit(2);
       }
+      // A name with a colon is no file name on Windows.
+      const prefix = `${name.replaceAll(':', '-')}-`;
       return typeof scenario === 'function'
-        ? { prefix: `${name}-`, run: scenario, mocks: null }
-        : { prefix: `${name}-`, run: scenario.run, mocks: scenario.mocks };
+        ? { prefix, run: scenario, mocks: null }
+        : { prefix, run: scenario.run, mocks: scenario.mocks };
     })
   : [
       {
@@ -3556,7 +3566,8 @@ try {
     if (run) {
       // A scenario that does not apply to the data shown (e.g. warnings when there are
       // none) is reported and skipped; the others still run.
-      const failed = await run(page).then(
+      const tools = { resize: (width, height) => emulateSize(page, width, height) };
+      const failed = await run(page, tools).then(
         () => null,
         (e) => String(e?.message ?? e).split('\n')[0],
       );

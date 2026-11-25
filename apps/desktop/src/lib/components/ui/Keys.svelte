@@ -14,7 +14,8 @@
 {:else}
   <span {...rest} class={cn('inline-flex shrink-0 items-center gap-1', className)}>
     {#each keys as key, index (index)}
-      <kbd>{key}</kbd>
+      <!-- A space to read and copy; a flex box does not draw it. -->
+      {index > 0 ? ' ' : ''}<kbd>{key}</kbd>
     {/each}
   </span>
 {/if}

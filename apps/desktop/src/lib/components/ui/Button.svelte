@@ -14,7 +14,7 @@
       },
       variant: {
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:forced-color-adjust-none [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
         quiet:
           'bg-selected text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover',
         ghost:

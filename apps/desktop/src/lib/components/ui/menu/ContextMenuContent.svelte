@@ -6,10 +6,12 @@
   import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
   import { contentMenu } from './state';
+  import { typeahead } from './typeahead';
 
   let { label, children }: { label?: string; children: Snippet } = $props();
 
   const menu = contentMenu();
+  const find = typeahead();
 </script>
 
 <ContextMenu.Portal>
@@ -17,6 +19,7 @@
     collisionPadding={WINDOW_GAP}
     strategy="fixed"
     preventScroll={false}
+    onkeydowncapture={find}
     aria-label={label}
     class={cn(
       menuPanel,

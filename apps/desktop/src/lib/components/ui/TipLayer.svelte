@@ -4,20 +4,23 @@
   // Focus that a closing menu or dialog hands back opens none. It goes with a press, a click, Esc
   // (which still reaches whatever it closes), a scroll, the window's focus, or the element.
   import { onMount } from 'svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
   import { overlay } from '$lib/overlays.svelte';
-  import { fade } from 'svelte/transition';
   import Keys from './Keys.svelte';
   import { placeTip, readTip, type TipText } from './tip';
 
   const RADIUS = 6;
   const REST_MS = 300;
   const CALM_MS = 300;
+  /** How long it takes to go (styles/theme.css). */
+  const LEAVE_MS = 80;
   /** A key that moves the focus has done so by then (a frame or two later in windowed lists). */
   const STEP_MS = 150;
   const STEPS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
   let shown = $state.raw<{ el: HTMLElement; tip: TipText; by: 'pointer' | 'focus' } | null>(null);
+  /** What is still on its way out. */
+  let leaving = $state.raw<TipText | null>(null);
+  let tip = $derived(shown?.tip ?? leaving);
   let box = $state<HTMLElement | null>(null);
   let at = $state.raw<{ x: number; y: number } | null>(null);
 
@@ -25,6 +28,7 @@
   let under: HTMLElement | null = null;
   let pressed: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let left: ReturnType<typeof setTimeout> | undefined;
   let closedAt = Number.NEGATIVE_INFINITY;
   let steppedAt = Number.NEGATIVE_INFINITY;
 
@@ -33,15 +37,20 @@
 
   function show(el: HTMLElement, by: 'pointer' | 'focus'): void {
     clearTimeout(timer);
-    const tip = el.isConnected ? readTip(el) : null;
-    if (tip) shown = { el, tip, by };
+    const text = el.isConnected ? readTip(el) : null;
+    if (!text) return;
+    clearTimeout(left);
+    leaving = null;
+    shown = { el, tip: text, by };
   }
 
   function hide(): void {
     clearTimeout(timer);
     if (!shown) return;
+    leaving = shown.tip;
     shown = null;
     closedAt = performance.now();
+    left = setTimeout(() => (leaving = null), LEAVE_MS);
   }
 
   function onpointerover(event: PointerEvent): void {
@@ -57,6 +66,7 @@
     else timer = setTimeout(() => show(el, 'pointer'), REST_MS);
   }
 
+  /** The pointer left the window. */
   function onpointerleave(): void {
     under = null;
     pressed = null;
@@ -70,8 +80,7 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
-    if (STEPS.has(event.key)) steppedAt = performance.now();
-    else if (event.key !== 'Shift') steppedAt = Number.NEGATIVE_INFINITY;
+    steppedAt = STEPS.has(event.key) ? performance.now() : Number.NEGATIVE_INFINITY;
     if (event.key === 'Escape') hide();
   }
 
@@ -109,9 +118,9 @@
     const el = shown?.el;
     if (!el) return;
     const words = new MutationObserver(() => {
-      const tip = readTip(el);
-      if (!tip) hide();
-      else if (shown) shown = { ...shown, tip };
+      const text = readTip(el);
+      if (!text) hide();
+      else if (shown) shown = { ...shown, tip: text };
     });
     words.observe(el, { attributes: true, attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side'] });
     const sight = new IntersectionObserver((entries) => {
@@ -125,40 +134,43 @@
   });
 
   onMount(() => {
-    const listen = { capture: true, passive: true } as const;
     const stop = new AbortController();
-    const on = { ...listen, signal: stop.signal };
-    document.addEventListener('pointerover', onpointerover, on);
-    document.documentElement.addEventListener('pointerleave', onpointerleave, on);
-    document.addEventListener('pointerdown', onpointerdown, on);
-    document.addEventListener('click', hide, on);
-    document.addEventListener('dragstart', hide, on);
-    document.addEventListener('keydown', onkeydown, on);
-    document.addEventListener('focusin', onfocusin, on);
-    document.addEventListener('focusout', onfocusout, on);
-    document.addEventListener('scroll', onscroll, on);
-    window.addEventListener('blur', hide, on);
-    window.addEventListener('resize', hide, on);
+    const { signal } = stop;
+    // Before anything that stops an event on its way.
+    const first = { capture: true, passive: true, signal };
+    document.addEventListener('pointerover', onpointerover, first);
+    document.addEventListener('pointerdown', onpointerdown, first);
+    document.addEventListener('click', hide, first);
+    document.addEventListener('dragstart', hide, first);
+    document.addEventListener('keydown', onkeydown, first);
+    document.addEventListener('focusin', onfocusin, first);
+    document.addEventListener('focusout', onfocusout, first);
+    document.addEventListener('scroll', onscroll, first);
+    // These of the page and the window themselves, not of what is in them.
+    document.documentElement.addEventListener('pointerleave', onpointerleave, { signal });
+    window.addEventListener('blur', hide, { signal });
+    window.addEventListener('resize', hide, { signal });
     return () => {
       stop.abort();
       clearTimeout(timer);
+      clearTimeout(left);
     };
   });
 </script>
 
-{#if shown}
+{#if tip}
   <div
     bind:this={box}
-    out:fade={{ duration: prefersReducedMotion.current ? 0 : 80 }}
     role="tooltip"
-    class="pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-sm border border-line-strong surface-card px-2 py-1 text-caption leading-4 break-words text-fg animate-in fade-in-0"
+    class="pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-sm border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
     class:invisible={!at}
     style:left="{at?.x ?? 0}px"
     style:top="{at?.y ?? 0}px"
+    data-state={shown ? 'open' : 'closed'}
     data-overlay="tooltip"
     {@attach overlay('tooltip', RADIUS)}
   >
-    <span class="min-w-0">{shown.tip.text}</span>
-    {#if shown.tip.keys.length > 0}<Keys keys={shown.tip.keys} />{/if}
+    <span class="min-w-0">{tip.text}</span>
+    {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
   </div>
 {/if}

@@ -7,6 +7,7 @@
   import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
   import { contentMenu } from './state';
+  import { typeahead } from './typeahead';
 
   let {
     width,
@@ -21,6 +22,7 @@
   }: MenuContentProps = $props();
 
   const menu = contentMenu();
+  const find = typeahead();
 
   let panel = $state<HTMLElement | null>(null);
 
@@ -56,6 +58,7 @@
     collisionPadding={WINDOW_GAP}
     strategy="fixed"
     preventScroll={false}
+    onkeydowncapture={find}
     onOpenAutoFocus={enter}
     aria-label={label}
     class={cn(menuPanel, 'origin-(--bits-dropdown-menu-content-transform-origin)', className)}
