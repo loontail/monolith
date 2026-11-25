@@ -248,7 +248,7 @@ Sizes: XS ≤ 1 day, S ≤ 2 days, M ≤ 1 week, L ≤ 2-3 weeks, XL more (est.)
 | P-06 | `monolith-platform` crate, Windows implementation moved from the 16 files (mechanical; no behaviour change), allowlist shrinks to the crate | M | P-01 | after the current wave, to avoid merge conflicts |
 | P-07 | Unix PTY and process host: `posix_spawn`, `openpty`, session and process groups, resize, exit, the Linux subreaper and `PDEATHSIG`, the macOS watchdog, tree tests | L | P-06 | no |
 | P-08 | Unix filesystem guard: `openat` walk, `openat2`, `O_NOFOLLOW_ANY`, hard-link and network rules, `renameat2`/`renamex_np`, trash, watcher limits, inode deny set; port `hostile.rs`, `write.rs`, `watch.rs`, `big_log.rs` | L | P-06 | no |
-| P-09 | CLI on Unix: `PathPolicy`, detection layouts, environment (§5.3), policy sources (§8), permission paths, POSIX quoting, the sandbox input-gate test; fake-claude on Unix (console, hooks) and the Unix half of `runtime-tests` | L | P-06 | detection layouts as data could start earlier |
+| P-09 | CLI on Unix: `PathPolicy`, detection layouts, environment (§5.3), policy sources (§8), permission paths, POSIX quoting; fake-claude on Unix (console, hooks) and the Unix half of `runtime-tests` | L | P-06 | detection layouts as data could start earlier |
 | P-10 | Data root (`Application Support`, XDG), protection (`0700`), single instance (`flock` + socket), the short tmp root | M | P-06 | no |
 | P-11 | Desktop on macOS/Linux: app menu with Edit commands, Dock badge and notifications, `NSWorkspace`/portal openers, pickers, traffic-light title bar, context menus, per-OS `BLOCKED_EXTENSIONS` | L | P-06, P-05 | no |
 | P-12 | Git and language servers: git discovery per OS, LSP catalog platforms (darwin-arm64, darwin-x64, linux-x64, linux-arm64), TLS decision, executable bits on extraction | M | P-06, decision 6 | no |
@@ -256,7 +256,7 @@ Sizes: XS ≤ 1 day, S ≤ 2 days, M ≤ 1 week, L ≤ 2-3 weeks, XL more (est.)
 | P-14 | Browser pane for macOS/Linux (decision 3) | L-XL | P-13, W4-08 | no |
 | P-15 | Packaging: `tauri.macos.conf.json`, `tauri.linux.conf.json`, `tauri.windows.conf.json` (Windows bits moved out of the shared files), DMG, notarisation, `.deb`/`.rpm`/AppImage, per-arch builds | M | decision 2, P-11 | splitting the Tauri config files can be done now (XS, Windows output unchanged) |
 | P-16 | Dev loop: `check`, `clean-env`, `login-profile` and `prepare-native` as Node or pwsh 7 scripts that run on all OSes; `.githooks` without PowerShell | M | - | `scan-sensitive` and `check` in Node would remove the PowerShell dependency early |
-| P-17 | Real-CLI verification on macOS and Linux (spike): S9 breakaway, Keychain keying, TMPDIR socket length, statusline quoting, `agents --json` supervisor | M | P-09, the user's approval and a machine | no |
+| P-17 | Real-CLI verification on macOS and Linux (spike): S9 breakaway, Keychain keying, TMPDIR socket length, `agents --json` supervisor | M | P-09, the user's approval and a machine | no |
 
 Suggested order: P-01 → P-02 → P-03 → P-04 now; P-05 and the config split as small PRs between feature waves; P-06 at the next quiet point; then P-07 and P-08 in parallel, P-09, P-10, P-11, P-12; P-13 before P-14; P-15 last. Rough total for macOS (P-06 to P-13, P-15, P-17): 10-14 weeks of one agent (est.).
 

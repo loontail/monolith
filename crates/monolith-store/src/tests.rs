@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use monolith_core::{
-    BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind,
-    PolicyFlags, ProviderId, RepoInfo, RequestId, TurnId, VendorSessionRef,
+    BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind, ProviderId,
+    RepoInfo, RequestId, TurnId, VendorSessionRef,
 };
 use serde_json::json;
 
@@ -27,7 +27,6 @@ fn profile(id: &str, label: &str, created: i64) -> Profile {
         home_dir: Some(PathBuf::from(format!(r"D:\monolith-test\profiles\{id}\claude"))),
         env_allowlist: vec![("HTTPS_PROXY_NOTE".to_string(), "none".to_string())],
         identity_pin: None,
-        policy_flags: PolicyFlags::default(),
         created_at: Timestamp(created),
     }
 }
@@ -328,7 +327,6 @@ fn profile_crud() -> TestResult {
         email_hash: None,
         pinned_at: Timestamp(300),
     });
-    work.policy_flags.retention_days = Some(30);
     store.upsert_profile(&work)?;
     assert_eq!(store.get_profile(&work.id)?, Some(work.clone()));
     assert_eq!(store.list_profiles()?.len(), 2);

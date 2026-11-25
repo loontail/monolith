@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use monolith_core::{AuthStatus, CommandSpec, IdentityPin, PolicyFlags, Profile, ProfileId, ProviderId, Timestamp};
+use monolith_core::{AuthStatus, CommandSpec, IdentityPin, Profile, ProfileId, ProviderId, Timestamp};
 
 use crate::adapter::{AdapterError, ClaudeAdapter};
 use crate::auth::{self, IdentityMismatch};
@@ -111,7 +111,6 @@ impl ClaudeAdapter {
             home_dir: Some(dirs.config_dir),
             env_allowlist: Vec::new(),
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: now,
         })
     }
@@ -298,7 +297,6 @@ impl ClaudeAdapter {
             home_dir: detection.config_dir.clone(),
             env_allowlist: Vec::new(),
             identity_pin: Some(pin),
-            policy_flags: PolicyFlags::default(),
             created_at: now,
         })
     }

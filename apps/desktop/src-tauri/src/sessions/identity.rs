@@ -34,7 +34,6 @@ mod tests {
                 email_hash: Some(h.into()),
                 pinned_at: Timestamp(1),
             }),
-            policy_flags: Default::default(),
             created_at: Timestamp(1),
         };
         let a = current(&profile(Some("hash-a")));

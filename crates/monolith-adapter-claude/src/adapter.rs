@@ -550,7 +550,7 @@ impl ClaudeAdapter {
     /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
     /// a UUID that Monolith assigned with `--session-id` (the session's first vendor
     /// conversation) or one whose transcript exists in the profile's own `projects\`
-    /// folder (`/clear`, `/resume` and `/branch` inside the TUI).
+    /// folder (the conversation a chat moved on to).
     pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
         let Some(id) = vendor::session_id(id) else { return false };
         let assigned = session
@@ -1288,7 +1288,6 @@ mod tests {
                 home_dir: None,
                 env_allowlist: vec![],
                 identity_pin: None,
-                policy_flags: PolicyFlags::default(),
                 created_at: Timestamp(1),
             },
             project: Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\p"), repo: None },

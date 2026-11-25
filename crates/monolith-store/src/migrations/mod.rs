@@ -3,10 +3,10 @@
 //! Edit them freely, and add a file for new tables.
 //!
 //! The files together are a layout, and [`layout`] is its stamp: a hash of their text without
-//! comments and blank lines. A build opens only databases of its own layout: the stamp is in
-//! the file's name ([`file_name`]) and, as `PRAGMA user_version`, in the file. So a change of
-//! the SQL starts a new database by itself, and the file of the layout before it stays where
-//! it is, unread.
+//! comments and blank lines, and of [`ROWS`]. A build opens only databases of its own layout:
+//! the stamp is in the file's name ([`file_name`]) and, as `PRAGMA user_version`, in the file.
+//! So a change of the SQL starts a new database by itself, and the file of the layout before
+//! it stays where it is, unread.
 
 use rusqlite::{Connection, TransactionBehavior};
 
@@ -15,18 +15,23 @@ use crate::{Result, StoreError};
 /// `PRAGMA application_id` of a Monolith database ("MNLT"), set by `0001_initial.sql`.
 pub(crate) const APPLICATION_ID: i64 = 0x4D4E_4C54;
 
+/// Raise it when a struct that is stored as JSON changes so that rows stored before no longer
+/// read (a field without a default, another meaning): the SQL does not show that.
+const ROWS: u32 = 1;
+
 pub(crate) const TABLES: &[&str] = &[
     include_str!("0001_initial.sql"),
     include_str!("0003_w2-09_attachments.sql"),
     include_str!("0004_w2-11_worktrees.sql"),
 ];
 
-/// The stamp of the tables that `files` create: FNV-1a over their lines, without comments
-/// (`--` to the end of the line), blank lines and the spaces around a line. Never 0, which is
-/// the `user_version` of an empty file.
+/// The stamp of the tables that `files` create: FNV-1a over [`ROWS`] and their lines, without
+/// comments (`--` to the end of the line), blank lines and the spaces around a line. Never 0,
+/// which is the `user_version` of an empty file.
 pub(crate) fn layout(files: &[&str]) -> u32 {
     let mut hash: u32 = 0x811c_9dc5;
     let mut add = |byte: u8| hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+    ROWS.to_le_bytes().into_iter().for_each(&mut add);
     for line in files.iter().flat_map(|file| file.lines()) {
         let line = line.split("--").next().unwrap_or_default().trim();
         if !line.is_empty() {

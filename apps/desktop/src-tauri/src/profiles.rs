@@ -796,7 +796,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use monolith_adapter_claude::identity::PinMismatch;
-    use monolith_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
+    use monolith_core::{AuthStatus, IdentityPin, ProviderId};
 
     use super::*;
     use crate::store::StoreHandle;
@@ -832,7 +832,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: pinned,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         }
     }

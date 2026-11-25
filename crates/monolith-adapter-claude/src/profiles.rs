@@ -209,7 +209,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use monolith_core::{PolicyFlags, ProviderId, Timestamp};
+    use monolith_core::{ProviderId, Timestamp};
 
     #[test]
     fn the_skip_list_matches_by_prefix() {
@@ -297,7 +297,6 @@ mod tests {
             color: "#4f9fd5".into(),
             env_allowlist: vec![("CLAUDE_CODE_NO_FLICKER".into(), "1".into())],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(0),
         }
     }

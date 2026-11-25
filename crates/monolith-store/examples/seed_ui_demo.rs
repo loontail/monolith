@@ -12,8 +12,8 @@
 use std::path::{Path, PathBuf};
 
 use monolith_core::{
-    BlockKind, IdentityPin, InteractionKind, InteractionOption, InteractionRequest, OptionKind, PolicyFlags, Profile,
-    ProfileId, Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp,
+    BlockKind, IdentityPin, InteractionKind, InteractionOption, InteractionRequest, OptionKind, Profile, ProfileId,
+    Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp,
 };
 use monolith_store::{InteractionState, Store};
 
@@ -125,7 +125,6 @@ fn profile(root: &Path, id: &str, label: &str, color: &str, created: i64, pinned
         }),
         home_dir: Some(home_dir),
         env_allowlist: Vec::new(),
-        policy_flags: PolicyFlags::default(),
         created_at: Timestamp(created),
     }
 }
