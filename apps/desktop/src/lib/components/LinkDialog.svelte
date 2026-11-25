@@ -27,7 +27,7 @@
   $effect(() => {
     if (links.pending) void browser.ensure();
   });
-  let pane = $derived(browser.available);
+  let pane = $derived(browser.available && links.pending?.pane === true);
   let problemText = $derived.by(() => {
     const p = links.problem;
     if (!p) return null;

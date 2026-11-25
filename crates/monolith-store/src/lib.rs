@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::attachments::{AttachmentOrigin, AttachmentRow};
 pub use crate::codec::path_key;
 use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_text, split_tagged, to_i64, to_u64};
-pub use crate::git::{CommitOrder, GitFolder, GitFolderOptions, ProjectRepo};
+pub use crate::git::{CommitOrder, GitFolder, GitFolderOptions, JournalRow, ProjectRepo};
 pub use crate::git_profiles::GitRepoRow;
 
 #[derive(Debug, thiserror::Error)]

@@ -1,5 +1,6 @@
-// The settings (docs/design/redesign/accounts-settings.md 5.1): read once at the app's start, saved
-// one by one as the user changes them. The core checks keys and values; this store reads tolerantly,
+// The settings (docs/design/redesign/accounts-settings.md 5.1): read once at the app's start (again
+// once the core answers, where that read failed), saved one by one as the user changes them, and never
+// before they were read. The core checks keys and values; this store reads tolerantly,
 // so a value that is missing or unreadable is the default. A change shows at once and goes back when
 // it could not be saved, and `failed` says why until the next one.
 
@@ -115,6 +116,8 @@ type Saved = { ok: true } | { ok: false; reason: string };
 export class SettingsStore {
   /** The settings were read, or could not be. */
   loaded = $state(false);
+  /** What the core keeps is known: the settings were read once. Until then nothing is written over it. */
+  known = $state(false);
   /** Why the last change of a setting was not saved, until the next one. */
   readonly failed = new SvelteMap<SettingKey, string>();
 
@@ -125,6 +128,8 @@ export class SettingsStore {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
   readonly #saving = new Map<SettingKey, Promise<Saved>>();
   #loading: Promise<void> | null = null;
+  /** Why the last read failed. */
+  #unread = '';
   readonly #api: SettingsApi;
   readonly #persistent: () => boolean;
 
@@ -139,18 +144,24 @@ export class SettingsStore {
     return this.#persistent();
   }
 
-  /** Reads the settings, once; a read that failed is made again by the next call. */
+  /**
+   * Reads the settings, once; a read that failed is made again by the next call (when the core is
+   * reachable again, and before a change is saved).
+   */
   load(): Promise<void> {
-    this.#loading ??= this.#read().then((read) => {
+    this.#loading ??= this.#fetch().then((read) => {
       if (!read) this.#loading = null;
     });
     return this.#loading;
   }
 
-  async #read(): Promise<boolean> {
+  async #fetch(): Promise<boolean> {
     try {
       const result = await this.#api.settingsGetAll();
-      if (result.status === 'error') return false;
+      if (result.status === 'error') {
+        this.#unread = result.error.message;
+        return false;
+      }
       const read = Object.fromEntries(
         KEYS.map((key) => [key, readSetting(key, result.data[key] ?? null)]).filter(([, v]) => v !== null),
       ) as Partial<SettingValues>;
@@ -158,8 +169,10 @@ export class SettingsStore {
       // A change made meanwhile is newer.
       const own = Object.fromEntries([...this.#saving.keys()].map((key) => [key, this.#values[key]]));
       this.#values = { ...this.#values, ...read, ...own };
+      this.known = true;
       return true;
-    } catch {
+    } catch (e) {
+      this.#unread = e instanceof Error ? e.message : String(e);
       return false;
     } finally {
       this.loaded = true;
@@ -189,6 +202,9 @@ export class SettingsStore {
   }
 
   async #save<K extends SettingKey>(key: K, value: SettingValue<K>): Promise<Saved> {
+    // Nothing is written over what could not be read: a whole map (the keys) would lose what it holds.
+    if (!this.known) await this.load();
+    if (!this.known) return { ok: false, reason: this.#unread };
     try {
       const result = await this.#api.settingsSet(key, value as Value);
       if (result.status === 'error') return { ok: false, reason: result.error.message };

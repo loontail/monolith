@@ -271,6 +271,9 @@ pub struct CliStatus {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem` ([`AdapterError::code`]); `detectionFailed` when the detection itself
+    /// could not run.
+    pub problem_code: Option<&'static str>,
     /// An executable override is active (tests, dev runs with fake-claude).
     pub override_active: bool,
 }
@@ -505,6 +508,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: true,
                         problem: None,
+                        problem_code: None,
                         override_active,
                     },
                     Err(e) => CliStatus {
@@ -514,6 +518,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: false,
                         problem: Some(e.to_string()),
+                        problem_code: Some(e.code()),
                         override_active,
                     },
                 }
@@ -525,6 +530,7 @@ impl ClaudeAdapter {
                 gate: GATE.to_string(),
                 meets_gate: false,
                 problem: Some(format!("detection failed: {e}")),
+                problem_code: Some("detectionFailed"),
                 override_active,
             },
         }

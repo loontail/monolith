@@ -16,7 +16,7 @@ const repo = (id: string): RepoView =>
 interface Fake {
   api: GitApi;
   calls: string[];
-  hooks: { name: string; path: string }[];
+  hooks: { name: string; path: string; sha: string }[];
   trusted: boolean;
   list: Listed;
   /** What each watch takes. */
@@ -170,7 +170,7 @@ describe('GitStore (W4-04)', () => {
 
   it('names present hooks in a dialog and runs them only from its button, after trust', async () => {
     const f = fake([repo('a')]);
-    f.hooks = [{ name: 'pre-commit', path: 'C:\\p\\.githooks\\pre-commit' }];
+    f.hooks = [{ name: 'pre-commit', path: 'C:\\p\\.githooks\\pre-commit', sha: 'e'.repeat(64) }];
     f.trusted = false;
     const asked: string[] = [];
     const git = store(f, {
@@ -195,13 +195,14 @@ describe('GitStore (W4-04)', () => {
     expect(git.prompt?.trusted).toBe(true);
     await git.confirmPrompt();
     expect(await pending).toBe(true);
-    expect(f.calls).toContain('commit msg [pre-commit]');
+    // The click confirms the hook as the dialog showed it: by what it holds.
+    expect(f.calls).toContain(`commit msg [${'e'.repeat(64)}]`);
     expect(git.prompt).toBeNull();
   });
 
   it('a cancelled dialog runs nothing', async () => {
     const f = fake([repo('a')]);
-    f.hooks = [{ name: 'pre-commit', path: 'x' }];
+    f.hooks = [{ name: 'pre-commit', path: 'x', sha: 'e'.repeat(64) }];
     const git = store(f);
     await git.refresh('p');
     const pending = git.commit('p', git.list('p')?.repos[0] as Repo, 'msg', false);
