@@ -396,10 +396,34 @@ struct Pair {
     worktree: Option<Worktree>,
 }
 
-fn pair(rt: &Runtime, id: &SessionId, target: &ProfileId) -> Result<Pair, CommandError> {
+/// Where a continue starts (6.6.3 step 5).
+enum Start {
+    /// From `p.from`; `undo`: the chat's pending move is taken back first, on the same click, so
+    /// the chat continues from that move's source account.
+    Move { p: Box<Pair>, undo: bool },
+    /// The target is where the chat's pending move came from: going there is the undo alone.
+    Back,
+}
+
+fn start_of(rt: &Runtime, id: &SessionId, target: &ProfileId) -> Result<Start, CommandError> {
     let db = rt.db()?;
     let session = db.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
-    let from = get_profile(rt, &session.profile_id)?;
+    let pending = match session.pending_move() {
+        Some(m) if db.latest_of_kind(id, &EventKind::UserPrompt)?.is_none_or(|(seq, _)| seq <= m.seq) => Some(m),
+        _ => None,
+    };
+    let from = match pending {
+        Some(m) if &m.from == target => return Ok(Start::Back),
+        Some(m) => m.from.clone(),
+        None => session.profile_id.clone(),
+    };
+    let undo = pending.is_some();
+    Ok(Start::Move { p: Box::new(pair_of(rt, session, &from, target)?), undo })
+}
+
+fn pair_of(rt: &Runtime, session: Session, from: &ProfileId, target: &ProfileId) -> Result<Pair, CommandError> {
+    let db = rt.db()?;
+    let from = get_profile(rt, from)?;
     let to = get_profile(rt, target)?;
     if from.id == to.id {
         return Err(CommandError::invalid("the chat is in that account already"));
@@ -488,9 +512,14 @@ fn source_of(rt: &Runtime, p: &Pair, live: Option<String>) -> Result<Option<Stri
             }
         }
     };
-    let candidates = live
-        .and_then(|v| vendor::session_id(&v))
+    // A pending move about to be taken back forks what it would have forked.
+    let candidates = p
+        .session
+        .pending_move()
+        .filter(|m| m.from == p.from.id)
+        .and_then(|m| m.source_vendor_session.clone())
         .into_iter()
+        .chain(live.and_then(|v| vendor::session_id(&v)))
         .chain(rt.adapter.resume_target(&p.session, &p.from))
         .chain(p.session.pending_fork().and_then(|f| vendor::session_id(&f.parent_vendor_session)));
     for id in candidates {
@@ -528,11 +557,17 @@ fn plan_lines(rt: &Runtime, p: &Pair) -> Vec<ContinueWarning> {
     }
 }
 
-fn token_of(p: &Pair, last_seq: u64, policy: &monolith_core::PolicyView, rule: bool) -> String {
-    let pin = p.to.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint).unwrap_or_default();
-    let policy = serde_json::to_string(policy).unwrap_or_default();
+fn token_of(
+    id: &SessionId,
+    to: &Profile,
+    last_seq: u64,
+    policy: Option<&monolith_core::PolicyView>,
+    rule: bool,
+) -> String {
+    let pin = to.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint).unwrap_or_default();
+    let policy = policy.map(|p| serde_json::to_string(p).unwrap_or_default()).unwrap_or_default();
     let mut h = Sha256::new();
-    for part in [p.session.id.as_str(), p.to.id.as_str(), &last_seq.to_string(), &pin, &policy, &rule.to_string()] {
+    for part in [id.as_str(), to.id.as_str(), &last_seq.to_string(), &pin, &policy, &rule.to_string()] {
         h.update(part.as_bytes());
         h.update([0]);
     }
@@ -546,10 +581,26 @@ fn preview(
     target: &ProfileId,
     live: Option<&Arc<LiveSession>>,
 ) -> Result<ContinuePreview, CommandError> {
-    let p = pair(rt, id, target)?;
-    let rule = continue_allowed(rt, &p.from.id, &p.to.id);
     let last_seq = rt.db()?.last_seq(id)?.unwrap_or(0);
-    let options = load_options(rt, id);
+    let (p, undo) = match start_of(rt, id, target)? {
+        Start::Move { p, undo } => (p, undo),
+        Start::Back => {
+            // Back where the pending move came from: nothing is copied or sent again.
+            let to = get_profile(rt, target)?;
+            return Ok(ContinuePreview {
+                allowed: true,
+                block: None,
+                kind: ContinueKind::Fresh,
+                warnings: Vec::new(),
+                model: None,
+                token: token_of(id, &to, last_seq, None, true),
+            });
+        }
+    };
+    let rule = continue_allowed(rt, &p.from.id, &p.to.id);
+    // The options the move takes along are those its undo puts back.
+    let options =
+        undo.then(|| load_record(rt, id).map(|r| r.options)).flatten().unwrap_or_else(|| load_options(rt, id));
     let catalog = catalog_of(rt, &p.to.id);
     let blocked = |e: CommandError, kind: ContinueKind| ContinuePreview {
         allowed: false,
@@ -591,8 +642,45 @@ fn preview(
         kind,
         warnings,
         model,
-        token: token_of(&p, last_seq, &policy, rule),
+        token: token_of(id, &p.to, last_seq, Some(&policy), rule),
     })
+}
+
+/// What the dialog's Continue may do (blocking): the checks of steps 1-4 on the row as it is,
+/// with `token` against what the preview saw.
+enum Checked {
+    Back,
+    Move { p: Box<Pair>, policy: Box<monolith_core::PolicyView>, source: Option<String>, undo: bool },
+}
+
+fn check_continue(
+    rt: &Runtime,
+    id: &SessionId,
+    target: &ProfileId,
+    live: Option<&Arc<LiveSession>>,
+    token: Option<&str>,
+) -> Result<Checked, CommandError> {
+    let last_seq = rt.db()?.last_seq(id)?.unwrap_or(0);
+    let stale = |seen: String| token.is_some_and(|t| t != seen);
+    let (p, undo) = match start_of(rt, id, target)? {
+        Start::Back => {
+            if stale(token_of(id, &get_profile(rt, target)?, last_seq, None, true)) {
+                return Err(refused("continueStale", "something changed; check again"));
+            }
+            return Ok(Checked::Back);
+        }
+        Start::Move { p, undo } => (p, undo),
+    };
+    if !continue_allowed(rt, &p.from.id, &p.to.id) {
+        return Err(not_allowed(&p.from.label));
+    }
+    let policy = check_target(rt, &p)?;
+    check_quiet(rt, &p.session, live)?;
+    if stale(token_of(id, &p.to, last_seq, Some(&policy), true)) {
+        return Err(refused("continueStale", "something changed; check again"));
+    }
+    let source = source_of(rt, &p, live.and_then(|l| l.chat.vendor_session()))?;
+    Ok(Checked::Move { p, policy: Box::new(policy), source, undo })
 }
 
 /// What a continue of the chat into `target` would do and say (a read; nothing is copied or
@@ -779,63 +867,53 @@ pub async fn session_continue(
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
     let by = UserAction::clicked("session_continue");
-    let from = {
+    let mut accounts = {
         let rt = Arc::clone(&rt);
         let id = session_id.clone();
-        tauri::async_runtime::spawn_blocking(move || -> Result<ProfileId, CommandError> {
-            Ok(rt
-                .db()?
-                .get_session(&id)?
-                .ok_or_else(|| CommandError::not_found(format!("no session {id}")))?
-                .profile_id)
+        tauri::async_runtime::spawn_blocking(move || -> Result<Vec<ProfileId>, CommandError> {
+            let s = rt.db()?.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            Ok(s.pending_move().map(|m| m.from.clone()).into_iter().chain([s.profile_id]).collect())
         })
         .await
         .map_err(CommandError::join)??
     };
-    // No sign-in, sign-out or removal of either account meanwhile (in id order).
-    let (first, second) = if from <= target { (&from, &target) } else { (&target, &from) };
-    let _ops = (rt.profile_ops.begin(first, ProfileOp::Launch)?, rt.profile_ops.begin(second, ProfileOp::Launch)?);
-    // A pending move is taken back first, on the same click (step 5).
-    let pending = {
-        let rt = Arc::clone(&rt);
-        let id = session_id.clone();
-        tauri::async_runtime::spawn_blocking(move || -> Result<bool, CommandError> {
-            Ok(rt.db()?.get_session(&id)?.is_some_and(|s| s.pending_move().is_some()))
-        })
-        .await
-        .map_err(CommandError::join)??
+    // No sign-in, sign-out or removal of an account it touches meanwhile (in id order).
+    accounts.push(target.clone());
+    accounts.sort();
+    accounts.dedup();
+    let _ops = accounts.iter().map(|a| rt.profile_ops.begin(a, ProfileOp::Launch)).collect::<Result<Vec<_>, _>>()?;
+    let check = |token: Option<String>| {
+        let (rt, id, target, live) =
+            (Arc::clone(&rt), session_id.clone(), target.clone(), rt.sessions.find(&session_id));
+        async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                check_continue(&rt, &id, &target, live.as_ref(), token.as_deref())
+            })
+            .await
+            .map_err(CommandError::join)?
+        }
     };
-    if pending {
+    // The checks before anything changes (steps 1-4), against what the preview saw.
+    let mut checked = check(Some(token)).await?;
+    // A pending move is taken back first, on the same click (step 5); then the checks again on
+    // the row as it is now.
+    if matches!(checked, Checked::Back | Checked::Move { undo: true, .. }) {
         if let Some(live) = rt.sessions.find(&session_id)
             && live.chat.is_running()
             && (super::branch::source_busy(&live) || !live.chat.close_idle(&by).await)
         {
             return Err(refused("sourceBusy", "wait for the answer, or stop it"));
         }
-        undo_move(&rt, &session_id, Undo::Pending).await?;
+        let seq = undo_move(&rt, &session_id, Undo::Pending).await?;
+        if matches!(checked, Checked::Back) {
+            return Ok(ContinueResult { profile_id: target.clone(), seq, model_dropped: false });
+        }
+        checked = check(None).await?;
     }
-    let live = rt.sessions.find(&session_id);
-    // The checks before anything changes (steps 1-4).
-    let (p, policy, wanted_source) = {
-        let (rt, id, target, live, token) =
-            (Arc::clone(&rt), session_id.clone(), target.clone(), live.clone(), token.clone());
-        tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
-            let p = pair(&rt, &id, &target)?;
-            if !continue_allowed(&rt, &p.from.id, &p.to.id) {
-                return Err(not_allowed(&p.from.label));
-            }
-            let policy = check_target(&rt, &p)?;
-            check_quiet(&rt, &p.session, live.as_ref())?;
-            let last_seq = rt.db()?.last_seq(&id)?.unwrap_or(0);
-            if token_of(&p, last_seq, &policy, true) != token {
-                return Err(refused("continueStale", "something changed; check again"));
-            }
-            let source = source_of(&rt, &p, live.as_ref().and_then(|l| l.chat.vendor_session()))?;
-            Ok((p, policy, source))
-        })
-        .await
-        .map_err(CommandError::join)??
+    let Checked::Move { p, policy, source: wanted_source, .. } = checked else {
+        return Err(refused("continueStale", "something changed; check again"));
     };
+    let live = rt.sessions.find(&session_id);
     // The source's process ends (step 6); one that does not end in time keeps the chat here.
     if let Some(live) = &live
         && live.chat.is_running()
@@ -1223,11 +1301,16 @@ mod tests {
         /// The click's steps without the async parts (no chat is open in these tests).
         fn continue_to(&self, id: &str, to: &Profile) -> Result<ContinueResult, CommandError> {
             let token = self.preview(id, to).token;
-            let p = pair(&self.rt, &SessionId::new(id), &to.id)?;
-            let policy = check_target(&self.rt, &p)?;
-            let last = self.rt.db()?.last_seq(&p.session.id)?.unwrap_or(0);
-            assert_eq!(token_of(&p, last, &policy, true), token, "nothing changed since the preview");
-            let source = source_of(&self.rt, &p, None)?;
+            let sid = SessionId::new(id);
+            let mut checked = check_continue(&self.rt, &sid, &to.id, None, Some(&token))?;
+            if matches!(checked, Checked::Back | Checked::Move { undo: true, .. }) {
+                let seq = undo_blocking(&self.rt, &sid, Undo::Pending)?;
+                if matches!(checked, Checked::Back) {
+                    return Ok(ContinueResult { profile_id: to.id.clone(), seq, model_dropped: false });
+                }
+                checked = check_continue(&self.rt, &sid, &to.id, None, None)?;
+            }
+            let Checked::Move { p, policy, source, undo: false } = checked else { panic!("checked twice") };
             do_move(&self.rt, &UserAction::clicked("session_continue"), &p, source, &policy)
         }
 
@@ -1434,6 +1517,49 @@ mod tests {
         );
         w.rt.db().unwrap().append_event(&mut e).unwrap();
         assert_eq!(undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap_err().code.as_deref(), Some("cannotUndo"));
+    }
+
+    #[test]
+    fn a_pending_move_goes_back_first_and_back_to_its_source_is_the_undo() {
+        let w = world();
+        let client = account(&w.rt, w.tmp.path(), "clnt9012", "Client", "pro", pin("org-c", "hash-c"));
+        let s1 = w.chat("s1", &w.work, V1, true);
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let options = ChatOptions {
+            model: Some("opus".into()),
+            permission_mode: Some("bypassPermissions".into()),
+            ..Default::default()
+        };
+        save_options(&w.rt, &s1.id, &options);
+        w.continue_to("s1", &w.personal).unwrap();
+        // On to a third account: the gate, the lines and the conversation are the source's.
+        let p = w.preview("s1", &client);
+        assert_eq!(p.block.map(|b| b.code).as_deref(), Some("continueNotAllowed"), "Work's chats are off for Client");
+        set_rule(&w.rt, &w.work.id, &client.id, true).unwrap();
+        let p = w.preview("s1", &client);
+        assert!(p.allowed, "{p:?}");
+        assert_eq!(
+            (p.kind, p.warnings),
+            (ContinueKind::Fork, vec![ContinueWarning::Resent, ContinueWarning::ToPersonal])
+        );
+        let done = w.continue_to("s1", &client).unwrap();
+        assert_eq!(done.profile_id, client.id);
+        let s = w.session("s1");
+        assert_eq!(s.profile_id, client.id);
+        assert_eq!(s.moves.len(), 1, "the pending move was taken back first");
+        assert_eq!((&s.moves[0].from, s.moves[0].source_vendor_session.as_deref()), (&w.work.id, Some(V1)));
+        assert!(w.copies(&w.personal).is_empty());
+        assert_eq!(w.copies(&client), [format!("C--proj/{V1}.jsonl"), format!("C--proj/{V1}/subagents/agent-1.jsonl")]);
+        // Back to where the pending move came from: the undo alone, nothing copied or sent again.
+        let p = w.preview("s1", &w.work);
+        assert_eq!((p.allowed, p.kind, p.warnings.len()), (true, ContinueKind::Fresh, 0));
+        let back = w.continue_to("s1", &w.work).unwrap();
+        let s = w.session("s1");
+        assert_eq!((&s.profile_id, s.moves.len()), (&w.work.id, 0));
+        assert_eq!(Some(back.seq), w.rt.db().unwrap().last_seq(&s1.id).unwrap());
+        assert_eq!(s.vendor_sessions, s1.vendor_sessions);
+        assert_eq!(load_options(&w.rt, &s1.id), options);
+        assert!(w.copies(&client).is_empty());
     }
 
     #[test]
