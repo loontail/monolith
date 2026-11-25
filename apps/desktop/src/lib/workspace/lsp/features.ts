@@ -2,10 +2,10 @@
 //
 // From `@codemirror/lsp-client` 6.3.1: completion (through the editor's one completion
 // source, `editorCompletion`), signature help, go to definition (F12) and implementation
-// (Ctrl+F12), references (Shift+F12), document formatting (Shift+Alt+F) and diagnostics (with
-// gutter marks).
+// (Ctrl+F12), document formatting (Shift+Alt+F) and diagnostics (with gutter marks).
 //
 // Monolith's own, over `LSPClient.request`:
+// - references (Shift+F12), listed in the Files panel (files-editor.md 2.3);
 // - hover, drawn by the safe Markdown renderer (no HTML string; brief §9.2);
 // - rename (F2) and code actions (Ctrl+.), whose edits become a preview the user applies
 //   (edits.ts), never a direct write; a code action's command runs with its
@@ -18,7 +18,6 @@
 import { completeAnyWord, type CompletionSource } from '@codemirror/autocomplete';
 import { lintGutter } from '@codemirror/lint';
 import {
-  findReferences,
   formatDocument,
   jumpToDefinition,
   jumpToImplementation,
@@ -33,6 +32,7 @@ import { Compartment, EditorState, type Extension, Facet } from '@codemirror/sta
 import { type Command, EditorView, hoverTooltip, keymap, showDialog, type Tooltip } from '@codemirror/view';
 import { mount, unmount } from 'svelte';
 import HoverCard from '$lib/components/workspace/lsp/HoverCard.svelte';
+import type { TabTarget } from '$lib/layout/strip';
 import { docOffset } from './edits';
 import { problemCard, stepProblem } from './problemCard';
 import type {
@@ -41,6 +41,7 @@ import type {
   Command as LspCommand,
   Diagnostic,
   Hover,
+  Location,
   MarkedString,
   MarkupContent,
   Range,
@@ -84,6 +85,83 @@ export interface FeatureHost {
   /** The user is about to jump to another place (back leads here). */
   mark(): void;
   notify(kind: 'info' | 'error', text: string): void;
+  /** A URI as a file of the folder's roots; null outside them. */
+  resolve(uri: string): Promise<TabTarget | null>;
+  /** Where the references show (the Files panel's References). */
+  references: ReferenceSink;
+}
+
+/** One place a symbol is used, as the References list shows it. */
+export interface ReferencePlace {
+  target: TabTarget;
+  /** 1-based. */
+  line: number;
+  /** UTF-16 columns of the line, the end outside. */
+  columns: readonly [number, number];
+}
+
+export interface ReferenceSink {
+  looking(symbol: string, retry: () => void): void;
+  found(symbol: string, items: readonly ReferencePlace[]): void;
+  failed(symbol: string, retry: () => void): void;
+}
+
+/** References listed at most. */
+const REFERENCES_MAX = 2000;
+
+/** The server's locations as places of the folder's roots, in its order; the rest are left out. */
+export async function placesOf(
+  locations: readonly Location[],
+  resolve: (uri: string) => Promise<TabTarget | null>,
+): Promise<ReferencePlace[]> {
+  const targets = new Map<string, Promise<TabTarget | null>>();
+  const out: ReferencePlace[] = [];
+  for (const loc of locations.slice(0, REFERENCES_MAX)) {
+    let target = targets.get(loc.uri);
+    if (!target) {
+      target = resolve(loc.uri);
+      targets.set(loc.uri, target);
+    }
+    const found = await target;
+    if (!found) continue;
+    const { start, end } = loc.range;
+    const to = end.line === start.line ? Math.max(end.character, start.character) : start.character;
+    out.push({ target: found, line: start.line + 1, columns: [start.character, to] });
+  }
+  return out;
+}
+
+/** Shift+F12: the uses of the symbol at the caret, in the Files panel's References. */
+function referencesCommand(host: FeatureHost): Command {
+  return (view) => {
+    const plugin = LSPPlugin.get(view);
+    if (!plugin || !serves(plugin.client, 'referencesProvider')) return false;
+    const at = view.state.selection.main.head;
+    const word = view.state.wordAt(at);
+    const symbol = word ? view.state.sliceDoc(word.from, word.to) : '';
+    host.mark();
+    const run = (): void => {
+      void (async () => {
+        host.references.looking(symbol, run);
+        plugin.client.sync();
+        try {
+          const locations = await plugin.client.request<unknown, Location[] | null>(
+            'textDocument/references',
+            {
+              textDocument: { uri: plugin.uri },
+              position: plugin.toPosition(at),
+              context: { includeDeclaration: true },
+            },
+          );
+          host.references.found(symbol, await placesOf(locations ?? [], (uri) => host.resolve(uri)));
+        } catch {
+          host.references.failed(symbol, run);
+        }
+      })();
+    };
+    run();
+    return true;
+  };
 }
 
 /** The capabilities Monolith's own features add to lsp-client's. */
@@ -361,7 +439,7 @@ function commandsOf(host: FeatureHost): EditorCommands {
     format: has('documentFormattingProvider'),
     run: {
       definition: jump(host, jumpToDefinition),
-      references: jump(host, findReferences),
+      references: referencesCommand(host),
       rename: renameCommand(host),
       quickFix: codeActionCommand(host),
       format: formatCommand(host),
@@ -424,15 +502,6 @@ const theme = EditorView.theme({
   '.cm-lsp-signature-tooltip .cm-lsp-signature-num': { fontSize: SMALL, color: 'var(--fg-muted)' },
   '.cm-panel.cm-lsp-rename-panel': { padding: '6px 38px 6px 10px' },
   '.cm-panel.cm-lsp-rename-panel label': { fontSize: SMALL },
-  '.cm-lsp-reference-panel': {
-    maxHeight: '200px',
-    padding: '3px 38px 3px 6px',
-    fontSize: SMALL,
-    fontFamily: 'var(--font-mono)',
-  },
-  '.cm-lsp-reference-panel:focus-visible': { outlineOffset: '-2px' },
-  '.cm-lsp-reference-panel .cm-lsp-reference': { cursor: 'default' },
-  '.cm-lsp-reference-panel .cm-lsp-reference[aria-selected]': { backgroundColor: 'var(--selected)' },
   '.cm-lsp-message': { fontSize: SMALL, padding: '4px 10px' },
 });
 
