@@ -8,6 +8,7 @@
   import { Plus } from './icons';
   import { menuLabel, menuPanel, menuRow } from './menu/look';
   import PickRow from './menu/PickRow.svelte';
+  import { typeahead } from './menu/typeahead';
   import { tipProps } from './tip';
   import type { Choice, SelectProps } from './types';
 
@@ -32,6 +33,7 @@
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
   let panel = $state<HTMLElement | null>(null);
+  const find = typeahead();
 
   // At most eight rows, as high as the rows of this list are.
   let rowHeight = $derived(all.some((item) => item.detail) ? 57 : all.some((item) => item.leading) ? 40 : 36);
@@ -66,7 +68,7 @@
         {...props}
         {...item.why
           ? {
-              ...tipProps({ text: item.why }),
+              ...tipProps({ text: item.why, side: 'right' }),
               'aria-disabled': 'true',
               'aria-description': item.why,
               'data-why': '',
@@ -119,6 +121,7 @@
       sideOffset={4}
       collisionPadding={8}
       onOpenAutoFocus={focusChoice}
+      onkeydowncapture={find}
       class={cn(
         menuPanel,
         'max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))] origin-(--bits-dropdown-menu-content-transform-origin)',
