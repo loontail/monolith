@@ -381,6 +381,11 @@ Text changes only; no code changed with them. New events of later work packages 
 - **An agent's model** is its launch's `resolvedModel` (`SubagentItem.launch`), then the one its responses name.
 - To check with the real CLI (V2): the usage of an agent's response with several blocks (b3's has one), frames of depth 2, `modelUsage` after a resume when the last process was ended hard or another session of the folder ran in between, and whether a response that was under way at a `result` is in its totals.
 
+## 25. CT-1 changes (the Context panel)
+- §2: `settingsReported.sources` (the layers the CLI read its settings from: `account`, `project`, `local`, `organization`, `chat`; names only, never `settings`); `vendorSessionStarted.loadedPlugins[].source` and `marketplace` (`@builtin` entries dropped); `contextUsageReported` keeps `path` and `pluginId` of skills and agents; `mcpStatusChanged` rows gain `endpoint.script`, `endpoint.args` (only when every argument is safe), `failure {exitCode?, reason?}`, `connectedAt`, `startedInMs`, and its `trigger` gains `launch`; `extensionChoicesChanged {kind, name, off, choices, pending}` and `pluginsReloaded {errorCount, loadedPlugins?}` replace W3-02b's shapes and `extensionsReloaded`; notice code `toolsRestart`.
+- §1: a launch reads `get_settings`, `get_context_usage {detail: summary}` and `mcp_status` (then `mcp_status` while a server is pending), quietly: no `last_activity`, not counted as the chat's control requests (ADR 0009 amendment). `session_wake` starts a chat's process without a message (Start; the same refusals as a send). `session_usage_view` is called by the Context panel's Usage tab only.
+- UI: the context ring, the effort line, the Session popover, the panel's Usage and Folders tabs and the Extensions chip are gone; the Context panel (`docs/design/redesign/context-tools.md`, `components/context/`) shows what they showed. "Compact now" is the Usage tab's; the chat menu's "Session details" opens the panel's Session group. CH's "context left" and the Usage bar share `contextLeft` (`lib/chat/usage.ts`).
+
 ## UI deviations (task/p2-chat-ui)
 
 Where the chat UI differs from §5 (and from the UI parts of §1, §3, §4 and §6), and why:

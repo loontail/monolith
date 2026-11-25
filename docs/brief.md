@@ -570,7 +570,7 @@ Never edit the user's settings files. Everything is generated into `<MONOLITH_HO
   - `hooks/hooks.json` with `"hooks"` (settings-style hooks: HTTP hooks per §9.3 for the events listed in §A.2, except `SessionStart` and `Setup`; `SessionStart` as an exec-form command hook `{"type": "command", "command": "<abs path>/monolith-relay.exe", "args": ["hook", "SessionStart"]}`, because `SessionStart` accepts only `command` and `mcp_tool` hooks and its `mcp_tool` hooks are skipped at launch; `Setup` accepts only `command`) and `"modules": ["./register.js"]` for the mod;
   - `register.js` (the fixed mod template, §A.4);
   - optionally `.mcp.json` starting `monolith-relay mcp` (Phase 4).
-- `--settings <runtime>\settings.json` containing: `statusLine` (§A.5); `cleanupPeriodDays: 3650` (unless managed); `"disableAllHooks": false` (so a repository's project settings cannot switch the bridge off; managed values still win); `"preferredNotifChannel": "terminal_bell"`; the §9.4 deny rules; and for subscription profiles an `env` block blanking provider variables (Appendix B).
+- `--settings <runtime>\settings.json` containing: `statusLine` (§A.5); `cleanupPeriodDays: 3650` (unless managed); `"disableAllHooks": false` (so a repository's project settings cannot switch the bridge off; managed values still win; left out when the account's own settings turn every hook off, ADR 0016 note); `"preferredNotifChannel": "terminal_bell"`; the §9.4 deny rules; and for subscription profiles an `env` block blanking provider variables (Appendix B).
 - `SessionEnd` hooks share a 1.5 s budget that plugin-hook timeouts cannot raise: acknowledge at once and archive after the process exits.
 
 ### A.2 Hooks
