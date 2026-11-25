@@ -101,7 +101,7 @@ describe('tabs', () => {
   });
 
   it('tell a page that keeps nothing and a local one from the others', () => {
-    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\src\p1', path: 'a.html' };
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'a.html' };
     const ids = [
       browser.newTab(null, { kind: 'private' }),
       browser.newTab(null, { kind: 'git', id: 'work' }),
