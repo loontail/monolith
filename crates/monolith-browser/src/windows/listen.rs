@@ -128,14 +128,14 @@ mod tests {
         assert_eq!(size_of::<MIB_TCP6ROW_OWNER_PID>(), 56);
     }
 
-    /// This process listens: on its own address, on every one, and on the other family's.
+    /// This process listens on this machine's own address, of either family. Never on all of them
+    /// (`only_this_machines_addresses_count` has those): the system's firewall would ask the user
+    /// about the test, and keep a rule for it.
     #[test]
     fn own_listeners_are_listed() {
-        let open: Vec<TcpListener> = ["127.0.0.1:0", "0.0.0.0:0", "[::1]:0", "[::]:0"]
-            .into_iter()
-            .filter_map(|address| TcpListener::bind(address).ok())
-            .collect();
-        assert!(open.len() >= 2);
+        let v4 = TcpListener::bind("127.0.0.1:0").unwrap();
+        // A machine without IPv6 has no such address.
+        let open: Vec<TcpListener> = std::iter::once(v4).chain(TcpListener::bind("[::1]:0").ok()).collect();
         let of = |l: &TcpListener| Listener { port: l.local_addr().unwrap().port(), pid: std::process::id() };
         let now = listeners().unwrap();
         for l in &open {
