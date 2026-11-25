@@ -103,7 +103,7 @@ Flags in `mocks/accounts.ts`:
 
 The mock views carry plans (Work: Team and Organization; Personal: Max, kind unconfirmed). `sessions.terminalCommand` builds the same lines as the core, with `lockHeld` while the mock session runs.
 
-Snapshot scenarios (`scripts/ui-snapshot.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`, `account-sidebar-avatars`, `account-sidebar-one`, `account-footer`.
+Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`.
 
 ## fake-claude
 

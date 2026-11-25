@@ -48,9 +48,9 @@ The attention store reads every chat's live events after the session store's sub
 - **Needs you:** a `cardOpened`, once per card.
 - **Finished:** a `turnCompleted` marks the chat; it is sent once the chat is not working (a queued message keeps it working), no card waits, no agent, workflow, MCP task, cloud session or task of an unknown kind of it runs (the CLI's live set, `agentsRunning(id)`) and the CLI does not say its session is `running` (`sessionStateChanged`, D7 (1)). A background command or a watcher does not hold it back: a chat that started a dev server is finished while the server runs (AI-1, bug B2). While one of the others runs it waits for the last one to end; after a background agent ends, the CLI runs a turn of its own to deliver the result, and only its `idle` after that turn says the chat is done, so one piece of work gives one notification. Scheduled wakeups and crons do not hold it back. A `turnFailed` clears the mark; a card that opens replaces it.
 - **Focus:** `win.focused && win.visible`. `win.focused` follows the OS window's focus events (`onFocusChanged`): WebView2 keeps the page's own focus (`document.hasFocus()`) while the window is minimized or behind another app.
-- **Badge:** `needsYouCount(sessions.inbox, app.sessions)`: the open cards this run holds, plus the stored count of chats whose cards it has not read; the Inbox shows the same number.
+- **Badge:** the number of **chats** that need the user, not of their cards: `needsYouChats(app.sessions, live).length` (`lib/attention/inbox.ts`), the list the Inbox shows and Ctrl+J walks, longest wait first. A chat needs the user by its mark (`lib/attention/marks.ts` `chatMark`), which the tab and the side bar show too.
 
-After a webview reload, `sessions.attachRunning(app.sessions, ui.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`, `background`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
+After a webview reload, `sessions.attachRunning(app.sessions, layout.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`, `background`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
 
 ## Login expiry (B2 CLN-13)
 
@@ -90,7 +90,7 @@ Settings › Notifications has a switch per kind and says what a notification na
 
 ## Dev mocks and fake-claude
 
-- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus) and `badge` and keeps them on `window.__monolithDevAttention`, whose `click(sessionId, requestId)` goes through the real `onActivated` handler. Flags `cli-updated` (the CLI is 2.1.400) and `login-urgent` (Personal's sign-in ends in 2 days). ui-snapshot scenarios `status-bar`, `status-bar-account`, `status-bar-cli`, `settings-notifications`; live `live-attention-status`, `live-attention-account`.
+- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus) and `badge` and keeps them on `window.__monolithDevAttention`, whose `click(sessionId, requestId)` goes through the real `onActivated` handler. Flags `cli-updated` (the CLI is 2.1.400) and `login-urgent` (Personal's sign-in ends in 2 days). Scene `settings-notifications` (`scripts/ui/settings.mjs`).
 - fake-claude: the prompt word `loginsoon` puts `credential_expires_at` (two days ahead, ISO 8601) on the turn's result; `limits` reports the plan windows.
 
 ## For V1/V2

@@ -137,7 +137,7 @@ The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte
 - what stays longer takes its part of the slot: the floating context panel (a column), notices (rows);
 - tooltips of the pane's own bar open upwards.
 
-Chords the app keeps while a page has the focus are `app_chords()` (a test compares them with `lib/keys.ts`); the engine's own accelerators are off.
+Chords the app keeps while a page has the focus are the UI's (`keymap.engineChords()`, sent with `browser_set_chords` at the start and on every change; `app_chords()` until then), never the chat's (ADR 0023 "Keys a page hands over"); the engine's own accelerators are off.
 
 ## Events
 
@@ -179,7 +179,7 @@ A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift
 - **Identity:** the account of the chat in view, else clean; chosen per tab; another one opens the page again. The tab carries the account's colour, a dot while its page asks something, and the site's icon. The chip is the same in every state (C5).
 - **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another account.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first unless the user picked the pane in Settings › Browser.
-- **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/tabs.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
+- **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/strip.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
 - **Settings › Browser:** links, search, Do Not Track, SmartScreen, component downloads, and per identity "Keep cookies", the sites' answers with Forget, Clear data and Delete.
 
 The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
