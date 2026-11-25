@@ -3,14 +3,22 @@
 // that comes from the page, or is typed in its column, is the chat's: no Esc stops a turn, no chord
 // answers a card.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { cleanup, settle, show } from '$lib/components/ui/dom';
+import type { TabRef } from '$lib/layout/strip';
 import { chatHasKeys, CHAT_COLUMN } from '$lib/keys/column';
 import { browser, keymap, layout } from '$lib/stores';
 import BrowserTabView from './BrowserTabView.svelte';
 
+/** Its props, as a type the mounting helper takes. */
+const View = BrowserTabView as unknown as Component<
+  { tab: TabRef; visible: boolean },
+  Record<string, unknown>,
+  ''
+>;
 const ok = <T>(data: T) => ({ status: 'ok' as const, data });
 let history: string[];
 
@@ -61,7 +69,7 @@ beforeEach(async () => {
   page.last = 'http://localhost:5173/sessions';
   layout.contentWidth = 1200;
   layout.setSplit(true);
-  show(BrowserTabView, { tab: layout.active, visible: true });
+  show(View, { tab: layout.active, visible: true });
   await settle();
 });
 

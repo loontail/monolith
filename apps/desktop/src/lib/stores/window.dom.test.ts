@@ -1,12 +1,15 @@
 // The window's focus (docs/design/redesign/browser.md 2.0 rule 6, 9 row 7): a page of the browser pane
 // that has the keyboard is the user in this window, though the document lost the focus to it.
 
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import TitleBar from '$lib/components/shell/TitleBar.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { browser, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 const blur = () => window.dispatchEvent(new Event('blur'));
 const focus = () => window.dispatchEvent(new Event('focus'));
 
@@ -52,7 +55,7 @@ describe('the focus of the window', () => {
 
   it('keeps the title bar as it is while a page has the keyboard', async () => {
     stop = win.init();
-    show(TitleBar, {});
+    show(Bar, {});
     await settle();
     const dim = () => $('[data-brand]').classList.contains('opacity-50');
     blur();
