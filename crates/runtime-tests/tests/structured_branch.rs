@@ -1,9 +1,8 @@
 //! W3-12 "Branch chat" end to end on the structured transport, against fake-claude: a
 //! branch's first launch forks its parent's conversation into its own (`--resume <parent>
 //! --fork-session --session-id <own>`), the init guard in its three cases, the parent's
-//! transcript unchanged, nothing written before the user's message, a fork made again when
-//! the branch's own conversation has no transcript yet, and a terminal-era conversation
-//! continued as a chat.
+//! transcript unchanged, nothing written before the user's message, and a fork made again
+//! when the branch's own conversation has no transcript yet.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
