@@ -40,7 +40,8 @@ const MESSAGE: usize = 400;
 pub struct Secret(Vec<u8>);
 
 impl Secret {
-    /// What somebody typed: the text's own buffer is taken over, not copied.
+    /// What somebody typed: the text's own buffer is taken over, not copied. What the buffer
+    /// holds beyond the text (a trimmed end) is zeroed with it.
     pub fn from_typed(text: String) -> Secret {
         Secret(text.into_bytes())
     }
@@ -76,6 +77,9 @@ impl Secret {
 
 impl Drop for Secret {
     fn drop(&mut self) {
+        // The whole buffer: text that was moved or cut off within it stays there otherwise.
+        let room = self.0.capacity();
+        self.0.resize(room, 0);
         zero(&mut self.0);
     }
 }
@@ -110,6 +114,14 @@ pub struct CredentialAsk {
     pub wwwauth: Vec<String>,
 }
 
+/// The sign-in of a host is asked for by its account's name: everywhere but GitLab through Git
+/// Credential Manager, whose browser sign-in has one name (`oauth2`) for every account. A token,
+/// on GitLab too, is kept by a helper under its login, and must be asked for by it: a helper
+/// without namespaces (`store`) would answer with any entry of the host.
+pub(crate) fn names_account(host: &GitHost) -> bool {
+    !(host.kind == HostKind::Gitlab && host.method == monolith_core::SignInMethod::CredentialManager)
+}
+
 /// A value of the protocol: no line break, NUL, control or bidi character.
 fn plain_value(text: &str) -> bool {
     !text.chars().any(|c| {
@@ -131,7 +143,8 @@ impl CredentialAsk {
 
     /// What git asks for a profile's host: Azure DevOps by its organization, Gitea and Forgejo
     /// with their realm (so that Git Credential Manager knows them by any name), the account by
-    /// its name where the helper keeps several (never on GitLab, which keeps all under one).
+    /// its name (never for GitLab's browser sign-in, which Git Credential Manager keeps under one
+    /// name for every account).
     pub fn for_host(host: &GitHost) -> CredentialAsk {
         let (name, org) = match host.address.split_once('/') {
             Some((name, org)) => (name, Some(org.trim_matches('/').to_string())),
@@ -142,7 +155,15 @@ impl CredentialAsk {
         if host.kind == HostKind::Gitea {
             ask.wwwauth.push("Basic realm=\"Gitea\"".to_string());
         }
-        ask.username = host.credential_user.clone().filter(|_| host.kind != HostKind::Gitlab);
+        ask.username = host.credential_user.clone().filter(|_| names_account(host));
+        ask
+    }
+
+    /// What signing a host out takes away: exactly its own sign-in, by the name it is kept under
+    /// (GitLab's browser sign-in too, so that a token of the same host stays).
+    pub fn to_forget(host: &GitHost) -> CredentialAsk {
+        let mut ask = CredentialAsk::for_host(host);
+        ask.username = host.credential_user.clone();
         ask
     }
 
@@ -530,6 +551,14 @@ mod tests {
         assert_eq!(credential.password.reveal(), "ghp_example-not-real");
         assert!(Secret::from_bytes(vec![0xff, 0xfe]).is_none());
         assert!(!Secret::from_typed("a\nb".into()).is_plain());
+        // What a trim left in the buffer goes with it.
+        let mut typed = String::with_capacity(64);
+        typed.push_str("  ghp_example-not-real  ");
+        typed.truncate(typed.trim_end().len());
+        typed.drain(..2);
+        let secret = Secret::from_typed(typed);
+        assert_eq!(secret.reveal(), "ghp_example-not-real");
+        drop(secret);
     }
 
     #[test]
@@ -544,8 +573,13 @@ mod tests {
         let azure = CredentialAsk::for_host(&host(HostKind::AzureDevops, "dev.azure.com/acme", SignInMethod::Token));
         assert_eq!((azure.host.as_str(), azure.path.as_deref()), ("dev.azure.com", Some("acme")));
         assert_eq!(azure.url(), "https://dev.azure.com/acme");
-        let lab = CredentialAsk::for_host(&host(HostKind::Gitlab, "gitlab.com", SignInMethod::CredentialManager));
-        assert_eq!(lab.username, None, "GitLab keeps every account under one name");
+        let mut oauth = host(HostKind::Gitlab, "gitlab.com", SignInMethod::CredentialManager);
+        oauth.credential_user = Some("oauth2".into());
+        let lab = CredentialAsk::for_host(&oauth);
+        assert_eq!(lab.username, None, "GitLab's browser sign-in keeps every account under one name");
+        assert_eq!(CredentialAsk::to_forget(&oauth).username.as_deref(), Some("oauth2"), "and is signed out by it");
+        let token = CredentialAsk::for_host(&host(HostKind::Gitlab, "gitlab.com", SignInMethod::Token));
+        assert_eq!(token.username.as_deref(), Some("sam-user"), "a token is the login's: no other entry answers");
         let with = Credential { username: "sam".into(), password: Secret::from_typed("pw".into()) };
         let text = String::from_utf8(CredentialAsk::https("github.com").lines(Some(&with))).unwrap();
         assert!(text.ends_with("username=sam\npassword=pw\n\n"), "{text}");

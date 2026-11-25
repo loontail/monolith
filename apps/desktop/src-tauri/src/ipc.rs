@@ -423,6 +423,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git_profiles::profiles::git_profile_remove_plan,
             crate::git_profiles::hosts::git_host_options,
             crate::git_profiles::hosts::git_host_check,
+            crate::git_profiles::hosts::git_host_disconnect_plan,
             crate::git_profiles::keys::git_signing_keys,
             crate::git_profiles::keys::git_ssh_keys,
             crate::git_profiles::keys::git_ssh_public_key,

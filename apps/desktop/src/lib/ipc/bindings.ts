@@ -968,6 +968,8 @@ export const commands = {
 	gitHostOptions: (profileId: GitProfileId, kind: HostKind, address: string, options?: InvokeOptions) => typedError<HostOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_options", { profileId, kind, address }, options)),
 	/**  Looks at a host's sign-in (opening its row): at most every five minutes. */
 	gitHostCheck: (hostId: GitHostId, options?: InvokeOptions) => typedError<GitHostView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_check", { hostId }, options)),
+	/**  What disconnecting a host would do to its sign-in: the words of the question before it. */
+	gitHostDisconnectPlan: (hostId: GitHostId, options?: InvokeOptions) => typedError<HostSignOut, CommandError_Serialize>(__TAURI_INVOKE("git_host_disconnect_plan", { hostId }, options)),
 	/**  The keys a profile can sign with. */
 	gitSigningKeys: (id: GitProfileId, options?: InvokeOptions) => typedError<SigningKeyView[], CommandError_Serialize>(__TAURI_INVOKE("git_signing_keys", { id }, options)),
 	/**  The SSH keys of this computer. */
@@ -1224,18 +1226,51 @@ export type AccountSettings_Serialize = {
 	projectDefaults: ProjectDefault[],
 };
 
-/**  "Sign in again" (with a new token: "Replace token"). */
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
 export type AgainRequest = AgainRequest_Serialize | AgainRequest_Deserialize;
 
-/**  "Sign in again" (with a new token: "Replace token"). */
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
 export type AgainRequest_Deserialize = {
 	token?: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user?: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method?: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId?: string | null,
 	device?: boolean,
 };
 
-/**  "Sign in again" (with a new token: "Replace token"). */
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
 export type AgainRequest_Serialize = {
 	token: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId: string | null,
 	device: boolean,
 };
 
@@ -2217,10 +2252,16 @@ export type ConflictView_Serialize = {
 	markers: boolean,
 };
 
-/**  What the dialog asks to connect. `token` is the only secret, and is never shown or kept. */
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
 export type ConnectRequest = ConnectRequest_Serialize | ConnectRequest_Deserialize;
 
-/**  What the dialog asks to connect. `token` is the only secret, and is never shown or kept. */
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
 export type ConnectRequest_Deserialize = {
 	kind: HostKind,
 	address: string,
@@ -2241,7 +2282,10 @@ export type ConnectRequest_Deserialize = {
 	repo?: string | null,
 };
 
-/**  What the dialog asks to connect. `token` is the only secret, and is never shown or kept. */
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
 export type ConnectRequest_Serialize = {
 	kind: HostKind,
 	address: string,
@@ -3595,7 +3639,7 @@ export type GitHostPatch_Deserialize = {
 	commitEmail?: string | null,
 	/**  An SSH key, by its fingerprint. */
 	keyId?: string | null,
-	/**  GitHub: the account of the user's other tools this sign-in is. */
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
 	account?: string | null,
 };
 
@@ -3605,7 +3649,7 @@ export type GitHostPatch_Serialize = {
 	commitEmail: string | null,
 	/**  An SSH key, by its fingerprint. */
 	keyId: string | null,
-	/**  GitHub: the account of the user's other tools this sign-in is. */
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
 	account: string | null,
 };
 
@@ -3652,7 +3696,10 @@ export type GitHost_Deserialize = {
 	credentialUser?: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail?: string | null,
-	/**  The address the host gives for the account, when it said one. */
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
 	accountEmail?: string | null,
 	ssh?: SshAuth_Deserialize | null,
 	api: ApiAccess,
@@ -3679,7 +3726,10 @@ export type GitHost_Serialize = {
 	credentialUser: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail: string | null,
-	/**  The address the host gives for the account, when it said one. */
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
 	accountEmail: string | null,
 	ssh: SshAuth_Serialize | null,
 	api: ApiAccess,
@@ -4054,6 +4104,18 @@ export type HostOptions_Serialize = {
 	/**  Where the host takes a public SSH key. */
 	keysUrl: string | null,
 };
+
+/**  What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1). */
+export type HostSignOut = 
+/**  The profile's own sign-in ends on this computer. */
+"signOut" | 
+/**
+ *  Monolith forgets it: the user's other Git tools, or another profile whose gh folder has
+ *  the same login, stay signed in.
+ */
+"forget" | 
+/**  An SSH key: Monolith forgets it, the key file stays. */
+"keyStays";
 
 /**  What the last look at a sign-in found. */
 export type HostState = "connected" | "signedOut" | "unreachable";

@@ -90,8 +90,9 @@ impl ActAs {
         match host.map(|h| h.method) {
             Some(SignInMethod::GithubCli | SignInMethod::GitlabCli) => self.tool_helper(host?, tools),
             method => tools.credential_manager_helper().or_else(|| {
-                // A token is where it was put when it was typed.
-                let keeps = |h: &&&str| keeps_tokens(h);
+                // A token is where it was put when it was typed; never in a Credential Manager
+                // this computer may not ask (not there, or the real one in a debug build).
+                let keeps = |h: &&&str| keeps_tokens(h) && !is_credential_manager(h, tools);
                 let own = config.of_the_user();
                 let chain = helper_chain(&own, &remote.url());
                 method
@@ -110,8 +111,8 @@ impl ActAs {
         let url = remote.url();
         let key = |name: &str| format!("credential.{url}.{name}");
         let mut out = Vec::new();
-        // GitLab's browser sign-in is kept under one name for every account.
-        if let Some(user) = host.credential_user.as_ref().filter(|_| host.kind != HostKind::Gitlab) {
+        // GitLab's browser sign-in is kept under one name for every account; a token by its login.
+        if let Some(user) = host.credential_user.as_ref().filter(|_| crate::credential::names_account(host)) {
             out.push((key("username"), user.clone()));
         }
         if let Some(provider) = provider(host.kind, &remote.name) {
@@ -170,6 +171,36 @@ pub(crate) fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
         HostKind::Bitbucket => (!is("bitbucket.org")).then_some("bitbucket"),
         HostKind::Gitea | HostKind::Https => Some("generic"),
         HostKind::AzureDevops | HostKind::Ssh => None,
+    }
+}
+
+/// The SSH program of the user's own setup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SshProgram {
+    /// As a line of git's shell.
+    pub command: String,
+    /// It speaks OpenSSH's options: `ssh.variant` (or `GIT_SSH_VARIANT`) says `ssh`, or, without
+    /// one or with `auto`, the program is called `ssh`.
+    pub open_ssh: bool,
+}
+
+impl SshProgram {
+    /// As git picks it: `GIT_SSH_COMMAND`, then `core.sshCommand` of the protected scopes, then
+    /// `GIT_SSH` (a program, no shell words). `None`: nothing is set, and git runs its own `ssh`.
+    pub fn configured(git: &crate::Git, config: &Config) -> Option<SshProgram> {
+        let command = git
+            .variable("GIT_SSH_COMMAND")
+            .map(str::to_string)
+            .or_else(|| config.protected("core.sshCommand").map(str::to_string))
+            .or_else(|| git.variable("GIT_SSH").and_then(|p| quoted(&slashed(Path::new(p)))))
+            .filter(|c| !c.trim().is_empty())?;
+        let variant = git.variable("GIT_SSH_VARIANT").or_else(|| config.protected("ssh.variant"));
+        let open_ssh = match variant.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("ssh") => true,
+            None | Some("" | "auto") => is_open_ssh(&command),
+            Some(_) => false,
+        };
+        Some(SshProgram { command, open_ssh })
     }
 }
 
@@ -537,7 +568,10 @@ pub(crate) mod tests {
                 "git.example.com:8443",
                 M::Token,
                 "https://git.example.com:8443/o/r",
-                &["credential.https://git.example.com:8443.provider=gitlab"],
+                &[
+                    "credential.https://git.example.com:8443.username=sam-user",
+                    "credential.https://git.example.com:8443.provider=gitlab",
+                ],
             ),
             (
                 K::Gitlab,

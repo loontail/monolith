@@ -156,7 +156,8 @@ pub struct GitHost {
     pub credential_user: Option<String>,
     /// The address commits to this host carry instead of the profile's.
     pub commit_email: Option<String>,
-    /// The address the host gives for the account, when it said one.
+    /// The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+    /// token, the account's e-mail the token is shown with (the host tells none).
     #[serde(default)]
     pub account_email: Option<String>,
     pub ssh: Option<SshAuth>,

@@ -145,11 +145,9 @@ pub(crate) fn follow_chats(rt: &Arc<Runtime>, by: monolith_adapter_claude::struc
 
 /// From now on changes reach the window.
 pub fn tell(app: &AppHandle, rt: &Arc<Runtime>, view: &Arc<GitView>) {
-    #[cfg(windows)]
-    if let Some(window) = tauri::Manager::get_webview_window(app, "main")
-        && let Ok(hwnd) = window.hwnd()
-    {
-        *lock(&rt.git_identities.window) = Some(hwnd.0 as isize);
+    if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+        let handle = crate::ipc::folders::window_handle(&window);
+        *lock(&rt.git_identities.window) = Some(handle).filter(|h| *h != 0);
     }
     let (app, weak, view) = (app.clone(), Arc::downgrade(rt), Arc::downgrade(view));
     rt.git_identities.on_change(Box::new(move |change| {
@@ -316,6 +314,29 @@ impl GitIdentities {
     /// Git Credential Manager may be asked something. A debug build never asks the real one.
     fn may_ask_manager(&self) -> bool {
         !cfg!(debug_assertions) || self.stand_ins.is_some()
+    }
+
+    /// A sign-in of `host` would ask the real Git Credential Manager although it may not be
+    /// asked: through it, or as the helper git hands a token to (the user's own chain or the
+    /// profile's own one).
+    pub(crate) fn reaches_real_manager(&self, user: &Config, act: &ActAs, host: &GitHost, tools: &Tools) -> bool {
+        if self.may_ask_manager() {
+            return false;
+        }
+        match host.method {
+            monolith_core::SignInMethod::CredentialManager => true,
+            monolith_core::SignInMethod::Token => {
+                let mut act = act.clone();
+                act.hosts.retain(|h| h.id != host.id);
+                act.hosts.push(host.clone());
+                let identity = monolith_git::credential::chain(user, &act, host, tools, false);
+                identity.config.iter().any(|(key, value)| {
+                    let helper = key.starts_with("credential.") && key.ends_with(".helper");
+                    helper && monolith_git::tools::is_credential_manager(value, tools)
+                })
+            }
+            _ => false,
+        }
     }
 
     /// The profiles with their hosts, in the order the user sees them.
@@ -563,10 +584,7 @@ impl GitIdentities {
 
     fn set_host_state(&self, id: Option<GitHostId>, state: HostState) {
         let (Some(id), Ok(db)) = (id, self.store.database()) else { return };
-        let known = db.git_hosts().unwrap_or_default().into_iter().find(|h| h.id == id && h.state != state);
-        if let Some(host) = known
-            && let Err(e) = db.upsert_git_host(&GitHost { state, ..host })
-        {
+        if let Err(e) = db.update_git_host(&id, |host| host.state = state) {
             tracing::warn!(error = %e, "the state of a Git host cannot be kept");
         }
     }

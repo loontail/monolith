@@ -423,12 +423,29 @@ pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bo
 /// profile's namespace, `monolith-<id>:`), and returns how many went. Only the names are looked
 /// at; no entry's secret is read.
 pub fn delete_credentials(prefix: &str) -> io::Result<usize> {
-    use windows::Win32::Foundation::ERROR_NOT_FOUND;
-    use windows::Win32::Security::Credentials::{CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree};
     let plain = prefix.len() > 10 && prefix.ends_with(':') && !prefix.contains(['*', '?', '\0']);
     if !plain {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a profile's namespace"));
     }
+    delete_credentials_where(prefix, |name| name.starts_with(prefix))
+}
+
+/// Deletes the entries of Windows Credential Manager that Git Credential Manager keeps for one
+/// host (`https://host[:port]`) in a profile's namespace, its renewal token among them
+/// ([`super::is_host_entry`]). Only the names are looked at.
+pub fn delete_host_credentials(namespace: &str, address: &str) -> io::Result<usize> {
+    let plain =
+        namespace.len() > 9 && !namespace.contains([':', '*', '?', '\0']) && !address.contains(['*', '?', '\0']);
+    if !plain {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a profile's namespace"));
+    }
+    delete_credentials_where(&format!("{namespace}:"), |name| super::is_host_entry(name, namespace, address))
+}
+
+/// Deletes every entry whose name starts with `prefix` and that `wanted` names.
+fn delete_credentials_where(prefix: &str, wanted: impl Fn(&str) -> bool) -> io::Result<usize> {
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::Security::Credentials::{CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree};
     let filter = HSTRING::from(format!("{prefix}*"));
     let mut count = 0u32;
     let mut found: *mut *mut CREDENTIALW = null_mut();
@@ -446,7 +463,8 @@ pub fn delete_credentials(prefix: &str) -> io::Result<usize> {
         // SAFETY: TargetName is a NUL-terminated string of the entry.
         let name = unsafe { entry.TargetName.as_wide() }.to_vec();
         // The filter's wildcard is the system's: the prefix is checked again here.
-        if String::from_utf16_lossy(&name).starts_with(prefix) {
+        let text = String::from_utf16_lossy(&name);
+        if text.starts_with(prefix) && wanted(&text) {
             targets.push((name, entry.Type));
         }
     }
