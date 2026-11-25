@@ -9,6 +9,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { inMs, outMs } from '$lib/motion';
+  import { overlay } from '$lib/overlays.svelte';
   import { notices } from '$lib/stores';
   import { NOTICE_MS, whileShown, type Notice } from '$lib/stores/notices.svelte';
   import { NOTICE_CARDS } from './notices/slots';
@@ -24,6 +25,7 @@
 <div
   class="pointer-events-none fixed right-4 bottom-4 z-notice flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2"
   data-notices
+  {@attach overlay('notice', 8)}
 >
   {#each NOTICE_CARDS as card (card.id)}
     <card.component />

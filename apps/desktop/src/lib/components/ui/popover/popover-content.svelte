@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Popover as PopoverPrimitive } from 'bits-ui';
+  import { overlay } from '$lib/overlays.svelte';
   import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+  import { PANEL_RADIUS } from '../menu/place';
   import PopoverPortal from './popover-portal.svelte';
   import type { ComponentProps } from 'svelte';
 
@@ -20,6 +22,8 @@
   <PopoverPrimitive.Content
     bind:ref
     data-slot="popover-content"
+    data-overlay="popover"
+    {@attach overlay('popover', PANEL_RADIUS)}
     {sideOffset}
     {align}
     class={cn(

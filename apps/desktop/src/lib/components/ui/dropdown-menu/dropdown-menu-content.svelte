@@ -1,6 +1,8 @@
 <script lang="ts">
   import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
+  import { overlay } from '$lib/overlays.svelte';
   import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+  import { PANEL_RADIUS } from '../menu/place';
   import DropdownMenuPortal from './dropdown-menu-portal.svelte';
   import type { ComponentProps } from 'svelte';
 
@@ -20,6 +22,8 @@
   <DropdownMenuPrimitive.Content
     bind:ref
     data-slot="dropdown-menu-content"
+    data-overlay="menu"
+    {@attach overlay('menu', PANEL_RADIUS)}
     {sideOffset}
     {align}
     class={cn(
