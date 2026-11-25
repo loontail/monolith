@@ -1,8 +1,8 @@
 // Scenes of the shell (docs/design/redesign/shell.md): the window, its strip, the + menu, the side
-// bar, the right panel's frame, the terminal's and the Inbox's place. The walks with the keyboard and
-// the measurements fail the run (FAIL) when the window does not do what it must.
+// bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
+// the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
-import { mock, openFirstChat, openPanel, pause, ref } from './lib.mjs';
+import { checked, mock, openFirstChat, openPanel, pause, press, ref, same } from './lib.mjs';
 
 // ---- What the shell measures, as the reference does ----
 
@@ -45,7 +45,6 @@ const PLUS_GIT = {
   'plus-menu': { w: 250, radius: 12 },
   'a row of the + menu': { ...PLUS_ROW, w: 236 },
 };
-const TERMINAL = { terminal: { w: 776, h: 210 } };
 
 // ---- A strip with more tabs than fit ----
 
@@ -59,28 +58,6 @@ const MANY = [
 ].join('+');
 
 // ---- Checks ----
-
-/** A scene that must get there: what it finds wrong fails the run. */
-const checked = (name, mocks, run) =>
-  mock(mocks, async (page, tools) => {
-    try {
-      await run(page, tools);
-    } catch (e) {
-      process.exitCode = 1;
-      console.log(`ui-snapshot: FAIL ${name}`);
-      console.log(
-        `    ${String(e?.message ?? e)
-          .split('\n')
-          .slice(0, 4)
-          .join('\n    ')}`,
-      );
-    }
-  });
-
-function same(what, is, should) {
-  const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
-  if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
-}
 
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
@@ -96,12 +73,6 @@ const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
-const press = async (page, ...keys) => {
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    await pause(page, 120);
-  }
-};
 const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
@@ -157,7 +128,7 @@ export const scenes = {
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
   ...ref('files', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL, ...TERMINAL } }),
+  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
 
   // The running app.
   home: async () => {},
