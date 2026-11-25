@@ -70,15 +70,15 @@
       .catch(() => (problem = 'other'));
     // The package kept for its pictures goes with the tab.
     previewTabs.onClose(
-      targetId('preview', target),
+      targetId('file', target),
       'document',
       () => void workspace.previewRelease(id, path).catch(() => {}),
     );
   });
 
   function back(): void {
-    previewTabs.finish(targetId('preview', target), 'pdf');
-    previewTabs.set(targetId('preview', target), 'pdf', null);
+    previewTabs.finish(targetId('file', target), 'pdf');
+    previewTabs.set(targetId('file', target), 'pdf', null);
     pdf = null;
   }
 </script>
@@ -113,7 +113,7 @@
           stat={pdf.stat}
           viewer="pdf"
           visible={props.visible}
-          owner={targetId('preview', props.target)}
+          owner={targetId('file', props.target)}
         />
       </div>
     {:else if !doc}

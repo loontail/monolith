@@ -18,6 +18,24 @@ const APP: Record<ExternalTarget, string> = {
   freecad: 'FreeCAD',
 };
 
+let found: Promise<readonly ExternalTarget[]> | null = null;
+
+/** The editors this computer has, asked for once; none when they cannot be looked for. */
+export function installedApps(): Promise<readonly ExternalTarget[]> {
+  found ??= workspace
+    .externalApps()
+    .then((r) => {
+      if (r.status === 'ok') return r.data.filter((app) => app.installed).map((app) => app.target);
+      found = null;
+      return [];
+    })
+    .catch(() => {
+      found = null;
+      return [];
+    });
+  return found;
+}
+
 /** Opens `path` of `root` in `target`: the user's click. Failures become a notice. */
 export async function openWith(
   root: Pick<RootInfo, 'id'>,

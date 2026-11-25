@@ -160,9 +160,9 @@ describe('opening', () => {
   it('activates what is open already, keeps it when asked and takes the line and the mode', () => {
     let s = openTab(showChat(emptyStrip(), 'm1'), file('a.rs'));
     s = activate(s, CHAT_TAB);
-    s = sound(openTab(s, { ...file('a.rs'), line: 21, mode: 'diff' }, keep));
+    s = sound(openTab(s, { ...file('a.rs'), reveal: { n: 1, line: 21 }, mode: 'diff' }, keep));
     expect(ids(s)).toHaveLength(2);
-    expect(tabsOf(s)[1]).toMatchObject({ preview: false, line: 21, mode: 'diff' });
+    expect(tabsOf(s)[1]).toMatchObject({ preview: false, reveal: { n: 1, line: 21 }, mode: 'diff' });
     expect(s.active).toBe(file('a.rs').id);
   });
 
@@ -361,8 +361,10 @@ describe('order', () => {
 describe('a tab that changes', () => {
   it('takes a title, a line or a mode', () => {
     const s = withFiles('a.rs');
-    expect(tabsOf(patchTab(s, file('a.rs').id, { line: 3, mode: 'blame' }))[1]).toMatchObject({
-      line: 3,
+    expect(
+      tabsOf(patchTab(s, file('a.rs').id, { reveal: { n: 2, line: 3 }, mode: 'blame' }))[1],
+    ).toMatchObject({
+      reveal: { n: 2, line: 3 },
       mode: 'blame',
     });
     expect(patchTab(s, 'gone', { title: 'x' })).toBe(s);
@@ -514,14 +516,16 @@ describe('storage', () => {
     s = openTab(s, git('p2'), keep);
     s = openTab(s, html('docs/x.html'), keep);
     s = openTab(s, doc('m1'), keep);
-    s = openTab(s, { ...file('b.rs'), line: 4, mode: 'diff' });
+    s = openTab(s, { ...file('b.rs'), reveal: { n: 1, line: 4 }, mode: 'preview' });
     s = activate(closeTabs(s, [file('a.rs').id]), gitId('p2'));
     const back = sound(round(s));
     expect(ids(back)).toEqual(ids(s));
     expect(back.active).toBe(gitId('p2'));
     expect(back.recent).toEqual(s.recent);
     expect(back.closed.map((t) => t.id)).toEqual([file('a.rs').id]);
-    expect(tabsOf(back).at(-1)).toMatchObject({ line: 4, mode: 'diff', preview: true });
+    expect(tabsOf(back).at(-1)).toMatchObject({ mode: 'preview', preview: true });
+    // The place a link asked for is not asked for again.
+    expect(tabsOf(back).every((tab) => tab.reveal === undefined)).toBe(true);
     expect(tabsOf(back).find((t) => t.kind === 'doc')).toMatchObject({ title: 'Plan', chatId: 'm1' });
   });
 
@@ -623,7 +627,7 @@ describe('storage', () => {
 
 describe('the right panel', () => {
   it('shows beside chats, files and documents only', () => {
-    const kinds = ['chat', 'new', 'inbox', 'file', 'preview', 'doc', 'git', 'browser'] as const;
-    expect(kinds.filter(hasPanels)).toEqual(['chat', 'file', 'preview', 'doc']);
+    const kinds = ['chat', 'new', 'inbox', 'file', 'doc', 'git', 'browser'] as const;
+    expect(kinds.filter(hasPanels)).toEqual(['chat', 'file', 'doc']);
   });
 });

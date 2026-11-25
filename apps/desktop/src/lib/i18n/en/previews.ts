@@ -5,10 +5,6 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'attachDoc.'], {
-  'preview.openAsText': 'Open as text',
-  'preview.openWith': 'Open with',
-  'preview.folder': 'This is a folder.',
-  'preview.viewerFailed': 'This viewer could not be loaded.',
   'preview.image.fit': 'Fit',
   'preview.image.zoomIn': 'Zoom in',
   'preview.image.zoomOut': 'Zoom out',
@@ -78,7 +74,7 @@ export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'at
   'toolCard.read.unchanged': 'Unchanged since Claude last read it',
   'toolCard.patch.created': 'new file',
   'toolCard.patch.userModified': 'changed by you before it was applied',
-  'toolCard.patch.review': 'Review',
+  'toolCard.patch.diff': 'Diff',
   'toolCard.patch.open': 'Open',
   'toolCard.patch.all': 'Show all {count} lines',
   'toolCard.patch.cut': 'Only the start of this change was kept.',

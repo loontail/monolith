@@ -189,7 +189,7 @@ export interface TrustPrompt {
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp';
 }
 
 export interface SessionHooks {

@@ -13,7 +13,7 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { nameOf, openTarget } from '$lib/workspace/open';
+import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
@@ -43,7 +43,7 @@ function openTab(world: MockWorld, kind: string, arg: string): void {
   else if (kind === 'untitled') layout.openUntitled(arg);
   else {
     const target = fileOf(world, arg);
-    if (kind === 'file' && target) openTarget(target, null, { keep: true });
+    if (kind === 'file' && target) openFile(target, null, { keep: true, focus: 'none' });
     // An HTML file of a project, as a page.
     if (kind === 'page' && target) browser.openFile(target, nameOf(target));
   }

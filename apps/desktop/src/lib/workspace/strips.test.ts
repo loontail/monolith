@@ -1,0 +1,101 @@
+// The strip under a file's header: the first of the table that applies, in its order.
+
+import { describe, expect, it } from 'vitest';
+import { en } from '$lib/i18n/en';
+import type { FileMode } from '$lib/layout/strip';
+import { fileStrip, type FileStripModel, type StripState } from './strips';
+
+const CALM: StripState = {
+  status: 'ready',
+  isDirty: false,
+  conflict: null,
+  deleted: false,
+  askOverwrite: false,
+  saveError: null,
+  lossy: false,
+  access: 'writable',
+  comparing: false,
+  name: 'main.rs',
+  encoding: 'windows-1251',
+  readOnlyRoot: false,
+  mode: 'edit',
+};
+const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
+
+/** The table of files-editor.md 2.7, without the rows of FE-3 (5, 7's Ctrl+S) and FE-4 (12 to 14). */
+const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
+  [
+    { conflict: 'changed', isDirty: true },
+    { id: 'changed', tone: 'attention', actions: ['compare', 'takeDisk', 'keepMine'] },
+  ],
+  [{ conflict: 'deleted' }, { id: 'deleted', tone: 'attention', actions: ['closeTab', 'saveAgain'] }],
+  [{ askOverwrite: true }, { id: 'readOnly', tone: 'attention', actions: ['notNow', 'overwrite'] }],
+  [{ saveError: 'inUse' }, { id: 'notSaved', tone: 'error', actions: ['retry'] }],
+  [{ lossy: true }, { id: 'lossy', tone: null, actions: ['reopen'] }],
+  [
+    { access: 'viewOnly', name: '.mcp.json' },
+    { id: 'guarded', tone: null, actions: [] },
+  ],
+  [
+    { access: 'viewOnly', name: 'managed-settings.json' },
+    { id: 'managed', actions: ['reveal'] },
+  ],
+  [{ access: 'linked' }, { id: 'linked', tone: null, actions: ['reveal'] }],
+  [{ access: 'readOnlyRoot' }, { id: 'root', tone: null, actions: [] }],
+  [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: ['openDefault'] }],
+];
+
+describe('the strip', () => {
+  it('is none over a file with nothing to say', () => {
+    expect(strip({})).toBeNull();
+    // A read-only attribute asks at the save, not before.
+    expect(strip({ access: 'readOnlyAttribute' })).toBeNull();
+    for (const status of ['loading', 'failed', 'gone', 'refused', 'binary'] as const)
+      expect(strip({ status }), status).toBeNull();
+  });
+
+  it('says each thing of the table', () => {
+    for (const [state, model] of TABLE) expect(strip(state)).toMatchObject(model);
+    expect(strip({ readOnlyRoot: true })?.id).toBe('root');
+    expect(strip({ deleted: true })?.id).toBe('deleted');
+    expect(strip({ conflict: 'changed', comparing: true })?.actions[0]).toBe('back');
+  });
+
+  it('is the first that applies', () => {
+    const both = TABLE.filter(([s]) => s.status === undefined);
+    for (let i = 0; i + 1 < both.length; i++) {
+      const [first, model] = both[i] as (typeof TABLE)[number];
+      const later = Object.assign({}, ...both.slice(i + 1).map(([s]) => s)) as Partial<StripState>;
+      const state = { ...later, ...first };
+      expect(strip(state)?.id).toBe(model.id);
+    }
+  });
+
+  it('says why a save failed', () => {
+    expect(strip({ saveError: 'lossy' })).toMatchObject({
+      reason: 'file.reason.lossy',
+      params: { encoding: 'windows-1251' },
+    });
+    expect(strip({ saveError: 'somethingElse' })?.reason).toBe('file.reason.other');
+  });
+
+  it('of the other views is about what they do not show', () => {
+    const others: FileMode[] = ['preview', 'diff', 'blame'];
+    for (const mode of others) {
+      expect(strip({ mode, isDirty: true }), mode).toMatchObject({ id: 'unsaved', actions: ['save'] });
+      // Why it cannot be written matters where it is written.
+      for (const [state] of TABLE.slice(4)) expect(strip({ ...state, mode }), mode).toBeNull();
+      // What is at stake shows everywhere.
+      for (const [state, model] of TABLE.slice(0, 4))
+        expect(strip({ ...state, mode, isDirty: true })?.id).toBe(model.id);
+    }
+  });
+
+  it('has words for everything it says and does', () => {
+    const all = [...TABLE.map(([s]) => strip(s)), strip({ mode: 'diff', isDirty: true })];
+    for (const model of all) {
+      expect(model && en[model.text]).toBeTruthy();
+      for (const action of model?.actions ?? []) expect(en[`file.do.${action}`], action).toBeTruthy();
+    }
+  });
+});
