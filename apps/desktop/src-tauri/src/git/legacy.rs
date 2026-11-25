@@ -4,8 +4,8 @@
 //!
 //! - A write runs only the repository's programs that were accepted ([`super::programs`]): a
 //!   trusted folder's hooks at first sight; a new or changed hook after the folder's trust and the
-//!   user's confirm by name (`hooks`, from `git_hooks`); what the settings name is asked about in
-//!   the new Git view.
+//!   user's confirm of exactly what it holds (`hooks`: the SHA-256 `git_hooks` showed); what the
+//!   settings name is asked about in the new Git view.
 //! - Files that hold an AI sign-in, and files in the places the guard denies, are never staged
 //!   or committed (hard constraint 2).
 
@@ -69,6 +69,8 @@ pub struct GitHookView {
     pub name: String,
     /// The file git runs (`core.hooksPath` resolved).
     pub path: String,
+    /// SHA-256 of what it holds: the write confirms exactly this.
+    pub sha: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -146,7 +148,7 @@ pub(super) fn plan(rt: &Runtime, view: &GitView, repo: &str) -> Result<HookPlan,
                 .hooks()
                 .iter()
                 .filter_map(|name| unseen.iter().find(|p| p.name == *name))
-                .map(|p| GitHookView { name: p.name.clone(), path: p.detail.clone() })
+                .map(|p| GitHookView { name: p.name.clone(), path: p.detail.clone(), sha: p.sha.clone() })
                 .collect(),
         })
         .collect();
@@ -159,9 +161,10 @@ pub(super) fn plan(rt: &Runtime, view: &GitView, repo: &str) -> Result<HookPlan,
     })
 }
 
-/// A write runs only with the programs it would run accepted: hooks the user confirmed by name in
-/// a trusted folder are accepted now; what the repository's settings name is asked about in the
-/// Git view.
+/// A write runs only with the programs it would run accepted: hooks the user confirmed in a
+/// trusted folder (by what they hold, as the dialog showed them) are accepted now; one that is
+/// new or another one since is not. What the repository's settings name is asked about in the Git
+/// view.
 fn gate(rt: &Runtime, o: &Opened, act: Act, confirmed: &[String]) -> Result<(), CommandError> {
     let missing = programs::unaccepted(rt, o, act, false)?;
     if missing.is_empty() {
@@ -174,10 +177,11 @@ fn gate(rt: &Runtime, o: &Opened, act: Act, confirmed: &[String]) -> Result<(), 
         ));
     }
     programs::require_trust(rt, &o.entry)?;
-    let want: BTreeSet<&str> = missing.iter().map(|h| h.name.as_str()).collect();
     let got: BTreeSet<&str> = confirmed.iter().map(String::as_str).collect();
-    if want != got {
-        let names: Vec<&str> = want.into_iter().collect();
+    let unseen: BTreeSet<&str> =
+        missing.iter().filter(|h| !got.contains(h.sha.as_str())).map(|h| h.name.as_str()).collect();
+    if !unseen.is_empty() {
+        let names: Vec<&str> = unseen.into_iter().collect();
         return Err(CommandError::refused(
             "hooksNotConfirmed",
             format!("this runs the repository's hooks ({}); confirm them first", names.join(", ")),
@@ -357,7 +361,7 @@ pub(super) fn branch_create(
 }
 
 /// The hooks each write may run here and the folder's trust (reads only). The write commands
-/// take back the names the user confirmed.
+/// take back the SHA-256 of each hook the user confirmed, as this showed it.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_hooks(

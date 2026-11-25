@@ -24,11 +24,14 @@ impl Fixture {
         legacy::stage(&self.rt, &self.view, id, &paths, &[])
     }
 
+    /// A pre-commit hook, and what confirms it: the SHA-256 of what it holds.
     fn pre_commit(&self, script: &str) -> Vec<String> {
+        use sha2::Digest;
+        let text = format!("#!/bin/sh\n{script}\n");
         std::fs::create_dir_all(self.repo.join(".githooks")).unwrap();
-        std::fs::write(self.repo.join(".githooks").join("pre-commit"), format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::write(self.repo.join(".githooks").join("pre-commit"), &text).unwrap();
         self.git(&self.repo, &["config", "core.hooksPath", ".githooks"]);
-        vec!["pre-commit".to_string()]
+        vec![sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()]
     }
 }
 
@@ -85,6 +88,7 @@ fn hooks_run_only_after_the_folders_trust_or_a_confirm_that_names_them() {
     assert!(!plan.trusted);
     let commit_hooks = &plan.writes.iter().find(|w| w.write == GitWrite::Commit).unwrap().hooks;
     assert_eq!(commit_hooks.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["pre-commit"]);
+    assert_eq!(commit_hooks.iter().map(|h| h.sha.clone()).collect::<Vec<_>>(), names, "what confirms it");
     assert!(plan.writes.iter().find(|w| w.write == GitWrite::Stage).unwrap().hooks.is_empty());
 
     // Staging runs no hook here: no trust needed.
@@ -100,16 +104,18 @@ fn hooks_run_only_after_the_folders_trust_or_a_confirm_that_names_them() {
     assert!(plan.trusted && plan.writes.iter().all(|w| w.hooks.is_empty()), "{plan:?}");
     commit(&[]).unwrap();
     assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "ran", "the user's hook ran once");
-    // Another hook is asked about, by name, also in a trusted folder.
-    f.pre_commit(&format!("echo again >> '{to}'"));
+    // Another hook is asked about, by what it holds, also in a trusted folder: a confirm of the
+    // one before, or of its name, is none of it.
+    let again = f.pre_commit(&format!("echo again >> '{to}'"));
     f.write("y.txt", "y\n");
     f.stage(&id, &["y.txt"]).unwrap();
     let err = commit(&[]).unwrap_err();
     assert_eq!(err.code.as_deref(), Some("hooksNotConfirmed"));
     assert!(err.message.contains("pre-commit"));
-    assert_eq!(code(commit(&["commit-msg".to_string()])).as_deref(), Some("hooksNotConfirmed"));
+    assert_eq!(code(commit(&["pre-commit".to_string()])).as_deref(), Some("hooksNotConfirmed"));
+    assert_eq!(code(commit(&names)).as_deref(), Some("hooksNotConfirmed"));
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1, "it did not run");
-    commit(&names).unwrap();
+    commit(&again).unwrap();
     assert!(std::fs::read_to_string(&log).unwrap().ends_with("again\n"));
     // A program the repository's settings name is asked about in the Git view only.
     f.git(&f.repo, &["config", "filter.x.clean", "cat"]);

@@ -214,12 +214,14 @@ export class WorktreesStore {
     if (!prompt?.plan || !this.canCreate() || !prompt.base) return false;
     const { request, plan, base } = prompt;
     this.create = { ...prompt, busy: true, error: null };
-    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.branch));
+    // The click accepts the hooks the dialog shows, as they are now.
+    const hooks = plan.hooks.map((h) => h.sha);
+    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.branch, hooks));
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
-      // Not trusted (any more), or the name was taken meanwhile: show the fresh plan.
+      // Not trusted (any more), a hook changed, or the name was taken meanwhile: show the fresh plan.
       const fresh =
-        needsTrust(result.error) || result.error.code === 'worktreeExists'
+        needsTrust(result.error) || ['hooksChanged', 'worktreeExists'].includes(result.error.code ?? '')
           ? await this.loadPlan(request.projectId)
           : null;
       this.create = { ...this.create, plan: fresh ?? plan, busy: false, error: result.error };
