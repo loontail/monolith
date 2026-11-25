@@ -1,4 +1,4 @@
--- 0005 (gt-1a; the lead renumbers at merge): what Monolith keeps about git folders
+-- 0005 (gt-1a): what Monolith keeps about git folders
 -- (docs/design/redesign/git.md 6.16).
 --
 -- No token, no address with a secret and no commit message is ever in these tables.

@@ -57,7 +57,7 @@ Live (fake-claude, ports 1570 and 9307, a scratch repository with a submodule, a
 
 ## Follow-ups
 
-- Lead: `0005_git.sql` gets its number at merge. Discovery is kept as it was and skips folders the parent repository ignores, where nested repositories usually are: decide whether they should be listed (GT-2).
+- Lead: discovery is kept as it was and skips folders the parent repository ignores, where nested repositories usually are: decide whether they should be listed (GT-2).
 - gp-1: implement `ProcessIdentities`; `set_identities` is for tests only today; `init` acts as nobody. `status_read` and `count_changes` lost their token (`Git::until`), `GitState::write` takes an `Op`.
 - gt-1b: `legacy.rs` goes; `git.write`, `Op::own_locks` and `Ops` are there for it, and a worktree's creation and removal should get their operation's id to the page (they can be cancelled in the core only).
 - After a reload of the page (a crashed renderer) its watches stay until the app ends, `ws_watch`'s too.
