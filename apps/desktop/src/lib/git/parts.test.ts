@@ -63,8 +63,8 @@ describe('the lists of changed files', () => {
   });
 
   it('leaves out what is only work inside a submodule', () => {
-    const inside = change('lib/sub', { submodule: { from: 'a', to: 'a', dirty: true, untracked: false } });
-    const moved = change('lib/other', { submodule: { from: 'a', to: 'b', dirty: true, untracked: false } });
+    const inside = change('lib/sub', { submodule: { from: 'a', to: 'a', dirty: true } });
+    const moved = change('lib/other', { submodule: { from: 'a', to: 'b', dirty: true } });
     expect(names(groupsOf([inside, moved]).changes)).toEqual(['lib/other']);
   });
 });
@@ -123,7 +123,15 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
   const failure = { failure: fail('behind'), op };
   const run = { slow: true } as never;
   const busy: RepoDetail = repoDetail({
-    op: { kind: 'rebase', step: 1, steps: 3, onto: 'main', name: null } as RepoDetail['op'],
+    op: {
+      kind: 'rebase',
+      branch: 'main',
+      onto: 'origin/main',
+      step: 1,
+      total: 3,
+      subject: null,
+      conflicts: false,
+    },
     submodulesBehind: ['proto'],
     brief: repoBrief({
       head: { kind: 'detached', label: 'v2.3.1', oid: 'a', branch: null } as RepoDetail['brief']['head'],

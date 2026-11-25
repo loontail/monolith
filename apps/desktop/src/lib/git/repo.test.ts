@@ -38,7 +38,7 @@ describe('staging shows at once', () => {
     repo.stage(['a.rs']);
     expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
     expect(names(repo.groups.changes)).toEqual(['b.rs']);
-    detail = repoDetail({ files: [change('a.rs', { group: 'staged' }), FILES[1]!, FILES[2]!] });
+    detail = repoDetail({ files: [change('a.rs', { group: 'staged' }), ...FILES.slice(1)] });
     answer.resolve({ status: 'ok', data: { kind: 'done', detail, refsMoved: false, note: null } });
     await settle();
     expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
