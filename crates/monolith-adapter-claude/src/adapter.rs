@@ -260,6 +260,35 @@ pub struct ResolvedCli {
     pub version: Version,
 }
 
+/// A chat's CLI on its conversation in a terminal ([`ClaudeAdapter::resume_command_blocking`]).
+#[derive(Clone)]
+pub struct ResumeCommand {
+    /// The absolute CLI, `--resume <conversation>`, the chat's folder and the complete
+    /// environment.
+    pub spec: CommandSpec,
+    /// The conversation (a UUID): the lock key while it runs.
+    pub conversation: String,
+}
+
+impl std::fmt::Debug for ResumeCommand {
+    /// The environment's names only, never a value.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.spec.env.iter().map(|(k, _)| k.as_str()).collect();
+        f.debug_struct("ResumeCommand")
+            .field("program", &self.spec.program)
+            .field("args", &self.spec.args)
+            .field("cwd", &self.spec.cwd)
+            .field("env", &names)
+            .field("conversation", &self.conversation)
+            .finish()
+    }
+}
+
+/// The arguments of "Open in terminal": the conversation, nothing else of Monolith's.
+pub fn resume_args(conversation: &str) -> Vec<String> {
+    vec!["--resume".to_string(), conversation.to_string()]
+}
+
 /// What `cli_status` reports for Settings and the status bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliStatus {
@@ -678,6 +707,64 @@ impl ClaudeAdapter {
         }
         out.sort();
         out
+    }
+
+    /// "Open in terminal" (docs/design/redesign/chat.md 6.4, ADR 0034): the installed CLI,
+    /// interactive, on `session`'s newest resumable conversation (`claude --resume <id>`), in
+    /// `cwd` (the chat's folder), with the account's utility environment of Appendix B (its
+    /// config folder, unset for the adopted default login; `TERM_PROGRAM=Monolith`; its allowlist)
+    /// and a worktree's ports, as a chat gets them; no bridge, no plugin, no generated settings.
+    /// The checks of a launch come first: a sign-in, the folder's trust (`trusted`: the
+    /// fingerprint Monolith recorded) and what it runs, the CLI and its gate, the policy's
+    /// version range. Blocking (runs `--version`). Returns the command and the conversation, which
+    /// the caller locks for as long as it runs.
+    pub fn resume_command_blocking(
+        &self,
+        session: &Session,
+        profile: &Profile,
+        worktree: Option<&Worktree>,
+        cwd: &Path,
+        trusted: Option<&str>,
+    ) -> Result<ResumeCommand, AdapterError> {
+        if session.profile_id != profile.id {
+            return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
+        }
+        profile.identity_pin.as_ref().ok_or(AdapterError::NotSignedIn)?;
+        let conversation = self
+            .resume_target(session, profile)
+            .ok_or_else(|| AdapterError::Refused("the chat has no conversation to resume yet".into()))?;
+        let cwd = normalize_cwd(cwd)?;
+        let mods = self.account_config_dir(profile).map(|dir| crate::trust::session_mods(&dir, &conversation));
+        let report = match mods {
+            Some(mods) => crate::trust::inspect(&cwd).with_session_mods(mods),
+            None => crate::trust::inspect(&cwd),
+        };
+        if let Some(item) = report.blocking() {
+            return Err(AdapterError::ProjectCredentialHelper(format!("{} in {}", item.name, item.source)));
+        }
+        if trusted != Some(report.launch_fingerprint().as_str()) {
+            return Err(AdapterError::TrustRequired);
+        }
+        let cli = self.resolve_cli_blocking()?;
+        let policy = self.policy_view_blocking(profile, Some((&session.project_id, &cwd)), Some(cli.version));
+        if policy.has(PolicyEffect::VersionBlocked) {
+            let keys: Vec<&str> = policy.keys_with(PolicyEffect::VersionBlocked).map(|k| k.key.as_str()).collect();
+            return Err(AdapterError::PolicyVersionBlocked(keys.join(", ")));
+        }
+        let mut spec = ChildEnvSpec::for_profile(&self.config.paths, profile, self.config.monolith_version.clone());
+        spec.additions = env::worktree_port_env(worktree);
+        let child_env = env::build(&self.base_env()?, &spec)?;
+        std::fs::create_dir_all(self.config.paths.profile_tmp_dir(&profile.id))
+            .map_err(|e| AdapterError::Io(e.to_string()))?;
+        Ok(ResumeCommand {
+            spec: CommandSpec {
+                program: cli.exe,
+                args: resume_args(&conversation),
+                cwd: Some(cwd),
+                env: child_env.into_pairs(),
+            },
+            conversation,
+        })
     }
 
     /// Spawns a pseudo console with the preferred ConPTY (the sign-in terminals). No bridge, no
