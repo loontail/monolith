@@ -230,7 +230,8 @@ fn no_shell_starts_while_cdp_is_open_without_the_fake_cli() {
 fn shells_and_sessions_do_not_know_each_other() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let read = |p: &str| std::fs::read_to_string(format!("{dir}/{p}")).unwrap();
-    let shell_sources = ["shells/mod.rs", "shells/detect.rs", "shells/env.rs", "shells/input.rs", "termio.rs"];
+    let shell_sources =
+        ["shells/mod.rs", "shells/detect.rs", "shells/env.rs", "shells/input.rs", "shells/setup.rs", "termio.rs"];
     let forbidden = [
         "crate::sessions",
         "sessions::",
@@ -445,4 +446,94 @@ fn closing_all_shells_leaves_no_process_behind() {
     wait_for("the shell tree to end", Duration::from_secs(10), || processes::gone(shell_pid) && processes::gone(child));
     assert!(host.all().is_empty());
     wait_for("the exit event", Duration::from_secs(10), || view.exited());
+}
+
+// ---------------------------------------------------------------------------------------
+// A setup's command (git-profiles.md 6.16)
+// ---------------------------------------------------------------------------------------
+
+/// What the setup of each shell runs: quotes, `&&` (`;` in Windows PowerShell, whose language has
+/// no `&&`), a folder with spaces and the worktree's port. It leaves `made dir\out file.txt`.
+fn setup_command(kind: ShellKind) -> &'static str {
+    match kind {
+        ShellKind::Cmd => r#"mkdir "made dir" && cd "made dir" && echo %PORT% 'q'> "out file.txt""#,
+        ShellKind::Pwsh => {
+            r#"New-Item -ItemType Directory "made dir" | Out-Null && Set-Content -Path "made dir\out file.txt" -Value "$env:PORT 'q'""#
+        }
+        ShellKind::WindowsPowerShell => {
+            r#"New-Item -ItemType Directory "made dir" | Out-Null; Set-Content -Path "made dir\out file.txt" -Value "$env:PORT 'q'""#
+        }
+        ShellKind::GitBash | ShellKind::Wsl => {
+            r#"mkdir "made dir" && cd "made dir" && echo "$PORT 'q'" > "out file.txt""#
+        }
+    }
+}
+
+/// Runs a setup in a folder with spaces and checks what it wrote; the shell stays open and nothing
+/// was typed into it.
+fn run_setup(kind: ShellKind) {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(format!("a folder of {kind:?}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let host = host(false);
+    let view = View::default();
+    let (out, ev) = view.channels();
+    let port = [("PORT".to_string(), "4127".to_string())];
+    let shell = host.open_setup(Some(kind), &dir, setup_command(kind), &port, (120, 30), out, ev).unwrap();
+    assert_eq!(shell.kind, kind);
+    let file = dir.join("made dir").join("out file.txt");
+    let start = Instant::now();
+    while !std::fs::read(&file).is_ok_and(|b| !b.is_empty()) {
+        assert!(start.elapsed() < Duration::from_secs(60), "the setup of {kind:?} wrote nothing: {}", view.text());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let bytes = std::fs::read(&file).unwrap();
+    // Windows PowerShell writes its own code page or UTF-16; the words are ASCII either way.
+    let text: String = bytes.iter().filter(|b| b.is_ascii_graphic() || **b == b' ').map(|b| char::from(*b)).collect();
+    assert_eq!(text.trim(), "4127 'q'", "{kind:?} wrote {bytes:?}");
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(!shell.ended(), "{kind:?} ended after its setup: {}", view.text());
+    assert_eq!(shell.counts(), InputCounts::default(), "nothing is typed into a setup's shell");
+    shell.kill();
+}
+
+#[cfg(windows)]
+#[test]
+fn a_setup_runs_as_written_in_every_shell_on_this_computer() {
+    let base = user_block().unwrap();
+    let found: Vec<ShellKind> = detect(&base).into_iter().map(|s| s.kind).collect();
+    assert!(found.contains(&ShellKind::Cmd));
+    for kind in found.into_iter().filter(|k| *k != ShellKind::Wsl) {
+        run_setup(kind);
+    }
+}
+
+/// WSL starts its virtual machine first: run by hand (`--ignored`) where a distribution is installed.
+#[cfg(windows)]
+#[test]
+#[ignore = "starts WSL's virtual machine"]
+fn a_setup_runs_as_written_in_wsl() {
+    let base = user_block().unwrap();
+    if detect(&base).iter().any(|s| s.kind == ShellKind::Wsl) {
+        run_setup(ShellKind::Wsl);
+    }
+}
+
+#[test]
+fn a_setup_needs_its_folder_and_one_line() {
+    let host = host(false);
+    let view = View::default();
+    let tmp = tempfile::tempdir().unwrap();
+    let gone = tmp.path().join("gone");
+    let (out, ev) = view.channels();
+    let e = host.open_setup(None, &gone, "pnpm install", &[], (80, 24), out, ev).unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("folderGone"));
+    let (out, ev) = view.channels();
+    let e = host.open_setup(None, tmp.path(), "pnpm i\r\nexit", &[], (80, 24), out, ev).unwrap_err();
+    assert_eq!(e.kind, crate::runtime::CommandErrorKind::InvalidValue);
+    let blocked = super::tests::host(true);
+    let (out, ev) = view.channels();
+    let e = blocked.open_setup(None, tmp.path(), "pnpm install", &[], (80, 24), out, ev).unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("devCdpActive"));
+    assert!(host.all().is_empty());
 }
