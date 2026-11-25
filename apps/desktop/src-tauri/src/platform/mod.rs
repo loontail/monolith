@@ -9,7 +9,7 @@ pub use self::windows::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
     in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
     pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
-    small_icon_size, to_front,
+    small_icon_size, to_front, wsl_distribution,
 };
 
 /// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
@@ -123,6 +123,10 @@ mod fallback {
         unsupported("opening the system's settings")
     }
 
+    pub fn wsl_distribution() -> io::Result<Option<String>> {
+        unsupported("WSL")
+    }
+
     pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
         unsupported("starting with the system")
     }
@@ -169,7 +173,7 @@ pub use fallback::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
     in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
     pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
-    small_icon_size, to_front,
+    small_icon_size, to_front, wsl_distribution,
 };
 
 #[cfg(test)]

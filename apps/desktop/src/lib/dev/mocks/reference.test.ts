@@ -130,16 +130,16 @@ describe('the world of the approved picture', () => {
     expect(new Date(world.limits.get(ACCOUNT.W)?.[0]?.resetsAt ?? 0)).toEqual(new Date(2026, 10, 24, 21));
   });
 
-  it('has the language servers of its files, so no file asks to install one', async () => {
+  it('has the language servers the picture has', async () => {
     await open();
-    const asks = async (language: string) => {
-      const prompt = await lspPort().prompt(language);
-      return prompt.status === 'ok' && prompt.data.ask;
-    };
-    expect([await asks('rust'), await asks('typescript'), await asks('python')]).toEqual([
-      false,
-      false,
-      true,
+    const read = await lspPort().overview();
+    const languages = read.status === 'ok' ? read.data.languages : [];
+    expect(languages.map((l) => [l.id, l.state, l.on])).toEqual([
+      ['rust', 'installed', true],
+      ['typescript', 'installed', true],
+      ['svelte', 'installed', true],
+      ['python', 'notInstalled', false],
+      ['go', 'notInstalled', false],
     ]);
 
     const atlas = { projectId: ATLAS, worktreeId: null };

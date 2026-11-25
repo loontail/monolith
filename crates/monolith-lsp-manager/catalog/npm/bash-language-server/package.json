@@ -1,7 +1,7 @@
 {
   "name": "monolith-lsp-bash-language-server",
   "private": true,
-  "description": "Installs bash-language-server 5.8.1 for Monolith's language-server manager (npm ci --ignore-scripts).",
+  "description": "What bash-language-server 5.8.1 is installed with by Monolith's language-server manager.",
   "license": "UNLICENSED",
   "dependencies": {
     "bash-language-server": "5.8.1"

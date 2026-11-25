@@ -413,6 +413,11 @@ export const ipcRuntime: Runtime = {
         () => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null, worktreeId ?? null),
         trustStatusOf,
       ),
+    revoke: (projectId) =>
+      map(
+        () => commands.projectTrustRevoke(projectId),
+        () => null,
+      ),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),

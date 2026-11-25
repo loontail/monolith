@@ -179,7 +179,7 @@
     const at = { terminal: ui.terminalFocused, modal: modalOpen(), chat: false };
     if (keymap.match(event, at) !== 'save') return;
     event.preventDefault();
-    void buffer?.save({ explicit: true });
+    void buffer?.save({ format: true });
   }
 
   /** Compare's right side, while it is open. */
