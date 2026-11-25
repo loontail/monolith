@@ -97,7 +97,7 @@
   <div class="flex min-w-0 items-center gap-4" data-about-head>
     <BrandMark size={46} />
     <div class="min-w-0 flex-1">
-      <div class="text-title leading-normal tracking-normal">
+      <div class="text-title leading-normal">
         {t('settings.about.name', { version: app.info?.version ?? '' })}
       </div>
       <div
