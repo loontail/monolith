@@ -21,6 +21,7 @@
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
   import { ChevronDown, ChevronRight } from './icons';
+  import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import StateMark from './StateMark.svelte';
   import { fullText } from './text';
@@ -51,6 +52,7 @@
   inset
   aria-current={selected ? 'page' : undefined}
   aria-expanded={disclosure ? disclosure === 'open' : undefined}
+  aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   class={cn(look({ size: 'nav', tone, selected, strong }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
   {...rest}
@@ -65,6 +67,8 @@
   {/if}
   <span class="min-w-0 flex-1 truncate" use:fullText>{label}</span>
   {@render trailing?.()}
-  {#if keys}<span class="shrink-0 text-caption font-normal text-faint">{keys}</span>{/if}
+  {#if keys}
+    <span class="shrink-0 text-caption font-normal text-faint" aria-hidden="true">{keys}</span>
+  {/if}
   {#if count}<CountBadge value={count} label={String(count)} />{/if}
 </Pressable>

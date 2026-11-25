@@ -12,6 +12,7 @@
     default: initial,
     label,
     reverse = false,
+    onchange,
     onend,
     class: className,
     ...rest
@@ -29,7 +30,9 @@
 
   function set(next: number) {
     const clamped = clamp(next);
-    if (clamped !== value) value = clamped;
+    if (clamped === value) return;
+    if (onchange) onchange(clamped);
+    else value = clamped;
   }
 
   function start(e: PointerEvent & { currentTarget: HTMLElement }) {

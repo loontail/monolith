@@ -75,7 +75,7 @@
       <span class="mx-0.5 size-2 shrink-0 rounded-full bg-fg" role="img" aria-label={t('ui.unsaved')}></span>
     {:else if status && folder}
       <span
-        class={cn('dot mx-0.5 size-2 shrink-0 rounded-full', status === 'A' ? 'added' : 'changed')}
+        class={cn('mx-0.5 size-2 shrink-0 rounded-full', status === 'A' ? 'dot-ok' : 'dot-attention')}
         role="img"
         aria-label={t('ui.status.inside')}
       ></span>
@@ -84,14 +84,3 @@
     {/if}
   {/if}
 </div>
-
-<style>
-  .changed {
-    background: var(--attention-fill);
-    border: 1px solid var(--edge-attention);
-  }
-  .added {
-    background: var(--ok-fill);
-    border: 1px solid var(--edge-ok);
-  }
-</style>

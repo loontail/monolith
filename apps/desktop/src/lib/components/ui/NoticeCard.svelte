@@ -7,6 +7,7 @@
   import Button from './Button.svelte';
   import IconButton from './IconButton.svelte';
   import { X } from './icons';
+  import { fullText } from './text';
   import { toneText } from './tone';
   import type { NoticeCardProps } from './types';
 
@@ -38,9 +39,11 @@
   {@attach overlay('notice', RADIUS)}
 >
   <Icon size={15} class={cn('shrink-0', toneText[tone])} />
-  <span class="line-clamp-4 min-w-0 flex-1 wrap-anywhere select-text">{@render children()}</span>
+  <span class="line-clamp-4 min-w-0 flex-1 wrap-anywhere select-text" use:fullText>
+    {@render children()}
+  </span>
   {#if action}
-    <Button variant="ghost" size="sm" onclick={action.onclick}>{action.label}</Button>
+    <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
   {/if}
   <IconButton label={t('ui.close')} icon={X} size="sm" tip="top" onclick={onclose} />
 </div>
