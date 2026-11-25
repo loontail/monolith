@@ -55,4 +55,9 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (b79d66a9: gt-1a and SH-1 land
 ## Follow-ups
 
 - gt-1b, gt-3: `Config::risky` (accept by key and `sha`, in `git_folders.programs`), `push_plan`, `note_failure`, `note_success`, `for_new_repo`; a handler that may assign calls `live.chat.follow_tool_env`. GT-3 replaces `git-askpass` with `monolith-askpass`.
-- gp-2: `signOut`; host commands call `follow_tool_env`. gp-3: re-read `git_identity` after a failed pick. bp-1: the comments in `browser/identities.rs` and `design/browser.md` that wait for GP-1. CH-4: `GitIdentities::for_folder` for the resume command. Installer: a note about the keys left in repositories.
+- gp-2: `signOut`; host commands call `follow_tool_env`. gp-3: re-read `git_identity` after a failed pick. CH-4: `GitIdentities::for_folder` for the resume command. Installer: a note about the keys left in repositories.
+
+## Integration
+
+- `main` 664ff14d (bp-1 landed) merged. Conflicts: `ids.rs` (`GitHostId` and `BrowserProfileId` both kept, both from `short_id`), the table list and the store's table test (`0006_git_profiles.sql` stays, bp-1 holds `0007_browser_profiles.sql`; no number taken twice), the event list of `bindings.ts` (regenerated: both events). No ADR number clash (0029 is this package's). bp-1's browser has no word of Git profiles left, so the follow-up for it is gone.
+- Full `check.ps1` after the merge: 11 PASS, cargo-test FAIL on a `monolith-browser` live test under load (CPU at 99 % on the shared machine): `identities_are_apart_and_wiped_at_exit` (`Os("0x800700AA")`, resource busy), then on a rerun of the step `a_clear_has_the_folder_alone` ("its files are free" within 8 s), the family bp-1 lists. Each passed alone three times; no test was changed. The next `-Only cargo-test`: PASS (471 s; core 42, store 51, git 216, browser 87, desktop 454). Vitest 1995 and 92.
