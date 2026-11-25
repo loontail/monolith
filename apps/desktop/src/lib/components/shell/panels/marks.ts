@@ -1,15 +1,8 @@
-// What the buttons of the Agents and Context panels show, from what the chat has already said, until
-// their areas say it (AI-2, CT-1).
+// What the button of the Context panel shows, from what the chat has already said, until its area
+// says it (CT-1). The Agents panel's is its own (lib/agents/model.ts `agentsBusy`).
 
-import { isAgentWork } from '$lib/chat/events';
 import { serverRows } from '$lib/extensions/model';
 import type { PanelContext, PanelMark } from '../registry';
-
-/** Agents: an agent, a workflow, a cloud session or a command of the chat runs. */
-export function agentsMark({ session }: PanelContext): PanelMark {
-  const runs = session?.parts.activity.liveTasks.some((t) => isAgentWork(t.kind) || t.kind === 'shell');
-  return runs ? 'working' : null;
-}
 
 /** Context: a server wants a sign-in; a server or a plugin failed. */
 export function contextMark({ session }: PanelContext): PanelMark {

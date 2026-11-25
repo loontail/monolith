@@ -724,23 +724,13 @@ export class SessionsStore {
     );
   }
 
-  /**
-   * "Stop all" of a chat's background tasks: the question that lists them opens; nothing is
-   * written until its Stop all.
-   */
-  stopAll(id: SessionId): boolean {
-    const session = this.live.get(id);
-    if (!session) return false;
-    return this.activity.askStopAll(session);
-  }
-
   /** Cancel in the open question: nothing is written. */
   cancelStop(id: SessionId): void {
     const session = this.live.get(id);
     if (session) this.activity.cancelStop(session);
   }
 
-  /** Stop on one background task (its block's Stop): `session_stop_task` on the click. */
+  /** Stop on one task (an agent's or command's view): `session_stop_task` on the click. */
   async stopTask(id: SessionId, taskId: string): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;

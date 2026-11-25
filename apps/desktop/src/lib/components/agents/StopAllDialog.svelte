@@ -1,0 +1,75 @@
+<script lang="ts" module>
+  /** A row of what stops: its mark, its title, and where it is (the Inbox names the project). */
+  export interface StopRow {
+    key: string;
+    mark: MarkState;
+    title: string;
+    place?: string;
+  }
+</script>
+
+<script lang="ts">
+  // "Stop all" asks first (docs/design/redesign/agents-inbox.md 2.7.1, D2): it lists what stops and
+  // writes nothing before the click. While the Stops go out the button reads "Stopping…"; when some
+  // refuse, one line says how many and why, and the dialog stays. Esc and a click outside cancel.
+  import { Button, CardList, Dialog, ItemRow, type MarkState } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { StopResult } from '$lib/stores/activity.svelte';
+
+  interface Props {
+    open: boolean;
+    title: string;
+    rows: readonly StopRow[];
+    onstop: () => Promise<StopResult>;
+    onclose: () => void;
+  }
+
+  let { open, title, rows, onstop, onclose }: Props = $props();
+  const t = i18n.t;
+
+  let busy = $state(false);
+  let refused = $state<StopResult | null>(null);
+
+  // Each opening starts without the last one's answer.
+  $effect(() => {
+    if (open) refused = null;
+  });
+
+  async function stop(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    refused = null;
+    try {
+      const result = await onstop();
+      if (result.failed > 0) refused = result;
+      else onclose();
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Dialog {open} {title} size="lg" initialFocus="safe" {busy} onclose={() => onclose()} data-stop-all>
+  <CardList>
+    <div class="max-h-[280px] overflow-y-auto [&>*+*]:border-t [&>*+*]:border-line" data-stop-all-rows>
+      {#each rows as row (row.key)}
+        <ItemRow size="compact" mark={row.mark} title={row.title} value={row.place} />
+      {/each}
+    </div>
+  </CardList>
+  {#if refused}
+    <p class="text-label wrap-anywhere text-error" role="alert" data-stop-all-failed>
+      {t('agents.stopAll.failed', {
+        failed: refused.failed,
+        total: refused.failed + refused.sent,
+        reason: refused.error?.message ?? '',
+      })}
+    </p>
+  {/if}
+  {#snippet actions()}
+    <Button variant="ghost" data-safe disabled={busy} onclick={onclose}>{t('ui.cancel')}</Button>
+    <Button variant="danger" {busy} onclick={stop} data-stop-all-confirm>
+      {busy ? t('agents.stopAll.stopping') : t('agents.stopAll')}
+    </Button>
+  {/snippet}
+</Dialog>

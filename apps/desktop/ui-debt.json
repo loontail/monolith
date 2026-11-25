@@ -1,5 +1,5 @@
 {
-  "max": 164,
+  "max": 160,
   "files": [
     "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
@@ -20,10 +20,6 @@
     "src/lib/components/accounts/FolderRules.svelte",
     "src/lib/components/accounts/TerminalDialog.svelte",
     "src/lib/components/accounts/TerminalItem.svelte",
-    "src/lib/components/activity/ActivityTab.svelte",
-    "src/lib/components/activity/ScheduledSection.svelte",
-    "src/lib/components/activity/TaskOutput.svelte",
-    "src/lib/components/activity/TaskRow.svelte",
     "src/lib/components/browser/BrowserBar.svelte",
     "src/lib/components/browser/BrowserProfiles.svelte",
     "src/lib/components/browser/BrowserStrips.svelte",

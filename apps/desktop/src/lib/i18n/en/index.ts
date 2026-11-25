@@ -7,6 +7,7 @@
 
 import { accounts } from './accounts';
 import { activity } from './activity';
+import { agents } from './agents';
 import { app } from './app';
 import { attachments } from './attachments';
 import { branch } from './branch';
@@ -62,6 +63,7 @@ export const EN_AREAS = {
   attachments,
   worktrees,
   activity,
+  agents,
   bypass,
   extensions,
   lifecycle,
