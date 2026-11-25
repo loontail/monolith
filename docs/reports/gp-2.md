@@ -62,7 +62,10 @@ Each finding of the independent review was checked against the code and fixed wi
 | Unknown-kind token approved before the check, the check not cancellable | what the helpers kept under that name is read first and put back when the check fails; `ls_remote_as` takes the flow's cancel; refusals and network failures are told apart (`FlowError::of_probe`) | `a_host_of_unknown_kind_is_checked_by_reading_its_repository` (the machine's own entry comes back) |
 | Manager "Sign in again" erased when the look failed | a failed look stops the sign-in before anything is erased; nothing is erased when nothing is kept | `a_failed_look_takes_no_sign_in_away` (fake-gcm's `FAKE_GCM_QUIET_FAIL`) |
 | Key names `config`, `known_hosts`, … | refused, also a public half's name, a trailing dot and Windows' device names | ssh unit test, `an_ssh_key_its_host_key_and_a_test` |
+| (found on the way) A flow sent `Done` while it still held the one sign-in slot | the slot is free when the last event is sent: a dialog may start the next sign-in at once | `the_sign_in_before_ends_when_another_one_takes_its_place` |
 | Debug build without stand-ins handed tokens to the real manager | `reaches_real_manager`: such a token way is not offered, "Sign in again" is refused, no look, sign-out or interface call goes through it | `a_debug_build_hands_no_token_to_the_real_manager` |
+
+Checked after the review and the merge with main at e4866d66 (AS-1): `cargo test -p` fake-git-tools (15 flow tests), monolith-git (231), monolith-hosts, monolith-store (51), monolith-desktop (505 of 506; `git::tests::writes::a_write_acts_as_the_repositorys_identity_and_a_refusal_starts_nothing`, gt-1a's, counted a second git start of its fixture once under the load of a gate beside it and passed alone; nothing it counts changed here); `check.ps1 -Fast`: 8 PASS; vitest `accounts/c5.test.ts` (no account offered on an error); bindings regenerated.
 
 Not done as suggested, and why:
 
