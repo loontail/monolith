@@ -69,7 +69,7 @@ export class PaneController {
   #tab: number | null = null;
   /** The pane hides although it has a tab: the pane's own view is shown instead. */
   #hold = false;
-  /** Something of its page has arrived: before, the engine shows nothing, and nothing covers it. */
+  /** Something of its page has arrived: before, the engine shows nothing, and there is no picture. */
   #ready = true;
   #sent: Place = HIDDEN;
   #busy = false;
@@ -154,7 +154,14 @@ export class PaneController {
     const box = slot.getBoundingClientRect();
     const whole: Rect = { x: box.x, y: box.y, width: box.width, height: box.height };
     const rect = paneRect(whole, rectsOf(CUTS, slot));
-    const covered = this.#ready && !!rect && isCovered(rect, rectsOf(OVERLAYS, slot));
+    const covered = !!rect && isCovered(rect, rectsOf(OVERLAYS, slot));
+    if (covered && !this.#ready) {
+      // Nothing of the page is there to picture, but the engine shows it by itself the moment
+      // something arrives: it must not be the tab on screen then.
+      this.covered = false;
+      void this.#send(HIDDEN);
+      return;
+    }
     if (covered && !this.covered) {
       this.covered = true;
       void this.#freeze(this.#tab);
