@@ -37,6 +37,10 @@ pub enum SettingKey {
     /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
     #[serde(rename = "chat.archiveAfterDays")]
     ChatArchiveAfterDays,
+    /// The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+    /// starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
+    #[serde(rename = "chat.defaults.claude")]
+    ChatDefaultsClaude,
     /// "Pull": "rebase" (the default) or "merge".
     #[serde(rename = "git.pull")]
     GitPull,
@@ -73,7 +77,7 @@ pub enum SettingKey {
 }
 
 /// Every key, in the order above.
-pub const ALL: [SettingKey; 16] = [
+pub const ALL: [SettingKey; 17] = [
     SettingKey::UiTheme,
     SettingKey::UiTextSize,
     SettingKey::UiCodeFont,
@@ -82,6 +86,7 @@ pub const ALL: [SettingKey; 16] = [
     SettingKey::ChatThinkingSummaries,
     SettingKey::ChatChecklist,
     SettingKey::ChatArchiveAfterDays,
+    SettingKey::ChatDefaultsClaude,
     SettingKey::GitPull,
     SettingKey::GitBackgroundFetch,
     SettingKey::TerminalDefaultShell,
@@ -99,6 +104,7 @@ const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jet
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
 const PULLS: [&str; 2] = ["merge", "rebase"];
 const ARCHIVE_DAYS: [u64; 4] = [0, 7, 30, 90];
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// One of the words `allowed` lists, exactly as written.
 fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -161,6 +167,7 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatChecklist => "chat.checklist",
             SettingKey::ChatArchiveAfterDays => "chat.archiveAfterDays",
+            SettingKey::ChatDefaultsClaude => "chat.defaults.claude",
             SettingKey::GitPull => "git.pull",
             SettingKey::GitBackgroundFetch => "git.backgroundFetch",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
@@ -188,6 +195,7 @@ impl SettingKey {
             | SettingKey::UiKeymap
             | SettingKey::ChatDefaultPermission
             | SettingKey::ChatArchiveAfterDays
+            | SettingKey::ChatDefaultsClaude
             | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell
             | SettingKey::EditorLanguages => None,
@@ -206,6 +214,7 @@ impl SettingKey {
                 Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
                 _ => Err("expected 0, 7, 30 or 90 days".to_string()),
             },
+            SettingKey::ChatDefaultsClaude => validate_defaults(value),
             SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
@@ -283,6 +292,24 @@ fn is_chord(text: &str) -> bool {
                 || key.strip_prefix('F').is_some_and(f_key)
         }
     }
+}
+
+/// `{ "model"?: string | null, "effort"?: level | null, "ultracode"?: bool }`: a model's catalog value
+/// or id (printable, at most 200 characters), an effort level.
+fn validate_defaults(value: &Value) -> Result<(), String> {
+    let map = value.as_object().ok_or("expected { model, effort, ultracode }")?;
+    for (k, v) in map {
+        let ok = match (k.as_str(), v) {
+            ("model", Value::Null) | ("effort", Value::Null) | ("ultracode", Value::Bool(_)) => true,
+            ("model", Value::String(m)) => !m.is_empty() && m.chars().count() <= 200 && !m.chars().any(char::is_control),
+            ("effort", Value::String(e)) => EFFORTS.contains(&e.as_str()),
+            _ => false,
+        };
+        if !ok {
+            return Err(format!("unexpected {k:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// `{ "<language>": { "enabled"?: bool, "formatOnSave"?: bool } }`, at most 64 languages
@@ -397,6 +424,26 @@ mod tests {
             assert!(days.validate(&bad).is_err(), "{bad}");
         }
         assert!(SettingKey::GitPull.validate(&Value::from("merge")).is_ok());
+        let defaults = SettingKey::ChatDefaultsClaude;
+        assert_eq!(defaults.as_str(), "chat.defaults.claude");
+        for good in [
+            serde_json::json!({ "model": "opus", "effort": "high", "ultracode": false }),
+            serde_json::json!({ "model": null, "effort": null, "ultracode": true }),
+            serde_json::json!({}),
+        ] {
+            assert!(defaults.validate(&good).is_ok(), "{good}");
+        }
+        for bad in [
+            serde_json::json!({ "model": "" }),
+            serde_json::json!({ "model": "a\u{7}b" }),
+            serde_json::json!({ "model": "x".repeat(201) }),
+            serde_json::json!({ "effort": "huge" }),
+            serde_json::json!({ "ultracode": "yes" }),
+            serde_json::json!({ "permissionMode": "bypassPermissions" }),
+            Value::from("opus"),
+        ] {
+            assert!(defaults.validate(&bad).is_err(), "{bad}");
+        }
         assert!(SettingKey::GitPull.validate(&Value::from("squash")).is_err());
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");

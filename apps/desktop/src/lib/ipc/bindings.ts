@@ -7094,6 +7094,11 @@ export type SettingKey =
 "chat.checklist" | 
 /**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
 "chat.archiveAfterDays" | 
+/**
+ *  The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+ *  starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
+ */
+"chat.defaults.claude" | 
 /**  "Pull": "rebase" (the default) or "merge". */
 "git.pull" | 
 /**  "Fetch in the background": `false` (the default) or `true`. */
