@@ -318,7 +318,7 @@ fn click() -> BrowserClick {
 }
 
 /// No folder of an earlier version is expected.
-fn no_legacy(_: &ProfileId) -> data::Retention {
+fn no_legacy(_: &ProfileId, _: &Path) -> data::Retention {
     panic!("there is no old identity here")
 }
 
@@ -1058,22 +1058,26 @@ fn kept_sign_ins_move_to_a_profile() {
 
     // No identity has that folder, so nothing opens it; the start keeps it as the user chose.
     assert_eq!(Identity::from_folder("acct-work1234"), None);
-    let report = data::sweep(root, |_| data::Retention::Wipe, |_| data::Retention::Keep, SystemTime::now()).unwrap();
+    let report = data::sweep(root, |_| data::Retention::Wipe, |_, _| data::Retention::Keep, SystemTime::now()).unwrap();
     assert_eq!((report.kept, report.removed, report.failed), (1, 0, 0));
     assert_eq!(data::legacy_accounts(root).unwrap(), std::slice::from_ref(&account));
 
     // The profile has a page open when the user moves it there: its browser ends and what it has
-    // goes, as the host does it; until then nothing is moved.
+    // goes, as the host does it; until then it stays, and can go on.
     let (to, other) = (profile("prof1234"), profile("othr1234"));
     let dir = data::identity_dir(root, &to).unwrap();
     let live = Live::start(root, UrlPolicy::default());
     let tab = live.open(to.clone(), &url).id;
     live.wait_loaded(tab, &url);
     live.eval(tab, "(document.cookie = 'own=1; path=/; max-age=86400', 1)");
-    assert!(data::move_legacy(root, &account, &to, Duration::ZERO).is_err(), "it has a folder");
+    let begin = |within| data::LegacyMove::begin(root, &account, &to, within).unwrap();
+    assert!(begin(Duration::ZERO).make_room(Duration::ZERO).is_err(), "its browser runs");
+    assert!(old.exists(), "nothing has moved");
+    live.eval(tab, "(document.cookie = 'own=2; path=/; max-age=86400', 1)");
+    let mut moving = begin(Duration::from_secs(3));
     live.engine.stop_identity(&to, Duration::ZERO).unwrap();
-    assert!(data::delete_within(&dir, Duration::from_secs(8)), "its files are free");
-    data::move_legacy(root, &account, &to, Duration::from_secs(3)).unwrap();
+    moving.make_room(Duration::from_secs(8)).expect("its files are free");
+    assert!(moving.finish(Duration::from_secs(3)).unwrap());
     assert!(!old.exists() && dir.join("sites.json").exists());
     // In the same run, beside others.
     for (identity, signed_in) in [(&other, false), (&to, true), (&Identity::Private, false)] {

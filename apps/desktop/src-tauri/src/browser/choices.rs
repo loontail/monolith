@@ -1,16 +1,15 @@
-//! The user's choices for the pane (Settings › Browser): the pane's own settings, what a site may
-//! use, and clearing. Every change is the user's click in the window ([`BrowserClick`], made in
-//! the command and nowhere else).
+//! The user's choices for the pane (Settings › Browser): the pane's own settings and what a site
+//! may use. Every change is the user's click in the window ([`BrowserClick`], made in the command
+//! and nowhere else).
 //!
 //! What a site may use is stored in the identity's own folder, with its cookies, and lives
 //! exactly as long as they do; nothing of a page is in the database. The database holds only the
 //! choices: the settings below and one `IdentityPrefs` per Git profile (`identities`).
 
 use std::fs;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use monolith_browser::data;
 use monolith_browser::sites::{FILE as SITES_FILE, MAX_FILE as MAX_SITES_FILE};
@@ -19,13 +18,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use super::identities::PROFILE_GONE;
 use super::{BrowserState, blocking, lock};
-use crate::runtime::{CommandError, CommandErrorKind};
+use crate::runtime::CommandError;
 
 /// The settings' key in the database.
 const SETTINGS_KEY: &str = "browser.settings";
-/// How long clearing waits for the files of an ended browser.
-pub(super) const CLEAR_WITHIN: Duration = Duration::from_secs(8);
 
 /// Settings › Browser.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -69,11 +67,6 @@ fn is_old(stored: &Value) -> bool {
     stored.get("search").and_then(Value::as_str).is_some_and(|s| s.is_empty() || s.contains("://"))
 }
 
-/// Files of an ended browser are still held.
-pub(super) fn not_cleared() -> CommandError {
-    CommandError::new(CommandErrorKind::Platform, Some("browserNotCleared"), "some files are still held")
-}
-
 impl BrowserState {
     /// The pane's settings (a value that cannot be read is its default).
     pub fn settings(&self) -> BrowserSettings {
@@ -94,6 +87,8 @@ impl BrowserState {
     }
 
     pub(super) fn set_settings(&self, _click: &BrowserClick, settings: &BrowserSettings) -> Result<(), CommandError> {
+        // One change after the other: the open pages end up with what is stored.
+        let _turn = lock(&self.changing);
         self.store_settings(settings)?;
         if let Some(engine) = self.running()
             && let Err(e) = engine.set_choices(settings.engine())
@@ -109,10 +104,19 @@ impl BrowserState {
         (!identity.in_private()).then(|| data::identity_dir(&self.root, identity).map(|d| d.join(SITES_FILE)))?
     }
 
-    /// Reads what the identity's sites may use, once per run and after its data was cleared.
+    /// Reads what the identity's sites may use, once per run and after its data was cleared or
+    /// replaced.
     pub fn load_sites(&self, identity: &Identity) {
+        let _used = self.folders.together(&identity.key());
+        self.read_sites(identity);
+    }
+
+    /// The same, for who uses the folder already.
+    pub(super) fn read_sites(&self, identity: &Identity) {
         let Some(file) = self.sites_file(identity) else { return };
-        if !lock(&self.sites_loaded).insert(identity.clone()) {
+        // Held until it is read: nobody goes on without the answers.
+        let mut loaded = lock(&self.sites_loaded);
+        if !loaded.insert(identity.clone()) {
             return;
         }
         let plain = file.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_SITES_FILE);
@@ -130,28 +134,41 @@ impl BrowserState {
     /// Writes what the identity's sites may use into its folder.
     pub fn store_sites(&self, identity: &Identity) {
         let Some(file) = self.sites_file(identity) else { return };
-        let written = data::prepare(&self.root, identity).and_then(|_| {
-            let part = file.with_extension("json.part");
-            fs::write(&part, self.sites.to_json(identity))?;
-            fs::rename(&part, &file)
-        });
+        let _used = self.folders.together(&identity.key());
+        // Its profile was removed meanwhile: nothing of it is written any more.
+        if self.check(identity).is_err_and(|e| e.code.as_deref() == Some(PROFILE_GONE)) {
+            return;
+        }
+        // Its data was replaced meanwhile: those answers are not written over.
+        self.read_sites(identity);
+        // One writer at a time, so the last one wrote what is so now.
+        let _turn = lock(&self.sites_loaded);
+        let written = if self.sites.list(identity).is_empty() {
+            fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
+        } else {
+            data::prepare(&self.root, identity).and_then(|_| {
+                let part = file.with_extension("json.part");
+                fs::write(&part, self.sites.to_json(identity))?;
+                fs::rename(&part, &file)
+            })
+        };
         if let Err(e) = written {
             tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot store a site's answer");
         }
     }
 
-    /// Ends the identity's browser and deletes its data.
-    pub(super) fn clear(&self, _click: &BrowserClick, identity: &Identity) -> Result<(), CommandError> {
-        let Some(dir) = data::identity_dir(&self.root, identity) else {
-            return Err(CommandError::invalid("the profile id is not a folder name"));
-        };
-        self.end(identity)?;
-        // What is left goes at the next start, unless the user keeps this identity's data.
-        if !data::wipe_within(&dir, CLEAR_WITHIN) {
-            return Err(not_cleared());
+    /// The user's click forgets one answer.
+    pub(super) fn forget_site(
+        &self,
+        click: &BrowserClick,
+        identity: &Identity,
+        origin: &SiteOrigin,
+        feature: SiteFeature,
+    ) {
+        self.load_sites(identity);
+        if self.sites.forget(click, identity, origin, feature) {
+            self.store_sites(identity);
         }
-        tracing::info!(identity = %identity.key(), "browser: the user cleared an identity");
-        Ok(())
     }
 }
 
@@ -196,9 +213,7 @@ pub async fn browser_site_forget(
     let browser = Arc::clone(&browser);
     blocking(move || {
         browser.check(&identity)?;
-        if browser.sites.forget(&click, &identity, &origin, feature) {
-            browser.store_sites(&identity);
-        }
+        browser.forget_site(&click, &identity, &origin, feature);
         Ok(())
     })
     .await

@@ -16,7 +16,7 @@
 //! - **Earlier versions** had one identity per AI account (`acct-<account id>`) and a `clean`
 //!   one. No engine opens these folders again: the sweep deletes them, except an account's that
 //!   the user chose to keep, which stays until the user moves it to a Git profile
-//!   ([`move_legacy`]) or deletes it.
+//!   ([`LegacyMove`]) or deletes it.
 //!
 //! Only folders whose name is an identity's, or was one's, are touched, links are never
 //! followed, and a folder that is a link is refused ([`prepare`]).
@@ -37,6 +37,10 @@ pub const ENGINE_DIR: &str = "EBWebView";
 const OLD_CLEAN: &str = "clean";
 /// The folders of earlier versions' identities, one per AI account.
 const OLD_ACCOUNT_PREFIX: &str = "acct-";
+/// Before the name of one that is on its way to a Git profile ([`LegacyMove`]).
+const MOVING_PREFIX: &str = "moving-";
+/// Before the name of a profile's folder that made room for one: it goes.
+const ASIDE_PREFIX: &str = "aside-";
 
 /// The runtime's component folders (spike-s8 2.3 and the W4-08a listing): downloaded by the
 /// runtime, the same for every user, without site data.
@@ -166,9 +170,10 @@ fn browsing_data(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-/// Whether an identity's folder holds browsing data (one that cannot be read counts as if).
+/// Whether an identity's folder holds browsing data (one that cannot be read counts as if; a link
+/// holds none).
 pub fn holds_data(dir: &Path) -> bool {
-    !browsing_data(dir).is_ok_and(|data| data.is_empty())
+    is_plain_dir(dir) && !browsing_data(dir).is_ok_and(|data| data.is_empty())
 }
 
 /// Deletes the browsing data in an identity's folder. Returns what could not be deleted.
@@ -218,8 +223,10 @@ pub fn delete_within(dir: &Path, within: Duration) -> bool {
     }
 }
 
-/// The AI account whose identity an earlier version kept in a folder of this name.
+/// The AI account whose identity an earlier version kept in a folder of this name, or whose is on
+/// its way to a Git profile in it.
 pub fn legacy_account(name: &str) -> Option<ProfileId> {
+    let name = name.strip_prefix(MOVING_PREFIX).unwrap_or(name);
     let id = ProfileId::new(name.strip_prefix(OLD_ACCOUNT_PREFIX)?);
     id.is_valid().then_some(id)
 }
@@ -229,10 +236,20 @@ pub fn legacy_folder(account: &ProfileId) -> String {
     format!("{OLD_ACCOUNT_PREFIX}{account}")
 }
 
-/// The folder of an AI account's old identity, when there is one (a link is none).
+/// The folders of an AI account's old identity that are there: its own, and the one a move that
+/// was cut off left it in. (A link is none.)
+pub fn legacy_dirs(root: &Path, account: &ProfileId) -> Vec<PathBuf> {
+    if !account.is_valid() || is_link(root).unwrap_or(true) {
+        return Vec::new();
+    }
+    let name = legacy_folder(account);
+    let names = [name.clone(), format!("{MOVING_PREFIX}{name}")];
+    names.into_iter().map(|n| root.join(n)).filter(|dir| is_plain_dir(dir)).collect()
+}
+
+/// The folder of an AI account's old identity, when there is one.
 pub fn legacy_dir(root: &Path, account: &ProfileId) -> Option<PathBuf> {
-    let dir = account.is_valid().then(|| root.join(legacy_folder(account)))?;
-    (!is_link(root).unwrap_or(true) && is_plain_dir(&dir)).then_some(dir)
+    legacy_dirs(root, account).into_iter().next()
 }
 
 /// The AI accounts whose old identity is still there.
@@ -243,28 +260,114 @@ pub fn legacy_accounts(root: &Path) -> io::Result<Vec<ProfileId>> {
         .filter(|account| legacy_dir(root, account).is_some())
         .collect();
     accounts.sort();
+    accounts.dedup();
     Ok(accounts)
 }
 
-/// Moves an AI account's old identity to a Git profile's, as it is: one rename, so the cookies,
-/// the storage and the site answers all move or none does. The profile must have no folder. Tried
-/// again until `within` has passed: something may hold a file for a moment.
-pub fn move_legacy(root: &Path, account: &ProfileId, to: &Identity, within: Duration) -> io::Result<()> {
+/// What a profile's folder that made room for an old identity is called, until it is deleted.
+pub fn aside_dir(root: &Path, identity: &Identity) -> Option<PathBuf> {
+    Some(root.join(format!("{ASIDE_PREFIX}{}", identity.folder()?)))
+}
+
+fn is_aside(name: &str) -> bool {
+    name.strip_prefix(ASIDE_PREFIX).and_then(Identity::from_folder).is_some()
+}
+
+/// Renames a folder to a name nothing has, again until it is done or `within` has passed:
+/// something may hold a file in it for a moment.
+fn rename_within(from: &Path, to: &Path, within: Duration) -> io::Result<()> {
     let start = Instant::now();
-    let from = legacy_dir(root, account).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-    let target = identity_dir(root, to).filter(|_| !to.in_private());
-    let target = target.ok_or_else(|| invalid("not the identity of a Git profile"))?;
     loop {
-        match fs::symlink_metadata(&target) {
+        match fs::symlink_metadata(to) {
             Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists)),
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             Err(_) => {}
         }
-        match fs::rename(&from, &target) {
+        match fs::rename(from, to) {
             Err(e) if e.kind() != io::ErrorKind::NotFound && start.elapsed() < within => {
                 std::thread::sleep(Duration::from_millis(50));
             }
             done => return done,
+        }
+    }
+}
+
+/// An AI account's old identity on its way to a Git profile's, as it is: the cookies, the storage
+/// and the site answers all move, or nothing changes. Dropped before [`LegacyMove::finish`], the
+/// folders are put back; cut off by the app's end, the old identity is still the account's
+/// ([`legacy_account`]) and the start deletes only what the profile had.
+///
+/// The order is what makes it so: the old folder takes a name of its own first, which proves that
+/// nothing holds a file in it, and the profile's folder makes room in one step, too.
+#[derive(Debug)]
+pub struct LegacyMove {
+    /// The old identity's folder: where it was, and where it is now.
+    from: PathBuf,
+    now: PathBuf,
+    /// The profile's.
+    to: PathBuf,
+    aside: PathBuf,
+    made_room: bool,
+    within: Duration,
+    done: bool,
+}
+
+impl LegacyMove {
+    /// Starts the move; nothing of the profile is touched. Each step waits for what holds a file
+    /// until its `within` has passed, and so does giving the move up.
+    pub fn begin(root: &Path, account: &ProfileId, to: &Identity, within: Duration) -> io::Result<LegacyMove> {
+        let from = legacy_dir(root, account).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let profile = Some(to).filter(|i| !i.in_private());
+        let dirs = profile.and_then(|i| Some((identity_dir(root, i)?, aside_dir(root, i)?)));
+        let (to, aside) = dirs.ok_or_else(|| invalid("not the identity of a Git profile"))?;
+        let moving = root.join(format!("{MOVING_PREFIX}{}", legacy_folder(account)));
+        let now = if fs::symlink_metadata(&moving).is_ok() {
+            // A move that was cut off left one there. It is this one, or it stays the account's.
+            from.clone()
+        } else {
+            rename_within(&from, &moving, within)?;
+            moving
+        };
+        Ok(LegacyMove { from, now, to, aside, made_room: false, within, done: false })
+    }
+
+    /// Sets what the profile has aside. Its browser has ended.
+    pub fn make_room(&mut self, within: Duration) -> io::Result<()> {
+        // What an earlier move left.
+        if !delete_within(&self.aside, within) {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        match rename_within(&self.to, &self.aside, within) {
+            Ok(()) => self.made_room = true,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// The old identity becomes the profile's, and what that had is deleted. `false`: something
+    /// of it is held, and goes with the next start.
+    pub fn finish(mut self, within: Duration) -> io::Result<bool> {
+        rename_within(&self.now, &self.to, within)?;
+        self.done = true;
+        Ok(delete_within(&self.aside, within))
+    }
+}
+
+impl Drop for LegacyMove {
+    fn drop(&mut self) {
+        if self.done {
+            return;
+        }
+        if self.made_room
+            && let Err(e) = rename_within(&self.aside, &self.to, self.within)
+        {
+            tracing::warn!(error = %e, "browser: cannot put a profile's folder back");
+        }
+        if self.now != self.from
+            && let Err(e) = rename_within(&self.now, &self.from, self.within)
+        {
+            tracing::warn!(error = %e, "browser: cannot put an old identity back; it waits under the name of its move");
         }
     }
 }
@@ -307,11 +410,11 @@ pub fn prune_crash_reports(dir: &Path, now: SystemTime) {
 }
 
 /// Every identity folder under `root` gets what `retention` says, and every folder of an earlier
-/// version's identity goes unless `legacy` keeps its account's. Other entries stay.
+/// version's identity goes unless `legacy` keeps this one of its account. Other entries stay.
 pub fn sweep(
     root: &Path,
     retention: impl Fn(&Identity) -> Retention,
-    legacy: impl Fn(&ProfileId) -> Retention,
+    legacy: impl Fn(&ProfileId, &Path) -> Retention,
     now: SystemTime,
 ) -> io::Result<SweepReport> {
     let mut report = SweepReport::default();
@@ -322,13 +425,13 @@ pub fn sweep(
         let what = match (Identity::from_folder(name), legacy_account(name)) {
             (Some(identity), _) if identity.in_private() => Retention::Wipe,
             (Some(identity), _) => retention(&identity),
-            (None, Some(account)) => match legacy(&account) {
+            (None, Some(account)) => match legacy(&account, &dir) {
                 // Nothing fills it again, so nothing of it is worth staying; a link is none.
                 Retention::Wipe => Retention::Remove,
                 Retention::Keep if !is_plain_dir(&dir) => Retention::Remove,
                 other => other,
             },
-            (None, None) if name == OLD_CLEAN => Retention::Remove,
+            (None, None) if name == OLD_CLEAN || is_aside(name) => Retention::Remove,
             (None, None) => continue,
         };
         match what {
@@ -365,7 +468,7 @@ mod tests {
     }
 
     /// No folder of an earlier version is expected.
-    fn none(_: &ProfileId) -> Retention {
+    fn none(_: &ProfileId, _: &Path) -> Retention {
         panic!("there is no old identity here")
     }
 
@@ -442,7 +545,21 @@ mod tests {
         for identity in [&kept, &wiped, &unknown, &gone, &Identity::Private, &Identity::LocalPages] {
             fill(root, identity);
         }
-        let others = ["import-tmp/x", "notes.txt", "git-/x", "acct-/x", "acct-A/x", "clean2/x", "wv2/Cookies"];
+        let others = [
+            "import-tmp/x",
+            "notes.txt",
+            "git-/x",
+            "acct-/x",
+            "acct-A/x",
+            "clean2/x",
+            "wv2/Cookies",
+            "moving-/x",
+            "moving-git-ab12cd34/x",
+            "moving-acct-A/x",
+            "aside-/x",
+            "aside-acct-ab12cd34/x",
+            "aside-git-A/x",
+        ];
         for other in others {
             let path = root.join(other);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -488,9 +605,16 @@ mod tests {
         for name in ["clean", "acct-kept1234", "acct-left1234", "acct-what1234", "acct-default"] {
             old(name);
         }
+        // What a move that was cut off left: an old identity under its other name, and what a
+        // profile had (that goes).
+        for name in ["acct-both1234", "moving-acct-both1234", "moving-acct-left1234", "aside-git-ab12cd34"] {
+            old(name);
+        }
         let mine = fill(root, &profile("ab12cd34"));
-        let legacy = |a: &ProfileId| match a.as_str() {
+        let legacy = |a: &ProfileId, dir: &Path| match a.as_str() {
             "kept1234" => Retention::Keep,
+            // By the folder, when there are two.
+            "both1234" if dir.ends_with("moving-acct-both1234") => Retention::Keep,
             "what1234" => Retention::Unknown,
             // Not kept, however that is said.
             "left1234" => Retention::Wipe,
@@ -498,18 +622,24 @@ mod tests {
         };
         let later = SystemTime::now() + CRASH_REPORT_AGE + Duration::from_secs(60);
         let report = sweep(root, |_| Retention::Keep, legacy, later).unwrap();
-        assert_eq!(report, SweepReport { wiped: 0, removed: 3, kept: 2, skipped: 1, failed: 0 });
+        assert_eq!(report, SweepReport { wiped: 0, removed: 6, kept: 3, skipped: 1, failed: 0 });
         let there = |name: &str| root.join(name).exists();
         assert!(!there("clean") && !there("acct-left1234") && !there("acct-default"), "whole folders");
+        assert!(!there("acct-both1234") && !there("moving-acct-left1234") && !there("aside-git-ab12cd34"));
+        assert!(there("moving-acct-both1234/EBWebView/WV2Profile_account/Network/Cookies"));
         assert!(there("acct-kept1234/EBWebView/WV2Profile_account/Network/Cookies"));
         assert!(!there("acct-kept1234/EBWebView/Crashpad/reports/a.dmp"), "its old crash reports went");
         assert!(there("acct-what1234/EBWebView/Crashpad/reports/a.dmp"), "left alone");
         assert!(mine.join("EBWebView/WV2Profile_account/Network/Cookies").exists());
-        assert_eq!(legacy_accounts(root).unwrap(), [account("kept1234"), account("what1234")]);
+        assert_eq!(
+            legacy_accounts(root).unwrap(),
+            [account("both1234"), account("kept1234"), account("what1234")],
+            "an account once"
+        );
         // Without the database: the InPrivate one goes, the accounts' stay.
         old("clean");
-        let report = sweep(root, |_| Retention::Unknown, |_| Retention::Unknown, SystemTime::now()).unwrap();
-        assert_eq!(report, SweepReport { wiped: 0, removed: 1, kept: 0, skipped: 3, failed: 0 });
+        let report = sweep(root, |_| Retention::Unknown, |_, _| Retention::Unknown, SystemTime::now()).unwrap();
+        assert_eq!(report, SweepReport { wiped: 0, removed: 1, kept: 0, skipped: 4, failed: 0 });
         assert!(!there("clean") && there("acct-kept1234") && there("acct-what1234"));
         assert!(legacy_accounts(&root.join("missing")).unwrap().is_empty());
     }
@@ -518,36 +648,112 @@ mod tests {
     fn a_kept_old_identity_moves_whole_or_not_at_all() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let cookies = "EBWebView/WV2Profile_account/Network/Cookies";
         let from = fill_dir(root.join("acct-work1234"));
         fs::write(from.join("sites.json"), b"[]").unwrap();
-        let before = files(&from);
+        let moved = files(&from);
         let to = profile("prof1234");
-        // A profile that has a folder, an identity that keeps nothing, an account that has none.
-        let taken = fill(root, &to);
-        let kind = |r: io::Result<()>| r.unwrap_err().kind();
-        assert_eq!(kind(move_legacy(root, &account("work1234"), &to, Duration::ZERO)), io::ErrorKind::AlreadyExists);
-        assert!(delete_within(&taken, Duration::ZERO));
+        let begin = |account_id: &str, to: &Identity| LegacyMove::begin(root, &account(account_id), to, Duration::ZERO);
+        // An identity that keeps nothing, an account that has none, a name that is no id.
+        let before = files(root);
         for bad in [Identity::Private, Identity::LocalPages, Identity::LocalWeb(1), profile("..")] {
-            assert_eq!(
-                kind(move_legacy(root, &account("work1234"), &bad, Duration::ZERO)),
-                io::ErrorKind::InvalidInput
-            );
+            assert_eq!(begin("work1234", &bad).unwrap_err().kind(), io::ErrorKind::InvalidInput);
         }
         for missing in ["none1234", "", "..", "A"] {
-            assert_eq!(
-                kind(move_legacy(root, &account(missing), &to, Duration::ZERO)),
-                io::ErrorKind::NotFound,
-                "{missing:?}"
-            );
+            assert_eq!(begin(missing, &to).unwrap_err().kind(), io::ErrorKind::NotFound, "{missing:?}");
         }
-        assert_eq!(files(&from), before, "a refusal changes nothing");
-        move_legacy(root, &account("work1234"), &to, Duration::ZERO).unwrap();
-        let target = identity_dir(root, &to).unwrap();
-        assert!(!from.exists() && target.join(cookies).exists());
-        assert_eq!(files(&target), before);
+        assert_eq!(files(root), before, "a refusal changes nothing");
+
+        // The profile has something itself: it is there until the move is done, and back when it
+        // is given up at any point.
+        let target = fill(root, &to);
+        fs::write(target.join("own.txt"), b"x").unwrap();
+        let before = files(root);
+        drop(begin("work1234", &to).unwrap());
+        assert_eq!(files(root), before);
+        let mut given_up = begin("work1234", &to).unwrap();
+        assert!(!from.exists() && target.join("own.txt").exists(), "the old one first");
+        assert_eq!(legacy_accounts(root).unwrap(), [account("work1234")], "it is still the account's");
+        given_up.make_room(Duration::ZERO).unwrap();
+        assert!(!target.exists());
+        drop(given_up);
+        assert_eq!(files(root), before);
+        // Something came in the way: both are put back.
+        let mut late = begin("work1234", &to).unwrap();
+        late.make_room(Duration::ZERO).unwrap();
+        fs::create_dir(&target).unwrap();
+        let now = late.now.clone();
+        assert_eq!(late.finish(Duration::ZERO).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert!(!now.exists() && from.join("sites.json").exists());
+        fs::remove_dir(&target).unwrap();
+        fs::rename(aside_dir(root, &to).unwrap(), &target).unwrap();
+        assert_eq!(files(root), before, "what was in the way was not touched");
+
+        let mut moving = begin("work1234", &to).unwrap();
+        moving.make_room(Duration::ZERO).unwrap();
+        assert!(moving.finish(Duration::ZERO).unwrap(), "nothing is left of what the profile had");
+        assert!(!from.exists());
+        assert_eq!(files(&target), moved);
+        assert_eq!(files(root).len(), moved.len(), "and nothing else is there");
         assert!(legacy_accounts(root).unwrap().is_empty());
-        assert_eq!(kind(move_legacy(root, &account("work1234"), &to, Duration::ZERO)), io::ErrorKind::NotFound);
+        assert_eq!(begin("work1234", &to).unwrap_err().kind(), io::ErrorKind::NotFound);
+        // A profile without a folder.
+        fill_dir(root.join("acct-work1234"));
+        let mut moving = begin("work1234", &profile("prof1235")).unwrap();
+        moving.make_room(Duration::ZERO).unwrap();
+        assert!(moving.finish(Duration::ZERO).unwrap());
+        assert!(root.join("git-prof1235/EBWebView/Local State").exists());
+    }
+
+    /// The app ends in the middle of a move, at any point: the old identity is still the account's
+    /// and moves later, and the start deletes only what the profile had.
+    #[test]
+    fn a_move_that_was_cut_off_goes_on_later() {
+        for made_room in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let to = profile("prof1234");
+            let moved = files(&fill_dir(root.join("acct-work1234")));
+            fs::write(fill(root, &to).join("own.txt"), b"x").unwrap();
+            let begin = || LegacyMove::begin(root, &account("work1234"), &to, Duration::ZERO).unwrap();
+            let mut cut_off = begin();
+            if made_room {
+                cut_off.make_room(Duration::ZERO).unwrap();
+            }
+            std::mem::forget(cut_off);
+            // The next start.
+            let seen = std::cell::RefCell::new(Vec::new());
+            let legacy = |a: &ProfileId, dir: &Path| {
+                seen.borrow_mut().push((a.clone(), dir.to_path_buf()));
+                Retention::Keep
+            };
+            let report = sweep(root, |_| Retention::Keep, legacy, SystemTime::now()).unwrap();
+            assert_eq!((report.kept, report.removed), if made_room { (1, 1) } else { (2, 0) });
+            let there = legacy_dir(root, &account("work1234")).unwrap();
+            assert_eq!(*seen.borrow(), [(account("work1234"), there.clone())]);
+            assert_eq!(legacy_accounts(root).unwrap(), [account("work1234")]);
+            assert_eq!(files(&there), moved);
+            assert_eq!(identity_dir(root, &to).unwrap().exists(), !made_room);
+            assert!(!aside_dir(root, &to).unwrap().exists());
+            // Given up again it stays where it is.
+            drop(begin());
+            assert_eq!(legacy_dir(root, &account("work1234")).unwrap(), there);
+            let mut again = begin();
+            again.make_room(Duration::ZERO).unwrap();
+            assert!(again.finish(Duration::ZERO).unwrap());
+            assert_eq!(files(&identity_dir(root, &to).unwrap()), moved);
+            assert!(legacy_accounts(root).unwrap().is_empty());
+        }
+        // Something made the account's folder anew meanwhile (an earlier version): that one moves,
+        // and the other is still the account's.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fill_dir(root.join("moving-acct-work1234"));
+        fs::write(fill_dir(root.join("acct-work1234")).join("newer.txt"), b"x").unwrap();
+        let mut moving = LegacyMove::begin(root, &account("work1234"), &profile("prof1234"), Duration::ZERO).unwrap();
+        moving.make_room(Duration::ZERO).unwrap();
+        assert!(moving.finish(Duration::ZERO).unwrap());
+        assert!(root.join("git-prof1234/newer.txt").exists());
+        assert_eq!(legacy_dirs(root, &account("work1234")), [root.join("moving-acct-work1234")]);
     }
 
     #[test]
@@ -645,16 +851,56 @@ mod tests {
         assert!(!dir.exists());
         freed.join().unwrap();
 
-        let from = fill_dir(tmp.path().join("acct-work1234"));
-        let before = files(&from);
+        // A move: of the old identity's file it is proved before anything is touched.
+        let (from, to) = (fill_dir(tmp.path().join("acct-work1234")), profile("ab12cd35"));
+        let target = fill(tmp.path(), &to);
+        let before = files(tmp.path());
+        let (briefly, long) = (Duration::from_millis(120), Duration::from_secs(10));
+        let begin = |within| LegacyMove::begin(tmp.path(), &account("work1234"), &to, within);
         let held = hold(&from);
-        let go = |within| move_legacy(tmp.path(), &account("work1234"), &profile("ab12cd35"), within);
-        assert!(go(Duration::from_millis(120)).is_err());
-        assert_eq!(files(&from), before);
+        assert!(begin(briefly).is_err());
+        assert_eq!(files(tmp.path()), before);
         let freed = soon(held);
-        go(Duration::from_secs(10)).unwrap();
-        assert!(!from.exists());
+        let mut moving = begin(long).unwrap();
         freed.join().unwrap();
+        // Of the profile's, with nothing deleted.
+        let held = hold(&target);
+        assert!(moving.make_room(briefly).is_err());
+        drop(moving);
+        assert_eq!(files(tmp.path()), before);
+        let freed = soon(held);
+        let mut moving = begin(long).unwrap();
+        moving.make_room(long).unwrap();
+        freed.join().unwrap();
+        // Of the old one again, since: it is waited for, and given up whole.
+        let held = hold(&moving.now);
+        let moved = moving.now.clone();
+        let refused = std::thread::scope(|scope| {
+            let finish = scope.spawn(|| moving.finish(briefly).is_err());
+            std::thread::sleep(Duration::from_millis(400));
+            assert!(moved.exists(), "not put back while it is held");
+            drop(held);
+            finish.join().unwrap()
+        });
+        assert!(refused);
+        assert_eq!(files(tmp.path()), before);
+        let mut moving = begin(long).unwrap();
+        moving.make_room(long).unwrap();
+        let freed = soon(hold(&moving.now));
+        assert!(moving.finish(long).unwrap());
+        freed.join().unwrap();
+        assert!(!from.exists() && target.join(cookies).exists());
+        // Of what the profile had: the move is done, and the rest goes with the next start.
+        fill_dir(from);
+        let mut moving = begin(long).unwrap();
+        moving.make_room(long).unwrap();
+        let aside = moving.aside.clone();
+        let held = hold(&aside);
+        assert!(!moving.finish(briefly).unwrap());
+        assert!(target.join(cookies).exists() && aside.join(cookies).exists());
+        drop(held);
+        assert_eq!(sweep(tmp.path(), |_| Retention::Keep, none, SystemTime::now()).unwrap().removed, 1);
+        assert!(target.join(cookies).exists() && !aside.exists());
     }
 
     #[cfg(windows)]
@@ -681,6 +927,7 @@ mod tests {
         // The identity's folder is a junction: refused for use, removed as a link by a wipe.
         junction(&root.join("git-ab12cd34"), &outside);
         assert!(prepare(&root, &profile("ab12cd34")).is_err());
+        assert!(!holds_data(&root.join("git-ab12cd34")), "what is behind it is not its own");
         assert_eq!(sweep(&root, |_| Retention::Wipe, none, SystemTime::now()).unwrap().wiped, 1);
         assert!(!root.join("git-ab12cd34").exists());
         assert!(outside.join("precious.txt").exists());
@@ -696,11 +943,23 @@ mod tests {
         // An old identity that is one: none at all, so not moved, and the link goes.
         junction(&root.join("acct-ab12cd34"), &outside);
         assert!(legacy_accounts(&root).unwrap().is_empty());
-        let moved = move_legacy(&root, &account("ab12cd34"), &profile("ab12cd34"), Duration::ZERO);
+        let moved = LegacyMove::begin(&root, &account("ab12cd34"), &profile("ab12cd34"), Duration::ZERO);
         assert_eq!(moved.unwrap_err().kind(), io::ErrorKind::NotFound);
-        assert_eq!(sweep(&root, |_| Retention::Keep, |_| Retention::Keep, later).unwrap().removed, 1);
+        assert_eq!(sweep(&root, |_| Retention::Keep, |_, _| Retention::Keep, later).unwrap().removed, 1);
         assert!(!root.join("acct-ab12cd34").exists());
         junction(&root.join("clean"), &outside);
+        assert_eq!(sweep(&root, |_| Retention::Keep, none, later).unwrap().removed, 1);
+        assert!(dump.exists() && outside.join("precious.txt").exists());
+        // A profile's folder, or one aside, that is one: the link makes room and goes.
+        junction(&root.join("git-ab12cd38"), &outside);
+        junction(&root.join("aside-git-ab12cd38"), &outside);
+        fill_dir(root.join("acct-work1234"));
+        let mut moving = LegacyMove::begin(&root, &account("work1234"), &profile("ab12cd38"), Duration::ZERO).unwrap();
+        moving.make_room(Duration::ZERO).unwrap();
+        assert!(moving.finish(Duration::ZERO).unwrap());
+        assert!(is_plain_dir(&root.join("git-ab12cd38")) && !root.join("aside-git-ab12cd38").exists());
+        assert!(dump.exists() && outside.join("precious.txt").exists());
+        junction(&root.join("aside-git-ab12cd38"), &outside);
         assert_eq!(sweep(&root, |_| Retention::Keep, none, later).unwrap().removed, 1);
         assert!(dump.exists() && outside.join("precious.txt").exists());
         // A junction inside, one posing as a component included.
@@ -723,7 +982,8 @@ mod tests {
         assert!(sweep(&linked_root, |_| Retention::Wipe, none, SystemTime::now()).is_err());
         assert_eq!(legacy_dir(&linked_root, &account("work1234")), None);
         assert!(legacy_accounts(&linked_root).unwrap().is_empty());
-        assert!(move_legacy(&linked_root, &account("work1234"), &profile("ab12cd37"), Duration::ZERO).is_err());
+        let moved = LegacyMove::begin(&linked_root, &account("work1234"), &profile("ab12cd37"), Duration::ZERO);
+        assert!(moved.is_err());
         assert!(outside.join("precious.txt").exists());
     }
 }

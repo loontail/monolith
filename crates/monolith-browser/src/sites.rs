@@ -8,7 +8,7 @@
 //! - Everything else a page may ask for (screen capture, notifications, MIDI, fonts, files,
 //!   sensors, ...) is refused without a question.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -93,18 +93,20 @@ impl SiteBook {
         serde_json::to_string_pretty(&self.list(identity)).unwrap_or_else(|_| "[]".to_string())
     }
 
-    /// Replaces the identity's rules with a file's. Anything that is not a rule is left out; a
-    /// file that is not a list is empty.
+    /// Adds a file's rules to the identity's; what was answered in this run stays as it is.
+    /// Anything that is not a rule is left out; a file that is not a list is empty.
     pub fn load(&self, identity: &Identity, text: &str) {
         let rows: Vec<serde_json::Value> = serde_json::from_str(text).unwrap_or_default();
-        let mut rules = Rules::new();
-        for rule in rows.into_iter().filter_map(|v| serde_json::from_value::<SiteRule>(v).ok()) {
-            let known = Url::parse(rule.origin.as_str()).ok().and_then(|u| SiteOrigin::of(&u));
-            if known.as_ref() == Some(&rule.origin) {
-                insert(&mut rules, rule);
+        self.write(|all| {
+            let rules = all.entry(identity.clone()).or_default();
+            let answered: BTreeSet<_> = rules.keys().cloned().collect();
+            for rule in rows.into_iter().filter_map(|v| serde_json::from_value::<SiteRule>(v).ok()) {
+                let origin = Url::parse(rule.origin.as_str()).ok().and_then(|u| SiteOrigin::of(&u));
+                if origin.as_ref() == Some(&rule.origin) && !answered.contains(&(rule.origin.clone(), rule.feature)) {
+                    insert(rules, rule);
+                }
             }
-        }
-        self.write(|all| all.insert(identity.clone(), rules));
+        });
     }
 
     fn read<T>(&self, f: impl FnOnce(&BTreeMap<Identity, Rules>) -> T) -> T {
@@ -177,6 +179,20 @@ mod tests {
         let again = SiteBook::default();
         again.load(&a, &text);
         assert_eq!(again.list(&a), book.list(&a));
+        // What was answered before it was read is newer.
+        let late = SiteBook::default();
+        late.remember(&click, &a, rule("https://x.example/", SiteFeature::Camera, false));
+        late.remember(&click, &a, rule("https://y.example/", SiteFeature::Camera, true));
+        late.load(&a, &text);
+        assert_eq!(
+            late.list(&a),
+            [
+                rule("http://localhost:3000/", SiteFeature::Location, false),
+                rule("https://x.example/", SiteFeature::Camera, false),
+                rule("https://y.example/", SiteFeature::Camera, true),
+            ]
+        );
+        again.clear(&a);
         for junk in ["", "{", "{}", "[1, null, {}]", r#"[{"origin":"x","feature":"camera","allow":true}]"#] {
             again.load(&a, junk);
             assert!(again.list(&a).is_empty(), "{junk}");

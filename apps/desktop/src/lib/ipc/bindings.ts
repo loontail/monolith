@@ -3175,6 +3175,8 @@ export type IdentityView = {
 	inPrivate: boolean,
 	/**  "Stay signed in". */
 	keepData: boolean,
+	/**  It stays signed in and holds something: nothing is moved over that. */
+	hasData: boolean,
 	/**  Its browser runs. */
 	running: boolean,
 };

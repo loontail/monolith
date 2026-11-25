@@ -280,6 +280,7 @@ function mockPort(world: MockWorld): BrowserPort {
           identity,
           inPrivate: identity.kind !== 'git',
           keepData: kept.has(identityKey(identity)),
+          hasData: false,
           running: [...tabs.values()].some((x) => identityKey(x.identity) === identityKey(identity)),
         })),
         legacy,

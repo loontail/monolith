@@ -33,6 +33,8 @@ struct Counting {
     limit: AtomicU32,
     /// Does not answer.
     hangs: AtomicBool,
+    /// Happens while its processes end.
+    at_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl BrowserEngine for Counting {
@@ -138,6 +140,10 @@ impl BrowserEngine for Counting {
         for i in lock(&self.started).iter() {
             let list = if grace_for(i).is_zero() { &self.stopped_at_once } else { &self.given_time };
             lock(list).push(i.clone());
+        }
+        let meanwhile = lock(&self.at_shutdown).take();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
         }
     }
 }
@@ -312,6 +318,22 @@ fn fill(dir: &Path) {
 
 const KEEP: IdentityPrefs = IdentityPrefs { keep_data: true };
 
+/// What holds a file is hardly waited for.
+#[cfg(windows)]
+const BRIEF: Waits =
+    Waits { clear: Duration::from_millis(150), step: Duration::from_millis(150), exit: Duration::from_millis(150) };
+
+/// Holds a file: until it is dropped nobody else may delete or move it.
+#[cfg(windows)]
+fn hold(file: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(0).open(file).unwrap()
+}
+
+fn code(refused: Result<(), CommandError>) -> Result<(), String> {
+    refused.map_err(|e| e.code.unwrap_or_else(|| format!("{:?}", e.kind)))
+}
+
 /// Accept: not kept, the data is cleared at exit and after a crash.
 #[test]
 fn data_is_kept_only_when_the_user_said_so() {
@@ -361,10 +383,12 @@ fn data_is_kept_only_when_the_user_said_so() {
     let state = start().with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
     fill_all();
     *lock(&state.swept) = true;
+    known.set(&["kept1234", "left1234", "gone1234"]);
     for i in [profile("kept1234"), profile("left1234"), profile("gone1234"), Identity::Private] {
         let engine = Arc::clone(&engine) as Arc<dyn BrowserEngine>;
         state.open(|| Ok(engine), i, blank()).unwrap();
     }
+    known.set(&["kept1234", "left1234"]);
     state.shutdown();
     assert_eq!(*lock(&engine.given_time), [profile("kept1234")]);
     assert_eq!(lock(&engine.stopped_at_once).len(), 3);
@@ -422,19 +446,24 @@ fn only_private_and_listed_profiles_open() {
     let engine = Arc::new(Counting::default());
     let open = |i: Identity| state.open(|| Ok(Arc::clone(&engine) as Arc<dyn BrowserEngine>), i, blank()).unwrap();
     open(profile("work1234"));
-    let views = state.identity_views(&engine.tabs().unwrap());
-    let shown: Vec<_> = views.iter().map(|v| (v.identity.clone(), v.in_private, v.keep_data, v.running)).collect();
-    assert_eq!(
-        shown,
-        [
-            (profile("work1234"), false, false, true),
-            (profile("home1234"), false, true, false),
-            (Identity::Private, true, false, false)
-        ]
-    );
+    let shown = || -> Vec<_> {
+        let views = state.identity_views(&engine.tabs().unwrap());
+        views.iter().map(|v| (v.identity.clone(), v.in_private, v.keep_data, v.has_data, v.running)).collect()
+    };
+    let private = (Identity::Private, true, false, false, false);
+    let work = (profile("work1234"), false, false, false, true);
+    assert_eq!(shown(), [work.clone(), (profile("home1234"), false, true, false, false), private.clone()]);
+    // What a kept one holds is said (nothing is moved over it); what another holds goes anyway.
+    for name in ["git-home1234", "git-work1234", "private"] {
+        fill(&paths(tmp.path()).browser().join(name));
+    }
+    assert_eq!(shown(), [work, (profile("home1234"), false, true, true, false), private]);
     known.set(&["home1234"]);
     assert_eq!(state.identities(), [profile("home1234"), Identity::Private]);
     assert_eq!(state.check(&profile("work1234")).unwrap_err().kind, CommandErrorKind::NotFound);
+    // Asked again by the open itself: the profile may go between the two.
+    let refused = state.open(|| panic!("the engine was asked for"), profile("work1234"), blank());
+    assert_eq!(refused.unwrap_err().code.as_deref(), Some("gitProfileGone"));
     known.set(&[]);
     assert_eq!(state.identities(), [Identity::Private]);
     // A build without Git profiles: Private only.
@@ -514,16 +543,16 @@ fn a_removed_profile_takes_its_folder_along() {
 #[cfg(windows)]
 #[test]
 fn what_a_removed_profile_leaves_goes_with_the_next_start() {
-    use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
     let (store, known) = (store(), profiles(&["work1234"]));
-    let start = || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]));
+    let start =
+        || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[])).with_waits(BRIEF);
     let state = start();
     state.set_prefs(&BrowserClick::clicked("test"), &profile("work1234"), KEEP).unwrap();
     let dir = data::identity_dir(&paths.browser(), &profile("work1234")).unwrap();
     fill(&dir);
-    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(COOKIES)).unwrap();
+    let held = hold(&dir.join(COOKIES));
     known.set(&[]);
     let refused = state.retire(&GitProfileId::new("work1234")).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some("browserNotCleared"));
@@ -538,10 +567,15 @@ fn old_identities(paths: &Paths, store: &StoreHandle) {
     for name in ["clean", "acct-kept1234", "acct-left1234", "acct-asked123", "acct-gone1234", "acct-else1234"] {
         fill(&paths.browser().join(name));
     }
+    // Kept, and then cleared, or emptied when its account was removed: the components are left.
+    let bare = paths.browser().join("acct-bare1234").join(COMPONENT);
+    std::fs::create_dir_all(bare.parent().unwrap()).unwrap();
+    std::fs::write(bare, b"x").unwrap();
     let key = |name: &str| format!("browser.identity.{name}");
     let prefs = |keep: bool| json!({ "keepData": keep, "keepAsked": true });
     store.setting_set(&key("clean"), &prefs(false)).unwrap();
     store.setting_set(&key("acct-kept1234"), &prefs(true)).unwrap();
+    store.setting_set(&key("acct-bare1234"), &prefs(true)).unwrap();
     store.setting_set(&key("acct-asked123"), &prefs(false)).unwrap();
     // A removed account's, kept; a row that is no choice; rows without a folder.
     store.setting_set(&key("acct-gone1234"), &prefs(true)).unwrap();
@@ -613,6 +647,7 @@ fn without_the_database_old_identities_are_left_alone() {
     for name in ["acct-kept1234", "acct-left1234", "acct-asked123", "acct-gone1234", "acct-else1234"] {
         assert!(paths.browser().join(name).join(COOKIES).exists(), "{name}");
     }
+    assert!(paths.browser().join("acct-bare1234").join(COMPONENT).exists());
     assert_eq!(store.setting_keys("").unwrap(), rows);
     assert!(state.legacy().is_empty(), "nothing to decide about now");
     let (click, kept) = (BrowserClick::clicked("test"), ProfileId::new("kept1234"));
@@ -651,9 +686,10 @@ fn an_old_identity_moves_to_a_profile_on_a_click() {
     assert!(lock(&engine.ended).is_empty(), "no page closed");
     // No such profile, account or folder; one that was not kept; a name that is no id.
     assert_eq!(go("kept1234", "none1234"), Err("gitProfileGone".into()));
-    for account in ["left1234", "asked123", "none1234", "", "..", "kept1234/..", "KEPT1234"] {
+    for account in ["left1234", "asked123", "bare1234", "none1234", "", "..", "kept1234/..", "KEPT1234"] {
         assert_eq!(go(account, "home1234"), Err("noLegacy".into()), "{account:?}");
     }
+    assert!(lock(&engine.ended).is_empty(), "no page closed for nothing");
 
     // Not kept: what the profile has goes, its pages close, and it stays signed in from now on.
     fill(&dir(&home));
@@ -682,30 +718,407 @@ fn an_old_identity_moves_to_a_profile_on_a_click() {
     assert!(dir(&work).join(COOKIES).exists() && state.legacy().is_empty());
 }
 
-/// A move that cannot happen now changes nothing: the old identity stays as it is, and the
-/// profile keeps what the user chose for it.
+/// A pane in which the user kept what an earlier version had of two accounts, A and B, and Work, a
+/// Git profile with a page open and something of its own.
+struct Moves {
+    paths: Paths,
+    store: Arc<StoreHandle>,
+    known: Arc<Profiles>,
+    engine: Arc<Counting>,
+    state: BrowserState,
+}
+
+impl Moves {
+    fn new(tmp: &Path, waits: Waits) -> Moves {
+        let paths = paths(tmp);
+        let store = store_with(&["aaaa1234", "bbbb1234"]);
+        let known = profiles(&["work1234"]);
+        let engine = Arc::new(Counting::default());
+        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
+            .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>)
+            .with_waits(waits);
+        let moves = Moves { paths, store, known, engine, state };
+        for (name, whose) in [("acct-aaaa1234", "a"), ("acct-bbbb1234", "b"), ("git-work1234", "own")] {
+            let dir = moves.dir(name);
+            fill(&dir);
+            std::fs::write(dir.join("whose"), whose).unwrap();
+            let rule = format!(r#"[{{"origin":"https://{whose}.example","feature":"camera","allow":true}}]"#);
+            std::fs::write(dir.join("sites.json"), rule).unwrap();
+        }
+        for account in ["aaaa1234", "bbbb1234"] {
+            moves.store.setting_set(&format!("browser.identity.acct-{account}"), &json!({ "keepData": true })).unwrap();
+        }
+        // The start's clean-up is over.
+        *lock(&moves.state.swept) = true;
+        moves.open().unwrap();
+        moves
+    }
+
+    fn dir(&self, name: &str) -> PathBuf {
+        self.paths.browser().join(name)
+    }
+
+    /// Whose data a folder holds.
+    fn whose(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir(name).join("whose")).ok()
+    }
+
+    /// Opens a page as Work.
+    fn open(&self) -> Result<TabInfo, CommandError> {
+        let engine = Arc::clone(&self.engine) as Arc<dyn BrowserEngine>;
+        self.state.open(|| Ok(engine), profile("work1234"), blank())
+    }
+
+    fn go(&self, account: &str) -> Result<(), String> {
+        let click = BrowserClick::clicked("test");
+        code(self.state.move_legacy(&click, &ProfileId::new(account), &GitProfileId::new("work1234")))
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        code(self.state.clear(&BrowserClick::clicked("test"), &profile("work1234")))
+    }
+
+    fn sites(&self) -> Vec<SiteRule> {
+        self.state.load_sites(&profile("work1234"));
+        self.state.sites.list(&profile("work1234"))
+    }
+
+    /// The accounts whose old identity is still listed.
+    fn listed(&self) -> Vec<String> {
+        self.state.legacy().into_iter().map(|old| old.account.to_string()).collect()
+    }
+
+    /// What the next start does with all of it.
+    fn start_again(&self) {
+        BrowserState::with_guard(&self.paths, Arc::clone(&self.store), self.known.clone(), guard(&[], &[]))
+            .sweep_once();
+    }
+
+    /// Runs `first`, and while it has Work's folder alone and waits for `held`, `second`.
+    #[cfg(windows)]
+    fn while_held<A: Send, B: Send>(
+        &self,
+        held: std::fs::File,
+        first: impl FnOnce() -> A + Send,
+        second: impl FnOnce() -> B + Send,
+    ) -> (A, B) {
+        std::thread::scope(|scope| {
+            let first = scope.spawn(first);
+            while !self.state.folders.is_claimed("git-work1234") {
+                std::thread::yield_now();
+            }
+            let second = scope.spawn(second);
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+            (first.join().unwrap(), second.join().unwrap())
+        })
+    }
+}
+
+/// A move that cannot happen now changes nothing: the old identity stays as it is, the profile
+/// keeps what it has and what the user chose for it, and no page closes before it is known that
+/// the old one can go.
 #[cfg(windows)]
 #[test]
 fn a_move_that_fails_changes_nothing() {
-    use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
-    let paths = paths(tmp.path());
-    let store = store_with(&["kept1234"]);
-    old_identities(&paths, &store);
-    let state = BrowserState::with_guard(&paths, Arc::clone(&store), profiles(&["home1234"]), guard(&[], &[]));
-    state.sweep_once();
-    let click = BrowserClick::clicked("test");
-    let old = paths.browser().join("acct-kept1234").join(COOKIES);
-    let go = || state.move_legacy(&click, &ProfileId::new("kept1234"), &GitProfileId::new("home1234"));
-    let listed = state.legacy();
-    assert_eq!(listed.len(), 2);
-    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&old).unwrap();
-    assert_eq!(go().unwrap_err().code.as_deref(), Some("browserFolderInUse"));
-    assert_eq!(state.prefs(&profile("home1234")), IdentityPrefs::default());
-    assert_eq!(state.legacy(), listed);
+    let m = Moves::new(tmp.path(), BRIEF);
+    let rows = m.store.setting_keys("").unwrap();
+    let unchanged = |what: &str| {
+        assert_eq!(m.whose("git-work1234").as_deref(), Some("own"), "{what}");
+        assert!(m.dir("git-work1234").join(COOKIES).exists(), "{what}");
+        assert_eq!(m.sites(), [camera("https://own.example/", true)], "{what}");
+        assert_eq!(m.whose("acct-aaaa1234").as_deref(), Some("a"), "{what}");
+        assert_eq!(m.listed(), ["aaaa1234", "bbbb1234"], "{what}");
+        assert_eq!(m.store.setting_keys("").unwrap(), rows, "{what}");
+        assert_eq!(m.state.prefs(&profile("work1234")), IdentityPrefs::default(), "{what}");
+        let mut folders: Vec<_> =
+            std::fs::read_dir(m.paths.browser()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        folders.sort();
+        assert_eq!(folders, ["acct-aaaa1234", "acct-bbbb1234", "git-work1234"], "{what}");
+    };
+    // A file of the old identity is held: its pages stay open, too.
+    let held = hold(&m.dir("acct-aaaa1234").join(COOKIES));
+    assert_eq!(m.go("aaaa1234"), Err("browserFolderInUse".into()));
+    assert!(lock(&m.engine.ended).is_empty() && m.engine.tabs().unwrap().len() == 1, "no page closed");
     drop(held);
-    go().unwrap();
-    assert!(!old.exists());
+    unchanged("the old one is held");
+    // Its browser does not end.
+    m.engine.hangs.store(true, Ordering::SeqCst);
+    assert_eq!(m.go("aaaa1234"), Err("browserTimeout".into()));
+    m.engine.hangs.store(false, Ordering::SeqCst);
+    unchanged("the browser hangs");
+    // A file of the profile is held.
+    let held = hold(&m.dir("git-work1234").join(COOKIES));
+    assert_eq!(m.go("aaaa1234"), Err("browserFolderInUse".into()));
+    drop(held);
+    unchanged("the profile's is held");
+    m.start_again();
+    assert_eq!(m.go("aaaa1234"), Ok(()));
+    assert_eq!((m.whose("git-work1234").as_deref(), m.whose("acct-aaaa1234")), (Some("a"), None));
+    assert_eq!(m.listed(), ["bbbb1234"]);
+}
+
+/// What deletes, moves or replaces a folder has it alone. Two moves at once (a second click), two
+/// accounts to one profile, a clear and a move: whoever comes second finds things as the first
+/// left them, and nothing that was kept is lost.
+#[cfg(windows)]
+#[test]
+fn two_that_change_a_folder_never_meet() {
+    let in_folder = |m: &Moves, name: &str| hold(&m.dir(name).join(COOKIES));
+    for held in ["git-work1234", "acct-aaaa1234"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let m = Moves::new(tmp.path(), Waits::default());
+        let done = m.while_held(in_folder(&m, held), || m.go("aaaa1234"), || m.go("aaaa1234"));
+        assert_eq!(done, (Ok(()), Err("noLegacy".into())), "the same move twice");
+        assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+        assert_eq!(m.state.prefs(&profile("work1234")), KEEP);
+        assert_eq!(lock(&m.engine.ended).len(), 1, "its pages closed once");
+        m.start_again();
+        assert_eq!((m.whose("git-work1234").as_deref(), m.whose("acct-aaaa1234")), (Some("a"), None));
+        assert_eq!(m.listed(), ["bbbb1234"]);
+    }
+    for held in ["git-work1234", "acct-aaaa1234"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let m = Moves::new(tmp.path(), Waits::default());
+        let done = m.while_held(in_folder(&m, held), || m.go("aaaa1234"), || m.go("bbbb1234"));
+        assert_eq!(done, (Ok(()), Err("identityHasData".into())), "two accounts to one profile");
+        m.start_again();
+        assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+        assert_eq!(m.whose("acct-bbbb1234").as_deref(), Some("b"));
+        assert_eq!(m.listed(), ["bbbb1234"]);
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let done = m.while_held(in_folder(&m, "git-work1234"), || m.clear(), || m.go("aaaa1234"));
+    assert_eq!(done, (Ok(()), Ok(())), "a clear and a move");
+    m.start_again();
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+    // The other way round the user cleared what had been moved.
+    let done = m.while_held(in_folder(&m, "git-work1234"), || m.clear(), || m.clear());
+    assert_eq!((done, m.whose("git-work1234")), ((Ok(()), Ok(())), None));
+    // Deleting an old identity while it moves finds none, or a move finds none.
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let delete = || code(m.state.delete_legacy(&BrowserClick::clicked("test"), &ProfileId::new("aaaa1234")));
+    let done = m.while_held(in_folder(&m, "git-work1234"), || m.go("aaaa1234"), delete);
+    assert_eq!(done, (Ok(()), Err("noLegacy".into())));
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+}
+
+/// The profile is removed while its move waits for a file: nothing moves, and what was kept is
+/// still the account's, also after the next start.
+#[cfg(windows)]
+#[test]
+fn a_profile_that_is_removed_takes_no_move_along() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let held = hold(&m.dir("acct-aaaa1234").join(COOKIES));
+    let retire = || {
+        m.known.set(&[]);
+        code(m.state.retire(&GitProfileId::new("work1234")))
+    };
+    let done = m.while_held(held, || m.go("aaaa1234"), retire);
+    assert_eq!(done, (Err("gitProfileGone".into()), Ok(())));
+    assert!(!m.dir("git-work1234").exists());
+    m.start_again();
+    assert_eq!(
+        (m.whose("acct-aaaa1234").as_deref(), &*m.listed()),
+        (Some("a"), &["aaaa1234", "bbbb1234"].map(String::from)[..])
+    );
+    assert_eq!(m.store.setting_keys("browser.identity.git-").unwrap(), Vec::<String>::new());
+    // Removed afterwards, it takes what is its own by then, as any profile.
+    m.known.set(&["work1234"]);
+    assert_eq!(m.go("aaaa1234"), Ok(()));
+    m.known.set(&[]);
+    m.state.retire(&GitProfileId::new("work1234")).unwrap();
+    assert!(!m.dir("git-work1234").exists() && m.listed() == ["bbbb1234"]);
+}
+
+/// The app quits while a move is under way, at whatever point: the exit deletes nothing of it.
+#[cfg(windows)]
+#[test]
+fn quitting_during_a_move_loses_nothing() {
+    // It waits for a file.
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits { exit: BRIEF.exit, ..Waits::default() });
+    let held = hold(&m.dir("git-work1234").join(COOKIES));
+    let asked = Instant::now();
+    let (moved, quit) = m.while_held(
+        held,
+        || m.go("aaaa1234"),
+        || {
+            m.state.shutdown();
+            asked.elapsed()
+        },
+    );
+    assert_eq!(moved, Ok(()));
+    assert!(quit < Duration::from_secs(2), "the exit does not wait for it: {quit:?}");
+    m.start_again();
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+    // It is done while the browser ends: what the exit does is decided after that.
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Arc::new(Moves::new(tmp.path(), Waits::default()));
+    let meanwhile = Arc::clone(&m);
+    *lock(&m.engine.at_shutdown) = Some(Box::new(move || assert_eq!(meanwhile.go("aaaa1234"), Ok(()))));
+    m.state.shutdown();
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+    m.start_again();
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+}
+
+/// A page does not open on a folder that is being emptied or replaced, and the answers of its
+/// sites are those of the folder that is there then.
+#[cfg(windows)]
+#[test]
+fn pages_and_answers_wait_for_a_folder_that_changes() {
+    let work = profile("work1234");
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let opened = || m.engine.opened.load(Ordering::SeqCst);
+    let before = opened();
+    let open = || {
+        let tab = m.open();
+        (tab.is_ok(), m.whose("git-work1234"))
+    };
+    let held = hold(&m.dir("git-work1234").join(COOKIES));
+    let (cleared, (open_ok, whose)) = std::thread::scope(|scope| {
+        let clear = scope.spawn(|| m.clear());
+        while !m.state.folders.is_claimed("git-work1234") {
+            std::thread::yield_now();
+        }
+        let open = scope.spawn(open);
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(opened(), before, "it waits");
+        drop(held);
+        (clear.join().unwrap(), open.join().unwrap())
+    });
+    assert_eq!((cleared, open_ok, whose), (Ok(()), true, None));
+    assert_eq!(opened(), before + 1);
+
+    // Read while a move waits, and written by an answer that came before it.
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let held = hold(&m.dir("git-work1234").join(COOKIES));
+    let (moved, sites) = m.while_held(held, || m.go("aaaa1234"), || m.sites());
+    assert_eq!((moved, sites), (Ok(()), vec![camera("https://a.example/", true)]));
+    let tmp = tempfile::tempdir().unwrap();
+    let m = Moves::new(tmp.path(), Waits::default());
+    let held = hold(&m.dir("git-work1234").join(COOKIES));
+    let (moved, ()) = m.while_held(held, || m.go("aaaa1234"), || m.state.store_sites(&work));
+    assert_eq!((moved, m.sites()), (Ok(()), vec![camera("https://a.example/", true)]));
+    let file = std::fs::read_to_string(m.dir("git-work1234").join("sites.json")).unwrap();
+    assert!(file.contains("a.example"), "{file}");
+    // One answer more goes to them, and Forget knows them without being asked for them first.
+    let click = BrowserClick::clicked("test");
+    m.state.sites.remember(&click, &work, camera("https://new.example/", false));
+    m.state.store_sites(&work);
+    let again = BrowserState::with_guard(&m.paths, Arc::clone(&m.store), m.known.clone(), guard(&[], &[]));
+    let origin = camera("https://a.example/", true).origin;
+    again.forget_site(&click, &work, &origin, SiteFeature::Camera);
+    assert_eq!(again.sites.list(&work), [camera("https://new.example/", false)]);
+    // None is left: no file, so nothing counts as something to keep.
+    again.forget_site(&click, &work, &camera("https://new.example/", false).origin, SiteFeature::Camera);
+    assert!(!m.dir("git-work1234").join("sites.json").exists());
+    // A profile that was removed meanwhile gets no folder again.
+    m.known.set(&[]);
+    m.state.retire(&GitProfileId::new("work1234")).unwrap();
+    m.state.sites.remember(&click, &work, camera("https://late.example/", true));
+    m.state.store_sites(&work);
+    assert!(!m.dir("git-work1234").exists());
+}
+
+/// "Clear data" that could not delete everything: what is left goes before the identity opens
+/// again, at the exit or at the next start, also when the user stays signed in (they cleared it).
+#[cfg(windows)]
+#[test]
+fn what_was_cleared_goes_whatever_is_kept() {
+    let (work, note) = (profile("work1234"), "browser.clear.git-work1234");
+    let click = BrowserClick::clicked("test");
+    let not_cleared = || Err("browserNotCleared".to_string());
+    let prepared = |tmp: &Path| {
+        let m = Moves::new(tmp, BRIEF);
+        m.state.set_prefs(&click, &work, KEEP).unwrap();
+        let held = hold(&m.dir("git-work1234").join(COOKIES));
+        assert_eq!(m.clear(), not_cleared());
+        assert!(m.dir("git-work1234").join(COOKIES).exists() && m.whose("git-work1234").is_none());
+        assert!(m.store.setting_get(note).unwrap().is_some());
+        let view = m.state.identity_views(&[]).remove(0);
+        assert!(view.keep_data && !view.has_data, "what is cleared is nothing to keep");
+        (m, held)
+    };
+    let kept = |m: &Moves| {
+        assert!(m.store.setting_get(note).unwrap().is_none());
+        assert_eq!(m.state.prefs(&work), KEEP, "the choice stays");
+    };
+    // The next start.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    m.start_again();
+    assert!(m.store.setting_get(note).unwrap().is_some(), "still held");
+    drop(held);
+    m.start_again();
+    kept(&m);
+    assert!(!m.dir("git-work1234").join(COOKIES).exists() && m.dir("git-work1234").join(COMPONENT).exists());
+    // What comes after is kept again.
+    fill(&m.dir("git-work1234"));
+    m.start_again();
+    assert!(m.dir("git-work1234").join(COOKIES).exists());
+    // The exit.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    drop(held);
+    m.state.shutdown();
+    kept(&m);
+    assert!(!m.dir("git-work1234").join(COOKIES).exists());
+    // Opened again in the same run: not with what was cleared.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    let before = m.engine.opened.load(Ordering::SeqCst);
+    assert_eq!(code(m.open().map(drop)), not_cleared());
+    assert_eq!(m.engine.opened.load(Ordering::SeqCst), before, "nothing opens on it");
+    drop(held);
+    m.open().unwrap();
+    kept(&m);
+    assert!(!m.dir("git-work1234").join(COOKIES).exists());
+    fill(&m.dir("git-work1234"));
+    m.state.shutdown();
+    assert!(m.dir("git-work1234").join(COOKIES).exists(), "signed in anew, and kept");
+    // Cleared again.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    drop(held);
+    assert_eq!(m.clear(), Ok(()));
+    kept(&m);
+    // Something moves there: it is not what was cleared.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    assert_eq!(m.go("aaaa1234"), Err("browserFolderInUse".into()));
+    assert!(m.store.setting_get(note).unwrap().is_some(), "as it was");
+    drop(held);
+    assert_eq!(m.go("aaaa1234"), Ok(()));
+    kept(&m);
+    m.start_again();
+    assert_eq!(m.whose("git-work1234").as_deref(), Some("a"));
+    // Its profile is removed.
+    let tmp = tempfile::tempdir().unwrap();
+    let (m, held) = prepared(tmp.path());
+    drop(held);
+    m.known.set(&[]);
+    m.state.retire(&GitProfileId::new("work1234")).unwrap();
+    assert!(m.store.setting_keys("browser.clear.").unwrap().is_empty());
+    // Private keeps nothing, so nothing is noted; a note of nothing is dropped.
+    let private = m.dir("private");
+    fill(&private);
+    let held = hold(&private.join(COOKIES));
+    assert_eq!(code(m.state.clear(&click, &Identity::Private)), not_cleared());
+    assert!(m.store.setting_keys("browser.clear.").unwrap().is_empty());
+    drop(held);
+    for junk in ["browser.clear.", "browser.clear.x", "browser.clear.git-gone1234"] {
+        m.store.setting_set(junk, &json!(true)).unwrap();
+    }
+    m.start_again();
+    assert!(m.store.setting_keys("browser.clear.").unwrap().is_empty());
 }
 
 #[test]
@@ -717,7 +1130,7 @@ fn an_old_identity_is_deleted_on_a_click() {
     let state = BrowserState::with_guard(&paths, Arc::clone(&store), profiles(&[]), guard(&[], &[]));
     let click = BrowserClick::clicked("test");
     let go = |account: &str| state.delete_legacy(&click, &ProfileId::new(account)).map_err(|e| e.code.unwrap());
-    for account in ["left1234", "none1234", "", "..", "kept1234/.."] {
+    for account in ["left1234", "bare1234", "none1234", "", "..", "kept1234/.."] {
         assert_eq!(go(account), Err("noLegacy".into()), "{account:?}");
     }
     assert_eq!(go("kept1234"), Ok(()));
@@ -731,14 +1144,14 @@ fn an_old_identity_is_deleted_on_a_click() {
 #[cfg(windows)]
 #[test]
 fn what_is_left_of_a_deleted_old_identity_goes_with_the_next_start() {
-    use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
     let store = store_with(&["kept1234"]);
     old_identities(&paths, &store);
-    let start = || BrowserState::with_guard(&paths, Arc::clone(&store), profiles(&[]), guard(&[], &[]));
+    let start =
+        || BrowserState::with_guard(&paths, Arc::clone(&store), profiles(&[]), guard(&[], &[])).with_waits(BRIEF);
     let old = paths.browser().join("acct-kept1234");
-    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(old.join(COOKIES)).unwrap();
+    let held = hold(&old.join(COOKIES));
     let refused = start().delete_legacy(&BrowserClick::clicked("test"), &ProfileId::new("kept1234")).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some("browserNotCleared"));
     assert_eq!(start().legacy().len(), 1, "it is not listed any more");

@@ -9,9 +9,11 @@
 //!   folders again. What the user chose to keep of an account stays until the user moves it to a
 //!   Git profile or deletes it, each with a click of its own; the rest goes with the first start
 //!   ([`monolith_browser::data`]). Nothing maps an account to a Git profile by itself.
+//! - Whatever deletes, moves or replaces a folder has it alone for as long as it takes, its checks
+//!   included ([`super::folders`]).
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,7 +24,7 @@ use monolith_store::StoreError;
 use serde::Serialize;
 use tauri::State;
 
-use super::choices::{CLEAR_WITHIN, not_cleared};
+use super::folders::Together;
 use super::{BrowserState, blocking, engine_error, lock};
 use crate::runtime::{CommandError, CommandErrorKind};
 use crate::store::StoreMode;
@@ -32,8 +34,10 @@ const PREFS_PREFIX: &str = "browser.identity.";
 /// Those of earlier versions' identities: one per AI account, and the clean one.
 const OLD_ACCOUNT_PREFS: &str = "browser.identity.acct-";
 const OLD_CLEAN_PREFS: &str = "browser.identity.clean";
-/// How long a move waits for what holds a file of the folder.
-const MOVE_WITHIN: Duration = Duration::from_secs(3);
+/// What "Clear data" has not finished deleting: this and the identity's folder.
+const CLEAR_PREFIX: &str = "browser.clear.";
+/// The code of an identity whose Git profile is not listed (any more).
+pub(super) const PROFILE_GONE: &str = "gitProfileGone";
 
 /// What the pane needs to know of the Git profiles.
 pub trait BrowserProfiles: Send + Sync {
@@ -62,6 +66,8 @@ pub struct IdentityView {
     pub in_private: bool,
     /// "Stay signed in".
     pub keep_data: bool,
+    /// It stays signed in and holds something: nothing is moved over that.
+    pub has_data: bool,
     /// Its browser runs.
     pub running: bool,
 }
@@ -84,6 +90,10 @@ fn legacy_key(account: &ProfileId) -> String {
     format!("{PREFS_PREFIX}{}", data::legacy_folder(account))
 }
 
+fn clear_key(identity: &Identity) -> String {
+    format!("{CLEAR_PREFIX}{}", identity.key())
+}
+
 /// A stored choice; what cannot be read keeps nothing.
 fn prefs_of(stored: Option<serde_json::Value>) -> IdentityPrefs {
     stored.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
@@ -91,6 +101,15 @@ fn prefs_of(stored: Option<serde_json::Value>) -> IdentityPrefs {
 
 fn no_legacy() -> CommandError {
     CommandError::new(CommandErrorKind::NotFound, Some("noLegacy"), "nothing is kept for this account")
+}
+
+/// Files of an ended browser are still held.
+fn not_cleared() -> CommandError {
+    CommandError::new(CommandErrorKind::Platform, Some("browserNotCleared"), "some files are still held")
+}
+
+fn no_folder() -> CommandError {
+    CommandError::invalid("the profile id is not a folder name")
 }
 
 impl BrowserState {
@@ -105,6 +124,7 @@ impl BrowserState {
         let view = |identity: Identity| IdentityView {
             in_private: identity.in_private(),
             keep_data: self.prefs(&identity).keeps(&identity),
+            has_data: self.keeps_something(&identity).unwrap_or(false),
             running: tabs.iter().any(|t| t.identity == identity),
             identity,
         };
@@ -122,11 +142,7 @@ impl BrowserState {
                 if self.profiles.list()?.contains(id) {
                     return Ok(());
                 }
-                Err(CommandError::new(
-                    CommandErrorKind::NotFound,
-                    Some("gitProfileGone"),
-                    "there is no such Git profile",
-                ))
+                Err(CommandError::new(CommandErrorKind::NotFound, Some(PROFILE_GONE), "there is no such Git profile"))
             }
         }
     }
@@ -155,31 +171,37 @@ impl BrowserState {
         if identity.in_private() {
             return Err(CommandError::invalid("this identity keeps nothing"));
         }
+        let _used = self.folders.together(&identity.key());
         self.store_prefs(identity, prefs)
     }
 
-    /// What happens to each identity's folder. Unknown (left alone) when the database cannot
-    /// say; a profile that is gone keeps nothing, and its folder goes.
-    pub(super) fn retention(&self) -> impl Fn(&Identity) -> Retention + use<> {
-        let profiles = (self.store.mode() == StoreMode::Sqlite).then(|| self.profiles.list().ok()).flatten();
-        let known: Option<BTreeMap<Identity, Retention>> = profiles.map(|ids| {
-            let each = ids.into_iter().map(Identity::Git);
-            each.map(|identity| match self.stored_prefs(&identity) {
-                Ok(prefs) if prefs.keeps(&identity) => (identity, Retention::Keep),
-                Ok(_) => (identity, Retention::Wipe),
-                Err(_) => (identity, Retention::Unknown),
-            })
-            .collect()
-        });
-        move |identity| match &known {
-            _ if identity.in_private() => Retention::Wipe,
-            None => Retention::Unknown,
-            Some(known) => known.get(identity).copied().unwrap_or(Retention::Remove),
+    /// Whether an identity stays signed in and holds something. What "Clear data" has not finished
+    /// deleting is nothing.
+    fn keeps_something(&self, identity: &Identity) -> Result<bool, StoreError> {
+        let Some(dir) = data::identity_dir(&self.root, identity) else { return Ok(false) };
+        Ok(self.stored_prefs(identity)?.keeps(identity) && !self.clear_waits(identity)? && data::holds_data(&dir))
+    }
+
+    /// What happens to each identity's folder, as things are when it is asked. Unknown (left alone)
+    /// when the database cannot say; a profile that is gone keeps nothing, and its folder goes.
+    pub(super) fn retention(&self) -> impl Fn(&Identity) -> Retention + use<'_> {
+        let listed = (self.store.mode() == StoreMode::Sqlite).then(|| self.profiles.list().ok()).flatten();
+        move |identity| match (identity.git(), &listed) {
+            (None, _) => Retention::Wipe,
+            (Some(_), None) => Retention::Unknown,
+            (Some(id), Some(listed)) if !listed.contains(id) => Retention::Remove,
+            (Some(_), Some(_)) => match (self.clear_waits(identity), self.stored_prefs(identity)) {
+                // The user cleared it, whatever they keep from then on.
+                (Ok(true), _) => Retention::Wipe,
+                (Ok(false), Ok(prefs)) if prefs.keeps(identity) => Retention::Keep,
+                (Ok(false), Ok(_)) => Retention::Wipe,
+                (Err(_), _) | (_, Err(_)) => Retention::Unknown,
+            },
         }
     }
 
     /// Ends an identity's browser and forgets what this run knows of its sites.
-    pub(super) fn end(&self, identity: &Identity) -> Result<(), CommandError> {
+    fn end(&self, identity: &Identity) -> Result<(), CommandError> {
         let ended = match self.running() {
             Some(engine) => engine.stop_identity(identity, Duration::ZERO).map_err(engine_error),
             None => Ok(()),
@@ -187,6 +209,81 @@ impl BrowserState {
         self.sites.clear(identity);
         lock(&self.sites_loaded).remove(identity);
         ended
+    }
+
+    /// The identity's folder, for a tab that opens: a Git profile's only while it is listed, and
+    /// with nothing in it that the user cleared.
+    pub(super) fn use_folder(&self, identity: &Identity) -> Result<Together<'_>, CommandError> {
+        let name = identity.key();
+        loop {
+            let used = self.folders.together(&name);
+            if identity.git().is_none() {
+                return Ok(used);
+            }
+            self.check(identity)?;
+            if !self.clear_waits(identity)? {
+                return Ok(used);
+            }
+            drop(used);
+            let dir = data::identity_dir(&self.root, identity).ok_or_else(no_folder)?;
+            let _alone = self.folders.alone(&[&name]);
+            if self.clear_waits(identity)? {
+                self.delete_cleared(identity, &dir, self.waits.exit)?;
+            }
+        }
+    }
+
+    /// The user's click ends the identity's browser and deletes its data.
+    pub(super) fn clear(&self, _click: &BrowserClick, identity: &Identity) -> Result<(), CommandError> {
+        let dir = data::identity_dir(&self.root, identity).ok_or_else(no_folder)?;
+        self.sweep_once();
+        let _alone = self.folders.alone(&[&identity.key()]);
+        self.end(identity)?;
+        if !identity.in_private() {
+            // Noted before it is done: what is still held, or what the app's end cuts off, is
+            // deleted before the identity opens again, or by the next exit or start. Also when the
+            // user keeps its data: they cleared this.
+            self.store.setting_set(&clear_key(identity), &true.into())?;
+        }
+        self.delete_cleared(identity, &dir, self.waits.clear)?;
+        tracing::info!(identity = %identity.key(), "browser: the user cleared an identity");
+        Ok(())
+    }
+
+    fn delete_cleared(&self, identity: &Identity, dir: &Path, within: Duration) -> Result<(), CommandError> {
+        // What a move set aside is the identity's, too.
+        let aside = data::aside_dir(&self.root, identity).is_none_or(|a| data::delete_within(&a, within));
+        if !data::wipe_within(dir, within) || !aside {
+            return Err(not_cleared());
+        }
+        self.cleared(identity)
+    }
+
+    /// Nothing is left of what the user cleared.
+    pub(super) fn cleared(&self, identity: &Identity) -> Result<(), CommandError> {
+        Ok(self.store.setting_delete(&clear_key(identity))?)
+    }
+
+    /// "Clear data" has not finished deleting.
+    fn clear_waits(&self, identity: &Identity) -> Result<bool, StoreError> {
+        Ok(self.store.setting_get(&clear_key(identity))?.is_some())
+    }
+
+    /// After the start's clean-up: drops the notes of what is deleted now.
+    pub(super) fn drop_done_clears(&self) {
+        let notes = self.store.setting_keys(CLEAR_PREFIX).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "browser: cannot list what was not cleared");
+            Vec::new()
+        });
+        for key in notes {
+            let identity = key.strip_prefix(CLEAR_PREFIX).and_then(Identity::from_folder);
+            let dir = identity.and_then(|i| data::identity_dir(&self.root, &i));
+            if !dir.is_some_and(|dir| data::holds_data(&dir))
+                && let Err(e) = self.store.setting_delete(&key)
+            {
+                tracing::warn!(error = %e, "browser: cannot drop the note of a clear");
+            }
+        }
     }
 
     /// A Git profile was removed: its tabs close, its browser ends, and its folder and its choice
@@ -197,13 +294,18 @@ impl BrowserState {
     pub fn retire(&self, id: &GitProfileId) -> Result<(), CommandError> {
         let identity = Identity::Git(id.clone());
         let Some(dir) = data::identity_dir(&self.root, &identity) else { return Ok(()) };
-        // Each of the three is done whatever becomes of the others.
+        self.sweep_once();
+        let _alone = self.folders.alone(&[&identity.key()]);
+        // Each of these is done whatever becomes of the others.
         let ended = self.end(&identity);
         let forgotten = self.store.setting_delete(&prefs_key(&identity));
-        let gone = data::delete_within(&dir, CLEAR_WITHIN);
+        let noted = self.cleared(&identity);
+        let aside = data::aside_dir(&self.root, &identity).is_none_or(|a| data::delete_within(&a, self.waits.clear));
+        let gone = data::delete_within(&dir, self.waits.clear);
         ended?;
         forgotten?;
-        if !gone {
+        noted?;
+        if !gone || !aside {
             return Err(not_cleared());
         }
         tracing::info!(identity = %identity.key(), "browser: a Git profile was removed");
@@ -219,21 +321,23 @@ impl BrowserState {
 
     // ---- Earlier versions ----
 
-    /// What happens to the folder an earlier version's identity of an account has.
-    pub(super) fn legacy_retention(&self, account: &ProfileId) -> Retention {
+    /// What happens to `dir`, a folder of an earlier version's identity of an account.
+    pub(super) fn legacy_retention(&self, account: &ProfileId, dir: &Path) -> Retention {
         if self.store.mode() != StoreMode::Sqlite {
             return Retention::Unknown;
         }
         match self.store.setting_get(&legacy_key(account)).map(prefs_of) {
-            Ok(IdentityPrefs { keep_data: true }) => Retention::Keep,
-            Ok(IdentityPrefs { keep_data: false }) => Retention::Remove,
+            // One that was cleared, or emptied with its account, kept its row and the runtime's
+            // components: there is nothing to keep.
+            Ok(IdentityPrefs { keep_data: true }) if data::holds_data(dir) => Retention::Keep,
+            Ok(_) => Retention::Remove,
             Err(_) => Retention::Unknown,
         }
     }
 
     /// The folder an earlier version's identity of an account has, when the user chose to keep it.
     fn kept_legacy(&self, account: &ProfileId) -> Option<PathBuf> {
-        data::legacy_dir(&self.root, account).filter(|_| self.legacy_retention(account) == Retention::Keep)
+        data::legacy_dir(&self.root, account).filter(|dir| self.legacy_retention(account, dir) == Retention::Keep)
     }
 
     /// Drops the choices of earlier versions' identities that are not there (any more): all but
@@ -249,7 +353,8 @@ impl BrowserState {
         let there = |key: &String| {
             let account = key.strip_prefix(PREFS_PREFIX).and_then(data::legacy_account);
             account.is_some_and(|a| {
-                data::legacy_dir(&self.root, &a).is_some() && self.legacy_retention(&a) != Retention::Remove
+                let dirs = data::legacy_dirs(&self.root, &a);
+                dirs.iter().any(|dir| self.legacy_retention(&a, dir) != Retention::Remove)
             })
         };
         let gone = rows.iter().filter(|key| !there(key)).map(String::as_str);
@@ -279,6 +384,7 @@ impl BrowserState {
 
     /// The user's click moves what was kept for an account to a Git profile: its tabs close, what
     /// it has itself goes unless the user keeps it (then this is refused), and it stays signed in.
+    /// All of it moves, or both are as they were.
     pub(super) fn move_legacy(
         &self,
         _click: &BrowserClick,
@@ -289,43 +395,72 @@ impl BrowserState {
         self.check(&target)?;
         // The start's clean-up comes first: what it deletes is not moved.
         self.sweep_once();
+        let _alone = self.folders.alone(&[&data::legacy_folder(account), &target.key()]);
+        // What was so at the click may not be any more; from here on it stays so.
+        self.check(&target)?;
         if self.kept_legacy(account).is_none() {
             return Err(no_legacy());
         }
-        let dir = data::identity_dir(&self.root, &target)
-            .ok_or_else(|| CommandError::invalid("the profile id is not a folder name"))?;
-        let before = self.stored_prefs(&target)?;
-        if before.keeps(&target) && data::holds_data(&dir) {
+        if self.keeps_something(&target)? {
             return Err(CommandError::refused("identityHasData", "this Git profile keeps sign-ins of its own"));
         }
-        self.end(&target)?;
-        if !data::delete_within(&dir, CLEAR_WITHIN) {
-            return Err(not_cleared());
-        }
-        // The choice first: what is moved is kept from its first moment on.
-        self.store_prefs(&target, IdentityPrefs { keep_data: true })?;
-        if let Err(e) = data::move_legacy(&self.root, account, &target, MOVE_WITHIN) {
+        let in_use = |e: io::Error| {
             tracing::warn!(identity = %target.key(), error = %e, "browser: cannot move an old identity");
-            if let Err(e) = self.store_prefs(&target, before) {
-                tracing::warn!(identity = %target.key(), error = %e, "browser: cannot put a choice back");
+            CommandError::refused("browserFolderInUse", "the folder cannot be moved now")
+        };
+        // Nothing holds a file of it: only then do the profile's pages close.
+        let mut moving = data::LegacyMove::begin(&self.root, account, &target, self.waits.step).map_err(in_use)?;
+        self.end(&target)?;
+        moving.make_room(self.waits.clear).map_err(in_use)?;
+        // A profile that was removed meanwhile takes nothing along.
+        self.check(&target)?;
+        let (before, waited) = (self.stored_prefs(&target)?, self.clear_waits(&target)?);
+        // The choice first: what is moved is kept from its first moment on.
+        let kept = self.store_prefs(&target, IdentityPrefs { keep_data: true }).and_then(|()| self.cleared(&target));
+        let moved = kept.and_then(|()| moving.finish(self.waits.step).map_err(in_use));
+        let emptied = match moved {
+            Ok(emptied) => emptied,
+            Err(e) => {
+                self.put_choice_back(&target, before, waited);
+                return Err(e);
             }
-            return Err(CommandError::refused("browserFolderInUse", "the folder cannot be moved now"));
-        }
+        };
         // Its row names a folder that is no more; the next start would drop it too.
-        if let Err(e) = self.store.setting_delete(&legacy_key(account)) {
+        if data::legacy_dir(&self.root, account).is_none()
+            && let Err(e) = self.store.setting_delete(&legacy_key(account))
+        {
             tracing::warn!(error = %e, "browser: cannot drop an old identity's choice");
         }
-        tracing::info!(identity = %target.key(), "browser: the user moved an old identity to a Git profile");
+        tracing::info!(
+            identity = %target.key(),
+            emptied,
+            "browser: the user moved an old identity to a Git profile"
+        );
         Ok(())
+    }
+
+    /// A move did not happen after all.
+    fn put_choice_back(&self, identity: &Identity, before: IdentityPrefs, clear_waited: bool) {
+        let note = if clear_waited {
+            self.store.setting_set(&clear_key(identity), &true.into()).map_err(CommandError::from)
+        } else {
+            Ok(())
+        };
+        if let Err(e) = self.store_prefs(identity, before).and(note) {
+            tracing::warn!(identity = %identity.key(), error = %e.message, "browser: cannot put a choice back");
+        }
     }
 
     /// The user's click deletes what was kept for an account.
     pub(super) fn delete_legacy(&self, _click: &BrowserClick, account: &ProfileId) -> Result<(), CommandError> {
         self.sweep_once();
-        let dir = self.kept_legacy(account).ok_or_else(no_legacy)?;
+        let _alone = self.folders.alone(&[&data::legacy_folder(account)]);
+        self.kept_legacy(account).ok_or_else(no_legacy)?;
         // The choice first: what is still held then goes with the next start.
         self.store.setting_delete(&legacy_key(account))?;
-        if !data::delete_within(&dir, CLEAR_WITHIN) {
+        let dirs = data::legacy_dirs(&self.root, account);
+        let left = dirs.iter().filter(|dir| !data::delete_within(dir, self.waits.clear)).count();
+        if left > 0 {
             return Err(not_cleared());
         }
         tracing::info!("browser: the user deleted an old identity");

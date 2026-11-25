@@ -11,7 +11,8 @@
 //!   with `monolith_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
 //!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
-//!   choice is not known and the Git profiles' folders are left alone (`identities`).
+//!   choice is not known and the Git profiles' folders are left alone (`identities`). Whatever
+//!   deletes or moves a folder has it alone (`folders`).
 //! - **The user's clicks.** Answering a page, changing a choice, clearing, "Load from the web" and
 //!   what becomes of an old identity take a `BrowserClick`, made in the command that bears its
 //!   name (`choices`, `identities`, `pane`).
@@ -20,15 +21,16 @@
 pub mod choices;
 mod events;
 mod files;
+mod folders;
 pub mod identities;
 pub mod pane;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::policy::{self, PolicyInputs};
 use monolith_browser::data::{self, Retention};
@@ -54,8 +56,25 @@ use crate::window::MAIN_LABEL;
 
 /// How long a kept identity's browser may take to write its data when the app exits.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
-/// How long the exit waits for the files of an ended browser to become free.
-const WIPE_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long files that something holds are waited for (the processes of a browser that was just
+/// ended, a scanner, a backup).
+#[derive(Clone, Copy, Debug)]
+struct Waits {
+    /// When the user clears, moves or removes an identity: for the files of its ended browser.
+    clear: Duration,
+    /// For any other step of a move.
+    step: Duration,
+    /// At the exit, and before a tab opens on what a clear left.
+    exit: Duration,
+}
+
+impl Default for Waits {
+    fn default() -> Waits {
+        Waits { clear: Duration::from_secs(8), step: Duration::from_secs(3), exit: Duration::from_secs(2) }
+    }
+}
+
 /// The language the engine asks sites for: the UI's (docs/design/ui-v2.md R12).
 const LANGUAGE: &str = "en-US";
 
@@ -121,6 +140,11 @@ pub struct BrowserState {
     /// What the sites of each identity may use.
     sites: SiteBook,
     sites_loaded: Mutex<BTreeSet<Identity>>,
+    /// Who uses the identities' folders now.
+    folders: folders::Folders,
+    waits: Waits,
+    /// A change of the settings is under way.
+    changing: Mutex<()>,
     /// The last slot given to a local page with web access.
     last_slot: Mutex<u8>,
     /// The start sweep ran (a tab waits for it).
@@ -150,6 +174,9 @@ impl BrowserState {
             local_sites: files::LocalSites::default(),
             sites: SiteBook::default(),
             sites_loaded: Mutex::default(),
+            folders: folders::Folders::default(),
+            waits: Waits::default(),
+            changing: Mutex::default(),
             last_slot: Mutex::default(),
             swept: Mutex::new(false),
         }
@@ -171,7 +198,7 @@ impl BrowserState {
             return;
         }
         *swept = true;
-        let legacy = |account: &ProfileId| self.legacy_retention(account);
+        let legacy = |account: &ProfileId, dir: &Path| self.legacy_retention(account, dir);
         match data::sweep(&self.root, self.retention(), legacy, SystemTime::now()) {
             Ok(report) => {
                 if report != data::SweepReport::default() {
@@ -185,6 +212,7 @@ impl BrowserState {
                     );
                 }
                 self.drop_old_choices();
+                self.drop_done_clears();
             }
             Err(e) => tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
         }
@@ -245,10 +273,11 @@ impl BrowserState {
         content: TabContent,
     ) -> Result<TabInfo, CommandError> {
         self.sweep_once();
+        let _used = self.use_folder(&identity)?;
         // The last thing before the engine: what it proves is how things are now.
         let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
         let engine = engine()?;
-        self.load_sites(&identity);
+        self.read_sites(&identity);
         let choices = self.settings().engine();
         engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
     }
@@ -259,8 +288,8 @@ impl BrowserState {
             .map_err(|reason| engine_error(EngineError::Blocked(reason)))
     }
 
-    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. A
-    /// folder that is still held is emptied by the next start.
+    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. What
+    /// is still held, or still being moved or cleared, is left to the next start.
     pub fn shutdown(&self) {
         self.events.close();
         let Some(engine) = self.running() else { return };
@@ -269,20 +298,27 @@ impl BrowserState {
             Retention::Wipe | Retention::Remove => Duration::ZERO,
             Retention::Keep | Retention::Unknown => EXIT_GRACE,
         });
+        let until = Instant::now() + self.waits.exit;
         for identity in engine.started() {
             let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
-            let done = match retention(&identity) {
-                Retention::Keep | Retention::Unknown => {
-                    // What is kept keeps no more than its share of crash reports.
-                    data::prune_crash_reports(&dir, SystemTime::now());
-                    true
-                }
-                Retention::Wipe => data::wipe_within(&dir, WIPE_WITHIN),
-                Retention::Remove => data::delete_within(&dir, WIPE_WITHIN),
-            };
-            if !done {
-                tracing::warn!(identity = %identity.key(), "browser: the data is emptied at the next start");
+            let free = self.folders.alone_within(&[&identity.key()], until.saturating_duration_since(Instant::now()));
+            if free.is_none() || !self.leave(&identity, &dir) {
+                tracing::warn!(identity = %identity.key(), "browser: the next start looks after its data");
             }
+        }
+    }
+
+    /// What becomes of an identity's data when the app exits, as things are now: it may have been
+    /// moved, or kept, while the browser ended. `false`: not all of it could be deleted.
+    fn leave(&self, identity: &Identity, dir: &Path) -> bool {
+        match (self.retention())(identity) {
+            Retention::Keep | Retention::Unknown => {
+                // What is kept keeps no more than its share of crash reports.
+                data::prune_crash_reports(dir, SystemTime::now());
+                true
+            }
+            Retention::Wipe => data::wipe_within(dir, self.waits.exit) && self.cleared(identity).is_ok(),
+            Retention::Remove => data::delete_within(dir, self.waits.exit),
         }
     }
 
@@ -304,6 +340,11 @@ impl BrowserState {
     fn with_engine(self, engine: Arc<dyn BrowserEngine>) -> BrowserState {
         let _ = self.engine.set(engine);
         self
+    }
+
+    #[cfg(test)]
+    fn with_waits(self, waits: Waits) -> BrowserState {
+        BrowserState { waits, ..self }
     }
 }
 
