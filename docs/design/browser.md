@@ -1,6 +1,6 @@
 # Browser: the pane, its identities and tools for agents
 
-Date: 2026-11-24; identities by Git profile 2026-11-25 (BR-1 of the redesign, [redesign/browser.md](redesign/browser.md)). Status: the engine (W4-08a) and the pane (W4-08b) are built; the redesign's engine functions and face are BR-2 to BR-4, agent tools W5-01 and W5-02, cookies W5-03. Decision record: ADR 0023. Threats: ADR 0003 T19-T21, T23, T33-T45. Measurements: `docs/research/discovery-2026-11-22/spike-s8.md`. Research: `browser.md` beside it.
+Date: 2026-11-24; browser profiles 2026-11-25 (BR-1 and BP-1 of the redesign, [redesign/browser.md](redesign/browser.md) 0.1). Status: the engine (W4-08a) and the pane (W4-08b) are built; the redesign's engine functions and face are BR-2 to BR-4, agent tools W5-01 and W5-02, cookies W5-03. Decision record: ADR 0023. Threats: ADR 0003 T19-T21, T23, T33-T45. Measurements: `docs/research/discovery-2026-11-22/spike-s8.md`. Research: `browser.md` beside it.
 
 New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -19,14 +19,15 @@ New events of this area are documented here, not in `chat-structured.md` §2.
 | Local pages | `src/local.rs` | host, CSP, reports, start script, web hosts |
 | Identities, data | `src/identity.rs`, `src/data.rs` | folders, wiping |
 | Proofs | `src/grant.rs` | `EnvironmentCleared`, `BrowserClick` |
-| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `identities`, `folders`, `choices`, `pane`, `files`, `events`) | guard, ports, managed policy, identities, who uses a folder, retention, settings, IPC, local files, events |
-| UI | `apps/desktop/src/lib/browser/` (`port`, `profiles`, `model`, `store`, `pane`), `components/browser/` | the pane; the UI talks to the port, the Git profiles and the capability flags only |
+| Profiles | `crates/monolith-core/src/browser_profile.rs`, `crates/monolith-store/src/browser_profiles.rs` | the rules of a name and a colour; the list and the projects' choices in the database |
+| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `profiles`, `identities`, `folders`, `choices`, `pane`, `files`, `events`) | guard, ports, managed policy, the profiles, retention, who uses a folder, settings, IPC, local files, events |
+| UI | `apps/desktop/src/lib/browser/` (`port`, `model`, `order`, `store`, `pane`), `components/browser/` | the pane; the UI talks to the port and the capability flags only |
 
 ## Start
 
 Nothing runs before `browser_open` or `browser_open_file`. Every open, in this order:
 
-1. the start sweep of the data folders has run, and nothing has the identity's folder alone ("One at a time" below); a Git profile is listed, and what has to go from its folder ("Clear data" below) is deleted first (`browserNotCleared` while it is held);
+1. the start sweep of the data folders has run, and nothing has the identity's folder alone ("One at a time" below); a profile is listed, and what has to go from its folder ("Clear data" below) is deleted first (`browserNotCleared` while it is held);
 2. `webview_env::check_secondary_environment()`; on a refusal the error is `browserGuard` with every reason, and nothing is created;
 3. the engine: the folder is created (refused when it is a link), the first tab of an identity starts its environment with fixed arguments, exclusive folder access, no sign-in with the Windows account, local crash dumps, no extensions, tracking prevention;
 4. the environment must use the folder it was asked to use (`browserTampered` otherwise);
@@ -38,21 +39,19 @@ A folder another process holds is `browserFolderInUse`: shown, never retried. Th
 
 ## Identities
 
-Whose sign-ins a tab uses: a Git profile's, or none (Private). An AI account is no browser identity.
+Whose sign-ins a tab uses: a browser profile's, or none (Private). AI accounts and Git profiles are other kinds of profile and have nothing to do with it.
 
 | Identity | Folder in `<MONOLITH_HOME>\browser\` | Data |
 |---|---|---|
-| `{kind:"git", id}` | `git-<Git profile id>` | a normal profile; emptied at exit and at start unless kept |
+| `{kind:"profile", id}` | `profile-<browser profile id>` | a normal profile; emptied at exit and at start unless kept |
 | `{kind:"private"}` | `private` | InPrivate: one session for all Private tabs, gone with the last of them |
 | `{kind:"localPages"}` | `local` | InPrivate, offline; never offered, opened by `browser_open_file` only |
 | `{kind:"localWeb", id}` | `local-web-<1..12>` | InPrivate; one local page with web access each ("Load from the web"); never offered |
 
-- **The Git profiles** are asked for through one port: `BrowserProfiles::list()` in the host (ids in the order of Settings; `Err`: not known now) and `lib/browser/profiles.svelte.ts` in the UI (labels, the profile of a project, the only profile with a host connected). Until the Git profile store exists (git-profiles.md GP-1, GP-3) there are none on either side and only Private is offered; `NoProfiles` answers "not known", so the profiles' folders are left alone. `browser_status.identities` is the list, then Private. An id that is not listed is `gitProfileGone`.
-- **A removed profile:** `BrowserState::retire(id)` closes its tabs, ends its browser and deletes its folder (the runtime's components too) and its choice. The caller has taken it off the list first. What cannot be deleted then goes with the exit or the next start, because an unlisted profile's folder is removed there (`Retention::Remove`).
-- **A new tab** uses the first of: for a link, the only profile with the link's host connected; the profile of the project in view; the identity used last in this run; the first profile; Private. A popup keeps its opener's. A removed profile's page opens as nothing else by itself.
+- **A new tab** uses the first of: the identity asked for (a popup keeps its opener's); the choice of the project it is opened in; the one used last in this run; the first profile; Private. A link's host decides nothing. `browser.open(url, { project })` is what other areas call: they name a project, never a profile. A removed profile's page opens as nothing else by itself.
 - **Crash dumps** are never uploaded (the engine's default is to send them; C12): every environment is made with custom crash reporting, so they stay in the identity's folder, at most a week and 32 MiB, and go with its data.
 - Each identity has its own folder, environment and process tree. With one tab: 6 processes, 177-188 MB private, about 21 MB of components on disk (local pages: none).
-- "Stay signed in" is `IdentityPrefs.keepData`, off by default, stored as the setting `browser.identity.<folder>`; changing it takes a `BrowserClick`, and nothing asks about it. A removed profile keeps nothing. Without the database, or while the profiles cannot be listed, the choice is unknown and the profiles' folders are left alone.
+- "Stay signed in" is the profile's `keepData`, off by default; changing it takes a `BrowserClick`, and nothing asks about it. A removed profile keeps nothing. Without the database, or while the profiles cannot be listed, the choice is unknown and the profiles' folders are left alone.
 - **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. Private's are gone with its last tab, like its cookies (the engine does it where the tab closes). Nothing of a page is in the database. A file that cannot be read now (another program holds it) is read the next time and never written over: an answer given meanwhile counts for this run, and that it is not stored is said (`browserNotStored`).
 - **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. The click is noted before anything is waited for (`browser.clear.<folder>`, and in this run also without the database): what is still held, what the app's end cuts off, and what a browser writes that does not end, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. Whichever of them finds nothing left drops the note (the start leaves that to the next open); until then the cleared site answers are not read either. A clear that deleted everything is done, whatever the database says.
 - **What a start could not delete** (a folder that is not kept, with something in it that is held) is noted the same way: no page opens on it, whatever is kept from then on. What a start left alone because it did not know (the profiles could not be listed) gets what is right by then before its first page opens.
@@ -60,9 +59,19 @@ Whose sign-ins a tab uses: a Git profile's, or none (Private). An AI account is 
 - **Wiping** deletes everything in the folder except the runtime's components (`data::COMPONENTS`). A name the list does not know is deleted. Links are removed, never followed.
 - **Exit.** The window's close (or the app's exit) closes the tabs, gives kept identities up to 3 s to write, ends the others at once, then does with every identity folder there is what is right by then, opened in this run or not. It waits 2 s in all; what is still held then, or still being cleared, is left to the next start.
 
+### Profiles
+
+A browser profile is a name, a colour and a data folder. The list is the user's, in the database (`browser_profiles`: id, label, color, position, keep_data, created_at), and the host owns it (`profiles.rs`) behind the port `BrowserProfiles` (tests have a list of their own).
+
+- **Rules.** A name has 1 to 40 characters, trimmed, none of them hidden, and is no other's, whatever its case (`profileLabel`, `profileLabelTaken`); a colour is one of `RING_COLORS`. An id is random, names the folder and is never used again. A list that is empty gets "Default" when the app starts; the last one stays (`profileLast`); one that is not listed is `profileGone` and opens nothing.
+- **`browser_status.profiles`** is the list in its order (`id, label, color, keepData`), or null: not known now (the database is not open), so only Private opens and the folders are left alone.
+- **`browser-profiles-changed`** (app event, to every window, no payload): the list, or a project's choice, is another. The windows read both again.
+- **A project's choice** is the settings row `browser.projectProfile.<project id>`; it goes with the project and with the profile, each in the transaction that removes them.
+- **Removed:** the profile leaves the list with every project's choice of it, the windows hear of it, and then `BrowserState::retire(id)` closes its tabs, ends its browser and deletes its folder (the runtime's components too). What cannot be deleted then, or what a crash cut off, goes with the exit or the next start: the folder of a profile that is not listed is removed there (`Retention::Remove`).
+
 ### One at a time
 
-Clearing an identity and removing its profile end a browser and then delete "until it is gone": a page that opened in between would lose what it has just written. Each has the identity's folder alone (`folders.rs`) from its checks to its last step; a tab that opens, the site answers and the choice to stay signed in use it together and wait for that. Another identity's folder is never waited for, and the exit waits for none longer than 2 s. `stop_identity` ends what is still being opened too: its environment, its controllers (they close as soon as they are there) and the browser that comes with them; until then the folder's claim stays.
+Clearing an identity and removing its profile end a browser and then delete "until it is gone": a page that opened in between would lose what it has just written. Each has the identity's folder alone (`folders.rs`) from its checks to its last step; a tab that opens and the site answers use it together and wait for that. Another identity's folder is never waited for, and the exit waits for none longer than 2 s. `stop_identity` ends what is still being opened too: its environment, its controllers (they close as soon as they are there) and the browser that comes with them; until then the folder's claim stays.
 
 ## URL policy
 
@@ -171,11 +180,11 @@ Chords the app keeps while a page has the focus are the UI's (`keymap.engineChor
 
 ## IPC
 
-`browser_status`, `browser_open(identity, address?)`, `browser_open_file(root, path)`, `browser_close(tab)`, `browser_navigate(tab, address)`, `browser_history(tab, back|forward|reload|stop)`, `browser_place(rect?, active?)`, `browser_focus(tab?)` (null: the app's own UI), `browser_capture(tab)`, `browser_suspend(tab, suspended)`, `browser_dev_tools(tab)`, `browser_download_cancel(id)`, `browser_download_show(id)` (shows it in its folder, never opens it), `browser_sites(identity)`.
+`browser_status`, `browser_open(identity, address?)`, `browser_open_file(root, path)`, `browser_close(tab)`, `browser_navigate(tab, address)`, `browser_history(tab, back|forward|reload|stop)`, `browser_place(rect?, active?)`, `browser_focus(tab?)` (null: the app's own UI), `browser_capture(tab)`, `browser_suspend(tab, suspended)`, `browser_dev_tools(tab)`, `browser_download_cancel(id)`, `browser_download_show(id)` (shows it in its folder, never opens it), `browser_sites(identity)`, `browser_project_profiles()` (`{project, profile}` for each project with a profile of its own).
 
-With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_set_prefs`, `browser_site_forget`, `browser_clear_data`.
+With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_site_forget`, `browser_clear_data`, `browser_profile_create(label, color)`, `browser_profile_update(id, {label?, color?, keepData?})`, `browser_profile_reorder(ids)`, `browser_profile_remove(id)`, `browser_set_project_profile(project, profile?)`.
 
-Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `browserNotStored`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
+Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `browserNotStored`, `profileGone`, `profileLast`, `profileLabel`, `profileLabelTaken`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
 
 ## MCP route
 
@@ -186,15 +195,15 @@ W5-01 (ADR 0023 "The agent route").
 A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Monolith" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
 
 - **Bar (32 px):** back, forward, reload or stop; the address with the site as the engine spells it (punycode) and the connection (encrypted, not secure, this computer, a file, an invalid certificate); what was blocked; a local page's "Offline" / "Web: n"; the identity; the menu (new tab, copy address, open in the system browser through the link dialog, developer tools, settings). While a page has the focus Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's; the app's chords stay the app's.
-- **Identity:** chosen per tab from the Git profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). Without a Git profile the chip is plain "Private". It is the same in every state (C5). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
-- **What is entered** waits while the settings and the Git profiles are read, and while a page opens; the last entry counts, and Esc drops it. A blank tab shows it in the bar meanwhile.
+- **Identity:** chosen per tab from the profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). The chip always has its menu, with "Manage profiles" at its end, and is the same in every state (C5). A profile's mark is a filled circle with its first letter (an AI account's a square, a Git profile's a ring). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
+- **What is entered** waits while the settings and the profiles are read, and while a page opens; the last entry counts, and Esc drops it. A blank tab shows it in the bar meanwhile.
 - **Until its first page answers** a tab is `about:blank` for the engine. The bar, the tab's title and "Copy address" then have the address it opens at (`Page.address`), without a mark of the connection; a pick of another identity, "Reload" and the tab opened again go there (`Page.goal`). Only a tab the user opened that has shown nothing yet lends its blank page an address: a page could write on the blank one it leads to, and on a window it opens. Over a page that is there the bar keeps that page's address until it moves; a pick opens what was entered.
 - **What is typed** and not entered belongs to the tab and stays until the page moves, or Esc.
 - **Words** that are no address: while the search engine is `ask`, a strip asks which one ("Search with"); nothing is sent before. On a blank tab the words are what the bar shows, edited or not (when it shows none there is no strip). Over a page the bar keeps the page's own address, and the strip shows the words. They go when the page moves, with Esc, and when an engine is set elsewhere (on a blank tab they stay in the bar).
 - **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another identity or account.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first.
 - **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/strip.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
-- **Settings › Browser:** the search engine, SmartScreen, component downloads, per identity "Stay signed in", the sites' answers with Forget, and Clear data after a question; while it runs its row waits.
+- **Settings › Browser:** the search engine, SmartScreen, component downloads, the profiles (`BrowserProfiles.svelte`), and what sites were given over all profiles (`SiteAnswers.svelte`), with Forget. A profile's row: a handle to move it (also with the arrows), the mark, the name ("Default" beside the first), "Stay signed in", and Edit, "Clear data…", "Remove…" in its menu. Edit opens the row in its place: name, colour, Cancel, Save; "Add profile" the same at the foot. Clear and Remove ask first; while they run the row waits.
 
 The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
 
