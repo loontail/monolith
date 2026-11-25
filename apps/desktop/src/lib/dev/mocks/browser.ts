@@ -455,7 +455,7 @@ function mockPort(world: MockWorld): BrowserPort {
         find.active = count === 0 ? 0 : ((find.active - 1 + step + count) % count) + 1;
       }
       if (shown === tab) draw(info);
-      emit({ kind: 'find', tab, active: find?.active ?? 0, count });
+      emit({ kind: 'find', tab, text: find?.text ?? '', active: find?.active ?? 0, count });
       return ok(null);
     },
     zoom: async (tab, percent) => {

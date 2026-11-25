@@ -20,13 +20,19 @@ pub struct Finder {
     find: ICoreWebView2Find,
     /// What is looked for; empty: nothing.
     term: String,
+    /// What the host asked for, as it asked: every report names it.
+    asked: String,
+    /// Searches begun so far: only the last one's completion counts.
+    starts: u64,
+    /// The last search has not begun yet: what the engine says now is of the text before.
+    starting: bool,
     /// What was last said of it.
     said: (u32, u32),
 }
 
 pub fn request(shared: &Arc<Shared>, id: TabId, request: FindRequest) -> EngineResult<()> {
     match request {
-        FindRequest::Start { text } => start(shared, id, &term_of(&text)),
+        FindRequest::Start { text } => start(shared, id, &text),
         FindRequest::Next => step(shared, id, true),
         FindRequest::Previous => step(shared, id, false),
         FindRequest::Stop => {
@@ -42,36 +48,55 @@ fn term_of(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(MAX_FIND).collect()
 }
 
-fn start(shared: &Arc<Shared>, id: TabId, term: &str) -> EngineResult<()> {
+fn start(shared: &Arc<Shared>, id: TabId, text: &str) -> EngineResult<()> {
+    let term = term_of(text);
     if term.is_empty() {
         core_of(id)?;
         stop(shared, id);
         return Ok(());
     }
     let find = finder(shared, id)?;
-    let known = ui(|u| {
+    // The same again goes on: it is told apart by what is said of it, not by the engine.
+    let same = ui(|u| {
         let finder = u.tabs.get_mut(&id)?.find.as_mut()?;
-        // The same again is told apart by what is said of it, not by the engine: it goes on.
-        (finder.term == term).then_some(finder.said)
+        (finder.term == term).then(|| {
+            finder.asked = text.to_string();
+            // One that has not begun yet says what it found when it has.
+            (!finder.starting).then_some(finder.said)
+        })
     });
-    if let Some((active, count)) = known {
-        shared.emit(EngineEvent::Find { tab: id, active, count });
+    if let Some(said) = same {
+        if let Some((active, count)) = said {
+            shared.emit(EngineEvent::Find { tab: id, text: text.to_string(), active, count });
+        }
         return Ok(());
     }
-    let options = options(id, term)?;
-    ui(|u| {
-        if let Some(finder) = u.tabs.get_mut(&id).and_then(|t| t.find.as_mut()) {
-            finder.term = term.to_string();
-        }
-    });
+    let options = options(id, &term)?;
+    let begun = ui(|u| {
+        let finder = u.tabs.get_mut(&id)?.find.as_mut()?;
+        finder.term.clone_from(&term);
+        finder.asked = text.to_string();
+        finder.starts += 1;
+        finder.starting = true;
+        Some(finder.starts)
+    })
+    .ok_or(EngineError::NoTab)?;
     let handler = {
         let shared = Arc::downgrade(shared);
         FindStartCompletedHandler::create(Box::new(move |hr| {
+            if let Err(e) = &hr {
+                // Another text was asked for meanwhile, or the page is gone.
+                tracing::debug!(tab = id.0, error = %e, "browser: a search was cut off");
+            }
             if let Some(shared) = shared.upgrade() {
-                match hr {
-                    Ok(()) => report(&shared, id, true),
-                    // Another text was asked for meanwhile, or the page is gone.
-                    Err(e) => tracing::debug!(tab = id.0, error = %e, "browser: a search was cut off"),
+                let last = ui(|u| {
+                    let finder = u.tabs.get_mut(&id)?.find.as_mut()?;
+                    let last = finder.starts == begun && finder.starting;
+                    finder.starting &= !last;
+                    Some(last)
+                });
+                if last == Some(true) {
+                    report(&shared, id, true);
                 }
             }
             Ok(())
@@ -107,6 +132,10 @@ pub fn stop(shared: &Arc<Shared>, id: TabId) {
             return None;
         }
         finder.term.clear();
+        finder.asked.clear();
+        // A search that is still beginning comes to nothing.
+        finder.starts += 1;
+        finder.starting = false;
         Some(finder.find.clone())
     });
     let Some(find) = find else { return };
@@ -150,7 +179,14 @@ fn finder(shared: &Arc<Shared>, id: TabId) -> EngineResult<ICoreWebView2Find> {
     watch(&find).map_err(|e| com::os(&e))?;
     ui(|u| {
         let tab = u.tabs.get_mut(&id).ok_or(EngineError::NoTab)?;
-        tab.find = Some(Finder { find: find.clone(), term: String::new(), said: (0, 0) });
+        tab.find = Some(Finder {
+            find: find.clone(),
+            term: String::new(),
+            asked: String::new(),
+            starts: 0,
+            starting: false,
+            said: (0, 0),
+        });
         Ok(find)
     })
 }
@@ -174,13 +210,14 @@ fn options(id: TabId, term: &str) -> EngineResult<ICoreWebView2FindOptions> {
     make().map_err(|e| com::os(&e))
 }
 
-/// Says what the search has found, when it is news (`always`: in any case).
+/// Says what the search has found, when it is news (`always`: in any case). Nothing while a search
+/// begins: what the engine has then is of the text before.
 fn report(shared: &Arc<Shared>, id: TabId, always: bool) {
     let state = ui(|u| {
         let finder = u.tabs.get(&id)?.find.as_ref()?;
-        Some((finder.find.clone(), finder.term.is_empty()))
+        (!finder.starting).then(|| (finder.find.clone(), finder.term.is_empty(), finder.asked.clone()))
     });
-    let Some((find, idle)) = state else { return };
+    let Some((find, idle, text)) = state else { return };
     let (mut active, mut count) = (0i32, 0i32);
     if !idle {
         // SAFETY: reads out-parameters on the UI thread.
@@ -197,7 +234,7 @@ fn report(shared: &Arc<Shared>, id: TabId, always: bool) {
         Some(std::mem::replace(&mut finder.said, now) != now)
     });
     if news.is_some_and(|news| news || always) {
-        shared.emit(EngineEvent::Find { tab: id, active: now.0, count: now.1 });
+        shared.emit(EngineEvent::Find { tab: id, text, active: now.0, count: now.1 });
     }
 }
 

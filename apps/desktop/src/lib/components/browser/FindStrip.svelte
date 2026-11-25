@@ -2,6 +2,7 @@
   // Find in page (docs/design/redesign/browser.md 2.7): a strip under the bar, so it never lies over
   // the page. The engine searches; nothing is put into the page.
   import { untrack } from 'svelte';
+  import { MAX_FIND } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
   import type { Find, Page } from '$lib/browser/store.svelte';
   import { IconButton, Input } from '$lib/components/ui';
@@ -53,15 +54,19 @@
     placeholder={t('browser.find.title')}
     aria-label={t('browser.find.title')}
     class="flex-1"
+    maxlength={MAX_FIND}
     oninput={(e) => browser.find(page.id, e.currentTarget.value)}
     {onkeydown}
     data-browser-find-text
   />
   {#if find.text}
+    <!-- Empty while the engine has not said what it found for the text. -->
     <span class="shrink-0 text-row text-muted tabular-nums" role="status" data-browser-find-count>
-      {find.count === 0
-        ? t('browser.find.none')
-        : t('browser.find.count', { active: find.active, count: find.count })}
+      {#if find.count !== null}
+        {find.count === 0
+          ? t('browser.find.none')
+          : t('browser.find.count', { active: find.active, count: find.count })}
+      {/if}
     </span>
   {/if}
   <div class="flex shrink-0 items-center">

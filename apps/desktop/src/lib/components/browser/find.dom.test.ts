@@ -24,10 +24,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function open(text: string, count = 0) {
+async function open(text: string, count: number | null = 0) {
   const page = new Page('browser:1', { kind: 'private' }, null);
   page.tab = 7;
-  page.find = { text, active: count > 0 ? 1 : 0, count };
+  page.find = { text, active: count ? 1 : 0, count };
   strip = mount(FindStrip, { target: document.body, props: { page, find: page.find } });
   flushSync();
   await tick();
@@ -95,5 +95,16 @@ describe('the Find strip', () => {
     input.value = 'zeb';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(find.mock.calls).toEqual([['browser:1', 'zeb']]);
+    expect(input.maxLength).toBe(256);
+  });
+
+  it('says nothing while the engine has not answered, and steps at once', async () => {
+    const step = vi.spyOn(browser, 'findStep').mockImplementation(() => {});
+    await open('zebra', null);
+    expect(document.querySelector('[data-browser-find-count]')?.textContent?.trim()).toBe('');
+    const steps = [...document.querySelectorAll<HTMLButtonElement>('button')].slice(0, 2);
+    expect(steps.map((b) => b.disabled)).toEqual([false, false]);
+    steps[1]?.click();
+    expect(step.mock.calls).toEqual([['browser:1', 1]]);
   });
 });

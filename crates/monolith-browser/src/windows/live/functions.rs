@@ -19,16 +19,26 @@ use crate::listen::Listener;
 const RECT: PixelRect = PixelRect { x: 100, y: 50, width: 800, height: 600 };
 
 impl Live {
-    /// The last thing that was said of a search after `mark`.
-    fn found(&self, mark: usize, tab: TabId) -> Option<(u32, u32)> {
-        lock(&self.events)[mark..].iter().rev().find_map(|e| match e {
-            EngineEvent::Find { tab: of, active, count } if *of == tab => Some((*active, *count)),
-            _ => None,
-        })
+    /// What was said of a tab's searches after `mark`: the text, and what was found.
+    fn finds(&self, mark: usize, tab: TabId) -> Vec<(String, (u32, u32))> {
+        let events = lock(&self.events)[mark..].to_vec();
+        events
+            .into_iter()
+            .filter_map(|e| match e {
+                EngineEvent::Find { tab: of, text, active, count } if of == tab => Some((text, (active, count))),
+                _ => None,
+            })
+            .collect()
     }
 
-    fn wait_found(&self, mark: usize, tab: TabId, found: (u32, u32)) {
-        self.wait(&format!("{found:?} found"), || (self.found(mark, tab) == Some(found)).then_some(()));
+    /// The last thing that was said of a search after `mark`.
+    fn found(&self, mark: usize, tab: TabId) -> Option<(String, (u32, u32))> {
+        self.finds(mark, tab).pop()
+    }
+
+    fn wait_found(&self, mark: usize, tab: TabId, text: &str, found: (u32, u32)) {
+        let wanted = Some((text.to_string(), found));
+        self.wait(&format!("{found:?} found for {text:?}"), || (self.found(mark, tab) == wanted).then_some(()));
     }
 
     fn look_for(&self, tab: TabId, text: &str) -> usize {
@@ -145,7 +155,7 @@ fn find_counts_and_moves() {
 
     // Without regard to case, inside words too; the first match is marked.
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     for (step, found) in [
         (FindRequest::Next, (2, 12)),
         (FindRequest::Next, (3, 12)),
@@ -157,28 +167,35 @@ fn find_counts_and_moves() {
     ] {
         let mark = live.mark();
         live.engine.find(tab, step).unwrap();
-        live.wait_found(mark, tab, found);
+        live.wait_found(mark, tab, "needle", found);
     }
-    // The same again goes on where it is, and is said again.
+    // The same again goes on where it is, and is said again, as it was asked for.
     live.engine.find(tab, FindRequest::Next).unwrap();
-    let mark = live.look_for(tab, "needle");
-    live.wait("where it is", || live.found(mark, tab).filter(|(a, n)| *n == 12 && *a <= 2));
-    // Another text, one after the other as it is typed.
+    let mark = live.look_for(tab, "need\tle");
+    live.wait("where it is", || {
+        live.found(mark, tab).filter(|(text, (a, n))| text == "need\tle" && *n == 12 && *a <= 2)
+    });
+    // Another text, one after the other as it is typed: what is said of each is of that one.
+    let typed = live.mark();
     for text in ["z", "ze", "zeb"] {
         live.look_for(tab, text);
     }
     let mark = live.look_for(tab, "zebra");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "zebra", (1, 1));
+    let words = HashMap::from([("z", 1), ("ze", 1), ("zeb", 1), ("zebra", 1)]);
+    for (text, (active, count)) in live.finds(typed, tab) {
+        assert!(words[text.as_str()] == count && active <= count, "{text}: {active} of {count}");
+    }
     let mark = live.look_for(tab, "no such word");
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "no such word", (0, 0));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     // No window of the engine's shows, above or in the pane.
     assert_eq!((top_windows(&live), windows_in(&live, tab)), before);
 
     // An empty text ends it.
     let mark = live.look_for(tab, "");
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "", (0, 0));
     let mark = live.mark();
     live.engine.find(tab, FindRequest::Next).unwrap();
     live.engine.find(tab, FindRequest::Stop).unwrap();
@@ -187,17 +204,17 @@ fn find_counts_and_moves() {
 
     // A search ends with its document, and the next one is of the new document.
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     let mark = live.mark();
     live.go(tab, &second);
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "", (0, 0));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "needle", (1, 1));
     // Within a document nothing ends.
     live.eval(tab, "(location.hash = 'x', 1)");
     live.wait("the hash", || live.info(tab).filter(|t| t.url.ends_with("#x")));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "needle", (1, 1));
 
     for request in [FindRequest::Start { text: "x".into() }, FindRequest::Next, FindRequest::Stop] {
         assert_eq!(live.engine.find(TabId(999), request), Err(EngineError::NoTab));

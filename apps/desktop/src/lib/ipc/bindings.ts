@@ -2522,9 +2522,10 @@ export type EngineEvent_Deserialize =
 { kind: "blurred"; tab: TabId } | 
 /**
  *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
- *  0: none).
+ *  0: none). `text` is what the host asked for, as it asked (empty: nothing is looked for), so
+ *  that what is said of an earlier text is told apart.
  */
-{ kind: "find"; tab: TabId; active: number; count: number } | 
+{ kind: "find"; tab: TabId; text: string; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Deserialize } | 
 /**  The question is gone: answered, or its page was left. */
@@ -2553,9 +2554,10 @@ export type EngineEvent_Serialize =
 { kind: "blurred"; tab: TabId } | 
 /**
  *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
- *  0: none).
+ *  0: none). `text` is what the host asked for, as it asked (empty: nothing is looked for), so
+ *  that what is said of an earlier text is told apart.
  */
-{ kind: "find"; tab: TabId; active: number; count: number } | 
+{ kind: "find"; tab: TabId; text: string; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Serialize } | 
 /**  The question is gone: answered, or its page was left. */

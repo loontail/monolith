@@ -367,6 +367,9 @@ export function staysInPage(key: PaneKey | null): boolean {
   return key !== null && !['address', 'newTab', 'find'].includes(key);
 }
 
+/** The longest text a page is searched for (the engine's `MAX_FIND`). */
+export const MAX_FIND = 256;
+
 /** The sizes a page is shown in, in percent, one step apart. */
 export const ZOOM_STEPS = [
   25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500,
