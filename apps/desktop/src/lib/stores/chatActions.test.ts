@@ -131,12 +131,18 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(notices.at(-1)?.[1]).toContain('lifecycle.deleted');
   });
 
-  it('a chat that is not open is archived and deleted without moving the view', async () => {
+  it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {
     const { store, left } = setup({ open: 'other' });
     await store.archive('s1', true);
+    expect(left).toEqual([['s1', null]]);
+    await store.archive('s1', false);
+    expect(left).toHaveLength(1);
     store.askDelete('s1');
     await store.confirmDelete();
-    expect(left).toEqual([]);
+    expect(left).toEqual([
+      ['s1', null],
+      ['s1', null],
+    ]);
   });
 
   it('export says where it wrote; a cancelled dialog says nothing', async () => {

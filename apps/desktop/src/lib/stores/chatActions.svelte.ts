@@ -30,7 +30,10 @@ export interface ChatActionsDeps {
   /** Take back: W2-10's cancel (`session_cancel_queued`). */
   cancelQueued(id: SessionId, itemId: string): Promise<Result<null>>;
   openChatId(): string | null;
-  /** The open chat leaves the window: New chat takes its place, in the chat's project. */
+  /**
+   * A chat leaves the window, its documents with it. In the place of the open one comes New chat,
+   * in `projectId`.
+   */
   leave(id: SessionId, projectId: string | null): void;
   openFolder(chat: SessionListItem): Promise<boolean>;
   copy(text: string): Promise<boolean>;
@@ -129,7 +132,7 @@ export class ChatActionsStore {
 
   /**
    * Archive (`true`) or Unarchive on the click: the sidebar row moves at once after it, and an
-   * archived chat leaves the window.
+   * archived chat leaves the window, with its documents.
    */
   async archive(id: SessionId, archived: boolean): Promise<boolean> {
     if (this.busy.has(id)) return false;
@@ -141,12 +144,16 @@ export class ChatActionsStore {
         return false;
       }
       this.#d.patchChat(id, { archived });
-      if (archived && this.#d.openChatId() === id)
-        this.#d.leave(id, this.#d.chat(id)?.session.projectId ?? null);
+      if (archived) this.#leave(id, this.#d.chat(id)?.session.projectId ?? null);
       return true;
     } finally {
       this.#mark(id, false);
     }
+  }
+
+  /** Only where the chat was the open one New chat follows it into its project. */
+  #leave(id: SessionId, projectId: string | null): void {
+    this.#d.leave(id, this.#d.openChatId() === id ? projectId : null);
   }
 
   /** Delete…: opens the dialog; nothing is deleted before its button. */
@@ -161,7 +168,7 @@ export class ChatActionsStore {
     if (!this.deleting?.busy) this.deleting = null;
   }
 
-  /** The dialog's Delete: the chat leaves Monolith and, when it is the open one, the window. */
+  /** The dialog's Delete: the chat leaves Monolith and the window. */
   async confirmDelete(): Promise<boolean> {
     const prompt = this.deleting;
     if (!prompt || prompt.busy) return false;
@@ -173,7 +180,7 @@ export class ChatActionsStore {
       return false;
     }
     this.deleting = null;
-    if (this.#d.openChatId() === prompt.id) this.#d.leave(prompt.id, projectId);
+    this.#leave(prompt.id, projectId);
     this.#d.removeChat(prompt.id);
     this.#d.forgetLive(prompt.id);
     this.#d.notify('info', this.#d.t('lifecycle.deleted', { title: prompt.title }));
