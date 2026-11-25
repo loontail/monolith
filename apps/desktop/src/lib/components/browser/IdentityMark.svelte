@@ -29,6 +29,7 @@
     role={alone ? 'img' : undefined}
     aria-label={alone ? identityName(identity) : undefined}
   >
-    <Icon size={size - 4} class="text-faint" />
+    <!-- As large as a mark looks: Private's eye is 22 beside marks of 24 (browser.md 2.4). -->
+    <Icon size={size - 2} class="text-faint" />
   </span>
 {/if}

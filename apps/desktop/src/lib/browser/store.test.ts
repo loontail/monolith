@@ -584,13 +584,20 @@ describe('whose sign-ins a new tab uses', () => {
   it('close with their profile, and a page of it opens as nothing else by itself', async () => {
     const gone = { kind: 'notFound' as const, code: 'profileGone', message: 'x' };
     const e = engine();
-    const { store } = make({ profiles: both, ofProject: 'work' });
-    const id = store.newTab('example.org');
+    const { store, tabs } = make({ profiles: both, ofProject: 'work' });
+    const first = store.newTab('example.org');
     await tick();
     await e.now([HOME]);
-    e.emit({ kind: 'closed', tab: 1, reason: 'host' });
+    expect([store.page(first), tabs()]).toEqual([undefined, []]);
+    expect(e.calls).toEqual(['open work example.org', 'close 1']);
+    // Gone before this window heard of it: "Open again" is refused by the core, and the page keeps
+    // its identity until the user picks one.
+    await e.now(both);
+    const id = store.newTab('example.org');
+    await tick();
+    core.profiles = [HOME];
+    e.emit({ kind: 'closed', tab: 2, reason: 'host' });
     expect(store.page(id)).toMatchObject({ tab: null, ended: 'host', identity: work });
-    // "Open again" is refused by the core; the page keeps its identity until the user picks one.
     const refused = engine({ open: async () => ({ status: 'error', error: gone }) });
     store.reopen(id);
     await tick();
@@ -1154,6 +1161,44 @@ describe('the browser profiles', () => {
     expect(await a.store.setProjectProfile('p1', 'gone')).toBe(false);
     expect(a.store.projectProfile('p1')).toBe('home');
     expect(a.notices).toEqual(['profileGone']);
+  });
+
+  it('take their pages with them in every window; one reopened opens as a new tab would', async () => {
+    const e = engine();
+    const a = make({ profiles: both });
+    const b = another();
+    await Promise.all([a.store.ensure(), b.store.ensure()]);
+    const [mine, theirs, kept] = [
+      a.store.newTab('work.example', work),
+      b.store.newTab('work.example', work),
+      a.store.newTab('home.example', home),
+    ];
+    await tick();
+    const engines = [a.store.page(mine)?.tab, b.store.page(theirs)?.tab];
+    expect(engines.every((tab) => typeof tab === 'number')).toBe(true);
+    await a.store.removeProfile('work');
+    await tick();
+    expect([a.tabs().map((t) => t.id), b.tabs().map((t) => t.id)]).toEqual([[kept], []]);
+    expect([a.store.page(mine), b.store.page(theirs)]).toEqual([undefined, undefined]);
+    expect(e.calls.filter((c) => c.startsWith('close')).sort()).toEqual(
+      engines.map((tab) => `close ${tab}`).sort(),
+    );
+    // Not as the profile that is gone, which never opens.
+    a.layout.reopen();
+    const again = a.tabs().find((t) => t.id === mine) as TabRef;
+    a.store.show(again);
+    await tick();
+    expect(a.store.page(mine)).toMatchObject({ identity: home, error: null });
+    expect(e.calls.at(-1)).toBe('open home work.example');
+    // Unknown is not gone: a list that cannot be read closes nothing.
+    core.profiles = null;
+    await a.store.refreshProfiles();
+    expect(
+      a
+        .tabs()
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([kept, mine].sort());
   });
 
   it('are read again when they could not be', async () => {

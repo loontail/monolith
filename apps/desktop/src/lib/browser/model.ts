@@ -283,6 +283,7 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   profileGone: 'browser.error.profileGone',
   profileLast: 'browser.error.profileLast',
   profileLabel: 'browser.error.profileLabel',
+  profileLabelHidden: 'browser.error.profileLabelHidden',
   profileLabelTaken: 'browser.error.profileLabelTaken',
   tabLimit: 'browser.error.tabLimit',
   noTab: 'browser.error.noTab',

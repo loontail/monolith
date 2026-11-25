@@ -58,6 +58,26 @@ const PROFILES: readonly BrowserProfile[] = [
 /** The list of an app that starts for the first time. */
 const FIRST: readonly BrowserProfile[] = [{ id: 'b0', label: 'Default', color: '#8457c9', keepData: false }];
 const WORK: Identity = { kind: 'profile', id: 'b2' };
+/** Controls, line breaks and what turns the text around: no name holds them. */
+const HIDDEN = /[\p{Cc}\u{61c}\u{200e}\u{200f}\u{2028}-\u{202e}\u{2066}-\u{2069}]/u;
+/** What is not seen and takes no room. */
+const IGNORED = /\p{Default_Ignorable_Code_Point}/gu;
+/** Combining marks of no script: they show only on the letter before them. */
+const MARKS: readonly (readonly [number, number])[] = [
+  [0x300, 0x36f],
+  [0x1ab0, 0x1aff],
+  [0x1dc0, 0x1dff],
+  [0x20d0, 0x20ff],
+  [0xfe20, 0xfe2f],
+];
+/** A character that is seen on its own: no blank, nothing ignorable, no mark on nothing. */
+function seenAlone(c: string): boolean {
+  const at = c.codePointAt(0) ?? 0;
+  return (
+    !/[\s\u{2800}\p{Default_Ignorable_Code_Point}]/u.test(c) &&
+    !MARKS.some(([from, to]) => at >= from && at <= to)
+  );
+}
 const SEARCHES: Readonly<Record<SearchEngine, string | null>> = {
   ask: null,
   duckduckgo: 'https://duckduckgo.com/?q=',
@@ -178,11 +198,15 @@ function mockPort(world: MockWorld): BrowserPort {
       ],
     ],
   ]);
-  /** What is wrong with a name, as the core says it. */
+  /** What is wrong with a name, as the core says it (monolith-core `check_label`, `same_label`). */
   function badLabel(label: string, but?: string): BrowserResult<never> | null {
-    if (!label.trim() || label.trim().length > 40)
-      return refuse('profileLabel', 'a name has 1 to 40 characters');
-    const same = (p: BrowserProfile) => p.id !== but && p.label.toLowerCase() === label.trim().toLowerCase();
+    const name = label.trim();
+    if (!name || [...name].length > 40) return refuse('profileLabel', 'a name has 1 to 40 characters');
+    if (HIDDEN.test(name) || ![...name].some(seenAlone))
+      return refuse('profileLabelHidden', 'a name cannot hold hidden characters');
+    const seen = (text: string) =>
+      text.replace(IGNORED, '').trim().replace(/\s+/gu, ' ').toUpperCase().toLowerCase();
+    const same = (p: BrowserProfile) => p.id !== but && seen(p.label) === seen(name);
     return profiles?.some(same) ? refuse('profileLabelTaken', 'another profile has this name') : null;
   }
 
@@ -549,6 +573,11 @@ function mockPort(world: MockWorld): BrowserPort {
           'browserGuard',
           'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; the switch --remote-debugging-port is in the engine’s arguments',
         );
+      // As the core: only Private and a listed profile open.
+      if (identity.kind === 'profile' && !profiles?.some((p) => p.id === identity.id))
+        return profiles
+          ? refuse('profileGone', 'there is no such browser profile')
+          : refuse('browserFailed', 'the database is not open');
       const to = typed(address ?? 'about:blank');
       return 'url' in to ? ok(open(identity, to.url)) : refuse(to.code, 'the address is blocked');
     },

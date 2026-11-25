@@ -36,8 +36,9 @@
   }
 
   let list = $state<HTMLElement | null>(null);
-  /** Whether they are known: without the database they are not. */
+  /** Whether they are known: without the database they are not, and nothing reads them. */
   let known = $derived(browser.status !== null && browser.status.profiles !== null);
+  let noDatabase = $derived(browser.status !== null && browser.status.profiles === null);
   const identity = (id: string): Identity => ({ kind: 'profile', id });
 
   function focus(what: 'menu' | 'handle', id: string): void {
@@ -194,8 +195,31 @@
   // ---- What cannot be undone ----
 
   let asked = $state.raw<{ what: 'clear' | 'remove'; profile: BrowserProfile } | null>(null);
-  /** The row the question was asked from. */
+  /** The row the question was asked from; when it goes, the row that takes over from it. */
   let from = '';
+
+  /** The rows as they were drawn last. */
+  let drawn: readonly string[] = [];
+  /** The row that takes over from `id` when it goes: the one after it, else the one before. */
+  function heir(before: readonly string[], now: readonly string[], id: string): string {
+    const at = before.indexOf(id);
+    const after = before.slice(at + 1).find((other) => now.includes(other));
+    return (
+      after ?? [...before.slice(0, Math.max(at, 0))].reverse().find((other) => now.includes(other)) ?? ''
+    );
+  }
+  // A row that goes, here or in another window, hands its focus on before it goes, so that the
+  // focus is never nowhere: to the next row's menu, or "Add profile" when none is left.
+  $effect.pre(() => {
+    const now = shown.map((p) => p.id);
+    const before = drawn;
+    drawn = now;
+    if (from && !now.includes(from)) from = heir(before, now, from);
+    const at = document.activeElement;
+    const item = at && list?.contains(at) ? at.closest<HTMLElement>('[data-profile-item]') : null;
+    const id = item?.dataset.profileItem;
+    if (id && !now.includes(id)) focus('menu', heir(before, now, id));
+  });
   function ask(what: 'clear' | 'remove', profile: BrowserProfile): void {
     from = profile.id;
     asked = { what, profile };
@@ -307,6 +331,7 @@
             label={t('browser.bar.more')}
             aria-label={t('browser.profiles.more', { name: profile.label })}
             icon={Ellipsis}
+            iconSize={15}
             busy={going}
             data-profile-menu={profile.id}
           />
@@ -343,7 +368,7 @@
   {#if known}
     <ul class="divide-y divide-line">
       {#each shown as profile, i (profile.id)}
-        <li data-profile-item>
+        <li data-profile-item={profile.id}>
           {#if draft?.id === profile.id}{@render form()}{:else}{@render row(profile, i)}{/if}
         </li>
       {/each}
@@ -365,6 +390,10 @@
     {/if}
   {:else if reading}
     <p class="px-3.5 py-3 text-base text-muted" role="status">{t('browser.loading')}</p>
+  {:else if noDatabase}
+    <p class="px-3.5 py-3 text-base text-muted" role="status" data-browser-unknown>
+      {t('browser.setting.noDatabase')}
+    </p>
   {:else}
     <div class="flex items-center gap-2 px-3.5 py-2 text-base text-muted" role="status" data-browser-unread>
       {t('browser.setting.unread')}
@@ -388,7 +417,8 @@
     {#if asked}
       {@const name = asked.profile.label}
       <AlertDialog.Header>
-        <AlertDialog.Title>
+        <!-- A name of 40 letters in one word breaks where it must. -->
+        <AlertDialog.Title class="min-w-0 wrap-anywhere">
           {asked.what === 'clear' ? t('browser.clear.title', { name }) : t('browser.remove.title', { name })}
         </AlertDialog.Title>
         <AlertDialog.Description>{t('browser.clear.body')}</AlertDialog.Description>

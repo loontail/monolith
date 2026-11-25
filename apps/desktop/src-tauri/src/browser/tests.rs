@@ -608,13 +608,22 @@ fn the_list_is_the_users() {
     for (label, why) in [
         ("", "profileLabel"),
         ("  ", "profileLabel"),
-        ("a\nb", "profileLabel"),
         (too_long.as_str(), "profileLabel"),
+        ("a\nb", "profileLabelHidden"),
+        ("a\tb", "profileLabelHidden"),
+        ("\u{202e}krow", "profileLabelHidden"),
+        ("\u{3164}", "profileLabelHidden"),
         ("wORK", "profileLabelTaken"),
         (" default ", "profileLabelTaken"),
+        // It looks like Work.
+        ("Wo\u{200b}rk\u{e0041}", "profileLabelTaken"),
     ] {
         assert_eq!(code(make(label, COLORS[0])).as_deref(), Some(why), "{label:?}");
     }
+    // A name of emoji is a name.
+    let coder = state.create_profile(&click(), "\u{1f469}\u{200d}\u{1f4bb} Code", COLORS[2]).unwrap();
+    assert_eq!(coder.label, "\u{1f469}\u{200d}\u{1f4bb} Code");
+    state.take_off(&click(), &coder.id).unwrap();
     for color in ["", "#000000", "red", "url(x)"] {
         assert_eq!(make("New", color).unwrap_err().kind, CommandErrorKind::InvalidValue, "{color:?}");
     }

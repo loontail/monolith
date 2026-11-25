@@ -41,6 +41,8 @@
   });
   /** Without the profiles nobody knows whose answers there are. */
   let known = $derived(browser.status !== null && browser.status.profiles !== null);
+  /** The status was read and has no profiles: the database is not open, and nothing reads them. */
+  let noDatabase = $derived(browser.status !== null && browser.status.profiles === null);
   async function again(): Promise<void> {
     if (!known) await browser.refreshProfiles();
     await read(there);
@@ -51,30 +53,58 @@
     const site = siteOf(rule.origin);
     return site.connection === 'plain' ? rule.origin : site.host || rule.origin;
   };
+  const keyOf = (g: Given) => `${identityKey(g.identity)}|${g.rule.origin}|${g.rule.feature}`;
 
   async function forget({ identity, rule }: Given): Promise<void> {
     await browser.forgetSite(identity, rule);
     await read(there);
   }
+
+  let card = $state<HTMLElement | null>(null);
+  /** The rows as they were drawn last. */
+  let drawn: readonly string[] = [];
+  // A row that goes while its Forget has the focus hands it on before it goes: to the next row's
+  // Forget, else the one before, else the list itself.
+  $effect.pre(() => {
+    const now = given?.map(keyOf) ?? [];
+    const before = drawn;
+    drawn = now;
+    const at = document.activeElement;
+    const gone = at instanceof HTMLElement && card?.contains(at) ? at.dataset.browserForget : undefined;
+    if (gone === undefined || now.includes(gone)) return;
+    const i = before.indexOf(gone);
+    const heir =
+      before.slice(i + 1).find((key) => now.includes(key)) ??
+      [...before.slice(0, Math.max(i, 0))].reverse().find((key) => now.includes(key));
+    const buttons = [...(card?.querySelectorAll<HTMLElement>('[data-browser-forget]') ?? [])];
+    (buttons.find((button) => heir !== undefined && button.dataset.browserForget === heir) ?? card)?.focus();
+  });
 </script>
 
-<div class="overflow-hidden rounded-md border border-line" aria-busy={reading} data-browser-sites>
+<div
+  class="overflow-hidden rounded-md border border-line"
+  aria-busy={reading}
+  tabindex="-1"
+  bind:this={card}
+  data-browser-sites
+>
   {#if given && known}
     <ul class="divide-y divide-line">
-      {#each given as g (`${identityKey(g.identity)}|${g.rule.origin}|${g.rule.feature}`)}
+      {#each given as g (keyOf(g))}
         {@const feature = t(FEATURE_LABEL[g.rule.feature])}
-        <li class="flex min-h-[46px] items-center gap-2.5 px-3.5 py-2" data-browser-site={g.rule.origin}>
+        <li class="flex min-h-[52px] items-center gap-2.5 px-3.5 py-2" data-browser-site={g.rule.origin}>
           <span class="min-w-0 flex-1 truncate text-base text-fg" title={g.rule.origin}>{host(g.rule)}</span>
           {#if several}<IdentityMark identity={g.identity} size={18} alone />{/if}
           <span class="shrink-0 text-base text-muted">
             {g.rule.allow ? feature : t('browser.sites.refused', { feature })}
           </span>
           <IconButton
-            size="sm"
             icon={X}
+            iconSize={15}
             label={t('browser.sites.forget')}
             aria-label={t('browser.sites.forgetOf', { feature, host: host(g.rule) })}
             onclick={() => void forget(g)}
+            data-browser-forget={keyOf(g)}
           />
         </li>
       {:else}
@@ -83,6 +113,10 @@
     </ul>
   {:else if reading}
     <p class="px-3.5 py-3 text-base text-muted" role="status">{t('browser.loading')}</p>
+  {:else if noDatabase}
+    <p class="px-3.5 py-3 text-base text-muted" role="status" data-browser-unknown>
+      {t('browser.setting.noDatabase')}
+    </p>
   {:else}
     <div class="flex items-center gap-2 px-3.5 py-2 text-base text-muted" role="status" data-browser-unread>
       {t('browser.setting.unread')}

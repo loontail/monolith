@@ -5,7 +5,7 @@
   // state: nothing in it, and nothing in an error or a limit, offers another account (C5).
   import { identityKey, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { BrowserProfileMark, Button, Menu, Tip } from '$lib/components/ui';
+  import { BrowserProfileMark, Button, fullText, Menu, Tip } from '$lib/components/ui';
   import { EyeOff, Sliders } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, ui } from '$lib/stores';
@@ -53,7 +53,7 @@
             data-measure="browser-identity"
           >
             {#snippet leading()}<IdentityMark identity={page.identity} size={20} />{/snippet}
-            {#if !compact}<span class="truncate">{name}</span>{/if}
+            {#if !compact}<span class="truncate" use:fullText>{name}</span>{/if}
           </Button>
         {/snippet}
       </Tip>
@@ -79,7 +79,7 @@
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Divider />
-      <Menu.Item icon={Sliders} onselect={() => ui.openSettings('browser')}>
+      <Menu.Item icon={Sliders} onselect={() => ui.openSettings('browser', { row: 'browserProfiles' })}>
         {t('browser.identity.manage')}
       </Menu.Item>
     </div>

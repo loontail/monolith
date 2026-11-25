@@ -30,8 +30,12 @@
     onclick: () => void browser.history(page.id, 'reload'),
   });
   const again = (label: string): Action => ({ label, onclick: () => browser.reopen(page.id) });
-  /** Something to open again: a file, or an address. */
-  let reopens = $derived(page.target !== null || page.last !== null);
+  /** It opens again as it was, a file or an address: not as a profile that is gone, which never opens. */
+  let reopens = $derived(
+    (page.target !== null || page.last !== null) &&
+      page.error?.code !== 'profileGone' &&
+      !browser.profileGone(page.identity),
+  );
 
   let view = $derived.by((): View | null => {
     if (browser.status && !browser.available)

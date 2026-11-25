@@ -5,6 +5,29 @@
 
 import { mock, openFiles, openSettings, pause, ref } from './lib.mjs';
 
+/** "Manage profiles" from a new tab's chip: the settings have the focus and show the profiles. */
+async function manage(page) {
+  await pause(page, 600);
+  await page.keyboard.press('Control+Shift+KeyB');
+  await pause(page, 600);
+  await page.locator('[data-browser-identity]').first().click();
+  await page.getByRole('menuitem', { name: 'Manage profiles' }).click();
+  await page.locator('[data-browser-profiles]').waitFor();
+  await pause(page, 500);
+  if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))))
+    throw new Error('the settings do not have the focus');
+  const seen = await page.evaluate(() => {
+    const list = document.querySelector('[data-browser-profiles]')?.getBoundingClientRect();
+    const view = document
+      .querySelector('[data-browser-profiles]')
+      ?.closest('.overflow-y-auto')
+      ?.getBoundingClientRect();
+    return list && view ? Math.min(list.bottom, view.bottom) - Math.max(list.top, view.top) : 0;
+  });
+  // Its first rows at least.
+  if (seen < 100) throw new Error(`the profiles are out of view (${seen} px seen)`);
+}
+
 // ---- What the pictures measure (browser.md 2.1-2.6) ----
 
 const BAR = {
@@ -449,17 +472,55 @@ export const scenes = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
-  // "Manage profiles", also from a new tab, whose address does not take the focus then.
-  'browser-manage': mock('demo,open:m1', async (page) => {
+  // "Manage profiles", also from a new tab, whose address does not take the focus then; the
+  // settings open at the profiles, also in the smallest window.
+  'browser-manage': mock('demo,open:m1', async (page) => manage(page)),
+  'browser-manage-narrow': mock('demo,open:m1', async (page, { resize }) => {
+    await resize(900, 560);
+    await manage(page);
+  }),
+  // A profile with a page open goes: its tab closes, and the focus is on the next row (writes
+  // browser-remove-1-question.png).
+  'browser-remove': mock('demo,open:m1,browser,browser-two', async (page, { shot }) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: /Conpty notes/u }).waitFor();
+    await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.keyboard.press('Control+Shift+KeyB');
-    await pause(page, 600);
-    await page.locator('[data-browser-identity]').first().click();
-    await page.getByRole('menuitem', { name: 'Manage profiles' }).click();
-    await page.locator('[data-browser-profiles]').waitFor();
+    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-menu="b2"]').click();
+    await page.locator('[data-profile-remove]').click();
+    await pause(page, 400);
+    await shot('browser-remove-1-question');
+    await page.locator('[data-browser-confirm="remove"]').click();
+    await pause(page, 700);
+    const focused = await page.evaluate(() =>
+      document.activeElement instanceof HTMLElement ? document.activeElement.dataset.profileMenu : null,
+    );
+    if (focused !== 'b3') throw new Error(`the focus is on ${focused ?? 'nothing of the list'}`);
+    await page.keyboard.press('Escape');
     await pause(page, 500);
-    if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))))
-      throw new Error('the settings do not have the focus');
+    if ((await page.getByRole('tab', { name: /Conpty notes/u }).count()) > 0)
+      throw new Error('its page stayed');
+  }),
+  // A name of 40 letters in one word: the question breaks it and keeps its buttons in its box.
+  'browser-profiles-long': mock('demo,open:m1', async (page, { resize }) => {
+    await resize(900, 560);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-profile-add]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-add]').click();
+    await page.keyboard.type('W'.repeat(40));
+    await page.keyboard.press('Enter');
+    await pause(page, 400);
+    await page.locator('[data-profile-menu^="new"]').click();
+    await page.locator('[data-profile-remove]').click();
+    await pause(page, 400);
+    const dialog = await page.locator('[role="alertdialog"]').boundingBox();
+    for (const button of await page.locator('[role="alertdialog"] button').all()) {
+      const box = await button.boundingBox();
+      if (!dialog || !box || box.x < dialog.x || box.x + box.width > dialog.x + dialog.width)
+        throw new Error('a button stands outside the question');
+    }
   }),
   'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);

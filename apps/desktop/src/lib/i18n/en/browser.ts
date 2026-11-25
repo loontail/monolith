@@ -171,6 +171,7 @@ export const browser = area(['browser.'], {
   'browser.error.profileGone': 'This profile was removed.',
   'browser.error.profileLast': 'The last profile stays.',
   'browser.error.profileLabel': 'A name has 1 to 40 characters.',
+  'browser.error.profileLabelHidden': 'A name cannot hold hidden characters.',
   'browser.error.profileLabelTaken': 'Another profile has this name.',
   'browser.error.failed': 'The browser could not do that',
 
@@ -188,7 +189,8 @@ export const browser = area(['browser.'], {
   'browser.setting.components': 'Component downloads',
   'browser.setting.components.note':
     'The browser engine fetches certificate, tracking-protection and media components from Microsoft. Off keeps it quiet, with older lists.',
-  'browser.setting.unread': 'Could not be read.',
+  'browser.setting.unread': 'Could not be read',
+  'browser.setting.noDatabase': 'Not available without the database',
   'browser.setting.stale': 'Open pages keep the old setting until they are closed.',
   'browser.profiles': 'Browser profiles',
   'browser.profiles.first': 'Default',
