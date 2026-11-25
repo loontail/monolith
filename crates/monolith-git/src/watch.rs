@@ -69,6 +69,8 @@ pub enum News {
     Lost {
         id: String,
     },
+    /// Nor is the folder: what comes and goes in it is not heard of.
+    FolderLost,
 }
 
 /// A checkout to watch.
@@ -350,8 +352,8 @@ enum Msg {
     Reload(usize),
     /// Events were lost.
     Lost,
-    /// These checkouts are not watched any more.
-    Ended(Vec<usize>),
+    /// These checkouts are not watched any more, and whether the folder is not.
+    Ended(Vec<usize>, bool),
     Stop,
 }
 
@@ -478,9 +480,12 @@ impl Batcher {
                 Some(Msg::Means(means)) => self.take(means),
                 Some(Msg::Reload(at)) => self.classifier.reload(at),
                 Some(Msg::Lost) => self.lost = true,
-                Some(Msg::Ended(all)) => {
+                Some(Msg::Ended(all, folder)) => {
                     for at in all {
                         (self.sink)(News::Lost { id: self.classifier.checkouts[at].id.clone() });
+                    }
+                    if folder {
+                        (self.sink)(News::FolderLost);
                     }
                 }
                 Some(Msg::Stop) | None => return,
@@ -511,6 +516,7 @@ pub struct RepoWatch {
     _watcher: Option<RecommendedWatcher>,
     tx: mpsc::Sender<Msg>,
     ended: Arc<AtomicBool>,
+    folder: Arc<AtomicBool>,
 }
 
 impl Drop for RepoWatch {
@@ -526,8 +532,14 @@ impl RepoWatch {
         self.ended.load(Ordering::SeqCst)
     }
 
+    /// Repositories that come and go in the folder are heard of.
+    pub fn watches_folder(&self) -> bool {
+        self.folder.load(Ordering::SeqCst)
+    }
+
     /// Watches `targets`, and `folder` for repositories that come and go in it. A checkout whose
-    /// folders cannot be watched is reported as [`News::Lost`] at once.
+    /// folders cannot be watched is reported as [`News::Lost`] at once, and the folder as
+    /// [`News::FolderLost`].
     pub fn start(folder: Option<&Path>, targets: Vec<Target>, noise: Noise, sink: Sink) -> std::io::Result<RepoWatch> {
         let checkouts: Vec<Checkout> = targets.into_iter().map(Checkout::new).collect();
         let ignored = RwLock::new(checkouts.iter().map(Checkout::ignored).collect());
@@ -554,12 +566,15 @@ impl RepoWatch {
         let folders = outermost(&folders);
         let watched: Vec<Vec<String>> = folders.iter().map(|f| folded(f)).collect();
         let ended = Arc::new(AtomicBool::new(false));
-        let handler_ended = Arc::clone(&ended);
+        let watches_folder = Arc::new(AtomicBool::new(folder.is_some()));
+        let (handler_ended, handler_folder) = (Arc::clone(&ended), Arc::clone(&watches_folder));
         let below_of = Arc::clone(&classifier);
         // Says that the watch of `root` ended.
         let end = move |tx: &mpsc::Sender<Msg>, root: &[String]| {
             handler_ended.store(true, Ordering::SeqCst);
-            let _ = tx.send(Msg::Ended(below_of.seen_through(root)));
+            let folder = below_of.folder.as_ref().is_some_and(|f| below(f, root).is_some());
+            let was = folder && handler_folder.swap(false, Ordering::SeqCst);
+            let _ = tx.send(Msg::Ended(below_of.seen_through(root), was));
         };
         let handler = move |res: notify::Result<notify::Event>| match res {
             Ok(event) => {
@@ -609,6 +624,10 @@ impl RepoWatch {
                 sink(News::Lost { id: c.id.clone() });
             }
         }
+        if classifier.folder.as_ref().is_some_and(|f| lost.iter().any(|l| below(f, l).is_some())) {
+            watches_folder.store(false, Ordering::SeqCst);
+            sink(News::FolderLost);
+        }
         let batcher = Batcher {
             pending: vec![Pending::default(); classifier.checkouts.len()],
             classifier,
@@ -620,7 +639,7 @@ impl RepoWatch {
             lost_wait: LOST_EVERY,
         };
         std::thread::Builder::new().name("monolith-git-watch".into()).spawn(move || batcher.run(&rx))?;
-        Ok(RepoWatch { _watcher: watcher, tx, ended })
+        Ok(RepoWatch { _watcher: watcher, tx, ended, folder: watches_folder })
     }
 }
 
@@ -949,5 +968,14 @@ mod tests {
         let _watch = RepoWatch::start(None, vec![target(&git, "here", &root), gone], quiet(), sink).unwrap();
         heard.wait("lost", |h| h.0.lock().unwrap().contains(&News::Lost { id: "gone".into() }));
         assert!(!heard.0.lock().unwrap().contains(&News::Lost { id: "here".into() }));
+        // The folder itself.
+        for (folder, seen) in [(tmp.path().join("nowhere"), false), (root, true)] {
+            let (heard, sink) = Heard::new();
+            let watch = RepoWatch::start(Some(&folder), Vec::new(), quiet(), sink).unwrap();
+            assert_eq!(watch.watches_folder(), seen);
+            assert_eq!(heard.0.lock().unwrap().contains(&News::FolderLost), !seen);
+        }
+        let (_, sink) = Heard::new();
+        assert!(!RepoWatch::start(None, Vec::new(), quiet(), sink).unwrap().watches_folder());
     }
 }

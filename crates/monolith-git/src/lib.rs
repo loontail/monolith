@@ -17,10 +17,11 @@
 //!   repository's hooks (`core.hooksPath` may point into the repository) takes a
 //!   [`HookConsent`].
 //!
-//! **Reading.** A read changes no byte of the git folder, never reaches the network and never
-//! runs a program the repository's own settings name.
+//! **Reading.** A read changes no byte of the git folder, asks no remote and never runs a program
+//! the repository's own settings name; where these or its links lead to another computer, git is
+//! not started ([`reach`]).
 //! - [`Git::probe`] ([`checkout`]): what git says of a folder, remembered until something it
-//!   depends on changes; [`config`] its settings.
+//!   depends on changes; [`config`] its settings; [`lfs`] files Git LFS keeps, without running it.
 //! - [`status`], [`state`], [`refs`], [`graph`], [`history`], [`diff`], [`blame`], [`blob`],
 //!   [`conflicts`], [`submodule`]: the views' reads. Their output formats are git's porcelain
 //!   ones; nothing is decoded that line picks need as bytes.
@@ -49,12 +50,14 @@ pub mod identity;
 pub mod includes;
 pub mod invocation;
 pub mod launch;
+pub mod lfs;
 pub mod links;
 pub mod location;
 pub mod locks;
 pub mod porcelain;
 pub mod ports;
 pub mod progress;
+pub mod reach;
 pub mod refs;
 pub mod remote_url;
 mod repo;
@@ -124,16 +127,19 @@ pub fn native_path(text: &str) -> PathBuf {
     if cfg!(windows) { PathBuf::from(text.replace('/', "\\")) } else { PathBuf::from(text) }
 }
 
+/// What two spellings of one local path have in common (case aside on Windows; separators and a
+/// trailing separator ignored). No IO.
+pub(crate) fn path_text(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('/', "\\");
+    let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
+    let s = s.trim_end_matches('\\').to_string();
+    if cfg!(windows) { s.to_lowercase() } else { s }
+}
+
 /// True when two local paths name the same folder (case-insensitive on Windows,
 /// separators and a trailing separator ignored). No IO.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| {
-        let s = p.to_string_lossy().replace('/', "\\");
-        let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
-        let s = s.trim_end_matches('\\').to_string();
-        if cfg!(windows) { s.to_lowercase() } else { s }
-    };
-    norm(a) == norm(b)
+    path_text(a) == path_text(b)
 }
 
 /// [`same_path`], or two spellings of one folder that is there (git prints the real path of what
@@ -145,14 +151,13 @@ pub fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// True when `path` is `root` or inside it (the same normalization as [`same_path`]).
 pub fn path_within(path: &Path, root: &Path) -> bool {
-    let norm = |p: &Path| {
-        let s = p.to_string_lossy().replace('/', "\\");
-        let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
-        let s = s.trim_end_matches('\\').to_string();
-        if cfg!(windows) { s.to_lowercase() } else { s }
-    };
-    let (p, r) = (norm(path), norm(root));
+    let (p, r) = (path_text(path), path_text(root));
     p == r || p.strip_prefix(&r).is_some_and(|rest| rest.starts_with('\\'))
+}
+
+/// [`path_within`], also by another spelling of a folder that is there (a link on the way).
+pub fn folder_within(path: &Path, root: &Path) -> bool {
+    path_within(path, root) || path_within(&reach::real(path), &reach::real(root))
 }
 
 #[cfg(test)]

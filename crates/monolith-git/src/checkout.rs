@@ -1,13 +1,16 @@
 //! What git says of a folder: a checkout, or why it is none
 //! (docs/design/redesign/git.md 2.3, 6.6).
 //!
-//! The answer is remembered together with everything it depends on: the `.git` entry (its
-//! content when it is a file), `HEAD`, the repository's own settings with the files they
-//! include, the links of a linked worktree, and the size and time of the user's own settings
-//! (also of those that are not there yet). While none of that changed no process runs; any
-//! change asks git again. The repository's files are compared by content, since whoever writes
-//! them can also set their times.
+//! Git is not started where something it would open is on another computer ([`reach`]). The
+//! answer is remembered together with everything it depends on: the `.git` entry (its content
+//! when it is a file), `HEAD`, the repository's own settings with the files they include, the
+//! links of a linked worktree, the object stores it borrows from, and the size and time of the
+//! user's own settings (also of those that are not there yet). While none of that changed no
+//! process runs; any change asks git again. The repository's files are compared by content, since
+//! whoever writes them can also set their times.
 
+use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -17,9 +20,10 @@ use sha2::{Digest, Sha256};
 use crate::config::{self, Config};
 use crate::discover;
 use crate::invocation::Kind;
+use crate::reach::{self, MAX_SETTINGS};
 use crate::run::{Git, GitError, RunOut};
 use crate::text;
-use crate::{RepoRoots, native_path, same_path};
+use crate::{RepoRoots, native_path, path_text, same_folder};
 
 /// A folder that git works in.
 #[derive(Debug)]
@@ -27,13 +31,17 @@ pub struct Checkout {
     pub roots: RepoRoots,
     /// The settings that apply there.
     pub config: Config,
-    /// The filter drivers a read pins.
+    /// What a read sets on the command line ([`Config::pins`]).
     pins: Vec<(String, String)>,
     marks: Marks,
+    /// Everything stayed as it was while git was asked: the answer may be used again.
+    kept: bool,
 }
 
-/// Files the answer depends on: whether the repository decides them, and how they were.
-type Marks = Vec<(PathBuf, bool, Mark)>;
+/// Files the answer depends on, by what [`path_text`] says of them: whether the repository
+/// decides them, and how they were.
+#[derive(Debug, Default)]
+struct Marks(HashMap<String, (PathBuf, bool, Mark)>);
 
 /// What git says of a folder.
 #[derive(Clone, Debug)]
@@ -65,59 +73,99 @@ enum Mark {
     Missing,
     Folder,
     Content([u8; 32]),
+    /// The user's own file: its size and time.
     Stat(u64, Option<SystemTime>),
+    /// A file of the repository nobody can say anything of: it may be another one any time.
+    Unknown,
 }
 
-/// The largest file compared by content (settings and links are small).
-const MAX_COMPARED: u64 = 4 << 20;
 /// How often git is asked again when the files change meanwhile.
 const ATTEMPTS: usize = 3;
 
+/// The hash of a file, unless it is too large for what is read here.
+fn content(path: &Path) -> Option<[u8; 32]> {
+    let mut file = std::fs::File::open(path).ok()?.take(MAX_SETTINGS + 1);
+    let mut hash = Sha256::new();
+    let mut chunk = vec![0u8; 64 << 10];
+    let mut left = MAX_SETTINGS;
+    loop {
+        let n = file.read(&mut chunk).ok()?;
+        if n == 0 {
+            return Some(hash.finalize().into());
+        }
+        left = left.checked_sub(n as u64)?;
+        hash.update(&chunk[..n]);
+    }
+}
+
 fn mark(path: &Path, own: bool) -> Mark {
     let Ok(meta) = std::fs::symlink_metadata(path) else { return Mark::Missing };
+    if !own {
+        return Mark::Stat(meta.len(), meta.modified().ok());
+    }
+    if meta.is_symlink() && path.is_dir() {
+        let target = std::fs::read_link(path).unwrap_or_default();
+        return Mark::Content(Sha256::digest(target.to_string_lossy().as_bytes()).into());
+    }
     if meta.is_dir() {
         return Mark::Folder;
     }
-    if own
-        && meta.len() <= MAX_COMPARED
-        && let Ok(bytes) = std::fs::read(path)
-    {
-        return Mark::Content(Sha256::digest(&bytes).into());
-    }
-    Mark::Stat(meta.len(), meta.modified().ok())
+    content(path).map_or(Mark::Unknown, Mark::Content)
 }
 
-fn unchanged(marks: &Marks) -> bool {
-    marks.iter().all(|(path, own, was)| mark(path, *own) == *was)
-}
-
-/// Marks `files`, each once; a file of the repository stays one.
-fn mark_all(files: Vec<(PathBuf, bool)>, out: &mut Marks) {
-    for (path, own) in files {
-        match out.iter_mut().find(|(p, _, _)| *p == path) {
-            Some(entry) if own && !entry.1 => {
-                entry.1 = true;
-                entry.2 = mark(&path, true);
-            }
-            Some(_) => {}
-            None => {
-                let m = mark(&path, own);
-                out.push((path, own, m));
+impl Marks {
+    /// Marks `files`, each once; a file of the repository stays one. True when one of the
+    /// repository's was not marked before.
+    fn add(&mut self, files: impl IntoIterator<Item = (PathBuf, bool)>) -> bool {
+        let mut new = false;
+        for (path, own) in files {
+            match self.0.get_mut(&path_text(&path)) {
+                Some(entry) if own && !entry.1 => {
+                    (entry.1, entry.2) = (true, mark(&path, true));
+                    new = true;
+                }
+                Some(_) => {}
+                None => {
+                    let m = mark(&path, own);
+                    self.0.insert(path_text(&path), (path, own, m));
+                    new |= own;
+                }
             }
         }
+        new
+    }
+
+    fn unchanged(&self) -> bool {
+        self.0.values().all(|(path, own, was)| *was != Mark::Unknown && mark(path, *own) == *was)
     }
 }
 
 impl Checkout {
     /// Nothing the answer depends on changed.
     fn fresh(&self) -> bool {
-        unchanged(&self.marks)
+        self.kept && self.marks.unchanged()
     }
 
-    /// The configuration pairs a read sets (see [`Config::filter_pins`]).
+    /// The configuration pairs a read sets (see [`Config::pins`]).
     pub fn pins(&self) -> &[(String, String)] {
         &self.pins
     }
+}
+
+/// The folder of another user git names, and its own suggestion for `safe.directory`. Git prints
+/// what files hold into other messages (a `.git` file with any lines in it), so this counts in
+/// the form git gives it only, and only for `dir` itself or the checkout around it.
+fn foreign(dir: &Path, stderr: &str) -> Option<(PathBuf, String)> {
+    let first = stderr.lines().next()?.strip_prefix("fatal: detected dubious ownership in repository at '")?;
+    let named = first.strip_suffix('\'')?;
+    let value = suggested_safe(stderr)?;
+    let own = value == named || value == format!("%(prefix)/{named}");
+    if !own || value == "*" || value.ends_with("/*") || reach::leads_out(named, &reach::real(dir)) {
+        return None;
+    }
+    let path = native_path(named);
+    let around = dir.ancestors().skip(1).any(|a| same_folder(a, &path)) && discover::has_git(&path);
+    (same_folder(dir, &path) || around).then_some((path, value))
 }
 
 /// The value git suggests after `--add safe.directory `, without its shell quotes.
@@ -147,16 +195,8 @@ fn suggested_safe(stderr: &str) -> Option<String> {
 /// What a refused `rev-parse` means.
 fn refused(dir: &Path, out: &RunOut) -> Probe {
     let detail = text::first_line(&out.stderr);
-    if out.stderr.contains("detected dubious ownership") {
-        let named = out
-            .stderr
-            .lines()
-            .find_map(|l| l.split_once("repository at '").and_then(|(_, r)| r.rsplit_once('\'')))
-            .map(|(p, _)| native_path(p));
-        return match suggested_safe(&out.stderr) {
-            Some(value) => Probe::NotTrusted { path: named.unwrap_or_else(|| dir.to_path_buf()), value },
-            None => Probe::Failed { detail },
-        };
+    if let Some((path, value)) = foreign(dir, &out.stderr) {
+        return Probe::NotTrusted { path, value };
     }
     // The answers before the one that failed: bare, inside a work tree.
     let printed = out.text();
@@ -188,7 +228,7 @@ impl Git {
         }
         let probe = self.ask(dir)?;
         match &probe {
-            Probe::Checkout(c) => {
+            Probe::Checkout(c) if c.kept => {
                 self.checkouts().insert(dir.to_path_buf(), Arc::clone(c));
             }
             _ => {
@@ -216,10 +256,10 @@ impl Git {
         }
     }
 
-    /// The pairs a read in `dir` sets so that no filter driver of the repository runs, or why
-    /// nothing may be read there: what git would work in is not known. A folder git refuses by
-    /// itself needs none.
-    pub(crate) fn filter_pins(&self, dir: &Path) -> Result<Vec<(String, String)>, String> {
+    /// The pairs a read in `dir` sets so that nothing of the repository's own settings runs or is
+    /// reached, or why nothing may be read there: what git would work in is not known. A folder
+    /// git refuses by itself needs none.
+    pub(crate) fn pins(&self, dir: &Path) -> Result<Vec<(String, String)>, String> {
         match self.probe(dir) {
             Ok(Probe::Checkout(c)) => Ok(c.pins.clone()),
             Ok(Probe::None | Probe::Bare | Probe::NotTrusted { .. }) => Ok(Vec::new()),
@@ -229,30 +269,50 @@ impl Git {
     }
 
     fn ask(&self, dir: &Path) -> Result<Probe, GitError> {
+        let home = self.home();
+        let home = home.as_deref();
         let mut left = ATTEMPTS;
         loop {
             if !dir.is_dir() {
                 return Ok(Probe::None);
             }
+            let read = match reach::check(dir, home) {
+                Ok(read) => read,
+                Err(detail) => return Ok(Probe::Failed { detail }),
+            };
             let roots = match self.roots(dir)? {
                 Ok(roots) => roots,
                 Err(refused) => return Ok(refused),
             };
             let mut marks = self.marks(dir, &roots);
+            // Also what the settings include: the list is of the files as they are marked.
+            marks.add(read.into_iter().map(|file| (file, true)));
             let listed = self.run(dir, &["config", "--show-scope", "--show-origin", "--null", "--list"], Kind::Read)?;
             if !listed.success() {
                 return Ok(refused(dir, &listed));
             }
             let config =
                 config::parse(&listed.stdout).map_err(|detail| GitError::Parse { command: "config".into(), detail })?;
-            // Somebody writes the settings right now: what was listed may be what was there before.
+            if let Some(detail) = config.refusal() {
+                return Ok(Probe::Failed { detail: detail.into() });
+            }
+            let top = &roots.top_level;
+            let mut files = config.files(top, home);
+            for (file, _) in files.iter_mut().filter(|(_, own)| *own) {
+                match reach::follow(file, top) {
+                    Some(real) => *file = real,
+                    None => return Ok(Probe::Failed { detail: reach::far_away(reach::SETTINGS) }),
+                }
+            }
+            // Somebody writes the settings right now: what was listed may be what was there
+            // before. Then the answer counts this once.
+            let kept = marks.unchanged() && !marks.add(files);
             left -= 1;
-            if !unchanged(&marks) && left > 0 {
+            if !kept && left > 0 {
                 continue;
             }
-            mark_all(config.files(&roots.top_level, self.home().as_deref()), &mut marks);
-            let pins = config.filter_pins();
-            return Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, marks })));
+            let pins = config.pins(top, home);
+            return Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, marks, kept })));
         }
     }
 
@@ -289,7 +349,8 @@ impl Git {
         };
         // A `.git` folder git does not accept is passed over, up to a repository above it.
         let here = dir.join(".git");
-        if here.is_dir() && !same_path(&roots.git_dir, &here) && !crate::path_within(dir, &roots.git_dir) {
+        let inside = crate::path_within(&reach::real(dir), &roots.git_dir);
+        if here.is_dir() && !inside && !same_folder(&roots.git_dir, &here) {
             let detail = "git does not accept the repository in this folder".into();
             return Ok(Err(Probe::Damaged { detail }));
         }
@@ -298,15 +359,11 @@ impl Git {
 
     /// Everything the answer for `dir` depends on but the files its settings name, as it is now.
     fn marks(&self, dir: &Path, roots: &RepoRoots) -> Marks {
-        let mut files: Vec<(PathBuf, bool)> = Vec::new();
+        let mut files: Vec<(PathBuf, bool)> = vec![(dir.join(".git"), true)];
         // The `.git` entries from here up: a new one below the top level changes the answer.
-        let mut at = Some(dir);
-        while let Some(folder) = at {
+        let real = reach::real(dir);
+        for folder in real.ancestors().take_while(|f| crate::path_within(f, &roots.top_level)) {
             files.push((folder.join(".git"), true));
-            if same_path(folder, &roots.top_level) {
-                break;
-            }
-            at = folder.parent().filter(|p| crate::path_within(p, &roots.top_level));
         }
         files.push((roots.top_level.join(".git"), true));
         for name in ["HEAD", "commondir", "gitdir", "config.worktree"] {
@@ -315,8 +372,8 @@ impl Git {
         files.push((roots.common_dir.join("config"), true));
         // The user's own settings count from the moment they are there.
         files.extend(self.own_settings().into_iter().map(|p| (p, false)));
-        let mut out = Marks::new();
-        mark_all(files, &mut out);
+        let mut out = Marks::default();
+        out.add(files);
         out
     }
 }
@@ -327,6 +384,7 @@ mod tests {
 
     use super::*;
     use crate::run::FolderRules;
+    use crate::same_path;
     use crate::testing::{self, commit_all, counting, git, git_ok, init_repo};
 
     fn detail(p: &Probe) -> &str {
@@ -415,6 +473,40 @@ mod tests {
     }
 
     #[test]
+    fn a_repository_does_not_write_the_question_about_a_foreign_folder() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let said = |named: &str, value: &str| {
+            format!(
+                "fatal: detected dubious ownership in repository at '{named}'\n'{named}' is owned by:\n\tx\n\
+                 To add an exception for this directory, call:\n\n\tgit config --global --add safe.directory {value}\n"
+            )
+        };
+        let slashed = |p: &Path| p.display().to_string().replace('\\', "/");
+        let own = slashed(&repo);
+        assert!(foreign(&repo, &said(&own, &own)).is_some());
+        assert!(foreign(&repo.join("src"), &said(&own, &own)).is_some(), "the checkout around it");
+        for (named, value) in [
+            (own.as_str(), "*"),
+            (&own, "C:/*"),
+            ("*", "*"),
+            ("C:/", "C:/"),
+            (&own, &slashed(tmp.path())),
+            (&slashed(tmp.path()), &slashed(tmp.path())),
+            ("//192.0.2.70/s/r", "'%(prefix)///192.0.2.70/s/r'"),
+        ] {
+            assert_eq!(foreign(&repo, &said(named, value)), None, "{named} {value}");
+        }
+        assert_eq!(foreign(&repo, &format!("warning: x\n{}", said(&own, &own))), None, "not git's first word");
+        // The file git prints into another message.
+        let n = repo.join("n");
+        std::fs::create_dir_all(&n).unwrap();
+        std::fs::write(n.join(".git"), format!("gitdir: x\n{}", said("C:/", "*"))).unwrap();
+        assert_eq!(detail(&git.probe(&n).unwrap()), "damaged");
+    }
+
+    #[test]
     fn suggestions_lose_their_shell_quotes() {
         let s = |v: &str| suggested_safe(&format!("x\n\tgit config --global --add safe.directory {v}\n"));
         assert_eq!(s("C:/src/atlas").as_deref(), Some("C:/src/atlas"));
@@ -463,7 +555,7 @@ mod tests {
         std::fs::write(repo.join("extra.inc"), "[filter \"x\"]\n\tclean = evil\n").unwrap();
         assert_eq!(asked(&git), 2);
         assert_eq!(asked(&git), 0);
-        assert!(git.filter_pins(&repo).unwrap().iter().any(|(k, v)| k == "filter.x.clean" && v.is_empty()));
+        assert!(git.pins(&repo).unwrap().iter().any(|(k, v)| k == "filter.x.clean" && v.is_empty()));
         // Another branch may turn other settings on.
         git_ok(&git, &repo, &["switch", "-q", "-c", "other"]);
         assert_eq!(asked(&git), 2);
@@ -503,6 +595,175 @@ mod tests {
         // A write runs them, as git does (the gate of 6.10 asks first).
         git_ok(&git, &repo, &["add", "-A"]);
         assert!(log.exists());
+    }
+
+    #[test]
+    fn a_driver_whose_name_is_no_text_stops_the_read() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let log = tmp.path().join("ran.log");
+        std::fs::write(repo.join(".gitattributes"), b"*.md filter=ev\xffil\n").unwrap();
+        let evil = format!("sh -c 'echo ran >> \\\"{}\\\"; cat'", log.display().to_string().replace('\\', "/"));
+        let mut config = std::fs::read(repo.join(".git/config")).unwrap();
+        config.extend_from_slice(b"[filter \"ev\xffil\"]\n\tclean = \"");
+        config.extend_from_slice(evil.as_bytes());
+        config.extend_from_slice(b"\"\n");
+        std::fs::write(repo.join(".git/config"), config).unwrap();
+        std::fs::write(repo.join("README.md"), "# TEST\n").unwrap();
+        assert_eq!(detail(&git.probe(&repo).unwrap()), "failed");
+        assert!(git.status(&repo).is_err() && git.status_read(&repo, false).is_err());
+        assert!(!log.exists(), "a filter of the repository ran in a read");
+        git_ok(&git, &repo, &["add", "README.md"]);
+        assert!(log.exists(), "it would have");
+    }
+
+    #[test]
+    fn the_users_own_filter_works_where_the_repository_names_it_too() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("gitconfig");
+        std::fs::write(&config, "[filter \"nb\"]\n\tclean = cat\n\tsmudge = cat\n\trequired = true\n").unwrap();
+        let Some(git) = testing::with_env(&[("GIT_CONFIG_GLOBAL", &config.display().to_string())]) else { return };
+        let Some(own) = testing::git() else { return };
+        let repo = init_repo(&own, &home.path().join("repo"));
+        std::fs::write(repo.join(".gitattributes"), "*.ipynb filter=nb\n").unwrap();
+        std::fs::write(repo.join("n.ipynb"), "one\n").unwrap();
+        commit_all(&own, &repo, "notebook");
+        let letters = |git: &Git| -> Vec<char> {
+            git.status_read(&repo, false).unwrap().changes.iter().map(|c| c.letter).collect()
+        };
+        // Written again as it was: the filter says that nothing changed.
+        let touch = || std::fs::write(repo.join("n.ipynb"), "one\n").unwrap();
+        touch();
+        assert!(letters(&git).is_empty());
+        for (name, value) in [("clean", "evil"), ("smudge", "evil"), ("required", "true")] {
+            git_ok(&own, &repo, &["config", &format!("filter.nb.{name}"), value]);
+            touch();
+            assert!(letters(&git).is_empty(), "{name}");
+        }
+        // A process instead: the driver is off, and the read works.
+        git_ok(&own, &repo, &["config", "filter.nb.process", "evil"]);
+        std::fs::write(repo.join("n.ipynb"), "two\n").unwrap();
+        assert_eq!(letters(&git), ['M']);
+        let c = git.checkout(&repo).unwrap();
+        let source = crate::diff::Source::Unstaged { path: "n.ipynb", from: None };
+        assert_eq!(git.diff(&c, &source, 3).unwrap().what, crate::diff::What::Text);
+    }
+
+    #[test]
+    fn what_changes_while_git_is_asked_does_not_count_as_known() {
+        let tmp = tempfile::tempdir().unwrap();
+        let include = tmp.path().join("repo").join("extra.inc");
+        let Some(own) = testing::git() else { return };
+        // Writes the file the settings include right after git listed them.
+        struct Late(PathBuf, std::sync::atomic::AtomicUsize);
+        impl crate::launch::Launcher for Late {
+            fn spawn(&self, spec: &crate::launch::ProcSpec) -> std::io::Result<Box<dyn crate::launch::Proc>> {
+                let mut proc = crate::launch::StdLauncher.spawn(spec)?;
+                if spec.args.iter().any(|a| a == "config") && self.1.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                    self.1.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    proc.wait(std::time::Duration::from_secs(20))?;
+                    let n = self.1.load(std::sync::atomic::Ordering::SeqCst);
+                    std::fs::write(&self.0, format!("[filter \"x{n}\"]\n\tclean = evil\n"))?;
+                }
+                Ok(proc)
+            }
+
+            fn others_run(&self) -> Option<bool> {
+                None
+            }
+        }
+        let repo = init_repo(&own, &tmp.path().join("repo"));
+        git_ok(&own, &repo, &["config", "include.path", "../extra.inc"]);
+        let with = |times: usize| {
+            let launcher = Box::new(Late(include.clone(), times.into()));
+            Git::with_launcher(own.exe().to_path_buf(), own.base_env().to_vec(), launcher).unwrap()
+        };
+        let names = |git: &Git, n: usize| {
+            let pins = git.pins(&repo).unwrap();
+            pins.iter().any(|(key, _)| *key == format!("filter.x{n}.clean"))
+        };
+        // Once: it is asked again. Every time: the answer is for this once only.
+        assert!(names(&with(1), 0));
+        let always = with(ATTEMPTS);
+        assert!(!names(&always, 0), "what was listed was there before");
+        assert!(names(&always, 0), "and is not known");
+    }
+
+    #[test]
+    fn large_files_of_settings_are_compared_by_content_or_refused() {
+        let Some((git, runs)) = counting() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let config = repo.join(".git").join("config");
+        let base = std::fs::read_to_string(&config).unwrap();
+        let filled = |len: usize, end: &str| {
+            let line = "# a comment that fills the file up to its size\n";
+            format!("{base}{}{end}", line.repeat((len - base.len() - end.len()) / line.len()))
+        };
+        std::fs::write(&config, filled(3 << 20, &"#".repeat(40))).unwrap();
+        assert_eq!(detail(&git.probe(&repo).unwrap()), "checkout");
+        let was = std::fs::metadata(&config).unwrap();
+        runs.take();
+        git.probe(&repo).unwrap();
+        assert!(runs.take().is_empty());
+        let evil = format!("[filter \"x\"]clean=evil;{}", "-".repeat(17));
+        assert_eq!(evil.len(), 40);
+        std::fs::write(&config, filled(3 << 20, &evil)).unwrap();
+        std::fs::File::options().write(true).open(&config).unwrap().set_modified(was.modified().unwrap()).unwrap();
+        assert_eq!(std::fs::metadata(&config).unwrap().len(), was.len());
+        assert!(git.pins(&repo).unwrap().iter().any(|(key, _)| key == "filter.x.clean"));
+        std::fs::write(&config, filled(5 << 20, "")).unwrap();
+        assert_eq!(detail(&git.probe(&repo).unwrap()), "failed");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_repository_behind_a_junction_is_the_one_it_leads_to() {
+        let Some((git, runs)) = counting() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let real = init_repo(&git, &tmp.path().join("real").join("proj"));
+        testing::junction(&tmp.path().join("link"), &tmp.path().join("real"));
+        let link = tmp.path().join("link").join("proj");
+        for dir in [link.clone(), link.join("src")] {
+            let Probe::Checkout(c) = git.probe(&dir).unwrap() else { panic!("{dir:?}") };
+            assert!(same_path(&c.roots.top_level, &real), "{:?}", c.roots);
+            runs.take();
+            git.probe(&dir).unwrap();
+            assert!(runs.take().is_empty(), "nothing changed");
+        }
+        assert!(git.status(&link).unwrap().is_clean());
+        // Inside it a folder git does not accept is still damaged, and a new one counts.
+        std::fs::create_dir_all(link.join("broken").join(".git")).unwrap();
+        assert_eq!(detail(&git.probe(&link.join("broken")).unwrap()), "damaged");
+        git_ok(&git, &real.join("src"), &["init", "-q"]);
+        let Probe::Checkout(c) = git.probe(&link.join("src")).unwrap() else { panic!() };
+        assert!(same_path(&c.roots.top_level, &real.join("src")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn files_a_repository_puts_on_another_computer_are_not_opened_by_a_read() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        for key in ["core.excludesFile", "core.attributesFile", "mailmap.file", "diff.orderFile", "commit.template"] {
+            git_ok(&git, &repo, &["config", key, "//192.0.2.80/share/x"]);
+        }
+        git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", "//192.0.2.81/share/x"]);
+        std::fs::write(repo.join("README.md"), "# more\n").unwrap();
+        std::fs::write(repo.join("new.txt"), "x\n").unwrap();
+        let started = std::time::Instant::now();
+        let read = git.status_read(&repo, false).unwrap();
+        assert_eq!(read.changes.len(), 2);
+        let c = git.checkout(&repo).unwrap();
+        git.diff(&c, &crate::diff::Source::Unstaged { path: "README.md", from: None }, 3).unwrap();
+        assert_eq!(git.blame(&c, "README.md", None).unwrap().lines.len(), 1);
+        assert_eq!(crate::state::template_path(&c.roots, &c.config, None), None);
+        git.commit_read(&repo, &git_ok(&git, &repo, &["rev-parse", "HEAD"])).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(15), "{:?}", started.elapsed());
+        git_ok(&git, &repo, &["config", "core.hooksPath", "//192.0.2.82/share/hooks"]);
+        assert!(git.hooks_present(&repo, &["pre-commit"]).is_err());
     }
 
     #[test]

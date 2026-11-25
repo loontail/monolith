@@ -12,7 +12,7 @@
 //!   it and the git folders its state comes from. Every command asks again; a refused id is
 //!   forgotten.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,7 +22,9 @@ use monolith_core::workspace::{RootKind, RootRefusal};
 use monolith_core::{Project, ProjectId, RootId, Worktree, WorktreeId};
 use monolith_git::discover::{self, FoundKind};
 use monolith_git::status::LineCache;
-use monolith_git::{CancelToken, Checkout, Git, GitError, Probe, WorktreeEntry, path_within, same_folder, same_path};
+use monolith_git::{
+    CancelToken, Checkout, Git, GitError, Probe, WorktreeEntry, path_within, reach, same_folder, same_path,
+};
 use monolith_store::{ProjectRepo, path_key};
 use monolith_workspace::{RootSpec, Workspace};
 use sha2::{Digest, Sha256};
@@ -52,23 +54,30 @@ pub struct RepoEntry {
     pub(super) kept: Mutex<Kept>,
     /// Counted untracked files.
     pub(super) lines: LineCache,
-    /// The running graph read that starts at the top.
+    /// The last graph read that started at the top (its later pages end with it).
     pub(super) graph: Mutex<Option<CancelToken>>,
-    /// Ends the reads of its state that are for views.
+    /// The last search: a newer one ends it.
+    pub(super) find: Mutex<Option<CancelToken>>,
+    /// Ends the reads that are for views.
     pub(super) looks: Mutex<CancelToken>,
 }
 
 #[derive(Clone, Default)]
 struct Facts {
-    /// The projects that list it.
-    projects: BTreeSet<ProjectId>,
+    /// What each project that lists it knows of it: a checkout may be in several, and each sees
+    /// what is in its own folder.
+    projects: BTreeMap<ProjectId, Known>,
+    /// A file of it was located: it stays for the run.
+    located: bool,
+}
+
+#[derive(Clone, Default)]
+struct Known {
     /// A Monolith worktree's own row (its trust is its own).
     worktree: Option<WorktreeId>,
     /// Other listed checkouts inside this one (relative, `/`): git shows each as an untracked
     /// folder, which the change lists leave out.
     inner: Vec<String>,
-    /// A file of it was located: it stays for the run.
-    located: bool,
 }
 
 /// How long something is left out after it took too long: at first, and at most.
@@ -106,8 +115,8 @@ impl Slow {
 pub struct Kept {
     /// Listing every untracked file.
     pub coarse: Slow,
-    /// HEAD's message, by its commit.
-    pub head_message: Option<(Oid, String)>,
+    /// HEAD's message, by its commit (none when it is too long).
+    pub head_message: Option<(Oid, Option<String>)>,
     /// What a detached HEAD is called, by its commit.
     pub label: Option<(Oid, String)>,
     /// Ordering the graph.
@@ -119,20 +128,22 @@ pub struct Kept {
 
 impl RepoEntry {
     pub fn projects(&self) -> Vec<ProjectId> {
-        lock(&self.facts).projects.iter().cloned().collect()
+        lock(&self.facts).projects.keys().cloned().collect()
     }
 
     pub fn worktree(&self) -> Option<WorktreeId> {
-        lock(&self.facts).worktree.clone()
+        lock(&self.facts).projects.values().find_map(|known| known.worktree.clone())
     }
 
     pub fn inner(&self) -> Vec<String> {
-        lock(&self.facts).inner.clone()
+        let all: BTreeSet<String> =
+            lock(&self.facts).projects.values().flat_map(|known| known.inner.iter().cloned()).collect();
+        all.into_iter().collect()
     }
 
     /// Nobody looks: what is read for a view ends.
     pub(super) fn end_reads(&self) {
-        if let Some(token) = lock(&self.graph).take() {
+        for token in [lock(&self.graph).take(), lock(&self.find).take()].into_iter().flatten() {
             token.cancel();
         }
         std::mem::take(&mut *lock(&self.looks)).cancel();
@@ -142,13 +153,42 @@ impl RepoEntry {
 /// A registered checkout, open for one command.
 pub struct Opened {
     pub entry: Arc<RepoEntry>,
+    /// Its reads end with `looks`.
     pub git: Arc<Git>,
     pub checkout: Arc<Checkout>,
+    pub looks: CancelToken,
 }
 
 impl Opened {
     pub fn dir(&self) -> &Path {
         &self.entry.path
+    }
+
+    /// The same for a read that ends with the last view, when there is one.
+    pub fn for_views(&self, view: &GitView) -> Opened {
+        let looks = if view.looked_at(&self.entry) { lock(&self.entry.looks).clone() } else { CancelToken::new() };
+        Opened {
+            entry: Arc::clone(&self.entry),
+            git: Arc::new(self.git.until(&looks)),
+            checkout: Arc::clone(&self.checkout),
+            looks,
+        }
+    }
+}
+
+/// Runs a read for views: it ends when nobody looks any more, and starts over when somebody looks
+/// again by then.
+pub fn read_for_views<T>(
+    view: &GitView,
+    o: &Opened,
+    read: impl Fn(&Opened) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    loop {
+        let o = o.for_views(view);
+        let done = read(&o);
+        if done.is_ok() || !o.looks.is_cancelled() || !view.looked_at(&o.entry) {
+            return done;
+        }
     }
 }
 
@@ -261,6 +301,11 @@ impl GitView {
         lock(&self.foreign).clone()
     }
 
+    /// [`access`], by this view's guard.
+    pub fn access(&self, git: &Git, dir: &Path) -> Result<Access, GitError> {
+        access(git, &self.ws, dir)
+    }
+
     /// The guard does not let Monolith open this folder.
     pub fn refuses(&self, folder: &Path) -> bool {
         self.ws.folder_refusal(folder).is_some()
@@ -282,7 +327,7 @@ impl GitView {
         match access(&git, &self.ws, &entry.path).map_err(git_error)? {
             // Where a nested repository went, git answers with the one around it.
             Access::Open(checkout) if same_folder(&checkout.roots.top_level, &entry.path) => {
-                Ok(Opened { entry, git, checkout })
+                Ok(Opened { entry, git, checkout, looks: CancelToken::new() })
             }
             Access::Open(_) | Access::Missing | Access::Not(Probe::None | Probe::Checkout(_)) => Err(gone()),
             Access::Refused(..) => {
@@ -344,6 +389,7 @@ impl GitView {
                     kept: Mutex::default(),
                     lines: LineCache::default(),
                     graph: Mutex::default(),
+                    find: Mutex::default(),
                     looks: Mutex::default(),
                 });
                 repos.insert(id, Arc::clone(&entry));
@@ -370,9 +416,11 @@ impl GitView {
         let git_dir = discover::git_dir(&path)?;
         let projects = of.projects();
         let entry = self.register(&path, path_key(&git_dir), |f| {
-            f.projects.extend(projects);
+            for project in projects {
+                f.projects.entry(project).or_default();
+            }
             if let Some(row) = row {
-                f.worktree = Some(row.id.clone());
+                f.projects.entry(row.project_id.clone()).or_default().worktree = Some(row.id.clone());
             }
         });
         Some(entry.id.clone())
@@ -381,7 +429,7 @@ impl GitView {
     /// The registered checkouts of a project.
     pub fn entries(&self, project: &ProjectId) -> Vec<Arc<RepoEntry>> {
         let mut found: Vec<Arc<RepoEntry>> =
-            lock(&self.repos).values().filter(|e| lock(&e.facts).projects.contains(project)).cloned().collect();
+            lock(&self.repos).values().filter(|e| lock(&e.facts).projects.contains_key(project)).cloned().collect();
         found.sort_by(|a, b| a.path.cmp(&b.path));
         found
     }
@@ -391,11 +439,16 @@ impl GitView {
         lock(&self.projects).get(project).and_then(|p| p.list.clone())
     }
 
-    /// From now on the list of a project may miss something: nobody watches it.
-    pub fn unwatched(&self, project: &ProjectId) {
+    /// From now on the list of a project may miss something.
+    pub fn unheard(&self, project: &ProjectId) {
         if let Some(p) = lock(&self.projects).get_mut(project) {
             p.current = false;
         }
+    }
+
+    /// Nobody watches a project any more.
+    pub fn unwatched(&self, project: &ProjectId) {
+        self.unheard(project);
         for entry in self.entries(project) {
             if !self.looked_at(&entry) {
                 entry.end_reads();
@@ -451,7 +504,7 @@ impl GitView {
     pub fn put_at(&self, path: &Path, project: &ProjectId) -> Arc<RepoEntry> {
         let git_dir = discover::git_dir(path).unwrap_or_else(|| path.to_path_buf());
         self.register(path, path_key(&git_dir), |f| {
-            f.projects.insert(project.clone());
+            f.projects.entry(project.clone()).or_default();
         })
     }
 }
@@ -525,20 +578,29 @@ fn outcome(dir: &Path, access: Option<Result<Access, GitError>>) -> Option<(Path
     })
 }
 
-/// Candidates, each folder once.
+/// Candidates, each checkout once, whatever its folder is called.
 #[derive(Default)]
 struct Finds {
     found: Vec<Candidate>,
-    seen: HashSet<RepoId>,
+    seen: HashSet<String>,
+}
+
+impl Candidate {
+    fn key(&self) -> String {
+        match &self.outcome {
+            Outcome::Open(checkout) => path_key(&checkout.roots.git_dir),
+            Outcome::Problem(_) => path_key(&self.path),
+        }
+    }
 }
 
 impl Finds {
     fn take(&mut self, c: Candidate) {
-        let id = repo_id(&c.path);
-        if self.seen.insert(id.clone()) {
+        let key = c.key();
+        if self.seen.insert(key.clone()) {
             self.found.push(c);
         } else if c.kind == RepoKind::Worktree
-            && let Some(known) = self.found.iter_mut().find(|k| k.kind == RepoKind::Nested && repo_id(&k.path) == id)
+            && let Some(known) = self.found.iter_mut().find(|k| k.kind == RepoKind::Nested && k.key() == key)
         {
             // The walk met a worktree that lies inside the folder.
             (known.kind, known.parent, known.worktree) = (c.kind, c.parent, c.worktree);
@@ -603,9 +665,13 @@ fn root_of(git: &Git, ws: &Workspace, folder: &Path) -> (FolderState, Option<Can
     };
     match access(git, ws, folder) {
         Ok(Access::Open(c)) => {
-            // The project may be a folder inside the repository.
+            // The project may be a folder inside the repository. Its own folder keeps the name
+            // the project has for it (a junction on the way).
             let top = c.roots.top_level.clone();
-            let check = if same_path(&top, folder) { Ok(Access::Open(c)) } else { access(git, ws, &top) };
+            let (top, check) = match same_folder(&top, folder) {
+                true => (folder.to_path_buf(), Ok(Access::Open(c))),
+                false => (top.clone(), access(git, ws, &top)),
+            };
             let found = outcome(&top, Some(check));
             let state = match &found {
                 Some((_, Outcome::Open(_))) => FolderState::Ok,
@@ -682,13 +748,14 @@ pub fn scan(rt: &Runtime, view: &GitView, id: &ProjectId) -> Result<RepoList, Co
     let bases = finds.bases();
     let lists = in_threads(&bases, |(_, checkout)| git.worktree_list(checkout));
     let mut worktrees: Vec<(PathBuf, RepoId, WorktreeFacts)> = Vec::new();
-    for ((base, _), entries) in bases.iter().zip(lists) {
+    for ((base, checkout), entries) in bases.iter().zip(lists) {
         let Some(Ok(entries)) = entries else { continue };
+        let top = &checkout.roots.top_level;
         for w in entries {
-            if w.bare || w.prunable.is_some() || same_path(&w.path, base) || !w.path.is_dir() {
+            if w.bare || w.prunable.is_some() || same_path(&w.path, top) || !w.path.is_dir() {
                 continue;
             }
-            worktrees.push((w.path.clone(), repo_id(base), worktree_facts(rt, &rows, &w, base)));
+            worktrees.push((w.path.clone(), repo_id(base), worktree_facts(rt, &rows, &w, top)));
         }
     }
     let checks = in_threads(&worktrees, |(path, _, _)| access(&git, ws, path));
@@ -722,9 +789,7 @@ impl GitView {
                         .collect();
                     let worktree = c.worktree.as_ref().and_then(|w| w.worktree_id.clone());
                     self.register(&c.path, key.clone(), |f| {
-                        f.projects.insert(project.id.clone());
-                        f.worktree = worktree;
-                        f.inner = inner;
+                        f.projects.insert(project.id.clone(), Known { worktree, inner });
                     });
                     kept.insert(id.clone());
                     rows.push(ProjectRepo { path: c.path.clone(), kind: c.kind.as_str().to_string() });
@@ -765,7 +830,7 @@ impl GitView {
                 return true;
             }
             let mut facts = lock(&entry.facts);
-            let was = facts.projects.remove(project);
+            let was = facts.projects.remove(project).is_some();
             let stays = !was || facts.located || !facts.projects.is_empty();
             drop(facts);
             if !stays {
@@ -794,7 +859,7 @@ impl GitView {
             let (Some(kind), Some(git_dir)) = (RepoKind::parse(&row.kind), discover::git_dir(&row.path)) else {
                 continue;
             };
-            if self.ws.folder_refusal(&row.path).is_some() {
+            if self.ws.folder_refusal(&row.path).is_some() || reach::follow(&git_dir, &row.path).is_none() {
                 continue;
             }
             let own = rows.iter().find(|w| same_path(&w.path, &row.path));
@@ -805,8 +870,7 @@ impl GitView {
                 locked: git_dir.join("locked").is_file(),
             });
             let entry = self.register(&row.path, path_key(&git_dir), |f| {
-                f.projects.insert(project.id.clone());
-                f.worktree = own.map(|w| w.id.clone());
+                f.projects.entry(project.id.clone()).or_default().worktree = own.map(|w| w.id.clone());
             });
             if kind == RepoKind::Root {
                 list.folder = FolderState::Ok;

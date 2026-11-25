@@ -1,5 +1,6 @@
 //! The Git views' reads (docs/design/redesign/git.md 6.5). A read changes no byte of the git
-//! folder, never reaches the network and never runs a program the repository's settings name.
+//! folder, asks no remote and never runs a program the repository's settings name. It ends with
+//! the last view that looks ([`read_for_views`]).
 //!
 //! Files that hold an AI sign-in, and files in the places the workspace guard denies, are never
 //! shown from here, whatever names them (hard constraint 2): a diff of one says `protected`, its
@@ -21,15 +22,13 @@ use monolith_git::graph::{GraphCommit, GraphQuery};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
 use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
-use monolith_git::{
-    BranchHeader, CancelToken, Checkout, Git, GitError, Probe, blob, discover, native_path, path_within, same_path,
-};
+use monolith_git::{BranchHeader, Checkout, Git, GitError, Probe, blob, discover, native_path, path_within, same_path};
 use monolith_store::CommitOrder;
 use monolith_workspace::{Below, RootSpec, Workspace, kinds};
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 
-use super::registry::{self, Access, GitView, Opened, access, folder_state, without_git};
+use super::registry::{self, Access, GitView, Opened, access, folder_state, read_for_views, without_git};
 use super::state::{options, set_options};
 use super::views::{
     Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
@@ -332,11 +331,11 @@ fn head_message(o: &Opened, header: &BranchHeader) -> Result<Option<String>, Git
     if let Some((at, message)) = &lock(&o.entry.kept).head_message
         && at == oid
     {
-        return Ok(Some(message.clone()));
+        return Ok(message.clone());
     }
     let message = o.git.head_message(o.dir())?;
     lock(&o.entry.kept).head_message = Some((oid.clone(), message.clone()));
-    Ok(Some(message))
+    Ok(message)
 }
 
 /// The message git prepared, else the user's template. A template in a place the guard denies
@@ -361,31 +360,8 @@ fn fetched_at(checkout: &Checkout) -> Option<Timestamp> {
     i64::try_from(ms).ok().map(Timestamp)
 }
 
-/// [`detail`] for a view. It ends when nobody looks any more, and starts over when somebody
-/// looks again by then.
-pub fn detail_for_view(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
-    loop {
-        let token = view.looked_at(&o.entry).then(|| lock(&o.entry.looks).clone());
-        let read = detail_until(rt, view, o, level, token.as_ref());
-        let ended = token.is_some_and(|t| t.is_cancelled());
-        if read.is_ok() || !ended || !view.looked_at(&o.entry) {
-            return read;
-        }
-    }
-}
-
 /// A checkout's branch, changes and state.
 pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
-    detail_until(rt, view, o, level, None)
-}
-
-fn detail_until(
-    rt: &Runtime,
-    view: &GitView,
-    o: &Opened,
-    level: RepoLevel,
-    cancel: Option<&CancelToken>,
-) -> Result<RepoDetail, CommandError> {
     let read = || -> Result<RepoDetail, GitError> {
         let full = level == RepoLevel::Full;
         let hidden = Hidden::of(&view.ws, o.dir());
@@ -397,7 +373,7 @@ fn detail_until(
         let mut status = std::thread::scope(|s| {
             let works = (!submodules.is_empty())
                 .then(|| s.spawn(|| in_threads(&submodules, |path| o.git.submodule_work(o.dir(), path))));
-            let mut status = o.git.status_read(o.dir(), coarse, cancel)?;
+            let mut status = o.git.status_read(o.dir(), coarse)?;
             let works = works.and_then(|w| w.join().ok()).unwrap_or_default();
             // One that cannot be asked has its own row with the reason.
             let works = submodules.iter().zip(works).filter_map(|(path, work)| Some((path.clone(), work?.ok()??)));
@@ -459,7 +435,7 @@ fn detail_until(
                 s.spawn(|| pushed = pushed_head(o, &header));
                 s.spawn(|| push = push_info(rt, o, &header, upstream.as_ref()));
                 let hide = |p: &str| hidden.on_disk(p);
-                counted = o.git.count_changes(o.dir(), &mut changes, &o.entry.lines, &hide, cancel);
+                counted = o.git.count_changes(o.dir(), &mut changes, &o.entry.lines, &hide);
             }
         });
         counted?;
@@ -480,6 +456,14 @@ fn detail_until(
             RepoLevel::Brief => None,
             _ => o.git.in_progress(&o.checkout.roots)?.map(|op| in_progress(op, conflicts)),
         };
+        // A hint, which must not take the state with it.
+        let submodules_behind = match o.git.submodules_behind(&o.checkout, if full { &behind } else { &[] }) {
+            Ok(behind) => behind,
+            Err(e) => {
+                tracing::info!(code = e.code(), "what the last operation left behind is not known");
+                Vec::new()
+            }
+        };
         Ok(RepoDetail {
             upstream,
             push: push?,
@@ -498,7 +482,7 @@ fn detail_until(
             pushed_head: pushed?,
             head_message: head_text?,
             pending_message: if full { pending_message(&view.ws, o) } else { None },
-            submodules_behind: if full { o.git.submodules_behind(&o.checkout, &behind)? } else { Vec::new() },
+            submodules_behind,
             fetched_at: fetched_at(&o.checkout),
             brief,
         })
@@ -685,7 +669,7 @@ impl Chunks<'_> {
 }
 
 /// Streams the commits from `tips`, newest first. A stream that starts at the top ends an older
-/// one of the same checkout.
+/// one of the same checkout, and its later pages.
 pub fn graph(
     rt: &Runtime,
     o: &Opened,
@@ -698,12 +682,19 @@ pub fn graph(
         return Err(invalid("too many refs"));
     }
     tips.iter().try_for_each(|t| check_id(t))?;
-    let token = CancelToken::new();
-    if skip == 0
-        && let Some(older) = lock(&o.entry.graph).replace(token.clone())
-    {
-        older.cancel();
-    }
+    let token = {
+        let mut running = lock(&o.entry.graph);
+        match running.as_ref().filter(|_| skip > 0) {
+            Some(top) => top.clone(),
+            None => {
+                let token = o.looks.child();
+                if let Some(older) = running.replace(token.clone()) {
+                    older.cancel();
+                }
+                token
+            }
+        }
+    };
     let roots = &o.checkout.roots;
     let ordered = options(rt, roots).order != Some(CommitOrder::Plain) && {
         let mut kept = lock(&o.entry.kept);
@@ -745,22 +736,28 @@ pub fn graph(
     Ok(GraphEnd { total: read.total, more: read.more, ordered: read.ordered })
 }
 
-/// Commits whose subject, body, author or id holds `text`.
+/// Commits whose subject, body, author or id holds `text`. A newer search ends an older one of the
+/// same checkout.
 pub(super) fn find(o: &Opened, text: &str) -> Result<Vec<Oid>, GitError> {
-    let refs = o.git.refs_read(&o.checkout)?;
+    let token = o.looks.child();
+    if let Some(older) = lock(&o.entry.find).replace(token.clone()) {
+        older.cancel();
+    }
+    let git = o.git.until(&token);
+    let refs = git.refs_read(&o.checkout)?;
     let mut tips: Vec<Oid> = refs.locals.into_iter().map(|b| b.oid).collect();
     tips.extend(refs.remotes.into_iter().flat_map(|r| r.branches).map(|b| b.oid));
     tips.extend(refs.tags.into_iter().map(|t| t.oid));
-    tips.extend(o.git.commit_of(o.dir(), "HEAD")?);
+    tips.extend(git.commit_of(o.dir(), "HEAD")?);
     tips.sort();
     tips.dedup();
     tips.truncate(MAX_TIPS);
     let text = text.trim();
     let mut found = Vec::new();
     if (4..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        found.extend(o.git.commit_of(o.dir(), text)?);
+        found.extend(git.commit_of(o.dir(), text)?);
     }
-    for id in o.git.find_commits(o.dir(), &tips, text)? {
+    for id in git.find_commits(o.dir(), &tips, text)? {
         if !found.contains(&id) {
             found.push(id);
         }
@@ -901,8 +898,11 @@ pub(super) fn file_diff(
     context: Option<u32>,
 ) -> Result<FileDiff, CommandError> {
     source.check()?;
-    let src = source.source();
     let o = view.open(rt, repo)?;
+    read_for_views(view, &o, |o| diff_of(view, o, &source.source(), context))
+}
+
+fn diff_of(view: &GitView, o: &Opened, src: &Source<'_>, context: Option<u32>) -> Result<FileDiff, CommandError> {
     let hidden = Hidden::of(&view.ws, o.dir());
     let never = |path: &str| if src.reads_work_tree() { hidden.on_disk(path) } else { hidden.touched(path) };
     let image = kinds::kind_from_name(src.path()) == Some(FileKind::Image);
@@ -923,7 +923,7 @@ pub(super) fn file_diff(
     if never(src.path()) || src.from().is_some_and(never) {
         return Ok(shown);
     }
-    let d = o.git.diff(&o.checkout, &src, context.unwrap_or(CONTEXT)).map_err(git_error)?;
+    let d = o.git.diff(&o.checkout, src, context.unwrap_or(CONTEXT)).map_err(git_error)?;
     Ok(FileDiff {
         what: match d.what {
             What::Text => DiffWhat::Text,
@@ -968,7 +968,7 @@ pub(super) fn blob_bytes(rt: &Runtime, view: &GitView, repo: &str, side: &BlobSi
     if Hidden::of(&view.ws, o.dir()).touched(side.path()) {
         return Err(refuse_protected());
     }
-    o.git.blob(&o.checkout, &side).map(BlobBytes).map_err(git_error)
+    read_for_views(view, &o, |o| o.git.blob(&o.checkout, &side).map(BlobBytes).map_err(git_error))
 }
 
 pub(super) fn blame(
@@ -985,10 +985,11 @@ pub(super) fn blame(
     if if rev.is_none() { hidden.on_disk(path) } else { hidden.touched(path) } {
         return Err(refuse_protected());
     }
-    let b = o.git.blame(&o.checkout, path, rev).map_err(|e| match e {
+    let refused = |e: BlameError| match e {
         BlameError::NotTracked => CommandError::refused("notTracked", "this file is not committed yet"),
         BlameError::Git(e) => git_error(e),
-    })?;
+    };
+    let b = read_for_views(view, &o, |o| o.git.blame(&o.checkout, path, rev).map_err(refused))?;
     Ok(BlameView {
         commits: b
             .commits
@@ -1017,7 +1018,8 @@ pub(super) fn history(
     check_path(path)?;
     rev.map_or(Ok(()), check_id)?;
     let o = view.open(rt, repo)?;
-    let (rows, more) = o.git.file_history(o.dir(), path, rev, skip).map_err(git_error)?;
+    let read = |o: &Opened| o.git.file_history(o.dir(), path, rev, skip).map_err(git_error);
+    let (rows, more) = read_for_views(view, &o, read)?;
     Ok(HistoryPage {
         rows: rows
             .into_iter()
@@ -1049,6 +1051,10 @@ fn has_markers(text: &str) -> bool {
 pub(super) fn conflict(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> Result<ConflictView, CommandError> {
     check_path(path)?;
     let o = view.open(rt, repo)?;
+    read_for_views(view, &o, |o| conflict_of(view, o, path))
+}
+
+fn conflict_of(view: &GitView, o: &Opened, path: &str) -> Result<ConflictView, CommandError> {
     if Hidden::of(&view.ws, o.dir()).on_disk(path) {
         return Err(refuse_protected());
     }
@@ -1141,17 +1147,17 @@ pub(super) fn locate(rt: &Runtime, view: &GitView, root: &RootId, path: &str) ->
 
 // ---- Commands ----
 
-/// Runs `read` on a registered checkout.
+/// Runs `read` on a registered checkout, for its views.
 async fn opened<T: Send + 'static>(
     rt: State<'_, Arc<Runtime>>,
     view: State<'_, Arc<GitView>>,
     repo: String,
-    read: impl FnOnce(&Runtime, &GitView, &Opened) -> Result<T, CommandError> + Send + 'static,
+    read: impl Fn(&Runtime, &GitView, &Opened) -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         let o = view.open(&rt, &repo)?;
-        read(&rt, &view, &o)
+        read_for_views(&view, &o, |o| read(&rt, &view, o))
     })
     .await
 }
@@ -1165,7 +1171,7 @@ pub async fn git_repo(
     repo: String,
     level: RepoLevel,
 ) -> Result<RepoDetail, CommandError> {
-    opened(rt, view, repo, move |rt, view, o| detail_for_view(rt, view, o, level)).await
+    opened(rt, view, repo, move |rt, view, o| detail(rt, view, o, level)).await
 }
 
 /// Branches, remotes, tags, worktrees and stashes.
@@ -1191,8 +1197,13 @@ pub async fn git_graph(
     limit: u32,
     on_chunk: Channel<GraphChunk>,
 ) -> Result<GraphEnd, CommandError> {
-    opened(rt, view, repo, move |rt, _, o| graph(rt, o, &tips, skip, limit, &mut |chunk| on_chunk.send(chunk).is_ok()))
-        .await
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || {
+        // What was sent cannot be taken back: it does not start over.
+        let o = view.open(&rt, &repo)?.for_views(&view);
+        graph(&rt, &o, &tips, skip, limit, &mut |chunk| on_chunk.send(chunk).is_ok())
+    })
+    .await
 }
 
 /// Commits whose subject, body or author holds `text`, or whose id starts with it.

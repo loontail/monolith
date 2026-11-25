@@ -11,11 +11,12 @@ use std::sync::Arc;
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
 use monolith_core::{Project, ProjectId};
-use monolith_git::{Git, Probe, path_within, same_path};
+use monolith_git::{Git, Probe, ProcessIdentity, RepoRoots, path_within, same_path};
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
 use tauri::State;
 
 use super::registry::{self, Access, GitView, access};
+use super::state::{Class, Op};
 use super::views::{RepoList, RepoProblem};
 use super::{blocking, git_error, invalid, project_of};
 use crate::runtime::{CommandError, Runtime};
@@ -42,8 +43,13 @@ pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Re
         // Whatever is there keeps its state: the list says what it is.
         _ => return Err(invalid("there is something git cannot read in this folder")),
     }
-    git.init(&folder).map_err(git_error)?;
-    tracing::info!(op = "init", "git operation");
+    // Nobody has an identity in a repository that is not there yet.
+    let dot_git = folder.join(".git");
+    let roots = RepoRoots { top_level: folder.clone(), git_dir: dot_git.clone(), common_dir: dot_git };
+    let held = rt.git.begin(&roots, &[Class::Index, Class::Refs])?;
+    let op = Op { name: "init", repo: "", roots: &roots, own_locks: false };
+    rt.git.write_as(&git, &op, &ProcessIdentity::none(), |run| git.init(&folder, run))?;
+    drop(held);
     registry::scan_now(rt, view, id)
 }
 

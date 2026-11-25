@@ -18,10 +18,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
 use crate::checkout::Checkout;
+use crate::discover;
 pub use crate::errors::GitError;
 use crate::identity::ProcessIdentity;
 use crate::invocation::{Invocation, Kind};
 use crate::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
+use crate::lfs::Hashed;
 use crate::progress::{Progress, ProgressReader};
 use crate::text;
 
@@ -49,9 +51,12 @@ pub const MAX_STDOUT: usize = 64 << 20;
 pub const MAX_STDERR: usize = 1 << 20;
 /// Kept of stderr in an error.
 const MAX_ERROR_TEXT: usize = 16 << 10;
+/// How long it is remembered what a checkout's changes leave out.
+const FAR_AGAIN: Duration = Duration::from_secs(30);
 /// How often a waiting run looks at its cancel token and limits.
 const TICK: Duration = Duration::from_millis(20);
-/// Reads running at once in one folder; the next one waits.
+/// Reads running at once in one folder; the next one waits. One place is never taken by a read
+/// that may go through a whole history ([`RunSpec::long`]).
 pub const READS_AT_ONCE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -139,19 +144,30 @@ impl HookConsent {
 
 /// Stops a run from another thread.
 #[derive(Clone, Debug, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+pub struct CancelToken(Arc<Flag>);
+
+#[derive(Debug, Default)]
+struct Flag {
+    set: AtomicBool,
+    parent: Option<CancelToken>,
+}
 
 impl CancelToken {
     pub fn new() -> CancelToken {
         CancelToken::default()
     }
 
+    /// A token that is cancelled with this one, or alone.
+    pub fn child(&self) -> CancelToken {
+        CancelToken(Arc::new(Flag { set: AtomicBool::new(false), parent: Some(self.clone()) }))
+    }
+
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.0.set.store(true, Ordering::SeqCst);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.set.load(Ordering::SeqCst) || self.0.parent.as_ref().is_some_and(CancelToken::is_cancelled)
     }
 }
 
@@ -171,6 +187,7 @@ pub struct RunSpec<'a> {
     first_output: Option<Duration>,
     max_stdout: usize,
     cancel: Option<CancelToken>,
+    long: bool,
     progress: Option<&'a mut dyn FnMut(Progress)>,
 }
 
@@ -185,6 +202,7 @@ impl<'a> RunSpec<'a> {
             first_output: None,
             max_stdout: MAX_STDOUT,
             cancel: None,
+            long: false,
             progress: None,
         }
     }
@@ -215,6 +233,13 @@ impl<'a> RunSpec<'a> {
     pub fn cancel(mut self, token: &CancelToken) -> Self {
         self.cancel = Some(token.clone());
         self
+    }
+
+    /// A read that may go through a whole history: it has [`LONG_READ_TIMEOUT`], and leaves a
+    /// place for the others.
+    pub fn long(mut self) -> Self {
+        self.long = true;
+        self.limit(LONG_READ_TIMEOUT)
     }
 
     /// Called with what stderr says about the progress, at most ten times a second.
@@ -276,30 +301,32 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The reads running per folder.
+/// The reads running per folder: all of them, and the long ones.
 #[derive(Default)]
 struct Slots {
-    taken: Mutex<HashMap<PathBuf, usize>>,
+    taken: Mutex<HashMap<PathBuf, (usize, usize)>>,
     freed: Condvar,
 }
 
 struct Slot<'a> {
     slots: &'a Slots,
     dir: PathBuf,
+    long: bool,
 }
 
 impl Slots {
     /// Waits for a place in `dir`; `None` when cancelled meanwhile.
-    fn take(&self, dir: &Path, cancel: Option<&CancelToken>) -> Option<Slot<'_>> {
+    fn take(&self, dir: &Path, long: bool, cancel: Option<&CancelToken>) -> Option<Slot<'_>> {
         let mut taken = lock(&self.taken);
         loop {
             if cancel.is_some_and(CancelToken::is_cancelled) {
                 return None;
             }
-            let n = taken.entry(dir.to_path_buf()).or_default();
-            if *n < READS_AT_ONCE {
-                *n += 1;
-                return Some(Slot { slots: self, dir: dir.to_path_buf() });
+            let (all, longs) = taken.entry(dir.to_path_buf()).or_default();
+            if *all < READS_AT_ONCE && (!long || *longs < READS_AT_ONCE - 1) {
+                *all += 1;
+                *longs += usize::from(long);
+                return Some(Slot { slots: self, dir: dir.to_path_buf(), long });
             }
             let waited = self.freed.wait_timeout(taken, TICK);
             taken = waited.unwrap_or_else(std::sync::PoisonError::into_inner).0;
@@ -311,7 +338,10 @@ impl Drop for Slot<'_> {
     fn drop(&mut self) {
         let mut taken = lock(&self.slots.taken);
         match taken.get_mut(&self.dir) {
-            Some(n) if *n > 1 => *n -= 1,
+            Some((all, longs)) if *all > 1 => {
+                *all -= 1;
+                *longs -= usize::from(self.long);
+            }
             _ => {
                 taken.remove(&self.dir);
             }
@@ -329,6 +359,10 @@ struct Shared {
     rules: RwLock<FolderRules>,
     /// The checkouts looked at, by the folder asked for (`checkout.rs`).
     checkouts: Mutex<HashMap<PathBuf, Arc<Checkout>>>,
+    /// Files compared with what Git LFS keeps of them (`lfs.rs`).
+    hashed: Mutex<HashMap<PathBuf, Hashed>>,
+    /// What is left out of a checkout's changes ([`Git::far_inside`]), and when it was looked for.
+    far: Mutex<HashMap<PathBuf, (Instant, Vec<String>)>>,
 }
 
 /// The user's git, ready to run. Clones share its folder rules and what it knows of checkouts.
@@ -337,6 +371,8 @@ pub struct Git {
     exe: PathBuf,
     version: GitVersion,
     shared: Arc<Shared>,
+    /// Ends its reads ([`Git::until`]).
+    cancel: Option<CancelToken>,
 }
 
 impl std::fmt::Debug for Git {
@@ -361,9 +397,16 @@ impl Git {
         if !exe.is_absolute() {
             return Err(GitError::Invalid(format!("git must be an absolute path: {}", exe.display())));
         }
-        let shared =
-            Shared { env, launcher, slots: Slots::default(), rules: RwLock::default(), checkouts: Mutex::default() };
-        let mut git = Git { exe, version: GitVersion { major: 0, minor: 0, patch: 0 }, shared: Arc::new(shared) };
+        let shared = Arc::new(Shared {
+            env,
+            launcher,
+            slots: Slots::default(),
+            rules: RwLock::default(),
+            checkouts: Mutex::default(),
+            hashed: Mutex::default(),
+            far: Mutex::default(),
+        });
+        let mut git = Git { exe, version: GitVersion { major: 0, minor: 0, patch: 0 }, shared, cancel: None };
         let out = git.run(&std::env::temp_dir(), &["--version"], Kind::Read)?;
         if !out.success() {
             return Err(GitError::Version(text::first_line(&out.stderr)));
@@ -389,6 +432,21 @@ impl Git {
         Git::with_launcher(exe, env, launcher)
     }
 
+    /// The same git, whose reads end when `token` is cancelled.
+    pub fn until(&self, token: &CancelToken) -> Git {
+        Git { cancel: Some(token.clone()), ..self.clone() }
+    }
+
+    /// Its reads were ended.
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(CancelToken::is_cancelled)
+    }
+
+    /// Whether a git runs that this app did not start. `None` where that cannot be told.
+    pub fn others_run(&self) -> Option<bool> {
+        self.shared.launcher.others_run()
+    }
+
     pub fn exe(&self) -> &Path {
         &self.exe
     }
@@ -408,6 +466,27 @@ impl Git {
 
     pub(crate) fn checkouts(&self) -> MutexGuard<'_, HashMap<PathBuf, Arc<Checkout>>> {
         lock(&self.shared.checkouts)
+    }
+
+    /// What a status of the checkout at `dir` leaves out, so that git does not look for it on
+    /// another computer: pathspecs behind `--`, when there are any.
+    pub(crate) fn far_inside(&self, dir: &Path) -> Result<Vec<String>, GitError> {
+        let top = &self.checkout(dir)?.roots.top_level;
+        let known = lock(&self.shared.far).get(top).filter(|(at, _)| at.elapsed() < FAR_AGAIN).cloned();
+        let far = match known {
+            Some((_, far)) => far,
+            None => {
+                let far = discover::far_repos(top);
+                lock(&self.shared.far).insert(top.clone(), (Instant::now(), far.clone()));
+                far
+            }
+        };
+        let specs = far.iter().map(|path| format!(":(top,exclude,literal){path}"));
+        Ok(if far.is_empty() { Vec::new() } else { std::iter::once("--".to_string()).chain(specs).collect() })
+    }
+
+    pub(crate) fn hashed(&self) -> MutexGuard<'_, HashMap<PathBuf, Hashed>> {
+        lock(&self.shared.hashed)
     }
 
     /// The home folder git sees (Git for Windows: `HOME`, else the home drive's folder, else the
@@ -502,14 +581,18 @@ impl Git {
         spec: RunSpec<'_>,
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> Result<RunOut, GitError> {
-        let RunSpec { invocation, kind, stdin, limit, first_output, cancel, progress, .. } = spec;
+        let RunSpec { invocation, kind, stdin, limit, first_output, cancel, long, progress, .. } = spec;
         let Invocation { exe, args, env, cwd, command, refused } = invocation;
+        let cancel = cancel.or_else(|| self.cancel.clone().filter(|_| kind == Kind::Read));
+        if cancel.as_ref().is_some_and(CancelToken::is_cancelled) && kind == Kind::Read {
+            return Err(GitError::Cancelled { command, gone: true });
+        }
         if let Some(detail) = refused {
             return Err(GitError::Failed { command, code: "refused".into(), stderr: detail });
         }
         // Waiting for a place does not count towards the limits.
         let _slot = match kind {
-            Kind::Read => match self.shared.slots.take(&cwd, cancel.as_ref()) {
+            Kind::Read => match self.shared.slots.take(&cwd, long, cancel.as_ref()) {
                 Some(slot) => Some(slot),
                 None => return Err(GitError::Cancelled { command, gone: true }),
             },
@@ -592,15 +675,9 @@ impl Git {
         Ok(self.run(dir, args, Kind::Read)?.ok()?.stdout)
     }
 
-    /// Runs a write on the user's click; a non-zero exit is [`GitError::Failed`].
-    pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(&self, dir: &Path, args: &[S]) -> Result<(), GitError> {
-        self.execute(RunSpec::new(self.invocation(dir, args, Kind::Write, &ProcessIdentity::none()), Kind::Write))?
-            .ok()
-            .map(drop)
-    }
-
-    /// [`Git::write`] as somebody, with bytes on stdin when there are any; it can be cancelled.
-    pub(crate) fn write_as<S: AsRef<std::ffi::OsStr>>(
+    /// Runs a write on the user's click, as somebody, with bytes on stdin when there are any; it
+    /// can be cancelled. A non-zero exit is [`GitError::Failed`].
+    pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,
         args: &[S],
@@ -1030,6 +1107,10 @@ mod tests {
             self.most.fetch_max(n, Ordering::SeqCst);
             Ok(Box::new(WaitingProc { now: Arc::clone(&self.now), until: Instant::now() + Duration::from_millis(150) }))
         }
+
+        fn others_run(&self) -> Option<bool> {
+            None
+        }
     }
 
     impl Drop for WaitingProc {
@@ -1075,6 +1156,10 @@ mod tests {
                 return StdLauncher.spawn(spec);
             }
             Ok(Box::new(self.clone()))
+        }
+
+        fn others_run(&self) -> Option<bool> {
+            None
         }
     }
 
@@ -1154,6 +1239,19 @@ mod tests {
             s.spawn(|| git.run(tmp.path(), &["add"], Kind::Write));
         });
         assert_eq!(most.load(Ordering::SeqCst), 2 * READS_AT_ONCE + 1);
+        // Those that may go through a whole history leave a place, whatever waits before.
+        let long = || git.execute(git.read_spec(tmp.path(), &["rev-parse", "HEAD"]).long());
+        for others in [0, 1] {
+            most.store(0, Ordering::SeqCst);
+            std::thread::scope(|s| {
+                (0..6).for_each(|_| drop(s.spawn(long)));
+                while now.load(Ordering::SeqCst) < READS_AT_ONCE - 1 {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                (0..others).for_each(|_| drop(one(&git).unwrap()));
+            });
+            assert_eq!(most.load(Ordering::SeqCst), READS_AT_ONCE - 1 + others);
+        }
         // A waiting read can be left.
         let token = CancelToken::new();
         std::thread::scope(|s| {
@@ -1170,6 +1268,18 @@ mod tests {
             assert!(started.elapsed() < Duration::from_millis(100));
         });
         assert!(lock(&git.shared.slots.taken).is_empty(), "nothing is kept for a folder that is not read");
+        // What ends a handle's reads ends no write, and no read of another handle.
+        let parent = CancelToken::new();
+        let ended = git.until(&parent.child());
+        one(&ended).unwrap();
+        parent.cancel();
+        assert!(matches!(one(&ended), Err(GitError::Cancelled { gone: true, .. })));
+        assert!(ended.run(tmp.path(), &["add"], Kind::Write).is_ok() && one(&git).is_ok());
+        // A child ends alone, its parent does not.
+        let parent = CancelToken::new();
+        let child = parent.child();
+        child.cancel();
+        assert!(child.is_cancelled() && !parent.is_cancelled());
     }
 
     #[test]

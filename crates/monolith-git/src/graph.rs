@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::checks::is_commit_id;
-use crate::run::{CancelToken, Git, GitError, LONG_READ_TIMEOUT};
+use crate::run::{CancelToken, Git, GitError};
 
 /// One commit of the graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,12 +49,12 @@ const FIELDS: usize = 6;
 /// The tips on stdin are at most this many (a repository with more refs shows the first ones).
 const MAX_TIPS: usize = 20_000;
 /// The longest subject and name handed on, in characters.
-const MAX_SUBJECT: usize = 400;
-const MAX_NAME: usize = 200;
+pub(crate) const MAX_SUBJECT: usize = 400;
+pub(crate) const MAX_NAME: usize = 200;
 /// Commits one search names.
 pub const MAX_FOUND: usize = 200;
 
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((at, _)) => text[..at].to_string(),
         None => text.to_string(),
@@ -143,7 +143,7 @@ impl Git {
         }
         // Read when it is met: what applies to the tips stands before it.
         args.extend(["--ignore-missing", "--stdin"]);
-        let mut spec = self.read_spec(dir, &args).stdin(input).limit(LONG_READ_TIMEOUT).cancel(cancel);
+        let mut spec = self.read_spec(dir, &args).stdin(input).long().cancel(cancel);
         if let Some(first) = first {
             spec = spec.first_output(first);
         }
@@ -204,7 +204,7 @@ impl Git {
                 "--ignore-missing",
                 "--stdin",
             ];
-            let spec = self.read_spec(dir, &args).stdin(tips_input(tips)?).limit(LONG_READ_TIMEOUT);
+            let spec = self.read_spec(dir, &args).stdin(tips_input(tips)?).long();
             let out = self.execute(spec)?.ok()?;
             Ok(String::from_utf8_lossy(&out.stdout)
                 .split('\0')

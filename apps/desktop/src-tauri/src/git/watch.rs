@@ -111,7 +111,8 @@ impl Watches {
         last
     }
 
-    /// Watches what the project lists now. True while somebody watches it.
+    /// Watches what the project lists now. True while somebody watches it and what comes and goes
+    /// in its folder is heard of.
     pub fn retarget(&self, rt: &Arc<Runtime>, view: &Arc<GitView>, project: &ProjectId) -> bool {
         if !self.has(project) {
             return false;
@@ -133,33 +134,37 @@ impl Watches {
         let turn = {
             let mut projects = lock(&self.projects);
             let Some(p) = projects.get_mut(project) else { return false };
-            if p.running.as_ref().is_some_and(|(now, watch)| same_targets(now, &targets) && !watch.ended()) {
-                return true;
+            if let Some((now, watch)) = &p.running
+                && same_targets(now, &targets)
+                && !watch.ended()
+            {
+                return watch.watches_folder();
             }
             p.turn += 1;
             p.turn
         };
         let noise: Noise = Arc::new(monolith_workspace::watch::is_noise);
         let started = RepoWatch::start(folder.as_deref(), targets.clone(), noise, news(rt, view, project));
-        let old = match started {
+        let (old, hears) = match started {
             Ok(watch) => {
+                let hears = watch.watches_folder();
                 let mut projects = lock(&self.projects);
                 match projects.get_mut(project) {
-                    Some(p) if p.turn == turn => p.running.replace((targets, watch)),
+                    Some(p) if p.turn == turn => (p.running.replace((targets, watch)), hears),
                     // Nobody watches any more, or a newer one is there.
-                    _ => Some((targets, watch)),
+                    _ => (Some((targets, watch)), hears),
                 }
             }
             Err(e) => {
                 tracing::warn!(error = %e, "a project's repositories cannot be watched");
-                for t in &targets {
-                    view.tell(project, &GitEvent::WatchLost { repo: t.id.clone() });
+                for repo in targets.iter().map(|t| Some(t.id.clone())).chain([None]) {
+                    view.tell(project, &GitEvent::WatchLost { repo });
                 }
-                None
+                (None, false)
             }
         };
         drop(old);
-        true
+        hears
     }
 }
 
@@ -175,7 +180,11 @@ fn news(rt: &Arc<Runtime>, view: &Arc<GitView>, project: &ProjectId) -> monolith
                 view.tell(&project, &GitEvent::Changed { repo: id, what });
             }
             News::Repositories => registry::rescan(&rt, &view, &project),
-            News::Lost { id } => view.tell(&project, &GitEvent::WatchLost { repo: id }),
+            News::Lost { id } => view.tell(&project, &GitEvent::WatchLost { repo: Some(id) }),
+            News::FolderLost => {
+                view.unheard(&project);
+                view.tell(&project, &GitEvent::WatchLost { repo: None });
+            }
         }
     })
 }

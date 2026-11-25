@@ -16,7 +16,7 @@ pub struct ProcSpec {
     pub args: Vec<OsString>,
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
-    /// Below-normal priority: work nobody waits for.
+    /// Work nobody waits for: at below-normal priority, and it goes on when the app ends.
     pub background: bool,
 }
 
@@ -43,6 +43,8 @@ pub struct Exit {
 /// Starts processes. Never through a shell, never with a search for the program.
 pub trait Launcher: Send + Sync {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>>;
+    /// Whether a git runs that was not started here. `None` where that cannot be told.
+    fn others_run(&self) -> Option<bool>;
 }
 
 /// A running process. The pipe ends are taken once each. Dropping it ends the process.
@@ -85,6 +87,10 @@ impl Launcher for StdLauncher {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         Ok(Box::new(StdProc { child: cmd.spawn()?, done: false }))
+    }
+
+    fn others_run(&self) -> Option<bool> {
+        None
     }
 }
 

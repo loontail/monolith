@@ -4,7 +4,7 @@
 //! Nothing is decoded here: the caller decodes what it shows, and line picks work on bytes.
 //!
 //! A diff is of one file: git takes a folder's name for everything in it, also files that are
-//! never shown, so a patch of any other file is refused.
+//! never shown. Patches of other files are passed over, and with nothing else it is no file.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -204,7 +204,10 @@ struct Parser {
     submodule: bool,
     /// The first lines of the patches it may read; any when there are none.
     only: Vec<String>,
-    /// There was a patch of another file.
+    /// In a patch of another file.
+    skipping: bool,
+    /// There was a patch of the file, and one of another.
+    own: bool,
     foreign: bool,
 }
 
@@ -247,8 +250,15 @@ impl Parser {
             binary: false,
             submodule: false,
             only: Vec::new(),
+            skipping: false,
+            own: false,
             foreign: false,
         }
+    }
+
+    /// Nothing more can come: its patch is over, and the file has no other name.
+    fn is_done(&self) -> bool {
+        self.skipping && self.own && self.only.len() == 1
     }
 
     fn feed(&mut self, bytes: &[u8]) {
@@ -298,6 +308,13 @@ impl Parser {
     }
 
     fn line(&mut self, line: &[u8]) {
+        if self.skipping {
+            // Every line of a patch that could hold text of the file starts with another byte.
+            if line.starts_with(b"diff --git ") {
+                self.header(line);
+            }
+            return;
+        }
         if self.left != (0, 0) {
             return self.body(line);
         }
@@ -317,7 +334,9 @@ impl Parser {
 
     fn header(&mut self, line: &[u8]) {
         if line.starts_with(b"diff --git ") {
-            self.foreign |= !self.only.is_empty() && !self.only.iter().any(|first| first.as_bytes() == line);
+            self.skipping = !self.only.is_empty() && !self.only.iter().any(|first| first.as_bytes() == line);
+            self.foreign |= self.skipping;
+            self.own |= !self.skipping;
             return;
         }
         let text = String::from_utf8_lossy(line);
@@ -512,7 +531,6 @@ const FLAGS: &[&str] = &[
     "--inter-hunk-context=0",
     "--submodule=short",
     "--ignore-submodules=dirty",
-    "-M",
 ];
 
 impl Git {
@@ -524,11 +542,12 @@ impl Git {
         }
         let top = &checkout.roots.top_level;
         let unified = format!("-U{}", context.min(MAX_CONTEXT));
-        let run = |command: &[&str], revs: &[&str]| -> Result<FileDiff, GitError> {
+        // The patch of the file; `None` when there were patches of other files only.
+        let ask = |command: &[&str], revs: &[&str], renames: &str| -> Result<Option<FileDiff>, GitError> {
             let mut args: Vec<&str> = FORM.to_vec();
             args.extend(command);
             args.extend(FLAGS);
-            args.push(&unified);
+            args.extend([renames, &unified]);
             args.extend(revs);
             args.push("--");
             args.extend(from);
@@ -539,38 +558,48 @@ impl Git {
             let out = self.stream(spec, &mut |bytes| {
                 taken += bytes.len();
                 parser.feed(bytes);
-                if parser.foreign || taken > MAX_STDOUT { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+                let over = taken > MAX_STDOUT;
+                if over || parser.is_done() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
             })?;
-            if parser.foreign {
-                return Err(GitError::Invalid("not one file of the repository".into()));
-            }
             if out.stopped {
-                parser.diff.truncated = true;
+                parser.diff.truncated |= !parser.is_done();
             } else if !out.success() {
                 let e = out.failure();
                 if e.cause() == Some(FailureCode::NotDownloaded) {
-                    return Ok(empty(What::NotDownloaded));
+                    return Ok(Some(empty(What::NotDownloaded)));
                 }
                 return Err(e);
+            }
+            if parser.foreign && !parser.own {
+                return Ok(None);
             }
             let mut diff = parser.finish();
             if diff.what == What::Binary {
                 self.sizes(top, source, &mut diff)?;
             }
-            Ok(diff)
+            self.with_lfs(checkout, source, diff).map(Some)
         };
+        let find = |command: &[&str], revs: &[&str]| -> Result<Option<FileDiff>, GitError> {
+            match ask(command, revs, "-M")? {
+                // In a folder of that name git may have found the file it was renamed to.
+                None => ask(command, revs, "--no-renames"),
+                found => Ok(found),
+            }
+        };
+        let no_file = || GitError::Invalid("not one file of the repository".into());
+        let run = |command: &[&str], revs: &[&str]| find(command, revs)?.ok_or_else(no_file);
         match source {
             Source::Untracked { .. } => self.added_file(top, path),
             Source::Work { .. } | Source::Conflict { .. } => {
                 if !self.born(top)? {
                     return self.added_file(top, path);
                 }
-                let diff = run(&["diff"], &["HEAD"])?;
-                let nothing = diff.what == What::Empty && diff.old_mode.is_none() && diff.new_mode.is_none();
-                if nothing && self.is_untracked(top, path)? {
+                let diff = find(&["diff"], &["HEAD"])?;
+                let nothing = |d: &FileDiff| d.what == What::Empty && d.old_mode.is_none() && d.new_mode.is_none();
+                if diff.as_ref().is_none_or(nothing) && self.is_untracked(top, path)? {
                     return self.added_file(top, path);
                 }
-                self.with_work(top, path, diff)
+                self.with_work(top, path, diff.ok_or_else(no_file)?)
             }
             Source::Unstaged { .. } => self.with_work(top, path, run(&["diff"], &[])?),
             Source::Staged { .. } => run(&["diff", "--cached"], &[]),
@@ -794,7 +823,70 @@ mod tests {
         // What looks like a first line inside a hunk is its text.
         let mut p = Parser::of("x", None);
         p.feed(b"diff --git a/x b/x\n@@ -1 +1 @@\n-diff --git a/y b/y\n+x\n");
-        assert!(!p.foreign);
+        assert!(!p.foreign && !p.is_done());
+        // Patches of others are passed over, and nothing of them is kept.
+        let raw = b"diff --git a/x/y b/x/y\ndeleted file mode 160000\nBinary files a and b differ\n\
+@@ -1 +0,0 @@\n-diff --git a/x b/x\n\
+diff --git a/x b/x\nnew file mode 100644\n@@ -0,0 +1 @@\n+own\n\
+diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
+        for size in [1, 7, 1000] {
+            let mut p = Parser::of("x", None);
+            raw.chunks(size).for_each(|c| p.feed(c));
+            assert!(p.foreign && p.own && p.is_done());
+            let d = p.finish();
+            assert_eq!((d.what, shown(&d)), (What::Text, vec!["+_:1 own".to_string()]), "{size}");
+            assert_eq!((d.old_mode, d.new_mode.as_deref()), (None, Some("100644")));
+        }
+    }
+
+    #[test]
+    fn a_name_that_was_a_file_and_is_a_folder_is_shown_and_the_other_way_round() {
+        let Some(r) = repo() else { return };
+        // What is staged, and the same as a commit.
+        let of = |path: &'static str| {
+            let d = r.diff(Source::Staged { path, from: None });
+            commit_all(&r.git, &r.dir, "changed");
+            let id = head(&r.git, &r.dir);
+            assert_eq!(r.diff(Source::Commit { id: &id, path, from: None }), d, "{path}");
+            shown(&d)
+        };
+        let add = || git_ok(&r.git, &r.dir, &["add", "-A"]);
+        r.write("a.txt", b"one\ntwo\n");
+        commit_all(&r.git, &r.dir, "file");
+        // A file becomes a folder, with files that are never shown.
+        std::fs::remove_file(r.dir.join("a.txt")).unwrap();
+        std::fs::create_dir(r.dir.join("a.txt")).unwrap();
+        for name in ["b", "secret"] {
+            r.write(&format!("a.txt/{name}"), b"other\n");
+        }
+        add();
+        assert_eq!(of("a.txt"), ["-1:_ one", "-2:_ two"]);
+        // The folder becomes a file again.
+        std::fs::remove_dir_all(r.dir.join("a.txt")).unwrap();
+        r.write("a.txt", b"three\n");
+        let work = r.diff(Source::Work { path: "a.txt", from: None });
+        assert_eq!(shown(&work), ["+_:1 three"], "untracked yet");
+        add();
+        assert_eq!(of("a.txt"), ["+_:1 three"]);
+        // Git takes the file in the folder for where the file went.
+        std::fs::remove_file(r.dir.join("a.txt")).unwrap();
+        std::fs::create_dir(r.dir.join("a.txt")).unwrap();
+        r.write("a.txt/b", b"three\n");
+        add();
+        assert_eq!(of("a.txt"), ["-1:_ three"]);
+        let id = head(&r.git, &r.dir);
+        let moved = r.diff(Source::Commit { id: &id, path: "a.txt/b", from: Some("a.txt") });
+        assert_eq!((moved.what, moved.from.as_deref()), (What::Empty, Some("a.txt")));
+        // A submodule becomes a folder.
+        let sub = init_repo(&r.git, &r.dir.join("sub"));
+        add();
+        commit_all(&r.git, &r.dir, "submodule");
+        let at = head(&r.git, &sub);
+        std::fs::remove_dir_all(sub.join(".git")).unwrap();
+        git_ok(&r.git, &r.dir, &["rm", "-q", "--cached", "sub"]);
+        add();
+        let gone = r.diff(Source::Staged { path: "sub", from: None });
+        assert_eq!((gone.what, gone.submodule.unwrap().from), (What::Submodule, Some(at)));
     }
 
     #[test]
@@ -875,11 +967,15 @@ mod tests {
             Source::Unstaged { path: "src", from: None },
             Source::Work { path: "src", from: None },
             Source::Commit { id: &root, path: "src", from: None },
-            Source::Unstaged { path: "f.txt", from: Some("src") },
         ] {
             let refused = r.git.diff(&c, &source, 3).unwrap_err();
             assert!(matches!(refused, GitError::Invalid(_)), "{source:?}: {refused}");
         }
+        // Nothing of the folder comes with a file either.
+        r.write("f.txt", b"changed\n");
+        let only = r.diff(Source::Unstaged { path: "f.txt", from: Some("src") });
+        assert!(shown(&only).iter().any(|l| l.contains("changed")));
+        assert_eq!(r.git.diff(&c, &Source::Unstaged { path: "f.txt", from: None }, 3).unwrap(), only);
         git_ok(&r.git, &r.dir, &["add", "src"]);
         assert!(r.git.diff(&c, &Source::Staged { path: "src", from: None }, 3).is_err());
         for bad in ["../x", "C:/x", "-p"] {

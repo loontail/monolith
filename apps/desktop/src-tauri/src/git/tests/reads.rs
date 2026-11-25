@@ -319,6 +319,23 @@ fn a_folder_that_holds_only_a_listed_repository_is_no_change() {
 }
 
 #[test]
+fn a_message_too_long_to_edit_is_not_handed_out() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let message = f.tmp.path().join("message.txt");
+    std::fs::write(&message, format!("subject\n\n{}\n", "long ".repeat(100_000))).unwrap();
+    f.git(&f.repo, &["commit", "-q", "--allow-empty", "-F", message.to_str().unwrap()]);
+    let d = f.detail(&id);
+    assert_eq!((d.head_message, d.brief.head.label.as_str()), (None, "main"));
+    let v = f.view_of(&id, &f.head());
+    assert_eq!((v.subject.as_str(), v.body.chars().count()), ("subject", 64 << 10));
+    std::fs::write(&message, "y".repeat(200_000)).unwrap();
+    f.git(&f.repo, &["commit", "-q", "--allow-empty", "-F", message.to_str().unwrap()]);
+    let v = f.view_of(&id, &f.head());
+    assert_eq!((v.subject.chars().count(), v.body.as_str()), (400, ""));
+}
+
+#[test]
 fn files_past_the_cut_are_counted() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();

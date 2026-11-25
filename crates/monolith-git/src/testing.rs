@@ -58,6 +58,30 @@ pub fn with_env(more: &[(&str, &str)]) -> Option<Git> {
     found(Git::discover(env))
 }
 
+/// [`git`] with Git LFS set up as its installer does; `None` without Git LFS.
+pub fn lfs() -> Option<Git> {
+    let set = |key: usize, name: &str, value: &str| {
+        [(format!("GIT_CONFIG_KEY_{key}"), name.to_string()), (format!("GIT_CONFIG_VALUE_{key}"), value.to_string())]
+    };
+    let env: Vec<(String, String)> = [
+        set(0, "filter.lfs.clean", "git-lfs clean -- %f"),
+        set(1, "filter.lfs.smudge", "git-lfs smudge -- %f"),
+        set(2, "filter.lfs.process", "git-lfs filter-process"),
+        set(3, "filter.lfs.required", "true"),
+    ]
+    .into_iter()
+    .flatten()
+    .chain([("GIT_CONFIG_COUNT".to_string(), "4".to_string())])
+    .collect();
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let git = with_env(&env)?;
+    if git.run(&std::env::temp_dir(), &["lfs", "version"], Kind::Write).is_ok_and(|out| out.success()) {
+        return Some(git);
+    }
+    eprintln!("no Git LFS on this machine; skipped");
+    None
+}
+
 /// What a counting git started.
 #[derive(Clone, Default)]
 pub struct Runs {
@@ -87,6 +111,10 @@ impl Launcher for Counting {
         }
         self.0.commands.lock().unwrap().push(args.join(" "));
         StdLauncher.spawn(spec)
+    }
+
+    fn others_run(&self) -> Option<bool> {
+        None
     }
 }
 
