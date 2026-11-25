@@ -316,7 +316,7 @@
       {:else if r.kind === 'foot'}
         <TurnFoot files={r.files} answer={r.answer} />
       {:else if r.kind === 'record'}
-        <RecordRow record={r.record} />
+        <RecordRow record={r.record} requestId={r.requestId} />
       {:else if r.kind === 'line'}
         <TurnLineRow
           line={r.line}

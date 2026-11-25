@@ -24,14 +24,12 @@ const EMPTY: ChatRules = { rules: null, error: null, loading: false, notRunning:
 
 export interface PermissionsDeps {
   rt: () => Runtime;
-  /** Shows the rules (Settings, Permissions; the open chat's come first). */
-  openRules: () => void;
 }
 
 export class PermissionsStore {
   readonly #deps: PermissionsDeps;
   readonly #chats = new SvelteMap<SessionId, ChatRules>();
-  /** What the view lists: rules matching this (a tool name from a card, or what the user typed). */
+  /** What the view lists: rules matching what the user typed. */
   filter = $state('');
 
   constructor(deps: PermissionsDeps) {
@@ -63,15 +61,6 @@ export class PermissionsStore {
     // Asked again within a second: nothing was written; the list stays.
     else if (result.error.code === 'tooSoon') this.#chats.set(id, { ...now, loading: false });
     else this.#chats.set(id, { ...now, error: result.error, loading: false });
-  }
-
-  /**
-   * "View rules…" on a card: the rules of its chat, the open one, filtered to the card's tool.
-   * Opening the view is what reads, not this.
-   */
-  openFor(filter: string | null): void {
-    this.filter = filter?.trim() ?? '';
-    this.#deps.openRules();
   }
 
   /** The chat left the app (deleted): its rules go. */

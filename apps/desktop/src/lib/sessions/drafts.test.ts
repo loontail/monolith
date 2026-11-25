@@ -113,13 +113,13 @@ describe('card drafts (CU-08)', () => {
 
     // The card's first view creates the draft; the user types feedback for Keep planning.
     const typed = store.cards.draft(plan, () => ({}));
-    typed.message = 'Keep the old parser behind a flag.';
+    typed.feedback = 'Keep the old parser behind a flag.';
     // The user opens another chat (its own events), then comes back: the card mounts again.
     await store.open('s2');
     emit('s2', [ev('userPrompt', { text: 'elsewhere' }, { sessionId: 's2' })]);
     const again = store.cards.draft(plan, () => ({}));
     // Was: an empty textarea (component state lost on unmount).
-    expect(again.message).toBe('Keep the old parser behind a flag.');
+    expect(again.feedback).toBe('Keep the old parser behind a flag.');
     expect(again).toBe(typed);
 
     // A failed answer keeps it for another try; a sent one drops it.
@@ -127,18 +127,18 @@ describe('card drafts (CU-08)', () => {
     const choice = {
       optionId: 'keep',
       formValues: null,
-      message: again.message,
+      message: again.feedback,
       destination: null,
       interrupt: false,
     };
     expect(await store.answer('r-plan', choice)).toBe(false);
-    expect(store.cards.draft(plan, () => ({})).message).toBe('Keep the old parser behind a flag.');
+    expect(store.cards.draft(plan, () => ({})).feedback).toBe('Keep the old parser behind a flag.');
     expect(await store.answer('r-plan', choice)).toBe(true);
     expect(answer).toHaveBeenLastCalledWith('r-plan', choice);
     expect(store.get('s1')?.parts.cards.drafts.has('r-plan')).toBe(false);
   });
 
-  it('keep form values and the open reason box too, per card', async () => {
+  it('keep form values, a reason, the question shown and its answers too, per card', async () => {
     const { rt, emit } = runtime();
     const store = new SessionsStore(
       () => rt,
@@ -152,11 +152,23 @@ describe('card drafts (CU-08)', () => {
       ev('interactionOpened', { request: other as unknown as Value }),
     ]);
     const first = store.cards.draft(other, () => ({ q0: 'A' }));
-    first.reasonOpen = true;
+    first.reason = 'Only the unit tests';
     first.values.q0 = 'B';
+    first.step = 1;
+    first.own.q1 = { picked: [], own: 'Teal', ownOn: true };
     const back = store.cards.draft(other, () => ({ q0: 'A' }));
-    expect(back).toMatchObject({ reasonOpen: true, values: { q0: 'B' } });
-    expect(store.cards.draft(plan, () => ({}))).toMatchObject({ message: '', reasonOpen: false });
+    expect(back).toMatchObject({
+      reason: 'Only the unit tests',
+      values: { q0: 'B' },
+      step: 1,
+      own: { q1: { own: 'Teal', ownOn: true } },
+    });
+    expect(store.cards.draft(plan, () => ({}))).toMatchObject({
+      reason: '',
+      feedback: '',
+      step: 0,
+      planMode: 'default',
+    });
   });
 });
 

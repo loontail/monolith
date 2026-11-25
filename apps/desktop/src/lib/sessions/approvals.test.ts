@@ -1,15 +1,12 @@
-// W2-06 through the session store: the Plan tab keeps the latest plan after the approval and
-// after a reload, the chat's Folders follow the runtime's `foldersChanged` and the user's
-// removal, and "Deny and stop" sends `interrupt: true` from the click.
+// Through the session store: the chat's plan document keeps every plan after its answer and
+// after a reload, each by its card and its call (chat.md 2.18), and the chat's Folders follow the
+// runtime's `foldersChanged` and the user's removal.
 import { describe, expect, it, vi } from 'vitest';
-import { render } from 'svelte/server';
-import PlanTab from '$lib/components/chat/panel/PlanTab.svelte';
-import { planFileName } from '$lib/components/chat/panel/plan';
+import { planFileName } from '$lib/components/chat/plan/save';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
-import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -77,7 +74,7 @@ const hooks = () => ({
   projectOf: vi.fn(() => 'p1'),
 });
 
-describe('the Plan tab (brief 8.1)', () => {
+describe('the plan document (chat.md 2.18)', () => {
   const events = [
     ev(
       'toolCallStarted',
@@ -122,21 +119,46 @@ describe('the Plan tab (brief 8.1)', () => {
     expect(reloaded.card('r-plan')?.status).toBe('answered');
   });
 
-  it('renders the plan with Copy and Export as Markdown', async () => {
-    const { rt } = runtime(events);
+  it('keeps every version, the newest last, each by its card and its call', async () => {
+    const NEXT = '# Plan: split the parser in two steps\n\n1. Move the lexer first';
+    const next: InteractionRequest = {
+      ...planCard,
+      id: 'r-plan-2',
+      payload: {
+        ...(planCard.payload as Record<string, Value>),
+        toolInput: { plan: NEXT },
+        toolUseId: 'plan2',
+      },
+    };
+    const { rt, emit } = runtime(events);
     const store = new SessionsStore(
       () => rt,
       hooks(),
       (run) => run(),
     );
     await store.open('s1');
-    const out = render(SlotHarness, {
-      props: { component: PlanTab, props: { session: store.get('s1'), cwd: null } },
-    }).body;
-    expect(out).toContain('data-plan-tab');
-    expect(out).toContain('Move the lexer');
-    expect(out).toContain('Copy');
-    expect(out).toContain('Export as Markdown');
+    emit('s1', [
+      ev('interactionAnswered', { requestId: 'r-plan', optionId: 'keep-planning' }, true),
+      ev(
+        'toolCallStarted',
+        { toolUseId: 'plan2', name: 'ExitPlanMode', kind: 'plan', input: { plan: NEXT } },
+        true,
+      ),
+      ev('interactionOpened', { request: next as unknown as Value }, true),
+    ]);
+    const timeline = store.get('s1')?.timeline;
+    expect(timeline?.plans.map((p) => [p.toolUseId, p.requestId])).toEqual([
+      ['plan1', 'r-plan'],
+      ['plan2', 'r-plan-2'],
+    ]);
+    expect(timeline?.plan?.text).toBe(NEXT);
+    // A record opens its own version.
+    expect(timeline?.planOf('r-plan')?.text).toBe(PLAN);
+    expect(timeline?.planOf('plan2')?.text).toBe(NEXT);
+    expect(timeline?.planOf('nothing')).toBeNull();
+  });
+
+  it('saves under a name from its first heading', () => {
     expect(planFileName(PLAN)).toBe('split-the-parser.md');
     expect(planFileName('')).toBe('plan.md');
   });
@@ -157,33 +179,5 @@ describe('the chat’s Folders (B10)', () => {
     expect(await store.removeFolder('s1', 'C:\\a')).toBe(true);
     expect(removeFolder).toHaveBeenCalledWith('s1', 'C:\\a');
     expect(live?.options.addDirs).toEqual(['C:\\b']);
-  });
-});
-
-describe('Deny and stop', () => {
-  it('sends interrupt: true with the deny, only from the answer call', async () => {
-    const card: InteractionRequest = {
-      ...planCard,
-      id: 'r-bash',
-      kind: { type: 'permission' },
-      title: 'Bash',
-      payload: { toolName: 'Bash', toolInput: { command: 'ls' }, route: 'canUseTool' },
-      options: [
-        { id: 'allow-once', label: 'Allow once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
-        { id: 'deny', label: 'Deny', kind: 'deny', scope: null, detail: null, scopes: [] },
-      ],
-    };
-    const { rt, emit, answer } = runtime([]);
-    const store = new SessionsStore(
-      () => rt,
-      hooks(),
-      (run) => run(),
-    );
-    await store.open('s1');
-    emit('s1', [ev('interactionOpened', { request: card as unknown as Value }, true)]);
-    expect(answer).not.toHaveBeenCalled();
-    const stop = { optionId: 'deny', formValues: null, message: null, destination: null, interrupt: true };
-    expect(await store.answer('r-bash', stop)).toBe(true);
-    expect(answer).toHaveBeenCalledWith('r-bash', stop);
   });
 });

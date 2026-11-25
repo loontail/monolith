@@ -113,10 +113,7 @@ sessions.observe(attention);
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
 /** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
-export const permissions = new PermissionsStore({
-  rt: runtime,
-  openRules: () => ui.openSettings('permissions'),
-});
+export const permissions = new PermissionsStore({ rt: runtime });
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);

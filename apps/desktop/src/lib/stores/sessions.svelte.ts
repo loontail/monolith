@@ -288,7 +288,9 @@ export class SessionsStore {
     this.activity = new ActivityStore(ctx);
     this.extensions = new ExtensionsStore(ctx);
     this.alerts = new AlertsStore();
-    this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
+    this.bypass = new BypassStore(ctx, async (id, mode) => {
+      await this.options.setPermissionMode(id, mode);
+    });
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
     this.#parts = [
@@ -386,8 +388,20 @@ export class SessionsStore {
     return this.options.setModel(id, model);
   }
 
-  setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
+  setPermissionMode(id: SessionId, mode: ChatMode): Promise<boolean> {
     return this.options.setPermissionMode(id, mode);
+  }
+
+  /**
+   * The mode an approved plan goes on in, on the same click (chat.md 2.18). One that could not be
+   * set is the composer's notice: the CLI's reason, else `notSet` (another pick was on its way).
+   */
+  async setModeAfterPlan(id: SessionId, mode: ChatMode, notSet: string): Promise<boolean> {
+    if (await this.options.setPermissionMode(id, mode)) return true;
+    const session = this.live.get(id);
+    if (session && session.actionError === null)
+      session.actionError = { kind: 'refused', code: 'modeNotChanged', message: notSet };
+    return false;
   }
 
   applySettings(id: SessionId, settings: EffortSettings): Promise<void> {

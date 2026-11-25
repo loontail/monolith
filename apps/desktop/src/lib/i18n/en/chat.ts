@@ -182,6 +182,7 @@ export const chat = area(
     'record.elicitation.answered': 'Answered {server}',
     'record.elicitation.declined': 'Declined {server}',
     'record.elicitation.confirmed': '{server} confirmed',
+    'record.elicitation.waiting': 'Waiting for {server}',
 
     // The one name of who answers; every line takes it from here.
     'line.agent': 'Claude',

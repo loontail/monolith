@@ -1,5 +1,5 @@
 {
-  "max": 162,
+  "max": 155,
   "files": [
     "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
@@ -31,13 +31,7 @@
     "src/lib/components/browser/LocalWebChip.svelte",
     "src/lib/components/browser/PageState.svelte",
     "src/lib/components/bypass/BypassModeItem.svelte",
-    "src/lib/components/cards/CodeBlock.svelte",
     "src/lib/components/cards/DiffView.svelte",
-    "src/lib/components/cards/InteractionCard.svelte",
-    "src/lib/components/cards/PermissionBody.svelte",
-    "src/lib/components/cards/PlanBody.svelte",
-    "src/lib/components/cards/SchemaForm.svelte",
-    "src/lib/components/cards/WorkflowBody.svelte",
     "src/lib/components/chat/CompactDialog.svelte",
     "src/lib/components/chat/PathMenu.svelte",
     "src/lib/components/chat/PathsHarness.svelte",
@@ -52,7 +46,6 @@
     "src/lib/components/chat/panel/ChangesTab.svelte",
     "src/lib/components/chat/panel/FoldersTab.svelte",
     "src/lib/components/chat/panel/PanelEmpty.svelte",
-    "src/lib/components/chat/panel/PlanTab.svelte",
     "src/lib/components/chat/panel/UsageTab.svelte",
     "src/lib/components/composer/AccountChip.svelte",
     "src/lib/components/composer/AccountContradiction.svelte",

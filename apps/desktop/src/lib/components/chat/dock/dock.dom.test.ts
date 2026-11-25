@@ -1,0 +1,94 @@
+// The dock's one place (docs/design/redesign/chat.md 2.13, H6): a card that comes while the user types
+// waits for a pause before it takes the composer's place, takes the focus only from the composer or
+// from nowhere, and gives it back to the composer after the answer.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, settle, show, trusted } from '$lib/components/ui/dom';
+import { permissionCard } from '$lib/dev/mocks/cards';
+import { notConnected, runtime, useRuntime } from '$lib/runtime';
+import type { Result } from '$lib/runtime/types';
+import { app, sessions } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
+import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { chat, project } from '$lib/testing';
+import ChatDock from './ChatDock.svelte';
+
+const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
+const before = runtime();
+const wait = async (ms: number) => {
+  await new Promise((done) => setTimeout(done, ms));
+  await settle();
+};
+const card = () => document.querySelector<HTMLElement>('[data-decision]');
+const composer = () => document.querySelector<HTMLElement>('[data-dock] textarea');
+
+beforeEach(() => {
+  useRuntime({
+    ...notConnected,
+    available: true,
+    interactions: { open: vi.fn(async () => ok([])), answer: vi.fn(async () => ok(null)) },
+  });
+  app.projects = [project('p1', 'atlas')];
+  app.sessions = [chat('s1', 'p1')];
+});
+
+afterEach(async () => {
+  await cleanup();
+  sessions.live.delete('s1');
+  app.sessions = [];
+  app.projects = [];
+  useRuntime(before);
+});
+
+describe('a card and the composer', () => {
+  it('waits for a pause in typing, takes the focus from the composer, and gives it back', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    composer()?.focus();
+    // The user types, and the card comes.
+    sessions.editDraft('s1', 'half a sent');
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(300);
+    expect(card()).toBeNull();
+    sessions.editDraft('s1', 'half a sentence');
+    await wait(600);
+    expect(card()).toBeNull();
+    // A pause: the card takes the composer's place and the focus.
+    await wait(600);
+    expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(card());
+    await wait(750);
+    await trusted('[data-card-allow]');
+    // The answer went; the card leaves and the composer has the focus again, with the text.
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(composer());
+    expect(session.draft).toBe('half a sentence');
+  });
+
+  it('leaves the focus where it was outside the dock', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    elsewhere.focus();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+});

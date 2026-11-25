@@ -1,22 +1,21 @@
 // W3-01c: workflows, schedules and the checklist (docs/design/activity.md "Workflows,
 // schedules and the checklist"). A Workflow call's plan comes from its input's literal
-// `meta` only; its card is the card-variant registry's Workflow body (name, planned phases,
-// the usage caution, the Ultracode note) with the runtime's own options, answered only on a
-// click; a workflow run and a cron appear in the Activity tab and on their rows; "Ask to
-// cancel" only fills the draft; the checklist keeps the task tools' ids, and its section
-// says where the account's switch is when it is off.
+// `meta` only; its permission card (chat.md 2.13) shows the name and the planned phases with the
+// runtime's own options, answered only on a click; a workflow run and a cron appear in the
+// Activity tab and on their rows; "Ask to cancel" only fills the draft; the checklist keeps the
+// task tools' ids, and its section says where the account's switch is when it is off.
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { cardHeadline, cardKind, cardVariant } from '$lib/cards/model';
+import { askKind } from '$lib/cards/decision';
+import { cardHeadline, cardKind } from '$lib/cards/model';
 import { chatEvent, todosOf, type ChatEvent } from '$lib/chat/events';
 import { formatClock } from '$lib/chat/format';
 import type { ToolItem } from '$lib/chat/timeline.svelte';
 import TodoLine from '$lib/components/chat/dock/TodoLine.svelte';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
-import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
-import { CARD_VARIANTS } from '$lib/components/cards/variants';
+import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
+import { Gate } from '$lib/gate.svelte';
 import StepRow from '$lib/components/chat/rows/StepRow.svelte';
-import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -274,45 +273,35 @@ const entry = (request: InteractionRequest): CardEntry => ({
   error: null,
 });
 
-describe('the Workflow card (card-variant registry)', () => {
-  it('is a permission card with a body of its own, keyed by the tool', () => {
+describe('the Workflow card', () => {
+  const card = (e: CardEntry) =>
+    render(SlotHarness, { props: { component: PermissionCard, props: { entry: e, gate: new Gate(0) } } })
+      .body;
+
+  it('is a permission card that asks to run the workflow', () => {
     const request = workflowRequest();
     expect(cardKind(request.kind)).toBe('permission');
-    expect(cardVariant(request)).toBe('workflow');
-    expect(cardVariant({ ...request, payload: { toolName: 'Bash', toolInput: {} } })).toBe('permission');
-    expect(cardVariant({ ...request, kind: { type: 'question' } })).toBe('question');
-    expect(en[CARD_VARIANTS.workflow.label]).toBe('Workflow');
-    expect(CARD_VARIANTS.workflow.body).toBeTypeOf('function');
-    // Without the CLI's own sentence, the title is the workflow's name.
+    expect(askKind(request)).toBe('workflow');
+    expect(askKind({ ...request, payload: { toolName: 'Bash', toolInput: {} } })).toBe('bash');
+    // The Inbox names it by the workflow.
     expect(cardHeadline(request)).toBe('audit-routes');
   });
 
-  it('shows the name, the planned phases, the caution and the runtime’s options', () => {
-    const html = render(SlotHarness, {
-      props: { component: InteractionCard, props: { entry: entry(workflowRequest()) } },
-    }).body;
+  it('shows the name, the planned phases as rows and the runtime’s options', () => {
+    const html = card(entry(workflowRequest()));
     const text = textOf(html);
+    expect(text).toContain('Run this workflow?');
     expect(text).toContain('audit-routes');
     expect(text).toContain('Audit every route handler for missing auth checks');
     expect(html).toContain('data-workflow-phases');
-    expect(text).toMatch(/1 Discover → 2 Audit → 3 Verify/u);
-    expect(text).toContain('can use much more of your plan’s usage');
-    // Ultracode is off for this chat: no note.
-    expect(html).not.toContain('data-workflow-ultracode');
-    for (const label of ['Once', 'Always', 'Deny']) expect(text).toContain(label);
+    expect(text).toMatch(/Planned phases[\s\S]*Discover Audit Verify/u);
+    for (const label of ['Allow once', 'Deny']) expect(text).toContain(label);
     // A saved workflow by name: the card says it does not know the phases.
-    const named = render(SlotHarness, {
-      props: {
-        component: InteractionCard,
-        props: {
-          entry: entry(
-            workflowRequest({ payload: { toolName: 'Workflow', toolInput: { name: 'docs-sweep' } } }),
-          ),
-        },
-      },
-    }).body;
-    expect(textOf(named)).toContain('The request does not list its phases.');
-    expect(textOf(named)).toContain('Runs the saved or built-in workflow “docs-sweep”.');
+    const named = card(
+      entry(workflowRequest({ payload: { toolName: 'Workflow', toolInput: { name: 'docs-sweep' } } })),
+    );
+    expect(textOf(named)).toContain('The request does not list its phases');
+    expect(textOf(named)).toContain('The saved workflow docs-sweep');
   });
 
   it('answers only on a click: opening and showing it writes nothing', async () => {
@@ -322,27 +311,9 @@ describe('the Workflow card (card-variant registry)', () => {
     ]);
     emit([ev('interactionOpened', { request: workflowRequest() as unknown as Value })]);
     expect(session.openCards.map((c) => c.request.id)).toEqual(['r-wf']);
-    render(SlotHarness, {
-      props: { component: InteractionCard, props: { entry: session.openCards[0], focus: true } },
-    });
+    const first = session.openCards[0];
+    if (first) card(first);
     expect(calls).toEqual([]);
-  });
-
-  it('notes Ultracode while it is on for the chat', async () => {
-    const { session, emit } = await opened([ev('processStarted', { pid: 1 })]);
-    session.options = { ...session.options, ultracode: true };
-    emit([ev('interactionOpened', { request: workflowRequest() as unknown as Value })]);
-    // The card reads its chat from the global store; here the chat is in its own store.
-    const get = vi.spyOn(sessions, 'get').mockImplementation(() => session);
-    try {
-      const html = render(SlotHarness, {
-        props: { component: InteractionCard, props: { entry: session.openCards[0] } },
-      }).body;
-      expect(html).toContain('data-workflow-ultracode');
-      expect(textOf(html)).toContain('Ultracode is on for this chat');
-    } finally {
-      get.mockRestore();
-    }
   });
 });
 

@@ -1,34 +1,26 @@
 <script lang="ts">
-  // A form from the JSON Schema subset of $lib/cards/schemaForm. Labels, descriptions and
-  // choices come from the request and are shown as text. With `other` (a question card), a
-  // choice that takes the user's own words gets an "Other…" field: its text replaces a single
-  // choice and joins several.
-  import Check from '@lucide/svelte/icons/check';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  // A server's form (docs/design/redesign/chat.md 2.18) from the JSON Schema subset of
+  // $lib/cards/schemaForm: text, a number, a switch, one choice of a list, several checks, in the
+  // server's order. Labels, descriptions and choices are the request's, shown as text with hidden
+  // characters as codes. The values are the card's draft, changed in place; they are never stored.
+  import { Checkbox, Field, Input, Select, Switch, Textarea } from '$lib/components/ui';
   import type { FieldError, FormField, FormValues } from '$lib/cards/schemaForm';
-  import { cn } from '$lib/utils';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 
-  let {
-    fields,
-    values = $bindable(),
-    other = null,
-    errors = {},
-    showErrors = false,
-    disabled = false,
-    idPrefix,
-  }: {
-    fields: FormField[];
+  interface Props {
+    fields: readonly FormField[];
     values: FormValues;
-    /** The user's own words per field (the card's draft, changed in place). */
-    other?: Record<string, string> | null;
-    errors?: Record<string, FieldError>;
+    errors?: Readonly<Record<string, FieldError>>;
+    /** Errors show after the first Submit. */
     showErrors?: boolean;
     disabled?: boolean;
-    idPrefix: string;
-  } = $props();
+  }
 
+  let { fields, values, errors = {}, showErrors = false, disabled = false }: Props = $props();
   const t = i18n.t;
-  const errorText: Record<FieldError, MessageKey> = {
+
+  const ERROR: Readonly<Record<FieldError, MessageKey>> = {
     required: 'form.error.required',
     number: 'form.error.number',
     integer: 'form.error.integer',
@@ -40,164 +32,110 @@
     minItems: 'form.error.minItems',
   };
 
-  const input =
-    'w-full rounded-sm border border-line-strong surface-card px-2.5 py-1.5 text-base text-fg outline-none placeholder:text-faint focus-visible:border-fg focus-visible:outline-none disabled:opacity-50';
-
-  function toggle(key: string, value: string): void {
-    const list = Array.isArray(values[key]) ? (values[key] as string[]) : [];
-    values[key] = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  function error(field: FormField): string | null {
+    const e = showErrors ? errors[field.key] : undefined;
+    if (!e) return null;
+    return t(ERROR[e], {
+      min: String(field.minimum ?? field.minLength ?? field.minItems ?? ''),
+      max: String(field.maximum ?? field.maxLength ?? ''),
+    });
   }
 
-  /** The user's own words of a field, when it takes them. */
-  const ownText = (field: FormField): string => (other && field.freeText ? (other[field.key] ?? '') : '');
+  const text = (field: FormField): string => {
+    const v = values[field.key];
+    return typeof v === 'string' ? v : '';
+  };
+  const list = (field: FormField): string[] => {
+    const v = values[field.key];
+    return Array.isArray(v) ? v : [];
+  };
 
-  /** A single choice and the user's own words exclude each other. */
-  function pick(field: FormField, value: string): void {
-    values[field.key] = value;
-    if (other && field.freeText) other[field.key] = '';
-  }
-
-  function params(field: FormField) {
-    return {
-      min: field.minimum ?? field.minLength ?? field.minItems ?? '',
-      max: field.maximum ?? field.maxLength ?? '',
-    };
+  function toggle(field: FormField, value: string): void {
+    const now = list(field);
+    values[field.key] = now.includes(value) ? now.filter((v) => v !== value) : [...now, value];
   }
 </script>
 
-<div class="flex max-w-[680px] flex-col gap-4">
+<div class="grid gap-3.5" data-form>
   {#each fields as field (field.key)}
-    {@const id = `${idPrefix}-${field.key}`}
-    {@const error = showErrors ? errors[field.key] : undefined}
-    <div class="flex flex-col gap-1.5" role="group" aria-labelledby={`${id}-label`}>
-      <div>
-        <p id={`${id}-label`} class="text-base leading-5 font-medium text-fg select-text">
-          {field.title}{#if field.required}<span class="text-faint" aria-hidden="true"> *</span>{/if}
-        </p>
-        {#if field.description}
-          <p class="text-caption leading-5 text-muted select-text">{field.description}</p>
-        {/if}
-      </div>
-
-      {#if field.kind === 'choice' || field.kind === 'multiChoice'}
-        {@const multi = field.kind === 'multiChoice'}
-        <div
-          class="flex flex-col gap-1"
-          role={multi ? 'group' : 'radiogroup'}
-          aria-labelledby={`${id}-label`}
-        >
-          {#each field.choices as choice (choice.value)}
-            {@const checked = multi
-              ? Array.isArray(values[field.key]) && (values[field.key] as string[]).includes(choice.value)
-              : values[field.key] === choice.value && ownText(field).trim() === ''}
-            <label
-              class={cn(
-                'flex cursor-default items-start gap-2.5 rounded-md border px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary',
-                checked ? 'border-fg/45 bg-selected' : 'border-line hover:border-line-strong hover:bg-hover',
-                disabled && 'pointer-events-none opacity-60',
-              )}
-            >
-              <input
-                class="sr-only"
-                type={multi ? 'checkbox' : 'radio'}
-                name={id}
-                value={choice.value}
-                {checked}
-                {disabled}
-                onchange={() => (multi ? toggle(field.key, choice.value) : pick(field, choice.value))}
-              />
-              <span
-                class={cn(
-                  'mt-0.5 grid size-4 shrink-0 place-items-center border',
-                  multi ? 'rounded-xs' : 'rounded-full',
-                  checked ? 'border-fg bg-fg text-ground' : 'border-line-strong',
-                )}
-                aria-hidden="true"
-              >
-                {#if checked}
-                  {#if multi}<Check class="size-3" strokeWidth={3} />{:else}<span
-                      class="size-1.5 rounded-full surface-ground"
-                    ></span>{/if}
-                {/if}
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-base leading-5 text-fg select-text">{choice.label}</span>
-                {#if choice.description}
-                  <span class="block text-caption leading-5 text-muted select-text">
-                    {choice.description}
-                  </span>
-                {/if}
-              </span>
-            </label>
-          {/each}
-        </div>
-        {#if other && field.freeText}
-          <label class="flex flex-col gap-1">
-            <span class="text-caption text-muted">{t('card.question.other')}</span>
-            <input
-              class={input}
-              aria-label={t('card.question.otherLabel', { question: field.title })}
-              maxlength={field.freeText.maxLength ?? undefined}
-              {disabled}
-              data-question-other={field.key}
-              bind:value={other[field.key]}
-            />
-          </label>
-        {/if}
-      {:else if field.kind === 'text'}
-        {#if field.multiline}
-          <textarea
-            {id}
-            class={cn(input, 'min-h-[68px] resize-y')}
-            aria-labelledby={`${id}-label`}
-            aria-invalid={error ? 'true' : undefined}
-            maxlength={field.maxLength ?? undefined}
-            {disabled}
-            bind:value={values[field.key] as string}></textarea>
-        {:else}
-          <input
-            {id}
-            class={input}
-            type={field.format === 'email' ? 'email' : field.format === 'uri' ? 'url' : 'text'}
-            aria-labelledby={`${id}-label`}
-            aria-invalid={error ? 'true' : undefined}
-            maxlength={field.maxLength ?? undefined}
-            spellcheck="false"
-            {disabled}
-            bind:value={values[field.key] as string}
-          />
-        {/if}
-      {:else if field.kind === 'number' || field.kind === 'integer'}
-        <input
-          {id}
-          class={cn(input, 'max-w-48 font-mono tabular-nums')}
-          type="text"
-          inputmode={field.kind === 'integer' ? 'numeric' : 'decimal'}
-          aria-labelledby={`${id}-label`}
-          aria-invalid={error ? 'true' : undefined}
+    {@const label = visibleText(field.title) + (field.required ? ' *' : '')}
+    {@const hint = field.description ? visibleText(field.description) : undefined}
+    {#if field.kind === 'boolean'}
+      <div class="flex items-start justify-between gap-3" data-field={field.key}>
+        <span class="grid min-w-0">
+          <span class="wrap-anywhere">{visibleText(field.title)}</span>
+          {#if hint}<span class="text-label text-muted wrap-anywhere">{hint}</span>{/if}
+        </span>
+        <Switch
+          label={visibleText(field.title)}
+          checked={values[field.key] === true}
           {disabled}
-          bind:value={values[field.key] as string}
+          onchange={(on: boolean) => (values[field.key] = on)}
         />
-      {:else if field.kind === 'boolean'}
-        <label class="flex items-center gap-2.5 text-base text-nav">
-          <input
-            type="checkbox"
-            class="size-4 accent-primary"
+      </div>
+    {:else if field.kind === 'multiChoice'}
+      <div class="grid gap-1.5" role="group" aria-label={label} data-field={field.key}>
+        <span class="wrap-anywhere">{label}</span>
+        {#if hint}<span class="-mt-1 text-label text-muted wrap-anywhere">{hint}</span>{/if}
+        {#each field.choices as choice (choice.value)}
+          <Checkbox
+            checked={list(field).includes(choice.value)}
             {disabled}
-            checked={values[field.key] === true}
-            onchange={(e) => (values[field.key] = e.currentTarget.checked)}
-          />
-          {t('form.yes')}
-        </label>
-      {:else}
-        <p class="rounded-sm border border-dashed border-line-strong px-3 py-2 text-label text-muted">
-          {t('form.unsupported')}
-        </p>
-      {/if}
-
-      {#if error}
-        <p class="text-caption text-error" role="alert">{t(errorText[error], params(field))}</p>
-      {/if}
-    </div>
+            onchange={() => toggle(field, choice.value)}
+          >
+            <span class="grid">
+              <span>{visibleText(choice.label)}</span>
+              {#if choice.description}<span class="text-label text-muted">
+                  {visibleText(choice.description)}
+                </span>{/if}
+            </span>
+          </Checkbox>
+        {/each}
+        {#if error(field)}<p class="text-label text-error" role="alert">{error(field)}</p>{/if}
+      </div>
+    {:else if field.kind === 'unsupported'}
+      <!-- The card says that part of the form cannot be shown; it offers only Decline then. -->
+    {:else}
+      <Field {label} {hint} error={error(field)} data-field={field.key}>
+        {#snippet children({ id, describedby, invalid })}
+          {#if field.kind === 'choice'}
+            <Select
+              {id}
+              aria-describedby={describedby}
+              {label}
+              value={text(field) || null}
+              items={field.choices.map((c) => ({
+                value: c.value,
+                label: visibleText(c.label),
+                detail: c.description ? visibleText(c.description) : undefined,
+              }))}
+              {disabled}
+              onchange={(value: string) => (values[field.key] = value)}
+            />
+          {:else if field.multiline}
+            <Textarea
+              {id}
+              aria-describedby={describedby}
+              {invalid}
+              value={text(field)}
+              maxHeight={160}
+              {disabled}
+              oninput={(e: Event) => (values[field.key] = (e.currentTarget as HTMLTextAreaElement).value)}
+            />
+          {:else}
+            <Input
+              {id}
+              aria-describedby={describedby}
+              {invalid}
+              value={text(field)}
+              inputmode={field.kind === 'number' || field.kind === 'integer' ? 'decimal' : undefined}
+              type={field.format === 'email' ? 'email' : field.format === 'uri' ? 'url' : undefined}
+              {disabled}
+              oninput={(e: Event) => (values[field.key] = (e.currentTarget as HTMLInputElement).value)}
+            />
+          {/if}
+        {/snippet}
+      </Field>
+    {/if}
   {/each}
 </div>

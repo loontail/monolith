@@ -66,6 +66,7 @@
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col"
   aria-label={session?.title ?? chat.session.title}
   {onkeydown}
+  data-chat-column
 >
   <div class="relative min-h-0 flex-1">
     {#if session}
@@ -109,7 +110,7 @@
     {/if}
   </div>
   {#if session}
-    <ChatDock bind:this={dock} {chat} {session} />
+    <ChatDock bind:this={dock} {chat} {session} {visible} />
     <StopDialog {session} />
   {/if}
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>

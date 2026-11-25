@@ -28,6 +28,16 @@ export class SessionView {
   typedAt = 0;
   /** The last message that was sent, with its files ("Try again" sends them again). */
   lastSent: { text: string; attachments: readonly DraftAttachment[] } | null = null;
+  /**
+   * The plan the plan document shows, by its card or call, while no newer plan came than the
+   * `versions` the chat had when it was asked for (a record opens its own version).
+   */
+  planPick = $state.raw<{ key: string; versions: number } | null>(null);
+
+  /** The plan document shows this plan: a record's, or a card's. */
+  showPlan(key: string, versions: number): void {
+    this.planPick = { key, versions };
+  }
 
   show(key: string): void {
     this.reveal = { key, n: (this.reveal?.n ?? 0) + 1 };
