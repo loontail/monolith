@@ -1,8 +1,8 @@
-// Scenes of Git profiles (docs/design/redesign/git-profiles.md 2.1-2.4, 5.3): Settings › Git profiles,
-// Connect a host and the profile of a commit as the reference draws them, every state of their tables,
-// and walks with the keys.
+// Scenes of Git profiles (docs/design/redesign/git-profiles.md 2.1-2.5, 5.3): Settings › Git profiles,
+// Connect a host, the profile of a commit and the cards of Settings › Projects as the reference draws
+// them, every state of their tables, and walks with the keys.
 
-import { mock, pause, ref } from "./lib.mjs";
+import { mock, pause, ref, startFromHome } from "./lib.mjs";
 
 // ---- What the faces measure, as the reference does ----
 
@@ -74,6 +74,23 @@ const PICKER = {
   },
 };
 
+const PROJECT = {
+  "profile-select": { h: 26, radius: 8 },
+  "the ring of the select": {
+    at: '[data-measure="profile-select"] [data-identity]',
+    w: 18,
+    h: 18,
+  },
+  "the row of the commits": {
+    at: '[data-settings-group="git-profile"] [data-setting-row="git-profile"]',
+    h: 48,
+  },
+  "a row of a new worktree": {
+    at: '[data-settings-group="worktree"] [data-setting-row="copy-files"]',
+    h: 62,
+  },
+};
+
 // ---- Helpers ----
 
 /** Settings over the working chat at Git profiles. */
@@ -136,6 +153,37 @@ const chip = (p) =>
 const openMenu = async (p) => {
   await chip(p).click();
   await p.locator('[data-overlay="menu"]').waitFor();
+  await pause(p, 400);
+};
+/** Settings over the working chat at Projects, atlas shown. */
+const PROJECTS = "ref,open:working,tabs:git=atlas,settings:projects";
+const projectReady = async (p) => {
+  await page(p)
+    .locator(
+      '[data-settings-group="git-profile"] [data-setting-row="git-profile"]',
+    )
+    .first()
+    .waitFor({ timeout: 10_000 });
+  await page(p)
+    .locator('[data-settings-group="worktree"], [data-setting-row="worktree"]')
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
+  await pause(p, 400);
+};
+const select = (p, n = 0) =>
+  page(p).locator('[data-measure="profile-select"]').nth(n);
+const openSelect = async (p, n = 0) => {
+  await select(p, n).click();
+  await p.locator('[data-overlay="menu"]').waitFor();
+  await pause(p, 400);
+};
+const edit = async (p, row) => {
+  await page(p)
+    .locator(`[data-setting-row="${row}"]`)
+    .getByRole("button")
+    .click();
+  await p.locator('[role="dialog"]').last().waitFor();
   await pause(p, 400);
 };
 /** Throws unless `check` in the page says true. */
@@ -520,6 +568,203 @@ export const scenes = {
       await pause(p, 400);
     },
   ),
+
+  // ---- Settings › Projects: the cards of 2.5 ----
+  ...ref("sproj", { run: projectReady, sizes: PROJECT }),
+  "sproj-many": mock(`${PROJECTS},git-repos`, projectReady),
+  "sproj-many-menu": mock(`${PROJECTS},git-repos`, async (p) => {
+    await projectReady(p);
+    await openSelect(p, 2);
+  }),
+  "sproj-unreadable": mock(
+    `${PROJECTS},git-repos,git-project-unreadable`,
+    projectReady,
+  ),
+  "sproj-looking": mock(`${PROJECTS},git-project-slow`, (p) => pause(p, 900)),
+  "sproj-failed": mock(`${PROJECTS},git-project-failed`, async (p) => {
+    await page(p)
+      .locator('[data-setting-row="git-profile"][data-row-state="failed"]')
+      .waitFor({ timeout: 10_000 });
+    await pause(p, 300);
+  }),
+  "sproj-norepo": mock(`${PROJECTS},git-none`, async (p) => {
+    await page(p)
+      .locator('[data-settings-group="git-profile"]')
+      .getByText("No repository in this folder")
+      .waitFor({ timeout: 10_000 });
+    await expectThat(
+      p,
+      "New worktree waits for a repository",
+      () => document.querySelector('[data-settings-group="worktree"]') === null,
+    );
+    await pause(p, 300);
+  }),
+  "sproj-menu": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+  }),
+  "sproj-pick": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+    await p.getByRole("menuitemradio", { name: "Work" }).click();
+    await pause(p, 900);
+    const now = await select(p).getAttribute("aria-label");
+    if (!now?.endsWith(": Work")) throw new Error(`the select says ${now}`);
+  }),
+  "sproj-pick-own": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+    await p.getByRole("menuitemradio", { name: "Git’s own settings" }).click();
+    await pause(p, 900);
+    await openSelect(p);
+  }),
+  "sproj-pick-failed": mock(`${PROJECTS},git-pick-failed`, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+    await p.getByRole("menuitemradio", { name: "Work" }).click();
+    await page(p)
+      .locator('[data-settings-group="git-profile"]')
+      .getByRole("button", { name: "Try again" })
+      .waitFor({ timeout: 10_000 });
+    await pause(p, 400);
+  }),
+  "sproj-own": mock(`${PROJECTS},git-identity-own`, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+  }),
+  "sproj-nobody": mock(`${PROJECTS},git-identity-none`, projectReady),
+  "sproj-drift": mock(`${PROJECTS},git-identity-drift`, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+  }),
+  "sproj-worktree-none": mock(`${PROJECTS},worktree-setup-none`, projectReady),
+  "sproj-worktree-loading": mock(`${PROJECTS},worktree-setup-slow`, (p) =>
+    pause(p, 900),
+  ),
+  "sproj-worktree-failed": mock(
+    `${PROJECTS},worktree-setup-failed`,
+    async (p) => {
+      await page(p)
+        .locator('[data-setting-row="worktree"][data-row-state="failed"]')
+        .waitFor({ timeout: 10_000 });
+      await pause(p, 300);
+    },
+  ),
+  "sproj-copy": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "copy-files");
+  }),
+  "sproj-copy-invalid": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "copy-files");
+    await p.locator("[data-copy-files]").fill(".env\n../secrets/.env");
+    await pause(p, 300);
+  }),
+  "sproj-copy-protected": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "copy-files");
+    await p.locator("[data-copy-files]").fill(".env\n.credentials.json");
+    await p.keyboard.press("Control+Enter");
+    await p.getByText("Protected file name: .credentials.json").waitFor();
+    await pause(p, 300);
+  }),
+  "sproj-copy-changed": mock(
+    `${PROJECTS},worktree-setup-changed`,
+    async (p) => {
+      await projectReady(p);
+      await edit(p, "copy-files");
+      await p.locator("[data-copy-files]").fill(".env\nconfig/local.json");
+      await p.getByRole("button", { name: "Save", exact: true }).click();
+      await p.locator("[data-copy-files-changed]").waitFor();
+      await pause(p, 300);
+    },
+  ),
+  "sproj-copy-saved": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "copy-files");
+    await p
+      .locator("[data-copy-files]")
+      .fill(".env\nconfig/local.json\ncerts/");
+    await p.keyboard.press("Control+Enter");
+    await p.locator("[data-copy-files]").waitFor({ state: "detached" });
+    await page(p)
+      .locator('[data-setting-row="copy-files"]')
+      .getByText(".env, config/local.json, certs/")
+      .waitFor();
+    await pause(p, 300);
+  }),
+  "sproj-run": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "run");
+  }),
+  "sproj-run-saved": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await edit(p, "run");
+    await p
+      .locator("[data-run-command]")
+      .fill('pnpm install && pnpm build --filter "web admin"');
+    await p.keyboard.press("Enter");
+    await p.locator("[data-run-command]").waitFor({ state: "detached" });
+    await pause(p, 500);
+  }),
+  "sproj-foreign": mock(`${PROJECTS},git-trusted-folder`, async (p) => {
+    await projectReady(p);
+    await page(p).locator("[data-foreign-folder]").waitFor();
+    await pause(p, 300);
+  }),
+  "sproj-foreign-removed": mock(`${PROJECTS},git-trusted-folder`, async (p) => {
+    await projectReady(p);
+    await page(p)
+      .locator("[data-foreign-folder]")
+      .getByRole("button", { name: "Remove" })
+      .click();
+    await page(p)
+      .locator("[data-foreign-folder]")
+      .waitFor({ state: "detached" });
+    await pause(p, 300);
+  }),
+  "sproj-browser-menu": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await page(p).locator("[data-browser-profile-select]").click();
+    await p.locator('[data-overlay="menu"]').waitFor();
+    await pause(p, 400);
+  }),
+  "sproj-keys": mock(PROJECTS, async (p) => {
+    await projectReady(p);
+    await select(p).focus();
+    await press(p, "Enter");
+    await press(p, "ArrowDown");
+    await press(p, "Escape");
+    if (!(await focused(p)).startsWith("Git profile of atlas"))
+      throw new Error(`focus on ${await focused(p)}`);
+  }),
+
+  // ---- A new worktree runs the project's command with its first chat (6.16) ----
+  "worktree-new-runs": mock("worktree,demo,worktree-setup-run", async (p) => {
+    await pause(p, 400);
+    await p.locator("[data-worktree-chip]").click();
+    await pause(p, 500);
+    await startFromHome(p, "Pin the bridge port in its own worktree", 900);
+    await p.locator("[data-worktree-runs]").waitFor();
+    await pause(p, 300);
+  }),
+  "worktree-setup-tab": mock("worktree,demo,worktree-setup-run", async (p) => {
+    await pause(p, 400);
+    await p.locator("[data-worktree-chip]").click();
+    await pause(p, 500);
+    await startFromHome(p, "Pin the bridge port in its own worktree", 900);
+    await p.getByRole("button", { name: "Create", exact: true }).click();
+    await pause(p, 900);
+    // The new worktree asks for its own trust first: only after it does the setup open.
+    await expectThat(
+      p,
+      "no setup before the worktree's trust",
+      () => !document.body.textContent?.includes("Setup, "),
+    );
+    await p.getByRole("button", { name: "Trust this folder" }).click();
+    await p.getByText("Done in 3.4s").waitFor({ timeout: 10_000 });
+    await pause(p, 600);
+  }),
 
   // ---- Search finds the profiles ----
   "git-profiles-search": mock(GIT, async (p) => {
