@@ -509,8 +509,13 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let folders = [(id("app"), project.path().to_path_buf()), (id("tools"), exe.parent().unwrap().to_path_buf())];
         let base_env = || monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string());
-        let host =
-            ShellHost::new(ShellHostConfig { bundled_conpty: None, base_env: Box::new(base_env), cdp_blocked: false });
+        // No Git profile's keys for the shell of this test.
+        let host = ShellHost::new(ShellHostConfig {
+            bundled_conpty: None,
+            base_env: Box::new(base_env),
+            tool_env: Box::new(|_| Vec::new()),
+            cdp_blocked: false,
+        });
         let bytes: Arc<Mutex<Vec<u8>>> = Arc::default();
         let output = {
             let bytes = Arc::clone(&bytes);
