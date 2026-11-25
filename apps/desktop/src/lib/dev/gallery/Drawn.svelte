@@ -207,7 +207,7 @@
   />
 </Row>
 
-<Row name="slink">
+<Row name="tiles, slink">
   <ChoiceTiles
     label="What to open"
     class="w-[394px]"

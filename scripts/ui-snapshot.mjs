@@ -3446,21 +3446,22 @@ Object.assign(SCENARIOS, designScenes);
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-async function emulateSize(page, width, height) {
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it. */
+async function emulateSize(page, width, height, scale = 0) {
   // A browser of our own (--launch) is simply resized.
-  if (option('launch')) return page.setViewportSize({ width, height });
+  if (option('launch') && scale === 0) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: 0,
+    deviceScaleFactor: scale,
     mobile: false,
   });
 }
 /** Drops the emulated viewport so the page follows the real window again. */
 async function resetViewport(page) {
-  if (option('launch')) return page.setViewportSize({ width: 1280, height: 820 });
   await cdp?.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  if (option('launch')) await page.setViewportSize({ width: 1280, height: 820 });
 }
 
 if (args.includes('--list')) {
@@ -3568,7 +3569,7 @@ try {
     if (run) {
       // A scenario that does not apply to the data shown (e.g. warnings when there are
       // none) is reported and skipped; the others still run.
-      const tools = { resize: (width, height) => emulateSize(page, width, height) };
+      const tools = { resize: (width, height, scale) => emulateSize(page, width, height, scale) };
       const failed = await run(page, tools).then(
         () => null,
         (e) => String(e?.message ?? e).split('\n')[0],

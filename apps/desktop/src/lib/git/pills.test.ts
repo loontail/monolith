@@ -44,14 +44,14 @@ function pills(...refs: GitRef[]) {
 
 describe('ref pills', () => {
   it('a branch another worktree has checked out is the worktree colour, with its folder named', () => {
-    const [pill] = pills(ref('wt/agent-1', { worktree: 'C:\dh\agent-1' }));
+    const [pill] = pills(ref('wt/agent-1', { worktree: 'C:/dh/agent-1' }));
     expect(pill?.kind).toBe('worktree');
     expect(pill?.classes).toEqual(expect.arrayContaining(['bg-ref-worktree', 'text-on-ref']));
     expect(pill?.title).toContain('agent-1');
   });
 
   it('HEAD stays HEAD in its own checkout, whatever worktree it is in', () => {
-    const [pill] = pills(ref('main', { head: true, worktree: 'C:\src\monolith' }));
+    const [pill] = pills(ref('main', { head: true, worktree: 'C:/src/monolith' }));
     expect(pill?.kind).toBe('head');
     expect(pill?.classes).toContain('bg-ref-head');
   });

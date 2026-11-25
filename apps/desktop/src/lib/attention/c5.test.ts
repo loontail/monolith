@@ -53,10 +53,10 @@ let home: ProfileView;
 beforeAll(() => {
   const rt: Runtime = { ...notConnected, available: true };
   useRuntime(rt);
-  work = mockView(mockProfile('mockwork', 'Work', '#5b8def', true, NOW), 'signedIn', NOW, {
+  work = mockView(mockProfile('mockwork', 'Work', '#2f6fd0', true, NOW), 'signedIn', NOW, {
     loginExpiresAt: NOW + 2 * DAY,
   });
-  home = mockView(mockProfile('mockhome', 'Personal', '#c26fd6', true, NOW), 'signedIn', NOW, {
+  home = mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, NOW), 'signedIn', NOW, {
     loginExpiresAt: NOW + 40 * DAY,
   });
   accounts.views = [work, home];
