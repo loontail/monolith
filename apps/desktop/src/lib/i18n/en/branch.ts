@@ -34,7 +34,6 @@ export const branch = area(['branch.'], {
   'branch.lineage.branched': 'Branched · {time}',
   'branch.lineage.loading': 'Reading the earlier messages…',
   'branch.lineage.failed': 'The earlier messages could not be read: {message}',
-  'branch.glyph': 'Branched from “{title}”',
   'branch.refusal.sourceBusy.title': 'The chat is busy',
   'branch.refusal.sourceBusy.body':
     'Branch it when its turn has ended and nothing waits for you, or stop it first.',

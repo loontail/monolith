@@ -2,6 +2,7 @@
   // The Files panel until FE-2 draws it: the project's tree, find in files and the language
   // servers' problems. A command that opens the panel says which, and what to find.
   import { untrack } from 'svelte';
+  import { EmptyState, Tabs } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { askSearchFocus, searchSession } from '$lib/workspace/searchSession.svelte';
@@ -9,7 +10,6 @@
   import ProblemsPanel from '../../workspace/ProblemsPanel.svelte';
   import SearchPanel from '../../workspace/SearchPanel.svelte';
   import type { PanelContext } from '../registry';
-  import InnerTabs from './InnerTabs.svelte';
   import { panelViews } from './state.svelte';
 
   let { context }: { context: PanelContext } = $props();
@@ -18,10 +18,10 @@
   let project = $derived(context.projectId);
   let chat = $derived(context.chat?.session.projectId === project ? context.chat : null);
   const items = [
-    { id: 'tree', label: t('layout.files') },
-    { id: 'search', label: t('layout.search') },
-    { id: 'problems', label: t('problems.panel') },
-  ];
+    { value: 'tree', label: t('layout.files') },
+    { value: 'search', label: t('layout.search') },
+    { value: 'problems', label: t('problems.panel') },
+  ] as const;
 
   $effect(() => {
     const focus = layout.panelFocus('files');
@@ -45,16 +45,14 @@
 </script>
 
 {#if !project}
-  <p class="p-4 text-base text-muted">{t('shell.panel.noProject')}</p>
+  <EmptyState text={t('shell.panel.noProject')} />
 {:else}
-  <div class="h-8 shrink-0 border-b border-line px-3">
-    <InnerTabs
-      {items}
-      active={panelViews.files}
-      label={t('shell.panel.files')}
-      onselect={(id) => (panelViews.files = id as typeof panelViews.files)}
-    />
-  </div>
+  <Tabs
+    {items}
+    value={panelViews.files}
+    label={t('shell.panel.files')}
+    onchange={(id) => (panelViews.files = id)}
+  />
   {#key project}
     {#if panelViews.files === 'tree'}
       <FileTree projectId={project} chat={chat ?? undefined} />

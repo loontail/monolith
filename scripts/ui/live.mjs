@@ -84,16 +84,7 @@ export const scenes = {
     await pause(page, 5000);
   },
   'live-chat': async (page) => {
-    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
-    if ((await chats.count()) === 0) {
-      await page
-        .locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]')
-        .first()
-        .click();
-      await pause(page);
-    }
-    await chats.first().click();
-    await pause(page, 2500);
+    await openLatestChat(page);
   },
   'live-agent': async (page) => {
     await openLatestChat(page);
@@ -468,9 +459,8 @@ export const scenes = {
   },
   'live-branch-top': async (page) => {
     await pause(page, 800);
-    const branch = page.locator('[data-chat-row-wrap]').filter({ has: page.locator('[data-branch-glyph]') });
-    await branch.first().locator('button[data-chat-row]').click();
-    await pause(page, 1500);
+    // The branch is the chat that answered last.
+    await openLatestChat(page);
     await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 800);
   },
@@ -986,7 +976,7 @@ export const scenes = {
     const files = (process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(',')).split(',');
     for (const file of files) {
       await openLiveChat(page);
-      await page.locator('[data-center-tab="chat"]').first().click();
+      await page.locator('[data-tab-kind="chat"]').first().click();
       const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
       await span.click();
       const viewer = page.locator(`[data-tab-view$="|${file}"] [data-model-viewer]`);

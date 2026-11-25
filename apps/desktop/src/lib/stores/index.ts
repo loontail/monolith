@@ -125,7 +125,7 @@ export const browser = new BrowserStore({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
-  project: () => layout.key || null,
+  project: () => layout.projectId,
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools) leave the focus in it.

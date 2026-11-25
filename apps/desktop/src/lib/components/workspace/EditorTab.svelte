@@ -10,15 +10,20 @@
   // stays small; this wrapper is all the main chunk carries.
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabViewProps } from '../shell/registry';
+  import UntitledPane from './UntitledPane.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
 </script>
 
-{#await loadPane()}
-  <p class="p-6 text-base text-faint" role="status">{t('editor.loading')}</p>
-{:then mod}
-  <mod.default {tab} {visible} />
-{:catch}
-  <p class="p-6 text-base text-muted" role="status">{t('editor.failed')}</p>
-{/await}
+{#if tab.untitled !== undefined}
+  <UntitledPane {tab} {visible} />
+{:else}
+  {#await loadPane()}
+    <p class="p-6 text-base text-faint" role="status">{t('editor.loading')}</p>
+  {:then mod}
+    <mod.default {tab} {visible} />
+  {:catch}
+    <p class="p-6 text-base text-muted" role="status">{t('editor.failed')}</p>
+  {/await}
+{/if}
