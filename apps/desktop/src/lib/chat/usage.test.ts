@@ -171,7 +171,9 @@ describe('D1: when a Usage view asks (UsageReads)', () => {
     expect(ring).toContain('trackUsageReads(() => ({ session, open }))');
     expect(ring).toContain('<Popover.Root bind:open>');
     const tab = sources['../components/chat/panel/UsageTab.svelte'] ?? '';
-    expect(tab).toMatch(/ui\.panelOpen && ui\.panelTab === 'usage'/u);
+    expect(tab).toMatch(/open = \$derived\(layout\.panelShown === 'context' && /u);
+    const panel = sources['../components/shell/panels/ContextPanel.svelte'] ?? '';
+    expect(panel).toMatch(/\{#if view === 'usage'\}\s*<UsageTab /u);
     // "Check plan usage" only from its button.
     expect(calls('checkPlanUsage(').sort()).toEqual([
       '../components/chat/panel/UsageTab.svelte',

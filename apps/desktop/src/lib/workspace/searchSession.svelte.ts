@@ -5,7 +5,6 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { RootInfo, SearchOptions, SearchSummary_Serialize } from '$lib/ipc/bindings';
-import { shortcutFor } from '$lib/keys';
 import { workspace } from '$lib/workspace';
 import { mergeFiles, type SearchFile, splitGlobs } from './search';
 
@@ -118,21 +117,16 @@ export function searchSession(projectId: string): SearchSession {
   return s;
 }
 
-/** Ctrl+Shift+F was pressed: the Search view focuses its box when it mounts. */
-let focusRequested = false;
+/** "Find in files" was asked for: the Search view's box takes the focus, now or as it mounts. */
+let focusAsked = $state(false);
 
-/** Whether the view should take the focus as it mounts (once per request). */
-export function takeFocusRequest(): boolean {
-  const asked = focusRequested;
-  focusRequested = false;
-  return asked;
+export function askSearchFocus(): void {
+  focusAsked = true;
 }
 
-if (typeof window !== 'undefined')
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (shortcutFor(event, false) === 'search') focusRequested = true;
-    },
-    true,
-  );
+/** Whether the view should take the focus (once per request). */
+export function takeFocusRequest(): boolean {
+  const asked = focusAsked;
+  if (asked) focusAsked = false;
+  return asked;
+}

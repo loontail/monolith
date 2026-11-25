@@ -17,6 +17,11 @@ pub enum SettingKey {
     /// "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
     #[serde(rename = "ui.codeFont")]
     UiCodeFont,
+    /// The chords the user changed (Settings, Keyboard): `{ "<action>": "<chord>" | null }`,
+    /// null for none. An action missing from the object has its default
+    /// (src/lib/keys/actions.ts).
+    #[serde(rename = "ui.keymap")]
+    UiKeymap,
     /// The profile new chats start with (an identity choice, never a capacity switch):
     /// a valid profile id.
     #[serde(rename = "ui.defaultProfile")]
@@ -117,6 +122,7 @@ impl SettingKey {
             SettingKey::UiTheme => "ui.theme",
             SettingKey::UiTextSize => "ui.textSize",
             SettingKey::UiCodeFont => "ui.codeFont",
+            SettingKey::UiKeymap => "ui.keymap",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
@@ -140,6 +146,7 @@ impl SettingKey {
             SettingKey::UiTheme
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
+            | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
             | SettingKey::TerminalDefaultShell
             | SettingKey::EditorLanguages => None,
@@ -152,6 +159,7 @@ impl SettingKey {
             SettingKey::UiTheme => one_of(value, &THEMES),
             SettingKey::UiTextSize => one_of(value, &TEXT_SIZES),
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
+            SettingKey::UiKeymap => validate_keymap(value),
             SettingKey::UiDefaultProfile => match value.as_str() {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
@@ -174,6 +182,61 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
+        }
+    }
+}
+
+/// The actions whose chord the user may change.
+const BINDABLE: [&str; 14] = [
+    "newChat",
+    "search",
+    "leftSide",
+    "rightSide",
+    "terminal",
+    "git",
+    "browser",
+    "findFile",
+    "nextNeedsYou",
+    "chat.send",
+    "chat.newLine",
+    "card.allow",
+    "card.deny",
+    "chat.stop",
+];
+
+fn validate_keymap(value: &Value) -> Result<(), String> {
+    let map = value.as_object().ok_or("expected an object of actions")?;
+    if map.len() > 40 {
+        return Err("too many actions".to_string());
+    }
+    for (id, chord) in map {
+        if !BINDABLE.contains(&id.as_str()) {
+            return Err(format!("not an action: {id:?}"));
+        }
+        match chord {
+            Value::Null => {}
+            Value::String(text) if is_chord(text) => {}
+            _ => return Err(format!("{id}: expected a chord or null")),
+        }
+    }
+    Ok(())
+}
+
+/// `Ctrl+Alt+Shift+KeyG`: the modifiers, each at most once and in this order, then a key.
+fn is_chord(text: &str) -> bool {
+    let key = ["Ctrl+", "Alt+", "Shift+"].iter().fold(text, |rest, m| rest.strip_prefix(m).unwrap_or(rest));
+    let one = |rest: &str, of: fn(&u8) -> bool| rest.len() == 1 && rest.as_bytes().iter().all(of);
+    let f_key = |rest: &str| {
+        let digits = !rest.starts_with('0') && rest.bytes().all(|b| b.is_ascii_digit());
+        digits && rest.parse::<u8>().is_ok_and(|n| (1..=12).contains(&n))
+    };
+    match key {
+        "Backquote" | "Comma" | "Period" | "Slash" | "Backspace" | "Enter" | "Space" => true,
+        "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" => true,
+        _ => {
+            key.strip_prefix("Key").is_some_and(|rest| one(rest, u8::is_ascii_uppercase))
+                || key.strip_prefix("Digit").is_some_and(|rest| one(rest, u8::is_ascii_digit))
+                || key.strip_prefix('F').is_some_and(f_key)
         }
     }
 }
@@ -277,6 +340,77 @@ mod tests {
         for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_keymap_takes_known_actions_and_chords() {
+        let key = SettingKey::UiKeymap;
+        assert_eq!(serde_json::to_string(&key).unwrap(), "\"ui.keymap\"");
+        assert_eq!(key.as_str(), "ui.keymap");
+        for good in [
+            "Ctrl+KeyN",
+            "Ctrl+Alt+Shift+Digit0",
+            "Alt+ArrowLeft",
+            "F1",
+            "Shift+F12",
+            "Enter",
+            "Shift+Enter",
+            "Ctrl+Backspace",
+            "Ctrl+Period",
+            "Ctrl+Comma",
+            "Ctrl+Slash",
+            "Ctrl+Space",
+            "Ctrl+Backquote",
+        ] {
+            assert!(key.validate(&serde_json::json!({ "newChat": good })).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "Ctrl+",
+            "Ctrl+Ctrl+KeyN",
+            "Shift+Ctrl+KeyN",
+            "ctrl+KeyN",
+            "Meta+KeyN",
+            "Ctrl+Keyn",
+            "Ctrl+KeyNN",
+            "Ctrl+Key",
+            "Ctrl+Digit10",
+            "F0",
+            "F13",
+            "F01",
+            "F+1",
+            "F",
+            "Ctrl+Escape",
+            "Tab",
+            "Delete",
+            "Ctrl+KeyN ",
+            "<b>",
+        ] {
+            assert!(key.validate(&serde_json::json!({ "newChat": bad })).is_err(), "{bad}");
+        }
+        assert!(key.validate(&serde_json::json!({})).is_ok());
+        assert!(key.validate(&serde_json::json!({ "chat.send": null, "card.allow": "Ctrl+Enter" })).is_ok());
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!("Ctrl+KeyN"),
+            Value::Null,
+            serde_json::json!({ "settings": "Ctrl+KeyN" }),
+            serde_json::json!({ "": null }),
+            serde_json::json!({ "newChat": 1 }),
+            serde_json::json!({ "newChat": ["Ctrl+KeyN"] }),
+        ] {
+            assert!(key.validate(&bad).is_err(), "{bad}");
+        }
+    }
+
+    /// The UI's table and this list name the same actions.
+    #[test]
+    fn the_bindable_actions_are_the_ones_of_the_ui() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/keys/actions.ts");
+        let file = std::fs::read_to_string(file).unwrap();
+        let table = file.split("export type BindableId =").nth(1).unwrap().split(';').next().unwrap();
+        let ids: Vec<&str> = table.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(ids, BINDABLE);
     }
 
     #[test]

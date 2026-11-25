@@ -25,7 +25,7 @@
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import StopConfirm from '../chat/StopConfirm.svelte';
   import PanelEmpty from '../chat/panel/PanelEmpty.svelte';
-  import type { PanelTabProps } from '../chat/panel/tabs';
+  import type { PanelTabProps } from '../shell/panels/state.svelte';
   import ChecklistSection from './ChecklistSection.svelte';
   import { COUNT_LABEL, KIND_ICON } from './kinds';
   import { lineText } from './lineText';

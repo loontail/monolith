@@ -10,7 +10,7 @@
 import type { Value } from '$lib/ipc/client';
 import { later, type MockArea } from './registry';
 import { Script } from './script';
-import { PROJECTS, type MockChat } from './sidebar';
+import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 
 export const RUN_CHAT = 'mr1';
@@ -68,7 +68,7 @@ function seed(world: MockWorld): void {
         vendorSessionId: `vendor-${RUN_CHAT}`,
         model: 'claude-opus-5-5',
         permissionMode: 'default',
-        cwd: PROJECTS.find((p) => p.id === CHAT.projectId)?.path ?? '',
+        cwd: world.project(CHAT.projectId)?.path ?? '',
         tools: ['Read', 'Edit', 'Bash', 'Grep', 'Glob', 'Task', 'CronCreate'],
         slashCommands: ['compact', 'context'],
         mcpServers: [],

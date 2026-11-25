@@ -406,6 +406,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::browser_history,
             crate::browser::browser_place,
             crate::browser::browser_focus,
+            crate::browser::browser_set_chords,
             crate::browser::pane::browser_answer,
             crate::browser::pane::browser_capture,
             crate::browser::pane::browser_suspend,

@@ -37,8 +37,8 @@ use monolith_adapter_claude::policy::{self, PolicyInputs};
 use monolith_browser::data::{self, Retention};
 use monolith_browser::{
     BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError, EnvironmentCleared, GuardProof,
-    HistoryAction, Identity, ManagedBrowser, OpenTab, PixelRect, Prompt, SharedPolicy, SiteBook, TabContent, TabId,
-    TabInfo, UrlPolicy, WindowHandle,
+    HistoryAction, Identity, ManagedBrowser, OpenTab, PixelRect, Prompt, SharedChords, SharedPolicy, SiteBook,
+    TabContent, TabId, TabInfo, UrlPolicy, WindowHandle,
 };
 use monolith_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
 use monolith_workspace::Workspace;
@@ -95,33 +95,66 @@ fn start_guard() -> StartGuard {
     })
 }
 
-/// The chords the app keeps while the page has the focus (src/lib/keys.ts; the key table of
-/// docs/design/ide-layout.md §11), as virtual-key codes. The engine's own accelerators are off.
+/// Chords at most in one list of the UI's.
+const MAX_CHORDS: usize = 64;
+
+const fn ctrl(key: u16) -> Chord {
+    Chord { ctrl: true, shift: false, alt: false, key }
+}
+
+/// The virtual-key code of a letter or a digit.
+fn letter(c: char) -> u16 {
+    u16::try_from(u32::from(c)).unwrap_or_default()
+}
+
+/// The chords the app keeps while a page has the focus, as virtual-key codes: the defaults of
+/// src/lib/keys/actions.ts, until the UI sends what the user bound
+/// ([`BrowserState::set_chords`]). The engine's own accelerators are off.
 fn app_chords() -> Vec<Chord> {
-    let ctrl = |key: u16| Chord { ctrl: true, shift: false, alt: false, key };
-    let ctrl_shift = |key: u16| Chord { ctrl: true, shift: true, alt: false, key };
-    let letter = |c: char| u16::try_from(u32::from(c)).unwrap_or_default();
+    let ctrl_shift = |key: u16| Chord { shift: true, ..ctrl(key) };
     const VK_TAB: u16 = 0x09;
     const VK_PRIOR: u16 = 0x21;
     const VK_NEXT: u16 = 0x22;
     const VK_OEM_COMMA: u16 = 0xBC;
     const VK_OEM_3: u16 = 0xC0;
     const VK_F4: u16 = 0x73;
+    let mut out: Vec<Chord> =
+        ['K', 'B', 'W', 'P', 'N', 'J'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
+    out.extend([VK_TAB, VK_PRIOR, VK_NEXT, VK_F4, VK_OEM_COMMA, VK_OEM_3].map(ctrl));
+    out.extend(['P', 'N', 'E', 'G', 'F', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
+    out.push(ctrl_shift(VK_TAB));
+    out.push(Chord { alt: true, ..ctrl(letter('B')) });
+    out
+}
+
+/// The pane's own chords, whatever the app's are bound to: the address, a new tab, reload, the
+/// developer tools, back and forward.
+fn pane_chords() -> Vec<Chord> {
     const VK_F5: u16 = 0x74;
     const VK_F12: u16 = 0x7B;
     const VK_LEFT: u16 = 0x25;
     const VK_RIGHT: u16 = 0x27;
     let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
-    let alt = |key: u16| Chord { ctrl: false, shift: false, alt: true, key };
-    let mut out: Vec<Chord> =
-        ['K', 'B', 'W', 'L', 'T', 'R', 'P'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
-    out.extend([VK_TAB, VK_PRIOR, VK_NEXT, VK_F4, VK_OEM_COMMA, VK_OEM_3].map(ctrl));
-    out.extend(['P', 'N', 'E', 'G', 'F', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
-    out.push(ctrl_shift(VK_TAB));
-    out.push(Chord { ctrl: true, shift: false, alt: true, key: letter('B') });
-    // The pane's own: reload, the developer tools, back and forward.
+    let alt = |key: u16| Chord { alt: true, ..plain(key) };
+    let mut out: Vec<Chord> = ['L', 'T', 'R'].map(|c| ctrl(letter(c))).to_vec();
     out.extend([plain(VK_F5), plain(VK_F12), alt(VK_LEFT), alt(VK_RIGHT)]);
     out
+}
+
+/// Whether a page may ever hand a chord to the app. Never the keys that send, stop or answer a
+/// card in the chat beside it, in any modifier, and nothing a page types: a key without Ctrl or
+/// Alt, unless it is an F key.
+fn may_hand(chord: &Chord) -> bool {
+    const VK_BACK: u16 = 0x08;
+    const VK_RETURN: u16 = 0x0D;
+    const VK_ESCAPE: u16 = 0x1B;
+    const VK_SPACE: u16 = 0x20;
+    const VK_DELETE: u16 = 0x2E;
+    const VK_DECIMAL: u16 = 0x6E;
+    const VK_OEM_PERIOD: u16 = 0xBE;
+    let of_the_chat = [VK_BACK, VK_RETURN, VK_ESCAPE, VK_SPACE, VK_DELETE, VK_DECIMAL, VK_OEM_PERIOD];
+    let f_key = (0x70..=0x87).contains(&chord.key);
+    (1..=0xFE).contains(&chord.key) && !of_the_chat.contains(&chord.key) && (chord.ctrl || chord.alt || f_key)
 }
 
 /// The browser pane's state (app state).
@@ -134,6 +167,8 @@ pub struct BrowserState {
     /// A change of the list, or of a project's choice, is under way.
     listing: Mutex<()>,
     policy: SharedPolicy,
+    /// The chords pages hand over: what the engine starts with.
+    chords: SharedChords,
     guard: StartGuard,
     engine: OnceLock<Arc<dyn BrowserEngine>>,
     events: Arc<events::EventQueue>,
@@ -190,6 +225,7 @@ impl BrowserState {
             profiles,
             listing: Mutex::default(),
             policy: SharedPolicy::new(UrlPolicy::default()),
+            chords: SharedChords::new(app_chords().into_iter().chain(pane_chords())),
             guard,
             engine: OnceLock::new(),
             events: Arc::default(),
@@ -283,12 +319,30 @@ impl BrowserState {
                 events: Arc::new(move |event| queue.push(event)),
                 policy: self.policy.clone(),
                 language: LANGUAGE.to_string(),
-                chords: app_chords(),
+                chords: self.chords.clone(),
                 sites: self.sites.clone(),
                 downloads: app.path().download_dir().ok(),
             })
         });
         Ok(Arc::clone(engine))
+    }
+
+    /// The chords pages hand over from now on: the app's as the user bound them, and the pane's
+    /// own. A list with one a page must keep is refused whole.
+    fn set_chords(&self, chords: Vec<Chord>) -> Result<(), CommandError> {
+        if chords.len() > MAX_CHORDS {
+            return Err(CommandError::invalid(format!("more than {MAX_CHORDS} chords")));
+        }
+        if let Some(refused) = chords.iter().find(|c| !may_hand(c)) {
+            return Err(CommandError::invalid(format!("a page keeps this chord: {refused:?}")));
+        }
+        let chords: Vec<Chord> = chords.into_iter().chain(pane_chords()).collect();
+        // An engine that starts later takes them from here.
+        self.chords.set(chords.iter().copied());
+        if let Some(engine) = self.running() {
+            engine.set_chords(chords);
+        }
+        Ok(())
     }
 
     /// Opens a tab behind the guard. `engine` is made only when the guard passed.
@@ -676,4 +730,11 @@ pub async fn browser_focus(
         }
     })
     .await
+}
+
+/// The app's own chords while a page has the focus, as the user bound them (Settings, Keyboard).
+#[tauri::command]
+#[specta::specta]
+pub fn browser_set_chords(browser: State<'_, Arc<BrowserState>>, chords: Vec<Chord>) -> Result<(), CommandError> {
+    browser.set_chords(chords)
 }

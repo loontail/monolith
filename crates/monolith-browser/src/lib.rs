@@ -39,8 +39,8 @@ use std::sync::Arc;
 pub use crate::approvals::SiteOrigin;
 pub use crate::engine::{
     BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
-    EngineResult, HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedPolicy, TabContent, TabId, TabInfo,
-    WindowHandle,
+    EngineResult, HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedChords, SharedPolicy, TabContent, TabId,
+    TabInfo, WindowHandle,
 };
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
 pub use crate::identity::Identity;

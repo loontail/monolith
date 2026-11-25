@@ -16,6 +16,7 @@ import type {
   TabInfo_Serialize,
 } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { codeOfVirtualKey } from '$lib/keys/chord';
 
 export type BrowserStatus = BrowserStatus_Serialize;
 export type EngineEvent = EngineEvent_Serialize;
@@ -284,33 +285,16 @@ export const FEATURE_LABEL: Readonly<Record<SiteFeature, MessageKey>> = {
   clipboardRead: 'browser.feature.clipboardRead',
 };
 
+/** The `key` of a physical key on a US keyboard, where the code does not say it. */
+const KEY_NAMES: Readonly<Record<string, string>> = { Comma: ',', Slash: '/', Backquote: '`' };
+
 /** A chord pressed in a page, as the key event the app's own handlers know. */
 export function chordEvent(chord: Chord): KeyboardEventInit | null {
-  const base = { ctrlKey: chord.ctrl, shiftKey: chord.shift, altKey: chord.alt };
-  const key = chord.key;
-  const of = (code: string, name: string): KeyboardEventInit => ({ ...base, code, key: name });
-  if (key >= 0x41 && key <= 0x5a) {
-    const letter = String.fromCharCode(key);
-    return of(`Key${letter}`, chord.shift ? letter : letter.toLowerCase());
-  }
-  if (key >= 0x30 && key <= 0x39) {
-    const digit = String.fromCharCode(key);
-    return of(`Digit${digit}`, digit);
-  }
-  const named: Readonly<Record<number, [string, string]>> = {
-    0x09: ['Tab', 'Tab'],
-    0x21: ['PageUp', 'PageUp'],
-    0x22: ['PageDown', 'PageDown'],
-    0x25: ['ArrowLeft', 'ArrowLeft'],
-    0x27: ['ArrowRight', 'ArrowRight'],
-    0x73: ['F4', 'F4'],
-    0x74: ['F5', 'F5'],
-    0x7b: ['F12', 'F12'],
-    0xbc: ['Comma', ','],
-    0xc0: ['Backquote', '`'],
-  };
-  const found = named[key];
-  return found ? of(found[0], found[1]) : null;
+  const code = codeOfVirtualKey(chord.key);
+  if (code === null) return null;
+  const letter = /^(?:Key|Digit)(.)$/u.exec(code)?.[1];
+  const key = letter ? (chord.shift ? letter : letter.toLowerCase()) : (KEY_NAMES[code] ?? code);
+  return { ctrlKey: chord.ctrl, shiftKey: chord.shift, altKey: chord.alt, code, key };
 }
 
 /** What the pane itself does with a key (the browser tab is on screen). */

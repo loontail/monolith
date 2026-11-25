@@ -17,9 +17,9 @@
   import { mention, mentionPath } from '$lib/chat/mentions';
   import { appendBlock, rangeMention, selectedLines } from '$lib/chat/ranges';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { shortcutFor } from '$lib/keys';
-  import { CHAT_TAB } from '$lib/layout/tabs';
-  import { app, layout, notices, sessions, ui } from '$lib/stores';
+  import { modalOpen } from '$lib/keys/modal';
+  import { CHAT_TAB } from '$lib/layout/strip';
+  import { app, keymap, layout, notices, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import type { Buffer } from '$lib/workspace/editor/buffer';
@@ -28,7 +28,7 @@
   import { REVIEW_EVENT, type ReviewAction, type ReviewMark, setReview } from '$lib/workspace/editor/review';
   import { files, review, reviewChatsOf } from '$lib/workspace/files';
   import { openReview, openTarget } from '$lib/workspace/open';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
@@ -100,7 +100,7 @@
 
   // "Add to chat" and "Edit with Claude…": the file or the selected lines as text in the draft
   // of the project's chat (C4: nothing is sent).
-  let chatId = $derived(layout.pinnedChat ?? ui.chatId);
+  let chatId = $derived(layout.chatId);
   let target = $derived(chatId ? sessions.get(chatId) : undefined);
   let selected = $derived((doc?.cursor.selected ?? 0) > 0);
 
@@ -180,9 +180,11 @@
     if (buffer?.view && visible) untrack(reveal);
   });
 
-  // Ctrl+S saves the file on screen (lib/keys.ts); Save All is in the tab's menu.
+  // Ctrl+S saves the file on screen; Save All is in the tab's menu.
   function onkeydown(event: KeyboardEvent): void {
-    if (!visible || shortcutFor(event) !== 'save') return;
+    if (!visible) return;
+    const at = { terminal: ui.terminalFocused, modal: modalOpen(), chat: false };
+    if (keymap.match(event, at) !== 'save') return;
     event.preventDefault();
     void buffer?.save({ explicit: true });
   }

@@ -188,7 +188,7 @@ Line 1 of a waiting chat: Bash, PowerShell "Run <command>?"; Edit, Write, Notebo
 
 Side bar row: icon 16 px, "Inbox", badge with the number of waiting chats: 12 px 600, min-width 20, radius 10, padding 0 6px, line-height 18 px, `onAttention` on `attentionFill`, hidden at 0, "99+" above 99; row `selected` while the tab shows. It is the only counter in the chrome. Accessible name "Inbox, 2 chats need you".
 
-States: empty group → one 38 px row in `textMuted`: "No chat needs you" / "Nothing is running" (no "Stop all" then). Loading (`!app.loaded`): spinner row "Loading…". Error (`app.unreachable`): "The chats did not load" and "Try again" (`app.load`). A chat in both states (one agent asks, others run) is listed under Needs you only.
+States: empty group → one 38 px row in `textMuted`: "No chat needs you" / "Nothing is running" (no "Stop all" then). Loading (`app.loading` before `app.chatsRead`): spinner row "Loading…". Error (no `app.chatsRead` after it): "The chats did not load" and "Try again" (`app.load`). A chat in both states (one agent asks, others run) is listed under Needs you only.
 
 "Stop all": dialog, then per chat: interrupt if its turn runs, then Stop for each of its agents, workflows, MCP tasks and cloud sessions. Background commands and schedules stay.
 

@@ -1,5 +1,5 @@
 {
-  "max": 230,
+  "max": 227,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -80,7 +80,6 @@
     "src/lib/components/chat/panel/FoldersTab.svelte",
     "src/lib/components/chat/panel/PanelEmpty.svelte",
     "src/lib/components/chat/panel/PlanTab.svelte",
-    "src/lib/components/chat/panel/TodosTab.svelte",
     "src/lib/components/chat/panel/UsageTab.svelte",
     "src/lib/components/chat/rows/AssistantText.svelte",
     "src/lib/components/chat/rows/DenialRow.svelte",
@@ -149,13 +148,11 @@
     "src/lib/components/layout/BottomPanel.svelte",
     "src/lib/components/layout/ChatTab.svelte",
     "src/lib/components/layout/ContextPanel.svelte",
-    "src/lib/components/layout/PanelTabs.svelte",
     "src/lib/components/layout/TabStrip.svelte",
     "src/lib/components/markdown/CodeFence.svelte",
     "src/lib/components/markdown/CodeSpan.svelte",
     "src/lib/components/markdown/Inlines.svelte",
     "src/lib/components/permissions/PermissionsSection.svelte",
-    "src/lib/components/permissions/PermissionsTab.svelte",
     "src/lib/components/permissions/PermissionsView.svelte",
     "src/lib/components/policy/AccountPolicyBadge.svelte",
     "src/lib/components/policy/PolicyBadge.svelte",

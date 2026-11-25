@@ -1,9 +1,9 @@
-// D1 (ADR 0009) for one Permissions view (the panel's Permissions tab, Settings ›
-// Permissions; W3-07): while the user has it open, the window is on screen and the chat's
-// process is ready, it asks for the rules once when it opens, and again only on its Refresh
-// click. A new open (the view closed and opened again, another chat, a new process) asks
-// once more. No timer, no follow-ups: the runtime's 1 s floor bounds it anyway. Nothing
-// else calls `permissions.read`: not a chip, not a hidden chat.
+// D1 (ADR 0009) for one Permissions view (Settings › Permissions; W3-07): while the user has
+// it open, the window is on screen and the chat's process is ready, it asks for the rules once
+// when it opens, and again only on its Refresh click. A new open (the view closed and opened
+// again, another chat, a new process) asks once more. No timer, no follow-ups: the runtime's
+// 1 s floor bounds it anyway. Nothing else calls `permissions.read`: not a chip, not a hidden
+// chat.
 
 export class PermissionReads {
   #id: string | null = null;
