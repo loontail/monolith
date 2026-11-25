@@ -4,7 +4,7 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_COLORS } from '$lib/identity';
+import { AVATAR_COLORS } from '$lib/identity';
 import {
   AccountAvatar,
   BrandMark,
@@ -83,12 +83,12 @@ describe('a state mark', () => {
 
 describe('identity', () => {
   it('an avatar draws one letter on its colour, and is decoration without a name', () => {
-    const plain = show(AccountAvatar, { letter: 'Personal', color: ACCOUNT_COLORS[0] });
+    const plain = show(AccountAvatar, { letter: 'Personal', color: AVATAR_COLORS[0] });
     expect(tag(plain)['data-letters']).toBe('P');
     expect(tag(plain)['aria-hidden']).toBe('true');
     expect(text(plain)).toBe('');
-    expect(tag(plain).style).toContain(`background: ${ACCOUNT_COLORS[0]}`);
-    const named = tag(show(AccountAvatar, { letter: 'W', color: ACCOUNT_COLORS[1], label: 'Claude Work' }));
+    expect(tag(plain).style).toContain(`background: ${AVATAR_COLORS[0]}`);
+    const named = tag(show(AccountAvatar, { letter: 'W', color: AVATAR_COLORS[1], label: 'Claude Work' }));
     expect([named.role, named['aria-label'], named['data-tip']]).toEqual([
       'img',
       'Claude Work',
@@ -109,9 +109,9 @@ describe('identity', () => {
   });
 
   it('shows whole characters, and a question mark for nothing', () => {
-    expect(tag(show(AccountAvatar, { letter: '😀x', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe('😀');
-    expect(tag(show(AccountAvatar, { letter: '', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe('?');
-    expect(tag(show(ProfileRing, { initials: 'Personal', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe(
+    expect(tag(show(AccountAvatar, { letter: '😀x', color: AVATAR_COLORS[0] }))['data-letters']).toBe('😀');
+    expect(tag(show(AccountAvatar, { letter: '', color: AVATAR_COLORS[0] }))['data-letters']).toBe('?');
+    expect(tag(show(ProfileRing, { initials: 'Personal', color: AVATAR_COLORS[0] }))['data-letters']).toBe(
       'Pe',
     );
     expect(tag(show(HostBadge, { letter: 'GitHub' }))['data-letters']).toBe('G');
@@ -119,7 +119,7 @@ describe('identity', () => {
 
   it('narrows two wide letters to their ring, and no others', () => {
     const fit = (initials: string, size: number) =>
-      tag(show(ProfileRing, { initials, color: ACCOUNT_COLORS[0], size })).style?.includes('--fit');
+      tag(show(ProfileRing, { initials, color: AVATAR_COLORS[0], size })).style?.includes('--fit');
     expect([fit('Pe', 18), fit('OS', 20), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
     // Also where the letters are not Latin: Йё and Éé are as wide as without their accents.
     expect(['МШ', 'ЖШ', 'ЩЩ', 'ЮФ', '王明', '한국'].map((two) => fit(two, 20))).toEqual(Array(6).fill(true));

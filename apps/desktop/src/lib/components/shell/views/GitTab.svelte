@@ -2,7 +2,7 @@
   // "Git: <project>" until GT-2 draws it: the repository the user was sent to (or the project's
   // own) in the earlier repository view, and every state in place: looking for repositories, a
   // failure with one action, a folder that is refused, no repository. It never hides itself.
-  import { Button, EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { Button, EmptyState, ErrorState, LoadingState, Tip } from '$lib/components/ui';
   import { FolderGit2 } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import { orderRepos } from '$lib/git/model';
@@ -47,15 +47,20 @@
         data-git-pick
       >
         {#each repos as repo (repo.id)}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={FolderGit2}
-            pressed={repo.path === picked.path}
-            onclick={() => pickRepo(projectId, repo.path)}
-          >
-            {repo.name}
-          </Button>
+          <Tip text={repo.path}>
+            {#snippet children({ props })}
+              <Button
+                {...props}
+                size="sm"
+                variant="ghost"
+                icon={FolderGit2}
+                pressed={repo.path === picked.path}
+                onclick={() => pickRepo(projectId, repo.path)}
+              >
+                {repo.name}
+              </Button>
+            {/snippet}
+          </Tip>
         {/each}
       </div>
     {/if}

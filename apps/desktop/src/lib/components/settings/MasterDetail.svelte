@@ -1,0 +1,211 @@
+<script lang="ts" module>
+  import type { Snippet } from 'svelte';
+  import type { IconComponent } from '$lib/components/ui';
+
+  /** How a thing looks in the list. */
+  export interface MasterItem {
+    label: string;
+    detail?: string;
+    icon?: IconComponent;
+    tone?: 'nav' | 'muted' | 'faint' | 'error';
+  }
+
+  /** The width of the page from which the list stands beside it, px. */
+  const WIDE = 700;
+</script>
+
+<script lang="ts" generics="T extends { readonly id: string }">
+  // A page that is a list and the thing chosen in it (accounts-settings.md 2.1: AI accounts, Git
+  // profiles, Projects). The list is a vertical list of tabs: Up, Down, Home and End choose at once,
+  // Enter and Right go into the page, F2 renames. Where the window is too narrow for both, the list is
+  // one row over the page that opens it.
+  import { LoadingState, MasterRow, Popover, Skeleton } from '$lib/components/ui';
+  import { ChevronDown } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import Late from './Late.svelte';
+  import RowState from './RowState.svelte';
+  import SettingsPage from './SettingsPage.svelte';
+
+  let {
+    label,
+    items,
+    selected,
+    onselect,
+    onrename,
+    add,
+    item,
+    mark,
+    detail,
+    empty,
+    loading = false,
+    failed = null,
+    onretry,
+  }: {
+    /** What the list is called. */
+    label: string;
+    items: readonly T[];
+    selected: string | null;
+    onselect: (id: string) => void;
+    /** F2 on a row. */
+    onrename?: (id: string) => void;
+    /** The last row, which adds one. */
+    add: { label: string; run: () => void; busy?: boolean };
+    item: (of: T) => MasterItem;
+    /** Its picture in the list, where an icon is not enough. */
+    mark?: Snippet<[T]>;
+    detail: Snippet<[T]>;
+    /** In place of the detail while there is nothing. */
+    empty: Snippet;
+    loading?: boolean;
+    /** Why the list could not be read. */
+    failed?: string | null;
+    onretry?: () => void;
+  } = $props();
+
+  const t = i18n.t;
+  const id = $props.id();
+
+  let width = $state(0);
+  // Before it is measured the list stands beside the page.
+  let narrow = $derived(width > 0 && width < WIDE);
+  let open = $state(false);
+  let list = $state<HTMLElement>();
+  let page = $state<HTMLElement>();
+  let chosen = $derived(items.find((i) => i.id === selected) ?? items[0]);
+
+  function pick(to: string): void {
+    open = false;
+    onselect(to);
+  }
+
+  function enter(): void {
+    page?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')?.focus();
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !chosen) return;
+    const rows = [...(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+    const at = rows.findIndex((row) => row === document.activeElement);
+    if (at < 0) return;
+    const go = (to: number) => {
+      const row = rows[(to + rows.length) % rows.length];
+      row?.focus();
+      const next = row?.dataset.item;
+      if (next) onselect(next);
+    };
+    const moves: Record<string, () => void> = {
+      ArrowDown: () => go(at + 1),
+      ArrowUp: () => go(at - 1),
+      Home: () => go(0),
+      End: () => go(rows.length - 1),
+      ArrowRight: enter,
+      Enter: () => (open ? pick(chosen.id) : enter()),
+      F2: () => onrename?.(chosen.id),
+    };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    move();
+  }
+</script>
+
+{#snippet rows()}
+  <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
+  <div
+    bind:this={list}
+    role="tablist"
+    aria-orientation="vertical"
+    aria-label={label}
+    class="mb-px grid gap-px"
+    {onkeydown}
+  >
+    {#if loading && items.length === 0}
+      <Late>
+        <div class="px-2.5 py-3" data-master-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
+      </Late>
+    {/if}
+    {#each items as entry (entry.id)}
+      {@const on = entry.id === chosen?.id}
+      {#snippet picture()}{@render mark?.(entry)}{/snippet}
+      <MasterRow
+        {...item(entry)}
+        leading={mark ? picture : undefined}
+        id="{id}-{entry.id}"
+        role="tab"
+        aria-selected={on}
+        aria-controls={on ? `${id}-page` : undefined}
+        aria-current={undefined}
+        tabindex={on ? 0 : -1}
+        selected={on}
+        data-item={entry.id}
+        data-measure="master-row"
+        onclick={() => pick(entry.id)}
+      />
+    {/each}
+  </div>
+  <MasterRow
+    add
+    label={add.label}
+    busy={add.busy ?? false}
+    data-master-add
+    onclick={() => {
+      open = false;
+      add.run();
+    }}
+  />
+{/snippet}
+
+<div
+  bind:clientWidth={width}
+  class={['flex min-h-0 flex-1', narrow && 'flex-col']}
+  data-master={narrow ? 'narrow' : 'wide'}
+>
+  {#if narrow}
+    <div class="mx-[34px] mb-3 shrink-0 rounded-sm border border-line">
+      <Popover.Root bind:open>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            {@const now = chosen ? item(chosen) : { label: add.label }}
+            {#snippet currentPicture()}{#if chosen}{@render mark?.(chosen)}{/if}{/snippet}
+            <MasterRow
+              {...now}
+              leading={mark && chosen ? currentPicture : undefined}
+              {...props}
+              onclick={props.onclick as (event: MouseEvent) => void}
+              aria-label="{label}: {now.label}"
+              data-master-current
+            >
+              {#snippet trailing()}<ChevronDown size={13} class="shrink-0" />{/snippet}
+            </MasterRow>
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Content width="anchor" {label}>
+          <div class="min-h-0 overflow-y-auto">{@render rows()}</div>
+        </Popover.Content>
+      </Popover.Root>
+    </div>
+  {:else}
+    <div class="w-[224px] shrink-0 overflow-y-auto border-r border-line px-2.5" data-measure="master-list">
+      {@render rows()}
+    </div>
+  {/if}
+  <div
+    bind:this={page}
+    id="{id}-page"
+    role="tabpanel"
+    aria-labelledby={chosen && !narrow ? `${id}-${chosen.id}` : undefined}
+    class="flex min-h-0 min-w-0 flex-1 flex-col"
+  >
+    <SettingsPage>
+      {#if failed !== null}
+        <RowState {label} {failed} {onretry} />
+      {:else if chosen}
+        {#key chosen.id}{@render detail(chosen)}{/key}
+      {:else if loading}
+        <Late><LoadingState scale="panel" /></Late>
+      {:else}
+        {@render empty()}
+      {/if}
+    </SettingsPage>
+  </div>
+</div>

@@ -8,37 +8,25 @@
   // draft's first Fable pick asks once (L18). With the Worktree chip on (W2-11), Send opens
   // the create dialog instead; its Create makes the worktree and starts the chat there.
   //
-  // W3-04: the account chip picks this draft's account only; `resolveAccount` decides it
-  // otherwise, with a reason line. A signed-out account stays chosen and Send reads "Sign
-  // in to <account>" (never a fall-over to another account, C5). A pick against the
-  // project's own account or a "warn" folder rule shows a line above the box.
+  // The account (accounts-settings.md A9, 2.14): the draft's pick in this project, else what the
+  // project was used with, else the latest chats'. A signed-out account stays chosen and Send signs it
+  // in (never a fall-over to another account, C5).
   import { projectMentions } from '$lib/chat/mentionSource';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Info from '@lucide/svelte/icons/info';
-  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { untrack } from 'svelte';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { composerProject } from '$lib/chats';
-  import { modelLabel, modelOffered } from '$lib/chat/models';
+  import { findModel, modelLabel, modelOffered } from '$lib/chat/models';
+  import { startMode } from '$lib/chat/startMode';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { rowSignIn } from '$lib/accounts/model';
-  import {
-    accounts,
-    addAccount,
-    app,
-    policy,
-    projects,
-    sessions,
-    settings,
-    ui,
-    worktrees,
-  } from '$lib/stores';
-  import AccountContradiction from './composer/AccountContradiction.svelte';
+  import { signedIn as hasSignIn } from '$lib/accounts/signin';
+  import { accounts, app, notices, policy, projects, sessions, settings, ui, worktrees } from '$lib/stores';
+  import DraftAccountChip from './accounts/DraftAccountChip.svelte';
   import FableConfirm from './composer/FableConfirm.svelte';
-  import HomeAccountChip from './composer/HomeAccountChip.svelte';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
   import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
@@ -52,25 +40,24 @@
   let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
   // W3-06b: the `@` picker lists the chosen project's folder.
   let homeMentions = $derived(project ? projectMentions(project.id) : null);
-  // The chat's account (W3-04): the draft's pick, the project default, the longest folder
-  // rule, the project's latest chat, the global default, the first signed-in account. A
-  // removed account is never chosen; a signed-out one stays and reads "Sign in".
-  let inputs = $derived(
-    accounts.inputs(
-      home.accountPick,
-      project ? { id: project.id, path: project.path } : null,
-      app.sessions,
-      settings.defaultProfile,
-    ),
-  );
-  let resolved = $derived(accounts.resolve(inputs));
-  let account = $derived(resolved?.view ?? null);
+  // A pick ends with the project it was made in.
+  let projectId = $derived(project?.id ?? null);
+  $effect(() => home.inProject(projectId));
+  let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
-  let signedIn = $derived(account ? rowSignIn(account) === 'signedIn' : false);
-  let contradiction = $derived(accounts.contradiction(inputs));
-  let contradictionKey = $derived(
-    contradiction && project ? `${project.id}:${contradiction.picked.profile.id}` : null,
-  );
+  let signedIn = $derived(account ? hasSignIn(account) : false);
+
+  // An account that is removed while it is chosen: another one is, and that is said.
+  let chosen: { id: string; label: string } | null = null;
+  $effect(() => {
+    const next = account ? { id: account.profile.id, label: account.profile.label } : null;
+    const gone = chosen && chosen.id !== next?.id ? chosen : null;
+    chosen = next;
+    if (!gone) return;
+    const view = untrack(() => accounts.view(gone.id));
+    if (untrack(() => accounts.ready) && (!view || view.removed))
+      notices.push('info', t('account.wasRemoved', { account: gone.label }));
+  });
   let ready = $derived(sessions.available && !!project && !project.missing && !!profile);
   // The account's model catalog as its CLI last reported it (a read; empty before any chat).
   let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
@@ -89,11 +76,8 @@
   let canSend = $derived(ready && signedIn && home.draft.trim() !== '' && !sessions.starting);
   // A signed-out account stays chosen: Send signs it in, and the draft stays.
   let signInAction = $derived(
-    account && !signedIn && accounts.canAdd
-      ? {
-          label: t('account.chip.signInTo', { account: account.profile.label }),
-          run: () => accounts.signInAgain(account),
-        }
+    account && !signedIn && sessions.available
+      ? { label: t('account.signIn.action'), run: () => void accounts.signInAgain(account.profile.id) }
       : null,
   );
   // Auto is off where policy says so for this account and folder (docs/design/policy.md).
@@ -101,15 +85,19 @@
     void policy.ensure(profile?.id ?? null, project?.id ?? null);
   });
   let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, project?.id ?? null));
+  // The draft's pick, else the mode of Settings, General.
   let mode = $derived(
-    autoPolicy && options.permissionMode === 'auto' ? 'default' : (options.permissionMode ?? 'default'),
+    startMode(options.permissionMode, settings.get('chat.defaultPermission'), {
+      policyOff: autoPolicy,
+      model: findModel(catalog, options.model, null),
+    }),
   );
 
   /** The user's Send: start the chat, then its first message (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
     const projectId = project.id;
-    const request = home.draftRequest(projectId, profile.id, (id) => ui.openChat(id, projectId));
+    const request = home.draftRequest(projectId, profile.id, mode, (id) => ui.openChat(id, projectId));
     if (worktrees.wants(projectId)) void worktrees.begin(request);
     else void sessions.start(request);
   }
@@ -123,16 +111,6 @@
   }
 </script>
 
-{#if contradiction && project && contradictionKey !== home.keptPick}
-  <AccountContradiction
-    project={project.name}
-    picked={contradiction.picked.profile.label}
-    expected={contradiction.expected.profile.label}
-    reason={contradiction.reason}
-    onUse={() => contradiction && home.pickAccount(contradiction.expected.profile.id)}
-    onKeep={() => contradictionKey && home.keepPick(contradictionKey)}
-  />
-{/if}
 {#if home.modelDropped}
   <p class="mb-2 flex items-start gap-2 px-1 text-label leading-5 text-muted" role="status">
     <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -206,18 +184,8 @@
       </button>
     {/if}
 
-    {#if account && resolved}
-      <HomeAccountChip
-        chosen={account}
-        reason={resolved.reason}
-        project={project ? { id: project.id, name: project.name } : null}
-        onPick={(id) => home.pickAccount(id)}
-      />
-    {:else}
-      <button type="button" class={chip} onclick={addAccount}>
-        <UserPlus class="size-3.5 shrink-0 text-muted" />
-        <span class="truncate">{t('home.noAccount')}</span>
-      </button>
+    {#if account}
+      <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
     {/if}
 
     <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>

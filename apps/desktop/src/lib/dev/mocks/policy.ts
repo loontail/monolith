@@ -3,6 +3,7 @@
 // the account's own settings to that account. Paths use placeholders.
 
 import type { PolicyKey, PolicyNote, PolicyView } from '$lib/runtime/types';
+import { ACCOUNT } from './reference';
 import { ok, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -46,6 +47,17 @@ function fixture(
         key('permissions.disableBypassPermissionsMode', 'userSettings', WORK_SETTINGS, 'bypassUnavailable'),
       );
   }
+  // The picture's work account: its organization turned both modes off.
+  if (world.flags.has('ref') && profileId === ACCOUNT.W)
+    keys.push(
+      key('disableAutoMode', 'managedFile', `${MANAGED}\\managed-settings.json`, 'autoUnavailable'),
+      key(
+        'permissions.disableBypassPermissionsMode',
+        'managedFile',
+        `${MANAGED}\\managed-settings.json`,
+        'bypassUnavailable',
+      ),
+    );
   // W3-02a (mocks/extensions.ts `ext-policy`): managed MCP servers and plugin-only customization.
   if (world.flags.has('ext-policy'))
     keys.push(

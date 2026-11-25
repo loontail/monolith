@@ -4,7 +4,7 @@
   // that comes while the user types waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { sessions } from '$lib/stores';
+  import { accounts, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import InteractionCard from '../../cards/InteractionCard.svelte';
   import ChatComposer from '../ChatComposer.svelte';
@@ -83,7 +83,7 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {chat} {session} />
+  <ComposerNotice {session} onSignIn={() => void accounts.signInAgain(chat.session.profileId)} />
   <TodoLine {session} />
   <QueueList {session} />
   {#if place}

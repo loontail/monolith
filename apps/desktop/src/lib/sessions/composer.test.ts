@@ -21,7 +21,6 @@ import {
 import Composer from '$lib/components/Composer.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
 import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
-import AccountChip from '$lib/components/composer/AccountChip.svelte';
 import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
 import OptionChips from '$lib/components/composer/OptionChips.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
@@ -386,12 +385,12 @@ describe('the Fable confirmation (L18)', () => {
     expect(home.pickModel('fable', catalog)).toBe(false);
     expect(rt.sessions.send).not.toHaveBeenCalled();
     home.editDraft('Build the parser');
-    const id = await home.startDraft('p1', 'a1');
+    const id = await home.startDraft('p1', 'a1', 'plan');
     expect(id).toBe('n1');
     expect(rt.sessions.start).toHaveBeenCalledWith(
       'p1',
       'a1',
-      expect.objectContaining({ model: 'fable' }),
+      expect.objectContaining({ model: 'fable', permissionMode: 'plan' }),
       expect.any(Function),
     );
     expect(store.options.fableConfirmed.has('n1')).toBe(true);
@@ -513,18 +512,6 @@ describe('the Session popover and the account chip', () => {
     expect(shown).toContain('3 tools');
     expect(shown).toContain('Work');
     expect(shown).not.toMatch(ACCOUNT_ACTIONS);
-  });
-
-  it('the account chip names only this chat’s account and lists no other (W3-04)', () => {
-    const markup = render(AccountChip, {
-      props: { session: new LiveSession('s1'), account: { label: 'Work', color: '#4f9fd5' } },
-    }).body;
-    expect(markup).toContain('This chat runs under Work');
-    // One button: the chip, which opens its menu (the menu renders only when open).
-    expect(buttons(markup)).toEqual(['Work']);
-    expect(markup).toContain('data-letters="W"');
-    expect(markup).toContain('aria-haspopup="menu"');
-    expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
   });
 });
 

@@ -10,7 +10,7 @@ import {
   clickAfterWord,
   findInChat,
   hoverWord,
-  openAddAccount,
+  openLink,
   openChatMenu,
   openEditorFile,
   openGitPanel,
@@ -43,29 +43,30 @@ const LIVE_MODELS = [
 
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
+  // Linking an account (accounts-settings.md 2.6): the CLI's own sign-in, then the account.
   'live-add-account': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1500);
   },
   'live-signin': async (page) => {
-    // Continue starts the browser sign-in (`claude auth login`, no console).
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.locator('[data-link-sign-in]').click();
     await pause(page, 400);
   },
   'live-signin-done': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 4000);
+    await page.locator('[data-link-sign-in]').click();
+    await page.locator('[data-link-account]').waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
   },
   'live-signin-console': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.locator('[data-link-sign-in]').click();
     await pause(page, 400);
-    await page.getByRole('button', { name: 'Open sign-in console' }).click();
+    await page.getByRole('button', { name: 'Use a console' }).click();
     await pause(page, 3000);
   },
   'live-project': async (page) => {
@@ -660,8 +661,8 @@ export const scenes = {
     await typeInComposer(page, 'Hello again after the stop');
     await pause(page, 5000);
   },
-  'live-accounts': async (page) => openSettings(page, 'Accounts'),
-  'live-cli': async (page) => openSettings(page, 'Command line'),
+  'live-accounts': async (page) => openSettings(page, 'AI accounts'),
+  'live-about': async (page) => openSettings(page, 'About'),
 
   // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
   // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
@@ -705,14 +706,14 @@ export const scenes = {
     await pause(page, 4500);
   },
 
-  // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
-  // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
-  // card waits for the click; Allow once starts the run; the Activity tab lists the run with
-  // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
-  // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
+  // W3-01c: the checklist on (Settings › General), then a new chat whose prompt runs a workflow,
+  // makes a checklist and schedules a cron. The Workflow card waits for the click; Allow once starts
+  // the run; the Activity tab lists the run with its phases, the cron and the checklist with ids;
+  // "Ask to cancel" fills the box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on
+  // the way.
   'live-checklist-on': async (page) => {
-    await openSettings(page, 'Accounts');
-    const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
+    await openSettings(page, 'General');
+    const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
     await toggle.scrollIntoViewIfNeeded();
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
     await pause(page, 600);

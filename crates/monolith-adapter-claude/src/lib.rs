@@ -17,7 +17,7 @@
 //!   read when the library opens (no process, no credential file, no link followed).
 //! - [`extmcp`]: adding, signing out of and removing MCP servers through the CLI's own
 //!   commands, with the configuration on stdin (W4-07).
-//! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
+//! - [`probe`], [`extprobe`]: probes, a chat launch without a message, on a click.
 //! - [`hooks_config`]: which hook events the user's, the organization's and the plugins' own
 //!   configuration handles (names only).
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
@@ -72,6 +72,7 @@ pub mod mcp_registry;
 pub mod platform;
 pub mod plugin;
 pub mod policy;
+pub mod probe;
 pub mod profiles;
 pub mod reports;
 pub mod runner;

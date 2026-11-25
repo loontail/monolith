@@ -26,7 +26,7 @@ import {
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
-import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
+import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { addProject, findFile, openGit, openLogs } from './actions';
 import { PANELS } from './registry';
@@ -49,7 +49,7 @@ const theme = (id: ThemeSetting, label: MessageKey, icon: IconComponent): Comman
   label,
   icon,
   words: 'theme appearance colours dark light',
-  run: () => void settings.setTheme(id),
+  run: () => void settings.set('ui.theme', id),
 });
 
 export const COMMANDS: readonly Command[] = [
@@ -147,7 +147,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.linkAccount',
     icon: UserPlus,
     words: 'sign in add',
-    run: addAccount,
+    run: () => linkAccount(),
   },
   {
     id: 'close-tab',

@@ -1,79 +1,110 @@
-// The Settings dialog's section views (W2-00b): one entry per SETTINGS_SECTIONS id
-// (stores/ui.svelte.ts), enforced by the type. A new section is its component and icon here
-// and its id and label there.
+// The Settings window's menu (docs/design/redesign/accounts-settings.md 2.1, 5.1): the sections it
+// lists, in its order and groups, and what each shows. A page loads when it is first opened. An area
+// that draws its page replaces one line here; a section is listed once it has one (Git profiles:
+// GP-3). Until then the sections of areas that are not drawn anew host what they had.
 
-import FolderOpen from '@lucide/svelte/icons/folder-open';
-import Braces from '@lucide/svelte/icons/braces';
-import Globe from '@lucide/svelte/icons/globe';
-import Info from '@lucide/svelte/icons/info';
-import MessageSquare from '@lucide/svelte/icons/message-square';
-import ShieldCheck from '@lucide/svelte/icons/shield-check';
-import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-import SquareTerminal from '@lucide/svelte/icons/square-terminal';
-import TerminalIcon from '@lucide/svelte/icons/terminal';
-import Users from '@lucide/svelte/icons/users';
 import type { Component } from 'svelte';
+import {
+  Book,
+  Branch,
+  Folder,
+  Globe,
+  Menu,
+  Plug,
+  Shield,
+  Sliders,
+  Sparkle,
+  Sun,
+  Terminal,
+} from '$lib/components/ui/icons';
+import type { IconComponent } from '$lib/components/ui';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { SettingsSection } from '$lib/stores/ui.svelte';
-import AccountsSection from '../accounts/AccountsSection.svelte';
-import BrowserSection from '../browser/BrowserSection.svelte';
-import PermissionsSection from '../permissions/PermissionsSection.svelte';
-import AboutSection from './AboutSection.svelte';
-import ChatsSection from './ChatsSection.svelte';
-import CliSection from './CliSection.svelte';
-import GeneralSection from './GeneralSection.svelte';
-import LanguagesSection from './languages/LanguagesSection.svelte';
-import ProjectsSection from './ProjectsSection.svelte';
-import TerminalSection from './TerminalSection.svelte';
+import { SETTINGS_SECTIONS, type SettingsSection } from '$lib/settings/sections';
 
-export interface SettingsSectionView {
-  icon: Component<{ class?: string }>;
-  /** The heading above the section (About has its own). */
-  heading?: { title: MessageKey; body?: MessageKey };
-  component: Component;
+export interface SettingsEntry {
+  readonly id: SettingsSection;
+  /** Groups stand apart in the menu. */
+  readonly group: 0 | 1 | 2 | 3;
+  readonly icon: IconComponent;
+  readonly label: MessageKey;
+  readonly view: () => Promise<{ default: Component }>;
 }
 
-export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSectionView>> = {
-  general: { icon: SlidersHorizontal, heading: { title: 'settings.general' }, component: GeneralSection },
-  chats: {
-    icon: MessageSquare,
-    heading: { title: 'settings.chats', body: 'settings.chats.body' },
-    component: ChatsSection,
+/** The icon of every section, listed or not (Search shows them too). */
+export const SETTINGS_ICONS: Readonly<Record<SettingsSection, IconComponent>> = {
+  general: Sliders,
+  appearance: Sun,
+  keyboard: Menu,
+  aiAccounts: Sparkle,
+  gitProfiles: Branch,
+  projects: Folder,
+  tools: Plug,
+  permissions: Shield,
+  editor: Terminal,
+  browser: Globe,
+  about: Book,
+};
+
+const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group' | 'label' | 'view'>>>> = {
+  general: {
+    group: 0,
+    label: 'settings.nav.general',
+    view: () => import('./general/GeneralPage.svelte'),
   },
-  accounts: {
-    icon: Users,
-    heading: { title: 'settings.accounts', body: 'settings.accounts.body' },
-    component: AccountsSection,
+  appearance: {
+    group: 0,
+    label: 'settings.nav.appearance',
+    view: () => import('./AppearancePage.svelte'),
+  },
+  keyboard: {
+    group: 0,
+    label: 'settings.nav.keyboard',
+    view: () => import('./KeyboardPage.svelte'),
+  },
+  aiAccounts: {
+    group: 1,
+    label: 'settings.nav.aiAccounts',
+    view: () => import('./accounts/AccountsPage.svelte'),
   },
   projects: {
-    icon: FolderOpen,
-    heading: { title: 'settings.projects', body: 'settings.projects.body' },
-    component: ProjectsSection,
+    group: 2,
+    label: 'settings.nav.projects',
+    view: () => import('./hosted/ProjectsHost.svelte'),
   },
-  terminal: {
-    icon: TerminalIcon,
-    heading: { title: 'settings.terminal', body: 'settings.terminal.body' },
-    component: TerminalSection,
-  },
-  browser: {
-    icon: Globe,
-    heading: { title: 'browser.section', body: 'browser.section.body' },
-    component: BrowserSection,
-  },
-  commandLine: {
-    icon: SquareTerminal,
-    heading: { title: 'settings.commandLine', body: 'settings.cli.body' },
-    component: CliSection,
-  },
-  languageServers: {
-    icon: Braces,
-    heading: { title: 'lsp.section', body: 'lsp.section.body' },
-    component: LanguagesSection,
+  tools: {
+    group: 2,
+    label: 'settings.nav.tools',
+    view: () => import('./hosted/ToolsHost.svelte'),
   },
   permissions: {
-    icon: ShieldCheck,
-    heading: { title: 'permissions.section', body: 'permissions.section.body' },
-    component: PermissionsSection,
+    group: 2,
+    label: 'settings.nav.permissions',
+    view: () => import('./hosted/PermissionsHost.svelte'),
   },
-  about: { icon: Info, component: AboutSection },
+  editor: {
+    group: 3,
+    label: 'settings.nav.editor',
+    view: () => import('./hosted/EditorHost.svelte'),
+  },
+  browser: {
+    group: 3,
+    label: 'settings.nav.browser',
+    view: () => import('./hosted/BrowserHost.svelte'),
+  },
+  about: {
+    group: 3,
+    label: 'settings.nav.about',
+    view: () => import('./AboutPage.svelte'),
+  },
 };
+
+/** The listed sections, in the order of the menu. */
+export const SETTINGS: readonly SettingsEntry[] = SETTINGS_SECTIONS.flatMap((id) => {
+  const view = VIEWS[id];
+  return view ? [{ id, icon: SETTINGS_ICONS[id], ...view }] : [];
+});
+
+/** What a section shows; one that is not listed shows the first. */
+export function entryOf(id: SettingsSection): SettingsEntry {
+  return SETTINGS.find((entry) => entry.id === id) ?? (SETTINGS[0] as SettingsEntry);
+}

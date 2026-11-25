@@ -288,6 +288,7 @@ pub async fn project_remove(
     let (store, git) = (Arc::clone(&state.store), Arc::clone(&git));
     tauri::async_runtime::spawn_blocking(move || {
         store.delete_project(&id)?;
+        crate::accounts::forget_project(&store, &id);
         git.forget_project(&id);
         tracing::info!(%id, "project removed");
         Ok(())

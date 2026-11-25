@@ -227,12 +227,9 @@
 
   function act(action: LineAction): void {
     switch (action) {
-      case 'signIn': {
-        const account = accounts.view(chat.session.profileId);
-        if (account && accounts.canAdd) accounts.signInAgain(account);
-        else ui.openSettings('accounts');
+      case 'signIn':
+        void accounts.signInAgain(chat.session.profileId);
         break;
-      }
       case 'retry':
         void sessions.retry(id);
         break;

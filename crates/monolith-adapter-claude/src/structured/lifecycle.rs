@@ -137,6 +137,16 @@ pub async fn end_all(chats: &[Arc<ChatSession>], by: Option<&UserAction>, grace:
     left.len()
 }
 
+/// The user's stop of several chats at once (an account's sign-out, after its dialog): each says
+/// that it was stopped, then they end as [`end_all`] ends them.
+pub async fn stop_all(chats: &[Arc<ChatSession>], by: &UserAction, grace: Duration) -> usize {
+    for chat in chats.iter().filter(|c| c.is_running()) {
+        tracing::info!(session = %chat.id, by = by.command(), "stopping a chat of the account");
+        chat.shared.publish(vec![app_event(&chat.id, EventKind::Other("stopRequested".into()), json!({}))]);
+    }
+    end_all(chats, Some(by), grace).await
+}
+
 /// A bounded tail of stderr (never stored raw; an excerpt explains a failed start).
 #[derive(Default)]
 pub(super) struct Tail {
@@ -632,7 +642,7 @@ impl ChatShared {
                 "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
-                // D7 (3): this process has Claude's task tools (the checklist switch).
+                // This process has the agent's task tools (the setting "Checklist").
                 "checklist": checklist,
                 "addDirs": passed,
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,

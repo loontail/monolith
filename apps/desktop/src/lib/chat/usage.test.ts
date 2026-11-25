@@ -14,21 +14,11 @@ import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextRing from '$lib/components/usage/ContextRing.svelte';
-import { sessions, settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import { chatEvent, contextReportOf, type ChatEvent, type RateLimit } from './events';
+import { settings } from '$lib/stores';
+import { chatEvent, contextReportOf, type ChatEvent } from './events';
 import { ChatTimeline, TextItem } from './timeline.svelte';
-import {
-  contextFill,
-  CONTEXT_WARN,
-  effortGap,
-  isPast,
-  mergeWindows,
-  sortWindows,
-  UsageReads,
-  windowLabel,
-} from './usage';
-import { i18n } from '$lib/i18n/index.svelte';
+import { contextFill, CONTEXT_WARN, effortGap, UsageReads } from './usage';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): SessionEvent {
@@ -174,12 +164,8 @@ describe('D1: when a Usage view asks (UsageReads)', () => {
     expect(tab).toMatch(/open = \$derived\(layout\.panelShown === 'context' && /u);
     const panel = sources['../components/shell/panels/ContextPanel.svelte'] ?? '';
     expect(panel).toMatch(/\{#if view === 'usage'\}\s*<UsageTab /u);
-    // "Check plan usage" only from its button.
-    expect(calls('checkPlanUsage(').sort()).toEqual([
-      '../components/chat/panel/UsageTab.svelte',
-      '../stores/usage.svelte.ts',
-    ]);
-    expect(tab).toContain('onclick={() => void sessions.usage.checkPlanUsage(session.id)}');
+    // "Check" of an account's limits only from its button in Settings.
+    expect(calls('limits.check(').sort()).toEqual(['../components/accounts/LimitsCard.svelte']);
   });
 });
 
@@ -214,119 +200,14 @@ describe('effective effort', () => {
   });
 });
 
-describe('plan limits', () => {
-  const w = (window: string, at: number, extra: Partial<RateLimit> = {}): RateLimit => ({
-    window,
-    label: null,
-    usedPercent: 10,
-    resetsAt: null,
-    status: null,
-    at,
-    ...extra,
-  });
-
-  it('keep the latest report per window, grey a window after its reset, sort five-hour first', () => {
-    const merged = mergeWindows(
-      [w('seven_day', 10), w('five_hour', 10)],
-      [w('seven_day', 20, { usedPercent: 91 })],
-    );
-    expect(merged.find((x) => x.window === 'seven_day')?.usedPercent).toBe(91);
-    expect(mergeWindows(merged, [w('seven_day', 5, { usedPercent: 1 })])).toEqual(merged);
-    const scoped = mergeWindows(merged, [w('model_scoped', 30, { label: 'Fable' })]);
-    expect(sortWindows(scoped).map((x) => x.window)).toEqual(['five_hour', 'seven_day', 'model_scoped']);
-    expect(isPast(w('five_hour', 1, { resetsAt: 1_000 }), 2_000)).toBe(true);
-    expect(isPast(w('five_hour', 1, { resetsAt: 3_000 }), 2_000)).toBe(false);
-    expect(isPast(w('five_hour', 1), 2_000)).toBe(false);
-    expect(windowLabel(w('model_scoped', 1, { label: 'Fable' }), i18n.t)).toBe('Weekly, Fable');
-    expect(windowLabel(w('five_hour', 1), i18n.t)).toBe('5-hour window');
-    expect(windowLabel(w('something_new', 1), i18n.t)).toBe('something_new');
-  });
-
-  it('parse rate_limit_event (a fraction) and Check plan usage (0-100) into windows', () => {
-    const limit = parse(
-      ev('rateLimitUpdated', {
-        status: 'allowed_warning',
-        resetsAt: 1_800_000_000_000,
-        utilization: 0.91,
-        rateLimitType: 'seven_day',
-      }),
-    );
-    expect(limit).toMatchObject({
-      type: 'rateLimits',
-      limits: [
-        { window: 'seven_day', usedPercent: 91, resetsAt: 1_800_000_000_000, status: 'allowed_warning' },
-      ],
-    });
-    const allowed = parse(
-      ev('rateLimitUpdated', { status: 'allowed', resetsAt: 1_800_000_000, rateLimitType: 'five_hour' }),
-    );
-    expect(allowed).toMatchObject({ limits: [{ usedPercent: null, resetsAt: 1_800_000_000_000 }] });
-    // F4: 2.1.331 reports every window, each with its use.
-    const all = parse(
-      ev('rateLimitUpdated', {
-        status: 'allowed',
-        resetsAt: 1_800_000_000_000,
-        utilization: 0.1,
-        rateLimitType: 'seven_day',
-        windows: [
-          { window: 'seven_day', utilization: 0.1, resetsAt: 1_800_000_000_000, status: 'allowed' },
-          { window: 'five_hour', utilization: 0.34, resetsAt: 1_700_000_000_000, status: 'allowed' },
-        ],
-      }),
-    );
-    expect(all).toMatchObject({
-      limits: [
-        { window: 'seven_day', usedPercent: 10, status: 'allowed' },
-        { window: 'five_hour', usedPercent: 34, resetsAt: 1_700_000_000_000 },
-      ],
-    });
-    expect(
-      parse(ev('rateLimitUpdated', { windows: [{ window: 'five_hour', utilization: 1.04 }] })),
-    ).toMatchObject({
-      limits: [{ window: 'five_hour', usedPercent: 104 }],
-    });
-    const plan = parse(
-      ev('planUsageReported', {
-        available: true,
-        windows: [{ window: 'model_scoped', label: 'Fable', utilization: 12, resetsAt: null }],
-      }),
-    );
-    expect(plan).toMatchObject({
-      type: 'planUsage',
-      limits: [{ window: 'model_scoped', label: 'Fable', usedPercent: 12 }],
-    });
-  });
-
-  it('the Usage tab says "Plan usage: run /usage" without data and offers only Check plan usage', () => {
+describe('plan limits are the account’s', () => {
+  it('a chat’s rate limit events make no item of the chat; the Usage tab has no limits', () => {
+    for (const kind of ['rateLimitUpdated', 'planUsageReported'])
+      expect(chatEvent(ev(kind, { rateLimitType: 'five_hour', windows: [] }))).toBeNull();
     const session = new LiveSession('s1', (run) => run());
     session.timeline.apply([parse(turn(42_000))]);
     const html = render(UsageTab, { props: { session, cwd: null } }).body;
-    expect(html).toContain('Plan usage: run /usage');
-    expect(html).toContain('data-check-plan-usage');
-    // Not running: the button waits for a process (nothing is sent).
-    expect(html).toMatch(/data-check-plan-usage[^>]*disabled|disabled[^>]*data-check-plan-usage/u);
-  });
-
-  it('the Usage tab shows the account windows as of when they were reported, greyed after a reset', () => {
-    const session = new LiveSession('s9', (run) => run());
-    session.timeline.apply([parse(turn(42_000))]);
-    const now = Date.now();
-    vi.spyOn(sessions.usage, 'of').mockReturnValue([
-      w('five_hour', now - 4 * 3_600_000, { usedPercent: 78, resetsAt: now - 60_000 }),
-      w('seven_day', now - 4 * 3_600_000, {
-        usedPercent: 91,
-        resetsAt: now + 86_400_000,
-        status: 'allowed_warning',
-      }),
-    ]);
-    const html = render(UsageTab, { props: { session, cwd: null } }).body;
-    vi.restoreAllMocks();
-    expect(html).toMatch(/data-limit="five_hour"[^>]*data-past/u);
-    expect(html).not.toMatch(/data-limit="seven_day"[^>]*data-past/u);
-    expect(html).toContain('as of');
-    expect(html).toContain('reset since');
-    expect(html).toContain('91%');
-    expect(html).not.toMatch(/another account|switch|continue in|use account/iu);
+    expect(html).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
   });
 });
 
