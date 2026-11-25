@@ -1500,6 +1500,8 @@ export const git: MockArea = {
     'git-big': '20 000 commits',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
+    'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
+    'git-diff-big': 'the change of session.rs is 20 000 lines long',
   },
   init: (world) => {
     gitMockValues.error = '';

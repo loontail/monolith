@@ -54,6 +54,17 @@ const groupOf = async (page, where, group) =>
   ).map((t) => t.replace(/\s+/gu, " ").trim());
 
 export const scenes = {
+  // The file's tab in Diff beside the panel, with the message the picture has (2.4).
+  ...ref("chd", {
+    run: async (page) => {
+      const box = page.locator(
+        '[data-git-pane="panel"] textarea[data-git-message]',
+      );
+      await box.fill("Update the README");
+      await box.blur();
+      await pause(page, 200);
+    },
+  }),
   // The line strip and the rows of the drawn diff (2.7).
   ...ref("gitd", {
     sizes: {
