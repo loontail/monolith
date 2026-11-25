@@ -140,6 +140,14 @@ const TREES: Record<string, Record<string, string | null>> = {
     'src/main.ts': 'console.log("launcher");\n',
     'README.md': '# loontail-launcher\n',
   },
+  // The app's licences (Settings › About, ./settings.ts): a read-only root that is one file.
+  licenses: {
+    '':
+      'Monolith includes the following third-party software.\n\n' +
+      '== serde 1.0.219 ==\nLicense: MIT OR Apache-2.0\n\n' +
+      '== svelte 5.38.6 ==\nLicense: MIT\n\n' +
+      '== xterm 5.5.0 ==\nLicense: MIT\n',
+  },
 };
 
 const IGNORED = new Set(['target']);
