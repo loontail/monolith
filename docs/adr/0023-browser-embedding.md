@@ -19,7 +19,7 @@ What changed:
 * **A removed profile** is off the list first, so nothing opens as it any more; then its tabs, its processes and its folder go (`BrowserState::retire`). What is held, or what a crash cut off, goes with the exit or the next start, because the folder of a profile that is not listed is deleted there.
 * **No migration** (the user's decision of 2026-11-25, redesign plan R20). What other kinds of identity had is not read, listed, moved or deleted: their folders and rows mean nothing any more.
 * **One at a time.** Whatever clears or removes a folder has it alone from its checks to its last step (`folders.rs`), and ending an identity's browser also ends what is still being opened. A clear that could not delete everything, or that the app's end cut off, is finished later, also for an identity that stays signed in; so is the clean-up of a start. No page opens on what has to go.
-* **Gone:** the "Keep cookies?" and SmartScreen questions ("Stay signed in" and SmartScreen are switches in Settings › Browser, off), Do Not Track, site icons, links in the pane by default, a search address of one's own.
+* **Gone:** the "Keep cookies?" and SmartScreen questions ("Stay signed in" is a switch per profile in Settings › Browser profiles, SmartScreen one in Settings › Browser, both off), Do Not Track, site icons, links in the pane by default, a search address of one's own.
 * **Search** is one of three engines by name, or "Ask": words go nowhere before the user picked one, and no address of an engine crosses IPC.
 
 Alternatives considered: an identity by AI account (a chat's account says nothing about a page's sign-ins); by Git profile (no second list, but whoever commits with one profile and signs in to sites as several cannot say so, and removing one thing would remove the other); browser profiles that can be linked to a Git profile (a rule nobody sees until a page opens as somebody else).
@@ -98,6 +98,10 @@ Pages' questions are held open by the engine and answered through one command wi
 ### Keys a page hands over (SH-1, ADR 0030)
 
 While a page has the focus the engine hands the app's chords over, and the pane's own, and runs none of its own. The list is the UI's: `browser_set_chords` replaces it while tabs run (`SharedChords`, read by every tab's accelerator handler), with `app_chords()` as the start value. The UI sends the chords of the actions that act everywhere, as the user bound them, and the fixed ones. The core refuses a list whole when it has more than 64 chords, a chord with Enter, Backspace, Escape, Delete, Space or Period, or one without Ctrl, Alt or an F key: a key pressed in a page must never send, stop or answer a card beside it, whatever the UI sends. AltGr is not Ctrl+Alt. The pane's own keys are the pane's and cannot be bound.
+
+### Beside the chat, the link dialog (BR-4)
+
+A page beside a chat is a second place the keyboard can be. The chat's keys (its Esc, Send, Allow once, Deny, Stop) act only on a key typed in the chat's column; a key that came from a page matches none of them in the UI's keymap, whatever they are bound to, on top of the core's refusal to have a page hand them over. A page that has the keyboard keeps the window focused for the UI (title bar, what counts as seen); notifications ask Windows which window is in front. The link dialog offers "Open here" only after `browser_check` said the page would open (policy, managed keys, app ports) and the engine runs; a page's own "Open in system browser" asks for the system browser alone.
 
 ### Site approvals
 
