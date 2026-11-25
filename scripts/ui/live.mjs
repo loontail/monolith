@@ -678,38 +678,42 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
-  // beside a long reply (fake-claude ends its background agent once the chat is idle, so
-  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
-  // reply stops, the dev server keeps running), then the dev server's output. Writes
-  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
-  'live-activity': async (page, { shot }) => {
+  // AI-2 live (fake-claude with FAKE_CLAUDE_AGENT_STEP_MS=1500): two background agents, the first
+  // with two of its own, a dev server and a cron. The Agents panel lists them as a tree and their
+  // steps come in; Stop of the parent ends it and the two it started; the dev server runs on and
+  // its output is read while its view shows. Writes live-agents-1-list.png, -2-one.png and
+  // -3-stopped.png on the way.
+  'live-agents': async (page, { shot }) => {
     await openLatestChat(page);
-    await typeInComposer(
-      page,
-      'background nested bgshell wakeup lengthy: map the crates and start the dev server',
-    );
-    await pause(page, 2000);
+    await typeInComposer(page, 'agents bgshell cron: map the session runtime and start the dev server');
     await openPanel(page, 'agents');
-    await shot('live-activity-1-tab');
-    await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
-    await pause(page, 300);
-    await shot('live-activity-2-ask');
-    await page.locator('[data-task-confirm-stop]').click();
+    const working = page.locator('[data-agents-group="working"]');
+    await working.locator('[data-agent-row]').nth(3).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
-    await shot('live-activity-3-stopped');
-    await page.keyboard.press('Control+Period');
-    await pause(page, 1200);
-    await shot('live-activity-4-stop');
-    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await shot('live-agents-1-list');
+    const parent = await working.locator('[data-agent-row]').first().getAttribute('data-agent-row');
+    await working.locator('[data-agent-row]').first().click();
+    await page.locator('[data-agent-step]').first().waitFor({ timeout: 10_000 });
+    await shot('live-agents-2-one');
+    await page.locator('[data-agent-stop] button').click();
+    await page.locator('[data-agent-state]', { hasText: 'Stopped' }).waitFor({ timeout: 12_000 });
+    await page.locator('[data-agents-back]').click();
+    await pause(page, 600);
+    await shot('live-agents-3-stopped');
+    const finished = page.locator('[data-agents-group="finished"] [data-mark="stopped"]');
+    if ((await finished.count()) < 3) throw new Error('the parent and the two it started did not all stop');
+    if ((await page.locator(`[data-agents-group="finished"] [data-agent-row="${parent}"]`).count()) !== 1)
+      throw new Error('the parent is not among the finished');
+    await page.locator('[data-agents-group="background"] [data-agent-row]').first().click();
+    await page.locator('[data-agent-output]').waitFor();
     await pause(page, 4500);
   },
 
   // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
-  // card waits for the click; Allow once starts the run; the Activity tab lists the run with
-  // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
-  // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
+  // card waits for the click; Allow once starts the run; the Agents panel lists the run and the
+  // cron; the cron's view asks Claude to cancel it in a message of the user's own. Writes
+  // live-workflows-1-card.png, -2-panel.png and -3-workflow.png on the way.
   'live-checklist-on': async (page) => {
     await openSettings(page, 'Accounts');
     const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
@@ -718,11 +722,9 @@ export const scenes = {
     await pause(page, 600);
   },
   'live-workflows': async (page, { shot }) => {
-    await startFromHome(
-      page,
-      'workflow todo cron: audit the routes, keep a checklist, check the deploy',
-      3500,
-    );
+    await page.keyboard.press('Control+KeyN');
+    await pause(page, 500);
+    await startFromHome(page, 'workflow todo cron: audit the routes, keep a checklist, check the deploy', 3500);
     await page.locator('[data-workflow-card]').waitFor({ timeout: 15_000 });
     await pause(page, 400);
     await shot('live-workflows-1-card');
@@ -732,8 +734,15 @@ export const scenes = {
       .click();
     await pause(page, 2500);
     await openPanel(page, 'agents');
-    await shot('live-workflows-2-tab');
-    await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
+    await shot('live-workflows-2-panel');
+    // The run may have ended by now: Working or Finished.
+    await page.locator('[data-agent-row^="w"]').first().click();
+    await page.locator('[data-agent-view]').waitFor();
+    await pause(page, 800);
+    await shot('live-workflows-3-workflow');
+    await page.locator('[data-agents-back]').click();
+    await page.locator('[data-agent-row^="cron:"]').click();
+    await page.locator('[data-agent-cancel]').click();
     await pause(page, 800);
   },
 

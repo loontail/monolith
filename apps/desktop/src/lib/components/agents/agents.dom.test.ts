@@ -206,6 +206,11 @@ describe('the list', () => {
     await panel(work, false);
     expect(document.querySelector('[data-agents-state="loading"]')?.textContent).toContain('Loading…');
     await cleanup();
+    // A chat with what it has, as one started in this run, shows it.
+    await panel(work, true);
+    expect(document.querySelector('[data-agents-state]')).toBeNull();
+    expect(all('[data-agent-row]')).toHaveLength(4);
+    await cleanup();
     attach = async () => ({
       status: 'error',
       error: { kind: 'storage', code: 'storage', message: 'database is locked' },

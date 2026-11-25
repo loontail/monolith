@@ -32,8 +32,10 @@
   });
 
   let view = $derived(session ? agentsView(session) : null);
-  let failed = $derived(session && !session.loaded ? session.attachError : null);
-  let loading = $derived(!session || (!session.loaded && session.attachError === null));
+  // As the chat's own view: what it has is shown; only a chat with nothing yet is read or failed.
+  let empty = $derived(!session || (!session.loaded && session.timeline.items.length === 0));
+  let failed = $derived(empty ? (session?.attachError ?? null) : null);
+  let loading = $derived(empty && !failed);
 
   // Another chat's agent is not this one's.
   if (untrack(() => ui.agentKey && ui.agentKey.chatId !== id)) ui.showAgent(id, null);
@@ -47,7 +49,7 @@
   // An agent that is gone (a chat cleared, another process) goes back to the list.
   $effect(() => {
     const key = ui.agentKey;
-    if (!key || key.chatId !== id || !session?.loaded || !view || open) return;
+    if (!key || key.chatId !== id || empty || !view || open) return;
     untrack(() => ui.showAgent(id, null));
   });
 
