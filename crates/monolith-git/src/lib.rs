@@ -43,6 +43,9 @@
 //!   settings would make git run or where they would send a push.
 //! - [`hosts`]: which of a profile's hosts a remote is on; [`tools`]: the programs that sign in,
 //!   connect and sign.
+//! - [`signin`]: a profile signs in to a host, through git's helpers ([`credential`]), the
+//!   GitHub and GitLab command lines ([`clis`]) or SSH ([`ssh`]); [`signing`]: the keys its
+//!   commits are signed with.
 //!
 //! **Worktrees.** Their folder and names ([`location`]), the `.worktreeinclude` copies
 //! ([`includes`]), ports ([`ports`]). Removal ([`Git::worktree_remove`]) follows the checks the
