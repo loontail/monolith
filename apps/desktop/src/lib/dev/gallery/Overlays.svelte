@@ -358,11 +358,8 @@
 </Dialog>
 <Dialog open={dialog === 'search'} title="Search" placement="top" size="xl" onclose={closed}>
   <PickList.Root bind:value={query} label="Search" class="flex-1">
-    <PickList.Field
-      placeholder="Search chats, files, commands and settings"
-      class="h-12 rounded-none border-x-0 border-t-0 border-line"
-    />
-    <PickList.List max={null} class="p-1.5">
+    <PickList.Field placeholder="Search chats, files, commands and settings" size="bar" />
+    <PickList.List max={null} inset>
       <PickList.Group label="Files" strong>
         {#each files as [name, folder] (name)}
           <PickList.Item value={name} label={name} path={folder} icon={File} onselect={nothing} />

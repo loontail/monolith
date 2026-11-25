@@ -4,7 +4,7 @@
   import SearchField from './SearchField.svelte';
   import type { PickFieldProps } from './types';
 
-  let { ref = $bindable(null), class: className, ...rest }: PickFieldProps = $props();
+  let { ref = $bindable(null), size = 'pop', class: className, ...rest }: PickFieldProps = $props();
 
   const pick = pickOf();
 
@@ -17,7 +17,7 @@
   {...rest}
   bind:ref
   bind:value={pick.value}
-  size="pop"
+  {size}
   aria-label={pick.label}
-  class={className ?? 'mx-0.5 mb-1.5 shrink-0'}
+  class={className ?? (size === 'bar' ? 'shrink-0' : 'mx-0.5 mb-1.5 shrink-0')}
 />

@@ -19,6 +19,7 @@
     leading,
     right,
     more = false,
+    muted = false,
     disabled = false,
     onselect,
   }: PickItemProps = $props();
@@ -42,6 +43,7 @@
   class={cn(
     'flex min-h-9 items-center gap-[11px] rounded-sm px-2.5 py-1.5 outline-none select-none',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
+    muted && 'text-muted aria-selected:text-fg',
     disabled && 'opacity-45',
   )}
   onclick={() => {
