@@ -64,17 +64,23 @@ const click = (el: HTMLElement) => {
   el.click();
   flushSync();
 };
-function key(el: HTMLElement, name: string): KeyboardEvent {
+function key(el: HTMLElement, name: string, repeat = false): KeyboardEvent {
   const event = new KeyboardEvent('keydown', {
     key: name,
     code: name === ' ' ? 'Space' : name,
     bubbles: true,
     cancelable: true,
+    repeat,
   });
   el.dispatchEvent(event);
   flushSync();
   return event;
 }
+const frame = async () => {
+  await new Promise((done) => requestAnimationFrame(done));
+  await tick();
+  flushSync();
+};
 const CHOICES: readonly Choice[] = [
   { value: 'a', label: 'One' },
   { value: 'b', label: 'Two' },
@@ -160,6 +166,47 @@ describe('a button that cannot be used for a reason', () => {
   });
 });
 
+describe('a key that is held down', () => {
+  it('presses once, and not what its press moved the focus to', () => {
+    const onkeydown = vi.fn();
+    const button = one(show(Pressable, { onkeydown, children: words('Allow') }), 'button');
+    expect(key(button, 'Enter').defaultPrevented).toBe(false);
+    for (const name of ['Enter', ' ']) expect(key(button, name, true).defaultPrevented, name).toBe(true);
+    expect(onkeydown).toHaveBeenCalledTimes(1);
+    // Other keys repeat.
+    expect(key(button, 'ArrowDown', true).defaultPrevented).toBe(false);
+    expect(onkeydown).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves a switch and a checkbox once', () => {
+    for (const [component, role, name] of [
+      [Switch, 'switch', ' '],
+      [Switch, 'switch', 'Enter'],
+      [Checkbox, 'checkbox', ' '],
+    ] as const) {
+      const on = $state({ value: false });
+      const control = one(show(component, join({ label: 'x' }, bind('checked', on))), `[role="${role}"]`);
+      key(control, name);
+      for (let i = 0; i < 4; i++) key(control, name, true);
+      expect(on.value, `${role}, ${name}`).toBe(true);
+    }
+  });
+
+  it('asks a parent that refuses once', () => {
+    for (const [component, selector, extra] of [
+      [Segmented, '[role="radio"]', {}],
+      [Chips, '[role="tab"]', { role: 'tabs' }],
+    ] as const) {
+      const onchange = vi.fn();
+      const root = show(component, { label: 'x', items: CHOICES, value: 'a', onchange, ...extra });
+      const second = all(root, selector)[1] as HTMLElement;
+      key(second, ' ');
+      for (let i = 0; i < 4; i++) key(second, ' ', true);
+      expect(onchange, selector).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe('buttons', () => {
   it('a running one has a spinner in place of its icon, and is not pressed again', () => {
     const onclick = vi.fn();
@@ -170,6 +217,28 @@ describe('buttons', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
     click(button);
     expect(onclick).not.toHaveBeenCalled();
+  });
+
+  it('a running one without an icon keeps its words, which are its name, under the spinner', () => {
+    const root = show(Button, { busy: true, children: words('Delete') });
+    const button = one(root, 'button');
+    expect(button.textContent.trim()).toBe('Delete');
+    expect(one(button, '.opacity-0').textContent.trim()).toBe('Delete');
+    expect(all(root, '.spinner')).toHaveLength(1);
+  });
+
+  it('a running one shows its words where it has a chevron or a mark to give up', () => {
+    const chevron = show(Button, { busy: true, chevron: true, children: words('30 days') });
+    expect(all(chevron, 'svg')).toHaveLength(0);
+    const leading = show(Button, {
+      busy: true,
+      chevron: true,
+      leading: words('W'),
+      children: words('Claude Work'),
+    });
+    expect(all(leading, 'svg')).toHaveLength(1);
+    expect(one(leading, '.opacity-0').textContent.trim()).toBe('W');
+    for (const root of [chevron, leading]) expect(all(root, '.spinner')).toHaveLength(1);
   });
 
   it('the keys beside the words are not part of the name', () => {
@@ -344,12 +413,73 @@ describe.each([
     expect(value.value).toBe('a');
   });
 
-  it('with a listener shows what the parent says', () => {
+  it('where nothing is chosen, or nothing it has, Tab stops at the first and the arrows choose', async () => {
+    for (const none of [null, 'gone']) {
+      const value = $state<{ value: string | null }>({ value: none });
+      const root = group(bind('value', value));
+      await tick();
+      flushSync();
+      const items = all(root, selector);
+      expect(states(root, selector, state)).toEqual([false, false, false, false]);
+      expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1, -1]);
+      items[0]?.focus();
+      flushSync();
+      // The focus alone chooses nothing.
+      expect(value.value).toBe(none);
+      key(items[0] as HTMLElement, 'ArrowRight');
+      expect(value.value).toBe('b');
+      value.value = none;
+      flushSync();
+      items[0]?.focus();
+      key(items[0] as HTMLElement, 'End');
+      // The last that is reached has a reason.
+      expect(document.activeElement).toBe(items[2]);
+      expect(value.value).toBe(none);
+    }
+  });
+
+  it('takes an empty value for one like any other', () => {
+    const value = $state({ value: 'a' });
+    const items: readonly Choice[] = [
+      { value: '', label: 'As the app' },
+      { value: 'a', label: 'One' },
+    ];
+    const root = group(join({ items }, bind('value', value)));
+    const [first, second] = all(root, selector) as [HTMLElement, HTMLElement];
+    second.focus();
+    key(second, 'ArrowLeft');
+    expect(value.value).toBe('');
+    expect(states(root, selector, state)).toEqual([true, false]);
+    key(first, 'ArrowRight');
+    expect(value.value).toBe('a');
+  });
+
+  it('with a listener shows what the parent says, and asks it once', () => {
     const onchange = vi.fn();
     const root = group({ value: 'a', onchange });
-    click(all(root, selector)[1] as HTMLElement);
-    expect(onchange).toHaveBeenLastCalledWith('b');
+    const second = all(root, selector)[1] as HTMLElement;
+    // What the mouse does: the focus, then the click.
+    second.focus();
+    flushSync();
+    expect(onchange).not.toHaveBeenCalled();
+    click(second);
+    expect(onchange.mock.calls).toEqual([['b']]);
     expect(states(root, selector, state)).toEqual([true, false, false, false]);
+  });
+
+  it('does not choose because the focus comes back', () => {
+    const value = $state({ value: 'a' });
+    const root = group(bind('value', value));
+    const [first] = all(root, selector) as [HTMLElement];
+    first.focus();
+    click(first);
+    // It becomes another by other means, and the window takes the focus back to the first.
+    value.value = 'b';
+    flushSync();
+    first.blur();
+    first.focus();
+    flushSync();
+    expect(value.value).toBe('b');
   });
 });
 
@@ -359,9 +489,7 @@ describe('a select', () => {
     const button = one(root, 'button');
     button.focus();
     key(button, 'Enter');
-    await tick();
-    await tick();
-    flushSync();
+    await frame();
     return { button, menu: one(document, '[role="menu"]') };
   }
   const closed = async () => {
@@ -391,6 +519,83 @@ describe('a select', () => {
     click(rows[0] as HTMLElement);
     expect(value.value).toBe('a');
     expect(await closed()).toBe(true);
+  });
+
+  it('opened with the mouse it takes the focus after the press, which would take it back', async () => {
+    const button = one(show(Select, { label: 'x', items: CHOICES, value: 'b' }), 'button');
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, cancelable: true }));
+    await tick();
+    flushSync();
+    // What the browser does next.
+    button.focus();
+    await frame();
+    expect(document.activeElement).toBe(all(document, '[role="menuitemradio"]')[1]);
+  });
+
+  it('does not press a row with the key that opened it, while it is held', async () => {
+    const onchange = vi.fn();
+    const { menu } = await open({ value: 'a', onchange });
+    const row = all(menu, '[role="menuitemradio"]')[1] as HTMLElement;
+    row.focus();
+    for (const name of ['Enter', ' ']) expect(key(row, name, true).defaultPrevented).toBe(true);
+    expect(onchange).not.toHaveBeenCalled();
+    expect(await closed()).toBe(false);
+  });
+
+  it('gives the focus back to its button when a press outside leaves it nowhere', async () => {
+    const { button, menu } = await open({ value: 'a' });
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    await closed();
+    (document.activeElement as HTMLElement | null)?.blur();
+    key(menu, 'Escape');
+    await frame();
+    await frame();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('says that there is nothing to choose, and shows no group without rows', async () => {
+    const { menu } = await open({ items: [] });
+    const row = one(menu, '[role="menuitem"]');
+    expect([row.textContent.trim(), row.getAttribute('aria-disabled')]).toEqual([
+      'Nothing to choose',
+      'true',
+    ]);
+    expect(document.activeElement).toBe(row);
+    click(row);
+    expect(await closed()).toBe(false);
+    document.body.innerHTML = '';
+    const other = await open({
+      items: undefined,
+      groups: [
+        { label: 'Yours', items: [] },
+        { label: 'This computer', items: CHOICES.slice(0, 1) },
+      ],
+    });
+    expect(other.menu.textContent).not.toContain('Yours');
+    expect(other.menu.textContent).toContain('This computer');
+    document.body.innerHTML = '';
+    const own = await open({ items: [], empty: 'No profile yet' });
+    expect(one(own.menu, '[role="menuitem"]').textContent.trim()).toBe('No profile yet');
+  });
+
+  it('keeps the id and the listeners it is given', async () => {
+    const heard: string[] = [];
+    const root = show(Select, {
+      label: 'x',
+      items: CHOICES,
+      value: 'a',
+      id: 'the-select',
+      onkeydown: () => heard.push('key'),
+      onclick: () => heard.push('click'),
+      'data-measure': 'select',
+    });
+    const button = one(root, '#the-select');
+    expect(button.dataset.measure).toBe('select');
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    key(button, 'Enter');
+    await frame();
+    expect(heard).toEqual(['click', 'key']);
+    expect(all(document, '[role="menu"]')).toHaveLength(1);
   });
 
   it('a row with a reason is reached, says it and is not picked', async () => {
@@ -485,6 +690,26 @@ describe('fields', () => {
     expect(one(root, '[role="alert"]').textContent).toBe('That is not an address');
   });
 
+  it('a field names a select, too', () => {
+    const root = show(Field, {
+      label: 'Host',
+      children: createRawSnippet((args: () => { id: string }) => ({
+        render: () => '<div></div>',
+        setup: (el) => {
+          mounted.push(
+            mount(Select as Component<Record<string, unknown>>, {
+              target: el,
+              props: { id: args().id, label: 'Host', items: CHOICES, value: 'a' },
+            }),
+          );
+        },
+      })),
+    });
+    const button = one(root, 'button');
+    expect(button.id).not.toBe('');
+    expect(one(root, 'label').getAttribute('for')).toBe(button.id);
+  });
+
   it('an input is bound, does not correct, and takes a press beside its text', () => {
     const value = $state({ value: 'gitlab.com' });
     const root = show(Input, join({ 'aria-label': 'Address', leading: words('icon') }, bind('value', value)));
@@ -525,14 +750,26 @@ describe('fields', () => {
     expect(all(root, 'button')).toHaveLength(0);
   });
 
+  it('a search field that is off or only to read cannot be cleared', () => {
+    for (const extra of [{ disabled: true }, { readonly: true }]) {
+      const root = show(SearchField, { placeholder: 'Filter', value: 'resize', ...extra });
+      expect(all(root, 'button'), JSON.stringify(extra)).toHaveLength(0);
+    }
+  });
+
   it('a field toggle says whether it is on', () => {
     const pressed = $state({ value: false });
-    const root = show(FieldToggle, join({ label: 'Match case', text: 'Aa' }, bind('pressed', pressed)));
+    const onclick = vi.fn();
+    const root = show(
+      FieldToggle,
+      join({ label: 'Match case', text: 'Aa', onclick }, bind('pressed', pressed)),
+    );
     const button = one(root, 'button');
     expect([button.getAttribute('aria-label'), button.textContent.trim()]).toEqual(['Match case', 'Aa']);
     click(button);
     expect(pressed.value).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(onclick).toHaveBeenCalledTimes(1);
   });
 
   it('a text area keeps its heights', () => {
@@ -563,6 +800,36 @@ describe('fields', () => {
     input.value = '150';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(onchange).toHaveBeenCalledWith(150);
+  });
+
+  it('a slider stands where its value is, also after a change its parent does not take', async () => {
+    const props = $state({
+      label: 'Zoom',
+      min: 0,
+      max: 100,
+      value: 30,
+      onchange: vi.fn<(value: number) => void>(),
+      oninput: vi.fn(),
+    });
+    const input = one(show(Slider, props), 'input') as HTMLInputElement;
+    const move = async (to: string) => {
+      input.value = to;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+      flushSync();
+    };
+    for (const to of ['40', '41']) {
+      await move(to);
+      expect(props.onchange).toHaveBeenLastCalledWith(Number(to));
+      expect(input.value).toBe('30');
+    }
+    expect(props.oninput).toHaveBeenCalledTimes(2);
+    props.onchange = vi.fn<(value: number) => void>((value) => {
+      props.value = value;
+    });
+    flushSync();
+    await move('50');
+    expect(input.value).toBe('50');
   });
 
   it('a file pick hands over what was picked, the same file again too', () => {
