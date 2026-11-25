@@ -4410,7 +4410,7 @@ export type NotebookPreview_Serialize = {
 export type NotifyKind = 
 /**  A card opened (a permission, a question, a plan, an elicitation). */
 "needsYou" | 
-/**  A turn ended and no background task is left. */
+/**  A turn ended and no agent is left. */
 "finished";
 
 /**  What [`attention_notify`] did. */
@@ -6327,8 +6327,7 @@ export type SettingKey =
 "notifications.needsYou" | 
 /**
  *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
- *  notification when a turn ends with no background task left, while the window is
- *  not focused.
+ *  notification when a turn ends with no agent left, while the window is not focused.
  */
 "notifications.finished" | 
 /**
