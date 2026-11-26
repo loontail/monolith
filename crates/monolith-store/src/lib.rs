@@ -27,6 +27,7 @@ mod fts;
 mod git;
 mod git_profiles;
 mod migrations;
+mod parked_hooks;
 #[cfg(test)]
 mod tests;
 
@@ -46,6 +47,7 @@ pub use crate::codec::path_key;
 use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_text, split_tagged, to_i64, to_u64};
 pub use crate::git::{CommitOrder, GitFolder, GitFolderOptions, JournalRow, ProjectRepo};
 pub use crate::git_profiles::GitRepoRow;
+pub use crate::parked_hooks::ParkedHook;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

@@ -1327,3 +1327,48 @@ fn attachments_follow_chat_deletion_and_retention() -> TestResult {
     assert_eq!(count(&store, "SELECT count(*) FROM attachments"), 1);
     Ok(())
 }
+
+fn parked(id: &str, profile: &str, project: Option<&str>, file: &str) -> ParkedHook {
+    ParkedHook {
+        id: id.into(),
+        profile_id: ProfileId::new(profile),
+        project_id: project.map(ProjectId::new),
+        file: file.into(),
+        event: "PreToolUse".into(),
+        matcher: Some("Bash".into()),
+        label: "check-path.ps1".into(),
+        kind: "command".into(),
+        entry: r#"{"at":{},"entry":{}}"#.into(),
+        parked_at: Timestamp(id.len() as i64),
+    }
+}
+
+#[test]
+fn parked_hooks_are_kept_per_account_and_go_with_it_or_their_project() -> TestResult {
+    let store = Store::open_in_memory()?;
+    store.upsert_profile(&profile("ab12cd34", "Work", 1))?;
+    store.upsert_profile(&profile("ef56ab78", "Home", 2))?;
+    store.upsert_project(&project("p1", r"D:\monolith-test\p1"))?;
+    store.park_hook(&parked("h1", "ab12cd34", None, "user"))?;
+    store.park_hook(&parked("h22", "ab12cd34", Some("p1"), "local"))?;
+    store.park_hook(&parked("h333", "ef56ab78", Some("p1"), "project"))?;
+    // The account's file has no project, a project's file has one; an unknown file is refused.
+    assert!(store.park_hook(&parked("x", "ab12cd34", Some("p1"), "user")).is_err());
+    assert!(store.park_hook(&parked("y", "ab12cd34", None, "local")).is_err());
+    assert!(store.park_hook(&parked("z", "ab12cd34", None, "managed")).is_err());
+    // An account or project that is not there is refused by its key.
+    assert!(store.park_hook(&parked("w", "00000000", None, "user")).is_err());
+    let ids = |p: &str| -> Vec<String> {
+        store.parked_hooks(&ProfileId::new(p)).unwrap().into_iter().map(|h| h.id).collect()
+    };
+    assert_eq!(ids("ab12cd34"), ["h1", "h22"]);
+    assert_eq!(store.parked_hook("h22")?.and_then(|h| h.project_id), Some(ProjectId::new("p1")));
+    assert!(!format!("{:?}", store.parked_hook("h1")?).contains("entry"));
+    assert!(store.unpark_hook("h1")? && !store.unpark_hook("h1")?);
+    store.delete_project(&ProjectId::new("p1"))?;
+    assert!(ids("ab12cd34").is_empty() && ids("ef56ab78").is_empty());
+    store.park_hook(&parked("h4", "ef56ab78", None, "user"))?;
+    store.delete_profile(&ProfileId::new("ef56ab78"))?;
+    assert!(store.parked_hook("h4")?.is_none());
+    Ok(())
+}
