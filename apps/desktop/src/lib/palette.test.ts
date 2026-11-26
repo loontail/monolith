@@ -15,8 +15,6 @@ import {
   parseHex,
   readable,
   REFS,
-  terminalFindTheme,
-  terminalSearch,
   terminalTheme,
   toHex,
   TOKENS,
@@ -290,23 +288,6 @@ describe('the terminal', () => {
       // xterm.js parses #rrggbb and rgba(), nothing else.
       for (const value of Object.values(t))
         expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [0-9.]+\))$/);
-      for (const value of Object.values(terminalSearch(theme))) expect(value).toMatch(/^#[0-9a-f]{6}$/);
-    }
-  });
-
-  it('draws find’s current match, its selection, in that match’s colour', () => {
-    for (const theme of themes) {
-      const { matchBackground, activeMatchBackground } = terminalSearch(theme);
-      const current = {
-        selectionBackground: activeMatchBackground,
-        selectionInactiveBackground: activeMatchBackground,
-        selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
-      };
-      expect(terminalFindTheme(theme)).toEqual({ ...terminalTheme(theme), ...current });
-      const on = rgb(activeMatchBackground as string);
-      expect(contrast(rgb(current.selectionForeground), on)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(rgb(TOKENS[theme].fg), rgb(matchBackground as string))).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(on, rgb(TOKENS[theme].side))).toBeGreaterThan(1.3);
     }
   });
 

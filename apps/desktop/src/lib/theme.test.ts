@@ -22,6 +22,7 @@ function rootElement() {
     style: {
       setProperty: (name: string, value: string) => void styles.set(name, value),
       getPropertyValue: (name: string) => styles.get(name) ?? '',
+      removeProperty: (name: string) => void styles.delete(name),
     },
   };
 }
@@ -47,6 +48,13 @@ describe('applyLook', () => {
     expect(root.dataset).toEqual({ theme: 'light', textSize: 'large' });
     expect(root.style.getPropertyValue('--code-font')).toBe(codeFamily('firaCode'));
     expect([look.theme, look.textSize, look.codeFont]).toEqual(['light', 'large', 'firaCode']);
+  });
+
+  it('takes away the ground the window started with', () => {
+    const root = rootElement();
+    root.style.setProperty('background-color', '#000000');
+    applyLook(as(root), { ...NORMAL, theme: 'light' }, true);
+    expect(root.style.getPropertyValue('background-color')).toBe('');
   });
 
   it('follows the system live with System', () => {

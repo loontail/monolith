@@ -1,23 +1,42 @@
 <script lang="ts">
   // The centre (shell.md 5.6): the active tab's view. The registry says which views stay mounted
   // while another tab shows: a chat always (its scroll, its draft, its live rows), Git for the last
-  // three. With a page beside the chat both show, in the two columns of browser/split.ts.
+  // three. With a page beside the chat both show, in the two columns of browser/split.ts. While the
+  // window loads it is empty, and a spinner says so when that takes a while.
   import { chatWidth } from '$lib/browser/split';
+  import { Spinner } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
   import { KEPT_VIEWS, TABS, tabTitle } from './registry';
+  import { ready } from './start';
+
+  const t = i18n.t;
+  /** Loading for longer than this is told. */
+  const SPINNER_MS = 300;
+
+  let slow = $state(false);
+  $effect(() => {
+    if (ready()) return;
+    const timer = setTimeout(() => (slow = true), SPINNER_MS);
+    return () => {
+      clearTimeout(timer);
+      slow = false;
+    };
+  });
 
   // Bookkeeping, not state: read as the list is made.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const shown = new Set<string>();
   $effect.pre(() => {
-    shown.add(layout.active.id);
+    if (ready()) shown.add(layout.active.id);
   });
 
   /** The tabs with a mounted view. */
   let mounted = $derived.by(() => {
+    if (!ready()) return [];
     const active = layout.active.id;
     const recent = layout.set.recent.filter((id) =>
       layout.tabs.some((tab) => tab.id === id && TABS[tab.kind].keep === 'recent'),
@@ -63,6 +82,16 @@
       <View {tab} visible={on} />
     </section>
   {/each}
+  {#if slow}
+    <div
+      class="absolute inset-0 grid place-items-center"
+      role="status"
+      aria-label={t('ui.loading')}
+      data-center-loading
+    >
+      <Spinner />
+    </div>
+  {/if}
   <!-- The viewer frames, over their tabs' slots: they survive a hidden tab. -->
   <ViewerFrames />
 </main>
