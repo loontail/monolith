@@ -366,6 +366,11 @@ export const commands = {
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
 	/**
+	 *  The chats in which every word of `query` occurs in one text (as the start of a word), best first,
+	 *  each once. `limit` is 1 to 50; a long query is cut.
+	 */
+	chatsSearch: (query: string, limit: number, options?: InvokeOptions) => typedError<ChatHit_Serialize[], IpcError>(__TAURI_INVOKE("chats_search", { query, limit }, options)),
+	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
 	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
@@ -392,7 +397,7 @@ export const commands = {
 	 *  what to ask about. `cancel` and `asking` end nothing and send nothing.
 	 */
 	appQuit: (request: number, answer: QuitAnswer, options?: InvokeOptions) => typedError<QuitOutcome, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { request, answer }, options)),
-	/**  "Quit Monolith" of the command palette: as Quit in the tray menu. */
+	/**  "Quit Monolith" of Search's commands: as Quit in the tray menu. */
 	appQuitRequest: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit_request", undefined, options)),
 	/**
 	 *  The managed policy that applies to a profile, and to a project folder when
@@ -1893,6 +1898,31 @@ export type ChatFolder = {
 	path: string,
 };
 
+/**  The best text of one chat. */
+export type ChatHit = ChatHit_Serialize | ChatHit_Deserialize;
+
+/**  The best text of one chat. */
+export type ChatHit_Deserialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId?: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
+};
+
+/**  The best text of one chat. */
+export type ChatHit_Serialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -2029,6 +2059,11 @@ export type CliInfo_Deserialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem?: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode?: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Deserialize[],
 	/**  A debug-build executable override is active (fake-claude). */
@@ -2051,6 +2086,11 @@ export type CliInfo_Serialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Serialize[],
 	/**  A debug-build executable override is active (fake-claude). */
@@ -3878,6 +3918,16 @@ export type HistoryRow = {
 	/**  The file's path in that commit. */
 	path: string,
 	letter: string,
+};
+
+/**  Who wrote the text that matches. */
+export type HitFrom = "user" | "answer";
+
+/**  A piece of the text around a match, in its order. */
+export type HitPart = {
+	text: string,
+	/**  It matches what was searched for. */
+	hit: boolean,
 };
 
 /**  Hooks a settings file declares, per event. */
@@ -7828,7 +7878,7 @@ export type SettingKey =
 /**
  *  "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
- *  on; Quit is in the tray menu and the palette.
+ *  on; Quit is in the tray menu and among Search's commands.
  */
 "window.keepInTray";
 

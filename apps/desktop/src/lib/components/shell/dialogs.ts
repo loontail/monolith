@@ -6,7 +6,6 @@ import AccountDialogs from '../accounts/AccountDialogs.svelte';
 import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
-import CommandPalette from '../CommandPalette.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
 import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
@@ -20,6 +19,7 @@ import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
 import UntitledDialog from '../workspace/UntitledDialog.svelte';
+import SearchDialog from './SearchDialog.svelte';
 
 export interface AppDialog {
   readonly id: string;
@@ -28,7 +28,7 @@ export interface AppDialog {
 
 /** Later ones lie over earlier ones. */
 export const APP_DIALOGS: readonly AppDialog[] = [
-  { id: 'search', component: CommandPalette },
+  { id: 'search', component: SearchDialog },
   { id: 'settings', component: SettingsWindow },
   { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
