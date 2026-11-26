@@ -12,10 +12,8 @@
   /** A refused start's "Sign in": the account that start was for, never another (C5). */
   function signIn(): void {
     const id = sessions.home.refused?.profileId ?? null;
-    const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
-    if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('aiAccounts');
+    if (id) void accounts.signInAgain(id);
   }
 </script>
 

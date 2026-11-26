@@ -95,7 +95,7 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
+/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
 /// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
@@ -181,7 +181,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             app::settings_get,
             app::settings_get_all,
             app::settings_set,
-            app::list_profiles,
             app::list_sessions,
             app::open_external_url,
             // ---- Projects (projects.rs) ----
@@ -209,14 +208,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::runtime::runtime_status,
             // ---- Profiles and sign-in (profiles.rs) ----
             crate::profiles::profiles_list,
-            crate::profiles::profile_create,
             crate::profiles::profile_login_start,
             crate::profiles::profile_check_sign_in,
-            crate::profiles::profile_adopt_default_detect,
-            crate::profiles::profile_adopt_default,
-            crate::profiles::profile_update,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
+            // ---- Linking an account (link.rs) ----
+            crate::link::profile_link_start,
+            crate::link::profile_link_retry,
+            crate::link::profile_link_cancel,
+            crate::link::profile_link_status,
             // ---- Terminals (terminals.rs) ----
             crate::terminals::terminal_write,
             crate::terminals::terminal_resize,
@@ -269,8 +269,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::policy::policy_view,
             // ---- Usage (sessions/usage.rs; W3-05) ----
             crate::sessions::usage::session_usage_view,
-            crate::sessions::usage::session_check_plan_usage,
-            crate::sessions::usage::profile_plan_limits,
+            crate::sessions::usage::profiles_limits,
+            crate::sessions::usage::profiles_limits_refresh,
+            crate::sessions::usage::profile_limits_check,
             // ---- Extensions (extensions.rs; W3-02a) ----
             crate::extensions::session_extensions_view,
             crate::extensions::session_mcp_toggle,
@@ -317,10 +318,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
             // ---- Accounts (accounts.rs) ----
-            crate::accounts::account_settings_get,
-            crate::accounts::project_set_default_profile,
-            crate::accounts::account_rules_set,
-            crate::accounts::profile_set_kind,
+            crate::accounts::project_accounts,
+            crate::accounts::profile_rename,
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
@@ -498,6 +497,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
+            crate::accounts::AccountChanged,
+            crate::accounts::LimitsChanged,
             crate::tray::OpenInbox,
             crate::settings_files::ToolsChanged
         ])
@@ -568,7 +569,6 @@ mod tests {
             "appInfo",
             "settingsGet",
             "settingsSet",
-            "listProfiles",
             "listSessions",
             "openExternalUrl",
             "projectsList",
@@ -581,14 +581,20 @@ mod tests {
             "cliStatus",
             "runtimeStatus",
             "profilesList",
-            "profileCreate",
             "profileLoginStart",
             "profileCheckSignIn",
-            "profileAdoptDefaultDetect",
-            "profileAdoptDefault",
-            "profileUpdate",
             "profileLogout",
             "profileRemove",
+            "profileLinkStart",
+            "profileLinkRetry",
+            "profileLinkCancel",
+            "profileLinkStatus",
+            "profileRename",
+            "profilesLimits",
+            "profilesLimitsRefresh",
+            "profileLimitsCheck",
+            "accountChanged",
+            "limitsChanged",
             "terminalWrite",
             "terminalResize",
             "terminalClose",
@@ -627,10 +633,7 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
-            "accountSettingsGet",
-            "projectSetDefaultProfile",
-            "accountRulesSet",
-            "profileSetKind",
+            "projectAccounts",
             "sessionTerminalCommand",
             "wsRoots",
             "wsRefusedRoots",

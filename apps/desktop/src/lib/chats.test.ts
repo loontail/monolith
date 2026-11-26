@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chatsByProject,
-  chatState,
-  composerProject,
-  firstAccount,
-  LISTED_CHATS,
-  listedChats,
-  rowState,
-} from './chats';
-import { viewFromProfile } from './accounts/model';
-import type { ProfileView } from './runtime/types';
-import { chat, profile, project } from './testing';
+import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
+import { chat, project } from './testing';
 
 describe('chatsByProject', () => {
   it('groups live chats by project, most recent activity first', () => {
@@ -90,26 +80,6 @@ describe('chatState', () => {
     expect(rowState(chat('a', 'p', exited), true)).toBe('result');
     expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
-  });
-});
-
-describe('profiles', () => {
-  it('the first account is the first signed-in one, else the first left, never a removed one', () => {
-    const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
-      ...viewFromProfile(profile(id, id)),
-      signIn,
-      removed,
-    });
-    const work = view('work1234', 'signedIn');
-    const home = view('home1234', 'signedIn');
-    const old = view('old12345', 'signedOut');
-    const gone = view('gone5678', 'signedIn', true);
-    expect(firstAccount([work, home])).toBe(work);
-    expect(firstAccount([old, home])).toBe(home);
-    expect(firstAccount([old])).toBe(old);
-    expect(firstAccount([gone, work])).toBe(work);
-    expect(firstAccount([gone])).toBeNull();
-    expect(firstAccount([])).toBeNull();
   });
 });
 

@@ -77,7 +77,7 @@ pub use control::{
 pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
 use interactions::Card;
 use lifecycle::Tail;
-pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all, stop_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.

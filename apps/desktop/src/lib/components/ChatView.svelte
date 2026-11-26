@@ -18,7 +18,7 @@
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, chatActions, lineage, links, sessions, ui } from '$lib/stores';
+  import { accounts, app, chatActions, lineage, link, links, sessions, ui } from '$lib/stores';
   import { createResolver, touchedPaths } from '$lib/workspace/links';
   import { fileUrl, workspace } from '$lib/workspace';
   import { openResolved } from '$lib/workspace/open';
@@ -193,9 +193,7 @@
   }
 
   function signIn(): void {
-    const view = accounts.view(chat.session.profileId);
-    if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('aiAccounts');
+    void accounts.signInAgain(chat.session.profileId);
   }
 
   // Esc interrupts a running turn when focus is outside the composer (which handles it).
@@ -205,7 +203,7 @@
     // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
     // must not stop a hidden chat).
     if (!visible) return;
-    if (!live?.working || ui.search.open || ui.settings.open || accounts.flow.open || sessions.trust) return;
+    if (!live?.working || ui.search.open || ui.settings.open || link.kind !== null || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
     if (

@@ -14,7 +14,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "settings_get",
     "settings_get_all",
     "settings_set",
-    "list_profiles",
     "list_sessions",
     "open_external_url",
     // ---- Projects (projects.rs) ----
@@ -42,14 +41,15 @@ pub const APP_COMMANDS: &[&str] = &[
     "runtime_status",
     // ---- Profiles and sign-in (profiles.rs) ----
     "profiles_list",
-    "profile_create",
     "profile_login_start",
     "profile_check_sign_in",
-    "profile_adopt_default_detect",
-    "profile_adopt_default",
-    "profile_update",
     "profile_logout",
     "profile_remove",
+    // ---- Linking an account (link.rs) ----
+    "profile_link_start",
+    "profile_link_retry",
+    "profile_link_cancel",
+    "profile_link_status",
     // ---- Terminals (terminals.rs) ----
     "terminal_write",
     "terminal_resize",
@@ -99,8 +99,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "policy_view",
     // ---- Usage (sessions/usage.rs; W3-05) ----
     "session_usage_view",
-    "session_check_plan_usage",
-    "profile_plan_limits",
+    "profiles_limits",
+    "profiles_limits_refresh",
+    "profile_limits_check",
     // ---- Extensions (extensions.rs; W3-02a) ----
     "session_extensions_view",
     "session_mcp_toggle",
@@ -147,10 +148,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_remove",
     "worktree_open_folder",
     // ---- Accounts (accounts.rs) ----
-    "account_settings_get",
-    "project_set_default_profile",
-    "account_rules_set",
-    "profile_set_kind",
+    "project_accounts",
+    "profile_rename",
     "session_terminal_command",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",

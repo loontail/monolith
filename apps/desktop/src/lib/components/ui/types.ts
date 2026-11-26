@@ -198,8 +198,6 @@ export interface SelectProps<V extends string> extends RootButton {
   width?: number;
   why?: string;
   busy?: boolean;
-  /** What stands before each name, where every choice has its own: an account's letter. */
-  mark?: Snippet<[Choice<V>]>;
   /** The last row: "Link an AI account". */
   add?: { label: string; onselect: () => void };
   onchange?: (value: V) => void;
@@ -450,6 +448,11 @@ export interface MenuItemProps {
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
   busy?: boolean;
+  /**
+   * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
+   * line. Unlike `busy` the row stays usable: it leads there.
+   */
+  working?: boolean;
   onselect: (event: Event) => void;
 }
 
@@ -634,6 +637,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
+  /**
+   * Centred when it opens, then its top stays where it is while its content grows or shrinks (an
+   * error under a field comes and goes); a new `size` centres it again.
+   */
+  steady?: boolean;
   /**
    * The first control of the content; the safe button (`data-safe`, else the footer's first), also
    * where the content has no control; or the footer's last.

@@ -7,7 +7,6 @@
     label: string;
     detail?: string;
     icon?: IconComponent;
-    leading?: Snippet;
     tone?: 'nav' | 'muted' | 'faint' | 'error';
   }
 
@@ -35,6 +34,7 @@
     onrename,
     add,
     item,
+    mark,
     detail,
     empty,
     loading = false,
@@ -51,6 +51,8 @@
     /** The last row, which adds one. */
     add: { label: string; run: () => void; busy?: boolean };
     item: (of: T) => MasterItem;
+    /** Its picture in the list, where an icon is not enough. */
+    mark?: Snippet<[T]>;
     detail: Snippet<[T]>;
     /** In place of the detail while there is nothing. */
     empty: Snippet;
@@ -124,8 +126,10 @@
     {/if}
     {#each items as entry (entry.id)}
       {@const on = entry.id === chosen?.id}
+      {#snippet picture()}{@render mark?.(entry)}{/snippet}
       <MasterRow
         {...item(entry)}
+        leading={mark ? picture : undefined}
         id="{id}-{entry.id}"
         role="tab"
         aria-selected={on}
@@ -162,8 +166,10 @@
         <Popover.Trigger>
           {#snippet child({ props })}
             {@const now = chosen ? item(chosen) : { label: add.label }}
+            {#snippet currentPicture()}{#if chosen}{@render mark?.(chosen)}{/if}{/snippet}
             <MasterRow
               {...now}
+              leading={mark && chosen ? currentPicture : undefined}
               {...props}
               onclick={props.onclick as (event: MouseEvent) => void}
               aria-label="{label}: {now.label}"

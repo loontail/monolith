@@ -179,6 +179,12 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// When each account's plan usage was last asked for (sessions/usage.rs).
+    pub usage_reads: crate::sessions::usage::UsageReads,
+    /// The account being linked (link.rs).
+    pub links: crate::link::Links,
+    /// What the UI is told of accounts and their limits (accounts.rs).
+    pub account_events: crate::accounts::AccountEvents,
     /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
     pub rule_undos: crate::permission_rules::RuleUndos,
 }
@@ -300,6 +306,9 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
             rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
@@ -308,7 +317,13 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
-        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
+        Runtime::for_tests_with(paths, store, Arc::new(adapter))
+    }
+
+    /// A runtime over `paths`, `store` and an adapter of the test's own (unit tests).
+    #[cfg(test)]
+    pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
         let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
@@ -324,6 +339,9 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
             rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }

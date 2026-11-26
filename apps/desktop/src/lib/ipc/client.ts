@@ -10,7 +10,6 @@ export type Api = Pick<
   | 'settingsGet'
   | 'settingsGetAll'
   | 'settingsSet'
-  | 'listProfiles'
   | 'listSessions'
   | 'chatsSearch'
   | 'openExternalUrl'

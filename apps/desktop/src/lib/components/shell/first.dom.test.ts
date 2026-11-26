@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { useRuntime, type Runtime } from '$lib/runtime';
 import type { CliInfo, ProfileView } from '$lib/runtime/types';
-import { accounts, app, cli, links, projects, win } from '$lib/stores';
+import { accounts, app, cli, links, projects, ui, win } from '$lib/stores';
 import { project } from '$lib/testing';
 import FirstSteps from './FirstSteps.svelte';
 
@@ -145,11 +145,11 @@ describe('the first steps', () => {
     expect(rows().map(([id]) => id)).toEqual(['account']);
   });
 
-  it('only open: the vendor’s page behind the link dialog, the folder picker, the link dialog', async () => {
+  it('only open: the vendor’s page behind the link dialog, the folder picker, Link over AI accounts', async () => {
     program(MISSING);
     const picked = vi.spyOn(projects, 'addFromPicker').mockResolvedValue(null);
-    const linking = vi.spyOn(accounts, 'openAdd').mockImplementation(() => undefined);
-    vi.spyOn(accounts, 'canAdd', 'get').mockReturnValue(true);
+    const linking = vi.spyOn(accounts, 'openLink').mockImplementation(() => undefined);
+    const settingsOpened = vi.spyOn(ui, 'openSettings').mockImplementation(() => undefined);
     show(FirstSteps, {});
     await settle();
     await click(button('program'));
@@ -159,6 +159,7 @@ describe('the first steps', () => {
     expect(picked).toHaveBeenCalledTimes(1);
     await click(button('account'));
     expect(linking).toHaveBeenCalledTimes(1);
+    expect(settingsOpened.mock.calls).toEqual([['aiAccounts']]);
   });
 
   it('turn a thing that came into a check, and go with the last one; the composer has the focus', async () => {

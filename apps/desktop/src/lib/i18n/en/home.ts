@@ -1,4 +1,4 @@
-// English UI strings for the home screen and its first steps.
+// English UI strings for the home screen (its first steps are the shell's, `shell.first.*`).
 
 import { area } from './area';
 
@@ -11,6 +11,4 @@ export const home = area(['home.'], {
   'home.sendUnavailable': 'Choose a project and an account first',
   'home.project': 'Project',
   'home.chooseFolder': 'Choose folder…',
-  'home.account': 'Account',
-  'home.noAccount': 'No account',
 });

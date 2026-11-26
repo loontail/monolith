@@ -8,7 +8,7 @@
   import { Check, Folder, Sparkle } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
-  import { accounts, addAccount, app, cli, links, projects, win } from '$lib/stores';
+  import { accounts, app, cli, link, linkAccount, links, projects, win } from '$lib/stores';
   import { addProject } from './actions';
 
   const t = i18n.t;
@@ -66,7 +66,7 @@
       icon: Sparkle,
       missing: accounts.live.length === 0 ? t('shell.command.linkAccount') : null,
       name: accounts.live[0]?.profile.label ?? '',
-      action: { label: t('shell.first.link'), primary: true, run: addAccount },
+      action: { label: t('shell.first.link'), primary: true, run: () => linkAccount() },
     },
     {
       id: 'project',
@@ -105,7 +105,7 @@
   });
 
   $effect(() => {
-    if (!finished || accounts.flow.open) return;
+    if (!finished || link.kind !== null) return;
     finished = false;
     void tick().then(() => {
       if (modalOpen()) return;

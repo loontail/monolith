@@ -104,7 +104,7 @@ pub enum ProfileError {
     #[error("invalid profile id {0:?}")]
     InvalidId(String),
     #[error("the default profile has no Monolith-managed folders")]
-    DefaultProfile,
+    SharedLogin,
     #[error("the claude executable path must be absolute: {0}")]
     RelativeExe(PathBuf),
     #[error("io: {0}")]
@@ -134,7 +134,7 @@ fn check_id(id: &ProfileId) -> Result<(), ProfileError> {
 pub fn profile_dirs(paths: &Paths, id: &ProfileId) -> Result<ProfileDirs, ProfileError> {
     check_id(id)?;
     if id.is_default() {
-        return Err(ProfileError::DefaultProfile);
+        return Err(ProfileError::SharedLogin);
     }
     Ok(ProfileDirs {
         root: paths.profile_root(id),
@@ -283,7 +283,7 @@ mod tests {
 
         let other = create_profile(&p, &ProfileId::new("zz99yy88"), Some(30)).unwrap();
         assert!(!other.config_dir.join("settings.json").exists());
-        assert!(matches!(create_profile(&p, &ProfileId::new("default"), None), Err(ProfileError::DefaultProfile)));
+        assert!(matches!(create_profile(&p, &ProfileId::new("default"), None), Err(ProfileError::SharedLogin)));
         assert!(matches!(create_profile(&p, &ProfileId::new("../x"), None), Err(ProfileError::InvalidId(_))));
     }
 

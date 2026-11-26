@@ -27,7 +27,7 @@ import {
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
-import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
+import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
@@ -164,7 +164,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.linkAccount',
     icon: UserPlus,
     words: 'sign in add',
-    run: addAccount,
+    run: () => linkAccount(),
   },
   {
     id: 'close-tab',
