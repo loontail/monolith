@@ -584,6 +584,12 @@ class MockGit {
     const [origin] = c.remotes;
     const inOrder = (g: ChangeEntry['group']) => c.files.filter((f) => f.group === g);
     const unfinished = c.op ? ('unfinished' as const) : null;
+    // What the core holds against the last step: it was pushed, or its files changed since.
+    const held = this.#world.flags.has('git-undo-pushed')
+      ? ('pushed' as const)
+      : this.#world.flags.has('git-undo-changed')
+        ? ('changed' as const)
+        : null;
     return {
       brief: {
         head: {
@@ -624,11 +630,11 @@ class MockGit {
       undo: repo.undo.at(-1)
         ? { kind: repo.undo.at(-1)?.kind ?? '', label: repo.undo.at(-1)?.label ?? '' }
         : null,
-      undoOff: repo.undo.length > 0 ? unfinished : 'nothing',
+      undoOff: repo.undo.length > 0 ? (unfinished ?? held) : 'nothing',
       redo: repo.redo.at(-1)
         ? { kind: repo.redo.at(-1)?.kind ?? '', label: repo.redo.at(-1)?.label ?? '' }
         : null,
-      redoOff: repo.redo.length > 0 ? unfinished : 'nothing',
+      redoOff: repo.redo.length > 0 ? (unfinished ?? (held === 'changed' ? held : null)) : 'nothing',
       pushedHead: up ? ahead === 0 : false,
       headMessage: head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null,
       pendingMessage: c.pending,
@@ -1419,6 +1425,8 @@ export const git: MockArea = {
     'git-rewritten': 'the branch was rewritten after a push',
     'git-submodules': 'a submodule is behind',
     'git-undo': 'there is something to undo',
+    'git-undo-pushed': 'the commit Undo would take back is pushed',
+    'git-undo-changed': 'the files changed since the step Undo and Redo would take back',
     'git-running': 'operations go on until they are cancelled',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',

@@ -4,6 +4,7 @@
   // itself.
   import { tick } from 'svelte';
   import { git } from '$lib/git';
+  import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
@@ -92,11 +93,12 @@
     event.stopPropagation();
   }
 
+  // The keys do what the tools would; a tool that is off does nothing.
   function undo() {
-    if (repo?.detail?.undo && repo.detail.op === null && !repo.busy('index')) void repo.undo();
+    if (repo && undoable(repo.detail, 'undo') && !repo.busy('index')) void repo.undo();
   }
   function redo() {
-    if (repo?.detail?.redo && repo.detail.op === null && !repo.busy('index')) void repo.redo();
+    if (repo && undoable(repo.detail, 'redo') && !repo.busy('index')) void repo.redo();
   }
 </script>
 

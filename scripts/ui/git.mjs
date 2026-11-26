@@ -309,6 +309,29 @@ export const scenes = {
     await page.getByRole('checkbox', { name: 'Amend' }).click();
     await pause(page, 300);
   }),
+  // The core holds Undo back: the tool says why, and neither it nor Ctrl+Z runs anything.
+  ...Object.fromEntries(
+    [
+      ['pushed', 'This commit is already pushed. Revert it instead.'],
+      ['changed', 'Files changed since'],
+    ].map(([off, why]) => [
+      `git-undo-${off}`,
+      tab(`git-undo-${off}`, async (page) => {
+        await ready(page);
+        const undo = tool(page, 'undo');
+        same('Undo is off', await undo.getAttribute('aria-disabled'), 'true');
+        same('its reason', await undo.getAttribute('aria-description'), why);
+        const before = await row(page, 1).innerText();
+        await row(page, 0).click();
+        await press(page, 'Control+KeyZ');
+        await pause(page, 400);
+        same('nothing was undone', await row(page, 1).innerText(), before);
+        same('nothing failed', await page.locator('[data-git-strip="failed"]').count(), 0);
+        await undo.hover();
+        await pause(page, 600);
+      }),
+    ]),
+  ),
   'git-stash-details': tab('', async (page) => {
     await page.locator('[data-ref-row^="stash"]').click();
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
