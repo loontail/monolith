@@ -348,6 +348,18 @@ export const scenes = {
     await page.locator('[data-draft-account]').waitFor();
     await pause(page, 400);
   }),
+  // Send of a signed-out account signs it in: the dialog is named as the card's button is.
+  'draft-sign-in': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout,link-wait', async (page) => {
+    await page.locator('[data-draft-account]').waitFor();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('[data-sign-in-again]').waitFor();
+    await pause(page, 400);
+    await expectThat(page, 'the dialog says Sign in', () => {
+      const id = document.querySelector('[data-sign-in-again]')?.getAttribute('aria-labelledby') ?? '';
+      const title = document.getElementById(id)?.textContent?.trim();
+      return title === 'Sign in' || `it says ${title}`;
+    });
+  }),
   // Work is at its limit in the reference: picked, the chip says until when; Send still works.
   'draft-limit': mock('ref,open:working,tabs:git=atlas+new=atlas', async (page) => {
     await openDraftChip(page);
