@@ -82,13 +82,13 @@ Left as they are: the turn foot's Copy and an edit card's Diff and Open stay raw
 
 A note on the history: the first five commits of the review were staged by zero-context hunks, which put four single lines a few lines off (one of them left `FileStrip.svelte` uncompilable in 5a3a93c2); 0c612c55 puts them back. History was not rewritten.
 
-`main` 5f56bdff (AS-4, GP-2) merged: a save formats with `format`, EditorPane stays deleted, main's `lsp.ts` strings and prompt import are gone, the trust dialog's `then` has `lsp` and `settings`, `files.ts` follows the autosave switch, `ui-debt.json` holds 174 files.
+`main` 5f56bdff (AS-4, GP-2) merged: a save formats with `format`, EditorPane stays deleted, main's `lsp.ts` strings and prompt import are gone, the trust dialog's `then` has `lsp` and `settings`, `files.ts` follows the autosave switch. Then `main` 283e8da9 (CT-3): its rules store opened a settings file with the removed `openTarget({ asText })`, now `openFile` in Edit; `ui-debt.json` holds 172 files.
 
-| What (after the review and the merge) | Result |
+| What (after the review and both merges) | Result |
 |---|---|
-| `pnpm -C apps/desktop exec vitest run` | 2272 pass in 179 files; new `components/file/file.dom.test.ts` (7), `editor/theme.dom.test.ts` (2), cases in `strips`, `filePopover`, `fileFacts`, `turnFiles`, git `store` and `clicks` |
-| `cargo test -p monolith-desktop` | 548 pass, 1 ignored; new: `the_default_app_is_offered_by_the_rule_that_refuses_it` |
-| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change after the merge |
+| `pnpm -C apps/desktop exec vitest run` | 2357 pass in 184 files; new `components/file/file.dom.test.ts` (7), `editor/theme.dom.test.ts` (2), cases in `strips`, `filePopover`, `fileFacts`, `turnFiles`, git `store` and `clicks` |
+| `cargo test -p monolith-desktop` | 559 pass, 1 ignored; new: `the_default_app_is_offered_by_the_rule_that_refuses_it` |
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change after either merge |
 | `node --test scripts/*.test.mjs` | 79 pass |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | scenes over Vite: `ref:file`, `ref-light:file`, `ref:chd`, `file-narrow`, `file-diff-norepo` (new, mock flag `git-none`), `file-popover`, `file-conflict` (with `--focus`), `file-not-saved`, `file-readonly`, `file-deleted`, `file-findbar`, `file-blame`, `file-leave-edit`, `file-menu`, `ref:changes` | all get there, no console error; looked at; the caret measures 1.5 px |
