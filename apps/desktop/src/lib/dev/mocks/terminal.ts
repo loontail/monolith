@@ -157,31 +157,32 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
   const shells = new Map<string, MockShell>();
   let counter = 0;
   const view = has('terminal-none') ? NO_SHELLS : shellsView(has('shell-gone'));
+  const open: ShellPort['open'] = async (kind, cwd) => {
+    if (has('terminal-slow')) return new Promise(() => {});
+    if (has('terminal-refused'))
+      return {
+        status: 'error',
+        error: {
+          kind: 'refused',
+          code: 'devCdpActive',
+          message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
+        },
+      };
+    counter += 1;
+    const shell = new MockShell(
+      `sh-${counter}`,
+      kind ?? view.default ?? 'pwsh',
+      cwd ?? `${HOME}\\src\\monolith`,
+      counter === 1 ? ran : null,
+      has('terminal-gone'),
+    );
+    shells.set(shell.info.shellId, shell);
+    return ok({ info: shell.info, source: shell.source });
+  };
   return {
     available: true,
     detect: async () => ok(view),
-    open: async (kind, cwd) => {
-      if (has('terminal-slow')) return new Promise(() => {});
-      if (has('terminal-refused'))
-        return {
-          status: 'error',
-          error: {
-            kind: 'refused',
-            code: 'devCdpActive',
-            message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
-          },
-        };
-      counter += 1;
-      const shell = new MockShell(
-        `sh-${counter}`,
-        kind ?? view.default ?? 'pwsh',
-        cwd ?? `${HOME}\\src\\monolith`,
-        counter === 1 ? ran : null,
-        has('terminal-gone'),
-      );
-      shells.set(shell.info.shellId, shell);
-      return ok({ info: shell.info, source: shell.source });
-    },
+    open,
     attach: async (shellId) => {
       const shell = shells.get(shellId);
       return shell
@@ -189,6 +190,8 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
         : { status: 'error', error: { kind: 'notFound', code: null, message: `no shell ${shellId}` } };
     },
     list: async () => ok([...shells.values()].map((s) => s.info)),
+    // There is no core to run its own command line (a worktree's setup): the default shell starts.
+    start: () => open(null, null, { cols: 100, rows: 8 }),
   };
 }
 
