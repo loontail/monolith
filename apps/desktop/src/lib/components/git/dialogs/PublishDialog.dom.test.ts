@@ -1,16 +1,22 @@
 // Publish after the host said it has the name (docs/design/redesign/git.md 2.9, 6.13): the dialog says so
 // only of that name of that owner on that host, and another owner publishes.
 
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useGitApi, type PublishTo } from '$lib/git/api';
 import { fakeGitApi, ok, repoView } from '$lib/git/fake';
 import { GitOps } from '$lib/git/ops.svelte';
 import { RepoState } from '$lib/git/repo.svelte';
 import { GitStorage } from '$lib/git/storage';
-import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
+import { $, all, cleanup, click, press, settle } from '../../ui/dom';
 import PublishDialog from './PublishDialog.svelte';
 
-afterEach(cleanup);
+let shown: ReturnType<typeof mount> | null = null;
+afterEach(async () => {
+  if (shown) await unmount(shown);
+  shown = null;
+  await cleanup();
+});
 
 const TAKEN = 'There is already a repository with this name';
 
@@ -24,13 +30,17 @@ async function publish(to: PublishTo) {
   const storage = new GitStorage({ getItem: () => null, setItem: () => {} });
   const repo = new RepoState(repoView(), { api, ops, storage });
   const sent: PublishTo[] = [];
-  show(PublishDialog, {
-    open: true,
-    repo,
-    tried: { to, problem: 'repoExists' },
-    onpublish: (chosen: PublishTo) => sent.push(chosen),
-    onclose: () => {},
+  shown = mount(PublishDialog, {
+    target: document.body,
+    props: {
+      open: true,
+      repo,
+      tried: { to, problem: 'repoExists' },
+      onpublish: (chosen: PublishTo) => sent.push(chosen),
+      onclose: () => {},
+    },
   });
+  flushSync();
   await settle();
   return sent;
 }

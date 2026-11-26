@@ -44,7 +44,11 @@ describe('what SSH asks', () => {
     const [events] = made;
     events?.onmessage({ kind: 'started', id: 7, cancellable: true });
     events?.onmessage({ kind: 'prompt', id: 3, prompt: { kind: 'passphrase', key: 'id_ed25519' } });
-    events?.onmessage({ kind: 'prompt', id: 4, prompt: { kind: 'hostKey', host: 'h.example', key: 'ED25519 SHA256:k' } });
+    events?.onmessage({
+      kind: 'prompt',
+      id: 4,
+      prompt: { kind: 'hostKey', host: 'h.example', key: 'ED25519 SHA256:k' },
+    });
     expect(ops.prompt).toEqual({ id: 3, prompt: { kind: 'passphrase', key: 'id_ed25519' } });
     expect(repo.running[0]?.id).toBe(7);
     expect(answers).toEqual([]);
@@ -73,7 +77,11 @@ describe('what SSH asks', () => {
     const { Progress } = await import('./ops.svelte');
     void ops.clone('p1', 'git@h.example:o/r.git', new Progress());
     await settle();
-    made[0]?.onmessage({ kind: 'prompt', id: 9, prompt: { kind: 'hostKey', host: 'h.example', key: 'ED25519 SHA256:k' } });
+    made[0]?.onmessage({
+      kind: 'prompt',
+      id: 9,
+      prompt: { kind: 'hostKey', host: 'h.example', key: 'ED25519 SHA256:k' },
+    });
     expect(ops.prompt?.id).toBe(9);
     await ops.answerPrompt(9, null);
     expect(answers).toEqual([null]);
