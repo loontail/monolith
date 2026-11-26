@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chatsByProject,
-  chatState,
-  composerProject,
-  LISTED_CHATS,
-  listedChats,
-  rowState,
-} from './chats';
+import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
 import { nextPrerequisite } from './prerequisites';
 import { chat, project } from './testing';
 

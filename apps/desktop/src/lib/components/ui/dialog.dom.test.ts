@@ -55,20 +55,18 @@ describe('a steady dialog', () => {
   it('opens centred, then keeps its top; a new size centres it again', async () => {
     // happy-dom places nothing: the panel says where it is.
     let at = { top: 300, height: 200 };
-    const box = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(
-        () =>
-          ({
-            ...at,
-            left: 0,
-            width: 440,
-            right: 440,
-            bottom: at.top + at.height,
-            x: 0,
-            y: at.top,
-          }) as DOMRect,
-      );
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          ...at,
+          left: 0,
+          width: 440,
+          right: 440,
+          bottom: at.top + at.height,
+          x: 0,
+          y: at.top,
+        }) as DOMRect,
+    );
     const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => at.height);
     try {
       show(Settling, { log, kind: 'steady' });
