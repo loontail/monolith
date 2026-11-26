@@ -79,7 +79,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   permissions: {
     group: 2,
     label: 'settings.nav.permissions',
-    view: () => import('./hosted/PermissionsHost.svelte'),
+    view: () => import('./permissions/PermissionsPage.svelte'),
   },
   editor: {
     group: 3,
