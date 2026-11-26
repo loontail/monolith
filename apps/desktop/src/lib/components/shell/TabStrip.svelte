@@ -98,9 +98,10 @@
     reveal(layout.active.id);
   });
 
+  /** The strip has no scroll bar: the wheel and a sideways swipe move it. */
   function onwheel(event: WheelEvent): void {
-    if (!list || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
-    list.scrollLeft += event.deltaY;
+    if (!list) return;
+    list.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   }
 
   // ---- The pointer ----
