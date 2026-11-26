@@ -1,34 +1,17 @@
-// Managed policy in the UI (docs/design/policy.md; brief A.10, constraint 8): what a
-// PolicyView turns off and how the badge names each key and its source. Read-only: nothing
-// here changes a setting, and nothing offers another account (C5).
+// Managed policy in the UI (docs/design/policy.md; brief A.10, constraint 8): what a PolicyView turns
+// off, and the organization's rules as Settings lists them at the account. Read-only: nothing here
+// changes a setting, and nothing offers another account (C5).
 
-import type { MessageKey } from '$lib/i18n/index.svelte';
+import { PROGRAM } from '$lib/accounts/names';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type {
   PolicyEffect,
-  PolicyKey,
-  PolicyProblem,
   PolicySource,
   PolicySourceKind,
   PolicyView,
   ProfileId,
   ProjectId,
 } from '$lib/runtime/types';
-
-/** What each effect turns off, as the badge says it. */
-export const EFFECT_TEXT: Readonly<Record<PolicyEffect, MessageKey>> = {
-  bypassUnavailable: 'policy.effect.bypassUnavailable',
-  autoUnavailable: 'policy.effect.autoUnavailable',
-  noRememberRules: 'policy.effect.noRememberRules',
-  noPrompts: 'policy.effect.noPrompts',
-  noHookRoute: 'policy.effect.noHookRoute',
-  extensionsReadOnly: 'policy.effect.extensionsReadOnly',
-  mcpRestricted: 'policy.effect.mcpRestricted',
-  browserRestricted: 'policy.effect.browserRestricted',
-  versionRestricted: 'policy.effect.versionRestricted',
-  versionBlocked: 'policy.effect.versionBlocked',
-  signInEnforced: 'policy.effect.signInEnforced',
-  unknownManaged: 'policy.effect.unknownManaged',
-};
 
 /** Where a key was found, named plainly. */
 export const SOURCE_TEXT: Readonly<Record<PolicySourceKind, MessageKey>> = {
@@ -39,14 +22,6 @@ export const SOURCE_TEXT: Readonly<Record<PolicySourceKind, MessageKey>> = {
   userSettings: 'policy.source.userSettings',
   projectSettings: 'policy.source.projectSettings',
   localSettings: 'policy.source.localSettings',
-};
-
-export const PROBLEM_TEXT: Readonly<Record<PolicyProblem, MessageKey>> = {
-  tooLarge: 'policy.problem.tooLarge',
-  invalid: 'policy.problem.invalid',
-  notAnObject: 'policy.problem.notAnObject',
-  unreadable: 'policy.problem.unreadable',
-  tooMany: 'policy.problem.tooMany',
 };
 
 const MANAGED: ReadonlySet<PolicySourceKind> = new Set([
@@ -89,38 +64,62 @@ export function modeOff(
   return autoSupported ? null : 'model';
 }
 
-/** The badge shows: a key, an unreadable source, or managed settings that may apply. */
-export function shown(view: PolicyView | null | undefined): boolean {
-  return !!view && (view.keys.length > 0 || view.notes.length > 0 || view.mayApplyUnknown);
+/** One rule of the organization, as it is listed. */
+export interface OrgRule {
+  text: MessageKey;
+  params: Params;
+  tone: 'fg' | 'error';
+  /** Where it was found. */
+  sources: PolicySource[];
 }
 
-/** How the badge looks: blocked (no chats), limited (keys in force) or unknown only. */
-export type PolicyTone = 'blocked' | 'limited' | 'unknown';
+/** Effects that are one rule each, in the order they are listed. */
+const RULES: readonly [effect: PolicyEffect, text: MessageKey][] = [
+  ['noRememberRules', 'policy.org.noRememberRules'],
+  ['noPrompts', 'policy.org.noPrompts'],
+  ['noHookRoute', 'policy.org.noHookRoute'],
+  ['extensionsReadOnly', 'policy.org.extensionsReadOnly'],
+  ['mcpRestricted', 'policy.org.mcpRestricted'],
+  ['browserRestricted', 'policy.org.browserRestricted'],
+  ['versionRestricted', 'policy.org.versionRestricted'],
+  ['versionBlocked', 'policy.org.versionBlocked'],
+  ['signInEnforced', 'policy.org.signInEnforced'],
+];
 
-export function tone(view: PolicyView): PolicyTone {
-  if (hasEffect(view, 'versionBlocked')) return 'blocked';
-  return view.keys.some((k) => k.effect !== 'unknownManaged') ? 'limited' : 'unknown';
-}
-
-/** The keys of one source, in the view's order (highest-ranked source first). */
-export interface PolicyGroup {
-  source: PolicySource;
-  managed: boolean;
-  keys: PolicyKey[];
-}
-
-export function groups(view: PolicyView): PolicyGroup[] {
-  const out: PolicyGroup[] = [];
-  for (const key of view.keys) {
-    const last = out.at(-1);
-    if (last && last.source.kind === key.source.kind && last.source.location === key.source.location)
-      last.keys.push(key);
-    else out.push({ source: key.source, managed: isManaged(key.source.kind), keys: [key] });
+/** The organization's rules for an account (accounts-settings.md 6.5), from managed sources only. */
+export function orgRules(view: PolicyView | null | undefined): OrgRule[] {
+  if (!view) return [];
+  const managed = view.keys.filter((k) => isManaged(k.source.kind));
+  const sources = (...effects: readonly PolicyEffect[]): PolicySource[] => {
+    const out: PolicySource[] = [];
+    for (const { effect, source } of managed)
+      if (
+        effects.includes(effect) &&
+        !out.some((s) => s.kind === source.kind && s.location === source.location)
+      )
+        out.push(source);
+    return out;
+  };
+  const rule = (text: MessageKey, from: PolicySource[], tone: OrgRule['tone'] = 'fg'): OrgRule => ({
+    text,
+    params: { program: PROGRAM },
+    tone,
+    sources: from,
+  });
+  const out: OrgRule[] = [];
+  const auto = sources('autoUnavailable');
+  const bypass = sources('bypassUnavailable');
+  if (auto.length > 0 && bypass.length > 0)
+    out.push(rule('policy.org.autoAndBypass', sources('autoUnavailable', 'bypassUnavailable')));
+  else if (auto.length > 0) out.push(rule('policy.org.auto', auto));
+  else if (bypass.length > 0) out.push(rule('policy.org.bypass', bypass));
+  for (const [effect, text] of RULES) {
+    const from = sources(effect);
+    if (from.length > 0) out.push(rule(text, from, effect === 'versionBlocked' ? 'error' : 'fg'));
   }
+  const unread = view.notes.map((n) => n.source).filter((s) => isManaged(s.kind));
+  const unknown = sources('unknownManaged');
+  if (unknown.length > 0 || unread.length > 0 || view.mayApplyUnknown)
+    out.push(rule('policy.org.unknown', [...unknown, ...unread]));
   return out;
-}
-
-/** The distinct key names of a view (the badge's label lists them). */
-export function keyNames(view: PolicyView): string[] {
-  return [...new Set(view.keys.map((k) => k.key))];
 }

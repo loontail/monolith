@@ -1,24 +1,21 @@
 <script lang="ts">
   // The panel's Usage tab (W3-05): the context of the last response against the window,
   // where it goes (categories, instruction files, MCP tools, skills, agents), the effort the
-  // CLI applies against the pick ("capped at …"), the chat's tokens and cost estimate, and
-  // the account's plan limits as of when they were reported (greyed after a reset).
+  // CLI applies against the pick ("capped at …"), the chat's tokens and cost estimate. The plan's
+  // limits are the account's, in Settings › AI accounts.
   //
   // While the tab is open and on screen it is a Usage view (D1, ADR 0009): it asks Claude
   // Code for the breakdown and the applied effort when it opens and at most once after each
-  // finished turn. "Check plan usage" sends `get_usage` only on its click. Limits only
-  // inform: nothing here offers another account (C5).
+  // finished turn.
   import type { Snippet } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
-  import { contextFill, formatWhen, isPast, sortWindows, windowLabel } from '$lib/chat/usage';
-  import type { ContextReport, RateLimit } from '$lib/chat/events';
+  import { contextFill, formatWhen } from '$lib/chat/usage';
+  import type { ContextReport } from '$lib/chat/events';
   import EffortLine from '$lib/components/usage/EffortLine.svelte';
   import { trackUsageReads } from '$lib/components/usage/usageReads.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { app, layout, sessions } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import PanelEmpty from './PanelEmpty.svelte';
   import type { PanelTabProps } from '../../shell/panels/state.svelte';
@@ -30,21 +27,14 @@
   let open = $derived(layout.panelShown === 'context' && !!session && layout.chatId === session.id);
   trackUsageReads(() => ({ session, open }));
 
-  let profileId = $derived(session ? (app.chat(session.id)?.session.profileId ?? null) : null);
-  $effect(() => {
-    if (open) void sessions.usage.ensure(profileId);
-  });
   let usage = $derived(session?.timeline.usage ?? null);
   let breakdown = $derived(session?.timeline.contextReport ?? null);
   let fill = $derived(usage ? contextFill(usage, breakdown?.report ?? null) : null);
-  let limits = $derived(sortWindows(sessions.usage.of(profileId) ?? []));
-  let checking = $derived(!!session && sessions.usage.checking.has(session.id));
-  let checkError = $derived(session ? (sessions.usage.checkErrors.get(session.id) ?? null) : null);
-  let thinking = $derived(session ? turnThinking(session.timeline.items) : 0);
   let now = $state(Date.now());
   $effect(() => {
     if (open) now = Date.now();
   });
+  let thinking = $derived(session ? turnThinking(session.timeline.items) : 0);
 
   /** Of the output, the thinking of the chat's turns (each footer's count). */
   function turnThinking(items: readonly { kind: string }[]): number {
@@ -59,13 +49,7 @@
     buffer: 'usage.kind.buffer',
     deferred: 'usage.kind.deferred',
   };
-  const STATUS: Readonly<Record<string, MessageKey>> = {
-    allowed: 'usage.limit.allowed',
-    allowed_warning: 'usage.limit.allowed_warning',
-    rejected: 'usage.limit.rejected',
-  };
   const ROWS = 8;
-  const newest = (windows: readonly RateLimit[]): number => Math.max(...windows.map((w) => w.at));
   const width = (tokens: number, of: number | null): string =>
     `${of && of > 0 ? Math.min(100, Math.max(0, (tokens / of) * 100)) : 0}%`;
   const fileName = (path: string): string =>
@@ -113,7 +97,7 @@
   </section>
 {/snippet}
 
-{#if !session || !usage || (usage.turns === 0 && usage.contextTokens === null && limits.length === 0 && !breakdown)}
+{#if !session || !usage || (usage.turns === 0 && usage.contextTokens === null && !breakdown)}
   <PanelEmpty icon={Gauge} text={t('panel.usage.empty')} />
 {:else}
   <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5" data-usage-tab>
@@ -267,88 +251,5 @@
         <p class="mt-1 text-caption leading-4 text-muted">{t('usage.costNote')}</p>
       </section>
     {/if}
-
-    <section data-usage-limits>
-      <h3 class="text-label mb-2 flex items-baseline gap-2 text-faint">
-        {t('usage.limits')}
-        {#if limits.length > 0}
-          <span class="font-normal tracking-normal normal-case">
-            {t('usage.limitsAt', { time: formatWhen(newest(limits), now) })}
-          </span>
-        {/if}
-      </h3>
-      {#if limits.length === 0}
-        <p class="text-label text-muted" data-usage-limits-none>{t('usage.limitsNone')}</p>
-      {:else}
-        <ul class="flex flex-col gap-3">
-          {#each limits as limit (`${limit.window}:${limit.label ?? ''}`)}
-            {@const past = isPast(limit, now)}
-            {@const warn =
-              !past &&
-              (limit.status === 'allowed_warning' ||
-                limit.status === 'rejected' ||
-                (limit.usedPercent ?? 0) >= 90)}
-            <li data-limit={limit.window} data-past={past ? '' : undefined}>
-              <div class="flex items-baseline justify-between gap-3 text-label">
-                <span class={past ? 'text-faint' : 'text-nav'}>{windowLabel(limit, t)}</span>
-                <span class={cn('font-mono tabular-nums', warn ? 'text-attention' : 'text-muted')}>
-                  {limit.usedPercent === null
-                    ? limit.status && STATUS[limit.status]
-                      ? t(STATUS[limit.status] as MessageKey)
-                      : '–'
-                    : `${Math.round(limit.usedPercent)}%`}
-                </span>
-              </div>
-              {#if limit.usedPercent !== null}
-                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-hover">
-                  <div
-                    class={cn(
-                      'h-full rounded-full',
-                      warn ? 'bg-attention-fill' : past ? 'bg-faint' : 'bg-muted',
-                    )}
-                    style:width="{Math.min(100, Math.max(0, limit.usedPercent))}%"
-                  ></div>
-                </div>
-              {/if}
-              <p class="mt-1 text-caption text-faint">
-                {#if past}
-                  {t('usage.limit.past')} ·
-                {/if}
-                {#if limit.resetsAt !== null}{t('usage.resets', {
-                    time: formatWhen(limit.resetsAt, now),
-                  })}{/if}
-                {#if limit.usedPercent !== null && limit.status && STATUS[limit.status] && limit.status !== 'allowed'}
-                  · {t(STATUS[limit.status] as MessageKey)}
-                {/if}
-              </p>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="mt-3 flex flex-col gap-1.5">
-        <button
-          type="button"
-          class="flex h-7 w-fit items-center gap-1.5 rounded-sm border border-line px-2.5 text-caption text-nav transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-          disabled={!session.running || checking}
-          title={t('usage.limitsCheckHint')}
-          data-check-plan-usage
-          onclick={() => void sessions.usage.checkPlanUsage(session.id)}
-        >
-          {#if checking}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw
-              class="size-3.5"
-            />{/if}
-          {checking ? t('usage.limitsChecking') : t('usage.limitsCheck')}
-        </button>
-        <p class="text-caption leading-4 text-faint">
-          {#if checkError}
-            {t('usage.limitsCheckFailed', { message: checkError.message })}
-          {:else if !session.running}
-            {t('usage.limitsNotRunning')}
-          {:else}
-            {t('usage.limitsCheckHint')}
-          {/if}
-        </p>
-      </div>
-    </section>
   </div>
 {/if}
