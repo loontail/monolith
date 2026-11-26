@@ -2,9 +2,9 @@
 //! §14; docs/design/redesign/accounts-settings.md 6.5).
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
-//!   Usage tab, the context ring's popover): on open, and at most once after each finished
-//!   turn while it stays open. The proof of it ([`ViewOpen`]) is made here and nowhere
-//!   else; the runtime bounds what it yields (one request of each kind per turn), so a
+//!   Context panel's Usage and Loaded tabs, and their Try again): on open, and at most once after
+//!   each finished turn while it stays open. The proof of it ([`ViewOpen`]) is made here and
+//!   nowhere else; the runtime bounds what it yields (one request of each kind per turn), so a
 //!   repeated call writes nothing. A chat that is not open in this run is not started.
 //! - An account's record (`profile.limits.<id>`) follows its chats' `rateLimitUpdated` and
 //!   `planUsageReported` events: per window the latest observation wins. `profiles_limits` reads
