@@ -14,6 +14,7 @@ import {
   type GitOp,
   type OpResult,
 } from '$lib/git/api';
+import { runKeeper, useConflictKeeper } from '$lib/git/conflict/kept';
 import { conflictView, fakeGitApi, fileDiff, ok, OID, REPO_ID, repoDetail, repoList } from '$lib/git/fake';
 import BlameOf from './BlameView.svelte';
 import ConflictOf from './ConflictView.svelte';
@@ -95,6 +96,8 @@ async function withApi(over: Partial<GitApi>): Promise<void> {
 
 beforeEach(() => {
   ops = [];
+  // What a conflict view kept in one case is not another's.
+  useConflictKeeper(runKeeper());
 });
 afterEach(async () => {
   await cleanup();
@@ -317,6 +320,33 @@ describe('a conflict (2.10)', () => {
         how: { kind: 'text', text: 'top\r\ntheirs\r\nmiddle\r\none\r\ntwo\r\nend\r\n', version },
       },
     ]);
+  });
+
+  it('keeps what was typed while the file is the same, and nothing of it once resolved', async () => {
+    let now = version;
+    await withApi({
+      gitConflict: () => ok(conflictView({ path: 'a.rs', text: TEXT, version: now, markers: true })),
+    });
+    const take = (name: string) =>
+      all('[data-git-conflict-block="0"] button').find((b) => b.textContent?.trim() === name) as HTMLElement;
+    const again = async () => {
+      await cleanup();
+      show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
+      await settle();
+      return all('[data-git-conflict-block]').length;
+    };
+    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
+    await settle();
+    await click(take('Take'));
+    expect(await again(), 'one block is left, as it was typed').toBe(1);
+    // The file changed on disk meanwhile: it shows as it is now.
+    now = { ...version, mtimeMs: 2 };
+    expect(await again()).toBe(2);
+    await click(take('Take'));
+    await click(take('Take both'));
+    await click($('[data-git-resolve]'));
+    expect(ops.map((op) => op.op)).toEqual(['resolve']);
+    expect(await again(), 'resolved: nothing typed comes back').toBe(2);
   });
 
   it('offers the two ways out of a file without markers', async () => {

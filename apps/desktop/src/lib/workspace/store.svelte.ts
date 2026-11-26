@@ -220,7 +220,7 @@ export interface DraftKeeper {
   find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null>;
   /** That draft is the doc's now (`restored`: its edits came back over the file as it is). */
   claim(doc: FileDoc, id: string, restored: boolean): void;
-  /** Writes the drafts of `docs` now, and waits for them. */
+  /** Writes the drafts of `docs`, and the conflict views' texts, now, and waits for them. */
   flush(docs: readonly FileDoc[]): Promise<void>;
   /** A draft holds the doc's text as it is now. */
   holds(doc: FileDoc): boolean;
@@ -525,7 +525,8 @@ export class FilesStore {
       await within(Promise.allSettled(docs.map(settle)), until - Date.now());
     }
     const left = this.dirtyDocs();
-    if (left.length > 0) await within(this.drafts.flush(left), QUIT_DRAFT_MS);
+    // What was typed into a conflict view is written too, with or without files left.
+    await within(this.drafts.flush(left), QUIT_DRAFT_MS);
     return left.filter((doc) => doc.isDirty && !this.drafts.holds(doc));
   }
 

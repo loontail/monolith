@@ -2,7 +2,8 @@
 //! computer so that neither a quit nor a crash loses it. The editor writes one 500 ms after an
 //! edit that has no safe place on disk (an unsaved new file, autosave off, a conflict, a
 //! read-only or guarded file, a failed save) and at a quit; it deletes it once the text is
-//! saved or discarded, and reads them back at the next start.
+//! saved or discarded, and reads them back at the next start. The text typed into a conflict
+//! view and not marked resolved yet is kept the same way (`merge`, git.md 2.10).
 //!
 //! - **Where.** `<MONOLITH_HOME>\drafts` (`Paths::drafts`): a protected folder (current user
 //!   and SYSTEM) under the data root, which the workspace guard refuses to every `fs_*` read,
@@ -89,7 +90,8 @@ fn valid(of: &DraftOf, encoding: &str) -> Kept<()> {
     let text_ok = |s: &str, max: usize| s.len() <= max && !s.chars().any(|c| c == '\0');
     let place = (of.base.as_deref(), of.path.as_deref());
     let placed = match (of.untitled, place) {
-        (Some(_), (None, None)) => true,
+        // A conflict view's text is of a file in a checkout, never of an unsaved new file.
+        (Some(_), (None, None)) => !of.merge,
         (None, (Some(base), Some(path))) => !base.is_empty() && text_ok(base, PATH_MAX) && text_ok(path, PATH_MAX),
         _ => false,
     };
@@ -355,6 +357,7 @@ mod tests {
             name: path.rsplit('/').next().unwrap_or(path).into(),
             base: Some(r"C:\proj".into()),
             path: Some(path.into()),
+            merge: false,
         }
     }
 
@@ -409,6 +412,20 @@ mod tests {
         assert_eq!(d.put(new.clone(), 1).map(|_| ()), Err(FsErrorCode::Invalid));
         new.of = DraftOf { untitled: None, base: None, path: None, ..new.of };
         assert_eq!(d.put(new, 1).map(|_| ()), Err(FsErrorCode::Invalid));
+    }
+
+    #[test]
+    fn a_conflict_views_text_is_of_a_file_in_a_checkout() {
+        let (_tmp, d) = drafts();
+        let mut merge = put("<<<<<<< ours\nmine\n", None);
+        merge.of.merge = true;
+        let info = d.put(merge.clone(), 1).unwrap();
+        let read = d.read(&info.id).unwrap();
+        assert!(read.info.of.merge && read.info.of.untitled.is_none());
+        assert_eq!(read.base_version.map(|v| v.tag).as_deref(), Some("3-1"));
+        // Never of an unsaved new file.
+        merge.of = DraftOf { untitled: Some(1), base: None, path: None, ..merge.of };
+        assert_eq!(d.put(merge, 1).map(|_| ()), Err(FsErrorCode::Invalid));
     }
 
     #[test]

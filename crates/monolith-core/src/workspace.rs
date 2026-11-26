@@ -452,9 +452,13 @@ pub struct DraftOf {
     pub untitled: Option<u32>,
     /// The tab's name: a file's name, or the name an unsaved new file is suggested to get.
     pub name: String,
-    /// The root's folder and the path in it, with `/` (none for an unsaved new file).
+    /// The root's folder and the path in it, with `/` (none for an unsaved new file). For the
+    /// text of a conflict view, the checkout's folder and the file's path in the repository.
     pub base: Option<String>,
     pub path: Option<String>,
+    /// The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+    /// opens no tab, and comes back when that view opens again over the same version.
+    pub merge: bool,
 }
 
 /// One kept draft, without its text.

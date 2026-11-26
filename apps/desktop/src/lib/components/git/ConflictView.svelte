@@ -1,18 +1,9 @@
-<script lang="ts" module>
-  import type { FileVersion } from '$lib/ipc/bindings';
-
-  /** What was typed into a conflict and not marked resolved, for this run: by checkout and path. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when a view comes, never rendered
-  const unsaved = new Map<string, { text: string; version: string }>();
-  const versionOf = (v: FileVersion | null | undefined): string =>
-    v ? `${v.size}:${v.mtimeMs}:${v.sha256 ?? v.tag}` : '';
-</script>
-
 <script lang="ts">
   // A file in conflict (docs/design/redesign/git.md 2.10): its text with every block of markers as a card
   // of its two sides, or, for a file without markers, one sentence and the two ways out. Mark resolved
   // writes the text (checked against the version that was read) and stages it. In the Git tab it has
-  // its own header; the file tab brings its own.
+  // its own header; the file tab brings its own. What is typed and not marked resolved is kept as a
+  // draft (lib/git/conflict/kept.ts) and comes back while the file is the same.
   import { indentUnit, syntaxHighlighting } from '@codemirror/language';
   import { history, historyKeymap, defaultKeymap, redo } from '@codemirror/commands';
   import { EditorState, Prec, StateEffect } from '@codemirror/state';
@@ -33,6 +24,7 @@
     takeBlock,
     type CardHost,
   } from '$lib/git/conflict/editor';
+  import { conflictKeeper, type ConflictPlace } from '$lib/git/conflict/kept';
   import { eolOf, splitLines } from '$lib/git/conflict/markers';
   import { errorOf } from '$lib/git/errors';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -47,6 +39,8 @@
     repoId: string;
     /** The file's path in the repository. */
     path: string;
+    /** The project of the file's tab; else the one that lists the checkout. */
+    project?: string | null;
     /** The Git tab's header: back, the name, the folder and the way between conflicts. */
     header?: boolean;
     visible?: boolean;
@@ -56,7 +50,7 @@
     onresolved?: () => void;
   }
 
-  let { repoId, path, header = false, visible = true, onclose, onresolved }: Props = $props();
+  let { repoId, path, project = null, header = false, visible = true, onclose, onresolved }: Props = $props();
   const t = i18n.t;
   const LATE_MS = 150;
 
@@ -71,7 +65,14 @@
   let busy = $state(false);
   /** Marked resolved: what the view holds was written, nothing of it is kept. */
   let resolved = false;
+  /** What was typed over the read's version before, when it was kept. */
+  let typed: string | null = null;
   let turn = 0;
+
+  /** Whose text is kept: the checkout's folder and the file's path in it. */
+  let owner = $derived<ConflictPlace | null>(
+    repo ? { project: project ?? git.projectOf(repoId), folder: repo.view.path, path } : null,
+  );
 
   async function load(): Promise<void> {
     const mine = ++turn;
@@ -82,6 +83,11 @@
       const r = await gitApi.gitConflict(repoId, path);
       if (mine !== turn) return;
       if (r.status === 'ok') {
+        const at = untrack(() => owner);
+        const version = r.data.version;
+        const kept = at && version && r.data.text !== null ? await conflictKeeper().find(at, version) : null;
+        if (mine !== turn) return;
+        typed = kept;
         read = r.data;
         error = null;
       } else if (r.error.code !== 'cancelled') error = r.error;
@@ -99,12 +105,12 @@
       read = null;
       error = null;
       resolved = false;
+      typed = null;
       void load();
     });
     return () => void turn++;
   });
 
-  let key = $derived(`${repoId}|${path}`);
   let place = $derived(split(path));
   let names = $derived({ current: read?.current.label ?? '', incoming: read?.incoming.label ?? '' });
 
@@ -165,7 +171,9 @@
           { key: 'Mod-Shift-z', run: redo, preventDefault: true },
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) left = u.state.field(blocksField).length;
+          if (!u.docChanged) return;
+          left = u.state.field(blocksField).length;
+          keep(u.state.sliceDoc());
         }),
         darkExtension(),
         textTheme,
@@ -183,27 +191,30 @@
     return editor;
   }
 
-  /** The text of the last read; what the user typed meanwhile, when it is of the same version. */
+  /** The text of the last read; what the user typed before, when it was over the same version. */
   $effect(() => {
     const shown = read;
     const at = host;
     if (!shown || shown.text === null || !at) return;
     untrack(() => {
-      const kept = unsaved.get(key);
-      const text = kept && kept.version === versionOf(shown.version) ? kept.text : shown.text;
       view?.destroy();
-      view = make(text ?? '');
+      view = make(typed ?? shown.text ?? '');
     });
   });
 
-  onMount(() => () => {
-    if (view && read?.text !== null && read && !resolved) {
-      const text = view.state.sliceDoc();
-      if (text !== read.text) unsaved.set(key, { text, version: versionOf(read.version) });
-      else unsaved.delete(key);
-    }
-    view?.destroy();
-  });
+  onMount(() => () => view?.destroy());
+
+  /** The view's text, kept until it is marked resolved (in the file's own line breaks). */
+  function keep(text: string): void {
+    const shown = read;
+    if (resolved || !owner || !shown?.version || shown.text === null) return;
+    conflictKeeper().keep(owner, { text, version: shown.version, encoding: shown.encoding }, shown.text);
+  }
+
+  /** Resolved, or changed on disk: nothing of what was typed is kept. */
+  function forget(): void {
+    if (owner) conflictKeeper().drop(owner);
+  }
 
   // ---- What the strip and the keys do ----
 
@@ -220,11 +231,11 @@
       });
       if (result?.kind === 'done') {
         resolved = true;
-        unsaved.delete(key);
+        forget();
         onresolved?.();
       } else if (result?.kind === 'failed' && result.failure.code === 'stale') {
         // The file changed on disk: what is there now is shown.
-        unsaved.delete(key);
+        forget();
         await load();
       }
     } finally {
@@ -239,7 +250,7 @@
       const result = await repo.act({ op: 'resolve', path, how: { kind: how } });
       if (result?.kind === 'done') {
         resolved = true;
-        unsaved.delete(key);
+        forget();
         onresolved?.();
       }
     } finally {
