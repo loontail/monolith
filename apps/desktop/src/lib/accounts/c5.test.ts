@@ -161,7 +161,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
     const limitUi = Object.keys(SOURCES).filter(
       (p) =>
         p.startsWith('components/') &&
-        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|Inbox|TurnLine/u.test(p.split('/').pop() ?? '') &&
+        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|TurnLine|Inbox/u.test(p.split('/').pop() ?? '') &&
         p.endsWith('.svelte'),
     );
     expect(limitUi).toEqual(
@@ -185,10 +185,11 @@ describe('R1-R5: where an account can change (source scan)', () => {
   });
 
   it('R2: only the account menu and Settings act on accounts', () => {
+    // New chat's first steps, the menu, Settings, Search's command, and the store's helper.
     expect(uses(/accounts\.openLink\(|linkAccount\(/u)).toEqual([
-      'components/Home.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/settings/accounts/AccountsPage.svelte',
+      'components/shell/FirstSteps.svelte',
       'components/shell/commands.ts',
       'stores/index.ts',
     ]);
@@ -204,18 +205,18 @@ describe('R1-R5: where an account can change (source scan)', () => {
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/Composer.svelte']);
     // Signing in again is that account's own, from where it says so.
     expect(uses(/accounts\.signInAgain\(/u)).toEqual([
+      'components/ChatView.svelte',
       'components/Composer.svelte',
       'components/Home.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/accounts/ContinueDialog.svelte',
       'components/accounts/HandOffDialog.svelte',
       'components/accounts/SignInCard.svelte',
-      'components/chat/Transcript.svelte',
-      'components/chat/dock/ChatDock.svelte',
     ]);
     // A move and a hand-off happen only in their dialogs, on their buttons; the account menu opens
-    // the move's, and the summary is offered where the CLI no longer has the conversation or did not
-    // take the move (plan R11). Undo is the divider's.
+    // the move's, and the summary is offered where the CLI no longer has the conversation (a removed
+    // account's chat, the dialog's refusal) or did not take the move (plan R11). Undo is the
+    // divider's.
     expect(uses(/continuing\.confirm\(/u)).toEqual(['components/accounts/ContinueDialog.svelte']);
     expect(uses(/continuing\.startHandOff\(/u)).toEqual(['components/accounts/HandOffDialog.svelte']);
     expect(uses(/continuing\.ask\(/u)).toEqual([
@@ -223,6 +224,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/accounts/ContinueDialog.svelte',
     ]);
     expect(uses(/continuing\.openHandOff\(/u)).toEqual([
+      'components/accounts/AccountMenu.svelte',
       'components/accounts/ContinueDialog.svelte',
       'components/chat/Transcript.svelte',
     ]);

@@ -22,7 +22,6 @@ use tauri::{AppHandle, State};
 
 use crate::profiles::{ProfileView, get_profile, is_removed, view_of};
 use crate::runtime::{CommandError, Runtime};
-use crate::store::StoreHandle;
 
 // ---------------------------------------------------------------------------------------
 // What the UI is told
@@ -183,13 +182,6 @@ fn project_key(id: &ProjectId) -> String {
 pub(crate) fn remember_project(rt: &Runtime, project: &ProjectId, profile: &ProfileId) {
     if let Err(e) = rt.store.setting_set(&project_key(project), &serde_json::json!(profile)) {
         tracing::warn!(error = %e, "cannot keep the project's account");
-    }
-}
-
-/// The project goes: so does what it was used with.
-pub(crate) fn forget_project(store: &StoreHandle, project: &ProjectId) {
-    if let Err(e) = store.setting_delete(&project_key(project)) {
-        tracing::warn!(error = %e, "cannot forget the project's account");
     }
 }
 
@@ -458,8 +450,6 @@ mod tests {
         assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone()), (p2.clone(), home.clone())]));
         rt.store.setting_set(&project_key(&p2), &serde_json::json!({ "odd": 1 })).unwrap();
         assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone())]), "an unreadable value is none");
-        remember_project(&rt, &p2, &home);
-        forget_project(&rt.store, &p2);
         forget_account(&rt, &work).unwrap();
         assert!(memory(&rt).unwrap().is_empty());
     }

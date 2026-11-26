@@ -10,7 +10,7 @@
   import { browser, sessions } from '$lib/stores';
   import { copyText, openWith } from '$lib/workspace/external';
   import { isUnc } from '$lib/workspace/links';
-  import { openTarget } from '$lib/workspace/open';
+  import { openFile, openResolved } from '$lib/workspace/open';
   import { hasTree, isPage } from '$lib/workspace/preview';
   import { pickFile } from '$lib/workspace/roots';
   import type { PathMenuState } from './pathMenuState.svelte';
@@ -40,7 +40,7 @@
 
   async function pick(): Promise<void> {
     const target = await pickFile({ kind: 'chat', id: sessionId });
-    if (target) openTarget(target, null, { keep: true });
+    if (target) openFile(target, null, { keep: true });
   }
 </script>
 
@@ -49,10 +49,10 @@
     {#if item && resolved}
       {@const r = resolved}
       {#if !r.isDir}
-        <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { line: item.line })}>
+        <DropdownMenu.Item onSelect={() => openResolved(r, item.line)}>
           {t('paths.menu.open')}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { line: item.line, keep: true })}>
+        <DropdownMenu.Item onSelect={() => openResolved(r, item.line, { keep: true })}>
           {t('paths.menu.openKeep')}
         </DropdownMenu.Item>
         {#if isPage(name) && browser.available}
@@ -61,7 +61,7 @@
           </DropdownMenu.Item>
         {/if}
         {#if hasTree(name, r.stat?.size)}
-          <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { asTree: true, keep: true })}>
+          <DropdownMenu.Item onSelect={() => openFile(r.target, r.stat, { mode: 'preview', keep: true })}>
             {t('preview.tree.open')}
           </DropdownMenu.Item>
         {/if}

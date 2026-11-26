@@ -26,6 +26,7 @@ function cliInfo(world: MockWorld): CliInfo {
       gate: '2.1.330',
       meetsGate: false,
       problem: 'No claude.exe was found on PATH or in the default install folders.',
+      problemCode: 'noInstallation',
       candidates: [],
       overrideActive: false,
       thinkingDisplay: true,
@@ -45,6 +46,7 @@ function cliInfo(world: MockWorld): CliInfo {
       : unusable
         ? `could not read the version of ${CLAUDE}: it did not answer within 5 seconds`
         : null,
+    problemCode: old ? 'belowGate' : unusable ? 'versionUnreadable' : null,
     candidates: [
       { path: CLAUDE, version: old ? '2.1.200' : current, source: 'PATH', meetsGate: !old },
       {
@@ -169,10 +171,14 @@ export const settings: MockArea = {
       'chat.thinkingSummaries': false,
       'chat.checklist': !world.flags.has('wf-off'),
       'git.backgroundFetch': false,
+      'editor.autosave': true,
+      // The picture's switch is on.
+      'editor.formatOnSave': world.flags.has('ref'),
       'notifications.needsYou': true,
       'notifications.finished': false,
       'notifications.limitResets': true,
       'window.keepInTray': true,
+      ...(world.flags.has('shell-gone') ? { 'terminal.defaultShell': 'gitBash' } : {}),
       ...(world.flags.has('font-gone') ? { 'ui.codeFont': 'firaCode' } : {}),
     };
     const opened = async () =>

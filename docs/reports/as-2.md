@@ -20,10 +20,23 @@ Date: 2026-11-25. Branch `task/as-2` on `main` (b79d66a9), with `task/as-1` and 
 | `cargo test -p monolith-desktop -p monolith-adapter-claude -p runtime-tests -p fake-claude -p monolith-store -p monolith-core` | 1171 passed, 0 failed after the merges; `link/tests.rs`: cancel at each step, a run that ended after the sign-in finished at the next start, a failed check said, one link at a time |
 | `check.ps1 -Fast`; `node --test scripts/*.test.mjs` | 8 passed, 0 failed, 0 skipped; 78 passed |
 
+### Integration on main 32815627 (AS-1, SH-2, DS-3, BP-1, BR-2, GP-1, GT-1b landed)
+
+The merge had 28 conflicts. SH-2 had removed the global default account on main (d5a8a311) in the files AS-2 rewrote or deleted (`AccountsSection`, `FolderRules`, `accountReason.ts`, `home.test.ts`, `accounts.rs`, `chats.ts`, `Composer`, `resolve.test`, `c5.test`): AS-2's side stands, and main's scan that nothing reads or writes a global default is now C5 R4's second test. The other conflicts were the later versions of AS-1 and SH-2 on main (settings keys declared once, `stores/problems`, the Tools page's read states), which stand, with AS-2's store: `accounts.failed` stays a `CommandError`, so Tools shows its message. GP-1's Git identities need the data root, so `Runtime::for_tests_with` takes the paths. `ui-debt.json` lists what both sides left (179). Bindings regenerated.
+
+| What | Result |
+|---|---|
+| Section 3 `rg` proofs | as before; `defaultProfile` only in tests that it is gone (main's `settings.rs` key test, the C5 scan); `profile_create` only as `git_profile_create` and `browser_profile_create` (R27) |
+| `cargo test -p monolith-desktop -p monolith-adapter-claude -p runtime-tests -p fake-claude -p monolith-store -p monolith-core` | 1285 passed, 0 failed |
+| `pnpm -C apps/desktop test` | 2131 and 92 passed (one earlier run under load timed out once in `chat.test.ts` highlighting and `sections.test.ts`; both pass alone and in the next full run) |
+| `check.ps1 -Fast`; `node --test scripts/ui-debt.test.mjs` | 8 passed, 0 failed, 0 skipped; 2 passed |
+| `ref:sai`, `ref:slink`, `ref:acc`, `ref:new` in both themes beside the reference; the 88 state scenes | as before; every scene reaches its state, no console message but Vite's |
+| Dev app with fake-claude (`FAKE_CLAUDE_AUTH=folder`, data root `Monolith-dev\as-2`) | Link from Search: the folder holds the marker while it signs in; after the check the marker is gone, the account is stored and Settings shows it. A link cancelled while it signs in: its folder goes, no row. Limits: "Check" runs the probe and shows the 5-hour, week and Fable rows. Sign out (after its question) deletes the fake's sign-in; Remove deletes the folder and leaves "No AI account yet". The app killed after the sign-in, during a 10 s `auth status`: at the next start the account is there with its name, the marker gone. A sign-in that fails says "The sign-in did not finish" with Use a console and Try again; Cancel deletes its folder |
+
 ## Deviations
 
 1. Only the Claude tile in the link dialog (Codex postponed, R12).
-2. The chat menu's "Continue in" group is AS-3's; `TerminalDialog`/`TerminalItem` stay in the chat menu until CH-4.
+2. The chat menu's "Continue in" group is AS-3's; `TerminalDialog`/`TerminalItem` stay in the chat menu until CH-4 deletes them (R29).
 3. `get_usage` is a read with a 60 s floor per account when a view asks; a click checks at once.
 4. Colours are the first free one of `identity.ts`'s eight; there is no pick.
 5. The sweep of leftover links runs at the first `profiles_list`, not in the startup pass.
@@ -32,5 +45,4 @@ Date: 2026-11-25. Branch `task/as-2` on `main` (b79d66a9), with `task/as-1` and 
 
 ## Not verified
 
-- No dev app with fake-claude was run (the link, cancel, sweep and check paths are covered by `link/tests.rs` and `runtime-tests` against fake-claude).
 - Real `auth status` and plan-usage answers of other plans than the fixtures (Team, Enterprise) are unverified.

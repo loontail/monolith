@@ -1,7 +1,8 @@
 <script lang="ts">
   // The account of a chat, in its header (docs/design/redesign/accounts-settings.md 2.10): its name,
   // what is left of it when that is little, and the menu. At the limit it says nothing: the line in
-  // the transcript does. In a narrow header only the avatar is left.
+  // the transcript does. An account that was removed says so, and its menu still links another. In a
+  // narrow header only the avatar is left.
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
   import { conditionOf } from '$lib/accounts/state.svelte';
@@ -21,9 +22,13 @@
   let label = $derived(view?.profile.label ?? chat?.profileLabel ?? '');
   let color = $derived(view?.profile.color ?? chat?.profileColor ?? '');
   let condition = $derived(view ? conditionOf(view) : null);
+  // Never fine-looking while it cannot answer: signed out, or still signing in.
   let note = $derived.by(() => {
     const shown =
-      condition?.kind === 'low' || condition?.kind === 'signedOut' || condition?.kind === 'removed';
+      condition?.kind === 'low' ||
+      condition?.kind === 'signedOut' ||
+      condition?.kind === 'signingIn' ||
+      condition?.kind === 'removed';
     return condition && shown ? condition : null;
   });
   let name = $derived(
@@ -78,9 +83,10 @@
 
 {#if chat}
   <span bind:this={place} class="flex min-w-0 shrink-0">
-    {#if view && !view.removed}
+    {#if view}
       <AccountMenu current={view} mode="chat" {sessionId} align="end" offset={16} alignOffset={-11} {chip} />
     {:else}
+      <!-- The accounts are not read yet. -->
       {@render chip({ disabled: true })}
     {/if}
   </span>

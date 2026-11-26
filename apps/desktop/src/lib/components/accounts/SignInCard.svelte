@@ -16,7 +16,6 @@
   let row = $derived(signInRow(view, limits.now));
 
   let detail = $derived.by(() => {
-    if (view.isDefault) return t('account.signIn.terminal');
     if (row.detail !== null) return row.detail;
     const same = view.sameAccountAs
       .map((other) => accounts.view(other))

@@ -10,7 +10,7 @@
 
   interface Props {
     session: LiveSession;
-    /** The chat's own account signs in again. */
+    /** The chat's account signs in again. */
     onSignIn: () => void;
   }
 

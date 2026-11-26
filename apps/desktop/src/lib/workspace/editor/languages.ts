@@ -2,8 +2,9 @@
 // `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
 // its own chunk. Files with no match open as plain text with indentation (ide-program §2.1).
 
-import { LanguageDescription, type LanguageSupport } from '@codemirror/language';
+import { LanguageDescription, LanguageSupport } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
+import { rustPrimitives } from './theme';
 
 /** Interpreters named by `#!` lines, by the language-data name they map to. */
 const SHEBANG: Readonly<Record<string, string>> = {
@@ -82,11 +83,32 @@ export function languageFor(fileName: string, firstLine = ''): LanguageDescripti
   return mapped ? byName(mapped) : null;
 }
 
+const supports = new WeakMap<LanguageSupport, LanguageSupport>();
+
+/** Rust's support with its primitive types coloured as keywords (`rustPrimitives`). */
+function withPrimitives(support: LanguageSupport): LanguageSupport {
+  let own = supports.get(support);
+  if (!own) {
+    own = new LanguageSupport(support.language, [support.support, rustPrimitives]);
+    supports.set(support, own);
+  }
+  return own;
+}
+
 /** Loads a language (its chunk), or null when it fails to load. */
 export async function loadLanguage(desc: LanguageDescription): Promise<LanguageSupport | null> {
   try {
-    return desc.support ?? (await desc.load());
+    const support = desc.support ?? (await desc.load());
+    return desc.name === 'Rust' ? withPrimitives(support) : support;
   } catch {
     return null;
   }
 }
+
+/** A language by the name `languageNames` lists it under. */
+export const languageNamed = (name: string): LanguageDescription | null =>
+  languages.find((l) => l.name === name) ?? null;
+
+/** Every language the editor colours, by name. */
+export const languageNames = (): string[] =>
+  languages.map((l) => l.name).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));

@@ -63,12 +63,14 @@ function world(over: Partial<Runtime['profiles']> = {}) {
   };
   const rt: Runtime = { ...notConnected, available: true, profiles };
   const changed = vi.fn(async () => {});
+  const later: [string, string][] = [];
   const store = new LinkStore({
     rt: () => rt,
     labels: () => ['Claude Personal'],
     view: () => undefined,
     changed,
     done: (id, linked) => void done.push([id, linked]),
+    cleanupLater: (label, reason) => void later.push([label, reason]),
   });
   return {
     store,
@@ -77,6 +79,7 @@ function world(over: Partial<Runtime['profiles']> = {}) {
     cancelled,
     done,
     changed,
+    later,
     setStatus: (s: PendingLinkView | null) => (status = s),
     last: () => started.at(-1) as Started,
   };
@@ -224,6 +227,42 @@ describe('linking an account', () => {
     await w.store.signIn();
     old.on({ type: 'linkEnded', code: 'failed', message: 'late' });
     expect(w.store.state).toBe('browser');
+    expect(w.later).toEqual([]);
+  });
+
+  it('a cancel the core cannot clean up now is said, with the name and the reason', async () => {
+    const w = world({ linkCancel: vi.fn(async () => refused('linkCleanupLater')) });
+    w.store.open();
+    w.store.edit(' Claude Side ');
+    await w.store.signIn();
+    w.store.cancel();
+    await flush();
+    expect(w.later).toEqual([['Claude Side', 'refused: linkCleanupLater']]);
+    expect(w.changed).toHaveBeenCalled();
+    expect(w.store.kind).toBeNull();
+
+    // Cancelled while the core made it: the same.
+    let made: (run: Result<LinkRun>) => void = () => {};
+    const early = world({
+      linkStart: vi.fn(() => new Promise<Result<LinkRun>>((resolve) => (made = resolve))),
+      linkCancel: vi.fn(async () => refused('linkCleanupLater')),
+    });
+    early.store.open();
+    const starting = early.store.signIn();
+    await flush();
+    early.store.cancel();
+    made(ok({ terminal: null, cancel: () => {}, linkId: 'link-1' }));
+    await starting;
+    await flush();
+    expect(early.later).toEqual([['Claude Work', 'refused: linkCleanupLater']]);
+
+    // Any other answer says nothing more.
+    const gone = world({ linkCancel: vi.fn(async () => refused('noLink')) });
+    gone.store.open();
+    await gone.store.signIn();
+    gone.store.cancel();
+    await flush();
+    expect(gone.later).toEqual([]);
   });
 
   it('“Open again” and “Use a console” start over in the same link; the console starts once', async () => {
@@ -305,6 +344,39 @@ describe('an account signs in again', () => {
     expect(w.done).toEqual([['acc1', false]]);
   });
 
+  it('says what a failure came to: a check that could not run, or a sign-in that cannot be used', async () => {
+    const w = world();
+    w.store.again('acc1', 'card');
+    await flush();
+    w.last().on({ type: 'exited', exitCode: 0 });
+    w.last().on({ type: 'linkEnded', code: 'failed', message: 'Claude Code did not answer in time' });
+    expect([w.store.state, w.store.failure, w.store.message]).toEqual([
+      'failed',
+      'check',
+      'Claude Code did not answer in time',
+    ]);
+    await w.store.tryAgain();
+    expect(w.store.failure).toBeNull();
+    w.last().on({ type: 'signIn', profile: view('acc1', { signIn: 'mismatch', message: 'another folder' }) });
+    await flush();
+    expect([w.store.state, w.store.failure, w.store.message]).toEqual([
+      'failed',
+      'unusable',
+      'another folder',
+    ]);
+
+    // A sign-in that did not start says its reason alone, as a link's failure does.
+    const refusedStart = world({ signIn: vi.fn(async () => refused('mcpSignInRunning')) });
+    refusedStart.store.again('acc1');
+    await flush();
+    expect([refusedStart.store.state, refusedStart.store.failure]).toEqual(['failed', null]);
+    const linked = world();
+    linked.store.open();
+    await linked.store.signIn();
+    linked.last().on({ type: 'linkEnded', code: 'failed', message: 'no JSON' });
+    expect([linked.store.state, linked.store.failure]).toEqual(['failed', null]);
+  });
+
   it('one at a time: another one asked for brings the running one forward', async () => {
     const w = world();
     w.store.again('acc1', 'card');
@@ -314,6 +386,22 @@ describe('an account signs in again', () => {
     expect(w.profiles.signIn).toHaveBeenCalledTimes(1);
     w.store.cancel();
     expect(w.last().run.cancelled).toBe(true);
+  });
+
+  it('“Link account” while it runs brings it forward and ends nothing; once it ended, the form', async () => {
+    const w = world();
+    w.store.again('acc1', 'card');
+    await flush();
+    const signIn = w.last();
+    w.store.open();
+    expect([w.store.kind, w.store.account, w.store.place]).toEqual(['again', 'acc1', 'dialog']);
+    expect(signIn.run.cancelled).toBe(false);
+    signIn.on({ type: 'exited', exitCode: 1 });
+    signIn.on({ type: 'signIn', profile: view('acc1', { signIn: 'signedOut' }) });
+    await flush();
+    expect(w.store.state).toBe('notFinished');
+    w.store.open();
+    expect([w.store.kind, w.store.label]).toEqual(['link', 'Claude Work']);
   });
 
   it('waits for the sign-in before it in the core, a little', async () => {

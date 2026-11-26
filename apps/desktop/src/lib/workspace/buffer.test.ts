@@ -95,7 +95,7 @@ const TAB: TabRef = {
 async function open(chats: ChatLike[] = []) {
   const autosave = new Autosave();
   autosave.enabled = false;
-  const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, autosave);
+  const store = new FilesStore({ chats: () => chats }, autosave);
   const doc = store.open(TAB);
   if (!doc) throw new Error('no doc');
   await loadDoc(doc, store);
@@ -111,7 +111,7 @@ describe('an open file (W3-14)', () => {
     const { state } = disk(MIXED);
     const { doc, buffer } = await open();
     expect(doc.status).toBe('ready');
-    expect(doc.eol).toBe('Mixed: CRLF 2, LF 1');
+    expect(doc.eolKind).toBe('mixed');
     const line = buffer.state.doc.line(2);
     buffer.apply({ changes: { from: line.from, to: line.to, insert: 'fn bee() {}' }, userEvent: 'input' });
     expect(doc.isDirty).toBe(true);
@@ -174,13 +174,11 @@ describe('an open file (W3-14)', () => {
     disk(MIXED);
     const running: ChatLike = {
       id: 'c1',
-      title: 'chat',
       working: true,
       items: [
         { kind: 'tool', name: 'Edit', phase: 'running', input: { file_path: 'C:\\proj\\src\\main.rs' } },
       ],
       openCards: [],
-      edits: [],
     };
     const { store, doc, buffer } = await open([running]);
     buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
@@ -200,7 +198,6 @@ describe('an open file (W3-14)', () => {
     const chats: ChatLike[] = [
       {
         id: 'c1',
-        title: 'chat',
         get working() {
           return running.phase === 'running';
         },
@@ -215,11 +212,10 @@ describe('an open file (W3-14)', () => {
           ];
         },
         openCards: [],
-        edits: [],
       },
     ];
     const autosave = new Autosave();
-    const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, autosave);
+    const store = new FilesStore({ chats: () => chats }, autosave);
     const doc = store.open(TAB);
     if (!doc) throw new Error('no doc');
     await loadDoc(doc, store);
@@ -246,7 +242,7 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
   async function dirty(chats: ChatLike[] = []) {
     const autosave = new Autosave();
     autosaves.push(autosave);
-    const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, autosave);
+    const store = new FilesStore({ chats: () => chats }, autosave);
     const doc = store.open(TAB);
     if (!doc) throw new Error('no doc');
     await loadDoc(doc, store);
@@ -270,13 +266,11 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
     const { state, outside } = disk(MIXED);
     const agent: ChatLike = {
       id: 'c1',
-      title: 'chat',
       working: true,
       items: [
         { kind: 'tool', name: 'Edit', phase: 'running', input: { file_path: 'C:\\proj\\src\\main.rs' } },
       ],
       openCards: [],
-      edits: [],
     };
     const busy = await dirty([agent]);
     expect(await busy.store.flushForQuit()).toEqual([busy.doc]);
@@ -417,14 +411,12 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
     const card = { open: true };
     const chat = {
       id: 'c1',
-      title: 'chat',
       working: true,
       items: [],
       get openCards() {
         const payload = { toolName: 'Edit', toolInput: { file_path: 'C:\\proj\\src\\main.rs' } };
         return card.open ? [{ status: 'open', request: { kind: { type: 'permission' }, payload } }] : [];
       },
-      edits: [],
     } as unknown as ChatLike;
     return { chat, close: () => (card.open = false) };
   }

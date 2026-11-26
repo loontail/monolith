@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
-use monolith_adapter_claude::trust::{self, TrustReport};
+use monolith_adapter_claude::trust::{self, PartPath, Parts, TrustReport};
 use monolith_core::{Project, ProjectId, Session, SessionId, Timestamp, Worktree, WorktreeId};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -45,7 +45,7 @@ fn place_key(project: &Project, worktree: Option<&Worktree>) -> String {
     }
 }
 
-fn mods_key(id: &SessionId) -> String {
+pub(crate) fn mods_key(id: &SessionId) -> String {
     format!("session.trust.mods.{id}")
 }
 
@@ -274,6 +274,119 @@ pub(crate) fn require_trusted_in(
             Err(CommandError::refused("trustRequired", "this folder is not trusted for chats yet; review it first"))
         }
     }
+}
+
+/// What the project folder runs now (blocking).
+pub(crate) fn inspect_project(project: &Project) -> Result<TrustReport, CommandError> {
+    inspect(project, None)
+}
+
+/// What one of Monolith's own changes of a project may change of its trust report.
+pub(crate) enum OwnEdit<'a> {
+    /// A settings file, by the name the report has for it; its text before (`None`: there was no
+    /// file) and after.
+    Settings { source: &'static str, before: Option<&'a str>, after: &'a str },
+}
+
+impl OwnEdit<'_> {
+    /// The change from `before` to `after` is this one and no other.
+    fn is_all(&self, before: &TrustReport, after: &TrustReport) -> bool {
+        match self {
+            OwnEdit::Settings { source, before: was, after: now } => {
+                let parts = |text: Option<&str>| text.map_or(Some(Parts::new()), |t| trust::settings_parts(source, t));
+                let path: PartPath = vec![(*source).to_string()];
+                before.differs_only_in(after, &[path])
+                    && parts(*was).is_some_and(|p| before.source_is(source, &p))
+                    && parts(Some(now)).is_some_and(|p| after.source_is(source, &p))
+            }
+        }
+    }
+}
+
+/// After one of Monolith's own changes of the project's files, made on the user's click: when the
+/// user had trusted the folder exactly as it was `before` it, and nothing but the change is
+/// different now, the record is for what the folder runs now. In every other case nothing is
+/// recorded and the trust dialog asks. A worktree's and a chat's records are not touched. Returns
+/// whether the record followed (blocking).
+pub(crate) fn rebase_after_own_edit(
+    rt: &Runtime,
+    project: &Project,
+    before: &TrustReport,
+    own: &OwnEdit<'_>,
+) -> Result<bool, CommandError> {
+    let key = key(&project.id);
+    let Some(rec) = record(rt, &key).filter(|r| r.fingerprint == before.fingerprint) else { return Ok(false) };
+    let after = inspect(project, None)?;
+    if !own.is_all(before, &after) {
+        return Ok(false);
+    }
+    if after.fingerprint != rec.fingerprint {
+        let rec = TrustRecord { fingerprint: after.fingerprint, scheme: trust::SCHEME, ..rec };
+        let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
+        rt.store.setting_set(&key, &v)?;
+        tracing::info!(project = %project.id, "the folder's trust follows an edit made here");
+    }
+    Ok(true)
+}
+
+/// The trust of a project's folder in one word (Settings, Projects).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TrustState {
+    Trusted,
+    /// What the folder runs is not what was trusted.
+    Changed,
+    Untrusted,
+    /// Chats cannot run here whatever is trusted.
+    Blocked,
+    /// The folder could not be looked at.
+    Unreadable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustSummary {
+    pub state: TrustState,
+    /// What blocks, or why the folder could not be looked at.
+    pub reason: Option<String>,
+}
+
+/// The project folder's trust as it is now (blocking: reads the project files).
+pub(crate) fn summary(rt: &Runtime, project: &Project) -> TrustSummary {
+    let of = |state, reason| TrustSummary { state, reason };
+    let report = match inspect(project, None) {
+        Ok(report) => report,
+        Err(e) => return of(TrustState::Unreadable, Some(e.message)),
+    };
+    if let Some(item) = report.blocking() {
+        return of(TrustState::Blocked, Some(format!("{} in {}", item.name, item.source)));
+    }
+    match stored_fingerprint(rt, project, None) {
+        Some(f) if f == report.fingerprint => of(TrustState::Trusted, None),
+        Some(_) => of(TrustState::Changed, None),
+        None => of(TrustState::Untrusted, None),
+    }
+}
+
+/// Takes back every trust the user gave a project: its folder's, its worktrees', its chats' mods'
+/// and the language servers confirmed there. Nothing that runs is touched: the next start of a
+/// chat asks.
+pub(crate) fn forget(rt: &Runtime, id: &ProjectId) -> Result<(), CommandError> {
+    let mut keys = vec![key(id)];
+    keys.extend(rt.store.setting_keys(&format!("lsp.confirm.project.{id}."))?);
+    if let Ok(db) = rt.db() {
+        for w in db.list_worktrees(Some(id), true)? {
+            keys.push(worktree_key(&w.id));
+            keys.extend(rt.store.setting_keys(&format!("lsp.confirm.worktree.{}.", w.id))?);
+        }
+    }
+    let filter =
+        monolith_store::SessionFilter { profile_id: None, project_id: Some(id.clone()), include_archived: true };
+    keys.extend(rt.store.list_sessions(&filter)?.iter().map(|row| mods_key(&row.session.id)));
+    for key in keys {
+        rt.store.setting_delete(&key)?;
+    }
+    Ok(())
 }
 
 fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {

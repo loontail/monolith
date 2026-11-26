@@ -56,7 +56,6 @@ export function mockView(
 ): ProfileView {
   return {
     profile,
-    isDefault: profile.id === 'default',
     signIn,
     message: null,
     wrongKind: false,
@@ -67,7 +66,6 @@ export function mockView(
     runningSessions: 0,
     loginTerminal: null,
     pendingIdentity: null,
-    reloginReplacesSystemLogin: profile.id === 'default',
     plan: null,
     continueTo: [],
     ...extra,
@@ -92,7 +90,6 @@ export function baseViews(
   if (!accounts) return views;
   return [
     ...views,
-    mockView(mockProfile('default', 'Terminal', '#108178', true, now), 'signedIn', now),
     mockView(mockProfile('mockold1', 'Old laptop', '#8457c9', true, now), 'signedOut', now),
     mockView(mockProfile('mockapi1', 'Console', '#5a5fd0', true, now), 'mismatch', now, {
       wrongKind: true,
@@ -119,8 +116,13 @@ function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number):
   if (flags.has('acc-noplan')) Object.assign(over, { plan: null });
   if (flags.has('acc-running')) Object.assign(over, { runningSessions: 2 });
   if (flags.has('acc-same') && list[1]) Object.assign(over, { sameAccountAs: [list[1].profile.id] });
-  if (flags.has('acc-long'))
-    Object.assign(over, { profile: { ...first.profile, label: 'Claude account of the western office' } });
+  let profile = first.profile;
+  if (flags.has('acc-long')) profile = { ...profile, label: 'Claude account of the western office' };
+  // As the core sees it (extcli::is_own_setup): an account without a folder of its own.
+  if (flags.has('acc-own-setup')) profile = { ...profile, homeDir: null };
+  if (profile !== first.profile) Object.assign(over, { profile });
+  if (flags.has('acc-removed'))
+    Object.assign(over, { removed: true, signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 });
   return [{ ...first, ...over }, ...list.slice(1)];
 }
 
@@ -180,7 +182,7 @@ class MockSignIn {
         ['link-notfinished', 'notFinished', null],
         ['link-apikey', 'wrongKind', null],
         ['link-refused', 'refused', null],
-        ['link-fail', 'failed', 'The sign-in could not be checked: Claude Code printed no readable JSON.'],
+        ['link-fail', 'failed', 'Claude Code printed no readable JSON.'],
       ];
       const end = ends.find(([flag]) => this.flags.has(flag));
       if (end) this.on({ type: 'linkEnded', code: end[1], message: end[2] });
@@ -225,6 +227,8 @@ export const accounts: MockArea = {
     'acc-running': 'two chats of the first account run',
     'acc-same': 'the first two accounts are one sign-in',
     'acc-long': 'the first account has a long name',
+    'acc-own-setup': "the first account has no folder of its own: it uses the user's own setup",
+    'acc-removed': 'the first account was removed; its chats stay',
     'acc-loading': 'the accounts are never read',
     'acc-failed': 'the accounts cannot be read',
     'acc-refused': 'signing out and removing are refused',
@@ -235,6 +239,7 @@ export const accounts: MockArea = {
     'link-refused': 'the organization does not allow the sign-in',
     'link-fail': 'the sign-in cannot be checked',
     'link-taken': 'the core says that the name is taken',
+    'link-later': 'a cancelled link cannot be signed out now',
     memory: 'the first project was used with the last account',
   },
   init: (world) => {
@@ -336,7 +341,9 @@ export const accounts: MockArea = {
         linkCancel: async () => {
           link?.run?.cancel();
           link = null;
-          return ok(null);
+          return world.flags.has('link-later')
+            ? fail('linkCleanupLater', 'Claude Code did not answer in time')
+            : ok(null);
         },
         linkStatus: async () => ok(null),
         signIn: async (profileId, mode, stopChats, on) => {

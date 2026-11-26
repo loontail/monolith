@@ -38,10 +38,15 @@ import type {
   NotifyOutcome,
   OutgoingMessage,
   PendingLinkView,
-  PermissionRules,
   PolicyView,
   ProfileId,
   ProfileView,
+  RuleRef,
+  RuleRemoved,
+  RuleRestored,
+  RulesView,
+  SettingsPlace,
+  ShownFile,
   ProjectId,
   QuitAnswer,
   QuitOutcome,
@@ -63,6 +68,7 @@ import type {
   Worktree,
   WorktreeCreated,
   WorktreeId,
+  WorktreeBranch,
   WorktreePlan,
 } from './types';
 
@@ -388,6 +394,8 @@ export interface TrustPort {
     sessionId?: SessionId | null,
     worktreeId?: WorktreeId | null,
   ): Promise<Result<TrustStatus>>;
+  /** -> `project_trust_revoke(projectId)`: only on "Stop trusting". */
+  revoke(projectId: ProjectId): Promise<Result<null>>;
 }
 
 /**
@@ -396,19 +404,21 @@ export interface TrustPort {
  * fetches, commits or pushes here.
  */
 export interface WorktreePort {
-  /** -> `worktree_plan(projectId, null)`: the branch, folder, hooks and copies a create would
-   * make, in the repository the project folder is in. */
-  plan(projectId: ProjectId): Promise<Result<WorktreePlan>>;
+  /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
+   * make, in a listed repository (null: the one the project folder is in). */
+  plan(projectId: ProjectId, repo: string | null): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, null, { new branch }, base, hooks)`, `hooks` the `sha` of each
-   * hook the plan showed: refused with `trustRequired` until the project folder is trusted (git
-   * runs the repository's hooks), `hooksChanged` when a hook is new or another one since the
-   * plan, `worktreeExists` when the branch is there already.
+   * -> `worktree_create(projectId, repo, branch, base, hooks)`, `hooks` the `sha` of each hook the
+   * plan showed: refused with `trustRequired` until the project folder is trusted (git runs the
+   * repository's hooks), `hooksChanged` when a hook is new or another one since the plan,
+   * `worktreeExists` when a new branch is there already, `branchInUse` when an existing one is
+   * checked out somewhere.
    */
   create(
     projectId: ProjectId,
+    repo: string | null,
+    branch: WorktreeBranch,
     base: string,
-    branch: string,
     hooks: string[],
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
@@ -597,17 +607,24 @@ export interface ExtensionsPort {
 }
 
 /**
- * The Permissions view (W3-07; docs/design/permissions.md; ADR 0009 D1). `rules` is the call
- * of a Permissions view the user opened and that is on screen (the panel's Permissions tab,
- * Settings › Permissions): when it opens, and on its Refresh click; never from a chip, a
- * hidden chat or a timer. Read-only (roadmap L2): there is no call that writes a rule.
+ * Settings, Permissions (docs/design/permissions.md; ADR 0032): the rules of an account's settings
+ * files, and one of them taken out or put back, on a click. There is no call that adds a rule.
  */
 export interface PermissionsPort {
+  /** -> `permission_rules_list(profileId)`: reads files; no chat has to run. */
+  list(profileId: ProfileId): Promise<Result<RulesView>>;
   /**
-   * -> `session_permission_rules(sessionId)`: the rules the chat's CLI applies now; null when
-   * the chat has no ready process (nothing was asked). `tooSoon`: asked less than a second ago.
+   * -> `permission_rule_remove(profileId, rule, ownSetupConfirmed)`: that entry of that file, if the
+   * file is still what the page saw (`settingsChanged`).
    */
-  rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
+  remove(profileId: ProfileId, rule: RuleRef, ownSetupConfirmed: boolean): Promise<Result<RuleRemoved>>;
+  /** -> `permission_rule_restore(profileId, undo, ownSetupConfirmed)`: a removal of this run back. */
+  restore(profileId: ProfileId, undo: string, ownSetupConfirmed: boolean): Promise<Result<RuleRestored>>;
+  /**
+   * -> `tools_show_file(profileId, file)`: where the editor opens a project's file; null for the
+   * account's, which the core shows in its folder.
+   */
+  showFile(profileId: ProfileId, file: SettingsPlace): Promise<Result<ShownFile | null>>;
 }
 
 /**

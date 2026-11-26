@@ -1,8 +1,8 @@
 //! The one live download (W4-12; W4-10's layout check): OFF unless `MONOLITH_LSP_LIVE=1` is
 //! set. It installs one server from the real catalog (ZLS by default: GitHub releases, about
 //! 5 MB, checked with the pinned SHA-256, GitHub's digest and the publisher's minisign
-//! signature), then resolves its launch, which shows the real archive layout, and prints every
-//! installed file.
+//! signature) with what it needs, then resolves its launch, which shows the real archive layout,
+//! and prints every installed file.
 //!
 //! - `MONOLITH_LSP_LIVE_SERVER=<id>` picks another catalog server (W4-10 ran `rust-analyzer`).
 //! - `MONOLITH_LSP_LIVE_DIR=<lsp folder>` installs into that store instead of a temporary one
@@ -14,7 +14,6 @@
 
 use monolith_lsp_manager::catalog::Catalog;
 use monolith_lsp_manager::grant::UserClick;
-use monolith_lsp_manager::state::Choice;
 use monolith_lsp_manager::{Fetcher, Manager};
 
 #[test]
@@ -33,26 +32,26 @@ fn a_real_download_when_opted_in() {
     let language = entry.languages.first().cloned().expect("a language");
     let m = Manager::new(store.clone(), catalog, Fetcher::new("0.0.0-live-test"));
     let click = UserClick::clicked("live-test");
-    let done = m.install(&click, &id, &|_| {}, &[]).unwrap();
-    assert!(!done.checks.is_empty(), "a publisher check passed");
-    m.set_choice(&click, &language, Some(Choice::Managed { server: id.clone() }), &[]).unwrap();
-    let launch = m.resolve(&language, temp.path(), &[]).unwrap();
+    let env: Vec<(String, String)> = std::env::vars_os()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned()))
+        .collect();
+    m.install(&click, &language, &|p| eprintln!("{p:?}"), &env).unwrap();
+    let launch = m.resolve(&language, temp.path(), &env).unwrap();
     assert!(launch.program.is_file(), "{:?}", launch.program);
-    let base = std::path::Path::new(&done.path);
-    eprintln!("installed {id} {} into {} ({} bytes on disk)", done.version, done.path, done.disk_size);
-    eprintln!("checks passed: {}", done.checks.join(", "));
-    for asset in &entry.assets {
-        eprintln!("asset {} {} bytes sha256 {}", asset.name, asset.size, asset.sha256.as_deref().unwrap_or("-"));
+    let (base, done) = m.store().installs(&id).into_iter().next().expect("it is installed");
+    eprintln!("installed {id} {} into {} ({} bytes on disk)", done.version, base.display(), done.total_size());
+    for asset in &done.assets {
+        eprintln!("asset {} {} bytes sha256 {} {:?}", asset.name, asset.size, asset.sha256, asset.checks);
     }
-    eprintln!("launch: {} {:?}", launch.program.strip_prefix(base).unwrap_or(&launch.program).display(), launch.args);
-    let mut stack = vec![base.to_path_buf()];
+    eprintln!("launch: {} {:?} {:?}", launch.program.display(), launch.args, launch.env_additions);
+    let mut stack = vec![base.clone()];
     while let Some(dir) = stack.pop() {
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
             } else {
-                eprintln!("  {}", p.strip_prefix(base).unwrap().display());
+                eprintln!("  {}", p.strip_prefix(&base).unwrap().display());
             }
         }
     }

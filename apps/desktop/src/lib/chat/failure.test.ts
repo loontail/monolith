@@ -10,6 +10,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, FAIL_CAUSES, type ChatEvent, type FailCause } from './events';
 import { lineOf, type LineContext } from './failure';
 import { ChatTimeline, FailedItem, type Failure } from './timeline.svelte';
+import { splitTurns, viewRows } from './turns';
 
 const NOW = new Date(2026, 10, 25, 14, 0).getTime();
 const ctx: LineContext = { t: i18n.t, now: NOW, account: 'Work', model: 'Opus 5.5', movedTo: null };
@@ -152,6 +153,73 @@ describe('a turn that ends without its result', () => {
       t.apply(events(ev('userPrompt', { text: 'go', attachments: [] }), ev('processExited', payload)));
       expect(t.items.at(-1)?.kind, JSON.stringify(payload)).toBe('stopped');
     }
+  });
+
+  it('ends nothing when the runtime restarts an idle process for the message just sent', () => {
+    const t = new ChatTimeline((run) => run());
+    t.apply(
+      events(
+        ev('userPrompt', { text: 'first', attachments: [] }),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'One.' }),
+        ev('turnCompleted', { durationMs: 1, usage: {} }),
+        ev('statusChanged', { state: 'idle' }),
+      ),
+    );
+    // Send: the bubble shows at once; the runtime closes the process launched before Bypass was
+    // turned on and starts a new one, which takes the message.
+    t.addLocal('second', [], 10_000);
+    t.apply(
+      events(
+        ev('notification', {
+          message: 'Restarting this chat: Bypass permissions was turned on.',
+          level: 'notice',
+          source: 'monolith',
+          code: 'bypassRestart',
+        }),
+        ev('processExited', { exitCode: 0, stopRequested: true }),
+        ev('processStarted', {}),
+        ev('userPrompt', { text: 'second', attachments: [], queued: false }),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Two.' }),
+        ev('turnCompleted', { durationMs: 1, usage: {} }),
+      ),
+    );
+    const rows = viewRows({
+      items: t.items,
+      running: false,
+      open: { has: () => false },
+      held: () => false,
+      card: () => undefined,
+      confirmed: () => false,
+      live: () => null,
+      waiting: () => false,
+    });
+    expect(rows.map((r) => (r.kind === 'line' ? `line:${r.line.kind}` : r.kind))).toEqual([
+      'user',
+      'text',
+      'user',
+      'line:restart',
+      'text',
+      'foot',
+    ]);
+    // The reply is the turn of the message it answers.
+    const turns = splitTurns(t.items);
+    expect(turns).toHaveLength(2);
+    expect(turns[1]?.messages.map((m) => m.text)).toEqual(['second']);
+    expect(t.items.some((i) => i.kind === 'stopped')).toBe(false);
+  });
+
+  it('ends the turn of a confirmed message whose process exits before it answered', () => {
+    const t = new ChatTimeline((run) => run());
+    const local = t.addLocal('go', [], 1000);
+    t.apply(events(ev('userPrompt', { text: 'go', attachments: [] }), ev('processExited', { exitCode: 1 })));
+    expect(local.pending).toBe(false);
+    expect(t.items.at(-1)).toBeInstanceOf(FailedItem);
+    // Exited before the runtime took it: the send's refusal says so, the turn stays the view's.
+    const early = new ChatTimeline((run) => run());
+    early.addLocal('go', [], 1000);
+    early.apply(events(ev('processExited', { exitCode: 1, error: 'bad flag' })));
+    expect(early.items.map((i) => i.kind)).toEqual(['user']);
+    expect(early.turnOpen).toBe(true);
   });
 
   it('ends nothing when the process exits between turns', () => {

@@ -22,6 +22,7 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.recap': 'Recap',
   'lifecycle.recapHint': 'A one-line summary of this session.',
   'lifecycle.afterTurn': 'After the current turn ends.',
+  'lifecycle.archivedNotice': 'Archived “{title}”',
   'lifecycle.cancel': 'Cancel',
   'lifecycle.delete.title': 'Delete “{title}”?',
   'lifecycle.delete.untitled': 'this chat',

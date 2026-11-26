@@ -8,12 +8,14 @@
 
   type Props = {
     log: (what: string) => void;
-    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top';
+    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top' | 'steady';
     busy?: boolean;
     open?: boolean;
+    focusBack?: () => boolean;
   };
 
-  let { log, kind = 'form', busy = false, open = $bindable(false) }: Props = $props();
+  let { log, kind = 'form', busy = false, open = $bindable(false), focusBack }: Props = $props();
+  let size = $state<'sm' | 'terminal'>('sm');
 
   function close(reason: CloseReason) {
     log(reason);
@@ -37,13 +39,18 @@
   <Dialog
     {open}
     title="Add a remote"
-    size="sm"
+    {size}
     kind={kind === 'alert' ? 'alert' : 'dialog'}
     placement={kind === 'top' ? 'top' : 'centre'}
+    steady={kind === 'steady'}
     {busy}
     onclose={close}
+    {focusBack}
   >
-    {#if kind === 'form'}<Input aria-label="Name" id="name" />{:else}<p>Only text</p>{/if}
+    {#if kind === 'form' || kind === 'steady'}<Input aria-label="Name" id="name" />{:else}<p>
+        Only text
+      </p>{/if}
+    {#if kind === 'steady'}<Button id="wider" onclick={() => (size = 'terminal')}>Wider</Button>{/if}
     {#snippet aside()}<Button variant="ghost" id="aside">Help</Button>{/snippet}
     {#snippet actions(gate)}
       <Button variant="ghost" data-safe onclick={() => close('button')}>Cancel</Button>

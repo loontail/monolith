@@ -34,7 +34,7 @@ One reader, `crates/monolith-adapter-claude/src/policy.rs` (`read_view`), types 
 |---|---|---|---|---|
 | `permissions.disableBypassPermissionsMode` | `"disable"` | any | `bypassUnavailable`: the Bypass row is disabled with "Turned off by policy", the opt-in is refused, a launch passes no bypass flag and an opted-in chat runs in Manual with a notice, in any folder (ADR 0011) | W3-03, W3-03b |
 | `disableAutoMode`, `permissions.disableAutoMode` | `"disable"` | any | `autoUnavailable`: Auto disabled with "Turned off by policy"; a chat launched in Auto runs in Manual with an `autoOffByPolicy` warning | W1 (fixed forward here), W2-06 |
-| `allowManagedPermissionRulesOnly` | `true` | managed | `noRememberRules`: no rule-saving options on cards (setMode and directory options stay); deny rules travel in `--disallowedTools` | W1 (fixed forward here), W2-06, W2-11 |
+| `allowManagedPermissionRulesOnly` | `true` | managed | `noRememberRules`: no rule-saving options on cards (setMode and directory options stay); deny rules travel in `--disallowedTools`; Settings, Permissions says "Not used" at the other rules | W1 (fixed forward here), W2-06, W2-11 |
 | `permissions.denyInsteadOfPrompting` | `true` | managed or the profile's settings | `noPrompts`: a chat notice that no cards appear; AskUserQuestion and plan tools unavailable | W2-05, W2-06 |
 | `allowManagedHooksOnly` | `true` | managed | `noHookRoute`: no Elicitation hook route; a structured chat loads no plugin (no `--plugin-dir`, no bridge address or token) and takes MCP elicitations as `elicitation` control requests (ADR 0016) | W3-07 |
 | `disableAllHooks` | `true` | managed | `noHookRoute` (as above) | W3-07 |
@@ -100,6 +100,10 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 - Rust, at a launch: `Prepared.policy` (`crate::adapter`) inside the adapter; `ChatShared::rules_only()` for cards. Anything else: `ClaudeAdapter::policy_view_blocking(&profile, Some((&project_id, &folder)), cli_version)`, then `view.has(PolicyEffect::…)` / `view.keys_with(…)`. A new row goes into `policy::RULES` with its test, never a second reader.
 - Desktop: `crate::policy::target(rt, &profile_id, project_id)?.read(&rt.adapter.config().policy, cli)`.
 - UI: `policy` store (`$lib/stores`): `await policy.ensure(profileId, projectId)` in an effect, then `policy.view(profileId, projectId)`, `policy.autoOff(…)`, `policy.rulesOff(…)` (an account-level view counts for its folders). Pure helpers in `$lib/policy/model` (`hasEffect`, `shown`, `groups`, `modeOff`); labels in `lib/i18n/en/policy.ts`.
+
+## Managed permission rules
+
+`policy::managed_rules(config)` reads the rules of the managed documents in force (the same ranking) for Settings, Permissions: each document's place, its `permissions.allow|ask|deny`, and `allowManagedPermissionRulesOnly`. They are listed and never written; a document that cannot be read is named. The view itself still carries no value.
 
 ## UI
 

@@ -144,7 +144,7 @@ Mod events (§A.4) are optional enrichment (`turn.step` streaming, `session.appe
 
 ### 5.1 Model
 - **Profile = its own `CLAUDE_CONFIG_DIR`** at `<MONOLITH_HOME>\profiles\<8-char-id>\claude\` (the official "multiple accounts" mechanism: each directory has its own settings, history and login; `.claude.json` and `.credentials.json` live inside). Each profile also gets its own `CLAUDE_CODE_TMPDIR` at `<MONOLITH_HOME>\profiles\<id>\tmp\`.
-- **Default profile.** On first run, if `claude auth status` (with `CLAUDE_CONFIG_DIR` unset) reports a login, offer "Use my existing Claude Code login and history". This profile spawns with `CLAUDE_CONFIG_DIR` removed (setting it to the default path is not equivalent, because `.claude.json` would move). Its chats are listed and resumable in place. Monolith never edits its settings files; retention is pinned per process through the generated `--settings` file, and it is archived at startup because other clients (the terminal, VS Code) sweep with the user's own setting. The UI notes that chats made in the official desktop app stay in that app.
+- **Default profile.** On first run, if `claude auth status` (with `CLAUDE_CONFIG_DIR` unset) reports a login, offer "Use my existing Claude Code login and history". This profile spawns with `CLAUDE_CONFIG_DIR` removed (setting it to the default path is not equivalent, because `.claude.json` would move). Its chats are listed and resumable in place. Monolith edits its settings files only on the user's click in Settings, after a question of its own (ADR 0032); retention is pinned per process through the generated `--settings` file, and it is archived at startup because other clients (the terminal, VS Code) sweep with the user's own setting. The UI notes that chats made in the official desktop app stay in that app.
 
 ### 5.2 Add-profile flow
 1. Create the directory with a protected DACL (§9.4).
@@ -564,7 +564,7 @@ Cloud, SSH and WSL environments; computer use; iOS simulator; Dispatch; a schedu
 ## Appendix A — Claude Code integration reference [verify all]
 
 ### A.1 Per-process injection
-Never edit the user's settings files. Everything is generated into `<MONOLITH_HOME>\runtime\<session-id>\` and passed per launch (resume does not restore these flags, §A.9).
+Never edit the user's settings files for a launch (the user's own click in Settings edits one entry of one: ADR 0032). Everything is generated into `<MONOLITH_HOME>\runtime\<session-id>\` and passed per launch (resume does not restore these flags, §A.9).
 - `--plugin-dir <runtime>\plugin` containing:
   - `.claude-plugin/plugin.json` (required);
   - `hooks/hooks.json` with `"hooks"` (settings-style hooks: HTTP hooks per §9.3 for the events listed in §A.2, except `SessionStart` and `Setup`; `SessionStart` as an exec-form command hook `{"type": "command", "command": "<abs path>/monolith-relay.exe", "args": ["hook", "SessionStart"]}`, because `SessionStart` accepts only `command` and `mcp_tool` hooks and its `mcp_tool` hooks are skipped at launch; `Setup` accepts only `command`) and `"modules": ["./register.js"]` for the mod;

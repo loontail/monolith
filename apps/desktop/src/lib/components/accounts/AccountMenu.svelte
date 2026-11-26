@@ -5,7 +5,8 @@
   // Opening it asks for fresh figures through a chat of the account that runs; the rows follow in
   // place. A signed-out account leads to its sign-in, and then back here. A chat that answers holds
   // back only the rows that would move it; an organization's chats go only where the user switched
-  // it on, and such a row leads to that switch.
+  // it on, and such a row leads to that switch. The chat of a removed account has no conversation
+  // left to move: its rows lead to a new chat with a summary.
   import { untrack, type Snippet } from 'svelte';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
   import { signedIn } from '$lib/accounts/signin';
@@ -76,7 +77,7 @@
   });
 
   /** Where a row leads. */
-  type Step = 'about' | 'signIn' | 'switch' | 'continue' | 'none';
+  type Step = 'about' | 'signIn' | 'switch' | 'continue' | 'handOff' | 'none';
 
   /** An organization's chats go only where its switch is on (A5). */
   const switchedOff = (to: ProfileView): boolean =>
@@ -86,6 +87,8 @@
     if (condition.kind === 'program') return 'about';
     if (condition.kind === 'signedOut' || condition.kind === 'signingIn') return 'signIn';
     if (other && switchedOff(view)) return 'switch';
+    // Its folder went with it (profileRemoved is not offered, 6.6 table).
+    if (other && current.removed) return 'handOff';
     return other ? 'continue' : 'none';
   }
 
@@ -105,6 +108,9 @@
         break;
       case 'continue':
         if (sessionId) void continuing.ask(sessionId, id);
+        break;
+      case 'handOff':
+        if (sessionId) void continuing.openHandOff(sessionId, id);
         break;
       case 'none':
         break;
@@ -133,6 +139,7 @@
           value={view.profile.id}
           detail={condition.kind === 'fine' ? undefined : condition.text}
           tone={tone(condition)}
+          working={condition.kind === 'signingIn'}
           onselect={() => pick(view, condition)}
         >
           {#snippet leading()}<AccountMark account={view} size={26} />{/snippet}
@@ -149,10 +156,15 @@
         <Menu.Item
           detail={step === 'switch'
             ? t('continue.off', { account: current.profile.label })
-            : condition.kind === 'fine'
-              ? undefined
-              : condition.text}
-          tone={step === 'switch' ? 'muted' : tone(condition)}
+            : condition.kind !== 'fine'
+              ? condition.text
+              : step === 'handOff'
+                ? t('continue.summary')
+                : undefined}
+          tone={step === 'switch' || (step === 'handOff' && condition.kind === 'fine')
+            ? 'muted'
+            : tone(condition)}
+          working={condition.kind === 'signingIn'}
           dim={step === 'switch'}
           disabled={step === 'continue' && answering}
           onselect={() => run(view, step)}

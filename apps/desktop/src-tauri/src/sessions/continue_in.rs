@@ -1120,7 +1120,7 @@ pub(super) fn ensure_staged(rt: &Runtime, by: &UserAction, id: &SessionId) -> Re
 /// `to` still pending or refused keeps its record.
 pub(crate) fn recover(rt: &Runtime) {
     let Ok(db) = rt.db() else { return };
-    let Ok(keys) = db.setting_keys_with_prefix("move.pending.") else { return };
+    let Ok(keys) = db.setting_keys("move.pending.") else { return };
     for key in keys {
         let id = SessionId::new(key.trim_start_matches("move.pending."));
         let Some(record) = load_record(rt, &id) else { continue };

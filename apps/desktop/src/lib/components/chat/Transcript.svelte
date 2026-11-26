@@ -9,6 +9,7 @@
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { liveState, movable } from '$lib/chat/live';
   import { modelLabel } from '$lib/chat/models';
+  import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -40,9 +41,11 @@
     onBottomChange: (atEnd: boolean) => void;
     /** Opens the composer's model menu. */
     onModel: () => void;
+    /** The chat's account signs in again. */
+    onSignIn: () => void;
   }
 
-  let { chat, session, cwd, onBottomChange, onModel }: Props = $props();
+  let { chat, session, cwd, onBottomChange, onModel, onSignIn }: Props = $props();
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
@@ -161,8 +164,8 @@
     view.open.toggle(keys);
   }
 
-  // Search, or a panel, found something in this chat: its fold opens and it comes into view. The
-  // request is used once, so new rows never pull the view back to it.
+  // A panel found something in this chat: its fold opens and it comes into view. The request is used
+  // once, so new rows never pull the view back to it.
   $effect(() => {
     const asked = view.reveal;
     if (!asked || !list || !session.loaded) return;
@@ -170,7 +173,33 @@
     untrack(() => void show(asked.key));
   });
 
-  async function show(key: string): Promise<void> {
+  // Search found words in this chat (shell.md 6.1): the row of their stored event comes into view the
+  // same way, then the words in it are lit. It waits until the chat has that row.
+  $effect(() => {
+    const asked = sessions.revealing;
+    if (asked?.id !== session.id || !list || !session.loaded) return;
+    const key = revealKey(items, asked.target);
+    if (key === null) return;
+    sessions.revealing = null;
+    untrack(
+      () =>
+        void show(key).then((row) => {
+          if (row !== null) whenDrawn(row, (el) => showHit(el, asked.target));
+        }),
+    );
+  });
+
+  /** `then` with the row's box once it is in the page (the list draws it a frame or two later). */
+  function whenDrawn(key: string, then: (el: HTMLElement) => void, frames = 30): void {
+    requestAnimationFrame(() => {
+      const el = list?.element(key);
+      if (el) then(el);
+      else if (frames > 0) whenDrawn(key, then, frames - 1);
+    });
+  }
+
+  /** Brings what shows `key` into view, opening its fold; the row it scrolled to, null: none. */
+  async function show(key: string): Promise<string | null> {
     let row = rowOf(rows, key);
     if ((row?.kind === 'work' || row?.kind === 'live') && row.opens && !row.open) {
       view.open.toggle(row.members);
@@ -183,16 +212,20 @@
       await tick();
       row = rowOf(rows, key);
     }
-    if (row) list?.scrollToKey(row.key);
+    if (!row || !list) return null;
+    list.scrollToKey(row.key);
+    return row.key;
   }
 
-  /** Alt+Up and Alt+Down go from message to message. */
+  /** Alt+Up and Alt+Down go from message to message, the answers' texts among them. */
   function onkeydown(event: KeyboardEvent): void {
     if (!event.altKey || event.ctrlKey || event.shiftKey) return;
     const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
     if (by === 0) return;
     event.preventDefault();
-    const messages = rows.filter((r) => r.kind === 'user' || r.kind === 'injected');
+    const messages = rows.filter(
+      (r) => r.kind === 'user' || r.kind === 'injected' || (r.kind === 'text' && !r.item.report),
+    );
     const at = document.activeElement?.closest<HTMLElement>('[data-key]')?.dataset.key;
     const here = messages.findIndex((r) => r.key === at);
     const next = here >= 0 ? messages[here + by] : by < 0 ? messages.at(-1) : messages[0];
@@ -228,7 +261,7 @@
   function act(action: LineAction): void {
     switch (action) {
       case 'signIn':
-        void accounts.signInAgain(chat.session.profileId);
+        onSignIn();
         break;
       case 'retry':
         void sessions.retry(id);
@@ -258,14 +291,16 @@
   }
 </script>
 
+<!-- The column lines up with the dock's (748 px with 24 px sides, 16 px under 420): the list keeps
+     8 px for its scrollbar on each edge, which the rows' padding gives back. -->
 <VirtualList
   bind:this={list}
   {rows}
   estimate={estimateRow}
   label={t('chat.list')}
   class="h-full pt-5 pb-3"
-  innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
-  rowClass="px-6 @max-[420px]/chat:px-4"
+  innerClass="mx-auto w-full max-w-[732px] @max-[420px]/chat:max-w-none"
+  rowClass="px-4 @max-[420px]/chat:px-2"
   start={view.anchor}
   onBottomChange={bottom}
   onleave={(anchor) => (view.anchor = anchor)}
@@ -328,6 +363,7 @@
           {model}
           {movedTo}
           act={r.last && idle ? act : undefined}
+          asked={r.asked}
           busy={session.pending === 'retry'}
         />
       {:else}

@@ -69,7 +69,7 @@ export const notConnected: Runtime = {
     lineage: refuse,
     lineageEvents: refuse,
   },
-  trust: { status: refuse, accept: refuse },
+  trust: { status: refuse, accept: refuse, revoke: refuse },
   interactions: { open: refuse, answer: refuse },
   cli: { status: refuse, runtime: refuse },
   policy: { view: refuse, onChanged: () => () => {} },
@@ -93,7 +93,7 @@ export const notConnected: Runtime = {
     reload: refuse,
     restart: refuse,
   },
-  permissions: { rules: refuse },
+  permissions: { list: refuse, remove: refuse, restore: refuse, showFile: refuse },
   attention: {
     notify: refuse,
     state: refuse,

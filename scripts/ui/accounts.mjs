@@ -190,6 +190,18 @@ export const scenes = {
     await pause(page, 1400);
   }),
   ...moves('cont-after-answer', 'ref,open:working,tabs:git=atlas+chat', openChip),
+  // A removed account's folder went with it: its chat's rows offer a new chat with a summary.
+  ...moves('cont-removed', 'ref,open:done,tabs:git=atlas+chat,acc-removed', async (page) => {
+    await openChip(page);
+    await expectThat(page, 'the row offers a new chat with a summary', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const personal = rows.find((r) => r.textContent?.includes('Claude Personal'));
+      return personal?.textContent?.includes('New chat with a summary') || `it says ${personal?.textContent}`;
+    });
+    await row(page, 'Claude Personal').click();
+    await page.locator('[data-handoff-dialog]').waitFor();
+    await pause(page, 700);
+  }),
   ...moves('handoff', `${LIMITED},cont-notranscript`, handOff),
   ...moves('handoff-loading', `${LIMITED},cont-notranscript`, async (page) => {
     await openContinue(page);
@@ -237,6 +249,15 @@ export const scenes = {
   ...accounts('limits-all', ',acc-limits-all'),
   ...accounts('limits-loading', ',acc-limits-loading'),
   ...accounts('limits-failed', ',acc-limits-failed'),
+  // The CLI has none to give: said, and nothing offers to ask again.
+  ...accounts('limits-unreported', ',acc-limits-none,acc-limits-unreported', async (page) => {
+    await page.locator('[data-limits-check]').click();
+    await page.locator('[data-limits-unreported]').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the row has no button', () =>
+      document.querySelector('[data-settings-group="limits"] button') === null || 'it has one',
+    );
+  }),
   ...accounts('limits-checking', ',acc-limits-none,acc-limits-checking', async (page) => {
     await page.locator('[data-limits-check]').click();
     await pause(page, 400);
@@ -271,6 +292,16 @@ export const scenes = {
     await page.getByRole('button', { name: 'Use it' }).click();
     await pause(page, 400);
   }),
+  // The check after the sign-in could not run: what that is, and why under it (2.5).
+  ...accounts('accounts-again-fail', ',link-fail', async (page) => {
+    await page.locator('[data-setting-row="sign-in"] button').click();
+    await page.locator('[data-link-reason]').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the card says it', () =>
+      document.querySelector('[data-link-state="failed"]')?.textContent?.includes('The sign-in could not be checked') ||
+      'it does not',
+    );
+  }),
   ...accounts('accounts-again', ',link-wait', async (page) => {
     await page.locator('[data-setting-row="sign-in"] button').click();
     await pause(page, 800);
@@ -297,6 +328,17 @@ export const scenes = {
   // ---- Linking ----
   ...accounts('link-starting', ',link-wait', (page) => signIn(page, 150)),
   ...accounts('link-browser', ',link-wait', (page) => signIn(page, 700)),
+  // After 20 s other ways are offered; the question is read whole in the 440 dialog.
+  ...accounts('link-slow', ',link-wait', async (page) => {
+    await signIn(page, 0);
+    await page.locator('[data-link-slow]').waitFor({ timeout: 25_000 });
+    await pause(page, 300);
+    await expectThat(page, 'the question is whole', () => {
+      const text = document.querySelector('[data-link-slow] > span');
+      return (text && text.scrollWidth <= text.clientWidth && text.textContent === 'The browser did not open?') ||
+        `it reads ${text?.textContent} in ${text?.clientWidth} of ${text?.scrollWidth}`;
+    });
+  }),
   ...accounts('link-checking', ',link-checking', (page) => signIn(page, 1300)),
   ...accounts('link-notfinished', ',link-notfinished', (page) => signIn(page, 2000)),
   ...accounts('link-apikey', ',link-apikey', (page) => signIn(page, 2000)),
@@ -309,6 +351,35 @@ export const scenes = {
     await page.keyboard.press('Delete');
     await page.keyboard.press('Enter');
     await pause(page, 200);
+  }),
+  // A name that is taken: said under the field, in its column; the dialog does not move.
+  ...accounts('link-name-taken', '', async (page) => {
+    await openLink(page);
+    const dialog = page.locator('[data-link-account]');
+    const before = await dialog.boundingBox();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Claude Work');
+    await page.locator('[data-link-error]').waitFor();
+    await pause(page, 200);
+    const after = await dialog.boundingBox();
+    if (Math.abs((after?.y ?? 0) - (before?.y ?? 0)) > 0.5) throw new Error(`the dialog moved ${before?.y} → ${after?.y}`);
+    await expectThat(page, 'the error stands under the field', () => {
+      const field = document.querySelector('[data-measure="link-name"]')?.getBoundingClientRect();
+      const error = document.querySelector('[data-link-error]')?.getBoundingClientRect();
+      if (!field || !error) return 'one is missing';
+      if (Math.abs(error.left - field.left) > 0.5 || error.top < field.bottom) return `it is at ${error.left}, ${error.top}`;
+      return error.height < 20 || `it takes ${error.height} px`;
+    });
+  }),
+  // Cancelled, but the folder could not be signed out now: said, and the next start does it.
+  ...accounts('link-later', ',link-wait,link-later', async (page) => {
+    await signIn(page, 500);
+    await page.locator('[data-link-account]').getByRole('button', { name: 'Cancel' }).click();
+    await page.locator('[data-link-account]').waitFor({ state: 'detached' });
+    await pause(page, 400);
+    await expectThat(page, 'the notice says it', () =>
+      document.querySelector('[data-overlay="notice"]')?.textContent?.includes('was not linked') || 'it does not',
+    );
   }),
   ...accounts('link-cli-missing', ',cli-missing', openLink),
   ...accounts('link-console', ',link-notfinished', async (page) => {
@@ -332,10 +403,72 @@ export const scenes = {
     await page.locator('[data-account-chip]').waitFor();
     await pause(page, 400);
   }),
-  'chip-narrow': mock('ref,open:working,narrow,panel:agents', async (page) => {
-    await page.locator('[data-account-chip]').waitFor();
+  // The chat beside a page in a window 1200 wide: its column, and so its header, is under 420; the
+  // chip is the avatar, and the name is its tooltip.
+  'chip-narrow': mock('ref,open:working,split,tabs:git=atlas+browser=localhost:5173', async (page, tools) => {
+    await tools.resize(1200, 800);
+    const chip = page.locator('[data-account-chip]');
+    await chip.waitFor();
+    // The page's tab: the chat stands beside it.
+    await page.getByRole('tab', { name: /Sessions/u }).click();
     await pause(page, 400);
+    await expectThat(page, 'the header is narrow and the chip in view', () => {
+      const el = document.querySelector('[data-account-chip]');
+      const header = el?.closest('[data-header]');
+      if (!el || !header) return 'no chip in a header';
+      if (header.clientWidth >= 420) return `the header is ${header.clientWidth} wide`;
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!hit || !el.contains(hit)) return 'something covers the chip';
+      return !el.textContent?.includes('Claude Personal') || 'the name is in it';
+    });
+    await chip.hover();
+    await page.getByRole('tooltip').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the tooltip names the account', () =>
+      document.querySelector('[role="tooltip"]')?.textContent?.trim() === 'Claude Personal' ||
+      `it says ${document.querySelector('[role="tooltip"]')?.textContent}`,
+    );
   }),
+  // A chat of an account that was removed: said in textMuted at full strength, and the menu opens.
+  ...Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? 'chip-removed' : 'chip-removed-light',
+      mock(`ref,open:done,tabs:git=atlas+chat,acc-removed${look}`, async (page) => {
+        await openChip(page);
+        await expectThat(page, 'the chip is not dimmed', () => {
+          const chip = document.querySelector('[data-account-chip]');
+          return (chip && getComputedStyle(chip).opacity === '1') || 'it is';
+        });
+        await expectThat(page, 'Link an AI account is in reach', () =>
+          [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')].some(
+            (row) => row.textContent?.trim() === 'Link an AI account',
+          ) || 'it is not',
+        );
+      }),
+    ]),
+  ),
+  // An account signs in from its card; the chip and the menu say so, the row with its spinner.
+  ...Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? 'chip-signing-in' : 'chip-signing-in-light',
+      mock(`ref,open:working,tabs:git=atlas+chat,settings:aiAccounts,acc-signedout,link-wait${look}`, async (page) => {
+        await page.locator(page_).waitFor();
+        await page.locator('[data-setting-row="sign-in"] button').click();
+        await page.locator('[data-link-state="browser"]').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('[data-settings]').waitFor({ state: 'detached' });
+        await expectThat(page, 'the chip says it', () =>
+          document.querySelector('[data-account-chip] [data-account-note]')?.textContent?.trim() === 'Signing in' ||
+          `it says ${document.querySelector('[data-account-chip]')?.textContent}`,
+        );
+        await openChip(page);
+        await expectThat(page, 'the row has its spinner', () =>
+          document.querySelectorAll('[data-overlay="menu"] [role="menuitemradio"] .spinner').length === 1 || 'it has none',
+        );
+      }),
+    ]),
+  ),
   'chip-menu-signedout': mock('ref,open:working,acc-signedout', openChip),
   'chip-menu-light': mock(`${LIMITED},theme:light`, openChip),
   ...Object.fromEntries(
@@ -347,6 +480,18 @@ export const scenes = {
   'draft-signedout': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout', async (page) => {
     await page.locator('[data-draft-account]').waitFor();
     await pause(page, 400);
+  }),
+  // Send of a signed-out account signs it in: the dialog is named as the card's button is.
+  'draft-sign-in': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout,link-wait', async (page) => {
+    await page.locator('[data-draft-account]').waitFor();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('[data-sign-in-again]').waitFor();
+    await pause(page, 400);
+    await expectThat(page, 'the dialog says Sign in', () => {
+      const id = document.querySelector('[data-sign-in-again]')?.getAttribute('aria-labelledby') ?? '';
+      const title = document.getElementById(id)?.textContent?.trim();
+      return title === 'Sign in' || `it says ${title}`;
+    });
   }),
   // Work is at its limit in the reference: picked, the chip says until when; Send still works.
   'draft-limit': mock('ref,open:working,tabs:git=atlas+new=atlas', async (page) => {

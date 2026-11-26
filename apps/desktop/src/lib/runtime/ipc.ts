@@ -458,6 +458,11 @@ export const ipcRuntime: Runtime = {
         () => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null, worktreeId ?? null),
         trustStatusOf,
       ),
+    revoke: (projectId) =>
+      map(
+        () => commands.projectTrustRevoke(projectId),
+        () => null,
+      ),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),
@@ -473,9 +478,9 @@ export const ipcRuntime: Runtime = {
       follow(() => events.policyChanged.listen((event) => handler(event.payload.view as PolicyView))),
   },
   worktrees: {
-    plan: (projectId) => run(() => commands.worktreePlan(projectId, null)),
-    create: (projectId, base, branch, hooks) =>
-      run(() => commands.worktreeCreate(projectId, null, { kind: 'new', name: branch }, base, hooks)),
+    plan: (projectId, repo) => run(() => commands.worktreePlan(projectId, repo)),
+    create: (projectId, repo, branch, base, hooks) =>
+      run(() => commands.worktreeCreate(projectId, repo, branch, base, hooks)),
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
@@ -559,9 +564,13 @@ export const ipcRuntime: Runtime = {
     onChanged: (handler) =>
       follow(() => events.limitsChanged.listen((event) => handler(event.payload.profileId))),
   },
-  // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
   permissions: {
-    rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
+    list: (profileId) => run(() => commands.permissionRulesList(profileId)),
+    remove: (profileId, rule, confirmed) =>
+      run(() => commands.permissionRuleRemove(profileId, rule, confirmed)),
+    restore: (profileId, undo, confirmed) =>
+      run(() => commands.permissionRuleRestore(profileId, undo, confirmed)),
+    showFile: (profileId, file) => run(() => commands.toolsShowFile(profileId, file)),
   },
   // W3-11, AI-4: notifications, the taskbar count and the tray icon; a click only opens the chat,
   // the card or the Inbox.

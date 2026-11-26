@@ -6,19 +6,54 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only stand-ins for the programs beside git that sign in (docs/design/redesign/git-profiles.md 6.1)"
+description = "Dev-only stand-ins for the programs beside git that sign in, and the Git hosts' fixture (docs/design/redesign/git-profiles.md 6.1)"
+
+[lib]
+path = "src/lib.rs"
 
 [[bin]]
 name = "fake-gcm"
 path = "src/bin/fake-gcm.rs"
 
+[[bin]]
+name = "fake-gh"
+path = "src/bin/fake-gh.rs"
+
+[[bin]]
+name = "fake-glab"
+path = "src/bin/fake-glab.rs"
+
+[[bin]]
+name = "fake-ssh"
+path = "src/bin/fake-ssh.rs"
+
+[[bin]]
+name = "fake-ssh-keyscan"
+path = "src/bin/fake-ssh-keyscan.rs"
+
+[[bin]]
+name = "fake-gpg"
+path = "src/bin/fake-gpg.rs"
+
+[[bin]]
+name = "fake-askpass"
+path = "src/bin/fake-askpass.rs"
+
+[[bin]]
+name = "fake-git-host"
+path = "src/bin/fake-git-host.rs"
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+base64.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
 
 [dev-dependencies]
 monolith-core.workspace = true
 monolith-git.workspace = true
+monolith-hosts.workspace = true
 tempfile.workspace = true
 
 [lints]

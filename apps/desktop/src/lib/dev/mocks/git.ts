@@ -1,36 +1,1464 @@
-// DEV ONLY. Git in the dev mocks (the contract of $lib/git/api): every project of the world is one
-// repository at its folder, on main with one commit and no changes, answered by the stand-in the
-// tests use ($lib/git/fake). The Git area (GT-2) gives the reference world the picture's
-// repositories in its own `reference` hook.
+// DEV ONLY. Git in the dev mocks (docs/design/redesign/git.md 5.5): the repositories of the approved
+// picture's first project in memory, with their commits, changes, refs and stashes. Operations change them,
+// so every control works in pictures; Undo and Redo go through copies. Nothing runs git and nothing is
+// read from a disk; names and paths are made up.
 //
-// Flags: `git-fails` (Git cannot read any project: the Git tab's error state, with Try again).
+// With `ref` the project has one repository; `git-repos` adds five. The flags put it into each state.
+// `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
+// `git-prs:<state>` says what the pull requests are like.
 
 import { useGitApi } from '$lib/git/api';
-import { fakeGitApi, ok, refused, repoList, repoView } from '$lib/git/fake';
-import type { MockArea } from './registry';
+import type {
+  ChangeEntry,
+  CommitView,
+  ConflictView,
+  DiffLine,
+  DiffSource,
+  FileDiff,
+  FolderState,
+  GitApi,
+  GitEvent,
+  GitOp,
+  GraphRow,
+  InProgress,
+  LocalRef,
+  OpAnswer,
+  OpEvent,
+  OpNeed,
+  OpNote,
+  OpResult,
+  PrList,
+  RefsView,
+  RemovalCheck,
+  RemoteView,
+  RepoDetail,
+  RepoIdentity,
+  RepoList,
+  RepoView,
+  StashRef,
+  TagRef,
+  Tip,
+  WorktreeRef,
+} from '$lib/git/api';
+import { fakeGitApi, ok, refused } from '$lib/git/fake';
+import { ATLAS } from './reference';
+import { wait, type MockArea } from './registry';
+import type { MockWorld } from './world';
 
-export const gitMocks: MockArea = {
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+const SAM = { name: 'Sam', email: 'sam@home.example' };
+const KIM = { name: 'Kim', email: 'kim@work.example' };
+
+/** A commit's id from a few letters: always the same one. */
+const oid = (seed: string): string => {
+  let out = '';
+  let h = 0x811c9dc5;
+  for (let i = 0; out.length < 40; i++) {
+    for (const ch of `${seed}${i}`) h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+    out += h.toString(16).padStart(8, '0');
+  }
+  return out.slice(0, 40);
+};
+const starting = (prefix: string, seed: string): string => prefix + oid(seed).slice(prefix.length);
+
+interface Commit {
+  id: string;
+  parents: string[];
+  author: { name: string; email: string };
+  at: number;
+  subject: string;
+  body: string;
+  files: ChangeEntry[];
+}
+
+interface Stash {
+  ref: StashRef;
+  files: ChangeEntry[];
+}
+
+/** What of a repository an operation changes; Undo puts a copy back. */
+interface Content {
+  branch: string | null;
+  head: string | null;
+  commits: Commit[];
+  locals: { name: string; oid: string; upstream: string | null; worktree: string | null }[];
+  remotes: RemoteView[];
+  remoteBranches: { remote: string; name: string; oid: string }[];
+  tags: TagRef[];
+  stashes: Stash[];
+  worktrees: WorktreeRef[];
+  files: ChangeEntry[];
+  op: InProgress | null;
+  pending: string | null;
+  /** Commits of the upstream the branch does not have. */
+  behind: number;
+}
+
+interface Step {
+  kind: string;
+  label: string;
+  before: Content;
+}
+
+interface Repo {
+  view: RepoView;
+  identity: RepoIdentity;
+  content: Content;
+  undo: Step[];
+  redo: Step[];
+  fetchedAt: number | null;
+  prs: PrList;
+}
+
+const change = (
+  path: string,
+  letter: string,
+  added: number | null,
+  removed: number | null,
+  over: Partial<ChangeEntry> = {},
+): ChangeEntry => ({
+  path,
+  from: null,
+  group: 'unstaged',
+  letter,
+  untracked: false,
+  folder: false,
+  added,
+  removed,
+  binary: false,
+  submodule: null,
+  conflict: null,
+  ...over,
+});
+
+const identity = (name: string, email: string, signIn: string | null = null): RepoIdentity => ({
+  profileId: null,
+  source: 'own',
+  name,
+  email,
+  signing: false,
+  drift: null,
+  driftDetail: null,
+  remote: null,
+  signIn:
+    signIn === null ? null : { hostName: signIn, address: 'https://gitlab.example.invalid', kind: 'gitlab' },
+});
+
+const remote = (name: string, path: string): RemoteView => ({
+  name,
+  address: `https://github.com/${path}.git`,
+  pushAddress: null,
+  host: 'github.com',
+  kind: 'github',
+  hostId: null,
+  web: `https://github.com/${path}`,
+});
+
+// ---- The picture's repositories ----
+
+/** [subject, parents, author, minutes ago, id's beginning] */
+type Row = readonly [string, readonly number[], typeof SAM, number, string?];
+
+const ATLAS_ROWS: readonly Row[] = [
+  ['Clamp terminal resize to the runtime limits', [2], SAM, 12, '9f31c0a'],
+  ['Add a resize test', [5], SAM, 60, '4be2d17'],
+  ['Stage by hunk in the Git panel', [4], KIM, 70],
+  ['Commit box keeps the draft', [6], KIM, 125],
+  ['Merge task/portability', [7, 8], SAM, 130],
+  ['Discover repositories in subfolders', [9], KIM, 185],
+  ['Renumber the viewer ADR', [9], SAM, 190],
+  ['Portability audit and plan', [10], KIM, 245],
+  ['Status after the merge', [10], SAM, 305],
+  ['One hash function everywhere', [11], SAM, 365],
+  ['Sandbox the viewer frames', [12], SAM, 485],
+  ['Merge task/usage-ring', [13, 14], SAM, 545],
+  ['Read on the async pool', [15], SAM, 605],
+  ['Usage ring popover', [15], KIM, 665],
+  ['Rename symbols through the language server', [16], SAM, 1500],
+  ['Skills in the slash menu', [17], SAM, 1560],
+  ['Accounts per chat', [], SAM, 1620],
+];
+const BILLING_ROWS: readonly Row[] = [
+  ['Round half to even', [2], KIM, 20],
+  ['Failing cases for rounding', [3], KIM, 41],
+  ['Release 1.8.0', [4], SAM, 2 * 1440 + 10],
+  ['Currency table', [5], SAM, 3 * 1440 + 10],
+  ['Split invoice lines', [], SAM, 4 * 1440 + 10],
+];
+
+function commitsOf(rows: readonly Row[], seed: string, now: number): Commit[] {
+  const ids = rows.map(([subject, , , , prefix]) => starting(prefix ?? '', `${seed} ${subject}`));
+  return rows.map(([subject, parents, author, minutes], i) => ({
+    id: ids[i] ?? '',
+    parents: parents.map((p) => ids[p - 1] ?? ''),
+    author,
+    at: now - minutes * MINUTE,
+    subject,
+    body: '',
+    files: [change('src/lib.rs', 'M', 12, 4, { group: 'staged' })],
+  }));
+}
+
+const CLAMP_FILES = (): ChangeEntry[] => [
+  change('crates/runtime/src/session.rs', 'M', 42, 7),
+  change('crates/runtime/tests/resize.rs', 'A', 31, 0, { untracked: true }),
+  change('crates/pty/src/lib.rs', 'M', 10, 1),
+];
+
+const pull = (number: number, title: string, state: PrList['items'][number]['state']) => ({
+  number,
+  title,
+  url: `https://github.com/sreed/atlas/pull/${number}`,
+  author: 'sreed',
+  state,
+  branch: 'task/git-hunks',
+  sameRepository: true,
+  remote: 'origin',
+  updated: 0,
+});
+
+const NO_PRS: PrList = { state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] };
+
+const viewOf = (over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>): RepoView => ({
+  key: `${over.path.toLowerCase()}\\.git`,
+  rel: '',
+  kind: 'nested',
+  parent: null,
+  worktree: null,
+  identity: null,
+  brief: null,
+  problem: null,
+  ...over,
+});
+
+const worktreeRef = (
+  name: string,
+  branch: string,
+  at: string,
+  over: Partial<WorktreeRef> = {},
+): WorktreeRef => ({
+  path: `C:\\src\\atlas-worktrees\\${name}`,
+  name,
+  branch,
+  oid: at,
+  main: false,
+  shown: false,
+  locked: false,
+  missing: false,
+  origin: 'external',
+  repo: `wt-${name}`,
+  worktreeId: null,
+  chats: [],
+  ...over,
+});
+
+function atlas(now: number): Repo {
+  const commits = commitsOf(ATLAS_ROWS, 'atlas', now);
+  const at = (n: number) => commits[n - 1]?.id ?? '';
+  const [first] = commits;
+  if (first) {
+    first.body = 'Sizes go through one clamp, the last one is kept for a replay.';
+    first.files = CLAMP_FILES().map((f) => ({ ...f, group: 'staged', untracked: false }));
+  }
+  const local = (
+    name: string,
+    n: number,
+    upstream: string | null = null,
+    worktree: string | null = null,
+  ) => ({
+    name,
+    oid: at(n),
+    upstream,
+    worktree,
+  });
+  return {
+    view: viewOf({ id: 'atlas', name: 'atlas', path: 'C:\\src\\atlas', kind: 'root' }),
+    identity: identity(SAM.name, SAM.email),
+    content: {
+      branch: 'main',
+      head: at(1),
+      commits,
+      locals: [
+        local('main', 1, 'origin/main'),
+        local('task/git-hunks', 3),
+        local('task/portability', 8),
+        local('task/usage-ring', 14, 'origin/task/usage-ring'),
+      ],
+      remotes: [remote('origin', 'sreed/atlas')],
+      remoteBranches: [
+        { remote: 'origin', name: 'main', oid: at(5) },
+        { remote: 'origin', name: 'task/usage-ring', oid: at(14) },
+      ],
+      tags: [{ name: 'v0.4.0', oid: at(10), annotated: true, at: now - 6 * HOUR }],
+      stashes: [
+        {
+          ref: { index: 0, oid: oid('stash'), message: 'WIP on main', branch: 'main', at: now - 2 * HOUR },
+          files: [change('scripts/check.ps1', 'M', 3, 1, { group: 'staged' })],
+        },
+      ],
+      worktrees: [
+        worktreeRef('git-hunks', 'task/git-hunks', at(3)),
+        worktreeRef('portability', 'task/portability', at(8)),
+      ],
+      files: [...CLAMP_FILES(), change('README.md', 'M', 2, 2, { group: 'staged' })],
+      op: null,
+      pending: null,
+      behind: 0,
+    },
+    undo: [],
+    redo: [],
+    fetchedAt: now - HOUR,
+    prs: {
+      state: { kind: 'ok' },
+      label: 'pullRequests',
+      hostId: null,
+      items: [pull(57, 'Git hunks', 'review'), pull(55, 'Usage ring', 'approved')],
+    },
+  };
+}
+
+/** A repository with a history like another's, and nothing to do. */
+function plain(now: number, over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>): Repo {
+  const base = atlas(now);
+  const head = base.content.commits[0]?.id ?? '';
+  return {
+    ...base,
+    view: viewOf(over),
+    content: {
+      ...base.content,
+      files: [],
+      remoteBranches: base.content.remoteBranches.map((b) => (b.name === 'main' ? { ...b, oid: head } : b)),
+    },
+  };
+}
+
+function billing(now: number): Repo {
+  const commits = commitsOf(BILLING_ROWS, 'billing', now);
+  const at = (n: number) => commits[n - 1]?.id ?? '';
+  return {
+    view: viewOf({
+      id: 'billing',
+      name: 'billing-sdk',
+      path: 'C:\\src\\atlas\\libs\\billing-sdk',
+      rel: 'libs/billing-sdk',
+    }),
+    identity: identity('Sam Reed', 's.reed@work.example'),
+    content: {
+      branch: 'fix/rounding',
+      head: at(1),
+      commits,
+      locals: [
+        { name: 'fix/rounding', oid: at(1), upstream: null, worktree: null },
+        { name: 'main', oid: at(3), upstream: 'origin/main', worktree: null },
+      ],
+      remotes: [remote('origin', 'work/billing-sdk')],
+      remoteBranches: [{ remote: 'origin', name: 'main', oid: at(3) }],
+      tags: [],
+      stashes: [],
+      worktrees: [],
+      files: [change('src/round.ts', 'M', 9, 3)],
+      op: null,
+      pending: null,
+      behind: 0,
+    },
+    undo: [],
+    redo: [],
+    fetchedAt: now - HOUR,
+    prs: NO_PRS,
+  };
+}
+
+function others(now: number): Repo[] {
+  const sub = (id: string, name: string, rel: string) =>
+    plain(now, { id, name, path: `C:\\src\\atlas\\${rel.replaceAll('/', '\\')}`, rel });
+  const web = sub('web', 'web', 'apps/web');
+  web.content.files = [change('src/app.ts', 'M', 4, 2)];
+  const proto = sub('proto', 'proto', 'proto');
+  proto.view.kind = 'submodule';
+  proto.content.branch = null;
+  proto.content.tags = [{ name: 'v2.3.1', oid: proto.content.head ?? '', annotated: false, at: now - DAY }];
+  const infra = sub('infra', 'infra', 'infra');
+  infra.view.identity = identity(SAM.name, SAM.email, 'GitLab');
+  infra.identity = identity(SAM.name, SAM.email, 'GitLab');
+  return [web, billing(now), sub('docs', 'docs-site', 'docs-site'), proto, infra];
+}
+
+// ---- The states ----
+
+function staged(repo: Repo): void {
+  repo.content.files = repo.content.files.map((f) => ({ ...f, group: 'staged', untracked: false }));
+}
+
+function conflict(repo: Repo): void {
+  repo.content.files = [
+    change('crates/runtime/src/session.rs', '!', null, null, { group: 'conflict', conflict: 'bothChanged' }),
+    change('docs/adr/0030.md', '!', null, null, { group: 'conflict', conflict: 'deletedByThem' }),
+    change('crates/pty/src/lib.rs', 'M', 10, 1, { group: 'staged' }),
+  ];
+  repo.content.op = { kind: 'merge', from: 'task/git-hunks', squash: false };
+  repo.content.pending = "Merge branch 'task/git-hunks'";
+}
+
+function rebase(repo: Repo): void {
+  conflict(repo);
+  repo.content.op = {
+    kind: 'rebase',
+    branch: 'task/git-hunks',
+    onto: 'main',
+    step: 2,
+    total: 3,
+    subject: 'Commit box keeps the draft',
+    conflicts: true,
+  };
+  repo.content.pending = 'Commit box keeps the draft';
+}
+
+const big = (now: number, count: number): Commit[] =>
+  Array.from({ length: count }, (_, i) => {
+    const merge = i % 9 === 4 && i + 6 < count;
+    const parents = i + 1 < count ? [oid(`big ${i + 1}`), ...(merge ? [oid(`big ${i + 6}`)] : [])] : [];
+    return {
+      id: oid(`big ${i}`),
+      parents,
+      author: i % 3 === 0 ? KIM : SAM,
+      at: now - i * 7 * MINUTE,
+      subject: merge ? `Merge change ${i + 6}` : `Change ${i}: adjust the runtime and its tests`,
+      body: '',
+      files: [change('src/lib.rs', 'M', 1, 1, { group: 'staged' })],
+    };
+  });
+
+/** Values of `git-error:<code>`, `git-need:<kind>` and `git-prs:<state>`, per load. */
+export const gitMockValues = { error: '', need: '', prs: '' };
+
+class MockGit {
+  readonly repos: Repo[];
+  readonly #world: MockWorld;
+  readonly #now: number;
+  #folder: FolderState;
+  #channels = new Map<number, (event: GitEvent) => void>();
+  #watch = 0;
+  #op = 0;
+  #running = new Map<number, (result: 'cancelled') => void>();
+  #outputs = new Map<number, string>();
+
+  constructor(world: MockWorld) {
+    this.#world = world;
+    this.#now = world.now;
+    this.#folder = { state: 'ok' };
+    const main = atlas(this.#now);
+    const on = (flag: string) => world.flags.has(flag);
+    if (on('git-repos')) this.repos = [main, ...others(this.#now)];
+    else this.repos = [main];
+    if (on('git-local')) {
+      main.content.remotes = [];
+      main.content.remoteBranches = [];
+      main.content.locals = main.content.locals.map((b) => ({ ...b, upstream: null }));
+      main.prs = NO_PRS;
+    }
+    if (on('git-clean')) main.content.files = [];
+    if (on('git-staged')) staged(main);
+    if (on('git-conflict')) conflict(main);
+    if (on('git-rebase')) rebase(main);
+    if (on('git-detached')) {
+      main.content.branch = null;
+      main.content.files = [];
+    }
+    if (on('git-unborn')) {
+      main.content = {
+        ...main.content,
+        head: null,
+        commits: [],
+        locals: [],
+        remotes: [],
+        remoteBranches: [],
+        tags: [],
+        stashes: [],
+        worktrees: [],
+      };
+      main.prs = NO_PRS;
+    }
+    if (on('git-behind')) main.content.behind = 2;
+    if (on('git-many'))
+      main.content.files = Array.from({ length: 3000 }, (_, i) =>
+        change(
+          `crates/generated/src/part_${String(i).padStart(4, '0')}.rs`,
+          i % 11 === 0 ? 'A' : 'M',
+          i % 40,
+          i % 7,
+          {
+            untracked: i % 11 === 0,
+          },
+        ),
+      );
+    if (on('git-big')) {
+      main.content.commits = big(this.#now, 20_000);
+      main.content.head = main.content.commits[0]?.id ?? null;
+      main.content.locals = [
+        { name: 'main', oid: main.content.head ?? '', upstream: 'origin/main', worktree: null },
+      ];
+      main.content.remoteBranches = [
+        { remote: 'origin', name: 'main', oid: main.content.commits[40]?.id ?? '' },
+      ];
+      main.content.tags = [];
+      main.content.worktrees = [];
+    }
+    // The reference draws Undo and Redo as ready; before the first commit there is nothing to undo.
+    if ((on('git-undo') || on('ref')) && !on('git-unborn')) {
+      main.undo.push({ kind: 'commit', label: 'Add a resize test', before: structuredClone(main.content) });
+      main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
+    }
+    if (on('git-worktree')) this.#worktree(main);
+    if (on('git-none') || on('git-load')) this.#folder = { state: 'none' };
+    if (on('git-foreign')) this.#folder = { state: 'notTrusted', path: 'C:\\src\\atlas' };
+    if (on('git-bare')) this.#folder = { state: 'bare' };
+    if (on('git-damaged'))
+      this.#folder = {
+        state: 'broken',
+        code: 'damaged',
+        detail: 'fatal: loose object 9f31c0a (stored in .git/objects/9f/31c0a) is corrupt',
+      };
+    if (on('git-nogit')) this.#folder = { state: 'gitMissing' };
+    if (on('git-oldgit')) this.#folder = { state: 'gitTooOld', found: '2.30.1' };
+    if (on('git-gone')) this.#folder = { state: 'missing' };
+    if (on('git-refused')) this.#folder = { state: 'refused', reason: 'denied' };
+    if (this.#folder.state !== 'ok') this.repos.length = 0;
+  }
+
+  /** The chat "Clamp terminal resize" runs in a worktree. */
+  #worktree(main: Repo): void {
+    const tree = plain(this.#now, {
+      id: 'wt-git-hunks',
+      name: 'git-hunks',
+      path: 'C:\\src\\atlas-worktrees\\git-hunks',
+      rel: 'C:\\src\\atlas-worktrees\\git-hunks',
+      kind: 'worktree',
+      parent: 'atlas',
+      worktree: { origin: 'monolith', worktreeId: 'wt-mock1', chats: [], locked: false },
+    });
+    tree.content.branch = 'task/git-hunks';
+    tree.content.head = main.content.commits[2]?.id ?? null;
+    tree.content.files = [change('crates/git/src/hunks.rs', 'M', 18, 2)];
+    this.repos.push(tree);
+  }
+
+  // ---- Reads ----
+
+  /** What is reachable from `from`. */
+  #reach(c: Content, from: readonly (string | null)[]): Set<string> {
+    const byId = new Map(c.commits.map((x) => [x.id, x]));
+    const seen = new Set<string>();
+    const next = from.filter((id): id is string => id !== null);
+    for (let id = next.pop(); id !== undefined; id = next.pop()) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      next.push(...(byId.get(id)?.parents ?? []));
+    }
+    return seen;
+  }
+
+  #count(c: Content, of: string | null, without: string | null): number {
+    const there = this.#reach(c, [without]);
+    return [...this.#reach(c, [of])].filter((id) => !there.has(id)).length;
+  }
+
+  #local(c: Content): Content['locals'][number] | undefined {
+    return c.locals.find((b) => b.name === c.branch);
+  }
+
+  #upstream(c: Content, name: string | null | undefined): Content['remoteBranches'][number] | undefined {
+    return c.remoteBranches.find((b) => `${b.remote}/${b.name}` === name);
+  }
+
+  detail(repo: Repo): RepoDetail {
+    const c = repo.content;
+    const local = this.#local(c);
+    const up = this.#upstream(c, local?.upstream);
+    const ahead = up ? this.#count(c, c.head, up.oid) : 0;
+    const head = c.commits.find((x) => x.id === c.head);
+    const tag = c.tags.find((t) => t.oid === c.head)?.name;
+    const label = c.branch ?? tag ?? c.head?.slice(0, 7) ?? '';
+    const [origin] = c.remotes;
+    const inOrder = (g: ChangeEntry['group']) => c.files.filter((f) => f.group === g);
+    const unfinished = c.op ? ('unfinished' as const) : null;
+    // What the core holds against the last step: it was pushed, or its files changed since.
+    const held = this.#world.flags.has('git-undo-pushed')
+      ? ('pushed' as const)
+      : this.#world.flags.has('git-undo-changed')
+        ? ('changed' as const)
+        : null;
+    return {
+      brief: {
+        head: {
+          kind: c.head === null ? 'unborn' : c.branch === null ? 'detached' : 'branch',
+          branch: c.branch,
+          oid: c.head,
+          label,
+        },
+        ahead,
+        behind: c.behind,
+        changed: c.files.length > 0,
+        conflicts: c.files.some((f) => f.group === 'conflict'),
+        upstream: up !== undefined,
+        remotes: c.remotes.length > 0,
+      },
+      upstream: up
+        ? { name: `${up.remote}/${up.name}`, remote: up.remote, branch: up.name, gone: false }
+        : null,
+      push:
+        origin && c.branch !== null && c.head !== null
+          ? {
+              remote: origin.name,
+              branch: up?.name ?? c.branch,
+              name: `${origin.name}/${up?.name ?? c.branch}`,
+              ahead,
+              rewritten: this.#world.flags.has('git-rewritten'),
+              new: up === undefined,
+            }
+          : null,
+      remotes: c.remotes,
+      files: [...inOrder('conflict'), ...inOrder('staged'), ...inOrder('unstaged')],
+      total: c.files.length,
+      truncated: false,
+      keptOut: [],
+      op: c.op,
+      stashes: c.stashes.length,
+      identity: repo.identity,
+      undo: repo.undo.at(-1)
+        ? { kind: repo.undo.at(-1)?.kind ?? '', label: repo.undo.at(-1)?.label ?? '' }
+        : null,
+      undoOff: repo.undo.length > 0 ? (unfinished ?? held) : 'nothing',
+      redo: repo.redo.at(-1)
+        ? { kind: repo.redo.at(-1)?.kind ?? '', label: repo.redo.at(-1)?.label ?? '' }
+        : null,
+      redoOff: repo.redo.length > 0 ? (unfinished ?? (held === 'changed' ? held : null)) : 'nothing',
+      pushedHead: up ? ahead === 0 : false,
+      headMessage: head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null,
+      pendingMessage: c.pending,
+      submodulesBehind: this.#world.flags.has('git-submodules') ? ['proto'] : [],
+      fetchedAt: repo.fetchedAt,
+    };
+  }
+
+  refs(repo: Repo): RefsView {
+    const c = repo.content;
+    const locals: LocalRef[] = c.locals.map((b) => {
+      const up = this.#upstream(c, b.upstream);
+      return {
+        name: b.name,
+        oid: b.oid,
+        current: b.name === c.branch,
+        upstream: b.upstream,
+        ahead: up ? this.#count(c, b.oid, up.oid) : null,
+        behind: up ? (b.name === c.branch ? c.behind : 0) : null,
+        gone: b.upstream !== null && up === undefined,
+        worktree: b.worktree,
+      };
+    });
+    const tips: Tip[] = [];
+    if (c.head !== null)
+      tips.push({
+        oid: c.head,
+        kind: 'head',
+        name: c.branch ?? 'HEAD',
+        full: c.branch === null ? 'HEAD' : `refs/heads/${c.branch}`,
+      });
+    for (const b of c.locals)
+      if (b.name !== c.branch)
+        tips.push({ oid: b.oid, kind: 'local', name: b.name, full: `refs/heads/${b.name}` });
+    for (const b of c.remoteBranches)
+      tips.push({
+        oid: b.oid,
+        kind: 'remote',
+        name: `${b.remote}/${b.name}`,
+        full: `refs/remotes/${b.remote}/${b.name}`,
+      });
+    for (const t of c.tags) tips.push({ oid: t.oid, kind: 'tag', name: t.name, full: `refs/tags/${t.name}` });
+    return {
+      locals,
+      remotes: c.remotes.map((r) => ({
+        name: r.name,
+        head: 'main',
+        branches: c.remoteBranches
+          .filter((b) => b.remote === r.name)
+          .map((b) => ({ name: b.name, full: `refs/remotes/${r.name}/${b.name}`, oid: b.oid })),
+      })),
+      tags: c.tags,
+      tagsMore: false,
+      worktrees: [
+        {
+          ...worktreeRef(repo.view.name, c.branch ?? '', c.head ?? ''),
+          path: repo.view.path,
+          main: repo.view.kind !== 'worktree',
+          shown: true,
+          repo: repo.view.id,
+        },
+        ...c.worktrees,
+      ],
+      stashes: c.stashes.map((s) => s.ref),
+      defaultBranch: 'main',
+      tips,
+    };
+  }
+
+  list(): RepoList {
+    return {
+      folder: this.#folder,
+      repos: this.repos.map((r) => ({ ...r.view, brief: this.detail(r).brief })),
+      scanning: this.#world.flags.has('git-load'),
+      partial: this.#world.flags.has('git-partial'),
+    };
+  }
+
+  #find(id: string): Repo | undefined {
+    return this.repos.find((r) => r.view.id === id);
+  }
+
+  // ---- Diffs ----
+
+  #diff(source: DiffSource): FileDiff {
+    const name = source.path.split('/').at(-1) ?? '';
+    const line = (
+      kind: DiffLine['kind'],
+      old: number | null,
+      now: number | null,
+      text: string,
+    ): DiffLine => ({
+      kind,
+      old,
+      new: now,
+      text,
+      noNewline: false,
+    });
+    const lines: DiffLine[] =
+      name === 'session.rs'
+        ? [
+            line('context', 88, 88, 'pub fn resize(&self, cols: u16, rows: u16) {'),
+            line('del', 89, null, '    self.pty.resize(cols, rows);'),
+            line('add', null, 89, '    let (cols, rows) = size_for(cols, rows);'),
+            line('add', null, 90, '    self.last_size.store(pack(cols, rows));'),
+            line('add', null, 91, '    self.pty.resize(cols, rows);'),
+            line('context', 90, 92, '}'),
+            line('context', 91, 93, ''),
+            line('context', 92, 94, 'pub fn replay(&self) -> Replay {'),
+            line('del', 93, null, '    Replay::new(&self.ring)'),
+            line('add', null, 95, '    Replay::sized(&self.ring, self.last_size.load())'),
+            line('context', 94, 96, '}'),
+          ]
+        : [
+            line('context', 1, 1, `// ${name}`),
+            line('del', 2, null, 'let before = 1;'),
+            line('add', null, 2, 'let after = 2;'),
+            line('context', 3, 3, ''),
+          ];
+    return {
+      path: source.path,
+      from: null,
+      what: 'text',
+      rev: 'r1',
+      hunks: [{ oldStart: 1, newStart: 1, section: '', lines }],
+      truncated: false,
+      oldMode: null,
+      newMode: null,
+      oldSize: null,
+      newSize: null,
+      submodule: null,
+      image: false,
+    };
+  }
+
+  // ---- Operations ----
+
+  #need(kind: string, repo: Repo): OpNeed | null {
+    const c = repo.content;
+    const needs: Record<string, OpNeed> = {
+      programs: {
+        kind: 'programs',
+        items: [
+          {
+            kind: 'hook',
+            name: 'pre-commit',
+            detail: '.githooks\\pre-commit',
+            sha: 'a'.repeat(64),
+            changed: false,
+          },
+          {
+            kind: 'config',
+            name: 'core.sshCommand',
+            detail: 'C:\\tools\\ssh-wrapper.exe --fast',
+            sha: 'b'.repeat(64),
+            changed: true,
+          },
+        ],
+      },
+      overwritten: {
+        kind: 'overwritten',
+        files: ['crates/runtime/src/session.rs', 'README.md'],
+        untracked: ['crates/runtime/tests/resize.rs'],
+      },
+      forcePush: {
+        kind: 'forcePush',
+        upstream: 'origin/main',
+        expected: oid('upstream'),
+        theirs: ['Merge task/portability', 'Renumber the viewer ADR'],
+        more: true,
+        isDefault: true,
+      },
+      pushTarget: { kind: 'pushTarget', options: ['origin/fix/rounding', 'origin/rounding'] },
+      pushHost: {
+        kind: 'pushHost',
+        host: 'git.example.org',
+        fetchHost: 'github.com',
+        address: 'https://git.example.org/mirror/atlas.git',
+        rewritten: false,
+      },
+      chooseRemote: { kind: 'chooseRemote', remotes: ['origin', 'upstream'] },
+      publish: { kind: 'publish' },
+      unmerged: {
+        kind: 'unmerged',
+        branch: 'task/git-hunks',
+        subjects: ['Stage by hunk in the Git panel', 'Commit box keeps the draft'],
+        more: false,
+      },
+      discard: {
+        kind: 'discard',
+        files: c.files.filter((f) => !f.untracked).map((f) => f.path),
+        untracked: c.files.filter((f) => f.untracked).map((f) => f.path),
+        snapshotMissing: [],
+      },
+      remoteDelete: { kind: 'remoteDelete', remote: 'origin', name: 'task/usage-ring' },
+      mergeParent: {
+        kind: 'mergeParent',
+        parents: [
+          { id: oid('p1'), subject: 'Renumber the viewer ADR' },
+          { id: oid('p2'), subject: 'Portability audit and plan' },
+        ],
+      },
+      markers: { kind: 'markers', files: ['crates/runtime/src/session.rs'] },
+      resetHard: { kind: 'resetHard', files: ['crates/runtime/src/session.rs'] },
+    };
+    return needs[kind] ?? null;
+  }
+
+  async run(
+    repo: Repo,
+    op: GitOp,
+    answer: OpAnswer | null,
+    send: (event: OpEvent) => void,
+  ): Promise<OpResult> {
+    const id = ++this.#op;
+    send({ kind: 'started', id, cancellable: true });
+    const { need, error } = gitMockValues;
+    if (need && answer === null && op.op !== 'stage') {
+      const asked = this.#need(need, repo);
+      if (asked) return { kind: 'need', need: asked };
+    }
+    if (error) {
+      this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
+      await wait(60);
+      return {
+        kind: 'failed',
+        failure: {
+          code: error,
+          subject:
+            error === 'hookFailed' ? 'pre-commit' : error === 'refusedByRemote' ? 'protected branch' : null,
+          files: error === 'protected' || error === 'readOnly' || error === 'badPath' ? ['src/aux.rs'] : [],
+          line: 'fatal: the mocks say so',
+          output: true,
+          op: id,
+        },
+        detail: this.detail(repo),
+      };
+    }
+    if (this.#world.flags.has('git-running')) {
+      send({ kind: 'progress', phase: 'Receiving objects', percent: 45, line: null });
+      const ended = await new Promise<'cancelled'>((resolve) => this.#running.set(id, resolve));
+      if (ended) return { kind: 'cancelled', detail: this.detail(repo) };
+    }
+    await wait(op.op === 'stage' || op.op === 'unstage' ? 40 : 90);
+    const before = structuredClone(repo.content);
+    const asked = this.#ask(repo, op, answer);
+    if (asked) return { kind: 'need', need: asked };
+    const step = this.#apply(repo, op);
+    // As the core does, an undone commit's message comes back for the draft.
+    const undone = step === 'undo' && repo.undo.at(-1)?.kind === 'commit' ? this.#message(repo) : null;
+    if (step === 'undo' || step === 'redo') this.#back(repo, step);
+    else if (step) {
+      repo.undo.push({ ...step, before });
+      repo.redo = [];
+    }
+    const note: OpNote | null = undone === null ? null : { kind: 'draft', message: undone };
+    return { kind: 'done', detail: this.detail(repo), refsMoved: true, note };
+  }
+
+  /** The message of the commit HEAD is at. */
+  #message(repo: Repo): string | null {
+    const c = repo.content;
+    const head = c.commits.find((x) => x.id === c.head);
+    return head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null;
+  }
+
+  /** The checks before a worktree Monolith did not make goes: what it holds that nothing else has. */
+  #removal(repo: Repo, path: string): RemovalCheck {
+    const tree = repo.content.worktrees.find((w) => w.path === path);
+    const dirty = tree?.branch === 'task/portability';
+    return {
+      path,
+      branch: tree?.branch ?? null,
+      worktree: null,
+      checks: [
+        { id: 'changes', state: 'ok', count: 0, items: [], detail: null },
+        dirty
+          ? { id: 'untracked', state: 'blocks', count: 1, items: ['notes/plan.md'], detail: null }
+          : { id: 'untracked', state: 'ok', count: 0, items: [], detail: null },
+        { id: 'unpushed', state: dirty ? 'warns' : 'ok', count: dirty ? 2 : 0, items: [], detail: null },
+        { id: 'outsideSessions', state: 'unknown', count: 0, items: [], detail: null },
+      ],
+      canRemove: !dirty,
+      needsConfirm: ['outsideSessions'],
+      cliWorktrees: [],
+    };
+  }
+
+  /** What the core asks before it loses something. */
+  #ask(repo: Repo, op: GitOp, answer: OpAnswer | null): OpNeed | null {
+    if (answer !== null) return null;
+    // As the core does, every time: the checks, which the click of Remove answers.
+    if (op.op === 'worktreeRemove') return { kind: 'worktreeChecks', ...this.#removal(repo, op.path) };
+    if (op.op === 'discard' || op.op === 'discardAll') {
+      const files = op.op === 'discard' ? op.files : repo.content.files;
+      return {
+        kind: 'discard',
+        files: files.filter((f) => !f.untracked).map((f) => f.path),
+        untracked: files.filter((f) => f.untracked).map((f) => f.path),
+        snapshotMissing: [],
+      };
+    }
+    if (op.op === 'publish') return { kind: 'publish' };
+    if (op.op === 'forcePush') return this.#need('forcePush', repo);
+    if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };
+    if (op.op === 'branchDelete') {
+      // As the core does, every time: the commits only this branch has, maybe none.
+      const c = repo.content;
+      const b = c.locals.find((x) => x.name === op.name);
+      return {
+        kind: 'unmerged',
+        branch: op.name,
+        subjects: b
+          ? c.commits
+              .filter((x) => this.#reach(c, [b.oid]).has(x.id) && !this.#reach(c, [c.head]).has(x.id))
+              .map((x) => x.subject)
+          : [],
+        more: false,
+      };
+    }
+    return null;
+  }
+
+  #back(repo: Repo, way: 'undo' | 'redo'): void {
+    const [from, to] = way === 'undo' ? [repo.undo, repo.redo] : [repo.redo, repo.undo];
+    const step = from.pop();
+    if (!step) return;
+    to.push({ ...step, before: structuredClone(repo.content) });
+    repo.content = step.before;
+  }
+
+  #commit(c: Content, subject: string, body: string, parents: string[], files: ChangeEntry[]): string {
+    const id = oid(`${subject} ${c.commits.length} ${parents.join()}`);
+    c.commits.unshift({ id, parents, author: SAM, at: Date.now(), subject, body, files });
+    c.head = id;
+    const local = this.#local(c);
+    if (local) local.oid = id;
+    else if (c.branch !== null) c.locals.push({ name: c.branch, oid: id, upstream: null, worktree: null });
+    return id;
+  }
+
+  /** Changes the repository; returns what Undo would take back. */
+  #apply(repo: Repo, op: GitOp): Omit<Step, 'before'> | 'undo' | 'redo' | null {
+    const c = repo.content;
+    const move = (paths: readonly string[] | null, from: ChangeEntry['group'], to: ChangeEntry['group']) => {
+      c.files = c.files.map((f) =>
+        f.group === from && (paths === null || paths.includes(f.path))
+          ? {
+              ...f,
+              group: to,
+              untracked: to === 'unstaged' && f.letter === 'A',
+              conflict: null,
+              letter: f.letter === '!' ? 'M' : f.letter,
+            }
+          : f,
+      );
+    };
+    const step = (kind: string, label: string) => ({ kind, label });
+    const here = () => c.branch ?? c.head?.slice(0, 7) ?? '';
+    switch (op.op) {
+      case 'stage':
+        move(op.paths, 'unstaged', 'staged');
+        return null;
+      case 'stageAll':
+        move(null, 'unstaged', 'staged');
+        return null;
+      case 'unstage':
+        move(op.paths, 'staged', 'unstaged');
+        return null;
+      case 'unstageAll':
+        move(null, 'staged', 'unstaged');
+        return null;
+      case 'markResolved':
+        move(op.paths, 'conflict', 'staged');
+        return null;
+      case 'resolveAll':
+        move(op.paths, 'conflict', 'staged');
+        return null;
+      case 'discard': {
+        const gone = op.files.map((f) => `${f.group} ${f.path}`);
+        c.files = c.files.filter((f) => !gone.includes(`${f.group} ${f.path}`));
+        return step('discard', op.files[0]?.path ?? '');
+      }
+      case 'discardAll':
+        c.files = c.files.filter((f) => f.group === 'conflict');
+        return step('discard', here());
+      case 'ignore': {
+        const { path } = op.what;
+        c.files = c.files.filter((f) => f.path !== path);
+        return step('ignore', path);
+      }
+      case 'commit': {
+        const [subject = '', ...rest] = op.message.split('\n');
+        const files = c.files.filter((f) => f.group === 'staged');
+        const head = c.commits.find((x) => x.id === c.head);
+        if (op.amend && head) {
+          c.commits = c.commits.filter((x) => x !== head);
+          this.#commit(c, subject, rest.join('\n').trim(), head.parents, [...head.files, ...files]);
+        } else this.#commit(c, subject, rest.join('\n').trim(), c.head === null ? [] : [c.head], files);
+        c.files = c.files.filter((f) => f.group !== 'staged');
+        c.op = null;
+        c.pending = null;
+        return step(op.amend ? 'amend' : 'commit', subject);
+      }
+      case 'fetch':
+        repo.fetchedAt = Date.now();
+        return null;
+      case 'pull':
+        c.behind = 0;
+        return step('pull', this.#local(c)?.upstream ?? '');
+      case 'push':
+      case 'forcePush': {
+        const local = this.#local(c);
+        const [origin] = c.remotes;
+        if (!local || !origin) return null;
+        const name = local.upstream?.slice(origin.name.length + 1) ?? local.name;
+        local.upstream = `${origin.name}/${name}`;
+        c.remoteBranches = [
+          ...c.remoteBranches.filter((b) => b.name !== name || b.remote !== origin.name),
+          { remote: origin.name, name, oid: local.oid },
+        ];
+        return null;
+      }
+      case 'publish': {
+        c.remotes = [remote('origin', `sreed/${repo.view.name}`)];
+        const local = this.#local(c);
+        if (local) {
+          local.upstream = `origin/${local.name}`;
+          c.remoteBranches = [{ remote: 'origin', name: local.name, oid: local.oid }];
+        }
+        return null;
+      }
+      case 'switch': {
+        const { to } = op;
+        if (to.kind === 'local' || to.kind === 'remote') {
+          const known = c.locals.find((b) => b.name === to.name);
+          if (!known && to.kind === 'remote') {
+            const at = c.remoteBranches.find((b) => b.name === to.name)?.oid ?? '';
+            c.locals.push({ name: to.name, oid: at, upstream: `${to.remote}/${to.name}`, worktree: null });
+          }
+          c.branch = to.name;
+          c.head = c.locals.find((b) => b.name === to.name)?.oid ?? c.head;
+        } else {
+          c.branch = null;
+          if (to.kind === 'commit') c.head = to.id;
+          else if (to.kind === 'tag') c.head = c.tags.find((x) => x.name === to.name)?.oid ?? c.head;
+        }
+        return step('switch', here());
+      }
+      case 'branchCreate':
+        c.locals.push({ name: op.name, oid: op.start ?? c.head ?? '', upstream: null, worktree: null });
+        c.branch = op.name;
+        c.head = op.start ?? c.head;
+        return step('branchCreate', op.name);
+      case 'branchRename':
+        c.locals = c.locals.map((b) => (b.name === op.from ? { ...b, name: op.to } : b));
+        if (c.branch === op.from) c.branch = op.to;
+        return step('branchRename', op.to);
+      case 'branchDelete':
+        c.locals = c.locals.filter((b) => b.name !== op.name);
+        return step('branchDelete', op.name);
+      case 'remoteBranchDelete':
+        c.remoteBranches = c.remoteBranches.filter((b) => b.remote !== op.remote || b.name !== op.name);
+        return null;
+      case 'tagCreate':
+        c.tags = [
+          { name: op.name, oid: op.commit, annotated: op.message != null, at: Date.now() },
+          ...c.tags,
+        ];
+        return step('tagCreate', op.name);
+      case 'tagDelete':
+        c.tags = c.tags.filter((x) => x.name !== op.name);
+        return step('tagDelete', op.name);
+      case 'remoteAdd':
+        c.remotes = [...c.remotes, { ...remote(op.name, 'sreed/atlas'), address: op.address }];
+        return null;
+      case 'remoteAddress':
+        c.remotes = c.remotes.map((r) => (r.name === op.name ? { ...r, address: op.address } : r));
+        return null;
+      case 'remoteRename':
+        c.remotes = c.remotes.map((r) => (r.name === op.from ? { ...r, name: op.to } : r));
+        c.remoteBranches = c.remoteBranches.map((b) => (b.remote === op.from ? { ...b, remote: op.to } : b));
+        return null;
+      case 'remoteRemove':
+        c.remotes = c.remotes.filter((r) => r.name !== op.name);
+        c.remoteBranches = c.remoteBranches.filter((b) => b.remote !== op.name);
+        return null;
+      case 'merge': {
+        const at = [...c.locals, ...c.remoteBranches].find((b) =>
+          'remote' in b ? `${b.remote}/${b.name}` === op.name : b.name === op.name,
+        );
+        if (at) this.#commit(c, `Merge ${op.name}`, '', [c.head ?? '', at.oid], []);
+        return step('merge', op.name);
+      }
+      case 'cherryPick': {
+        const picked = c.commits.find((x) => x.id === op.commit);
+        if (op.onto) {
+          c.branch = op.onto;
+          c.head = this.#local(c)?.oid ?? c.head;
+        }
+        if (picked) this.#commit(c, picked.subject, picked.body, [c.head ?? ''], picked.files);
+        return step('cherryPick', picked?.subject ?? '');
+      }
+      case 'revert': {
+        const reverted = c.commits.find((x) => x.id === op.commit);
+        this.#commit(c, `Revert "${reverted?.subject ?? ''}"`, '', [c.head ?? ''], reverted?.files ?? []);
+        return step('revert', reverted?.subject ?? '');
+      }
+      case 'reset': {
+        c.head = op.commit;
+        const local = this.#local(c);
+        if (local) local.oid = op.commit;
+        if (op.mode === 'hard') c.files = c.files.filter((f) => f.untracked);
+        return step('reset', op.commit.slice(0, 7));
+      }
+      case 'proceed':
+      case 'skip':
+      case 'abort':
+        c.op = null;
+        c.pending = null;
+        c.files = c.files.filter((f) => f.group !== 'conflict');
+        return null;
+      case 'stashPush': {
+        const taken = c.files.filter((f) => op.paths == null || op.paths.includes(f.path));
+        const message = op.message ?? `WIP on ${here()}`;
+        c.files = c.files.filter((f) => !taken.includes(f));
+        c.stashes = [
+          {
+            ref: {
+              index: 0,
+              oid: oid(`stash ${message} ${c.stashes.length} ${taken.length}`),
+              message,
+              branch: c.branch,
+              at: Date.now(),
+            },
+            files: taken,
+          },
+          ...c.stashes,
+        ];
+        return step('stashPush', message);
+      }
+      case 'stashPop':
+      case 'stashApply': {
+        const stash = c.stashes.find((s) => s.ref.oid === op.oid);
+        if (!stash) return null;
+        const there = new Set(c.files.map((f) => f.path));
+        c.files = [...c.files, ...stash.files.filter((f) => !there.has(f.path))];
+        if (op.op === 'stashPop') c.stashes = c.stashes.filter((s) => s !== stash);
+        return step(op.op, stash.ref.message);
+      }
+      case 'stashDrop': {
+        const stash = c.stashes.find((s) => s.ref.oid === op.oid);
+        c.stashes = c.stashes.filter((s) => s !== stash);
+        return step('stashDrop', stash?.ref.message ?? '');
+      }
+      case 'stashRename':
+        c.stashes = c.stashes.map((s) =>
+          s.ref.oid === op.oid ? { ...s, ref: { ...s.ref, message: op.message } } : s,
+        );
+        return step('stashRename', op.message);
+      case 'stashBranch': {
+        const stash = c.stashes.find((s) => s.ref.oid === op.oid);
+        c.locals.push({ name: op.name, oid: c.head ?? '', upstream: null, worktree: null });
+        c.branch = op.name;
+        c.files = [...c.files, ...(stash?.files ?? [])];
+        c.stashes = c.stashes.filter((s) => s !== stash);
+        return null;
+      }
+      case 'worktreeLock':
+      case 'worktreeUnlock':
+        c.worktrees = c.worktrees.map((w) =>
+          w.path === op.path ? { ...w, locked: op.op === 'worktreeLock' } : w,
+        );
+        return null;
+      case 'worktreeRemove':
+      case 'worktreeForget':
+        c.worktrees = c.worktrees.filter((w) => w.path !== op.path);
+        return null;
+      case 'undo':
+      case 'redo':
+        return op.op;
+      default:
+        return null;
+    }
+  }
+
+  // ---- The commands ----
+
+  api(): GitApi {
+    const at = <T>(id: string, read: (repo: Repo) => T | Promise<T>) => {
+      const repo = this.#find(id);
+      return repo ? Promise.resolve(read(repo)).then((data) => ok(data)) : refused('repoUnknown');
+    };
+    return fakeGitApi({
+      gitRepos: async () => {
+        await wait(20);
+        return ok(this.list());
+      },
+      gitRepo: async (id, level) => {
+        await wait(15);
+        if (this.#world.flags.has('git-unreadable')) return refused('gitFailed', 'index file corrupt');
+        return at(id, (repo) =>
+          level === 'brief' ? { ...this.detail(repo), files: [] } : this.detail(repo),
+        );
+      },
+      gitRefs: async (id) => {
+        await wait(15);
+        return at(id, (repo) => this.refs(repo));
+      },
+      gitGraph: async (id, tips, skip, limit, channel) => {
+        const repo = this.#find(id);
+        if (!repo) return refused('repoUnknown');
+        if (this.#world.flags.has('git-graph-load')) await wait(60_000);
+        if (this.#world.flags.has('git-graph-failed'))
+          return refused('gitFailed', 'loose object 9f31c0a is corrupt');
+        await wait(10);
+        const c = repo.content;
+        const wanted = this.#reach(c, tips);
+        const all = c.commits.filter((x) => wanted.has(x.id));
+        const page = all.slice(skip, skip + limit);
+        const authors: { name: string; email: string }[] = [];
+        for (let i = 0; i < page.length;) {
+          const size = i === 0 ? 300 : 2000;
+          const known = authors.length;
+          const rows: GraphRow[] = page.slice(i, i + size).map((x) => {
+            let author = authors.findIndex((a) => a.email === x.author.email);
+            if (author < 0) author = authors.push(x.author) - 1;
+            return { id: x.id, parents: x.parents, author, at: x.at, subject: x.subject };
+          });
+          channel.onmessage({ authors: authors.slice(known), rows });
+          i += size;
+          if (i < page.length) await wait(0);
+        }
+        return ok({ total: page.length, more: skip + limit < all.length, ordered: true });
+      },
+      gitFind: async (id, text) =>
+        at(id, (repo) =>
+          repo.content.commits
+            .filter((x) => x.subject.toLowerCase().includes(text.toLowerCase()))
+            .map((x) => x.id)
+            .slice(0, 200),
+        ),
+      gitCommitView: async (id, commit) => {
+        await wait(25);
+        const repo = this.#find(id);
+        const c = repo?.content;
+        const stash = c?.stashes.find((s) => s.ref.oid === commit);
+        const found = c?.commits.find((x) => x.id === commit);
+        if (!repo || !c || (!found && !stash)) return refused('gone', 'this commit is not here');
+        const byId = new Map(c.commits.map((x) => [x.id, x]));
+        const view: CommitView = {
+          id: commit,
+          parents: (found?.parents ?? []).map((p) => ({ id: p, subject: byId.get(p)?.subject ?? '' })),
+          subject: found?.subject ?? stash?.ref.message ?? '',
+          body: found?.body ?? '',
+          author: found?.author ?? SAM,
+          at: found?.at ?? stash?.ref.at ?? 0,
+          committer: null,
+          committedAt: found?.at ?? 0,
+          files: found?.files ?? stash?.files ?? [],
+          filesTruncated: false,
+          inHead: this.#reach(c, [c.head]).has(commit),
+          pushed: this.#reach(
+            c,
+            c.remoteBranches.map((b) => b.oid),
+          ).has(commit),
+          refs: [],
+        };
+        return ok(view);
+      },
+      gitDiff: async (id, source) => {
+        await wait(20);
+        return at(id, () => this.#diff(source));
+      },
+      gitConflict: async (id, path) =>
+        at(id, (): ConflictView => ({
+          path,
+          kind: 'bothChanged',
+          current: { label: 'main', exists: true, binary: false, size: 120 },
+          incoming: { label: 'task/git-hunks', exists: true, binary: false, size: 140 },
+          base: null,
+          text: null,
+          version: null,
+          encoding: null,
+          markers: true,
+        })),
+      gitPrs: async (id) => {
+        const { prs } = gitMockValues;
+        if (prs === 'loading') await wait(60_000);
+        return at(id, (repo) =>
+          prs === 'error'
+            ? {
+                ...NO_PRS,
+                state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
+              }
+            : prs === 'none'
+              ? NO_PRS
+              : repo.prs,
+        );
+      },
+      gitOp: async (id, op, answer, channel) => {
+        const repo = this.#find(id);
+        if (!repo) return refused('repoUnknown');
+        return ok(await this.run(repo, op as GitOp, answer, (event) => channel.onmessage(event)));
+      },
+      gitOpCancel: async (op) => {
+        this.#running.get(op)?.('cancelled');
+        return ok(null);
+      },
+      gitOutput: async (op) => {
+        const text = this.#outputs.get(op);
+        return text === undefined ? refused('gone') : ok(text);
+      },
+      gitInit: async () => {
+        await wait(150);
+        this.#folder = { state: 'ok' };
+        const main = atlas(this.#now);
+        main.content = {
+          ...main.content,
+          head: null,
+          commits: [],
+          locals: [],
+          remotes: [],
+          remoteBranches: [],
+          tags: [],
+          stashes: [],
+          worktrees: [],
+        };
+        main.prs = NO_PRS;
+        this.repos.push(main);
+        return ok(this.list());
+      },
+      gitTrustFolder: async () => {
+        await wait(150);
+        this.#folder = { state: 'ok' };
+        this.repos.push(atlas(this.#now));
+        return ok(this.list());
+      },
+      gitClone: async (_project, _url, _profile, channel) => {
+        const id = ++this.#op;
+        channel.onmessage({ kind: 'started', id, cancellable: true });
+        for (const percent of [12, 45, 80]) {
+          channel.onmessage({ kind: 'progress', phase: 'Receiving objects', percent, line: null });
+          await wait(this.#world.flags.has('git-running') ? 60_000 : 250);
+        }
+        this.#folder = { state: 'ok' };
+        const main = atlas(this.#now);
+        this.repos.push(main);
+        return ok({ kind: 'done' as const, detail: this.detail(main), refsMoved: true, note: null });
+      },
+      gitWatch: async (_project, channel) => {
+        const id = ++this.#watch;
+        this.#channels.set(id, channel.onmessage);
+        return ok(id);
+      },
+      gitUnwatch: async (id) => {
+        this.#channels.delete(id);
+        return ok(null);
+      },
+      gitWorktreeCheck: async (repo, path) => {
+        await wait(120);
+        return at(repo, (r) => this.#removal(r, path));
+      },
+    });
+  }
+}
+
+export const git: MockArea = {
   flags: {
-    'git-fails': 'Git cannot read any project (the Git tab says so, with Try again)',
+    'git-repos': 'six repositories in the first project of the picture',
+    'git-partial': 'the look through the folder stopped before it found every repository',
+    'git-none': 'no repository in the folder',
+    'git-foreign': 'the folder belongs to another Windows user',
+    'git-load': 'the folder is being looked through',
+    'git-bare': 'a bare repository',
+    'git-damaged': 'a damaged repository',
+    'git-gone': 'the folder is gone',
+    'git-refused': 'the workspace guard refuses the folder',
+    'git-nogit': 'Git is not installed',
+    'git-oldgit': 'Git is too old',
+    'git-unreadable': 'the state of the repository cannot be read',
+    'git-local': 'a repository without a remote',
+    'git-clean': 'no changes',
+    'git-staged': 'everything is staged',
+    'git-conflict': 'a merge with conflicts',
+    'git-rebase': 'a rebase with conflicts',
+    'git-detached': 'a detached HEAD',
+    'git-unborn': 'no commit yet',
+    'git-behind': 'the upstream has commits',
+    'git-rewritten': 'the branch was rewritten after a push',
+    'git-submodules': 'a submodule is behind',
+    'git-undo': 'there is something to undo',
+    'git-undo-pushed': 'the commit Undo would take back is pushed',
+    'git-undo-changed': 'the files changed since the step Undo and Redo would take back',
+    'git-running': 'operations go on until they are cancelled',
+    'git-graph-load': 'the history is on its way',
+    'git-graph-failed': 'the history cannot be read',
+    'git-big': '20 000 commits',
+    'git-many': '3 000 changed files',
+    'git-worktree': 'the open chat runs in a worktree',
   },
   init: (world) => {
-    useGitApi(
-      fakeGitApi({
-        gitRepos: (projectId) => {
-          if (world.flags.has('git-fails'))
-            return refused('gitFailed', 'git.exe did not start: access denied');
-          const at = world.projects.findIndex((p) => p.id === projectId);
-          const project = world.projects[at];
-          if (!project) return refused('projectUnknown');
-          const repo = repoView({
-            id: (at + 1).toString(16).padStart(16, '0'),
-            key: `${project.path.toLowerCase()}\\.git`,
-            name: project.name,
-            path: project.path,
-          });
-          return ok(repoList({ repos: [repo] }));
-        },
-      }),
-    );
+    gitMockValues.error = '';
+    gitMockValues.need = '';
+    gitMockValues.prs = '';
+    if (!world.flags.has('ref')) {
+      useGitApi(
+        fakeGitApi({
+          gitRepos: () => ok({ folder: { state: 'none' }, repos: [], scanning: false, partial: false }),
+        }),
+      );
+      return;
+    }
+    const mock = new MockGit(world);
+    const api = mock.api();
+    const none = () => ok({ folder: { state: 'none' as const }, repos: [], scanning: false, partial: false });
+    // Only the first project has them.
+    useGitApi({
+      ...api,
+      gitRepos: (project, rescan) => (project === ATLAS ? api.gitRepos(project, rescan) : none()),
+    });
+  },
+  reference: (world) => {
+    if (world.flags.has('git-worktree'))
+      world.chats = world.chats.map((c) => (c.id === 'done' ? { ...c, worktreeId: 'wt-mock1' } : c));
   },
 };

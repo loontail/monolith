@@ -338,7 +338,6 @@ pub struct Entry {
     pub checks: String,
     pub program: String,
     pub detect: Vec<String>,
-    pub updates: bool,
 }
 
 impl Entry {
@@ -353,7 +352,6 @@ impl Entry {
             checks: "[]".into(),
             program: program.into(),
             detect: Vec::new(),
-            updates: false,
         }
     }
 
@@ -362,8 +360,7 @@ impl Entry {
     }
 }
 
-/// A catalog TOML whose entries all point at `fixture`, with an npm-style Node runtime when
-/// `node` is given.
+/// A catalog TOML whose entries all point at `fixture`.
 pub fn catalog_toml(fixture: &Fixture, entries: &[&Entry]) -> String {
     let base = fixture.base();
     let host = fixture.host();
@@ -371,14 +368,6 @@ pub fn catalog_toml(fixture: &Fixture, entries: &[&Entry]) -> String {
     for e in entries {
         let platform = monolith_lsp_manager::catalog::Platform::current().as_str();
         let detect = e.detect.iter().map(|d| format!("{d:?}")).collect::<Vec<_>>().join(", ");
-        let updates = if e.updates {
-            format!(
-                "updates = {{ kind = \"githubLatest\", url = \"{base}/repos/{id}/releases/latest\", tag = \"v{{version}}\" }}\n",
-                id = e.id
-            )
-        } else {
-            String::new()
-        };
         out.push_str(&format!(
             r#"
 [[server]]
@@ -392,7 +381,7 @@ licence_url = "{base}/licence"
 homepage = "{base}/home"
 launch = {{ kind = "native", program = "{program}", args = ["--stdio"] }}
 detect = {{ path = [{detect}] }}
-{updates}
+
 [server.source]
 kind = "github"
 label = "fixture"
@@ -475,6 +464,25 @@ pub fn progress() -> impl Fn(monolith_lsp_manager::install::Progress) + Sync {
 /// The lsp-test-server binary.
 pub fn test_server() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_lsp-test-server"))
+}
+
+/// The view of one language.
+pub fn language(m: &Manager, id: &str, env: &[(String, String)]) -> monolith_lsp_manager::LanguageView {
+    m.overview(env).languages.into_iter().find(|l| l.id == id).expect("the language is listed")
+}
+
+/// The process environment with `dir` as its only `PATH` entry.
+pub fn path_env(dir: &Path) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = process_env()
+        .into_iter()
+        .filter(|(k, _)| {
+            !["PATH", "ProgramFiles", "APPDATA", "USERPROFILE", "JAVA_HOME", "GOBIN", "GOPATH"]
+                .iter()
+                .any(|n| k.eq_ignore_ascii_case(n))
+        })
+        .collect();
+    env.push(("PATH".into(), dir.to_string_lossy().into_owned()));
+    env
 }
 
 /// The process environment as pairs (tests use it as the "default block").

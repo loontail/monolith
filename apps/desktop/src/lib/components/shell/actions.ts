@@ -1,9 +1,11 @@
 // What the actions of keys/actions.ts do (docs/design/redesign/shell.md 2.14). The chat's own
-// (Send, New line, Allow once, Deny, Stop) are the chat area's, Save is the editor's.
+// (Send, New line, Allow once, Deny, Stop) are the chat area's; Save, the modes and the jumps are a
+// file tab's.
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
-import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { focusPanelButton } from './panel';
 
 /**
@@ -41,6 +43,13 @@ function toggleRightSide(): void {
   if (follows) void focusPanelButton(layout.lastPanel);
 }
 
+/** The folder of the open chat's worktree, when the chat runs in one of this project's. */
+export function worktreeOf(projectId: string | null): string | null {
+  const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
+  if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
+  return worktrees.get(chat.session.worktreeId)?.path ?? null;
+}
+
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
 export async function addProject(): Promise<ProjectItem | null> {
   const added = await projects.addFromPicker();
@@ -60,6 +69,18 @@ export async function openLogs(): Promise<void> {
   }
 }
 
+/** The user went to another tab by key: a file's text takes the focus. */
+function go(move: () => void): void {
+  const before = layout.active.id;
+  move();
+  if (layout.active.id !== before && layout.active.kind === 'file') editorFocus.request(layout.active.id);
+}
+
+/** Finds a place in the file on screen: `:` a line, `@` a symbol. */
+function findInFile(query: ':' | '@'): void {
+  if (layout.active.kind === 'file' && layout.active.target) findFile(query);
+}
+
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   newChat: () => {
     ui.closeSearch();
@@ -67,8 +88,8 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   },
   search: () => ui.toggleSearch(),
   commands: () => {
-    if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
-    else ui.openSearch('>', 'commands');
+    if (ui.search.open && ui.searchScope === 'commands') ui.closeSearch();
+    else ui.openSearch('>');
   },
   leftSide: toggleSideBar,
   rightSide: toggleRightSide,
@@ -80,22 +101,25 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   settings: () => ui.openSettings(),
   findInFiles: () => layout.openPanel('files', { find: '' }),
   filesPanel: () => layout.openPanel('files', { list: 'tree' }),
-  closeTab: () => {
-    if (layout.closable(layout.active.id)) layout.close(layout.active.id);
-  },
-  reopenTab: () => layout.reopen(),
-  nextRecent: () => layout.cycle(1, 'recent'),
-  prevRecent: () => layout.cycle(-1, 'recent'),
-  nextTab: () => layout.cycle(1, 'strip'),
-  prevTab: () => layout.cycle(-1, 'strip'),
+  closeTab: () =>
+    go(() => {
+      if (layout.closable(layout.active.id)) layout.close(layout.active.id);
+    }),
+  reopenTab: () => go(() => layout.reopen()),
+  nextRecent: () => go(() => layout.cycle(1, 'recent')),
+  prevRecent: () => go(() => layout.cycle(-1, 'recent')),
+  nextTab: () => go(() => layout.cycle(1, 'strip')),
+  prevTab: () => go(() => layout.cycle(-1, 'strip')),
   chatTab: () => layout.goTo(1),
+  goToLine: () => findInFile(':'),
+  goToSymbol: () => findInFile('@'),
 };
 
 /** Runs an action of the window; false for one that another area handles. */
 export function runAction(id: ActionId): boolean {
   const n = tabNumber(id);
   if (n !== null) {
-    layout.goTo(n);
+    go(() => layout.goTo(n));
     return true;
   }
   const run = RUN[id];

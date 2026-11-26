@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An account signs in again, asked for from a menu, a chat or New chat (docs/design/redesign/
+  // An account signs in (again), asked for from a menu, a chat or New chat (docs/design/redesign/
   // accounts-settings.md 2.5, 2.6). In Settings the steps stand in the account's own card; the console
   // is always here, where there is room for it.
   import { AccountAvatar, Button, CardList, Dialog } from '$lib/components/ui';
@@ -13,11 +13,13 @@
 
   let view = $derived(accounts.view(link.account));
   let open = $derived(link.kind === 'again' && link.place === 'dialog' && view !== undefined);
+  // Named as the Sign-in card names its button (2.5): a signed-out account signs in.
+  let signedOut = $derived(view?.signIn === 'signedOut' || view?.signIn === 'needsSignIn');
 </script>
 
 <Dialog
   {open}
-  title={t('account.signIn.again')}
+  title={t(signedOut ? 'account.signIn.action' : 'account.signIn.again')}
   size={link.state === 'console' ? 'terminal' : 'sm'}
   onclose={(reason) => {
     if (reason !== 'outside' || !link.running) link.cancel();

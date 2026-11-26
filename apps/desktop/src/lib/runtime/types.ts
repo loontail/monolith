@@ -17,19 +17,18 @@ import type {
   LimitReset_Serialize,
   LineagePage_Serialize,
   PendingLinkView_Serialize,
-  PermissionRule_Serialize,
-  PermissionRules_Serialize,
   PolicyView_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
   TerminalEvent_Serialize,
   BaseOption_Serialize,
+  FileProblem_Serialize,
   ForeignWorktree_Serialize,
   RemovalCheck_Serialize,
   RemovalItem_Serialize,
-  RuleDescription_Serialize,
-  SettingsError_Serialize,
+  RuleRow_Serialize,
+  RulesView_Serialize,
   WorktreeCreated_Serialize,
   WorktreePlan_Serialize,
   Worktree_Serialize,
@@ -89,8 +88,12 @@ export type {
   PortRange,
   RemovalDone,
   RuleBehavior,
-  RuleEditability,
-  WorkspaceDirectory,
+  RuleRef,
+  RuleRemoved,
+  RuleRestored,
+  SettingsPlace,
+  ShownFile,
+  ToolScopeKind,
   WorktreeId,
 } from '$lib/ipc/bindings';
 
@@ -128,20 +131,19 @@ export type WorktreeBase = BaseOption_Serialize;
 /** A worktree the CLI made itself (its `worktrees` folder): listed, never touched. */
 export type ForeignWorktree = ForeignWorktree_Serialize;
 export type WorktreeCreated = WorktreeCreated_Serialize;
+export type { WorktreeBranch } from '$lib/ipc/bindings';
 /** The BG-56 checks before "Remove worktree…". */
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
 
 /**
- * The permission rules a chat's CLI applies (`list_permission_rules`, W3-07;
- * docs/design/permissions.md): read-only, never written by Monolith (L2). A rule's text is
- * verbatim and may hold hidden characters: show it through VisibleText.
+ * The permission rules of an account, from its settings files (docs/design/permissions.md). A rule's
+ * text is verbatim and may hold hidden characters: show it through `visibleText`.
  */
-export type PermissionRules = PermissionRules_Serialize;
-export type PermissionRule = PermissionRule_Serialize;
-export type RuleDescription = RuleDescription_Serialize;
-/** A settings file the CLI skipped (its rules are not in effect). */
-export type SettingsFileError = SettingsError_Serialize;
+export type RulesView = RulesView_Serialize;
+export type RuleRow = RuleRow_Serialize;
+/** A settings file that cannot be read. */
+export type FileProblem = FileProblem_Serialize;
 
 /** "Open when Windows starts" as the system has it (ADR 0027). */
 export type AutostartView = AutostartView_Serialize;
