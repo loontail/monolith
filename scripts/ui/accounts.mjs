@@ -248,6 +248,16 @@ export const scenes = {
       return error.height < 20 || `it takes ${error.height} px`;
     });
   }),
+  // Cancelled, but the folder could not be signed out now: said, and the next start does it.
+  ...accounts('link-later', ',link-wait,link-later', async (page) => {
+    await signIn(page, 500);
+    await page.locator('[data-link-account]').getByRole('button', { name: 'Cancel' }).click();
+    await page.locator('[data-link-account]').waitFor({ state: 'detached' });
+    await pause(page, 400);
+    await expectThat(page, 'the notice says it', () =>
+      document.querySelector('[data-overlay="notice"]')?.textContent?.includes('was not linked') || 'it does not',
+    );
+  }),
   ...accounts('link-cli-missing', ',cli-missing', openLink),
   ...accounts('link-console', ',link-notfinished', async (page) => {
     await signIn(page, 2000);

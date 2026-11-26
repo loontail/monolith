@@ -234,6 +234,7 @@ export const accounts: MockArea = {
     'link-refused': 'the organization does not allow the sign-in',
     'link-fail': 'the sign-in cannot be checked',
     'link-taken': 'the core says that the name is taken',
+    'link-later': 'a cancelled link cannot be signed out now',
     memory: 'the first project was used with the last account',
   },
   init: (world) => {
@@ -335,7 +336,9 @@ export const accounts: MockArea = {
         linkCancel: async () => {
           link?.run?.cancel();
           link = null;
-          return ok(null);
+          return world.flags.has('link-later')
+            ? fail('linkCleanupLater', 'Claude Code did not answer in time')
+            : ok(null);
         },
         linkStatus: async () => ok(null),
         signIn: async (profileId, mode, stopChats, on) => {
