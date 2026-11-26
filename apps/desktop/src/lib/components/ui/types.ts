@@ -75,6 +75,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
+  steady?: boolean;
 }
 
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
@@ -88,6 +90,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   variant?: 'ghost' | 'outline' | 'primary';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
+  /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
+  steady?: boolean;
   tip?: Side | false;
 }
 
@@ -514,8 +518,13 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   label: string;
   /** `none`: the focus stays where it is (a field outside that the rows belong to). */
   initialFocus?: 'first' | 'none';
-  /** What it hangs from, where that is not the trigger. */
+  /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /**
+   * What a press does not close it from: the field its rows belong to (with `initialFocus="none"`
+   * that is the anchor), or a button that opens and closes it and is not its trigger.
+   */
+  keep?: HTMLElement | null;
   ref?: HTMLElement | null;
   children: Snippet;
 }
@@ -698,7 +707,7 @@ export interface SettingRowProps extends Plain {
 }
 
 export interface ItemRowProps extends Plain {
-  size?: 'two' | 'one' | 'compact';
+  size?: 'two' | 'one' | 'compact' | 'popover';
   mark?: MarkState;
   icon?: IconComponent;
   iconSize?: number;
