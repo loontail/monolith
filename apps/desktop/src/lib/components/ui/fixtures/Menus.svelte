@@ -99,6 +99,8 @@
     />
     <Menu.Toggle bind:checked={on}>Word wrap</Menu.Toggle>
     <Menu.Item disabled onselect={() => log('never')}>Disabled</Menu.Item>
-    <Menu.Item danger onselect={() => log('delete')}>Delete…</Menu.Item>
+    <Menu.Item danger onselect={(_, user) => log(user.isTrusted ? 'delete by the user' : 'delete')}>
+      Delete…
+    </Menu.Item>
   </Menu.Content>
 </Menu.Root>

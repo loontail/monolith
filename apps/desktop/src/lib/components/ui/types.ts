@@ -443,7 +443,8 @@ export interface MenuItemProps {
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
   busy?: boolean;
-  onselect: (event: Event) => void;
+  /** `user`: whether the user's own pointer or key chose it (a click a store may take). */
+  onselect: (event: Event, user: UserEvent) => void;
 }
 
 export interface MenuPicksProps {
