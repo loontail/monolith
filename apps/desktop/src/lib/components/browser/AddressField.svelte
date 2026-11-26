@@ -73,7 +73,11 @@
     loopback: { icon: Laptop, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
   };
-  let mark = $derived(site === 'none' ? null : MARK[site]);
+  /**
+   * The mark tells of the page under the field: it stands only while the field names that page, not
+   * beside what is typed or was refused.
+   */
+  let mark = $derived(site === 'none' || editing || page.draft !== null ? null : MARK[site]);
   let markText = $derived(site === 'file' && !web ? t('browser.state.offline') : mark ? t(mark.text) : '');
 
   // The servers are read while a blank tab is on screen in a visible window, and only then.
@@ -164,7 +168,7 @@
   data-browser-field={site}
   data-measure="browser-field"
 >
-  {#if mark && !editing}
+  {#if mark}
     {@const Icon = mark.icon}
     <Tip text={markText} side="top">
       {#snippet children({ props })}

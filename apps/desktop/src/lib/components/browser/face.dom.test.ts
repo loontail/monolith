@@ -3,7 +3,7 @@
 // blank tab. No state, strip or menu offers another account (C5).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { escInView, paneHasKeys, type BrowserStatus, type Prompt } from '$lib/browser/model';
+import { escInView, paneHasKeys, type BrowserStatus, type Prompt, type TabInfo } from '$lib/browser/model';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type BrowserProfile } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -76,6 +76,25 @@ async function settled(): Promise<void> {
   for (let i = 0; i < 100 && ($('[data-answer="accept"]') as HTMLButtonElement).disabled; i++) await wait(20);
 }
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+
+/** A page of tab 7 at `url`, there. */
+const tabInfo = (url: string): TabInfo => ({
+  id: 7,
+  identity: { kind: 'private' },
+  opener: null,
+  local: false,
+  web: [],
+  url,
+  title: '',
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  error: null,
+  crashed: false,
+  zoom: 100,
+  ready: true,
+  document: 1,
+});
 
 beforeEach(() => {
   useBrowserPort({ ...notConnectedBrowser, available: true });
@@ -364,6 +383,23 @@ describe('the address', () => {
     const pick = vi.spyOn(browser, 'searchWith').mockResolvedValue();
     await press('Enter');
     expect(pick.mock.calls).toEqual([['browser:1', 'google', 'svelte runes']]);
+  });
+
+  it('shows the site’s mark only beside the page’s own address', async () => {
+    page.tab = 7;
+    page.info = tabInfo('http://localhost:3000/issues');
+    // A new tab starts in the field; at rest it shows the page.
+    field().blur();
+    await settle();
+    expect($('[data-browser-site]').dataset.browserSite).toBe('loopback');
+    // Typed and left, or refused: the field names another site than the page under it.
+    page.draft = 'claude.ai';
+    await settle();
+    expect(document.querySelector('[data-browser-site]')).toBeNull();
+    expect(field().value).toBe('claude.ai');
+    page.draft = null;
+    await settle();
+    expect($('[data-browser-site]').dataset.browserSite).toBe('loopback');
   });
 
   it('closes the list with Esc, and puts the address back with the next one', async () => {
