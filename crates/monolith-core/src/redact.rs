@@ -55,8 +55,9 @@ fn is_key_char(c: char) -> bool {
 /// Masks, in any text: `Bearer <token>`, `Basic <credential>`, `sk-…` and `sess-…` keys, the
 /// access tokens of Git hosts, JSON Web Tokens, the values
 /// of `token=` (so `access_token=`, `refresh_token=`, `id_token=` and `MONOLITH_BRIDGE_TOKEN=`
-/// too) and of a JSON `…token` key, long `code=` and `state=` values, and the user, query and
-/// fragment of URLs. The rest of a URL is text like any other.
+/// too), of `password=` (git's credential protocol) and of a JSON `…token` key, long `code=` and
+/// `state=` values, and the user, query and fragment of URLs. The rest of a URL is text like any
+/// other.
 pub fn redact(input: &str) -> Cow<'_, str> {
     if !needs_redaction(input) {
         return Cow::Borrowed(input);
@@ -90,7 +91,9 @@ pub fn redact(input: &str) -> Cow<'_, str> {
 
 fn needs_redaction(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
-    ["bearer ", "basic ", "sk-", "sess-", "token", "code=", "state=", "eyj"].iter().any(|n| lower.contains(n))
+    ["bearer ", "basic ", "sk-", "sess-", "token", "password=", "code=", "state=", "eyj"]
+        .iter()
+        .any(|n| lower.contains(n))
         || HOST_TOKENS.iter().any(|p| s.contains(p))
         || (s.contains(URL) && s.contains(['?', '#', '@']))
 }
@@ -156,6 +159,17 @@ fn secret_at(rest: &str, prev: Option<char>) -> Option<(usize, usize)> {
                 }
             }
         }
+    }
+    if let Some(len) = starts_with_ci(rest, "password=") {
+        let quoted_value = quoted(&rest[len..]).map(|(start, n)| (len + start, n));
+        // One pair of a list (`Server=db;Password=…;Timeout=3`, `…&password=…&page=2`) ends where
+        // the list's separator comes again; the credential protocol's line ends at its end.
+        let value = match prev {
+            Some(';') => run(len, |c| !c.is_whitespace() && c != ';'),
+            Some('&') => run(len, |c| !c.is_whitespace() && c != '&'),
+            _ => run(len, |c| !c.is_whitespace()),
+        };
+        return Some(quoted_value.unwrap_or((len, value)));
     }
     let name = starts_with_ci(rest, "token")?;
     if let Some(value) = rest[name..].strip_prefix('=') {
@@ -300,6 +314,26 @@ mod tests {
             let token = format!("{prefix}{}", "a1B2c3D4e5F6");
             assert_eq!(redact(&format!("x {token}, y")), format!("x {prefix}[redacted], y"), "{prefix}");
         }
+    }
+
+    #[test]
+    fn a_password_of_the_credential_protocol_is_masked() {
+        assert_eq!(
+            redact(
+                "username=sam
+password=s3cr#t!
+"
+            ),
+            "username=sam
+password=[redacted]
+"
+        );
+        assert_eq!(redact("password=p@ss/w0rd&x next"), "password=[redacted] next");
+        assert_eq!(redact(r#"password="a b" next"#), r#"password="[redacted]" next"#);
+        assert_eq!(redact("the password is wrong"), "the password is wrong");
+        // A pair of a connection string or a form keeps the pairs after it.
+        assert_eq!(redact("Server=db;Password=a&b;Timeout=3"), "Server=db;Password=[redacted];Timeout=3");
+        assert_eq!(redact("user=sam&password=a;b&page=2"), "user=sam&password=[redacted]&page=2");
     }
 
     #[test]

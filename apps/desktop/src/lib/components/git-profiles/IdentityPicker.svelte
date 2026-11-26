@@ -32,8 +32,12 @@
       ? face.profile.label
       : face.kind === 'own'
         ? face.label
-        : t('gitProfiles.picker.choose'),
+        : face.kind === 'none'
+          ? t('gitProfiles.picker.choose')
+          : '',
   );
+  /** A write runs in the repository, or who commits there is not read yet. */
+  let off = $derived(repo.running.length > 0 || face.kind === 'unknown');
 
   // A failure's "Choose" opens it.
   $effect(() => {
@@ -56,16 +60,21 @@
 </script>
 
 <Menu.Root kind="pick" bind:open>
-  <Menu.Trigger disabled={repo.running.length > 0}>
+  <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
+      <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. -->
       <Button
         {...props}
         variant="ghost"
         size="sm"
         chevron
-        class="max-w-[170px]"
-        disabled={repo.running.length > 0}
-        aria-label={face.kind === 'none' ? label : t('gitProfiles.picker.label', { label })}
+        steady
+        class={face.kind === 'none' ? 'max-w-[200px]' : 'max-w-[170px]'}
+        disabled={off}
+        aria-label={face.kind === 'none' || face.kind === 'unknown'
+          ? label || t('gitProfiles.picker.head')
+          : t('gitProfiles.picker.label', { label })}
+        aria-busy={face.kind === 'unknown' ? 'true' : undefined}
         data-identity-picker={face.kind}
         data-measure="identity-chip"
       >
@@ -82,7 +91,7 @@
             dim={writing}
           />
         {/snippet}
-        <span class={['truncate', face.kind === 'none' && 'text-attention']}>{label}</span>
+        {#if label}<span class={['truncate', face.kind === 'none' && 'text-attention']}>{label}</span>{/if}
       </Button>
     {/snippet}
   </Menu.Trigger>

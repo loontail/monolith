@@ -39,6 +39,18 @@ export function openers(): HTMLElement[] {
 }
 
 /**
+ * A press outside an overlay closed it: the control it pressed gets the focus, as it would have
+ * without the overlay's trap, which held it while the press closed the overlay. False where what was
+ * pressed takes no focus.
+ */
+export function focusPressed(at: Node): boolean {
+  const el = (at instanceof Element ? at : at.parentElement)?.closest<HTMLElement>(FOCUSABLE);
+  if (!el?.isConnected || el.closest('[inert], [hidden]')) return false;
+  el.focus({ preventScroll: true });
+  return document.activeElement === el;
+}
+
+/**
  * The overlay `from` closes: the focus goes back to the first of `back` that is still there, unless
  * the user has put it somewhere else meanwhile.
  */

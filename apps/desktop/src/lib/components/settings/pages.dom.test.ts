@@ -126,6 +126,49 @@ describe('Projects', () => {
     await gone('[data-settings-group="folders"]');
   });
 
+  it('asks the core what runs: a background task, or a refusal for one, leaves only Close', async () => {
+    const buttons = (dialog: HTMLElement) =>
+      [...dialog.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    // A chat whose turn is over holds a background shell: the side bar shows it idle, the core does not.
+    core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 1 });
+    await openProjects('web-admin');
+    await projectMenu('Remove');
+    let dialog = await there('[data-remove-project]');
+    expect(core.projectRunning).toHaveBeenCalledWith('web-admin');
+    expect([dialog.textContent?.includes('A chat is running'), buttons(dialog)]).toEqual([true, ['Close']]);
+    await click(button(dialog, 'Close'));
+    await gone('[data-remove-project]');
+    // One starts after the dialog opened: the core refuses, and the dialog says what runs.
+    await projectMenu('Remove');
+    dialog = await there('[data-remove-project]');
+    expect(buttons(dialog)).toEqual(['Cancel', 'Remove']);
+    core.projectRemove.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'chatsRunning', message: '2 chats are running' },
+    });
+    core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
+    await click(button(dialog, 'Remove'));
+    expect([dialog.textContent?.includes('2 chats are running'), buttons(dialog)]).toEqual([true, ['Close']]);
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    await click(button(dialog, 'Close'));
+    await gone('[data-remove-project]');
+    // Another reason is said, with Try again.
+    await projectMenu('Remove');
+    dialog = await there('[data-remove-project]');
+    core.projectRemove.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', code: null, message: 'disk full' },
+    });
+    await click(button(dialog, 'Remove'));
+    expect([dialog.querySelector('[role="alert"]')?.textContent?.trim(), buttons(dialog)]).toEqual([
+      'Not removed: disk full',
+      ['Cancel', 'Try again'],
+    ]);
+    await click(button(dialog, 'Cancel'));
+    await gone('[data-remove-project]');
+    core.projectRemove.mockClear();
+  });
+
   it('is removed only by the dialog’s Remove, and never while one of its chats works', async () => {
     await openProjects('loontail-launcher');
     await projectMenu('Remove');
@@ -144,6 +187,25 @@ describe('Projects', () => {
     expect(core.projectRemove).toHaveBeenCalledExactlyOnceWith('web-admin', false);
     expect(isOpen()).toBe(true);
     expect(all('[data-master] [role="tab"]').map((t) => t.textContent?.trim())).not.toContain('web-admin');
+  });
+
+  it('a list that could not be read is read once more, says why it could not, and Try again reads it', async () => {
+    const before = app.projects;
+    app.projects = [];
+    app.projectsRead = false;
+    let answer: (value: unknown) => void = () => undefined;
+    core.projectsList.mockImplementationOnce(() => new Promise((done) => (answer = done)) as never);
+    ui.openSettings('projects');
+    await there('[data-master-loading]');
+    // While it is read once more it is on its way, not failed.
+    expect(all('[data-row-state="failed"]')).toHaveLength(0);
+    answer({ status: 'error', error: { kind: 'storage', message: 'The database is locked' } });
+    const failed = await there('[data-row-state="failed"]');
+    expect(failed.textContent).toContain('Projects could not be read');
+    expect(failed.textContent).toContain('The database is locked');
+    await click(button(failed, 'Try again'));
+    await there('[data-master] [role="tab"]');
+    expect([app.projectsRead, app.projectsFailed, app.projects.length]).toEqual([true, null, before.length]);
   });
 
   it('renames in Settings: the window stays, the side bar does not rename', async () => {

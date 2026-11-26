@@ -16,20 +16,22 @@ import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
+import { fileGit } from './fileGit';
 import { git } from './git';
 import { gitProfilesMocks } from './gitProfiles';
 import { library } from './library';
 import { lsp } from './lsp';
 import { mcpLibrary } from './mcpLibrary';
 import { notices } from './notices';
-import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
 import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
+import { rules } from './rules';
 import { running } from './running';
 import { projects } from './projects';
+import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -73,8 +75,10 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   extensions,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
-  // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
-  permissions,
+  // What was written in the chats, for Search.
+  search,
+  // Settings, Permissions: the rules of the settings files.
+  rules,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
   // Git of the picture's first project (its own port, $lib/git/api).
@@ -82,6 +86,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // The Git profiles of the pictures (their own port, $lib/git-profiles/port); after git: a pick
   // changes its repositories.
   gitProfiles: gitProfilesMocks,
+  // After git: where a file is in those repositories, and one file's changes and authors.
+  fileGit,
   // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
   previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.

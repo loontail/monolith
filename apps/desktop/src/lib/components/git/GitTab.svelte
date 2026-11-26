@@ -2,8 +2,9 @@
   // "Git: <project>" (docs/design/redesign/git.md 2.5, 2.8): the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { git } from '$lib/git';
+  import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
@@ -21,6 +22,16 @@
   const t = i18n.t;
 
   let projectId = $derived(tab.projectId ?? '');
+  // A tab that opens shows the graph with the uncommitted changes selected (2.5), unless the click that
+  // opened it asked for a commit or a file of it.
+  untrack(() => {
+    const opened = git.shown(tab.projectId ?? '', 'tab');
+    if (opened && gitUi.aimed !== opened.id) {
+      opened.select({ kind: 'work' });
+      opened.centre = null;
+    }
+    gitUi.aimed = null;
+  });
   $effect(() => {
     if (visible && projectId) return git.attach(projectId);
   });
@@ -92,11 +103,12 @@
     event.stopPropagation();
   }
 
+  // The keys do what the tools would; a tool that is off does nothing.
   function undo() {
-    if (repo?.detail?.undo && repo.detail.op === null && !repo.busy('index')) void repo.undo();
+    if (repo && undoable(repo.detail, 'undo') && !repo.busy('index')) void repo.undo();
   }
   function redo() {
-    if (repo?.detail?.redo && repo.detail.op === null && !repo.busy('index')) void repo.redo();
+    if (repo && undoable(repo.detail, 'redo') && !repo.busy('index')) void repo.redo();
   }
 </script>
 

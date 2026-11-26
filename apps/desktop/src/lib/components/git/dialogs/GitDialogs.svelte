@@ -98,17 +98,6 @@
       }}
       onclose={close}
     />
-  {:else if d.kind === 'deleteBranch'}
-    <ConfirmDialog
-      {open}
-      title={t('git.dialog.deleteBranch', { name: visibleText(d.name) })}
-      confirm={{ label: t('git.dialog.delete'), danger: true }}
-      onconfirm={() => {
-        close();
-        void d.repo.act({ op: 'branchDelete', name: d.name });
-      }}
-      oncancel={close}
-    />
   {:else if d.kind === 'deleteTag'}
     <ConfirmDialog
       {open}

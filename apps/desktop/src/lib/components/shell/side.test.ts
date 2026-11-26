@@ -4,6 +4,7 @@
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMark } from '$lib/attention/marks';
+import { commands } from '$lib/ipc/bindings';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -139,6 +140,7 @@ describe('the side bar', () => {
     app.loaded = app.chatsRead = app.projectsRead = false;
     ui.expanded.clear();
     ui.allShown.clear();
+    vi.restoreAllMocks();
   });
 
   it('counts the chats that need the user beside Inbox, in its name too', () => {
@@ -155,12 +157,15 @@ describe('the side bar', () => {
   });
 
   it('shows the keys of Search as they are bound', async () => {
+    // A core that keeps the keys: what it does not keep goes back (accounts-settings.md 5.1).
+    const kept = vi.spyOn(commands, 'settingsSet').mockResolvedValue({ status: 'ok', data: null });
+    vi.spyOn(commands, 'settingsGetAll').mockResolvedValue({ status: 'ok', data: {} });
     expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
-    // Shown at once, before it is saved.
-    const saved = keymap.put({ search: null });
+    await keymap.put({ search: null });
+    expect(kept).toHaveBeenLastCalledWith('ui.keymap', { search: null });
     expect(textOf(row(show(), 'search'))).toBe('Search');
-    await saved;
     await keymap.reset();
+    expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
   });
 
   it('has one mark per state, with its name; an idle chat has none', () => {
@@ -251,6 +256,11 @@ describe('the side bar', () => {
     app.loaded = true;
     app.projectsRead = false;
     expect(textOf(show())).toContain('Chats and projects could not be read Try again');
+    // A core that never answered is the centre's to say, with its own Try again.
+    app.unreachable = true;
+    expect(textOf(show())).not.toMatch(/could not be read|Try again|Loading/u);
+    expect(textOf(show())).toContain('Projects');
+    app.unreachable = false;
     app.projectsRead = true;
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');

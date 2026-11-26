@@ -11,6 +11,7 @@ mod accounts;
 mod attachments;
 mod autostart;
 mod browser;
+mod chats_search;
 mod extensions;
 mod external;
 mod fsproto;
@@ -20,6 +21,7 @@ mod instance;
 mod ipc;
 mod library;
 mod limits;
+mod link;
 mod links;
 mod logging;
 mod look;
@@ -30,6 +32,7 @@ mod notifications;
 mod office;
 mod ops;
 mod paths;
+mod permission_rules;
 mod platform;
 mod policy;
 mod profiles;
@@ -41,6 +44,7 @@ mod registry;
 mod runtime;
 mod sessions;
 mod settings;
+mod settings_files;
 mod shells;
 mod store;
 mod terminals;
@@ -225,6 +229,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
                 tracing::warn!(error = %e, "a second start cannot show this window");
             }
             tray::follow_setting(app.handle(), &limit_watch);
+            limit_watch.account_events.connect(app.handle());
             limits::start(app.handle(), &limit_watch);
             Ok(())
         })

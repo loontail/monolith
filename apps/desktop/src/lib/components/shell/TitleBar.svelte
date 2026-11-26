@@ -8,6 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, layout, win } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { toggleSideBar } from './actions';
   import { ready } from './start';
   import TabStrip from './TabStrip.svelte';
   import WindowControls from './WindowControls.svelte';
@@ -32,8 +33,9 @@
       keys={keymap.caps('leftSide')}
       icon={SideBar}
       active={layout.sideBar}
-      onclick={() => layout.setSideBar(!layout.sideBar)}
+      onclick={toggleSideBar}
       data-measure="title-toggle"
+      data-side-toggle
     />
     <div
       class={cn('flex items-center gap-[9px] pl-1 transition-opacity', !win.focused && 'opacity-50')}

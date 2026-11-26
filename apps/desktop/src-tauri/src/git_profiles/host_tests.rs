@@ -1,0 +1,770 @@
+//! A profile's hosts, sign-ins and keys in the app: the Connect dialog's flow, a host row's
+//! changes reaching the profile's repositories, looks at a sign-in, disconnecting and removing,
+//! the one way to a host's interface, and signing. Git's own `store` helper keeps tokens here;
+//! the hosts are the HTTPS fixture of fake-git-tools. No real Credential Manager, gh, glab,
+//! `~/.ssh` or host is reached.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+// The whole file is test code (the source scans read what comes before this mark).
+#[cfg(test)]
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use fake_git_tools::host::{HostFixture, Route};
+use monolith_core::{
+    ApiAccess, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState, IdentityChoice, SignInMethod,
+    Signing, SigningFormat, Timestamp,
+};
+use monolith_hosts::Client;
+
+use super::GitIdentities;
+use super::hosts::{GitHostPatch, HostApi};
+use super::signin::{AgainRequest, ConnectRequest, SignInAnswer, SignInEvent, Sink};
+use crate::git::tests::{Fixture, fixture_with};
+use crate::store::StoreHandle;
+
+/// Events a sign-in sent.
+#[derive(Clone, Default)]
+struct Seen(Arc<Mutex<Vec<SignInEvent>>>);
+
+impl Sink for Seen {
+    fn send(&self, event: SignInEvent) {
+        self.0.lock().unwrap().push(event);
+    }
+}
+
+impl Seen {
+    fn all(&self) -> Vec<SignInEvent> {
+        self.0.lock().unwrap().clone()
+    }
+
+    /// Waits for the last event of a sign-in.
+    fn end(&self) -> SignInEvent {
+        let until = Instant::now() + Duration::from_secs(60);
+        while Instant::now() < until {
+            if let Some(last) =
+                self.all().into_iter().find(|e| matches!(e, SignInEvent::Done { .. } | SignInEvent::Failed { .. }))
+            {
+                return last;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the sign-in did not end: {:?}", self.all());
+    }
+}
+
+/// The app with the hosts' fixture and git's `store` helper.
+struct Hosted {
+    f: Fixture,
+    ids: Arc<GitIdentities>,
+    fixture: HostFixture,
+    /// What git's `store` helper keeps.
+    creds: PathBuf,
+    /// The database's folder.
+    db: PathBuf,
+    /// The stand-ins' folder (empty: no Credential Manager, gh, glab or SSH).
+    stand_ins: PathBuf,
+}
+
+impl Hosted {
+    fn new() -> Option<Hosted> {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().join("data") };
+        std::fs::create_dir_all(paths.db()).unwrap();
+        let store = StoreHandle::open(&paths);
+        assert!(store.database().is_ok(), "a database on disk");
+        let f = fixture_with(&[], store)?;
+        let creds = f.tmp.path().join("creds");
+        f.git(&f.repo, &["remote", "add", "origin", "https://github.com/o/r"]);
+        let helper = format!("store --file '{}'", creds.display().to_string().replace('\\', "/"));
+        std::fs::write(
+            f.tmp.path().join("gitconfig"),
+            format!("[user]\n\tname = Test\n\temail = test@example.invalid\n[credential]\n\thelper = \"{helper}\"\n"),
+        )
+        .unwrap();
+        // Stand-ins that are not there: no Credential Manager, gh or glab; SSH's home is the
+        // app's own.
+        let empty = f.tmp.path().join("no-tools");
+        std::fs::create_dir_all(&empty).unwrap();
+        let app = f.rt.adapter.config().paths.clone();
+        let ids = Arc::new(GitIdentities {
+            stand_ins: Some(empty.clone()),
+            ..GitIdentities::new(&app, Arc::clone(&f.rt.store), f.rt.git.held())
+        });
+        let fixture = HostFixture::with_fakes();
+        *super::lock(&ids.client) =
+            Some(Arc::new(Client::with_test_root("0.0.0-test", &fixture.ca_der, &fixture.origin())));
+        let db = paths.db();
+        std::mem::forget(tmp);
+        Some(Hosted { f, ids, fixture, creds, db, stand_ins: empty })
+    }
+
+    /// An SSH program among the stand-ins, so that "SSH key" is offered (it is never run here).
+    /// Before the first look at the programs.
+    fn with_ssh(&self) {
+        let name = if cfg!(windows) { "fake-ssh.exe" } else { "fake-ssh" };
+        std::fs::write(self.stand_ins.join(name), "").unwrap();
+    }
+
+    fn keep(&self, line: &str) {
+        let mut kept = self.kept();
+        kept.push_str(line);
+        kept.push('\n');
+        std::fs::write(&self.creds, kept).unwrap();
+    }
+
+    fn put(&self, host: &GitHost) {
+        self.f.rt.store.database().unwrap().upsert_git_host(host).unwrap();
+    }
+
+    fn git(&self) -> Arc<monolith_git::Git> {
+        self.f.rt.git.git(&self.f.rt).unwrap()
+    }
+
+    fn profile(&self, id: &str, machine: bool) -> GitProfileId {
+        let db = self.f.rt.store.database().unwrap();
+        let profile = GitProfile {
+            id: GitProfileId::new(id),
+            label: id.to_uppercase(),
+            color: "#8457c9".into(),
+            author_name: format!("Sam {id}"),
+            author_email: format!("{id}@example.com"),
+            signing: Signing::default(),
+            machine,
+            position: u32::try_from(db.git_profiles().unwrap().len()).unwrap(),
+            created_at: Timestamp(1),
+        };
+        db.upsert_git_profile(&profile).unwrap();
+        profile.id
+    }
+
+    fn connect(&self, profile: &GitProfileId, token: &str) -> (Result<u32, crate::runtime::CommandError>, Seen) {
+        self.connect_to(profile, HostKind::Github, "https://GitHub.com/o/r", token)
+    }
+
+    /// Connects a host of `kind` with a token.
+    fn connect_to(
+        &self,
+        profile: &GitProfileId,
+        kind: HostKind,
+        address: &str,
+        token: &str,
+    ) -> (Result<u32, crate::runtime::CommandError>, Seen) {
+        let request = ConnectRequest {
+            kind,
+            address: address.into(),
+            method: SignInMethod::Token,
+            account: None,
+            token: Some(token.into()),
+            user: None,
+            ssh_key_id: None,
+            device: false,
+            repo: None,
+        };
+        let seen = Seen::default();
+        let git = self.git();
+        let started = self.ids.plan_connect(&self.f.rt, &self.f.view, &git, profile, request).and_then(|plan| {
+            let by = monolith_adapter_claude::structured::UserAction::clicked("git_host_connect");
+            self.ids.start_flow(&self.f.rt, &self.f.view, plan, by, Box::new(seen.clone()))
+        });
+        (started, seen)
+    }
+
+    /// Signs a host in again.
+    fn again(&self, host: &GitHostId, request: AgainRequest) -> (Result<u32, crate::runtime::CommandError>, Seen) {
+        let seen = Seen::default();
+        let git = self.git();
+        let started = self.ids.plan_again(&git, host, request).and_then(|plan| {
+            let by = monolith_adapter_claude::structured::UserAction::clicked("git_host_again");
+            self.ids.start_flow(&self.f.rt, &self.f.view, plan, by, Box::new(seen.clone()))
+        });
+        (started, seen)
+    }
+
+    /// The row of a host as it is kept.
+    fn row(&self, id: &GitHostId) -> GitHost {
+        let all = self.f.rt.store.database().unwrap().git_hosts().unwrap();
+        all.into_iter().find(|h| h.id == *id).unwrap()
+    }
+
+    fn hosts(&self, profile: &GitProfileId) -> Vec<GitHost> {
+        let all = self.f.rt.store.database().unwrap().git_hosts().unwrap();
+        all.into_iter().filter(|h| h.profile_id == *profile).collect()
+    }
+
+    fn kept(&self) -> String {
+        std::fs::read_to_string(&self.creds).unwrap_or_default()
+    }
+
+    fn pick(&self, profile: &GitProfileId) {
+        let repo = self.f.root_id();
+        let changed = self.ids.set(&self.f.rt, &self.f.view, &repo, &IdentityChoice::Profile(profile.clone())).unwrap();
+        assert!(changed.identity.drift.is_none());
+    }
+
+    fn local(&self) -> String {
+        self.f.git(&self.f.repo, &["config", "--local", "--list"])
+    }
+}
+
+fn host_row(profile: &GitProfileId, kind: HostKind, address: &str, method: SignInMethod, machine: bool) -> GitHost {
+    GitHost {
+        id: GitHostId::new(format!("{profile}-{address}")),
+        profile_id: profile.clone(),
+        kind,
+        flavour: None,
+        address: address.into(),
+        method,
+        machine_sign_in: machine,
+        username: Some("sam".into()),
+        user_id: Some("1".into()),
+        credential_user: Some("sam".into()),
+        commit_email: None,
+        account_email: None,
+        ssh: None,
+        api: ApiAccess::Full,
+        state: HostState::Connected,
+        checked_at: None,
+        position: 0,
+    }
+}
+
+#[test]
+fn a_host_offers_the_ways_that_are_on_this_computer() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let git = h.git();
+    let options = h.ids.host_options(Some(&git), &work, HostKind::Github, "https://GitHub.com/o/r.git").unwrap();
+    assert_eq!(options.address, "github.com");
+    assert_eq!(options.methods, [SignInMethod::Token], "a token is kept by git's store helper");
+    assert_eq!(options.default_method, Some(SignInMethod::Token));
+    assert!(options.token_url.unwrap().starts_with("https://github.com/settings/tokens/new"));
+    assert_eq!(h.ids.host_options(Some(&git), &work, HostKind::Ssh, "git@git.example.com").unwrap().methods, []);
+    for (address, code) in
+        [("http://github.com", "httpsOnly"), ("-x", "addressInvalid"), ("api.anthropic.com", "bannedHost")]
+    {
+        let e = h.ids.host_options(Some(&git), &work, HostKind::Github, address).unwrap_err();
+        assert_eq!(e.code.as_deref(), Some(code), "{address}");
+    }
+    // Nothing keeps a token: nothing is offered.
+    std::fs::write(h.f.tmp.path().join("gitconfig"), "[user]\n\tname = T\n\temail = t@x\n").unwrap();
+    assert!(h.ids.host_options(Some(&git), &work, HostKind::Gitea, "codeberg.org").unwrap().methods.is_empty());
+    let e = h.connect(&work, "fake-sam-1").0.unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("methodUnavailable"));
+}
+
+#[test]
+fn a_token_connects_its_profile_and_nothing_secret_is_left_where_it_should_not_be() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    h.pick(&work);
+    let (started, seen) = h.connect(&work, "fake-sam-31");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(seen.all().first(), Some(&SignInEvent::Checking));
+    assert_eq!((host.host.username.as_deref(), host.host.credential_user.as_deref()), (Some("sam"), Some("sam")));
+    assert_eq!((host.host.state, host.host.machine_sign_in), (HostState::Connected, false));
+    assert_eq!(h.hosts(&work), std::slice::from_ref(&host.host));
+    // git's helper keeps it; the profile's repository now signs in in the profile's namespace.
+    assert!(h.kept().contains("fake-sam-31"));
+    let local = h.local();
+    assert!(local.contains("credential.namespace=monolith-dev-work"), "{local}");
+    // The same host again is refused; another sign-in waits for this one.
+    assert_eq!(h.connect(&work, "fake-sam-32").0.unwrap_err().code.as_deref(), Some("hostExists"));
+    // Not in the events, not in the database.
+    let events = serde_json::to_string(&seen.all()).unwrap();
+    assert!(!events.contains("fake-sam-31"), "{events}");
+    let files = std::fs::read_dir(&h.db).unwrap();
+    for file in files.flatten() {
+        let bytes = std::fs::read(file.path()).unwrap_or_default();
+        assert!(!bytes.windows(11).any(|w| w == b"fake-sam-31"), "{}", file.path().display());
+    }
+    let request = ConnectRequest {
+        kind: HostKind::Github,
+        address: "x".into(),
+        method: SignInMethod::Token,
+        account: None,
+        token: Some("fake-sam-31".into()),
+        user: None,
+        ssh_key_id: None,
+        device: false,
+        repo: None,
+    };
+    assert!(!format!("{request:?}").contains("fake-sam-31"));
+    let again = AgainRequest { token: Some("fake-sam-31".into()), ..AgainRequest::default() };
+    assert!(!format!("{again:?}").contains("fake-sam-31"));
+    // A token nobody handed out is refused, and nothing is kept.
+    let home = h.profile("home", false);
+    let (started, seen) = h.connect(&home, "ghp_nobody");
+    started.unwrap();
+    assert_eq!(seen.end(), SignInEvent::Failed { code: "tokenRefused".into(), message: String::new() });
+    assert!(h.hosts(&home).is_empty() && !h.kept().contains("ghp_nobody"));
+}
+
+#[test]
+fn one_sign_in_at_a_time_and_cancel_ends_it_before_anything_is_kept() {
+    let Some(h) = Hosted::new() else { return };
+    h.fixture.route("/user", Route::Slow(Duration::from_secs(2)));
+    let (work, home) = (h.profile("work", false), h.profile("home", false));
+    let (first, seen) = h.connect(&work, "fake-slow-1");
+    let first = first.unwrap();
+    let second = h.connect(&home, "fake-sam-2").0.unwrap_err();
+    assert_eq!(second.code.as_deref(), Some("signInRunning"));
+    assert_eq!(
+        h.ids.answer_flow(first + 1, SignInAnswer::UseActual).unwrap_err().kind,
+        crate::runtime::CommandErrorKind::NotFound
+    );
+    h.ids.cancel_flow(first);
+    assert!(h.connect(&home, "fake-sam-3").0.is_ok(), "the next one may start");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        !seen.all().iter().any(|e| matches!(e, SignInEvent::Done { .. } | SignInEvent::Failed { .. })),
+        "{:?}",
+        seen.all()
+    );
+    assert!(h.hosts(&work).is_empty() && !h.kept().contains("fake-slow-1"));
+}
+
+#[test]
+fn a_host_row_changes_and_the_profiles_repositories_follow() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let row = host_row(&work, HostKind::Github, "github.com", SignInMethod::Token, false);
+    h.f.rt.store.database().unwrap().upsert_git_host(&row).unwrap();
+    h.pick(&work);
+    assert!(h.local().contains("user.email=work@example.com"));
+    let git = h.git();
+    let patch = |p: GitHostPatch| h.ids.update_host(&git, &h.f.view, &row.id, &p);
+    let saved =
+        patch(GitHostPatch { commit_email: Some("1+sam@users.noreply.github.com".into()), ..Default::default() })
+            .unwrap();
+    assert_eq!(saved.profile.hosts[0].host.commit_email.as_deref(), Some("1+sam@users.noreply.github.com"));
+    assert_eq!(saved.profile.hosts[0].commit_emails, ["1+sam@users.noreply.github.com"]);
+    assert!(h.local().contains("user.email=1+sam@users.noreply.github.com"), "{}", h.local());
+    patch(GitHostPatch { commit_email: Some(String::new()), ..Default::default() }).unwrap();
+    assert!(h.local().contains("user.email=work@example.com"));
+    let bad = patch(GitHostPatch { commit_email: Some("no".into()), ..Default::default() }).unwrap_err();
+    assert_eq!(bad.code.as_deref(), Some("emailInvalid"));
+    let gone = patch(GitHostPatch { method: Some(SignInMethod::CredentialManager), ..Default::default() }).unwrap_err();
+    assert_eq!(gone.code.as_deref(), Some("methodUnavailable"));
+    let view = serde_json::to_value(&saved.profile.hosts[0]).unwrap();
+    assert!(view.get("commitEmails").is_some() && view.get("accountEmail").is_some(), "{view}");
+}
+
+/// "Default key" of an SSH host: the key it was given goes, SSH chooses again.
+#[test]
+fn an_ssh_host_goes_back_to_the_key_ssh_chooses() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let key = monolith_core::SshKeyRef { path: "C:/keys/id_ed25519_work".into(), fingerprint: "SHA256:k".into() };
+    let row = GitHost {
+        ssh: Some(monolith_core::SshAuth { user: "git".into(), port: Some(2222), key: Some(key) }),
+        checked_at: Some(Timestamp(1)),
+        ..host_row(&work, HostKind::Ssh, "git.example.com", SignInMethod::SshKey, false)
+    };
+    h.put(&row);
+    let git = h.git();
+    let patch = GitHostPatch { key_id: Some(String::new()), ..Default::default() };
+    let saved = h.ids.update_host(&git, &h.f.view, &row.id, &patch).unwrap();
+    let ssh = saved.profile.hosts[0].host.ssh.clone().unwrap();
+    assert_eq!((ssh.user.as_str(), ssh.port, ssh.key), ("git", Some(2222), None));
+    // The next look is due: the sign-in is another one now.
+    assert_eq!(h.row(&row.id).checked_at, None);
+}
+
+#[test]
+fn a_look_at_a_sign_in_comes_at_most_every_five_minutes() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-41");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!() };
+    let git = h.git();
+    assert_eq!(h.ids.check_host(&git, &host.host.id).unwrap().host.state, HostState::Connected);
+    // Gone from the helper: not looked at again yet, then signed out.
+    std::fs::write(&h.creds, "").unwrap();
+    assert_eq!(h.ids.check_host(&git, &host.host.id).unwrap().host.state, HostState::Connected);
+    let mut old = h.hosts(&work).remove(0);
+    old.checked_at = Some(Timestamp(1));
+    h.f.rt.store.database().unwrap().upsert_git_host(&old).unwrap();
+    let looked = h.ids.check_host(&git, &host.host.id).unwrap();
+    assert_eq!(looked.host.state, HostState::SignedOut);
+    assert!(looked.host.checked_at.is_some_and(|t| t.0 > 1));
+}
+
+#[test]
+fn disconnecting_and_removing_sign_out_only_what_the_profile_keeps_on_its_own() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-51");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!() };
+    let git = h.git();
+    let saved = h.ids.disconnect(Some(&git), &h.f.view, &host.host.id).unwrap();
+    assert!(saved.profile.hosts.is_empty() && !h.kept().contains("fake-sam-51"));
+    // The user's own sign-in stays where it is.
+    let machine = h.profile("machine", true);
+    std::fs::write(&h.creds, "https://other:fake-sam-52@github.com\n").unwrap();
+    let mine = host_row(&machine, HostKind::Github, "github.com", SignInMethod::Token, true);
+    h.f.rt.store.database().unwrap().upsert_git_host(&mine).unwrap();
+    assert!(h.ids.remove_plan(&machine).unwrap().sign_out.is_empty());
+    h.ids.disconnect(Some(&git), &h.f.view, &mine.id).unwrap();
+    assert!(h.kept().contains("fake-sam-52"), "Monolith forgets it, nothing else");
+    // Removing a profile with "Sign out of" ends its own sign-ins.
+    let (started, seen) = h.connect(&work, "fake-sam-53");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    assert_eq!(h.ids.remove_plan(&work).unwrap().sign_out, ["github.com"]);
+    h.ids.remove(Some(&git), &work, true).unwrap();
+    assert!(!h.kept().contains("fake-sam-53") && h.kept().contains("fake-sam-52"));
+}
+
+#[test]
+fn the_hosts_interface_gets_the_sign_in_for_one_call() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-61");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!() };
+    let git = h.git();
+    let login = h
+        .ids
+        .api(&git, &host.host.id, |api| match api {
+            HostApi::Https { client, base, auth } => {
+                client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["login"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            }
+            HostApi::Cli { cli, host } => panic!("a token is asked over HTTPS, not by {:?} for {host}", cli.kind),
+        })
+        .unwrap();
+    assert_eq!(login, "sam");
+    let mut only_git = h.hosts(&work).remove(0);
+    only_git.api = ApiAccess::GitOnly;
+    h.f.rt.store.database().unwrap().upsert_git_host(&only_git).unwrap();
+    let e = h.ids.api(&git, &only_git.id, |_| ()).unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("hostScope"));
+}
+
+/// A profile has a host of a kind at an address once: another way to it is refused before any
+/// program starts, and is "Sign in again" with that way, which keeps the row.
+#[test]
+fn a_host_is_connected_once_and_signs_in_another_way_in_place() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let key = GitHost {
+        method: SignInMethod::SshKey,
+        username: None,
+        credential_user: None,
+        api: ApiAccess::GitOnly,
+        ssh: Some(monolith_core::SshAuth { user: "git".into(), port: None, key: None }),
+        ..host_row(&work, HostKind::Github, "github.com", SignInMethod::SshKey, false)
+    };
+    h.put(&key);
+    assert_eq!(h.connect(&work, "fake-sam-21").0.unwrap_err().code.as_deref(), Some("hostExists"));
+    assert!(!h.kept().contains("fake-sam-21"), "nothing was kept");
+    // A host of unknown kind needs a repository of it to be checked with.
+    let (unknown, _) = h.connect_to(&work, HostKind::Https, "git.example.org", "fake-sam-22");
+    assert_eq!(unknown.unwrap_err().code.as_deref(), Some("repoUnknown"));
+    // "Sign in" for pull requests: the same row, with an access token now.
+    let request = AgainRequest {
+        token: Some("fake-sam-23".into()),
+        method: Some(SignInMethod::Token),
+        ..AgainRequest::default()
+    };
+    let (started, seen) = h.again(&key.id, request);
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(
+        (host.host.id.clone(), host.host.method, host.host.state),
+        (key.id.clone(), SignInMethod::Token, HostState::Connected)
+    );
+    assert_eq!(h.hosts(&work).len(), 1);
+    assert!(h.kept().contains("fake-sam-23"));
+}
+
+/// Another way, or another account, ends the sign-in the profile had before on its own: nothing
+/// else would end it later.
+#[test]
+fn the_sign_in_before_ends_when_another_one_takes_its_place() {
+    let Some(h) = Hosted::new() else { return };
+    h.with_ssh();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-24");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert!(h.kept().contains("fake-sam-24"));
+    // Another account's token, taken on the user's word: the one before goes.
+    let request = AgainRequest { token: Some("fake-alex-25".into()), ..AgainRequest::default() };
+    let (started, seen) = h.again(&host.host.id, request);
+    let flow = started.unwrap();
+    let until = Instant::now() + Duration::from_secs(30);
+    while !seen.all().iter().any(|e| matches!(e, SignInEvent::OtherAccount { .. })) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(seen.all().contains(&SignInEvent::OtherAccount { expected: "sam".into(), actual: "alex".into() }));
+    h.ids.answer_flow(flow, SignInAnswer::UseActual).unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(host.host.credential_user.as_deref(), Some("alex"));
+    assert!(h.kept().contains("fake-alex-25") && !h.kept().contains("fake-sam-24"), "{}", h.kept());
+    // Another way: the token goes before the row waits for the new way's sign-in.
+    let git = h.git();
+    let patch = GitHostPatch { method: Some(SignInMethod::SshKey), ..Default::default() };
+    let saved = h.ids.update_host(&git, &h.f.view, &host.host.id, &patch).unwrap();
+    assert_eq!(
+        (saved.profile.hosts[0].host.method, saved.profile.hosts[0].host.state),
+        (SignInMethod::SshKey, HostState::SignedOut)
+    );
+    assert!(!h.kept().contains("fake-alex-25"), "{}", h.kept());
+}
+
+/// A look at a sign-in keeps only what it found, and only for the sign-in it looked at: a
+/// change of the row made meanwhile stays.
+#[test]
+fn a_look_keeps_what_changed_while_it_ran() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-26");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    let id = host.host.id.clone();
+    let mut old = h.row(&id);
+    old.checked_at = Some(Timestamp(1));
+    old.state = HostState::Unreachable;
+    h.put(&old);
+    h.fixture.route("/user", Route::Slow(Duration::from_secs(2)));
+    let git = h.git();
+    std::thread::scope(|s| {
+        let look = s.spawn(|| h.ids.check_host(&git, &id).unwrap());
+        std::thread::sleep(Duration::from_millis(500));
+        let patch = GitHostPatch { commit_email: Some("work@example.org".into()), ..Default::default() };
+        h.ids.update_host(&git, &h.f.view, &id, &patch).unwrap();
+        let looked = look.join().unwrap();
+        assert_eq!(looked.host.commit_email.as_deref(), Some("work@example.org"));
+    });
+    let row = h.row(&id);
+    assert_eq!((row.commit_email.as_deref(), row.state), (Some("work@example.org"), HostState::Connected));
+    // A sign-in that ran meanwhile wins over a look at the one before.
+    let mut stale = row.clone();
+    stale.checked_at = Some(Timestamp(2));
+    stale.state = HostState::SignedOut;
+    h.put(&stale);
+    std::thread::scope(|s| {
+        let look = s.spawn(|| h.ids.check_host(&git, &id).unwrap());
+        std::thread::sleep(Duration::from_millis(500));
+        h.f.rt.store.database().unwrap().update_git_host(&id, |r| r.checked_at = Some(Timestamp(3))).unwrap();
+        look.join().unwrap();
+    });
+    assert_eq!(h.row(&id).state, HostState::SignedOut, "the look was of a sign-in that is gone");
+}
+
+/// The account of the user's other tools is the machine's sign-in's alone, and nothing of the
+/// account before stays with it.
+#[test]
+fn an_account_is_picked_only_for_the_machines_sign_in() {
+    let Some(h) = Hosted::new() else { return };
+    let git = h.git();
+    let work = h.profile("work", false);
+    let own = host_row(&work, HostKind::Github, "github.com", SignInMethod::CredentialManager, false);
+    h.put(&own);
+    let patch = GitHostPatch { account: Some("sam".into()), ..Default::default() };
+    let e = h.ids.update_host(&git, &h.f.view, &own.id, &patch).unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("accountUnknown"));
+    // The machine's: who the account is comes from the host, its number with it; the address of
+    // the account before is no commit e-mail of this one.
+    let machine = h.profile("machine", true);
+    let mine = GitHost {
+        user_id: Some("999".into()),
+        credential_user: Some("alex".into()),
+        commit_email: Some("999+sam@users.noreply.github.com".into()),
+        ..host_row(&machine, HostKind::Github, "github.com", SignInMethod::CredentialManager, true)
+    };
+    h.put(&mine);
+    h.keep("https://alex:fake-alex-27@github.com");
+    let patch = GitHostPatch { account: Some("alex".into()), ..Default::default() };
+    let saved = h.ids.update_host(&git, &h.f.view, &mine.id, &patch).unwrap();
+    let row = h.row(&mine.id);
+    assert_eq!(
+        (row.username.as_deref(), row.state, row.commit_email.as_deref()),
+        (Some("alex"), HostState::Connected, None)
+    );
+    assert!(row.user_id.as_deref().is_some_and(|id| id != "999"), "{row:?}");
+    let view = saved.profile.hosts.iter().find(|v| v.host.id == mine.id).unwrap();
+    assert!(!view.commit_emails.iter().any(|e| e.starts_with("999+")), "{view:?}");
+}
+
+/// The Disconnect question says what disconnecting will do.
+#[test]
+fn disconnecting_is_said_before() {
+    use super::hosts::HostSignOut;
+    let Some(h) = Hosted::new() else { return };
+    let git = h.git();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-28");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(h.ids.disconnect_plan(Some(&git), &host.host.id).unwrap(), HostSignOut::SignOut);
+    let machine = h.profile("machine", true);
+    let mine = host_row(&machine, HostKind::Github, "github.com", SignInMethod::Token, true);
+    h.put(&mine);
+    assert_eq!(h.ids.disconnect_plan(Some(&git), &mine.id).unwrap(), HostSignOut::Forget);
+    let mut key = host_row(&machine, HostKind::Ssh, "git.example.com", SignInMethod::SshKey, false);
+    key.id = GitHostId::new("machine-key");
+    h.put(&key);
+    assert_eq!(h.ids.disconnect_plan(Some(&git), &key.id).unwrap(), HostSignOut::KeyStays);
+    assert_eq!(
+        h.ids.disconnect_plan(None, &host.host.id).unwrap(),
+        HostSignOut::Forget,
+        "without git nothing is signed out"
+    );
+}
+
+/// A GitLab token is kept under its login, so that signing it out takes no other entry of the
+/// host along: a helper without namespaces (`store`) keeps the machine's own one beside it.
+#[test]
+fn a_gitlab_token_signs_out_alone() {
+    let Some(h) = Hosted::new() else { return };
+    h.keep("https://sam:fake-sam-29@gitlab.com");
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect_to(&work, HostKind::Gitlab, "gitlab.com", "fake-work-30");
+    started.unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(host.host.credential_user.as_deref(), Some("work"));
+    assert!(h.kept().contains("https://work:fake-work-30@gitlab.com"), "{}", h.kept());
+    // The profile's runs ask for its own login.
+    let git = h.git();
+    let looked = h.ids.api(&git, &host.host.id, |api| match api {
+        HostApi::Https { client, base, auth } => {
+            client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["username"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        }
+        HostApi::Cli { .. } => panic!("a token is asked over HTTPS"),
+    });
+    assert_eq!(looked.unwrap(), "work");
+    h.ids.disconnect(Some(&git), &h.f.view, &host.host.id).unwrap();
+    assert!(h.kept().contains("https://sam:fake-sam-29@gitlab.com"), "the machine's own stays: {}", h.kept());
+    assert!(!h.kept().contains("fake-work-30"));
+}
+
+/// A debug build without the stand-ins never hands a token to the real Credential Manager.
+#[test]
+fn a_debug_build_hands_no_token_to_the_real_manager() {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Some(h) = Hosted::new() else { return };
+    let app = h.f.rt.adapter.config().paths.clone();
+    let real = GitIdentities::new(&app, Arc::clone(&h.f.rt.store), h.f.rt.git.held());
+    assert!(real.stand_ins.is_none());
+    let git = h.git();
+    let machine = h.profile("machine", true);
+    let gitconfig = h.f.tmp.path().join("gitconfig");
+    // The user's own `store` keeps it: offered.
+    let options = real.host_options(Some(&git), &machine, HostKind::Github, "github.com").unwrap();
+    assert!(options.methods.contains(&SignInMethod::Token), "{:?}", options.methods);
+    // The user's own chain is Git Credential Manager: not in a debug build.
+    std::fs::write(&gitconfig, "[user]\n\tname = T\n\temail = t@x\n[credential]\n\thelper = manager\n").unwrap();
+    let options = real.host_options(Some(&git), &machine, HostKind::Github, "github.com").unwrap();
+    assert!(
+        !options.methods.contains(&SignInMethod::Token) && !options.methods.contains(&SignInMethod::CredentialManager)
+    );
+    let mine = host_row(&machine, HostKind::Github, "github.com", SignInMethod::Token, true);
+    h.put(&mine);
+    let before = h.row(&mine.id);
+    assert_eq!(real.check_host(&git, &mine.id).unwrap().host, before, "no look through it");
+    assert_eq!(
+        real.sign_out_host(&git, &real.host_of(&mine.id).unwrap().0, &mine).unwrap(),
+        monolith_git::signin::SignedOut::Forgotten
+    );
+}
+
+/// An SSH key without a passphrase in the app's own SSH home, made by git's ssh-keygen.
+fn key(h: &Hosted, name: &str) -> Option<PathBuf> {
+    let git = h.git();
+    let keygen = h.ids.tools(&git).ssh_keygen.clone()?;
+    let dir = h.ids.ssh_home(&git).unwrap().join(".ssh");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(name);
+    let made = std::process::Command::new(keygen)
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "work@example.com", "-f"])
+        .arg(&file)
+        .stdin(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    made.success().then_some(file)
+}
+
+#[test]
+fn a_profile_signs_with_a_key_that_signed_once() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    h.pick(&work);
+    let git = h.git();
+    let none = h.ids.set_signing(&git, &h.f.view, &work, true, None).unwrap_err();
+    assert_eq!(none.code.as_deref(), Some("keyNeeded"));
+    let Some(file) = key(&h, "work_ed25519") else { return };
+    let keys = h.ids.ssh_keys(&git).unwrap();
+    assert_eq!(keys.len(), 1);
+    assert!(h.ids.public_key(&git, &keys[0].fingerprint).unwrap().starts_with("ssh-ed25519 "));
+    let listed = h.ids.signing_keys(&git, &work).unwrap();
+    assert!(listed[0].obvious && !listed[0].current && listed[0].format == SigningFormat::Ssh, "{listed:?}");
+    let saved = h.ids.set_signing(&git, &h.f.view, &work, true, None).unwrap();
+    assert!(saved.profile.profile.signing.on);
+    assert!(h.ids.signing_keys(&git, &work).unwrap()[0].current);
+    let local = h.local();
+    assert!(local.contains("commit.gpgsign=true") && local.contains("gpg.format=ssh"), "{local}");
+    // A key whose private half is gone cannot sign: nothing changes.
+    std::fs::remove_file(&file).unwrap();
+    h.ids.set_signing(&git, &h.f.view, &work, false, None).unwrap();
+    let failed = h.ids.set_signing(&git, &h.f.view, &work, true, Some(&keys[0].fingerprint)).unwrap_err();
+    assert_eq!(failed.code.as_deref(), Some("signProbeFailed"));
+    assert!(h.local().contains("commit.gpgsign=false"));
+}
+
+/// A secret is made in one place, crosses IPC once at the edge, and no log line takes one.
+#[test]
+fn secrets_are_made_in_one_place_and_never_logged() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap().replace("\r\n", "\n");
+    let mut sources: Vec<(String, String)> = Vec::new();
+    for dir in ["crates/monolith-git/src", "crates/monolith-hosts/src", "apps/desktop/src-tauri/src/git_profiles"] {
+        for e in std::fs::read_dir(root.join(dir)).unwrap().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".rs") && !name.contains("tests") {
+                let text = read(&format!("{dir}/{name}"));
+                sources.push((
+                    format!("{dir}/{name}"),
+                    text.split("#[cfg(test)]\nmod tests {").next().unwrap().to_string(),
+                ));
+            }
+        }
+    }
+    let with = |needle: &str| -> Vec<String> {
+        let mut found: Vec<String> =
+            sources.iter().filter(|(_, t)| t.contains(needle)).map(|(p, _)| p.clone()).collect();
+        found.sort();
+        found
+    };
+    assert_eq!(with("pub struct Secret"), ["crates/monolith-git/src/credential.rs"]);
+    assert_eq!(with("Secret(text.into_bytes())"), ["crates/monolith-git/src/credential.rs"]);
+    assert_eq!(
+        with("Secret::from_typed("),
+        ["apps/desktop/src-tauri/src/git_profiles/signin.rs", "crates/monolith-hosts/src/client.rs"],
+        "a token typed in the dialog, and the header made of one"
+    );
+    for (path, text) in &sources {
+        for line in text.lines().filter(|l| l.contains("tracing::")) {
+            for word in ["password", "token", "reveal", "secret", "credential.password"] {
+                assert!(
+                    !line.to_ascii_lowercase().contains(&format!("{word} =")) && !line.contains(".reveal()"),
+                    "{path}: {line}"
+                );
+            }
+        }
+    }
+}

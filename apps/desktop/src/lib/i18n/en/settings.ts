@@ -63,7 +63,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.keys.inChat': 'In a chat',
   'settings.keys.reset': 'Reset',
   'settings.keys.wasReset': 'Shortcuts reset',
-  'settings.keys.undo': 'Undo',
   'settings.keys.press': 'Press keys',
   'settings.keys.none': 'None',
   'settings.keys.usedBy': 'Used by {action}',
@@ -209,11 +208,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.editor.shell.gone': 'Not found',
 
   // Pages of areas that have not been drawn anew yet.
-  'settings.accounts': 'Accounts',
-  'settings.accounts.empty': 'No accounts yet.',
-  'settings.accounts.addNote': 'Signing in from Monolith arrives with the session runtime.',
-  'settings.accounts.default': 'Default',
-  'settings.tools.account': 'Account',
   'settings.tools.none': 'No AI account yet',
 
   // The refusal of a chat's start without a usable CLI.

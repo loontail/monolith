@@ -9,6 +9,7 @@
 // goes on to its end.
 
 import type {
+  AgainRequest,
   ConnectRequest,
   GitHostView,
   GitProfilesChanged,
@@ -16,6 +17,7 @@ import type {
   GitToolsView,
   HostKind,
   HostOptions,
+  HostSignOut,
   HostsPort,
   IdentityChoice,
   PendingRepo,
@@ -24,7 +26,6 @@ import type {
   Result,
   SignInEvent,
   SignInMethod,
-  SigningFormat,
   SigningKeyView,
   SshKeyView,
 } from '$lib/git-profiles/contract';
@@ -34,6 +35,9 @@ import {
   labelProblem,
   nameProblem,
   profileLetters,
+  pushHostOf,
+  readAddress,
+  sshKeyDetail,
 } from '$lib/git-profiles/model';
 import { useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
 import { RING_COLORS } from '$lib/identity';
@@ -59,6 +63,19 @@ const NAMES: Readonly<Record<HostKind, string>> = {
 
 let hostIds = 0;
 
+/** The addresses a host gives an account (6.11), as the core works them out. */
+function commitEmailsOf(
+  host: Pick<GitHostView, 'kind' | 'address' | 'username' | 'userId' | 'accountEmail'>,
+): string[] {
+  const all = host.accountEmail ? [host.accountEmail] : [];
+  const server = host.address.split(/[/:]/u)[0] ?? host.address;
+  if (host.username && host.userId && host.kind === 'github')
+    all.push(`${host.userId}+${host.username}@users.noreply.${server}`);
+  if (host.username && host.userId && host.kind === 'gitlab')
+    all.push(`${host.userId}-${host.username}@users.noreply.${server}`);
+  return all;
+}
+
 function host(
   profileId: string,
   kind: HostKind,
@@ -66,7 +83,7 @@ function host(
   username: string | null,
   over: Partial<GitHostView> = {},
 ): GitHostView {
-  return {
+  const made: GitHostView = {
     id: `h${++hostIds}`,
     profileId,
     kind,
@@ -78,14 +95,17 @@ function host(
     userId: username ? String(4000 + hostIds) : null,
     credentialUser: username,
     commitEmail: null,
-    ssh: null,
+    accountEmail: null,
+    ssh: kind === 'ssh' ? { user: 'git', port: null, key: null } : null,
     api: 'full',
     state: 'connected',
     checkedAt: null,
     position: hostIds,
     name: NAMES[kind],
+    commitEmails: [],
     ...over,
   };
+  return { ...made, commitEmails: over.commitEmails ?? commitEmailsOf(made) };
 }
 
 function profile(
@@ -141,24 +161,50 @@ function pictured(now: number): GitProfileView[] {
   return [personal, work, oss].map((p, i) => ({ ...p, position: i, usedBy: i === 2 ? 0 : 2 }));
 }
 
-const SIGNING_KEYS: readonly SigningKeyView[] = [
-  { id: 'key-home', format: 'ssh', name: 'id_ed25519', detail: 'Ed25519, SHA256:q3Vb9tYdJ0m1rX…' },
-  { id: 'key-work', format: 'ssh', name: 'id_ed25519_work', detail: 'Ed25519, SHA256:Lm7pW2cZ8kA4e…' },
-  {
-    id: 'key-gpg',
-    format: 'openpgp',
-    name: 'Sam Reed (home)',
-    detail: 'sam@home.example, expires 2027-03-01',
-  },
+/** An SSH key of the pretend computer's `.ssh` folder: its fingerprint is its id. */
+function sshKey(name: string, fingerprint: string, comment: string): SshKeyView {
+  const path = `C:\\Users\\<user>\\.ssh\\${name}`;
+  return { id: fingerprint, name, kind: 'Ed25519', fingerprint, comment, path, inAgent: false };
+}
+
+const SSH_KEYS: readonly SshKeyView[] = [
+  sshKey('id_ed25519', 'SHA256:q3Vb9tYdJ0m1rXo2w8VfE4cTnL6kPzA7sHgUi5yB0Dk', 'sam@home.example'),
+  sshKey('id_ed25519_work', 'SHA256:Lm7pW2cZ8kA4eRt1yU9iO3pQs5dF6gH7jK8lZ0xC2vB', 'work laptop'),
 ];
 
-const SSH_KEYS: readonly SshKeyView[] = SIGNING_KEYS.filter((k) => k.format === 'ssh').map((k) => ({
-  id: k.id,
-  name: k.name,
-  detail: k.detail,
-}));
+/** A key to sign with that is not an SSH key of the folder: the GPG key, the user's own setting. */
+interface OtherKey {
+  readonly id: string;
+  readonly format: SigningKeyView['format'];
+  readonly label: string;
+  readonly detail: string;
+  readonly settings: boolean;
+  /** The e-mail it is for (a GPG key's). */
+  readonly email: string | null;
+}
 
+const OTHER_KEYS: readonly OtherKey[] = [
+  {
+    id: 'AAAA000011112222333344445555666677778888',
+    format: 'openpgp',
+    label: 'Sam Reed (home) 4444555566667777',
+    detail: 'Sam Reed (home), expires 2027-03-01',
+    settings: false,
+    email: 'sam@home.example',
+  },
+  {
+    id: 'settings',
+    format: 'ssh',
+    label: 'From your Git settings',
+    detail: '~/.ssh/id_ed25519.pub',
+    settings: true,
+    email: null,
+  },
+];
 /** What a kind signs in with on this pretend computer (6.9). */
+/** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
+const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'codeberg.org'];
+
 function methodsOf(kind: HostKind, address: string): SignInMethod[] {
   switch (kind) {
     case 'github':
@@ -181,6 +227,24 @@ const TOKEN_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
   gitea: (a) => `https://${a}/user/settings/applications`,
 };
 
+const KEY_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
+  github: (a) => `https://${a}/settings/ssh/new`,
+  gitlab: (a) => `https://${a}/-/user_settings/ssh_keys`,
+  gitea: (a) => `https://${a}/user/settings/keys`,
+};
+
+/** A sign-in the pretend core runs. */
+interface MockFlow {
+  readonly profileId: string;
+  /** Connect: what was asked. */
+  readonly request: ConnectRequest | null;
+  /** Sign in again: the host and how. */
+  readonly host: GitHostView | null;
+  readonly again: AgainRequest | null;
+  stop: boolean;
+  readonly events: (e: SignInEvent) => void;
+}
+
 class MockProfiles {
   profiles: GitProfileView[];
   readonly tools: GitToolsView;
@@ -188,16 +252,7 @@ class MockProfiles {
   readonly #flags: Set<string>;
   readonly #now: number;
   readonly #listeners = new Set<(change: GitProfilesChanged) => void>();
-  #flows = new Map<
-    string,
-    {
-      profileId: string;
-      request: ConnectRequest | null;
-      host: GitHostView | null;
-      stop: boolean;
-      events: (e: SignInEvent) => void;
-    }
-  >();
+  #flows = new Map<number, MockFlow>();
   #flowIds = 0;
   #keys = [...SSH_KEYS];
 
@@ -332,7 +387,13 @@ class MockProfiles {
           .map((name, i) => ({ name, id: ['atlas', 'web', 'billing', 'docs', 'proto', 'infra'][i] ?? name }))
           .filter((r) => mockRepoIdentity(r.id)?.profileId === id)
           .map((r) => ({ name: r.name, path: `C:\\src\\atlas\\${r.name}` }));
-        return ok({ repos });
+        // The sign-ins the profile keeps on its own; the machine's are the user's other tools'.
+        const profile = this.profiles.find((p) => p.id === id);
+        const signOut =
+          profile && !profile.machine
+            ? profile.hosts.filter((h) => !h.machineSignIn && h.method !== 'sshKey').map((h) => h.address)
+            : [];
+        return ok({ repos, signOut });
       },
       remove: async (id) => {
         await wait(250);
@@ -378,7 +439,7 @@ class MockProfiles {
         this.#listeners.add(onchange);
         return () => this.#listeners.delete(onchange);
       },
-      hosts: this.#flags.has('git-profiles-nohosts') ? null : this.#hosts(),
+      hosts: this.#hosts(),
     };
   }
 
@@ -394,23 +455,66 @@ class MockProfiles {
       };
     const profile = this.profiles.find((p) => p.id === choice.id);
     if (!profile) return before;
+    // The new profile's host the repository pushes to, as the core finds it.
+    const pushed = before.remote ? { profileId: null, remote: before.remote } : null;
+    const host = pushHostOf(profile, pushed);
     return {
       ...before,
       profileId: profile.id,
       source: 'assigned',
       name: profile.authorName,
-      email: commitEmail(profile, before.remote?.hostId ?? null),
+      email: commitEmail(profile, pushed),
       signing: profile.signing.on,
       drift: null,
       driftDetail: null,
+      remote: before.remote ? { ...before.remote, hostId: host?.id ?? null } : null,
       signIn: null,
     };
+  }
+
+  #host(hostId: string): GitHostView | undefined {
+    return this.profiles.flatMap((p) => p.hosts).find((h) => h.id === hostId);
+  }
+
+  /** The keys a profile can sign with, as the core lists them (6.13). */
+  #signingKeys(profile: GitProfileView): SigningKeyView[] {
+    const email = profile.authorEmail.trim().toLowerCase();
+    const all = [
+      ...this.#keys.map((k) => ({
+        id: k.id,
+        format: 'ssh' as const,
+        label: k.name,
+        detail: sshKeyDetail(k),
+        settings: false,
+        email: k.comment.toLowerCase(),
+      })),
+      ...OTHER_KEYS,
+    ];
+    // The one picked without a question: the user's own setting on the machine's profile, else the
+    // one GPG key, then the one SSH key, of the profile's e-mail, else the one SSH key there is.
+    const one = <T>(found: T[]): T | undefined => (found.length === 1 ? found[0] : undefined);
+    const of = (format: SigningKeyView['format']) => all.filter((k) => !k.settings && k.format === format);
+    const obvious =
+      (profile.machine ? all.find((k) => k.settings) : undefined) ??
+      one(of('openpgp').filter((k) => k.email === email)) ??
+      one(of('ssh').filter((k) => k.email === email)) ??
+      one(of('ssh'));
+    const current = profile.signing.key;
+    return all.map((key) => ({
+      id: key.id,
+      format: key.format,
+      label: key.label,
+      detail: key.detail,
+      settings: key.settings,
+      current: current !== null && current.format === key.format && current.value === key.id,
+      obvious: key.id === obvious?.id,
+    }));
   }
 
   #hosts(): HostsPort {
     const flags = this.#flags;
     const stopAt = [...flags].find((f) => f.startsWith('git-host-'))?.slice('git-host-'.length) ?? null;
-    const run = async (id: string): Promise<void> => {
+    const run = async (id: number): Promise<void> => {
       const flow = this.#flows.get(id);
       if (!flow) return;
       const say = (event: SignInEvent): void => {
@@ -418,6 +522,7 @@ class MockProfiles {
       };
       await wait(250);
       const kind = flow.request?.kind ?? flow.host?.kind ?? 'github';
+      const method = flow.request?.method ?? flow.again?.method ?? flow.host?.method;
       if (stopAt === 'failed') return say({ kind: 'failed', code: 'signInRefused', message: 'refused' });
       if (stopAt === 'changed')
         return say({
@@ -425,64 +530,88 @@ class MockProfiles {
           code: 'hostKeyChanged',
           message: 'REMOTE HOST IDENTIFICATION HAS CHANGED',
         });
-      if (stopAt === 'hostkey' || (kind === 'ssh' && !stopAt))
+      if (stopAt === 'hostkey' || (kind === 'ssh' && !flow.host && !stopAt)) {
+        // The core knows the keys a few hosts publish themselves, whatever tile reached them.
+        const address = flow.request?.address ?? flow.host?.address ?? '';
         return say({
           kind: 'hostKey',
           algorithm: 'ED25519',
           fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
-          published: kind !== 'ssh',
+          published: PUBLISHING.includes(address.toLowerCase()),
         });
+      }
       if (stopAt === 'account')
         return say({ kind: 'chooseAccount', accounts: ['sam-reed', 'sam-reed-work'] });
       if (stopAt === 'other')
         return say({ kind: 'otherAccount', expected: 'sam-reed', actual: 'sam-reed-old' });
-      if (stopAt === 'code')
+      if (stopAt === 'code' || flow.request?.device || flow.again?.device)
         return say({ kind: 'code', code: 'C0DE-7F3A', url: 'https://github.com/login/device' });
-      if (flow.request?.method === 'token') say({ kind: 'checking' });
+      if (method === 'token' || method === 'sshKey') say({ kind: 'checking' });
       else say({ kind: stopAt === 'window' ? 'window' : 'browser' });
       if (stopAt === 'browser' || stopAt === 'window') return;
       await wait(900);
       return this.#finish(id);
     };
+    const start = (flow: MockFlow): Promise<Result<number>> => {
+      const id = ++this.#flowIds;
+      this.#flows.set(id, flow);
+      void run(id);
+      return ok(id);
+    };
     return {
-      options: async (profileId, kind, address) => {
+      options: async (profileId, kind, typed) => {
         await wait(60);
         const profile = this.profiles.find((p) => p.id === profileId);
-        const accounts = kind === 'github' && profile?.machine ? ['sam-reed', 'sam-reed-old'] : [];
+        if (!profile) return refused('notFound');
+        const read = readAddress(kind, typed);
+        if (!('kept' in read)) return refused(read.problem);
+        const address = read.kept;
+        const accounts = kind === 'github' && profile.machine ? ['sam-reed', 'sam-reed-old'] : [];
+        const methods = methodsOf(kind, address);
         const options: HostOptions = {
-          methods: methodsOf(kind, address),
+          address,
+          methods,
+          defaultMethod: methods[0] ?? null,
           accounts,
           tokenUrl: TOKEN_PAGES[kind]?.(address) ?? null,
+          keysUrl: KEY_PAGES[kind]?.(address) ?? null,
         };
         return ok(options);
       },
       connect: async (profileId, request, onEvent) => {
         await wait(80);
         const profile = this.profiles.find((p) => p.id === profileId);
-        if (!profile) return refused('notFound');
-        if (profile.hosts.some((h) => h.address === request.address && h.kind === request.kind))
-          return refused('hostExists', `${request.address} is already connected`);
-        const id = `flow${++this.#flowIds}`;
-        this.#flows.set(id, { profileId, request, host: null, stop: false, events: onEvent });
-        void run(id);
-        return ok(id);
-      },
-      again: async (hostId, onEvent) => {
-        await wait(80);
-        const found = this.profiles.flatMap((p) => p.hosts).find((h) => h.id === hostId);
-        if (!found) return refused('notFound');
-        const id = `flow${++this.#flowIds}`;
-        this.#flows.set(id, {
-          profileId: found.profileId,
-          request: null,
-          host: found,
+        if (!profile) return refused('profileGone');
+        // The address as the core keeps it.
+        const read = readAddress(request.kind, request.address);
+        if (!('kept' in read)) return refused(read.problem);
+        const address = read.kept;
+        if (profile.hosts.some((h) => h.address.toLowerCase() === address && h.kind === request.kind))
+          return refused('hostExists', `${address} is already connected`);
+        if (profile.hosts.length >= 20) return refused('tooManyHosts');
+        return start({
+          profileId,
+          request: { ...request, address },
+          host: null,
+          again: null,
           stop: false,
           events: onEvent,
         });
-        void run(id);
-        return ok(id);
       },
-      answer: async (flowId: string) => {
+      again: async (hostId, request, onEvent) => {
+        await wait(80);
+        const found = this.#host(hostId);
+        if (!found) return refused('notFound');
+        return start({
+          profileId: found.profileId,
+          request: null,
+          host: found,
+          again: request,
+          stop: false,
+          events: onEvent,
+        });
+      },
+      answer: async (flowId) => {
         await wait(120);
         if (!this.#flows.has(flowId)) return refused('notFound');
         void wait(500).then(() => this.#finish(flowId));
@@ -498,25 +627,54 @@ class MockProfiles {
         await wait(200);
         const owner = this.profiles.find((p) => p.hosts.some((h) => h.id === hostId));
         if (!owner) return refused('notFound');
+        let key: SshKeyView | null = null;
+        if (patch.keyId) {
+          key = this.#keys.find((k) => k.id === patch.keyId) ?? null;
+          if (!key) return refused('notFound');
+        }
         this.#edit(owner.id, (p) => ({
           ...p,
-          hosts: p.hosts.map((h) =>
-            h.id !== hostId
-              ? h
-              : {
-                  ...h,
-                  ...(patch.method ? { method: patch.method } : {}),
-                  ...(patch.account ? { username: patch.account } : {}),
-                  ...(patch.commitEmail !== undefined ? { commitEmail: patch.commitEmail } : {}),
-                },
-          ),
+          hosts: p.hosts.map((h) => {
+            if (h.id !== hostId) return h;
+            const ssh =
+              patch.keyId === undefined || patch.keyId === null
+                ? h.ssh
+                : {
+                    user: h.ssh?.user ?? 'git',
+                    port: h.ssh?.port ?? null,
+                    key: key && key.path ? { path: key.path, fingerprint: key.fingerprint } : null,
+                  };
+            // Another way, as the core does it: the sign-in before ends, the host is signed out.
+            const switched =
+              patch.method && patch.method !== h.method
+                ? { method: patch.method, state: 'signedOut' as const, checkedAt: null }
+                : {};
+            return {
+              ...h,
+              ssh,
+              ...switched,
+              ...(patch.account ? { username: patch.account, credentialUser: patch.account } : {}),
+              // Empty: the profile's own address.
+              ...(patch.commitEmail !== undefined && patch.commitEmail !== null
+                ? { commitEmail: patch.commitEmail === '' ? null : patch.commitEmail }
+                : {}),
+            };
+          }),
         }));
         return this.#saved(owner.id);
       },
       check: async (hostId) => {
         await wait(flags.has('git-profiles-checking') ? 60_000 : 300);
-        const found = this.profiles.flatMap((p) => p.hosts).find((h) => h.id === hostId);
+        const found = this.#host(hostId);
         return found ? ok({ ...found, checkedAt: Date.now() }) : refused('notFound');
+      },
+      disconnectPlan: async (hostId) => {
+        await wait(60);
+        const found = this.#host(hostId);
+        if (!found) return refused('notFound');
+        const plan: HostSignOut =
+          found.method === 'sshKey' ? 'keyStays' : found.machineSignIn ? 'forget' : 'signOut';
+        return ok(plan);
       },
       disconnect: async (hostId) => {
         await wait(200);
@@ -525,30 +683,34 @@ class MockProfiles {
         this.#edit(owner.id, (p) => ({ ...p, hosts: p.hosts.filter((h) => h.id !== hostId) }));
         return this.#saved(owner.id);
       },
-      signingKeys: async () => {
+      signingKeys: async (profileId) => {
         await wait(120);
-        return ok([
-          ...SIGNING_KEYS,
-          ...this.#keys
-            .filter((k) => !SIGNING_KEYS.some((s) => s.id === k.id))
-            .map((k) => ({ ...k, format: 'ssh' as const })),
-        ]);
+        const profile = this.profiles.find((p) => p.id === profileId);
+        return profile ? ok(this.#signingKeys(profile)) : refused('notFound');
       },
       setSigning: async (profileId, on, keyId) => {
         await wait(300);
-        if (on && flags.has('git-sign-failed'))
-          return refused(
-            'signProbeFailed',
-            'error: Load key "C:/Users/<user>/.ssh/id_ed25519": incorrect passphrase supplied',
-          );
-        const key: { id: string; name: string } | undefined =
-          SIGNING_KEYS.find((k) => k.id === keyId) ?? this.#keys.find((k) => k.id === keyId);
-        const format: SigningFormat = SIGNING_KEYS.find((k) => k.id === keyId)?.format ?? 'ssh';
+        const profile = this.profiles.find((p) => p.id === profileId);
+        if (!profile) return refused('notFound');
+        let chosen: SigningKeyView | undefined;
+        if (on) {
+          const all = this.#signingKeys(profile);
+          chosen =
+            keyId !== null
+              ? all.find((k) => k.id === keyId)
+              : (all.find((k) => k.current) ?? all.find((k) => k.obvious));
+          if (!chosen) return refused('keyNeeded', 'choose a key to sign with');
+          if (flags.has('git-sign-failed'))
+            return refused(
+              'signProbeFailed',
+              'error: Load key "C:/Users/<user>/.ssh/id_ed25519": incorrect passphrase supplied',
+            );
+        }
         this.#edit(profileId, (p) => ({
           ...p,
           signing: {
             on,
-            key: on && key ? { format, value: key.id, label: key.name } : p.signing.key,
+            key: chosen ? { format: chosen.format, value: chosen.id, label: chosen.label } : p.signing.key,
           },
         }));
         return this.#saved(profileId);
@@ -557,31 +719,52 @@ class MockProfiles {
         await wait(100);
         return ok([...this.#keys]);
       },
-      createSshKey: async (name) => {
+      createSshKey: async (name, profileId) => {
         await wait(300);
+        if (!/^[A-Za-z0-9._-]+$/u.test(name) || name.endsWith('.') || name === 'config')
+          return refused('keyNameInvalid');
         if (this.#keys.some((k) => k.name === name)) return refused('keyExists');
-        const made: SshKeyView = { id: `key-${name}`, name, detail: 'Ed25519, SHA256:Nw4o0Q1fXy2Tb…' };
+        const comment = this.profiles.find((p) => p.id === profileId)?.authorEmail ?? '';
+        const made = sshKey(name, `SHA256:Nw4o0Q1fXy2Tb${this.#keys.length}${name}`, comment);
         this.#keys = [...this.#keys, made];
         return ok(made);
       },
-      publicKey: async (keyId) => ok(`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${keyId} sam@home.example`),
+      publicKey: async (keyId) => {
+        const key = this.#keys.find((k) => k.id === keyId);
+        return key
+          ? ok(`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${key.name} ${key.comment}`.trim())
+          : refused('notFound');
+      },
     };
   }
 
-  #finish(flowId: string): void {
+  #finish(flowId: number): void {
     const flow = this.#flows.get(flowId);
     this.#flows.delete(flowId);
     if (!flow || flow.stop) return;
     let done: GitHostView;
     if (flow.host) {
-      done = { ...flow.host, state: 'connected', checkedAt: Date.now() };
+      // Signed in again, maybe another way.
+      const method = flow.again?.method ?? flow.host.method;
+      done = { ...flow.host, method, state: 'connected', checkedAt: Date.now() };
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: p.hosts.map((h) => (h.id === done.id ? done : h)) }));
     } else {
       const request = flow.request as ConnectRequest;
       const name = request.kind === 'gitea' ? 'Forgejo' : NAMES[request.kind];
-      done = host(flow.profileId, request.kind, request.address, 'sam-reed', {
+      const key = this.#keys.find((k) => k.id === request.sshKeyId);
+      const ssh =
+        request.method === 'sshKey'
+          ? {
+              user: 'git',
+              port: null,
+              key: key?.path ? { path: key.path, fingerprint: key.fingerprint } : null,
+            }
+          : null;
+      done = host(flow.profileId, request.kind, request.address, request.account ?? 'sam-reed', {
         method: request.method,
         name,
+        ssh,
+        machineSignIn: request.account !== null && request.account !== undefined,
         ...(request.kind === 'gitea' ? { flavour: 'Forgejo' } : {}),
       });
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: [...p.hosts, done] }));
@@ -601,7 +784,6 @@ export const gitProfilesMocks: MockArea = {
     'git-profiles-pending': 'Work is not written into two repositories',
     'git-profiles-signedout': 'a host of Personal is signed out, another could not be reached',
     'git-profiles-full': 'twenty profiles: no more can be made',
-    'git-profiles-nohosts': 'the core has no host commands (before GP-2)',
     'git-pick-failed': 'a pick in a repository cannot be written',
     'git-project-slow': 'the repositories of a project are looked for and never found',
     'git-project-failed': 'the repositories of a project cannot be listed',

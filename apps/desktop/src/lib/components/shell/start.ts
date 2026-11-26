@@ -2,7 +2,7 @@
 // and the chats that still run after a reload. Reads only.
 
 import { gitProfiles } from '$lib/git-profiles';
-import { accounts, app, attention, browser, cli, keymap, layout, sessions } from '$lib/stores';
+import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
 /**
@@ -14,12 +14,15 @@ export function ready(): boolean {
 }
 
 /** What is read beside the chats and projects. */
-const readAccounts = () => Promise.all([accounts.load(), cli.load(), cli.loadRuntime()]);
+const readAccounts = () => Promise.all([accounts.load(), limits.load(), cli.load(), cli.loadRuntime()]);
 
 /** Everything again that the core did not answer the first time. */
 export async function readAgain(): Promise<void> {
   await Promise.all([app.load(), readAccounts()]);
 }
+
+/** The core never answered: there is nothing to show but that. */
+export const noCore = (): boolean => app.loaded && app.unreachable && app.lists === null;
 
 export async function start(): Promise<void> {
   // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before anything
@@ -42,6 +45,10 @@ export async function start(): Promise<void> {
   // The chats may be read later, with "Try again": until then no card has a place.
   const cards = app.known.then(() => sessions.refreshCards(null));
   await readAccounts();
+  // A reloaded window: the sign-in that still runs is on screen again.
+  await link.resume();
+  const again = accounts.live.find((view) => view.loginTerminal !== null);
+  if (again) void link.resumeAccount(again);
   // A reloaded window ends the browser pages it cannot show any more.
   void browser.reclaim();
   await cards;

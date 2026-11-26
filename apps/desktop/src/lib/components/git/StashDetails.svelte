@@ -24,7 +24,7 @@
     <EmptyState scale="row" text={t('git.stash.gone')} />
   {:else}
     <div>
-      <h2 class="text-title wrap-anywhere select-text">{visibleText(stash.message)}</h2>
+      <h2 class="mb-1 text-title wrap-anywhere select-text">{visibleText(stash.message)}</h2>
       <Tip text={fullTime(stash.at)}>
         {#snippet children({ props })}
           <p {...props} class="text-muted">

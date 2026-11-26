@@ -30,13 +30,14 @@ mod migrations;
 #[cfg(test)]
 mod tests;
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use monolith_core::{
-    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, Session, SessionId, SessionStatus, Timestamp,
-    Worktree, WorktreeId,
+    Event, EventKind, InteractionRequest, ItemId, Profile, ProfileId, Project, ProjectId, Session, SessionId,
+    SessionStatus, Timestamp, Worktree, WorktreeId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -102,30 +103,68 @@ pub struct SessionFilter {
     pub include_archived: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchHit {
+/// A chat whose texts match, by the event of its best one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatHit {
     pub session_id: SessionId,
     pub event_seq: u64,
+    pub item_id: Option<ItemId>,
+    pub kind: EventKind,
+    pub ts: Timestamp,
     /// Highlighted excerpt (plain text with match markers chosen by the store).
     pub snippet: String,
-    pub rank: f64,
 }
 
-/// Opens a highlighted match inside [`SearchHit::snippet`] (U+0002). Indexed text never
+/// Opens a highlighted match inside [`ChatHit::snippet`] (U+0002). Indexed text never
 /// contains the markers: [`Store::index_text`] strips them.
 pub const SNIPPET_MATCH_START: &str = "\u{2}";
-/// Closes a highlighted match inside [`SearchHit::snippet`] (U+0003).
+/// Closes a highlighted match inside [`ChatHit::snippet`] (U+0003).
 pub const SNIPPET_MATCH_END: &str = "\u{3}";
 /// Marks text cut from either end of a snippet.
 pub const SNIPPET_ELLIPSIS: &str = "\u{2026}";
 /// Tokens per snippet (FTS5 allows 1-64).
 const SNIPPET_TOKENS: i64 = 16;
+/// A word that is everywhere matches every text: only the newest of those are ranked, so a
+/// search takes milliseconds however long the history is.
+const RANKED_TEXTS: i64 = 3_000;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Store {
     conn: std::sync::Mutex<rusqlite::Connection>,
+}
+
+fn write_setting(conn: &Connection, key: &str, value: &serde_json::Value) -> Result<()> {
+    if key.is_empty() {
+        return Err(StoreError::Invalid("empty setting key".to_string()));
+    }
+    let text = serde_json::to_string(value)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, text],
+    )?;
+    Ok(())
+}
+
+fn write_profile(conn: &Connection, profile: &Profile) -> Result<()> {
+    if !profile.id.is_valid() {
+        return Err(StoreError::Invalid(format!("profile id {:?}", profile.id.as_str())));
+    }
+    let data = serde_json::to_string(profile)?;
+    conn.execute(
+        "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, label = excluded.label,
+             color = excluded.color, created_at = excluded.created_at, data = excluded.data",
+        params![
+            profile.id.as_str(),
+            profile.provider_id.as_str(),
+            profile.label,
+            profile.color,
+            profile.created_at.0,
+            data
+        ],
+    )?;
+    Ok(())
 }
 
 impl Store {
@@ -196,15 +235,7 @@ impl Store {
         Ok(text.map(|t| serde_json::from_str(&t)).transpose()?)
     }
     pub fn setting_set(&self, key: &str, value: &serde_json::Value) -> Result<()> {
-        if key.is_empty() {
-            return Err(StoreError::Invalid("empty setting key".to_string()));
-        }
-        let text = serde_json::to_string(value)?;
-        self.lock().execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![key, text],
-        )?;
-        Ok(())
+        write_setting(&self.lock(), key, value)
     }
     /// The keys that start with `prefix`.
     pub fn setting_keys(&self, prefix: &str) -> Result<Vec<String>> {
@@ -223,24 +254,17 @@ impl Store {
     // Profiles
     /// Inserts or replaces a profile. Ids must pass [`ProfileId::is_valid`] (they name folders).
     pub fn upsert_profile(&self, profile: &Profile) -> Result<()> {
-        if !profile.id.is_valid() {
-            return Err(StoreError::Invalid(format!("profile id {:?}", profile.id.as_str())));
-        }
-        let data = serde_json::to_string(profile)?;
-        self.lock().execute(
-            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, label = excluded.label,
-                 color = excluded.color, created_at = excluded.created_at, data = excluded.data",
-            params![
-                profile.id.as_str(),
-                profile.provider_id.as_str(),
-                profile.label,
-                profile.color,
-                profile.created_at.0,
-                data
-            ],
-        )?;
-        Ok(())
+        write_profile(&self.lock(), profile)
+    }
+    /// Inserts a new profile together with its settings, or nothing.
+    pub fn insert_profile(&self, profile: &Profile, settings: &[(String, serde_json::Value)]) -> Result<()> {
+        self.write(|conn| {
+            write_profile(conn, profile)?;
+            for (key, value) in settings {
+                write_setting(conn, key, value)?;
+            }
+            Ok(())
+        })
     }
     pub fn get_profile(&self, id: &ProfileId) -> Result<Option<Profile>> {
         let conn = self.lock();
@@ -709,36 +733,47 @@ impl Store {
         let seq = to_i64(event_seq, "event seq")?;
         self.write(|conn| upsert_search_text(conn, session, seq, text))
     }
-    /// Full-text search across all sessions and profiles, best match first.
+    /// Full-text search across all sessions and profiles: the best text of each session that
+    /// has one, best match first, at most `limit` sessions.
     ///
     /// Each whitespace-separated term of `query` must occur (as a word prefix); FTS5
-    /// syntax in the input is searched as plain text, so no input is a syntax error.
-    /// `rank` is the FTS5 bm25 score: lower (more negative) is a better match. Matches in
+    /// syntax in the input is searched as plain text, so no input is a syntax error. Of the
+    /// texts that match the newest [`RANKED_TEXTS`] are ranked (FTS5's bm25). Matches in
     /// `snippet` are wrapped in [`SNIPPET_MATCH_START`] / [`SNIPPET_MATCH_END`].
-    pub fn search(&self, query: &str, limit: u32) -> Result<Vec<SearchHit>> {
+    pub fn search_chats(&self, query: &str, limit: u32) -> Result<Vec<ChatHit>> {
         let Some(expression) = fts::match_expression(query).filter(|_| limit > 0) else {
             return Ok(Vec::new());
         };
         let conn = self.lock();
         // Prepared first: a schema problem stays an error instead of an empty result.
-        let mut stmt = conn.prepare_cached(SEARCH_SQL)?;
-        let rows = match query_search(&mut stmt, &expression, limit) {
+        let mut texts = conn.prepare_cached(SEARCH_SQL)?;
+        let (expression, found) = match query_search(&mut texts, &expression) {
             Err(err) if is_match_refused(&err) => match fts::phrase_expression(query) {
-                Some(phrase) => match query_search(&mut stmt, &phrase, limit) {
-                    Err(err) if is_match_refused(&err) => Vec::new(),
-                    other => other?,
+                Some(phrase) => match query_search(&mut texts, &phrase) {
+                    Err(err) if is_match_refused(&err) => return Ok(Vec::new()),
+                    found => (phrase, found?),
                 },
-                None => Vec::new(),
+                None => return Ok(Vec::new()),
             },
-            other => other?,
+            found => (expression, found?),
         };
-        rows.into_iter()
-            .map(|(session_id, seq, snippet, rank)| {
-                Ok(SearchHit {
-                    session_id: SessionId(session_id),
-                    event_seq: to_u64(seq, "event seq")?,
-                    snippet: snippet.unwrap_or_default(),
-                    rank,
+        let best = best_per_session(found, limit as usize);
+        let mut snippets = query_snippets(&conn, &expression, &best)?;
+        let mut events =
+            conn.prepare_cached("SELECT ts, kind, kind_value, item_id FROM events WHERE session_id = ?1 AND seq = ?2")?;
+        best.into_iter()
+            .map(|text| {
+                let (ts, kind, kind_value, item_id): (i64, String, Option<String>, Option<String>) = events
+                    .query_row(params![text.session_id, text.event_seq], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })?;
+                Ok(ChatHit {
+                    session_id: SessionId(text.session_id),
+                    event_seq: to_u64(text.event_seq, "event seq")?,
+                    item_id: item_id.map(Into::into),
+                    kind: join_tagged("type", "value", &kind, kind_value.as_deref())?,
+                    ts: Timestamp(ts),
+                    snippet: snippets.remove(&text.rowid).unwrap_or_default(),
                 })
             })
             .collect()
@@ -811,7 +846,7 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
 /// Assigns the next seq of the event's session and inserts the event; returns the seq. A hook
 /// run is no activity of the chat: hooks run in idle ones too, so it leaves `last_event_at`.
 fn insert_event(conn: &Connection, event: &Event) -> Result<u64> {
-    let active = event.kind != monolith_core::EventKind::HookRun;
+    let active = event.kind != EventKind::HookRun;
     let seq: Option<i64> = conn
         .prepare_cached(
             "UPDATE sessions
@@ -869,23 +904,60 @@ fn upsert_search_text(conn: &Connection, session: &SessionId, seq: i64, text: &s
     Ok(())
 }
 
-/// ORDER BY rank is consumed by FTS5 itself, so snippet() runs only for returned rows.
-const SEARCH_SQL: &str = "SELECT session_id, event_seq, snippet(search_fts, 0, ?2, ?3, ?4, ?5), rank
-     FROM search_fts WHERE search_fts MATCH ?1 ORDER BY rank LIMIT ?6";
+/// The newest texts that match, scored (bm25: the lower the better).
+const SEARCH_SQL: &str = "SELECT rowid, session_id, event_seq, bm25(search_fts)
+     FROM search_fts WHERE search_fts MATCH ?1 ORDER BY rowid DESC LIMIT ?2";
+/// A snippet is costly and needs the query that found its text: the query runs again, in the same
+/// order, and the CASE makes it only for the texts that are shown.
+const SNIPPETS_SQL: &str = "SELECT rowid, CASE WHEN rowid IN (SELECT value FROM json_each(?2))
+         THEN snippet(search_fts, 0, ?3, ?4, ?5, ?6) END
+     FROM search_fts WHERE search_fts MATCH ?1 ORDER BY rowid DESC LIMIT ?7";
 
-/// session_id, event_seq, snippet, rank
-type SearchRow = (String, i64, Option<String>, f64);
+struct FoundText {
+    rowid: i64,
+    session_id: String,
+    event_seq: i64,
+    score: f64,
+}
 
-fn query_search(
-    stmt: &mut rusqlite::CachedStatement<'_>,
-    expression: &str,
-    limit: u32,
-) -> rusqlite::Result<Vec<SearchRow>> {
-    stmt.query_map(
-        params![expression, SNIPPET_MATCH_START, SNIPPET_MATCH_END, SNIPPET_ELLIPSIS, SNIPPET_TOKENS, i64::from(limit)],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-    )?
+fn query_search(stmt: &mut rusqlite::CachedStatement<'_>, expression: &str) -> rusqlite::Result<Vec<FoundText>> {
+    stmt.query_map(params![expression, RANKED_TEXTS], |row| {
+        Ok(FoundText { rowid: row.get(0)?, session_id: row.get(1)?, event_seq: row.get(2)?, score: row.get(3)? })
+    })?
     .collect()
+}
+
+/// The best text of each session, best first; of two equal ones the newer.
+fn best_per_session(mut found: Vec<FoundText>, limit: usize) -> Vec<FoundText> {
+    found.sort_by(|a, b| a.score.total_cmp(&b.score).then(b.rowid.cmp(&a.rowid)));
+    let mut seen = HashSet::new();
+    found.retain(|text| seen.len() < limit && seen.insert(text.session_id.clone()));
+    found
+}
+
+fn query_snippets(conn: &Connection, expression: &str, shown: &[FoundText]) -> Result<HashMap<i64, String>> {
+    let mut snippets = HashMap::new();
+    if shown.is_empty() {
+        return Ok(snippets);
+    }
+    let ids = serde_json::to_string(&shown.iter().map(|text| text.rowid).collect::<Vec<_>>())?;
+    let mut stmt = conn.prepare_cached(SNIPPETS_SQL)?;
+    let mut rows = stmt.query(params![
+        expression,
+        ids,
+        SNIPPET_MATCH_START,
+        SNIPPET_MATCH_END,
+        SNIPPET_ELLIPSIS,
+        SNIPPET_TOKENS,
+        RANKED_TEXTS
+    ])?;
+    while snippets.len() < shown.len() {
+        let Some(row) = rows.next()? else { break };
+        if let Some(snippet) = row.get(1)? {
+            snippets.insert(row.get(0)?, snippet);
+        }
+    }
+    Ok(snippets)
 }
 
 /// With [`SEARCH_SQL`] already prepared, a plain SQLITE_ERROR while running it means FTS5

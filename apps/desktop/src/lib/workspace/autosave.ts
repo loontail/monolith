@@ -14,7 +14,7 @@ export type AutosaveBlock =
   | 'agent'
   /** A save is running: check again after it. */
   | 'saving'
-  /** The disk changed under unsaved edits: only the user's choice in the banner writes. */
+  /** The disk changed under unsaved edits: only the user's choice in its strip writes. */
   | 'conflict'
   /** Read-only here (view-only, linked, decode errors, a read-only root or attribute). */
   | 'readOnly'

@@ -7,7 +7,7 @@
   import { git, gitDialogs, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
-  import { openWorktree } from '$lib/git/open';
+  import { openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -94,7 +94,9 @@
   function act() {
     if (!failed) return;
     const { failure, op } = failed;
-    switch (action) {
+    // What was pressed: the button turns into "Try again" below.
+    const pressed = action;
+    switch (pressed) {
       case 'signIn':
       case 'connect': {
         // The Connect dialog for the repository's profile, with its host filled in.
@@ -102,12 +104,20 @@
         const identity = gitProfiles.identityOf(repo);
         const need = identity?.signIn ?? null;
         const kind = need?.kind ?? remote?.kind ?? undefined;
-        const address = need?.address ?? identity?.remote?.host ?? remote?.host ?? undefined;
+        // The remote's whole address: Azure DevOps keeps its organization in the path.
+        const address =
+          need?.address ??
+          remote?.pushAddress ??
+          remote?.address ??
+          identity?.remote?.pushHost ??
+          identity?.remote?.host ??
+          undefined;
         gitProfiles.signIn(identity?.profileId ?? null, {
           ...(kind ? { kind } : {}),
           ...(address ? { address } : {}),
+          ...(need ? { name: need.hostName } : {}),
           repo: repo.id,
-          ...(action === 'connect' ? { step: 'hostKey' as const } : {}),
+          ...(pressed === 'connect' ? { step: 'hostKey' as const } : {}),
         });
         break;
       }
@@ -144,6 +154,8 @@
         repo.select({ kind: 'work' });
         repo.dismiss();
         if (first) repo.open({ kind: 'conflict', path: first.path });
+        // The panel has no centre of its own: the Git tab shows them.
+        if (look === 'notice') openRepo(projectId, repo, true);
         break;
       }
       case 'longPaths':
@@ -179,10 +191,13 @@
     });
   }
 
-  function showStash() {
+  async function showStash() {
+    repo.dismiss();
+    if (!repo.refs) await repo.needRefs();
     const oid = repo.refs?.stashes[0]?.oid;
     if (oid) repo.select({ kind: 'stash', oid });
-    repo.dismiss();
+    // The panel has no column for it: the Git tab shows its details.
+    if (look === 'notice') openRepo(projectId, repo, oid !== undefined);
   }
 
   const list = (names: readonly string[]) => names.map(visibleText).join(', ');
@@ -277,7 +292,7 @@
       { off },
     )}
   {:else if strip?.kind === 'waiting'}
-    {@render button(t('git.strip.showStash'), showStash, { quiet: true })}
+    {@render button(t('git.strip.showStash'), () => void showStash(), { quiet: true })}
   {:else if strip?.kind === 'submodules'}
     {@const paths = [...strip.paths]}
     {@render button(t('git.strip.update'), () => void repo.act({ op: 'submoduleUpdate', paths }), {

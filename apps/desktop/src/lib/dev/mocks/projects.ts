@@ -13,6 +13,9 @@ const refused = (message: string) => ({
 const FOLDERS = ['C:\\src\\shared-protocol', 'D:\\datasets\\terminal-recordings'];
 const GRANTED = 'C:\\Users\\<user>\\Documents\\notes';
 
+/** The states of a chat that its removal waits for (the core asks what a quit would lose). */
+const RUNS: ReadonlySet<string> = new Set(['starting', 'working', 'blocked', 'background']);
+
 /** What a project's page shows of its trust (mocks/trust.ts has the list of what it runs). */
 function trustOf(world: MockWorld, id: string): TrustSummary {
   if (world.flags.has('trust-blocking'))
@@ -66,6 +69,8 @@ export const projects: MockArea = {
         missing: project?.missing ?? true,
       };
     };
+    const running = (id: string) =>
+      world.chats.filter((c) => c.projectId === id && RUNS.has(c.status.state)).length;
     const change = (id: string, patch: Partial<ProjectItem>): ProjectItem => {
       world.projects = world.projects.map((p) => (p.id === id ? { ...p, ...patch } : p));
       return world.project(id) as ProjectItem;
@@ -113,10 +118,21 @@ export const projects: MockArea = {
         world.trusted.delete(id);
         return okData(change(id, { path, missing: false }));
       },
+      projectRunning: async (id) => okData(running(id)),
       projectRemove: async (id) => {
         await wait(150);
         const not = no();
         if (not) return not;
+        const n = running(id);
+        if (n > 0)
+          return {
+            status: 'error' as const,
+            error: {
+              kind: 'refused' as const,
+              code: 'chatsRunning',
+              message: n === 1 ? 'a chat is running' : `${n} chats are running`,
+            },
+          };
         world.projects = world.projects.filter((p) => p.id !== id);
         world.chats = world.chats.filter((c) => c.projectId !== id);
         return okData(null);

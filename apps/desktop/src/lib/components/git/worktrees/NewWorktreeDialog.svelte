@@ -3,6 +3,7 @@
   // its own, with the files it copies and the command its first chat runs (Settings › Projects). Git
   // runs the repository's hooks, so Create waits for the project's trust; nothing is made before the
   // click.
+  import { untrack } from 'svelte';
   import {
     Button,
     Dialog,
@@ -19,8 +20,8 @@
   import { dashed, validName } from '$lib/git/names';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, worktrees } from '$lib/stores';
-  import type { CreatePrompt } from '$lib/stores/worktrees.svelte';
-  import { baseOf, folderFor } from '$lib/worktrees/model';
+  import type { CreatePrompt, NewWorktree } from '$lib/stores/worktrees.svelte';
+  import { firstChoice, folderFor, keptChoice } from '$lib/worktrees/model';
 
   const t = i18n.t;
   const form = $props.id();
@@ -39,15 +40,25 @@
   let name = $state('');
   let base = $state<string | null>(null);
   let existing = $state<string | null>(null);
-  // Another plan begins with its own name.
-  let planned: string | null = null;
+  /** The request the fields are of, and the name its last plan offered. */
+  let request: NewWorktree | null = null;
+  let planned = '';
   $effect.pre(() => {
-    if (!plan || plan.branch === planned) return;
-    planned = plan.branch;
-    mode = 'new';
-    name = plan.branch;
-    base = prompt?.request.start ?? baseOf(plan, null);
-    existing = null;
+    const read = plan;
+    const asked = prompt?.request;
+    if (!read || !asked) return;
+    untrack(() => {
+      const choice =
+        asked === request
+          ? keptChoice({ mode, name, base, existing }, planned, read, asked.start)
+          : firstChoice(read, asked.start);
+      request = asked;
+      planned = read.branch;
+      mode = choice.mode;
+      name = choice.name;
+      base = choice.base;
+      existing = choice.existing;
+    });
   });
 
   let names = $derived((plan?.bases ?? []).map((b) => b.name));

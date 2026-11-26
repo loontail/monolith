@@ -69,6 +69,5 @@ export function emptyRows({ projectId, open, picked, top }: EmptyInput): FileRow
   return [...rows.values()];
 }
 
-/** A tab that shows a file: as text, in a viewer, or a local page. */
-const isFile = (tab: TabRef): boolean =>
-  tab.kind === 'file' || tab.kind === 'preview' || tab.kind === 'browser';
+/** A tab that shows a file, or a page of one. */
+const isFile = (tab: TabRef): boolean => tab.kind === 'file' || tab.kind === 'browser';

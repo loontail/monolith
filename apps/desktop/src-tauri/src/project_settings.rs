@@ -177,11 +177,17 @@ fn places(rt: &Runtime, project: &Project) -> Result<Vec<PathBuf>, CommandError>
 /// The open chats among `chats`; refused while one would lose work if its process ended now.
 fn open_chats(rt: &Runtime, chats: &[Session]) -> Result<Vec<Arc<LiveSession>>, CommandError> {
     let open: Vec<_> = chats.iter().filter_map(|chat| rt.sessions.find(&chat.id)).collect();
-    match open.iter().filter(|live| !crate::quit::busy_now(&live.chat).is_empty()).count() {
+    match running(&open) {
         0 => Ok(open),
         1 => Err(CommandError::refused("chatsRunning", "a chat is running")),
         n => Err(CommandError::refused("chatsRunning", format!("{n} chats are running"))),
     }
+}
+
+/// How many of `open` would lose work if their processes ended now (as a quit has it).
+fn running(open: &[Arc<LiveSession>]) -> u32 {
+    let n = open.iter().filter(|live| !crate::quit::busy_now(&live.chat).is_empty()).count();
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 async fn relocate(rt: &Arc<Runtime>, id: &ProjectId, raw: &str) -> Result<Project, CommandError> {
@@ -356,6 +362,22 @@ pub async fn project_trust_revoke(
         read(&rt, &project_id)
     })
     .await
+}
+
+/// How many chats of the project run: those that removal and Locate refuse on (`chatsRunning`),
+/// a turn, a card, a background task, a watcher, a schedule or an answer of Claude Code on its
+/// way. The Remove dialog asks when it opens.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_running(rt: State<'_, Arc<Runtime>>, project_id: ProjectId) -> Result<u32, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || running_in(&rt, &project_id)).await
+}
+
+fn running_in(rt: &Runtime, id: &ProjectId) -> Result<u32, CommandError> {
+    project_of(rt, id)?;
+    let open: Vec<_> = chats(rt, id)?.iter().filter_map(|chat| rt.sessions.find(&chat.id)).collect();
+    Ok(running(&open))
 }
 
 /// Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
@@ -678,10 +700,13 @@ mod tests {
         w.trust();
         w.add(&folder(w.tmp.path().join("docs"))).unwrap();
         save_options(&w.rt, &a.id, &ChatOptions::default());
-        for key in ["project.anything.p1", "project.trust.xp1", "project.worktree.xp1"] {
+        for key in ["project.anything.p1", "project.account.p1", "project.trust.xp1", "project.worktree.xp1"] {
             w.rt.store.setting_set(key, &serde_json::json!({})).unwrap();
         }
 
+        // Chats that are not open do not run.
+        assert_eq!(running_in(&w.rt, &w.id).unwrap(), 0);
+        assert!(running_in(&w.rt, &ProjectId::new("gone")).is_err());
         assert_eq!(code(remove(&w.rt, &w.lsp, &w.id, false).await).as_deref(), Some("hasChats"), "archived ones count");
         assert_eq!(chats(&w.rt, &w.id).unwrap().len(), 2);
         remove(&w.rt, &w.lsp, &w.id, true).await.unwrap();

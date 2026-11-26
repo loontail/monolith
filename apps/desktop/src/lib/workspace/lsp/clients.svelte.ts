@@ -18,12 +18,12 @@ import type { EditorView } from '@codemirror/view';
 import { getIndentUnit, indentUnit } from '@codemirror/language';
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
-import { app, links, lsp, notices, settings, worktrees } from '$lib/stores';
+import { app, links, lsp, notices, sessions, settings, worktrees } from '$lib/stores';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import { EDIT_MAX_BYTES } from '$lib/workspace/editor/setup';
 import { files } from '$lib/workspace/files';
-import { openTarget } from '$lib/workspace/open';
+import { jumps, openFile } from '$lib/workspace/open';
 import { activeLsp } from './active.svelte';
 import { applyPlan, bufferChanges, type EditBuffer, type EditHost, planEdit, type Refusal } from './edits';
 import { clientExtensions, type FeatureHost, lspSlot, serves } from './features';
@@ -180,7 +180,16 @@ export class LspClients {
     if (state?.kind === 'server') state.server.remove(buffer, () => this.#forget(state.server));
   }
 
-  /** The state of a document's server (the editor's card and footer read it). */
+  /** Its file has another name: its server closes the old one and opens the new one. */
+  renamed(buffer: Buffer, oldKey: string): void {
+    if (!this.#attached.has(buffer)) return;
+    this.#configure(buffer, null);
+    this.detach(buffer);
+    this.byDoc.delete(oldKey);
+    void this.attach(buffer);
+  }
+
+  /** The state of a document's server (the editor's card and the file popover read it). */
   stateOf(docKey: string): FolderState | null {
     const key = this.byDoc.get(docKey);
     return key ? (this.states.get(key) ?? null) : null;
@@ -188,6 +197,19 @@ export class LspClients {
 
   entryKeyOf(docKey: string): string | null {
     return this.byDoc.get(docKey) ?? null;
+  }
+
+  /** The switch of a file's language is off. */
+  isOff(name: string): boolean {
+    const served = servedLanguage(name);
+    return served !== null && !languageSettings.enabled(served.language);
+  }
+
+  /** Opens the folder's trust review (a click); its server is looked for again after "Trust". */
+  trust(entryKey: string): void {
+    const folder = this.#entries.get(entryKey)?.folder;
+    if (!folder) return;
+    sessions.askTrust(folder.projectId, 'lsp', () => this.retry(entryKey), null, folder.worktreeId);
   }
 
   // ---- Starting ----
@@ -503,6 +525,7 @@ export class LspClients {
         for (const [buffer] of this.#attached) if (buffer.view === view) return buffer.doc.writable;
         return false;
       },
+      mark: () => jumps.mark(),
       notify: (kind, text) => void notices.push(kind, text),
     };
   }
@@ -611,7 +634,12 @@ export class LspClients {
       notices.push('info', 'That file is outside this folder, so it does not open here.');
       return null;
     }
-    openTarget(r.target, null, { asText: true, keep: true, background: !focus });
+    openFile(r.target, null, {
+      mode: 'edit',
+      keep: true,
+      background: !focus,
+      focus: focus ? 'editor' : 'none',
+    });
     const want = uriKey(uri);
     for (let i = 0; i < 100; i++) {
       const b = open?.view ? open : bufferAt(joinWin(r.target.base, r.target.path));

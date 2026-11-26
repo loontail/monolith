@@ -139,7 +139,10 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
     expect(tabText()).toContain(i18n.t('git.state.none'));
     expect(tabText()).toContain(i18n.t('git.state.create'));
     await listed(() => refused('platform', 'no such folder'));
-    expect(tabText()).toContain('no such folder');
+    expect(tabText()).toContain(i18n.t('git.state.unreadable'));
+    // What was said is the detail, folded away: no raw message in the sentence.
+    expect(tabText()).not.toContain('no such folder');
+    expect(tabText()).toContain(i18n.t('ui.details'));
     expect(tabText()).toContain(i18n.t('git.tryAgain'));
     await listed(refusedFolder('dataRoot'));
     expect(tabText()).toContain(refusedText('dataRoot'));

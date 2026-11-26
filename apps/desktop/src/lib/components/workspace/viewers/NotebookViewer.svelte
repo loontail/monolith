@@ -29,7 +29,7 @@
   /** Cells in the page at first, and per step. */
   const STEP = 100;
 
-  let owner = $derived(targetId('preview', target));
+  let owner = $derived(targetId('file', target));
   let nb = $state.raw<NotebookPreview | null>(null);
   let problem = $state<string | null>(null);
   let limit = $state(STEP);

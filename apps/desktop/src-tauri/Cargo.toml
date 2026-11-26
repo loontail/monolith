@@ -26,6 +26,7 @@ monolith-pty.workspace = true
 monolith-workspace.workspace = true
 monolith-lsp-manager = { workspace = true, features = ["specta"] }
 monolith-browser = { workspace = true, features = ["specta"] }
+monolith-hosts.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
 tauri.workspace = true
@@ -53,13 +54,15 @@ webview2-com.workspace = true
 # item id lists for Show in Explorer and the save dialog's file types (UI_Shell_Common);
 # Windows notifications and their click (UI_Notifications, Data_Xml_Dom, Foundation; W3-11);
 # the main webview's language (Globalization; window.rs); the work area of a screen, for the place a
-# maximized window goes back to (Graphics_Gdi; window_state.rs).
+# maximized window goes back to (Graphics_Gdi; window_state.rs); deleting a removed Git profile's
+# entries of Windows Credential Manager by name (Security_Credentials; git_profiles/hosts.rs).
 windows = { workspace = true, features = [
     "Data_Xml_Dom",
     "Foundation",
     "UI_Notifications",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
+    "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_UI_Shell",
@@ -69,6 +72,8 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 tempfile.workspace = true
+# The Git hosts' HTTPS fixture (git_profiles/tests.rs).
+fake-git-tools.workspace = true
 # The mock runtime (`tauri::test`): the ACL tests build the app with its real config and
 # capabilities and send IPC from a second webview (src/ipc/acl.rs).
 tauri = { workspace = true, features = ["test"] }

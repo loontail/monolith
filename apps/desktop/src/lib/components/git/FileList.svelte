@@ -1,7 +1,8 @@
 <script lang="ts">
   // A card of changed files (docs/design/redesign/git.md 2.1, 2.6): the groups of a pane, the files of a
   // commit or a stash. A long one draws the rows that are seen. The arrows go from row to row, also
-  // into the next list of the pane.
+  // into the next list of the pane. A listbox (2.13): each row is an option that says whether it is
+  // selected, and holds its buttons.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
@@ -23,9 +24,22 @@
     more?: string;
     /** It is the first list of its pane: Tab stops at its first row. */
     first?: boolean;
+    /** Ctrl and Shift select several, which the row button, Space and the menu act on. */
+    multiple?: boolean;
   }
 
-  let { label, entries, selected, action, onopen, ondblclick, head, more, first = false }: Props = $props();
+  let {
+    label,
+    entries,
+    selected,
+    action,
+    onopen,
+    ondblclick,
+    head,
+    more,
+    first = false,
+    multiple = false,
+  }: Props = $props();
 
   const HEIGHT = 38;
   /** More rows than these are drawn as they are seen. */
@@ -78,7 +92,9 @@
   <div
     bind:this={box}
     class="rows"
-    role="list"
+    role="listbox"
+    aria-label={label}
+    aria-multiselectable={multiple}
     style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
     style:padding-bottom={windowed
       ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
@@ -90,7 +106,8 @@
         {#snippet children({ props })}
           <FileRow
             {...props}
-            role="listitem"
+            role="option"
+            aria-selected={selected(entry)}
             status={row.letter}
             from={row.from}
             name={row.name}

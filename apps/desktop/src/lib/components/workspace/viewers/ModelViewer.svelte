@@ -40,7 +40,7 @@
   import { formatLength, formatSize, shortNumber, UNITS, type Unit } from '$lib/viewers/units';
   import { workspace } from '$lib/workspace';
   import { openWith } from '$lib/workspace/external';
-  import { openTarget } from '$lib/workspace/open';
+  import { openFile } from '$lib/workspace/open';
   import { hasSource } from '$lib/workspace/preview';
   import ViewerFrame from '../ViewerFrame.svelte';
   import HexViewer from './HexViewer.svelte';
@@ -51,7 +51,7 @@
   let { root, target, stat } = $derived(props);
   const t = i18n.t;
 
-  let owner = $derived(targetId('preview', target));
+  let owner = $derived(targetId('file', target));
   let key = $derived(`${root.id}|${target.path}|${stat.version.tag}`);
   let name = $derived(target.path.split('/').pop() ?? '');
   let available = $state<ViewerStatus | null>(null);
@@ -438,9 +438,9 @@
           <button
             type="button"
             class="rounded-xs px-1 hover:bg-hover hover:text-fg"
-            onclick={() => openTarget(target, stat, { asText: true, keep: true })}
+            onclick={() => openFile(target, stat, { mode: 'edit', keep: true })}
           >
-            {t('preview.openAsText')}
+            {t('files.openAsText')}
           </button>
           <span>·</span>
         {/if}

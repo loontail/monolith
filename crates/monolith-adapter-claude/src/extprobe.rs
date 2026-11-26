@@ -24,15 +24,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use monolith_core::{
-    CoreError, Profile, Project, ProjectId, ProviderId, Session, SessionStatus, StartSession, VendorSessionRef,
-};
+use monolith_core::{CoreError, Profile};
 use serde_json::Value;
 
-use crate::adapter::{AdapterError, ClaudeAdapter, new_session_id, new_vendor_session_id};
+use crate::adapter::{AdapterError, ClaudeAdapter};
 use crate::extcli::ExtFolder;
-use crate::structured::{ChatRequest, UserAction, ViewOpen};
-use crate::{identity, trust};
+use crate::structured::{UserAction, ViewOpen};
+use crate::trust;
 
 /// How long a probe waits for servers that are still connecting.
 pub const PROBE_WINDOW: Duration = Duration::from_secs(20);
@@ -56,7 +54,11 @@ impl ClaudeAdapter {
     /// The folder a probe runs in and the fingerprint it may launch with (blocking): the
     /// project's recorded trust, or, for the account's own folder, the fingerprint of a folder
     /// in which nothing runs. Refused: `trustRequired`.
-    fn probe_folder(&self, profile: &Profile, folder: &ExtFolder) -> Result<(PathBuf, String), AdapterError> {
+    pub(crate) fn probe_folder(
+        &self,
+        profile: &Profile,
+        folder: &ExtFolder,
+    ) -> Result<(PathBuf, String), AdapterError> {
         let cwd = self.ext_cwd(profile, folder)?;
         match folder {
             ExtFolder::Project { trusted_fingerprint, .. } => {
@@ -87,44 +89,7 @@ impl ClaudeAdapter {
                 .await
                 .map_err(|e| AdapterError::Io(e.to_string()))??
         };
-        let now = crate::session::now();
-        let project = Project { id: ProjectId::new("library-probe"), name: String::new(), path: cwd, repo: None };
-        let session = Session {
-            id: new_session_id()?,
-            provider_id: ProviderId::new(crate::PROVIDER_ID),
-            profile_id: profile.id.clone(),
-            project_id: project.id.clone(),
-            worktree_id: None,
-            vendor_sessions: vec![VendorSessionRef {
-                vendor_session_id: new_vendor_session_id(),
-                transcript_path: None,
-                started_at: now,
-            }],
-            title: String::new(),
-            status: SessionStatus::Starting,
-            parent_session_id: None,
-            created_at: now,
-            archived: false,
-            started_identity: profile.identity_pin.as_ref().map(identity::pin_fingerprint),
-            fork: None,
-        };
-        let chat = self.open_chat(ChatRequest {
-            start: StartSession {
-                session,
-                profile: profile.clone(),
-                project,
-                worktree: None,
-                permission_mode: None,
-                model: None,
-                effort: None,
-            },
-            trusted_fingerprint: Some(trusted),
-            resume: false,
-            ultracode: false,
-            add_dirs: Vec::new(),
-            bypass_opt_in: false,
-            extensions: Default::default(),
-        })?;
+        let chat = self.probe_chat(profile, cwd, trusted)?;
         tracing::info!(profile = %profile.id, by = by.command(), "mcp probe started");
         let result = match chat.launch().await {
             Ok(()) => {

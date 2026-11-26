@@ -5,7 +5,7 @@
   import { CardList } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
-  import { codeWords, emailProblem, FIELD_WORDS, LIMITS, nameProblem } from '$lib/git-profiles/model';
+  import { emailProblem, FIELD_WORDS, LIMITS, nameProblem, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import SigningRows from './SigningRows.svelte';
   import ValueRow from './ValueRow.svelte';
@@ -15,9 +15,7 @@
 
   async function save(patch: { authorName: string } | { authorEmail: string }): Promise<string | null> {
     const refused = await gitProfiles.update(profile.id, patch);
-    if (refused === null) return null;
-    const words = codeWords(refused.code);
-    return words ? t(words) : refused.message;
+    return refused === null ? null : refusalText(t, refused);
   }
 </script>
 
@@ -50,7 +48,5 @@
     }}
     save={(authorEmail) => save({ authorEmail })}
   />
-  {#if gitProfiles.hosts}
-    <SigningRows {profile} disabled={gitProfiles.gitMissing} />
-  {/if}
+  <SigningRows {profile} disabled={gitProfiles.gitMissing} />
 </CardList>

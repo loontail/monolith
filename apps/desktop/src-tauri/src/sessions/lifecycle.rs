@@ -236,6 +236,8 @@ pub async fn session_start(
         return Err(launch_refusal(&rt, &profile_id, CommandError::from_core(e)));
     }
     save_options(&rt, &id, &options);
+    // The project remembers the account its last chat started under.
+    crate::accounts::remember_project(&rt, &project_id, &profile_id);
     let setup = crate::worktree_setup::setup_due(&rt.store, &project_id, in_worktree.as_ref());
     Ok(SessionStarted { session_id: id, setup })
 }

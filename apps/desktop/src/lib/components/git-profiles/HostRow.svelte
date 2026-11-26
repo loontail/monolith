@@ -20,8 +20,11 @@
     emailProblem,
     FIELD_WORDS,
     HOST_LETTER,
+    hostKeys,
     hostLine,
     METHOD_NAME,
+    refusalText,
+    sshKeyDetail,
   } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -37,6 +40,13 @@
   const t = i18n.t;
   /** The row "Other…" of the commit e-mails: no address is empty. */
   const OTHER = '';
+  /** The row "Default key": no fingerprint is empty, and an empty key is the one SSH chooses. */
+  const DEFAULT_KEY = '';
+  /** The menus of an open row are as wide as a profile menu (2.1, 2.1.1). */
+  const MENU = 322;
+  /** The profile's own e-mail, which the core keeps as none (an empty patch). */
+  const own = (email: string): boolean =>
+    email.trim().toLowerCase() === profile.authorEmail.trim().toLowerCase();
 
   let checking = $state(false);
   let options = $state.raw<HostOptions | null>(null);
@@ -60,8 +70,9 @@
   );
   let ssh = $derived(host.method === 'sshKey');
 
+  // Without Git there is nothing to check.
   $effect(() => {
-    if (open) void look();
+    if (open && !disabled) void look();
   });
 
   async function look(): Promise<void> {
@@ -77,13 +88,14 @@
 
   async function readKeys(): Promise<void> {
     const read = await gitProfiles.sshKeys();
-    if (read.status === 'ok') keys = read.data;
+    if (read.status === 'ok') keys = hostKeys(read.data);
+    else failed = refusalText(t, read.error);
   }
 
   async function change(patch: HostPatch): Promise<void> {
     failed = null;
     const refused = await gitProfiles.updateHost(host, patch);
-    if (refused) failed = refused.message;
+    if (refused) failed = refusalText(t, refused, { address: host.address });
   }
 
   let methods = $derived<Choice<SignInMethod>[]>(
@@ -92,10 +104,10 @@
       label: t(METHOD_NAME[m]),
     })),
   );
-  /** GitHub on the machine profile with several accounts in Credential Manager. */
+  /** GitHub on the machine's sign-in with several accounts in Credential Manager. */
   let accounts = $derived(
     host.kind === 'github' &&
-      profile.machine &&
+      (profile.machine || host.machineSignIn) &&
       host.method === 'credentialManager' &&
       (options?.accounts.length ?? 0) > 1
       ? (options?.accounts ?? []).map((a): Choice => ({ value: a, label: a }))
@@ -105,10 +117,10 @@
     ...commitEmailChoices(profile, host).map((e): Choice => ({ value: e, label: e })),
     { value: OTHER, label: t('gitProfiles.host.otherEmail') },
   ]);
-  let keyId = $derived(keys?.find((k) => k.detail.includes(host.ssh?.key?.fingerprint ?? '\n'))?.id ?? null);
+  let keyId = $derived(keys?.find((k) => k.fingerprint === host.ssh?.key?.fingerprint)?.id ?? null);
   let keyChoices = $derived<Choice[]>([
-    { value: 'default', label: t('gitProfiles.host.defaultKey') },
-    ...(keys ?? []).map((k): Choice => ({ value: k.id, label: k.name, detail: k.detail })),
+    { value: DEFAULT_KEY, label: t('gitProfiles.host.defaultKey') },
+    ...(keys ?? []).map((k): Choice => ({ value: k.id, label: k.name, detail: sshKeyDetail(k) })),
   ]);
   let again = $derived(
     ssh
@@ -119,7 +131,7 @@
   );
 
   async function chooseEmail(value: string): Promise<void> {
-    if (value !== OTHER) return change({ commitEmail: value === profile.authorEmail ? null : value });
+    if (value !== OTHER) return change({ commitEmail: own(value) ? '' : value });
     typed = host.commitEmail ?? '';
     typedProblem = null;
     typing = true;
@@ -137,7 +149,7 @@
       return;
     }
     typing = false;
-    await change({ commitEmail: email === profile.authorEmail ? null : email });
+    await change({ commitEmail: own(email) ? '' : email });
   }
 
   function typedKeys(event: KeyboardEvent): void {
@@ -155,7 +167,10 @@
   async function copy(): Promise<void> {
     if (!keyId) return;
     const key = await gitProfiles.publicKey(keyId);
-    if (key.status !== 'ok') return;
+    if (key.status !== 'ok') {
+      failed = refusalText(t, key.error);
+      return;
+    }
     try {
       await navigator.clipboard.writeText(key.data);
       copied = true;
@@ -180,7 +195,8 @@
   detail={line}
   detailTone={tone}
   tight
-  aria-expanded={open}
+  {disabled}
+  aria-expanded={open && !disabled}
   data-host-row={host.id}
   data-host-state={host.state}
   data-measure="host-row"
@@ -192,11 +208,14 @@
   {:else}
     <ChevronRight
       size={15}
-      class={['shrink-0 text-muted transition-transform motion-reduce:transition-none', open && 'rotate-90']}
+      class={[
+        'shrink-0 text-muted transition-transform motion-reduce:transition-none',
+        open && !disabled && 'rotate-90',
+      ]}
     />
   {/if}
 </SettingRow>
-{#if open}
+{#if open && !disabled}
   <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the row it is in) -->
   <div
     class="grid pt-0.5 pr-3.5 pb-3.5 pl-[53px]"
@@ -207,12 +226,14 @@
     {#if methods.length > 1}
       <div class="flex min-h-[38px] items-center gap-3">
         <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.signInWith')}</span>
+        <!-- Another way is another sign-in: the dialog makes it, the one before stays until then. -->
         <Select
           label={t('gitProfiles.host.signInWith')}
           value={host.method}
           items={methods}
+          menuWidth={MENU}
           {disabled}
-          onchange={(method) => void change({ method })}
+          onchange={(method) => gitProfiles.againHost(host, { method })}
         />
       </div>
     {/if}
@@ -224,51 +245,54 @@
           value={host.username ?? null}
           items={accounts}
           placeholder={t('gitProfiles.host.chooseAccount')}
+          menuWidth={MENU}
           {disabled}
           onchange={(account) => void change({ account })}
         />
       </div>
     {/if}
+    <!-- Whatever way it signs in, commits pushed to it carry this address. -->
+    <div class="flex min-h-[38px] items-center gap-3">
+      <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.commitEmail')}</span>
+      {#if typing}
+        <Input
+          bind:ref={field}
+          bind:value={typed}
+          type="email"
+          size="sm"
+          maxlength={254}
+          spellcheck={false}
+          invalid={typedProblem !== null}
+          aria-label={t('gitProfiles.host.commitEmail')}
+          class="w-[250px] shrink"
+          oninput={() => (typedProblem = null)}
+          onkeydown={typedKeys}
+          onblur={() => void saveTyped()}
+        />
+      {:else}
+        <Select
+          label={t('gitProfiles.host.commitEmail')}
+          value={host.commitEmail ?? profile.authorEmail}
+          items={emails}
+          menuWidth={MENU}
+          {disabled}
+          onchange={(value) => void chooseEmail(value)}
+        />
+      {/if}
+    </div>
+    {#if typedProblem}<p class="pb-1 text-label text-error" role="alert">{typedProblem}</p>{/if}
     {#if ssh}
       <div class="flex min-h-[38px] items-center gap-3">
         <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.key')}</span>
         <Select
           label={t('gitProfiles.host.key')}
-          value={keyId ?? 'default'}
+          value={keyId ?? DEFAULT_KEY}
           items={keyChoices}
+          menuWidth={MENU}
           {disabled}
-          onchange={(id) => void change({ keyId: id === 'default' ? null : id })}
+          onchange={(id) => void change({ keyId: id })}
         />
       </div>
-    {:else}
-      <div class="flex min-h-[38px] items-center gap-3">
-        <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.commitEmail')}</span>
-        {#if typing}
-          <Input
-            bind:ref={field}
-            bind:value={typed}
-            type="email"
-            size="sm"
-            maxlength={254}
-            spellcheck={false}
-            invalid={typedProblem !== null}
-            aria-label={t('gitProfiles.host.commitEmail')}
-            class="w-[250px] shrink"
-            oninput={() => (typedProblem = null)}
-            onkeydown={typedKeys}
-            onblur={() => void saveTyped()}
-          />
-        {:else}
-          <Select
-            label={t('gitProfiles.host.commitEmail')}
-            value={host.commitEmail ?? profile.authorEmail}
-            items={emails}
-            {disabled}
-            onchange={(value) => void chooseEmail(value)}
-          />
-        {/if}
-      </div>
-      {#if typedProblem}<p class="pb-1 text-label text-error" role="alert">{typedProblem}</p>{/if}
     {/if}
     {#if failed}<p class="pb-1 text-label text-error" role="alert">{failed}</p>{/if}
     <div class="flex items-center gap-2 pt-2">
@@ -276,12 +300,12 @@
         {again}
       </Button>
       {#if ssh && keyId}
-        <Button variant="ghost" size="sm" onclick={() => void copy()}>
+        <Button variant="ghost" size="sm" {disabled} onclick={() => void copy()}>
           {copied ? t('ui.copied') : t('gitProfiles.copyPublicKey')}
         </Button>
       {/if}
       <span class="min-w-0 flex-1"></span>
-      <Button variant="danger" size="sm" onclick={() => gitProfiles.askDisconnect(host)}>
+      <Button variant="danger" size="sm" {disabled} onclick={() => void gitProfiles.askDisconnect(host)}>
         {t('gitProfiles.host.disconnect')}
       </Button>
     </div>

@@ -18,6 +18,54 @@ const APP: Record<ExternalTarget, string> = {
   freecad: 'FreeCAD',
 };
 
+let found: Promise<readonly ExternalTarget[]> | null = null;
+
+/** The editors this computer has, asked for once; none when they cannot be looked for. */
+export function installedApps(): Promise<readonly ExternalTarget[]> {
+  found ??= workspace
+    .externalApps()
+    .then((r) => {
+      if (r.status === 'ok') return r.data.filter((app) => app.installed).map((app) => app.target);
+      found = null;
+      return [];
+    })
+    .catch(() => {
+      found = null;
+      return [];
+    });
+  return found;
+}
+
+/** The core's answers by extension (its rule looks at nothing else); a name without one is asked once. */
+const allowed = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether "Open in the default app" can work for `name`: the core refuses programs and scripts (its
+ * block list and the system's own list of dangerous types). False while that cannot be asked.
+ */
+export function defaultAppAllows(name: string): Promise<boolean> {
+  // As the core reads a name: `a.ps1.` and `a.ps1 ` are `a.ps1`.
+  const lower = name.toLowerCase().replace(/[. ]+$/u, '');
+  const dot = lower.lastIndexOf('.');
+  const key = dot < 0 ? '' : lower.slice(dot + 1);
+  let known = allowed.get(key);
+  if (!known) {
+    known = workspace
+      .defaultAppAllowed([name])
+      .then((r) => {
+        if (r.status === 'ok') return r.data[0] === true;
+        allowed.delete(key);
+        return false;
+      })
+      .catch(() => {
+        allowed.delete(key);
+        return false;
+      });
+    allowed.set(key, known);
+  }
+  return known;
+}
+
 /** Opens `path` of `root` in `target`: the user's click. Failures become a notice. */
 export async function openWith(
   root: Pick<RootInfo, 'id'>,

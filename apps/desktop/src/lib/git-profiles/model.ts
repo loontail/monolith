@@ -3,8 +3,16 @@
 // chip of a repository, addresses and their defaults, the commit e-mails of a host, and the words
 // of the core's codes.
 
-import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { GitHostView, GitProfileView, HostKind, RepoIdentity, SignInMethod } from './contract';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import type {
+  CommandError,
+  GitHostView,
+  GitProfileView,
+  HostKind,
+  RepoIdentity,
+  SignInMethod,
+  SshKeyView,
+} from './contract';
 
 // ---- Letters ----
 
@@ -41,27 +49,17 @@ export function personLetters(name: string): string {
 
 // ---- Whose an e-mail is ----
 
-/** The no-reply address a host gives its user (6.11); null where it is not known. */
-export function noReplyAddress(
-  host: Pick<GitHostView, 'kind' | 'address' | 'username' | 'userId'>,
-): string | null {
-  const { username: login, userId: id } = host;
-  if (!login || !id) return null;
-  const server = host.address.split('/')[0]?.toLowerCase() ?? '';
-  if (host.kind === 'github') return `${id}+${login}@users.noreply.${server}`;
-  if (host.kind === 'gitlab') return `${id}-${login}@users.noreply.${server}`;
-  return null;
-}
-
 const lower = (text: string): string => text.trim().toLowerCase();
 
-/** Every address commits of a profile carry. */
+/**
+ * Every address commits of a profile carry: its own, each host's commit e-mail, and what the core
+ * knows a host gives the account (its own address, its no-reply ones, 6.11).
+ */
 export function addressesOf(profile: GitProfileView): Set<string> {
   const all = new Set([lower(profile.authorEmail)]);
   for (const host of profile.hosts) {
     if (host.commitEmail) all.add(lower(host.commitEmail));
-    const noReply = noReplyAddress(host);
-    if (noReply) all.add(lower(noReply));
+    for (const email of host.commitEmails) all.add(lower(email));
   }
   return all;
 }
@@ -75,24 +73,48 @@ export function profileOfEmail(profiles: readonly GitProfileView[], email: strin
 
 // ---- A repository's chip and its menu ----
 
-/** What the chip of a repository shows (2.3). */
+/** What the chip of a repository shows (2.3); `unknown` while its identity is not read yet. */
 export type ChipFace =
   | { readonly kind: 'profile'; readonly profile: GitProfileView }
   | { readonly kind: 'own'; readonly letters: string; readonly label: string }
-  | { readonly kind: 'none' };
+  | { readonly kind: 'none' }
+  | { readonly kind: 'unknown' };
 
 export function chipFace(identity: RepoIdentity | null, profiles: readonly GitProfileView[]): ChipFace {
-  if (!identity || identity.source === 'none') return { kind: 'none' };
+  if (!identity) return { kind: 'unknown' };
+  if (identity.source === 'none') return { kind: 'none' };
   const profile = identity.profileId ? profiles.find((p) => p.id === identity.profileId) : undefined;
   if (profile && identity.source !== 'own') return { kind: 'profile', profile };
   const label = identity.name.trim() || identity.email.trim();
   return label === '' ? { kind: 'none' } : { kind: 'own', letters: personLetters(label), label };
 }
 
-/** The e-mail a commit of `profile` would carry in a repository pushed to `hostId`. */
-export function commitEmail(profile: GitProfileView, hostId: string | null): string {
-  const host = hostId ? profile.hosts.find((h) => h.id === hostId) : undefined;
-  return host?.commitEmail || profile.authorEmail;
+/**
+ * The host of `profile` a repository pushes to (the core's `ActAs::email`): for the repository's own
+ * profile the one the core found; for another one the host on the push remote's host name.
+ */
+export function pushHostOf(
+  profile: GitProfileView,
+  identity: Pick<RepoIdentity, 'profileId' | 'remote'> | null,
+): GitHostView | undefined {
+  const remote = identity?.remote;
+  if (!remote) return undefined;
+  if (identity.profileId === profile.id) return profile.hosts.find((h) => h.id === remote.hostId);
+  const name = (remote.pushHost ?? remote.host)?.trim().toLowerCase();
+  if (!name) return undefined;
+  const bare = (host: string): string => host.split(':')[0] ?? host;
+  return profile.hosts.find((h) => {
+    const address = h.address.toLowerCase().split('/')[0] ?? '';
+    return address === name || (remote.protocol === 'ssh' && bare(address) === bare(name));
+  });
+}
+
+/** The e-mail a commit of `profile` would carry in a repository: its push host's, else the profile's. */
+export function commitEmail(
+  profile: GitProfileView,
+  identity: Pick<RepoIdentity, 'profileId' | 'remote'> | null,
+): string {
+  return pushHostOf(profile, identity)?.commitEmail || profile.authorEmail;
 }
 
 export type RowTone = 'faint' | 'attention' | 'error';
@@ -126,7 +148,6 @@ export function menuRows(
   words: RowWords,
 ): { rows: MenuRow[]; current: string | null } {
   const face = chipFace(identity, profiles);
-  const hostId = identity?.remote?.hostId ?? null;
   const rows: MenuRow[] = [];
   if (face.kind === 'own' && identity)
     rows.push({
@@ -139,7 +160,7 @@ export function menuRows(
     });
   const current = face.kind === 'profile' ? face.profile.id : face.kind === 'own' ? 'own' : null;
   for (const profile of profiles) {
-    let detail = `${profile.authorName}, ${commitEmail(profile, profile.id === identity?.profileId ? hostId : null)}`;
+    let detail = `${profile.authorName}, ${commitEmail(profile, identity)}`;
     let tone: RowTone = 'faint';
     if (profile.id === current && identity) {
       if (identity.signIn) {
@@ -230,42 +251,100 @@ const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;
 
 export type AddressProblem = 'empty' | 'addressInvalid' | 'httpsOnly';
 
+/** An address read: what is sent and shown, and the host's address as the core keeps it. */
+export interface ReadAddress {
+  /** `github.com`, `dev.azure.com/acme`, `git@git.example.com:2222`. */
+  readonly address: string;
+  /** `HostAddress.address` of the core: lower case, no user, no SSH port. */
+  readonly kept: string;
+}
+
+/** A port as Rust's `u16` parses it. */
+const portOf = (text: string): number | null =>
+  /^\+?\d+$/u.test(text) && Number(text) <= 65_535 ? Number(text) : null;
+
+/** A host name with a port after a colon: letters, digits, dots, dashes, underscores (core `plain_host`). */
+function plainHost(host: string): boolean {
+  const colon = host.lastIndexOf(':');
+  const name = colon >= 0 ? host.slice(0, colon) : host;
+  const port = colon >= 0 ? portOf(host.slice(colon + 1)) : null;
+  const label = (l: string): boolean => l !== '' && !l.startsWith('-') && /^[a-z0-9_-]+$/iu.test(l);
+  return name !== '' && name.length <= 253 && name.split('.').every(label) && (colon < 0 || (port ?? 0) > 0);
+}
+
 /**
- * An address as the core takes it (6.9): `https://` and a path are cut off (Azure keeps its
- * organization), the host in lower case, a port kept, a user only for SSH.
+ * An address as the core takes it (6.9, `host_address`): `https://`, `ssh://` and a path are cut
+ * off, so is the path of `git@host:owner/repo`; the host in lower case, a port kept; a user only
+ * for SSH (an `ssh://` address with a user stays one); Azure keeps its organization, also from
+ * `<org>.visualstudio.com`. A banned host is the core's to refuse.
  */
-export function readAddress(
-  kind: HostKind,
-  typed: string,
-): { address: string } | { problem: AddressProblem } {
-  let text = typed.trim();
+export function readAddress(kind: HostKind, typed: string): ReadAddress | { problem: AddressProblem } {
+  const invalid = { problem: 'addressInvalid' } as const;
+  const text = typed.trim();
   if (text === '') return { problem: 'empty' };
-  if (/^http:\/\//iu.test(text)) return { problem: 'httpsOnly' };
-  if (UNPRINTABLE.test(text) || /\s/u.test(text)) return { problem: 'addressInvalid' };
-  text = text.replace(/^https:\/\//iu, '').replace(/^ssh:\/\//iu, '');
-  let user = '';
-  const at = text.indexOf('@');
-  if (at >= 0) {
-    if (kind !== 'ssh') return { problem: 'addressInvalid' };
-    user = text.slice(0, at + 1);
-    text = text.slice(at + 1);
+  if (new TextEncoder().encode(text).length > 300 || text.startsWith('-')) return invalid;
+  if (UNPRINTABLE.test(text) || /\s/u.test(text)) return invalid;
+  const lowered = text.toLowerCase();
+  if (lowered.startsWith('http://')) return { problem: 'httpsOnly' };
+  const scheme = lowered.indexOf('://');
+  let rest = text;
+  let ssh = kind === 'ssh';
+  if (scheme >= 0) {
+    const name = lowered.slice(0, scheme);
+    if (name !== 'https' && name !== 'ssh') return invalid;
+    rest = text.slice(scheme + 3);
+    ssh = name === 'ssh';
   }
-  const [hostPort = '', ...path] = text.split('/');
-  const host = hostPort.toLowerCase();
-  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/u.test(host) || host.startsWith('-'))
-    return { problem: 'addressInvalid' };
-  if (user !== '' && !/^[A-Za-z0-9._][A-Za-z0-9._-]*@$/u.test(user)) return { problem: 'addressInvalid' };
-  if (kind === 'azureDevops') {
-    const org = path.find(Boolean);
-    if (!org) return { problem: 'addressInvalid' };
-    return { address: `${host}/${org}` };
+  // `git@host:owner/repo`: what follows the colon is a path when it is no port.
+  const colon = rest.indexOf(':');
+  const before = colon >= 0 ? rest.slice(0, colon) : '';
+  const after = colon >= 0 ? rest.slice(colon + 1) : '';
+  const scp =
+    colon >= 0 &&
+    scheme < 0 &&
+    before.includes('@') &&
+    !before.includes('/') &&
+    portOf(after.split('/')[0] ?? '') === null;
+  const slash = rest.indexOf('/');
+  const [authority, path] = scp
+    ? [before, after]
+    : slash >= 0
+      ? [rest.slice(0, slash), rest.slice(slash + 1)]
+      : [rest, ''];
+  const at = authority.lastIndexOf('@');
+  const user = at >= 0 ? authority.slice(0, at) : null;
+  const host = (at >= 0 ? authority.slice(at + 1) : authority).toLowerCase();
+  if (user !== null && (user === '' || user.startsWith('-') || user.includes(':'))) return invalid;
+  if (!plainHost(host)) return invalid;
+  if (kind === 'ssh' || (ssh && user !== null)) {
+    const portAt = host.lastIndexOf(':');
+    const name = portAt >= 0 ? host.slice(0, portAt) : host;
+    const port = portAt >= 0 ? portOf(host.slice(portAt + 1)) : null;
+    const shown = `${user === null ? '' : `${user}@`}${name}${port !== null && port !== 22 ? `:${port}` : ''}`;
+    return { address: kind === 'ssh' ? shown : `ssh://${shown}`, kept: name };
   }
-  return { address: user + host };
+  const plain = host.endsWith(':443') ? host.slice(0, -':443'.length) : host;
+  if (kind !== 'azureDevops') return { address: plain, kept: plain };
+  // Azure DevOps: the organization is part of the address.
+  const org = plain.endsWith('.visualstudio.com')
+    ? plain.slice(0, -'.visualstudio.com'.length)
+    : plain === 'dev.azure.com'
+      ? path.split('/').find(Boolean)
+      : undefined;
+  if (!org || org.length > 100 || !/^[a-z0-9._-]+$/iu.test(org)) return invalid;
+  const address = `dev.azure.com/${org.toLowerCase()}`;
+  return { address, kept: address };
+}
+
+/** The host name of an address, a URL or `user@host:path`, lower case, without a port. */
+export function hostName(address: string): string {
+  const read = readAddress('ssh', address.replace(/^https:\/\//iu, 'ssh://'));
+  return 'kept' in read ? read.kept : address.trim().toLowerCase();
 }
 
 /** The kind a known address is of (6.9); null for any other. */
 export function kindOfAddress(address: string): TileKind | null {
-  const host = address.toLowerCase().split('/')[0]?.split(':')[0] ?? '';
+  const host = hostName(address);
   if (host === 'github.com' || host.startsWith('github.')) return 'github';
   if (host === 'gitlab.com' || host.startsWith('gitlab.')) return 'gitlab';
   if (host === 'bitbucket.org') return 'bitbucket';
@@ -281,15 +360,55 @@ export function kindOfAddress(address: string): TileKind | null {
   return null;
 }
 
-/** The commit e-mails a host's row offers (2.1.1): the profile's first, then what the host gives. */
+/** The hosts whose own SSH keys the core knows (monolith-git `ssh.rs` `PUBLISHED`), by their names. */
+const PUBLISHERS: Readonly<Record<string, MessageKey | null>> = {
+  'github.com': 'gitProfiles.kind.github',
+  'gitlab.com': 'gitProfiles.kind.gitlab',
+  'bitbucket.org': 'gitProfiles.kind.bitbucket',
+  'ssh.dev.azure.com': 'gitProfiles.kind.azureDevops',
+  // No product of the grid's names: the host stands for itself.
+  'codeberg.org': null,
+};
+
+/** The SSH names that answer with another host's key (`publisher` in `ssh.rs`). */
+const KEY_OF: Readonly<Record<string, string>> = {
+  'ssh.github.com': 'github.com',
+  'altssh.gitlab.com': 'gitlab.com',
+  'altssh.bitbucket.org': 'bitbucket.org',
+  'ssh.bitbucket.org': 'bitbucket.org',
+  'vs-ssh.visualstudio.com': 'ssh.dev.azure.com',
+  // Azure DevOps is reached over SSH at its own name.
+  'dev.azure.com': 'ssh.dev.azure.com',
+};
+
+/**
+ * Who published the host key of an address ("Published by GitHub"): the host's name where it is one
+ * of the grid's, else its address (`codeberg.org`).
+ */
+export function publisherOf(address: string): { readonly key: MessageKey } | { readonly name: string } {
+  const host = hostName(address);
+  const publisher = KEY_OF[host] ?? (host.endsWith('.visualstudio.com') ? 'ssh.dev.azure.com' : host);
+  const key = Object.hasOwn(PUBLISHERS, publisher) ? PUBLISHERS[publisher] : null;
+  return key ? { key } : { name: publisher };
+}
+
+/**
+ * The commit e-mails a host's row offers (2.1.1): the profile's first, then the host's own address
+ * for the account and its no-reply one, then one the user typed.
+ */
 export function commitEmailChoices(profile: GitProfileView, host: GitHostView): string[] {
-  const all = [profile.authorEmail];
-  const noReply = noReplyAddress(host);
-  if (noReply) all.push(noReply);
+  const all = [profile.authorEmail, ...host.commitEmails];
   if (host.commitEmail) all.push(host.commitEmail);
   const seen = new Set<string>();
   return all.filter((email) => !seen.has(lower(email)) && seen.add(lower(email)));
 }
+
+/** What an SSH key's row says under its name: "Ed25519, SHA256:abc…". */
+export const sshKeyDetail = (key: Pick<SshKeyView, 'kind' | 'fingerprint'>): string =>
+  `${key.kind}, ${key.fingerprint}`;
+
+/** The keys a host can sign in with: those with a file (a key only the agent holds is refused). */
+export const hostKeys = (keys: readonly SshKeyView[]): SshKeyView[] => keys.filter((k) => k.path !== null);
 
 // ---- Fields ----
 
@@ -371,15 +490,59 @@ const CODE_WORDS: Readonly<Record<string, MessageKey>> = {
   noIdentity: 'gitProfiles.error.noIdentity',
   databaseUnavailable: 'gitProfiles.error.databaseUnavailable',
   storage: 'gitProfiles.error.databaseUnavailable',
+  notFound: 'gitProfiles.error.notFound',
   repoUnknown: 'gitProfiles.error.repoUnknown',
   repoRefused: 'gitProfiles.error.repoUnknown',
   gitBusy: 'gitProfiles.error.gitBusy',
-  notBuilt: 'gitProfiles.error.notBuilt',
+  // The hosts' and keys' own (GP-2).
+  methodUnavailable: 'gitProfiles.error.methodUnavailable',
+  accountUnknown: 'gitProfiles.error.accountUnknown',
+  keyInAgent: 'gitProfiles.error.keyInAgent',
+  keyNeeded: 'gitProfiles.error.keyNeeded',
+  keyNameInvalid: 'gitProfiles.error.keyName',
+  sshFailed: 'gitProfiles.error.sshFailed',
+  sshUnchecked: 'gitProfiles.error.sshUnchecked',
+  profileGone: 'gitProfiles.error.profileGone',
+  signOutFailed: 'gitProfiles.error.signOutFailed',
+  otherAccount: 'gitProfiles.error.otherAccount',
 };
 
-/** The words of a code; null: the core's own message is shown. */
-export const codeWords = (code: string | null | undefined): MessageKey | null =>
-  code && Object.hasOwn(CODE_WORDS, code) ? (CODE_WORDS[code] ?? null) : null;
+/** What a code means in a sign-in, where it is not what it means elsewhere. */
+const SIGN_IN_WORDS: Readonly<Record<string, MessageKey>> = {
+  // A host of unknown kind is checked by reading one of its repositories.
+  repoUnknown: 'gitProfiles.error.noRepoToCheck',
+};
+
+/** The words of a code; null: the core's own message is shown. `signIn`: said in a sign-in. */
+export function codeWords(code: string | null | undefined, signIn = false): MessageKey | null {
+  if (!code) return null;
+  if (signIn && Object.hasOwn(SIGN_IN_WORDS, code)) return SIGN_IN_WORDS[code] ?? null;
+  return Object.hasOwn(CODE_WORDS, code) ? (CODE_WORDS[code] ?? null) : null;
+}
+
+/** The first line of a program's message that says something. */
+export const firstLine = (text: string): string =>
+  text
+    .split(/\r?\n/u)
+    .find((line) => line.trim() !== '')
+    ?.trim() ?? '';
+
+/**
+ * What a refusal says (6.19): the words of its code, filled with `params` and the first line of the
+ * core's message, else that line itself.
+ */
+export function refusalText(
+  t: (key: MessageKey, params?: Params) => string,
+  error: Pick<CommandError, 'code' | 'message'> & { readonly kind?: CommandError['kind'] },
+  params: Params = {},
+  signIn = false,
+): string {
+  // What went meanwhile (a host, a key, a profile) has no code of its own.
+  const code = error.code ?? (error.kind === 'notFound' ? 'notFound' : null);
+  const words = codeWords(code, signIn);
+  const line = firstLine(error.message);
+  return words ? t(words, { message: line, ...params }) : line;
+}
 
 /** What a code's failure offers instead (6.19): "Use an access token". */
 export const useToken = (code: string | null | undefined): boolean =>

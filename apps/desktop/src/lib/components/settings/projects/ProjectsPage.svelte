@@ -32,8 +32,11 @@
     ui.focusTaken();
   });
 
-  // Whether a folder is there is looked at anew.
-  onMount(() => void app.reloadProjects());
+  // Whether a folder is there is looked at anew; a list that could not be read is tried once more.
+  let rereading = $state(true);
+  onMount(() => {
+    void app.reloadProjects().then(() => (rereading = false));
+  });
 
   async function add(): Promise<void> {
     const added = await projects.addFromPicker(true);
@@ -56,8 +59,8 @@
     icon: Folder,
     ...(project.missing ? { tone: 'faint' as const } : {}),
   })}
-  loading={!app.projectsRead && app.loading}
-  failed={app.projectsRead || app.loading ? null : ''}
+  loading={!app.projectsRead && (app.loading || rereading)}
+  failed={app.projectsRead || app.loading || rereading ? null : (app.projectsFailed ?? '')}
   onretry={() => void app.load()}
 >
   {#snippet detail(project)}

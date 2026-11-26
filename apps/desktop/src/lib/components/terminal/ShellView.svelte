@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { EmptyState, ErrorState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { keymap, links, ui } from '$lib/stores';
+  import { keymap, layout, links, ui } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
   import { TerminalController } from '$lib/terminal/controller';
   import { tabShellKey } from '$lib/terminal/names';
@@ -56,7 +56,13 @@
         gate: panel.gate(id),
         webLinks: true,
         osc52: true,
-        bound: (event) => keymap.match(event, { terminal: true, modal: false, chat: false }) !== null,
+        bound: (event) =>
+          keymap.match(event, {
+            terminal: true,
+            modal: false,
+            chat: false,
+            file: layout.active.kind === 'file',
+          }) !== null,
       },
     );
     view.host.dataset.shell = shellId;

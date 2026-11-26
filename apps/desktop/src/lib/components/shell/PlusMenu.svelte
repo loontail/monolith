@@ -6,14 +6,12 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
-  import { app, browser, layout, projects, ui, worktrees } from '$lib/stores';
+  import { app, browser, layout, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
-  import { openAt } from '$lib/workspace/goto';
-  import { nameOf, openTarget } from '$lib/workspace/open';
-  import { viewerOf } from '$lib/workspace/preview';
-  import { rememberFile } from '$lib/workspace/quickOpen';
-  import { addProject } from './actions';
+  import { openFile } from '$lib/workspace/open';
+  import { addProject, worktreeOf } from './actions';
   import FilePicker from './FilePicker.svelte';
+  import { readAgain } from './start';
 
   const t = i18n.t;
 
@@ -26,12 +24,7 @@
   });
   /** The step on screen: without a project to look in, it is asked for first. */
   let step = $derived<PlusStep>(ui.plus.step === 'file' && projectId === null ? 'project' : ui.plus.step);
-  /** The folder of the chat's worktree, when the chat runs in one of this project's. */
-  let rootPath = $derived.by(() => {
-    const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
-    if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
-    return worktrees.get(chat.session.worktreeId)?.path ?? null;
-  });
+  let rootPath = $derived(worktreeOf(projectId));
   /** Where the step before is; the project is asked for from File, unless File has none. */
   let before = $derived<PlusStep>(step === 'project' && projectId !== null ? 'file' : 'root');
 
@@ -55,14 +48,10 @@
     browser.newTab();
   }
 
-  /** Text opens as a kept tab, other kinds in their viewer, an HTML file as a page, offline. */
+  /** A kept tab; an HTML file is a page, offline (files-editor.md 2.4). */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
-    if (projectId !== null) rememberFile(projectId, { base: target.base, path: target.path });
-    const name = nameOf(target);
-    if (line === null && viewerOf(name, null) === 'html') browser.openFile(target, name);
-    else if (background) openTarget(target, null, { keep: true, background: true, line });
-    else void openAt(target, line, true);
+    openFile(target, null, { keep: true, line, background });
   }
 
   function newFile(name: string): void {
@@ -95,17 +84,20 @@
   }
 </script>
 
+<!-- The projects while they are read, when they could not be, and none yet: the list has the keys
+     in every state, so Left and Backspace go back from each. -->
 {#snippet projectRows(onpick: (id: ProjectId) => void)}
-  {#if app.projects.length === 0}
-    <div class="flex items-center gap-2 px-2.5 py-1.5 text-muted" role="status">
-      <span class="min-w-0 flex-1">{t('shell.plus.noProjects')}</span>
-      <Button size="sm" variant="quiet" busy={projects.busy} onclick={() => void add()}>
-        {t('shell.side.addProject')}
-      </Button>
-    </div>
-  {:else}
-    <PickList.Root label={t('shell.plus.project')} onkeydown={keys}>
-      <PickList.List>
+  <PickList.Root label={t('shell.plus.project')} onkeydown={keys}>
+    <PickList.List>
+      {#if !app.loaded}
+        <PickList.Loading />
+      {:else if app.lists === null}
+        <!-- What the core did not say is not "none". -->
+        <PickList.Failed text={t('shell.side.failed')} onretry={() => void readAgain()} />
+      {:else if app.projects.length === 0}
+        <PickList.Empty text={t('shell.plus.noProjects')} />
+        <PickList.Add value="add-project" label={t('shell.side.addProject')} onselect={() => void add()} />
+      {:else}
         {#each app.projects as project (project.id)}
           <PickList.Item
             value={project.id}
@@ -115,9 +107,9 @@
             onselect={() => onpick(project.id)}
           />
         {/each}
-      </PickList.List>
-    </PickList.Root>
-  {/if}
+      {/if}
+    </PickList.List>
+  </PickList.Root>
 {/snippet}
 
 <Popover.Root bind:open={() => ui.plus.open, (open) => (open ? ui.openPlus() : ui.closePlus())}>

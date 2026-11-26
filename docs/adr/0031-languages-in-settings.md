@@ -44,7 +44,7 @@ Chosen option: B, because the picture has no place for a choice, and every choic
 ### No update checks
 
 * `lsp_check_updates`, the opt-in check at start, `lsp_install_update`, offers outside the catalog and the Custom choice are gone, with the first-open prompt and its commands. Nothing reaches the network unless the user clicks Install, Update or Try again.
-* Update installs the catalog's pinned version when an older one is installed; a newer Monolith brings a newer catalog. After an install, other versions of that server are removed.
+* Update installs the catalog's pinned version when an older one is installed; a newer Monolith brings a newer catalog. After an install, other versions of that server are removed. An update or a repair keeps the language's switch as it was: only a first install turns it on. A language that is off, whose downloaded server no other language uses, offers Remove rather than Update.
 
 ### npm never runs
 

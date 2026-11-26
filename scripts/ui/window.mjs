@@ -2,7 +2,7 @@
 // Settings with what Windows says, a limit's notice, the tray's Inbox, Quit among the commands, and
 // the quit dialog with chats, with a file that cannot be saved, and with both.
 
-import { mock, openFiles, openPalette, openSettings, pause } from './lib.mjs';
+import { mock, openFiles, openSearch, openSettings, pause } from './lib.mjs';
 
 /** The rows "Window" and "Notify when" of Settings › General. */
 const showLifetimeRows = async (page) => {
@@ -33,8 +33,8 @@ const dirtyFile = async (page) => {
   await pause(page, 600);
   await openFiles(page);
   await page.locator('[data-file-row="crates/monolith-pty/src/lib.rs"]').dblclick();
-  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
-  await page.locator('[data-editor-pane] .cm-content').click();
+  await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-file-edit] .cm-content').click();
   await page.keyboard.type('// edited');
   await pause(page, 1600);
 };
@@ -62,7 +62,7 @@ export const scenes = {
     await page.evaluate(() => window.__monolithDevAttention.openInbox());
     await pause(page, 400);
   }),
-  'search-quit': mock('demo', async (page) => openPalette(page, 'quit')),
+  'search-quit': mock('demo', async (page) => openSearch(page, 'quit')),
   quit: mock('demo,act,run,attach:mr1,open:m1', async (page) => {
     await pause(page, 900);
     await askQuit(page);

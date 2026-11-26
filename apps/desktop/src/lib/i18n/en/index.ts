@@ -32,13 +32,13 @@ import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
-import { review } from './review';
 import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { shell } from './shell';
 import { sidebar } from './sidebar';
 import { terminal } from './terminal';
+import { tools } from './tools';
 import { trust } from './trust';
 import { ui } from './ui';
 import { usage } from './usage';
@@ -68,6 +68,7 @@ export const EN_AREAS = {
   lifecycle,
   branch,
   terminal,
+  tools,
   layout,
   editor,
   library,
@@ -77,7 +78,6 @@ export const EN_AREAS = {
   documents,
   permissions,
   lifetime,
-  review,
   git,
   search,
   viewers,

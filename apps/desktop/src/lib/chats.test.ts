@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chatsByProject,
-  chatState,
-  composerProject,
-  defaultProfile,
-  LISTED_CHATS,
-  listedChats,
-  rowState,
-} from './chats';
-import { viewFromProfile } from './accounts/model';
-import type { ProfileView } from './runtime/types';
-import { nextPrerequisite } from './prerequisites';
-import { chat, profile, project } from './testing';
+import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
+import { chat, project } from './testing';
 
 describe('chatsByProject', () => {
   it('groups live chats by project, most recent activity first', () => {
@@ -94,31 +83,6 @@ describe('chatState', () => {
   });
 });
 
-describe('profiles', () => {
-  it('starts new chats with the saved account unless it was removed (T4)', () => {
-    const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
-      ...viewFromProfile(profile(id, id)),
-      signIn,
-      removed,
-    });
-    const work = view('work1234', 'signedIn');
-    const home = view('home1234', 'signedIn');
-    const old = view('old12345', 'signedOut');
-    const gone = view('gone5678', 'signedIn', true);
-    expect(defaultProfile([work, home], 'home1234')).toBe(home);
-    expect(defaultProfile([work, home], null)).toBe(work);
-    // A removed account is never the default, saved or not.
-    expect(defaultProfile([gone, work], 'gone5678')).toBe(work);
-    expect(defaultProfile([gone, work], null)).toBe(work);
-    expect(defaultProfile([gone], 'gone5678')).toBeNull();
-    // Without a usable saved choice, a signed-in account comes first; a signed-out choice stays.
-    expect(defaultProfile([old, home], 'missing1')).toBe(home);
-    expect(defaultProfile([old, home], 'old12345')).toBe(old);
-    expect(defaultProfile([old], null)).toBe(old);
-    expect(defaultProfile([], 'home1234')).toBeNull();
-  });
-});
-
 describe('composerProject', () => {
   const projects = [project('a', 'a'), project('b', 'b'), project('c', 'c', { missing: true })];
 
@@ -130,20 +94,5 @@ describe('composerProject', () => {
     expect(composerProject(projects, [], null)?.id).toBe('a');
     expect(composerProject([project('m', 'm', { missing: true }), project('n')], [], null)?.id).toBe('n');
     expect(composerProject([], chats, null)).toBeNull();
-  });
-});
-
-describe('nextPrerequisite', () => {
-  it('asks for one thing at a time: an account, then a project', () => {
-    const live = { removed: false };
-    expect(nextPrerequisite([], 0)).toBe('account');
-    expect(nextPrerequisite([], 3)).toBe('account');
-    expect(nextPrerequisite([live], 0)).toBe('project');
-    expect(nextPrerequisite([live, live], 1)).toBeNull();
-  });
-
-  it('asks for an account when only removed ones remain (T4)', () => {
-    expect(nextPrerequisite([{ removed: true }, { removed: true }], 2)).toBe('account');
-    expect(nextPrerequisite([{ removed: true }, { removed: false }], 2)).toBeNull();
   });
 });

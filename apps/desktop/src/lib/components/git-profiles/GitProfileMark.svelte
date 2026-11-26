@@ -21,6 +21,7 @@
 <span class={['relative inline-flex shrink-0', dim && 'opacity-50']} aria-hidden="true" data-git-profile-mark>
   <ProfileRing initials={letters} color={color ?? ''} {size} />
   {#if dot}
-    <span class="absolute -top-px -right-px flex" data-mark-dot><StateMark state="needsYou" /></span>
+    <!-- 7 px at the ring's top right corner, clear of the letters. -->
+    <StateMark state="needsYou" size="badge" class="absolute top-0 right-0" data-mark-dot />
   {/if}
 </span>

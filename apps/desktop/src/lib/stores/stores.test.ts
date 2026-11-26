@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcError, ProjectItem } from '$lib/ipc/client';
 import { project } from '$lib/testing';
-import { AppStore, sortProjects, type AppApi } from './app.svelte';
+import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
 import { MAX_NOTICES, NoticeStore } from './notices.svelte';
 import { ProjectActions, type ProjectApi } from './projects.svelte';
@@ -23,20 +23,19 @@ function appApi(projects: ProjectItem[] = []): AppApi {
         licenses: false,
       },
     }),
-    listProfiles: async () => ({ status: 'ok', data: [] }),
     listSessions: async () => ({ status: 'ok', data: [] }),
     projectsList: async () => ({ status: 'ok', data: projects }),
   };
 }
 
 describe('AppStore', () => {
-  it('loads info, lists and projects sorted by name', async () => {
+  it('loads info, lists and projects in the core’s order (by folder)', async () => {
     const store = new AppStore(appApi([project('b', 'zeta'), project('a', 'Alpha'), project('c', 'beta')]));
     await store.load();
     expect(store.info?.version).toBe('0.1.0');
     expect(store.warnings).toHaveLength(1);
     expect(store.sessions).toEqual([]);
-    expect(store.projects.map((p) => p.name)).toEqual(['Alpha', 'beta', 'zeta']);
+    expect(store.projects.map((p) => p.name)).toEqual(['zeta', 'Alpha', 'beta']);
     expect(store.project('c')?.name).toBe('beta');
     expect(store.unreachable).toBe(false);
   });
@@ -45,7 +44,7 @@ describe('AppStore', () => {
     const fail = async () => {
       throw new TypeError('no IPC');
     };
-    const store = new AppStore({ appInfo: fail, listProfiles: fail, listSessions: fail, projectsList: fail });
+    const store = new AppStore({ appInfo: fail, listSessions: fail, projectsList: fail });
     await store.load();
     expect(store.unreachable).toBe(true);
     expect(store.loaded).toBe(true);
@@ -67,8 +66,9 @@ describe('AppStore', () => {
     expect(store.loading).toBe(true);
     await first;
     expect([store.loaded, store.loading, store.unreachable]).toEqual([true, false, true]);
-    // An error is an answer, and no list.
+    // An error is an answer, and no list; it says why.
     expect([store.chatsRead, store.projectsRead, store.lists]).toEqual([true, false, null]);
+    expect(store.projectsFailed).toBe('The database is locked');
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists).toBeNull();
@@ -77,6 +77,7 @@ describe('AppStore', () => {
     Object.assign(api, good);
     await store.load();
     expect(store.unreachable).toBe(false);
+    expect(store.projectsFailed).toBeNull();
     expect(store.lists?.projects.map((p) => p.id)).toEqual(['a']);
     expect(store.lists?.sessions).toEqual([]);
     expect(known).toHaveBeenCalledTimes(1);
@@ -89,8 +90,8 @@ describe('AppStore', () => {
     const fail = async () => {
       throw new TypeError('no IPC');
     };
-    Object.assign(api, { projectsList: fail, listSessions: fail, listProfiles: fail });
-    for (const reload of ['reloadProjects', 'reloadSessions', 'reloadProfiles'] as const) {
+    Object.assign(api, { projectsList: fail, listSessions: fail });
+    for (const reload of ['reloadProjects', 'reloadSessions'] as const) {
       await store[reload]();
       expect(store.unreachable, reload).toBe(true);
     }
@@ -100,15 +101,6 @@ describe('AppStore', () => {
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists?.projects).toHaveLength(2);
-  });
-
-  it('sorts projects naturally and keeps folders apart', () => {
-    const sorted = sortProjects([
-      project('x', 'app 10'),
-      project('y', 'app 9'),
-      project('z', 'App 9', { path: 'D:\\a' }),
-    ]);
-    expect(sorted.map((p) => p.id)).toEqual(['y', 'z', 'x']);
   });
 });
 
@@ -126,6 +118,7 @@ function projectFixture(initial: ProjectItem[] = []) {
     projectAdd: vi.fn<ProjectApi['projectAdd']>(async () => ok(project('new', 'app'))),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
+    projectRunning: vi.fn<ProjectApi['projectRunning']>(async () => ok(0)),
     projectReveal: vi.fn<ProjectApi['projectReveal']>(async () => ok(null)),
   };
   const t = (key: string, params?: Record<string, string | number>) =>
@@ -182,7 +175,11 @@ describe('ProjectActions', () => {
     const { actions, api, list, notices } = projectFixture([project('p', 'web')]);
     const refused = { kind: 'refused' as const, code: 'chatsRunning', message: '2 chats are running' };
     api.projectRemove.mockResolvedValueOnce({ status: 'error', error: refused });
-    expect(await actions.remove('p', true)).toBe('2 chats are running');
+    expect(await actions.remove('p', true)).toEqual({ running: true });
+    expect(list.reloadProjects).not.toHaveBeenCalled();
+    const locked = { kind: 'storage' as const, code: null, message: 'disk full' };
+    api.projectRemove.mockResolvedValueOnce({ status: 'error', error: locked });
+    expect(await actions.remove('p', true)).toEqual({ running: false, reason: 'disk full' });
     expect(list.reloadProjects).not.toHaveBeenCalled();
     expect(await actions.remove('p', true)).toBeNull();
     expect(api.projectRemove).toHaveBeenLastCalledWith('p', true);
@@ -190,9 +187,21 @@ describe('ProjectActions', () => {
     expect(await actions.remove('p', false)).toBeNull();
     expect(list.reloadSessions).toHaveBeenCalledOnce();
     api.projectRemove.mockRejectedValueOnce(new Error('no IPC'));
-    expect(await actions.remove('p', false)).toBe('no IPC');
+    expect(await actions.remove('p', false)).toEqual({ running: false, reason: 'no IPC' });
     // Its dialog says it.
     expect(notices.items).toEqual([]);
+  });
+
+  it('says how many chats of a project run, as its removal has it', async () => {
+    const { actions, api } = projectFixture([project('p', 'web')]);
+    api.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
+    expect(await actions.running('p')).toBe(2);
+    expect(api.projectRunning).toHaveBeenLastCalledWith('p');
+    api.projectRunning.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'notFound', code: null, message: 'no project p' },
+    });
+    expect(await actions.running('p')).toBeNull();
   });
 
   it('renames and reveals', async () => {
@@ -284,8 +293,8 @@ describe('UiStore', () => {
     ui.closeSettings();
     expect(ui.settings.focus).toBeNull();
 
-    ui.openSearch('is:archived ', 'chats');
-    expect(ui.search).toEqual({ open: true, query: 'is:archived ', scope: 'chats' });
+    ui.openSearch('resize', 'chats');
+    expect(ui.search).toEqual({ open: true, query: 'resize', scope: 'chats' });
     ui.openPlus('file', 'p1', 'main');
     expect(ui.search.open).toBe(false);
     expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p1', query: 'main' });
@@ -294,6 +303,21 @@ describe('UiStore', () => {
     expect(ui.search).toEqual({ open: true, query: '', scope: 'all' });
     ui.toggleSearch();
     expect(ui.search.open).toBe(false);
+  });
+
+  it('looks in the commands while a > stands in front', () => {
+    const ui = new UiStore();
+    ui.openSearch('>');
+    expect(ui.searchScope).toBe('commands');
+    ui.search.query = 'git';
+    expect(ui.searchScope).toBe('all');
+    ui.openSearch('', 'files');
+    expect(ui.searchScope).toBe('files');
+    ui.search.query = '> git';
+    expect(ui.searchScope).toBe('commands');
+    // Another scope is picked: the > goes, what is typed stays.
+    ui.setSearchScope('settings');
+    expect([ui.searchScope, ui.search.query]).toEqual(['settings', 'git']);
   });
 
   it('remembers the section of Settings for the next start', () => {

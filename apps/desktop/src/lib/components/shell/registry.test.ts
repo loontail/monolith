@@ -7,10 +7,11 @@ import { BINDABLE_ACTIONS, FIXED_ACTIONS } from '$lib/keys/actions';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { MAX_TITLE } from '$lib/layout/title';
 import { app, browser, layout, projects, ui } from '$lib/stores';
+import { commandRows, wordsOf } from '$lib/search/all';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
-import { COMMANDS, matchesCommand, shownCommands } from './commands';
+import { COMMANDS, shownCommands } from './commands';
 import { APP_DIALOGS } from './dialogs';
 import { PANELS, TABS, tabTip, tabTitle } from './registry';
 
@@ -91,8 +92,6 @@ describe('tabs', () => {
       tab('doc', { chatId: 'c1', title: 'Plan' }),
       tab('file', { title: hostile, target }),
       tab('browser', { title: hostile, target }),
-      tab('diff', { title: hostile, target }),
-      tab('review', { title: hostile }),
       tab('git', { projectId: 'p1' }),
     ].map((t) => `${tabTitle(t)} ${tabTip(t)}`);
     for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
@@ -151,14 +150,6 @@ describe('the commands', () => {
     expect(words).not.toMatch(/switch|rotate|continue in|limit/iu);
   });
 
-  it('are found by every word, in their name or their other words', () => {
-    const git = COMMANDS.find((c) => c.id === 'git');
-    if (!git) throw new Error('no command');
-    expect(matchesCommand(git, [])).toBe(true);
-    expect(matchesCommand(git, ['gi', 'commit'])).toBe(true);
-    expect(matchesCommand(git, ['git', 'theme'])).toBe(false);
-  });
-
   it('are listed while they apply', () => {
     const ids = () => shownCommands().map((c) => c.id);
     layout.openGit('p1');
@@ -180,12 +171,30 @@ describe('the commands', () => {
     ui.openChat('c1', 'p1');
     run('panel-context');
     expect(layout.panelShown).toBe('context');
+    // The Files panel's row shows its keys, and does what they do.
+    const files = COMMANDS.find((c) => c.id === 'panel-files');
+    expect(files?.action).toBe('filesPanel');
+    run('panel-files');
+    expect([layout.panelShown, layout.panelFocus('files')]).toEqual(['files', { list: 'tree' }]);
     run('inbox');
     expect(layout.active.kind).toBe('inbox');
     run('new-chat');
     expect(layout.active.kind).toBe('new');
     run('settings');
     expect(ui.settings.open).toBe(true);
+  });
+
+  it('open Settings at Permissions, found by its name and by what it lists', () => {
+    const command = COMMANDS.find((c) => c.id === 'settings-permissions');
+    if (!command) throw new Error('no command');
+    expect(en[command.label]).toBe('Settings: Permissions');
+    // Search finds it by its name and by what it lists.
+    const found = (text: string) => commandRows([command], wordsOf(text), (c) => en[c.label]).length > 0;
+    expect([found('permis'), found('deny'), found('theme')]).toEqual([true, true, false]);
+    ui.settings.open = false;
+    ui.showSection('about');
+    command.run();
+    expect([ui.settings.open, ui.settings.section]).toEqual([true, 'permissions']);
   });
 });
 
@@ -199,11 +208,12 @@ describe('what keys do', () => {
   });
 
   it('ask for the project when several could be meant; one alone needs no question', () => {
-    // New chat shows without any project, as at the first start.
+    // New chat shows without any project, as at the first start: the + menu says so.
     app.sessions = [];
     app.projects = [];
     openGit();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'git' });
+    ui.closePlus();
     layout.showInbox();
     app.projects = [project('p8'), project('p9')];
     const opened: string[] = [];
@@ -221,9 +231,12 @@ describe('what keys do', () => {
     findFile('main');
     expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p2', query: 'main' });
     ui.closePlus();
+    // Without a project the + menu asks for one, or says there is none yet.
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    layout.dropChat('c2');
     app.projects = [];
     findFile();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'file', query: '' });
   });
 
   it('move between the tabs', () => {
@@ -247,10 +260,10 @@ describe('what keys do', () => {
     expect(layout.tabs).toHaveLength(3);
   });
 
-  it('leave the chat’s own keys and Save to their areas', () => {
-    for (const id of ['chat.send', 'chat.newLine', 'card.allow', 'card.deny', 'chat.stop', 'save'] as const)
-      expect(runAction(id), id).toBe(false);
-    for (const id of ACTION_IDS.filter((a) => !/^(?:chat\.|card\.|save)/u.test(a))) {
+  it('leave the chat’s own keys and the file tab’s to their areas', () => {
+    const theirs = /^(?:chat\.|card\.|save|mode[A-Z]|jump)/u;
+    for (const id of ACTION_IDS.filter((a) => theirs.test(a))) expect(runAction(id), id).toBe(false);
+    for (const id of ACTION_IDS.filter((a) => !theirs.test(a))) {
       closeAll();
       expect(runAction(id), id).toBe(true);
     }
