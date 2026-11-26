@@ -261,12 +261,12 @@ One dialog for everything; there is no separate palette. Width 640 (window - 48 
 | Group | Source | Row (36) |
 |---|---|---|
 | Chats | title matches of every chat (live first, then archived), then text matches (`chats_search`) | mark 12, title, project `textFaint` 12.5, avatar 16; archived: the word "Archived" `textFaint`. Text match: 54 high, second line = snippet 12.5 `textMuted`, hits `text` 500 |
-| Files | `ws_quick_open` on the project in view, then on projects that have a tab open; last row: "Find \"<text>\" in files" (opens the Files panel's search) | `file` 16, name, folder `textFaint` |
+| Files | `ws_quick_open` on the project in view, then on projects that have a tab open; last row: "Find \"<text>\" in files" (opens the Files panel's search); without a file that matches, the group (that row, a spinner, a folder that cannot be read) goes after Settings | `file` 16, name, folder `textFaint` |
 | Commands | `COMMANDS` (5.5) | icon 16, label, key caps at the right |
 | Settings | `SETTINGS_INDEX` (Settings area): sections and rows | section icon 16, label, section `textFaint` |
 
 - Matching: every word must occur; score title prefix > word prefix > inside; ties by recency. Empty query: the 8 most recent chats, then New chat, Find a file, Git, Browser, Terminal.
-- Enter opens: a chat (text match: scrolled to the message), a kept file tab, runs the command, opens Settings at the row. Up/Down/Home/End, Esc or click outside closes, focus returns.
+- Enter opens: a chat (text match: scrolled to the message), a kept file tab, runs the command, opens Settings at the row. What a row opened takes the focus: a chat's composer, a file's editor, else the new tab in the strip. Up/Down/Home/End, Esc or click outside closes, focus returns.
 - States: nothing: "Nothing matches" + (with text) the find-in-files row; the index walking: spinner in the Files label; text search failed: that group's row "Messages could not be searched" + "Try again".
 - Filter tokens (`account:`, `state:`, `is:`...) go.
 

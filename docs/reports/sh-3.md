@@ -61,3 +61,28 @@ What waited for AS-1 and was finished now:
 - A real screen reader; the notices over a live browser page (the engine does not start under CDP); notices, problems and first steps in the running app (mocks only).
 - The running app after the merge of main 32815627 (mocks only this time); the first steps with a real Claude Code that cannot be started.
 - The FTS prefix index on a user's large database (it grows about a third; measured on synthetic text only).
+
+## After the review (2026-11-26)
+
+Main (5f56bdff, with AS-4 and GP-2) was merged twice; AS-4 took `notices/slots.ts` and the language-server prompt away, so the stack has no cards above it any more, and `ui-debt.json` is the union less both sides' files (180).
+
+Nine findings, all fixed:
+
+- **Old hits under a new text.** `MessageFinder` keeps the text each answer of `chats_search` belongs to; `hits` and `failed` are only those of the text typed now. No old message row, no old passage under a title, no Enter that opens an old message, and "Nothing matches" once the core answered.
+- **The focus after a pick.** A chat, a message, a file or a command that brings another tab closes Search without giving the focus back; once the view is there it goes to the chat's composer, the file's editor, else the tab in the strip (`shell/focus.ts` `focusInto`, waits up to 10 s while nothing has the focus). Esc and a click outside give it back as before. `Dialog` has `focusBack` for this; `openFound` says which tab it opened.
+- **Find in files** stands in a Files group of its own after Settings when no file matches (with the spinner or the refusal it may have), never as a row of the group above.
+- **The Files command** carries `filesPanel`: its row shows Ctrl Shift E and does what the chord does.
+- **A core that never answered** has one Try again, the centre's: the side bar's list place stays empty.
+- **Notices** (`Notices.svelte` `place: side | floating | window`, `notices.ts` `noticePlace`): one stack shows them at a time. In the side bar it takes at most 60 % of the list area, the rows above keep 30 px; floating it never reaches over the title bar; both scroll and keep the newest card in view. While Settings is open they stand at the foot of its page (width 320); over a dialog they float clear of its panel and ignore what is behind it, and where not even a card has room beside it (Search at 900 x 560) they wait unseen until it closes. Errors still never give way (spec 2.15).
+- **The registry of what floats** (`overlays.svelte.ts`) lost a dialog that opened in the flush where a notice changed its place: an attachment read the reactive list as it was when the flush began and wrote it back without the dialog. It builds the list from a plain array now (own commit, test with `fixtures/Swapping.svelte`).
+- **`problem-setting-light`** picks Black in Fog, so the refused save shows its strip; both variants are checked.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop exec vitest run` | 175 files, 2260 tests pass (new: stale hits, Files group, focus after a pick (6), `focusBack`, Files command, side bar without a core, notices places, bounds, ten errors, waiting over a dialog, the registry) |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `cargo test -p monolith-desktop bindings` | pass, `bindings.ts` unchanged after the merges |
+| 56 scenes over the mocks, Vite on 1610 | `search*`, `notices*`, `problem*`, `first-steps*`, `side*`, `settings-window`, `ref:work`, `ref:bare`, `ref:inbox`, `narrow`: all pass, no console error. New checked: `search-focus`, `search-find-row`, `notices-many`, `notices-many-bare`, `notices-settings`, `notices-dialog` (both themes), `notices-dialog-narrow`. Looked at: eight errors in the side bar and ten floating at 900 x 560, the notices in Settings and over Search, the dead core, the strip in Fog |
+
+Deviations: notices over a dialog without room wait unseen, and an info among them may pass meanwhile; the stack in Settings stands at the foot of the page, not of the menu (the menu column is 196 px wide). Both are written into shell.md 2.15.
