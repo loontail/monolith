@@ -61,10 +61,10 @@ const MANY = [
 
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
-const activeTab = (page) =>
+export const activeTab = (page) =>
   page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
-const focus = (page) =>
+export const focus = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     const { tabId, sideRow, panelButton } = el?.dataset ?? {};
@@ -73,7 +73,7 @@ const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
-const box = async (page, selector) => {
+export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
   return at;

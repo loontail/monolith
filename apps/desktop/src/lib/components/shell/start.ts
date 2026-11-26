@@ -20,6 +20,9 @@ export async function readAgain(): Promise<void> {
   await Promise.all([app.load(), readAccounts()]);
 }
 
+/** The core never answered: there is nothing to show but that. */
+export const noCore = (): boolean => app.loaded && app.unreachable && app.lists === null;
+
 export async function start(): Promise<void> {
   // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before anything
   // loads. The whole branch is dropped from production builds.

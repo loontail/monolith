@@ -76,7 +76,7 @@ setting_keys! {
     NotificationsLimitResets = "notifications.limitResets",
     /// "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
     /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
-    /// on; Quit is in the tray menu and the palette.
+    /// on; Quit is in the tray menu and among Search's commands.
     WindowKeepInTray = "window.keepInTray",
 }
 

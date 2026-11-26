@@ -9,7 +9,7 @@
 </script>
 
 <div role="group" aria-labelledby={id}>
-  <div class="flex items-center gap-2 px-2.5 pt-2 pb-1">
+  <div class={cn('flex items-center gap-2 px-2.5', strong ? 'h-7' : 'pt-2 pb-1')}>
     <span
       {id}
       class={cn('min-w-0 truncate', strong ? 'text-row font-semibold' : 'text-label text-faint')}
