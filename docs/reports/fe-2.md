@@ -21,14 +21,14 @@ Date: 2026-11-25. Branch `task/fe-2` from `main` b79d66a9 with `task/fe-1` (b68c
 | `cargo test -p fake-lsp`, `-p monolith-core`, `-p monolith-desktop` after the last merge | pass (desktop 450: ACL, bindings, the page's default chords with the four new ones) |
 | `pnpm -C apps/desktop test` | 2140 pass in 169 files (new: find model, session, rows, history, plan, preview, tree, marks, folder choice, DOM walks of 200 rows in tree and results, LSP references end to end) |
 | svelte-check, eslint, prettier | clean |
-| Scenes over the mocks (Vite 1550, headless Edge) | `ref:files`, `ref-light:files` pass `sizes.mjs`, colours equal to the pictures; `files-*` (menu, name, delete, empty, failed, keys), `find*` (14), `problems`, `references`, `ref:file`, `ref:term`, `browser-file-entry` get there; `find-perf`: first batch 6 ms, scroll p95 11.5 ms |
+| Scenes over the mocks (Vite 1550, headless Edge) | `ref:files`, `ref-light:files` pass `sizes.mjs`, colours equal to the pictures; `files-*` (menu, name, delete, empty, failed, keys), `find*` (14), `files-problems`, `files-references` (named `problems` and `references` before the integration), `ref:file`, `ref:term`, `browser-file-entry` get there; `find-perf`: first batch 6 ms, scroll p95 11.5 ms |
 | `check.ps1 -Fast` after the last merge | 8 passed, 0 failed, 0 skipped |
 
 ## Deviations
 
 1. Recent rows are `PickList.Item` (36 px), not 28; the name box is `Input xs` (26), not 24; small icon buttons are `IconButton xs` (20), not 22; the clear button stands before the toggles (DS `SearchField`).
 2. `crates` gets the folder dot the rule asks for; the picture has none.
-3. Git marks come from today's `GitStore` list (`gitMarks.ts`) until GT-2/GT-4's `git.marks`; the reference repository is mocked in `fileGit.ts`.
+3. Git marks are computed here from GT-2's checkouts (`gitMarks.ts`, see the integration below) until GT-4's `git/marks.ts` (`git.marks`, `folderMark`, `ghosts`) lands; that package can replace `gitMarks.ts` without touching the tree.
 4. Added: a note for cloud-only files, "except n files that could not be written", a notice when Undo leaves changed files; `ChipToggle` primitive, `SearchField invalid`.
 5. No `filesPanel.reveal(target)`: nothing calls it; the tree reveals the active file itself. The replace plan has no `bytes`.
 6. The reference tree's `.mcp.json` comes only with the mock flag `mcp-file` (FE-1's `file-guarded` scene takes it).
@@ -37,3 +37,23 @@ Date: 2026-11-25. Branch `task/fe-2` from `main` b79d66a9 with `task/fe-1` (b68c
 ## Not verified
 
 - The Tauri app with fake-claude; real language servers' references and quick fixes from Problems; the context-menu key's position; screen readers, 200 % scaling.
+
+## Integration on main 93e93169 (FE-1, GT-2, AS-4, BR-3 and the rest landed)
+
+Every dependency is on `main` now. The merge had 18 conflicts; FE-1's final version and the packages that landed since win wherever this branch carried an older copy of them.
+
+- **Live marks (waited for GT-2).** GT-2 replaced the Git store this package read (`git/compat`, `GitStore`, `git.list`). `gitMarks.ts` now works on GT-2's `GitProjects`: `checkoutsAt` picks the checkouts that meet the tree's folder (the deepest one around it and every one inside it; a worktree's folder takes its worktree; refused ones never), the panel watches the project (`git.attach`) and looks at those checkouts (`RepoState.look('panel')`, one detail read each, kept fresh by the watch), and `marksOf` builds the marks from their `files`. `treeMarks.ts` reads GT-2's `ChangeEntry` (`letter`, `untracked`, `folder`) in place of git's two letters: a file listed on both sides shows the letter that says more (`!`, `D`, `R`, `A`, `M`), one ghost per deleted file with git's spelling, and inside a nested checkout only that checkout speaks (the outer one lists it as an untracked folder, which no longer marks its files "A"). `lib/git` is not touched; GT-4's `git/marks.ts` can replace `gitMarks.ts`.
+- **Mocks.** The reference repository of `fileGit.ts` is gone: GT-2's `dev/mocks/git.ts` lists atlas with the drawn changes under `ref`, and `ref:files` shows the same marks from it. `dev/mocks/lsp.ts` is AS-4's (`Languages`, the `lang-*` flags) with this package's `lsp-problems` server on top; `lsp-prompt` and `lsp-fail` are gone with AS-4.
+- **Words and views.** The `intel.settings.*` words (removed by AS-4) and the old Problems panel's `problems.panel`, `problems.empty`, `problems.emptyHint` stay removed. `RefusedFolder` loses its repository variant and the `git.refused.*` words (GT-2 says a refused repository in its own views). GT-2's deletions of `GitPanel`, `RepoTab` and the shell's `GitTab` stand; `registry.ts` mounts GT-2's `GitTab` and `ChangesPanel` beside `FilesPanel`. Problems' "Languages" opens Settings at Editor and terminal, at the active file's language row when it has one (the `languageServers` section is gone).
+- **Shell and browser.** `actions.ts` and `commands.ts` keep SH-2's `focusPanelButton` and `toggleSideBar` beside find in files; the browser store takes BR-3's `layout.projectId`.
+- **Tests.** `refused.test.ts` is GT-2's with the Files panel's words in place of the deleted `FileTree` and `SearchPanel`; `rules.test.ts` keeps the two lists of this package and drops `RepoTab`. New `gitMarks.test.ts` (which checkouts, one read each, nothing before the read, release); `treeMarks.test.ts` on `ChangeEntry` (both sides, the letter that says more, nested checkouts inside untracked folders). The scenes `problems` and `references` are `files-problems` and `files-references` now (the shell has a `problems` scene).
+- `write.rs` takes `main`'s `pub fn write_bytes` (the undo of a replace uses it as before). `ui-debt.json` is the intersection of both lists (139 files, every one still there). `bindings.ts` regenerated from the merged Rust code.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop --lib bindings` | pass; the file regenerated |
+| `cargo test -p monolith-workspace -p monolith-core -p fake-lsp`, `-p monolith-desktop` | pass (desktop 575, 1 ignored) |
+| `pnpm -C apps/desktop test` | 2454 pass in 197 files, viewers 92 (the LSP end-to-end tests need `cargo build -p fake-lsp` of this tree first: the slot held an older binary) |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| Scenes over a dev build (`--launch=build`): `ref:files`, `ref-light:files`, `ref:file`, `ref-light:file`, `ref:changes`, `files-*` (8), `find*` (15), `file-findbar` | all get there; `ref:` sizes pass; looked at beside `files.png`: the same letters and dots from GT-2's mock; `find-perf` first batch 4 ms, scroll p95 7.9 ms |
