@@ -154,7 +154,9 @@ export class LspClients {
   constructor() {
     languageSettings.listen((languages) => void this.#languagesChanged(languages));
     lsp.listen(() => void this.retry());
-    sessions.onTrusted((projectId) => void this.#trusted(projectId));
+    sessions.onTrust(
+      (projectId, trusted) => void (trusted ? this.#trusted(projectId) : this.#trustTakenBack(projectId)),
+    );
   }
 
   // ---- Buffers ----
@@ -229,7 +231,10 @@ export class LspClients {
     sessions.askTrust(folder.projectId, 'lsp', async () => undefined, null, folder.worktreeId);
   }
 
-  /** A folder of the project was trusted (here, from a chat, or in Settings): its servers start. */
+  /**
+   * A folder of the project was trusted (here, from a chat, or in Settings): the servers that waited
+   * for it start; the ones that run go on.
+   */
   async #trusted(projectId: string): Promise<void> {
     for (const entry of this.#entriesOf((e) => e.folder.projectId === projectId)) {
       const state = this.states.get(entry.key);
@@ -455,8 +460,8 @@ export class LspClients {
     );
   }
 
-  /** The user trusted a project's folders, or took that back. */
-  async trustChanged(projectId: string): Promise<void> {
+  /** The user took the project's trust back (Settings, Projects): its servers end, and wait for it. */
+  async #trustTakenBack(projectId: string): Promise<void> {
     await this.#again(this.#entriesOf((e) => e.folder.projectId === projectId));
   }
 

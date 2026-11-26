@@ -261,8 +261,8 @@ export class SessionsStore {
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
-  /** Told when the user trusted a project's folder (`onTrusted`). */
-  readonly #trusted: ((projectId: ProjectId) => void)[] = [];
+  /** Told when the user trusted a project's folder, or took the project's trust back (`onTrust`). */
+  readonly #trustListeners: ((projectId: ProjectId, trusted: boolean) => void)[] = [];
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -899,23 +899,27 @@ export class SessionsStore {
     const resume = this.#afterTrust;
     this.#afterTrust = null;
     this.trust = null;
-    for (const listener of this.#trusted) listener(prompt.projectId);
+    for (const listener of this.#trustListeners) listener(prompt.projectId, true);
     await resume?.();
     return true;
   }
 
-  /** Hears every "Trust this folder" of the user (the editor's language servers start then). */
-  onTrusted(listener: (projectId: ProjectId) => void): () => void {
-    this.#trusted.push(listener);
+  /**
+   * Hears every "Trust this folder" and "Stop trusting" of the user, wherever it was clicked (the
+   * editor's language servers start, or end, then).
+   */
+  onTrust(listener: (projectId: ProjectId, trusted: boolean) => void): () => void {
+    this.#trustListeners.push(listener);
     return () => {
-      const at = this.#trusted.indexOf(listener);
-      if (at >= 0) this.#trusted.splice(at, 1);
+      const at = this.#trustListeners.indexOf(listener);
+      if (at >= 0) this.#trustListeners.splice(at, 1);
     };
   }
 
   /**
    * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
-   * mods goes. What runs goes on; the next start asks.
+   * mods goes. What runs goes on, except the editor's language servers (`onTrust`); the next start
+   * asks.
    */
   async revokeTrust(): Promise<boolean> {
     const prompt = this.trust;
@@ -929,6 +933,7 @@ export class SessionsStore {
     const resume = this.#afterTrust;
     this.#afterTrust = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, false);
     await resume?.();
     return true;
   }

@@ -13,7 +13,7 @@ import type { LaunchPreview, LspHostPort } from './port';
 const fakes = vi.hoisted(() => ({
   lspListeners: [] as (() => void)[],
   languageListeners: [] as ((languages: string[]) => void)[],
-  trustListeners: [] as ((projectId: string) => void)[],
+  trustListeners: [] as ((projectId: string, trusted: boolean) => void)[],
   asked: [] as unknown[][],
   panels: [] as unknown[][],
   notes: [] as string[],
@@ -34,7 +34,7 @@ vi.mock('$lib/stores', () => ({
   notices: { push: (_k: string, text: string) => fakes.notes.push(text) },
   sessions: {
     askTrust: (...a: unknown[]) => void fakes.asked.push(a),
-    onTrusted: (l: (projectId: string) => void) => void fakes.trustListeners.push(l),
+    onTrust: (l: (projectId: string, trusted: boolean) => void) => void fakes.trustListeners.push(l),
   },
   settings: { get: () => false },
   worktrees: { ensure: async () => undefined, byId: new Map() },
@@ -194,6 +194,12 @@ async function switched(...languages: string[]) {
   for (let i = 0; i < 5; i++) await tick();
 }
 
+/** The user trusted a folder of a project (anywhere), or took the project's trust back. */
+async function trusts(projectId: string, trusted: boolean) {
+  for (const l of fakes.trustListeners) l(projectId, trusted);
+  for (let i = 0; i < 5; i++) await tick();
+}
+
 beforeEach(() => {
   fakes.notes.length = 0;
   fakes.lspListeners.length = 0;
@@ -271,15 +277,23 @@ describe('starting language servers', () => {
     clients.trust(key, { isTrusted: true });
     expect(fakes.asked.map((a) => a.slice(0, 2))).toEqual([['p1', 'lsp']]);
     // Another project's trust is none of its.
-    for (const l of fakes.trustListeners) l('p2');
-    await tick();
+    await trusts('p2', true);
     expect(world.port.previews).toBe(1);
     world.trusted = true;
-    for (const l of fakes.trustListeners) l('p1');
-    await tick();
-    await tick();
+    await trusts('p1', true);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
     expect(world.port.starts).toBe(1);
+  });
+
+  it('a trust given while its server runs leaves it running', async () => {
+    const clients = setup();
+    const b = buffer('main.rs');
+    void clients.attach(b);
+    for (let i = 0; i < 3; i++) await tick();
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+    await trusts('p1', true);
+    expect([world.port.starts, world.port.stops]).toEqual([1, []]);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
   });
 
   it('a project-local server of an untrusted folder asks for trust first, then for the Review', async () => {
@@ -288,9 +302,7 @@ describe('starting language servers', () => {
     await clients.attach(b);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
     world.trusted = true;
-    for (const l of fakes.trustListeners) l('p1');
-    await tick();
-    await tick();
+    await trusts('p1', true);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('needsReview');
     expect(world.port.starts).toBe(0);
   });
@@ -483,7 +495,7 @@ describe('a language that is switched', () => {
     it('a trust taken back ends it once, for the files of both', async () => {
       const { clients, ts, js } = await shared();
       world.trusted = false;
-      await clients.trustChanged('p1');
+      await trusts('p1', false);
       expect(world.port.stops).toEqual(['h1']);
       expect([clients.stateOf(ts.doc.key)?.kind, clients.stateOf(js.doc.key)?.kind]).toEqual([
         'untrusted',
@@ -511,14 +523,13 @@ describe('a project whose trust is taken back', () => {
     void clients.attach(b);
     for (let i = 0; i < 3; i++) await tick();
     world.trusted = false;
-    await clients.trustChanged('another');
+    await trusts('another', false);
     expect(world.port.stops).toEqual([]);
-    await clients.trustChanged('p1');
+    await trusts('p1', false);
     expect(world.port.stops).toEqual(['h1']);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
     world.trusted = true;
-    void clients.trustChanged('p1');
-    for (let i = 0; i < 3; i++) await tick();
+    await trusts('p1', true);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
     expect(world.port.starts).toBe(2);
   });
