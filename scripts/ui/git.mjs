@@ -377,6 +377,21 @@ export const scenes = {
     await pause(page, 300);
   }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
+  // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
+  'git-widths': tab('', async (page) => {
+    await ready(page);
+    const widths = {};
+    for (const width of [1440, 1280, 1180, 1100, 1000, 900]) {
+      await page.setViewportSize({ width, height: 820 });
+      await pause(page, 300);
+      widths[width] = await page.evaluate(() =>
+        Math.round(document.querySelector('[data-git-row] [data-git-subject]')?.getBoundingClientRect().width ?? 0),
+      );
+    }
+    console.log(`ui-snapshot: git-widths: ${JSON.stringify(widths)}`);
+    const narrow = Object.entries(widths).filter(([, w]) => w < 180);
+    if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
+  }),
   'git-partial': tab('git-repos,git-partial', async (page) => {
     await page.locator('[data-git-tab] [data-git-repository]').click();
     await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
