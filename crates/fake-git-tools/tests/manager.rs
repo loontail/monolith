@@ -74,6 +74,7 @@ impl Bench {
             user_id: None,
             credential_user: Some(user.into()),
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,

@@ -41,13 +41,40 @@ export const commands = {
 	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
 	/**  Renames a project; the name is trimmed and checked. */
 	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
-	/**
-	 *  Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
-	 *  archived ones included, belong to it.
-	 */
-	projectRemove: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_remove", { id }, options)),
 	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */
 	projectReveal: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_reveal", { id }, options)),
+	/**
+	 *  The project's folders, the folders of its chats and its trust as it is now (the files of the
+	 *  folder are read for it). Nothing is changed.
+	 */
+	projectSettingsGet: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_settings_get", { projectId }, options)),
+	/**  "Add folder" (the folder the user picked): every later launch of the project's chats passes it. */
+	projectFolderAdd: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_folder_add", { projectId, path }, options)),
+	/**  Takes a folder of the project's list away; a chat that runs keeps it until its next start. */
+	projectFolderRemove: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_folder_remove", { projectId, path }, options)),
+	/**
+	 *  "Locate" (the folder the user picked): the project with its chats is there now. Its trust is
+	 *  gone. Refused for the folder of another project (`alreadyProject`) and while a chat runs
+	 *  (`chatsRunning`).
+	 */
+	projectRelocate: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectItem, CommandError_Serialize>(__TAURI_INVOKE("project_relocate", { projectId, path }, options)),
+	/**
+	 *  "Stop trusting": the project's trust goes, with its worktrees' and that of its chats' mods. Its
+	 *  language servers end; a chat that is open finishes, its next start asks.
+	 */
+	projectTrustRevoke: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_revoke", { projectId }, options)),
+	/**
+	 *  Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
+	 *  dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
+	 *  removed (`chatsRunning`).
+	 */
+	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
+	/**
+	 *  How many chats of the project run: those that removal and Locate refuse on (`chatsRunning`),
+	 *  a turn, a card, a background task, a watcher, a schedule or an answer of Claude Code on its
+	 *  way. The Remove dialog asks when it opens.
+	 */
+	projectRunning: (projectId: ProjectId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("project_running", { projectId }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**
@@ -116,7 +143,8 @@ export const commands = {
 	profileAdoptDefaultDetect: (options?: InvokeOptions) => typedError<DefaultLoginView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default_detect", undefined, options)),
 	/**
 	 *  Records the existing login as the "default" profile, on the user's confirmation. It
-	 *  spawns with CLAUDE_CONFIG_DIR removed; Monolith never edits its settings files.
+	 *  spawns with CLAUDE_CONFIG_DIR removed. Its settings files are edited only on the user's
+	 *  click in Settings, after they confirmed the question about their own setup (ADR 0032).
 	 */
 	profileAdoptDefault: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default", { label, color }, options)),
 	/**  Renames or recolours a profile. */
@@ -552,12 +580,28 @@ export const commands = {
 	 */
 	registrySearch: (registryId: string, query: string, cursor: string | null, refresh: boolean, options?: InvokeOptions) => typedError<RegistryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("registry_search", { registryId, query, cursor, refresh }, options)),
 	/**
-	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
-	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
-	 *  ready process (nothing is asked). Refused: `tooSoon` (asked less than a second ago;
-	 *  nothing written), `controlRequestRefused`, `controlFailed`.
+	 *  The rules of the account's settings file, of every project's two and of the organization, and the
+	 *  files that cannot be read. Reads files only.
 	 */
-	sessionPermissionRules: (sessionId: SessionId, options?: InvokeOptions) => typedError<PermissionRules_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("session_permission_rules", { sessionId }, options)),
+	permissionRulesList: (profileId: ProfileId, options?: InvokeOptions) => typedError<RulesView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("permission_rules_list", { profileId }, options)),
+	/**
+	 *  Takes one rule out of the file it stands in, on the user's click: that list entry and nothing
+	 *  else. Refused: `settingsChanged` (the file is not what the page saw; nothing is written),
+	 *  `managed`, `ownSetup` (the user's own setup, until they confirmed), and what keeps a file from
+	 *  being read or written (`settingsInvalid`, `settingsReadOnly`, `settingsLink`, `settingsBusy`, …).
+	 */
+	permissionRuleRemove: (profileId: ProfileId, rule: RuleRef, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<RuleRemoved, CommandError_Serialize>(__TAURI_INVOKE("permission_rule_remove", { profileId, rule, ownSetupConfirmed }, options)),
+	/**
+	 *  The page's Undo: puts a rule back that was removed in this run, between its old neighbours,
+	 *  whatever else changed in the file. Refused like a removal, and `notFound` for a removal that is
+	 *  not known (any more).
+	 */
+	permissionRuleRestore: (profileId: ProfileId, undo: string, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<RuleRestored, CommandError_Serialize>(__TAURI_INVOKE("permission_rule_restore", { profileId, undo, ownSetupConfirmed }, options)),
+	/**
+	 *  A settings file, on the user's click: a project's is where the editor opens it, the account's is
+	 *  shown in Explorer (nothing is returned). The organization's are refused (`managed`).
+	 */
+	toolsShowFile: (profileId: ProfileId, file: SettingsPlace, options?: InvokeOptions) => typedError<ShownFile | null, CommandError_Serialize>(__TAURI_INVOKE("tools_show_file", { profileId, file }, options)),
 	/**
 	 *  What "New chat in a worktree" would do in `project_id`, in one of its repositories or in the
 	 *  one its folder is in (reads only; runs no hook).
@@ -801,54 +845,28 @@ export const commands = {
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
 	/**
-	 *  Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
-	 *  detection found, the choices. Local only: opening Settings makes no request.
+	 *  The languages: each one's server, where it is and whether it runs. Local only: opening
+	 *  Settings makes no request.
 	 */
 	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
 	/**
-	 *  "Download" / "Reinstall" (a click): downloads the catalog's version from its official
-	 *  source, verifies it and installs it. Progress arrives on `on_progress`.
+	 *  A language's switch (a click). For a server found on this PC the click is the consent to run
+	 *  exactly the program found now.
 	 */
-	lspInstall: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { serverId, onProgress }, options)),
+	lspLanguageSet: (language: string, on: boolean, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_language_set", { language, on }, options)),
 	/**
-	 *  "Install <version>" after a check found a newer version with its publisher's digest (a
-	 *  click). The digests come from that check, never from the webview.
+	 *  Install, Update or repair (a click): downloads the catalog's version of the language's server
+	 *  with what it needs from their official sources, verifies and installs them (Go's server is
+	 *  built by the user's own Go), and switches the language on. Progress arrives on `on_progress`.
 	 */
-	lspInstallUpdate: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install_update", { serverId, onProgress }, options)),
-	/**  "Cancel" during a download (a click). Returns whether an install was running. */
-	lspCancelInstall: (serverId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { serverId }, options)),
+	lspInstall: (language: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { language, onProgress }, options)),
+	/**  "Cancel" during an install (a click). Returns whether one was running. */
+	lspCancelInstall: (language: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { language }, options)),
 	/**
-	 *  "Remove" (a click): stops the server's running instances, then deletes every installed
-	 *  version. Returns the bytes freed.
+	 *  "Remove" (a click): stops the running instances of the language's server, then deletes it, and
+	 *  Monolith's Node.js when nothing else needs it.
 	 */
-	lspRemove: (serverId: string, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { serverId }, options)),
-	/**
-	 *  "Check for updates" (a click): asks each entry's update source (all entries, or
-	 *  `server_ids`). Installing a newer version is a separate click.
-	 */
-	lspCheckUpdates: (serverIds: string[] | null, options?: InvokeOptions) => typedError<UpdateItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("lsp_check_updates", { serverIds }, options)),
-	/**  "Check for language-server updates when Monolith starts" (a click; off by default). */
-	lspSetCheckOnStart: (enabled: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_check_on_start", { enabled }, options)),
-	/**
-	 *  Which server runs for a language (a click): Managed, an Installed path detection found, a
-	 *  Custom `.exe` with arguments, or none.
-	 */
-	lspSetChoice: (language: string, choice: Choice | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_choice", { language, choice }, options)),
-	/**
-	 *  "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
-	 *  the version it printed; `None` returns to Monolith's own Node.js.
-	 */
-	lspUseInstalledNode: (path: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("lsp_use_installed_node", { path }, options)),
-	/**
-	 *  Whether to ask "Install the <language> language server …?" now, with what it would
-	 *  install. Local only.
-	 */
-	lspPrompt: (language: string, options?: InvokeOptions) => typedError<PromptView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt", { language }, options)),
-	/**
-	 *  The user's answer (a click). "Download and use" records the choice; the UI's next call,
-	 *  from the same click, is `lsp_install`. "Never" sticks across restarts.
-	 */
-	lspPromptAnswer: (language: string, answer: PromptAnswer, installedPath: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt_answer", { language, answer, installedPath }, options)),
+	lspRemove: (language: string, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { language }, options)),
 	/**
 	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
 	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
@@ -981,16 +999,53 @@ export const commands = {
 	gitProjectIdentities: (project: ProjectId, options?: InvokeOptions) => typedError<ProjectRepo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_project_identities", { project }, options)),
 	/**  What removing a profile would change. */
 	gitProfileRemovePlan: (id: GitProfileId, options?: InvokeOptions) => typedError<RemovePlan, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove_plan", { id }, options)),
+	/**  The ways to sign in to a host that work on this computer. */
+	gitHostOptions: (profileId: GitProfileId, kind: HostKind, address: string, options?: InvokeOptions) => typedError<HostOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_options", { profileId, kind, address }, options)),
+	/**  Looks at a host's sign-in (opening its row): at most every five minutes. */
+	gitHostCheck: (hostId: GitHostId, options?: InvokeOptions) => typedError<GitHostView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_check", { hostId }, options)),
+	/**  What disconnecting a host would do to its sign-in: the words of the question before it. */
+	gitHostDisconnectPlan: (hostId: GitHostId, options?: InvokeOptions) => typedError<HostSignOut, CommandError_Serialize>(__TAURI_INVOKE("git_host_disconnect_plan", { hostId }, options)),
+	/**  The keys a profile can sign with. */
+	gitSigningKeys: (id: GitProfileId, options?: InvokeOptions) => typedError<SigningKeyView[], CommandError_Serialize>(__TAURI_INVOKE("git_signing_keys", { id }, options)),
+	/**  The SSH keys of this computer. */
+	gitSshKeys: (options?: InvokeOptions) => typedError<SshKeyView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_ssh_keys", undefined, options)),
+	/**  "Copy public key": the key's public half. */
+	gitSshPublicKey: (keyId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_ssh_public_key", { keyId }, options)),
 	/**  Makes a profile, on the user's click. */
 	gitProfileCreate: (label: string, authorName: string, authorEmail: string, options?: InvokeOptions) => typedError<GitProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_create", { label, authorName, authorEmail }, options)),
 	/**  Changes a profile, and what is written of it into its repositories, on the user's click. */
 	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
 	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
-	/**  Removes a profile and takes it out of its repositories, on the user's click. */
-	gitProfileRemove: (id: GitProfileId, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id }, options)),
+	/**
+	 *  Removes a profile and takes it out of its repositories, on the user's click; `sign_out`
+	 *  ends the sign-ins it keeps on its own.
+	 */
+	gitProfileRemove: (id: GitProfileId, signOut: boolean, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id, signOut }, options)),
 	/**  Gives a repository a profile, or git's own settings back, on the user's pick. */
 	gitIdentitySet: (repo: string, choice: IdentityChoice, options?: InvokeOptions) => typedError<IdentityChanged_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity_set", { repo, choice }, options)),
+	/**
+	 *  Connects a host to a profile, on the user's click: the sign-in runs, its events arrive on
+	 *  `on_event`, the answer is its id.
+	 */
+	gitHostConnect: (profileId: GitProfileId, request: ConnectRequest_Deserialize, onEvent: Channel<SignInEvent_Deserialize>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("git_host_connect", { profileId, request, onEvent }, options)),
+	/**  Signs a host in again ("Sign in again", "Check", "Replace token"), on the user's click. */
+	gitHostAgain: (hostId: GitHostId, request: AgainRequest_Deserialize, onEvent: Channel<SignInEvent_Deserialize>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("git_host_again", { hostId, request, onEvent }, options)),
+	/**
+	 *  The user's answer to a question of a sign-in (which account, trust a host key, use another
+	 *  account).
+	 */
+	gitHostFlowAnswer: (flowId: number, answer: SignInAnswer, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_host_flow_answer", { flowId, answer }, options)),
+	/**  Cancel of the Connect dialog: the sign-in ends. */
+	gitHostFlowCancel: (flowId: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_host_flow_cancel", { flowId }, options)),
+	/**  Changes a host row, on the user's click; its profile's repositories follow. */
+	gitHostUpdate: (hostId: GitHostId, patch: GitHostPatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_update", { hostId, patch }, options)),
+	/**  Signs a host out and forgets it, on the user's click. */
+	gitHostDisconnect: (hostId: GitHostId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_disconnect", { hostId }, options)),
+	/**  "Sign commits" and "Signing key", on the user's click: a key is proved before it is kept. */
+	gitSigningSet: (id: GitProfileId, on: boolean, keyId: string | null, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_signing_set", { id, on, keyId }, options)),
+	/**  "New SSH key", on the user's click. */
+	gitSshKeyCreate: (name: string, profileId: GitProfileId | null, options?: InvokeOptions) => typedError<SshKeyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_ssh_key_create", { name, profileId }, options)),
 	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
@@ -1108,6 +1163,7 @@ export const events = {
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
+	toolsChanged: makeEvent<ToolsChanged_Serialize, ToolsChanged_Deserialize>("tools-changed"),
 };
 
 /* Constants */
@@ -1204,6 +1260,54 @@ export type AccountSettings_Serialize = {
 	rules: FolderRule_Serialize[],
 	/**  One per project at most; projects Monolith no longer knows are left out. */
 	projectDefaults: ProjectDefault[],
+};
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest = AgainRequest_Serialize | AgainRequest_Deserialize;
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest_Deserialize = {
+	token?: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user?: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method?: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId?: string | null,
+	device?: boolean,
+};
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest_Serialize = {
+	token: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId: string | null,
+	device: boolean,
 };
 
 /**  The user's answer. */
@@ -1871,6 +1975,13 @@ export type ChangeEntry_Serialize = {
 
 export type ChangeGroup = "conflict" | "staged" | "unstaged";
 
+/**  A folder one chat was granted. */
+export type ChatFolder = {
+	sessionId: SessionId,
+	title: string,
+	path: string,
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -1946,15 +2057,6 @@ export type CheckState =
 "warns" | 
 /**  The check could not run: the user confirms it before removal. */
 "unknown";
-
-/**  Which server runs for a language. */
-export type Choice = 
-/**  The catalog server Monolith downloaded. */
-{ kind: "managed"; server: string } | 
-/**  A catalog server installed outside Monolith, at a path detection found. */
-{ kind: "installed"; server: string; path: string } | 
-/**  A program and arguments the user entered. */
-{ kind: "custom"; program: string; args: string[] };
 
 /**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
 export type ChoiceView = ChoiceView_Serialize | ChoiceView_Deserialize;
@@ -2197,6 +2299,60 @@ export type ConflictView_Serialize = {
 	encoding: SaveEncoding | null,
 	/**  Conflict markers are left in it. */
 	markers: boolean,
+};
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest = ConnectRequest_Serialize | ConnectRequest_Deserialize;
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest_Deserialize = {
+	kind: HostKind,
+	address: string,
+	method: SignInMethod,
+	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
+	account?: string | null,
+	token?: string | null,
+	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	user?: string | null,
+	/**  An SSH key, by its fingerprint. */
+	sshKeyId?: string | null,
+	/**  With a one-time code instead of the browser. */
+	device?: boolean,
+	/**
+	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
+	 *  reading it.
+	 */
+	repo?: string | null,
+};
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest_Serialize = {
+	kind: HostKind,
+	address: string,
+	method: SignInMethod,
+	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
+	account: string | null,
+	token: string | null,
+	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	user: string | null,
+	/**  An SSH key, by its fingerprint. */
+	sshKeyId: string | null,
+	/**  With a one-time code instead of the browser. */
+	device: boolean,
+	/**
+	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
+	 *  reading it.
+	 */
+	repo: string | null,
 };
 
 export type DataColumn = {
@@ -3039,6 +3195,39 @@ export type FileDiff_Serialize = {
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
 
+/**  A settings file that cannot be read. */
+export type FileProblem = FileProblem_Serialize | FileProblem_Deserialize;
+
+/**  A settings file that cannot be read. */
+export type FileProblem_Deserialize = {
+	file: SettingsPlace,
+	scope: ToolScope_Deserialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**
+	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
+	 */
+	code: string,
+	/**  The line it stopped at, where that says something. */
+	line?: number | null,
+};
+
+/**  A settings file that cannot be read. */
+export type FileProblem_Serialize = {
+	file: SettingsPlace,
+	scope: ToolScope_Serialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**
+	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
+	 */
+	code: string,
+	/**  The line it stopped at, where that says something. */
+	line: number | null,
+};
+
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
 
@@ -3525,6 +3714,29 @@ export type GitHost = GitHost_Serialize | GitHost_Deserialize;
 /**  One host a Git profile signs in to. */
 export type GitHostId = string;
 
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch = GitHostPatch_Serialize | GitHostPatch_Deserialize;
+
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch_Deserialize = {
+	method?: SignInMethod | null,
+	commitEmail?: string | null,
+	/**  An SSH key, by its fingerprint. */
+	keyId?: string | null,
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
+	account?: string | null,
+};
+
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch_Serialize = {
+	method: SignInMethod | null,
+	commitEmail: string | null,
+	/**  An SSH key, by its fingerprint. */
+	keyId: string | null,
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
+	account: string | null,
+};
+
 /**  A host as the page lists it. */
 export type GitHostView = GitHostView_Serialize | GitHostView_Deserialize;
 
@@ -3532,12 +3744,22 @@ export type GitHostView = GitHostView_Serialize | GitHostView_Deserialize;
 export type GitHostView_Deserialize = {
 	/**  What it is called. */
 	name: string,
+	/**
+	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  for the account, its no-reply ones.
+	 */
+	commitEmails: string[],
 } & GitHost_Deserialize;
 
 /**  A host as the page lists it. */
 export type GitHostView_Serialize = {
 	/**  What it is called. */
 	name: string,
+	/**
+	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  for the account, its no-reply ones.
+	 */
+	commitEmails: string[],
 } & GitHost_Serialize;
 
 /**  A host a profile signs in to. */
@@ -3558,6 +3780,11 @@ export type GitHost_Deserialize = {
 	credentialUser?: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail?: string | null,
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
+	accountEmail?: string | null,
 	ssh?: SshAuth_Deserialize | null,
 	api: ApiAccess,
 	state: HostState,
@@ -3583,6 +3810,11 @@ export type GitHost_Serialize = {
 	credentialUser: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail: string | null,
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
+	accountEmail: string | null,
 	ssh: SshAuth_Serialize | null,
 	api: ApiAccess,
 	state: HostState,
@@ -3926,6 +4158,51 @@ export type HostKind = "github" | "gitlab" | "bitbucket" |
 /**  Any other host, reached over HTTPS. */
 "https";
 
+/**  What a host offers on this computer. */
+export type HostOptions = HostOptions_Serialize | HostOptions_Deserialize;
+
+/**  What a host offers on this computer. */
+export type HostOptions_Deserialize = {
+	/**  The address as it is kept. */
+	address: string,
+	/**  The ways to sign in that work here, the default first. */
+	methods: SignInMethod[],
+	defaultMethod?: SignInMethod | null,
+	/**  GitHub: the accounts the user's other tools are signed in with. */
+	accounts: string[],
+	/**  Where the host makes a token. */
+	tokenUrl?: string | null,
+	/**  Where the host takes a public SSH key. */
+	keysUrl?: string | null,
+};
+
+/**  What a host offers on this computer. */
+export type HostOptions_Serialize = {
+	/**  The address as it is kept. */
+	address: string,
+	/**  The ways to sign in that work here, the default first. */
+	methods: SignInMethod[],
+	defaultMethod: SignInMethod | null,
+	/**  GitHub: the accounts the user's other tools are signed in with. */
+	accounts: string[],
+	/**  Where the host makes a token. */
+	tokenUrl: string | null,
+	/**  Where the host takes a public SSH key. */
+	keysUrl: string | null,
+};
+
+/**  What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1). */
+export type HostSignOut = 
+/**  The profile's own sign-in ends on this computer. */
+"signOut" | 
+/**
+ *  Monolith forgets it: the user's other Git tools, or another profile whose gh folder has
+ *  the same login, stay signed in.
+ */
+"forget" | 
+/**  An SSH key: Monolith forgets it, the key file stays. */
+"keyStays";
+
 /**  What the last look at a sign-in found. */
 export type HostState = "connected" | "signedOut" | "unreachable";
 
@@ -4130,18 +4407,6 @@ export type InstalledPluginView_Serialize = {
 	errors: number,
 };
 
-/**  An installed version, as the UI shows it. */
-export type InstalledView = {
-	version: string,
-	/**  `catalog` or `update`. */
-	origin: string,
-	installedAt: number,
-	diskSize: number,
-	path: string,
-	/**  The publisher checks that passed at install time. */
-	checks: string[],
-};
-
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
 
 export type InteractionAnswer_Deserialize = {
@@ -4286,25 +4551,54 @@ export type KeptRepo_Serialize = {
 	code: string | null,
 };
 
-/**  One language and its choice. */
+/**  Where a language's server is. */
+export type LanguageState = "notInstalled" | 
+/**  On this PC, not by Monolith. */
+"found" | 
+/**  By Monolith. */
+"installed";
+
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
 
-/**  One language and its choice. */
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView_Deserialize = {
 	id: string,
-	/**  The catalog servers for it, the default first. */
-	servers: string[],
-	choice?: Choice | null,
-	prompt?: PromptAnswer | null,
+	/**  The catalog's id of its server; languages may share one. */
+	server: string,
+	name: string,
+	state: LanguageState,
+	installing: boolean,
+	/**  Its server runs for files of it. */
+	on: boolean,
+	/**  The installed version. */
+	version?: string | null,
+	/**  The catalog's version, where another one is installed. */
+	available?: string | null,
+	found?: Found | null,
+	sizeOnDisk: number,
+	needs?: Need | null,
+	offer: Offer_Deserialize,
 };
 
-/**  One language and its choice. */
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView_Serialize = {
 	id: string,
-	/**  The catalog servers for it, the default first. */
-	servers: string[],
-	choice: Choice | null,
-	prompt: PromptAnswer | null,
+	/**  The catalog's id of its server; languages may share one. */
+	server: string,
+	name: string,
+	state: LanguageState,
+	installing: boolean,
+	/**  Its server runs for files of it. */
+	on: boolean,
+	/**  The installed version. */
+	version: string | null,
+	/**  The catalog's version, where another one is installed. */
+	available: string | null,
+	found: Found | null,
+	sizeOnDisk: number,
+	needs: Need | null,
+	offer: Offer_Serialize,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -4348,10 +4642,8 @@ export type LaunchPreview_Serialize = {
 export type LaunchSource = 
 /**  Downloaded and verified by Monolith (`lsp\<id>\<version>\`). */
 "managed" | 
-/**  Installed outside Monolith, found by detection, picked by the user. */
-"installed" | 
-/**  A program and arguments the user entered. */
-"custom";
+/**  Found on this PC, switched on by the user. */
+"found";
 
 /**  One change the user asks for (a click). Each becomes exactly one CLI command. */
 export type LibraryAction = LibraryAction_Serialize | LibraryAction_Deserialize;
@@ -5272,6 +5564,14 @@ export type ModelInfo_Serialize = {
 	supportsAutoMode: boolean,
 };
 
+/**  A program a server cannot do without, and where its vendor says how to install it. */
+export type Need = {
+	/**  `go`, `java` or `node`. */
+	program: string,
+	min: string,
+	page: string,
+};
+
 export type NotebookCell = NotebookCell_Serialize | NotebookCell_Deserialize;
 
 export type NotebookCellKind = "markdown" | "code" | "raw";
@@ -5377,6 +5677,43 @@ export type NotifyOutcome = "shown" |
 /**  Windows refused it (logged). */
 "failed";
 
+/**  What an install would bring, shown before it. */
+export type Offer = Offer_Serialize | Offer_Deserialize;
+
+/**  What an install would bring, shown before it. */
+export type Offer_Deserialize = {
+	version: string,
+	/**  SPDX. */
+	licence: string,
+	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	offList: string[],
+	/**  Where it comes from (`the npm registry (basedpyright)`). */
+	source: string,
+	/**  Bytes to download, Node.js included; 0: not known. */
+	size: number,
+	/**  The version of Node.js that comes with it. */
+	node?: string | null,
+	/**  The command that builds it on this computer. */
+	command?: string | null,
+};
+
+/**  What an install would bring, shown before it. */
+export type Offer_Serialize = {
+	version: string,
+	/**  SPDX. */
+	licence: string,
+	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	offList: string[],
+	/**  Where it comes from (`the npm registry (basedpyright)`). */
+	source: string,
+	/**  Bytes to download, Node.js included; 0: not known. */
+	size: number,
+	/**  The version of Node.js that comes with it. */
+	node: string | null,
+	/**  The command that builds it on this computer. */
+	command: string | null,
+};
+
 /**  Whether the user's LibreOffice is there. */
 export type OfficeStatus = {
 	installed: boolean,
@@ -5455,31 +5792,17 @@ export type OptionsSaved_Serialize = {
 	message: string,
 };
 
-/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
 
-/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview_Deserialize = {
-	platform: string,
-	catalogReviewed: string,
-	servers: ServerView_Deserialize[],
 	languages: LanguageView_Deserialize[],
-	checkOnStart: boolean,
-	lastCheck?: number | null,
-	/**  Bytes the store uses. */
-	diskUse: number,
 };
 
-/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview_Serialize = {
-	platform: string,
-	catalogReviewed: string,
-	servers: ServerView_Serialize[],
 	languages: LanguageView_Serialize[],
-	checkOnStart: boolean,
-	lastCheck: number | null,
-	/**  Bytes the store uses. */
-	diskUse: number,
 };
 
 /**
@@ -5555,89 +5878,9 @@ export type PendingRepo = {
 	code: string,
 };
 
-/**  One rule with its source. */
-export type PermissionRule = PermissionRule_Serialize | PermissionRule_Deserialize;
-
-/**  One rule with its source. */
-export type PermissionRule_Deserialize = {
-	behavior: RuleBehavior,
-	/**
-	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
-	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
-	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
-	 *  newer one (kept, capped).
-	 */
-	source: string,
-	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
-	rule: string,
-	description?: RuleDescription_Deserialize | null,
-	editability: RuleEditability,
-	/**
-	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
-	 *  file, is ignored by the session.
-	 */
-	notInEffect: boolean,
-};
-
-/**  One rule with its source. */
-export type PermissionRule_Serialize = {
-	behavior: RuleBehavior,
-	/**
-	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
-	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
-	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
-	 *  newer one (kept, capped).
-	 */
-	source: string,
-	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
-	rule: string,
-	description: RuleDescription_Serialize | null,
-	editability: RuleEditability,
-	/**
-	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
-	 *  file, is ignored by the session.
-	 */
-	notInEffect: boolean,
-};
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules = PermissionRules_Serialize | PermissionRules_Deserialize;
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules_Deserialize = {
-	rules: PermissionRule_Deserialize[],
-	workspaceDirectories: WorkspaceDirectory[],
-	/**  The session's original working folder (`None` when the CLI withheld it). */
-	originalCwd?: string | null,
-	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
-	managedOnly: boolean,
-	errors: SettingsError_Deserialize[],
-	/**  The CLI cut this answer (a connection that stores its answers). */
-	withheld: boolean,
-	/**  Monolith's caps dropped entries (rules, folders or errors). */
-	truncated: boolean,
-	readAt: Timestamp,
-};
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules_Serialize = {
-	rules: PermissionRule_Serialize[],
-	workspaceDirectories: WorkspaceDirectory[],
-	/**  The session's original working folder (`None` when the CLI withheld it). */
-	originalCwd: string | null,
-	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
-	managedOnly: boolean,
-	errors: SettingsError_Serialize[],
-	/**  The CLI cut this answer (a connection that stores its answers). */
-	withheld: boolean,
-	/**  Monolith's caps dropped entries (rules, folders or errors). */
-	truncated: boolean,
-	readAt: Timestamp,
-};
-
 /**  Where an install is. */
-export type Phase = "downloading" | "verifying" | "extracting" | 
-/**  `npm ci` from the shipped lockfile. */
+export type Phase = "downloading" | "verifying" | 
+/**  Unpacking, or building with the user's Go. */
 "installing" | "done";
 
 /**  Lines of a diff: numbers of removed lines (old side) and of added lines (new side). */
@@ -6253,48 +6496,35 @@ export type ProjectRepo_Serialize = {
 	error: CommandError_Serialize | null,
 };
 
-export type Prompt = Prompt_Serialize | Prompt_Deserialize;
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings = ProjectSettings_Serialize | ProjectSettings_Deserialize;
 
-/**  The answer to "Install the <language> language server …?". */
-export type PromptAnswer = 
-/**  "Download and use": the managed server is chosen (the download is its own click). */
-"download" | 
-/**  "Use installed …": an installed server is chosen. */
-"useInstalled" | 
-/**  "Not now": no prompt again; Settings and the editor's passive offer stay. */
-"notNow" | 
-/**  "Never for <language>": no prompt and no offer again. */
-"never";
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings_Deserialize = {
+	/**  The folders every chat of the project gets. */
+	folders: string[],
+	/**  The folders single chats got besides. */
+	chatFolders: ChatFolder[],
+	/**  `None` while the folder is missing: there is nothing to look at. */
+	trust?: TrustSummary_Deserialize | null,
+	missing: boolean,
+};
+
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings_Serialize = {
+	/**  The folders every chat of the project gets. */
+	folders: string[],
+	/**  The folders single chats got besides. */
+	chatFolders: ChatFolder[],
+	/**  `None` while the folder is missing: there is nothing to look at. */
+	trust: TrustSummary_Serialize | null,
+	missing: boolean,
+};
+
+export type Prompt = Prompt_Serialize | Prompt_Deserialize;
 
 /**  A question of this run. */
 export type PromptId = number;
-
-/**  The first-open prompt for one language. */
-export type PromptView = PromptView_Serialize | PromptView_Deserialize;
-
-/**  The first-open prompt for one language. */
-export type PromptView_Deserialize = {
-	language: string,
-	/**  Show the prompt now: no answer yet and no choice made. */
-	ask: boolean,
-	/**  The server the prompt offers (the language's default), with its facts. */
-	server?: ServerView_Deserialize | null,
-	/**  Installs of the language's servers that detection found ("Use installed …"). */
-	found: Found[],
-	answer?: PromptAnswer | null,
-};
-
-/**  The first-open prompt for one language. */
-export type PromptView_Serialize = {
-	language: string,
-	/**  Show the prompt now: no answer yet and no choice made. */
-	ask: boolean,
-	/**  The server the prompt offers (the language's default), with its facts. */
-	server: ServerView_Serialize | null,
-	/**  Installs of the language's servers that detection found ("Use installed …"). */
-	found: Found[],
-	answer: PromptAnswer | null,
-};
 
 export type Prompt_Deserialize = {
 	id: PromptId,
@@ -6755,6 +6985,11 @@ export type RemoveDone_Serialize = {
 export type RemovePlan = {
 	/**  The repositories that go back to their own settings. */
 	repos: RepoName[],
+	/**
+	 *  The addresses of the sign-ins the profile keeps on its own, which "Sign out of" ends
+	 *  (never the user's own ones).
+	 */
+	signOut: string[],
 };
 
 /**  One file of a replace: the version the search showed and the lines the user kept. */
@@ -7149,41 +7384,113 @@ export type RootRefusal =
 /**  The folder is gone, is not a folder, or could not be read. */
 "unavailable";
 
-/**  What a rule does with a matching tool call. */
+/**  What a rule does with a matching tool call: the list of `permissions` it stands in. */
 export type RuleBehavior = "allow" | "ask" | "deny";
 
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription = RuleDescription_Serialize | RuleDescription_Deserialize;
-
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription_Deserialize = {
-	prefix: string,
-	emphasis?: string | null,
-	suffix?: string | null,
+/**  The rule a removal takes out: the row it was clicked on. */
+export type RuleRef = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	index: number,
+	raw: string,
+	etag: string,
 };
 
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription_Serialize = {
-	prefix: string,
-	emphasis: string | null,
-	suffix: string | null,
+/**  What a removal did. */
+export type RuleRemoved = {
+	/**  What the file is now. */
+	etag: string,
+	/**  The removal's name, for `permission_rule_restore`. */
+	undo: string,
 };
 
-/**
- *  Where a rule lives, as the CLI reports it: `persistent` (a settings file: user, project,
- *  local), `session` (in this process only: `session`, `cliArg`), `readonly` (policy, flag
- *  settings, commands and every other source). An unknown value reads as `readonly`.
- */
-export type RuleEditability = "persistent" | "session" | "readonly";
+/**  What an Undo did. */
+export type RuleRestored = {
+	/**  What the file was: not what the page knows, when something else changed it meanwhile. */
+	before: string,
+	/**  What the file is now. */
+	etag: string,
+	/**  The rule's place in its list. */
+	index: number,
+};
+
+/**  One rule of one file. */
+export type RuleRow = RuleRow_Serialize | RuleRow_Deserialize;
+
+/**  One rule of one file. */
+export type RuleRow_Deserialize = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	/**  Its place in the list. */
+	index: number,
+	/**
+	 *  The rule as the file has it, at most [`MAX_RAW`] characters. It may carry hidden
+	 *  characters, which the UI shows as tokens.
+	 */
+	raw: string,
+	scope: ToolScope_Deserialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**  What the file was when the rule was read; empty for a rule that cannot be removed. */
+	etag: string,
+	/**  The organization set it. */
+	locked: boolean,
+	/**  The organization allows only its own rules, and this is another one. */
+	inEffect: boolean,
+};
+
+/**  One rule of one file. */
+export type RuleRow_Serialize = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	/**  Its place in the list. */
+	index: number,
+	/**
+	 *  The rule as the file has it, at most [`MAX_RAW`] characters. It may carry hidden
+	 *  characters, which the UI shows as tokens.
+	 */
+	raw: string,
+	scope: ToolScope_Serialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**  What the file was when the rule was read; empty for a rule that cannot be removed. */
+	etag: string,
+	/**  The organization set it. */
+	locked: boolean,
+	/**  The organization allows only its own rules, and this is another one. */
+	inEffect: boolean,
+};
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView = RulesView_Serialize | RulesView_Deserialize;
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView_Deserialize = {
+	/**
+	 *  The organization's, the account's, then each project's by its name; in a file as the file
+	 *  has them. At most [`MAX_RULES`].
+	 */
+	rows: RuleRow_Deserialize[],
+	problems: FileProblem_Deserialize[],
+	/**  Managed `allowManagedPermissionRulesOnly`. */
+	managedOnly: boolean,
+	/**  There are more rules, or more projects, than are read. */
+	truncated: boolean,
+};
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView_Serialize = {
+	/**
+	 *  The organization's, the account's, then each project's by its name; in a file as the file
+	 *  has them. At most [`MAX_RULES`].
+	 */
+	rows: RuleRow_Serialize[],
+	problems: FileProblem_Serialize[],
+	/**  Managed `allowManagedPermissionRulesOnly`. */
+	managedOnly: boolean,
+	/**  There are more rules, or more projects, than are read. */
+	truncated: boolean,
+};
 
 export type RuntimeStatus = RuntimeStatus_Serialize | RuntimeStatus_Deserialize;
 
@@ -7205,29 +7512,6 @@ export type RuntimeStatus_Serialize = {
 	bundledConpty: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Serialize[],
-};
-
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView = RuntimeView_Serialize | RuntimeView_Deserialize;
-
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView_Deserialize = {
-	id: string,
-	min: string,
-	/**  Monolith can download it (Node.js); Java comes only from the user's install. */
-	downloadable: boolean,
-	/**  What runs it now: `managed`, `installed` or none. */
-	ready?: string | null,
-};
-
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView_Serialize = {
-	id: string,
-	min: string,
-	/**  Monolith can download it (Node.js); Java comes only from the user's install. */
-	downloadable: boolean,
-	/**  What runs it now: `managed`, `installed` or none. */
-	ready: string | null,
 };
 
 /**
@@ -7475,7 +7759,7 @@ export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
 
 /**  What the host starts (W4-10's contract). */
 export type ServerLaunch_Deserialize = {
-	/**  The catalog id, or `custom`. */
+	/**  The catalog id. */
 	server: string,
 	name: string,
 	/**  Absolute; started by path, never searched. */
@@ -7489,7 +7773,7 @@ export type ServerLaunch_Deserialize = {
 
 /**  What the host starts (W4-10's contract). */
 export type ServerLaunch_Serialize = {
-	/**  The catalog id, or `custom`. */
+	/**  The catalog id. */
 	server: string,
 	name: string,
 	/**  Absolute; started by path, never searched. */
@@ -7499,85 +7783,6 @@ export type ServerLaunch_Serialize = {
 	envAdditions: ([string, string])[],
 	version: string | null,
 	source: LaunchSource,
-};
-
-/**  One catalog entry with its state. */
-export type ServerView = ServerView_Serialize | ServerView_Deserialize;
-
-/**  One catalog entry with its state. */
-export type ServerView_Deserialize = {
-	id: string,
-	name: string,
-	/**  `server` or `runtime`. */
-	kind: string,
-	languages: string[],
-	version: string,
-	released?: string | null,
-	licence: string,
-	licenceUrl: string,
-	licenceNote?: string | null,
-	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
-	licenceOnList: boolean,
-	/**  Off-list licences of the packages an npm lockfile install brings. */
-	dependencyLicences: string[],
-	homepage: string,
-	/**  `github`, `npm`, `nodejs` or `eclipse`. */
-	sourceKind: string,
-	sourceLabel: string,
-	sourcePage: string,
-	hosts: string[],
-	note?: string | null,
-	/**  Something to download for this platform. */
-	available: boolean,
-	downloadSize: number,
-	/**
-	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
-	 *  `npmRegistry`, `npmLockfile`).
-	 */
-	verification: string[],
-	runtime?: RuntimeView_Deserialize | null,
-	installed?: InstalledView | null,
-	installing: boolean,
-	found: Found[],
-	update?: UpdateStatus_Deserialize | null,
-};
-
-/**  One catalog entry with its state. */
-export type ServerView_Serialize = {
-	id: string,
-	name: string,
-	/**  `server` or `runtime`. */
-	kind: string,
-	languages: string[],
-	version: string,
-	released: string | null,
-	licence: string,
-	licenceUrl: string,
-	licenceNote: string | null,
-	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
-	licenceOnList: boolean,
-	/**  Off-list licences of the packages an npm lockfile install brings. */
-	dependencyLicences: string[],
-	homepage: string,
-	/**  `github`, `npm`, `nodejs` or `eclipse`. */
-	sourceKind: string,
-	sourceLabel: string,
-	sourcePage: string,
-	hosts: string[],
-	note: string | null,
-	/**  Something to download for this platform. */
-	available: boolean,
-	downloadSize: number,
-	/**
-	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
-	 *  `npmRegistry`, `npmLockfile`).
-	 */
-	verification: string[],
-	runtime: RuntimeView_Serialize | null,
-	installed: InstalledView | null,
-	installing: boolean,
-	found: Found[],
-	update: UpdateStatus_Serialize | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -7739,12 +7944,14 @@ export type SettingKey =
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
 "terminal.defaultShell" | 
+/**  "Save automatically": `true` (the default) or `false`. */
+"editor.autosave" | 
 /**
- *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
- *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
- *  missing from the object is enabled, without format on save.
+ *  "Format on save": `false` (the default) or `true`; a language's server formats a file when
+ *  the user saves it and when the focus leaves it. The switches of the languages themselves are
+ *  the language-server manager's (lsp_manager.rs).
  */
-"editor.languages" | 
+"editor.formatOnSave" | 
 /**
  *  "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
  *  notification when a card opens while the window is not focused, and the number of chats
@@ -7805,27 +8012,19 @@ export type SettingSwitch_Serialize = {
 	value: string,
 };
 
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;
-
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError_Deserialize = {
-	file?: string | null,
-	/**  The field's dot path, empty for a whole-file error. */
-	path: string,
-	message: string,
-};
-
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError_Serialize = {
-	file: string | null,
-	/**  The field's dot path, empty for a whole-file error. */
-	path: string,
-	message: string,
-};
-
 /**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
 export type SettingsPage = "notifications" | "startupApps";
+
+/**  A settings file, as IPC names it. The core finds the file itself; no path comes from the page. */
+export type SettingsPlace = 
+/**  The account's own: every project. */
+{ kind: "user" } | 
+/**  A project's `.claude\settings.json`, shared with whoever has the repository. */
+{ kind: "project"; projectId: ProjectId } | 
+/**  A project's `.claude\settings.local.json`, this user's own. */
+{ kind: "local"; projectId: ProjectId } | 
+/**  The organization's, by its order; never written. */
+{ kind: "managed"; index: number };
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -7918,22 +8117,36 @@ export type ShellKind =
 "wsl";
 
 /**  A detected shell for the panel's menu and the Terminal settings. */
-export type ShellOption = {
+export type ShellOption = ShellOption_Serialize | ShellOption_Deserialize;
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption_Deserialize = {
 	kind: ShellKind,
 	/**  The absolute program (shown in Settings). */
 	program: string,
+	/**  The Linux distribution WSL starts. */
+	distribution?: string | null,
+};
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption_Serialize = {
+	kind: ShellKind,
+	/**  The absolute program (shown in Settings). */
+	program: string,
+	/**  The Linux distribution WSL starts. */
+	distribution?: string,
 };
 
 export type ShellsView = ShellsView_Serialize | ShellsView_Deserialize;
 
 export type ShellsView_Deserialize = {
-	shells: ShellOption[],
+	shells: ShellOption_Deserialize[],
 	/**  The shell a terminal starts when the user picked none. */
 	default?: ShellKind | null,
 };
 
 export type ShellsView_Serialize = {
-	shells: ShellOption[],
+	shells: ShellOption_Serialize[],
 	/**  The shell a terminal starts when the user picked none. */
 	default: ShellKind | null,
 };
@@ -7992,6 +8205,37 @@ export type ShownCommand_Serialize = {
 	truncated: boolean,
 };
 
+/**  Where a settings file is shown. */
+export type ShownFile = {
+	root: RootInfo,
+	/**  The file in it. */
+	path: string,
+};
+
+/**  The user's answer to a question of the dialog. */
+export type SignInAnswer = { kind: "account"; account: string } | { kind: "trustHostKey" } | { kind: "useActual" };
+
+/**  What the Connect dialog shows. */
+export type SignInEvent = SignInEvent_Serialize | SignInEvent_Deserialize;
+
+/**  What the Connect dialog shows. */
+export type SignInEvent_Deserialize = 
+/**  "Finish the sign-in in your browser". */
+{ kind: "browser" } | 
+/**  "Finish the sign-in in the window that opened". */
+{ kind: "window" } | { kind: "code"; code: string; url: string } | { kind: "chooseAccount"; accounts: string[] } | { kind: "hostKey"; algorithm: string; fingerprint: string; published: boolean } | { kind: "checking" } | { kind: "otherAccount"; expected: string; actual: string } | { kind: "done"; host: GitHostView_Deserialize } | 
+/**  Nothing is sent for a sign-in the user cancelled. */
+{ kind: "failed"; code: string; message: string };
+
+/**  What the Connect dialog shows. */
+export type SignInEvent_Serialize = 
+/**  "Finish the sign-in in your browser". */
+{ kind: "browser" } | 
+/**  "Finish the sign-in in the window that opened". */
+{ kind: "window" } | { kind: "code"; code: string; url: string } | { kind: "chooseAccount"; accounts: string[] } | { kind: "hostKey"; algorithm: string; fingerprint: string; published: boolean } | { kind: "checking" } | { kind: "otherAccount"; expected: string; actual: string } | { kind: "done"; host: GitHostView_Serialize } | 
+/**  Nothing is sent for a sign-in the user cancelled. */
+{ kind: "failed"; code: string; message: string };
+
 /**  How a profile signs in to a host. */
 export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token";
 
@@ -8024,6 +8268,21 @@ export type SigningKey = {
 	/**  The path of a public key, a public key, a fingerprint or an id. */
 	value: string,
 	label: string,
+};
+
+/**  A key a profile can sign with. */
+export type SigningKeyView = {
+	id: string,
+	format: SigningFormat,
+	label: string,
+	/**  "Ed25519, SHA256:abc…" or "name, expires 2027-03-01". */
+	detail: string,
+	/**  It is the key the user's own settings name. */
+	settings: boolean,
+	/**  The profile signs with it now. */
+	current: boolean,
+	/**  It would be picked without a question. */
+	obvious: boolean,
 };
 
 /**  Whether and how a profile signs its commits. */
@@ -8088,6 +8347,37 @@ export type SshKeyRef = {
 	/**  The private half, which is never opened here. */
 	path: string,
 	fingerprint: string,
+};
+
+/**  An SSH key of this computer. */
+export type SshKeyView = SshKeyView_Serialize | SshKeyView_Deserialize;
+
+/**  An SSH key of this computer. */
+export type SshKeyView_Deserialize = {
+	/**  Its fingerprint. */
+	id: string,
+	name: string,
+	/**  `Ed25519`, `RSA`, `ECDSA`. */
+	kind: string,
+	fingerprint: string,
+	comment: string,
+	/**  The private half's file, when it is one (never opened). */
+	path?: string | null,
+	inAgent: boolean,
+};
+
+/**  An SSH key of this computer. */
+export type SshKeyView_Serialize = {
+	/**  Its fingerprint. */
+	id: string,
+	name: string,
+	/**  `Ed25519`, `RSA`, `ECDSA`. */
+	kind: string,
+	fingerprint: string,
+	comment: string,
+	/**  The private half's file, when it is one (never opened). */
+	path: string | null,
+	inAgent: boolean,
 };
 
 export type StashRef = StashRef_Serialize | StashRef_Deserialize;
@@ -8442,6 +8732,49 @@ export type TipKind =
 /**  A local branch checked out in another worktree. */
 "worktree" | "remote" | "tag";
 
+export type ToolScope = ToolScope_Serialize | ToolScope_Deserialize;
+
+/**  Whose a row is. */
+export type ToolScopeKind = "user" | "project" | "local" | "managed";
+
+export type ToolScope_Deserialize = {
+	kind: ToolScopeKind,
+	projectId?: ProjectId | null,
+	/**  The project's name; empty where the kind says all. */
+	label: string,
+};
+
+export type ToolScope_Serialize = {
+	kind: ToolScopeKind,
+	projectId: ProjectId | null,
+	/**  The project's name; empty where the kind says all. */
+	label: string,
+};
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged = ToolsChanged_Serialize | ToolsChanged_Deserialize;
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged_Deserialize = {
+	profileId: ProfileId,
+	projectId?: ProjectId | null,
+};
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged_Serialize = {
+	profileId: ProfileId,
+	projectId: ProjectId | null,
+};
+
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
 
@@ -8525,6 +8858,15 @@ export type TrustScope =
 /**  Outside the project: no Monolith trust can cover its hooks. */
 "outside";
 
+/**  The trust of a project's folder in one word (Settings, Projects). */
+export type TrustState = "trusted" | 
+/**  What the folder runs is not what was trusted. */
+"changed" | "untrusted" | 
+/**  Chats cannot run here whatever is trusted. */
+"blocked" | 
+/**  The folder could not be looked at. */
+"unreadable";
+
 /**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
@@ -8568,6 +8910,20 @@ export type TrustStatus_Serialize = {
 	folder: string,
 };
 
+export type TrustSummary = TrustSummary_Serialize | TrustSummary_Deserialize;
+
+export type TrustSummary_Deserialize = {
+	state: TrustState,
+	/**  What blocks, or why the folder could not be looked at. */
+	reason?: string | null,
+};
+
+export type TrustSummary_Serialize = {
+	state: TrustState,
+	/**  What blocks, or why the folder could not be looked at. */
+	reason: string | null,
+};
+
 export type TurnId = string;
 
 /**  Why Undo or Redo is off. */
@@ -8594,42 +8950,6 @@ export type UpdateInfo = {
 	/**  Where it is downloaded from. */
 	page: string,
 };
-
-/**  One server's answer from "Check for updates". */
-export type UpdateItem = UpdateItem_Serialize | UpdateItem_Deserialize;
-
-/**  One server's answer from "Check for updates". */
-export type UpdateItem_Deserialize = {
-	server: string,
-	status: UpdateStatus_Deserialize,
-};
-
-/**  One server's answer from "Check for updates". */
-export type UpdateItem_Serialize = {
-	server: string,
-	status: UpdateStatus_Serialize,
-};
-
-/**  A check's answer for one server. */
-export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
-
-/**  A check's answer for one server. */
-export type UpdateStatus_Deserialize = 
-/**  The catalog's version is the newest. */
-{ kind: "upToDate"; version: string } | 
-/**  A newer version; `verifiable` when its publisher's digests let Monolith check it. */
-{ kind: "available"; version: string; verifiable: boolean; reason?: string | null } | 
-/**  The source has no update channel Monolith reads; new versions come with the catalog. */
-{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
-
-/**  A check's answer for one server. */
-export type UpdateStatus_Serialize = 
-/**  The catalog's version is the newest. */
-{ kind: "upToDate"; version: string } | 
-/**  A newer version; `verifiable` when its publisher's digests let Monolith check it. */
-{ kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
-/**  The source has no update channel Monolith reads; new versions come with the catalog. */
-{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
 
 export type Upstream = {
 	/**  `origin/main`. */
@@ -8727,13 +9047,6 @@ export type WarningCode =
 "foldersNotProtected" | 
 /**  The log file could not be set up; logging is limited. */
 "loggingDegraded";
-
-/**  One folder of the chat's permission scope besides its working folder. */
-export type WorkspaceDirectory = {
-	path: string,
-	/**  A settings source, `cliArg` (`--add-dir`, the chat's Folders list) or `session`. */
-	source: string,
-};
 
 /**
  *  A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).

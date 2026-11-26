@@ -11,7 +11,7 @@ import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
-import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
+import { LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
@@ -22,12 +22,15 @@ import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
-import { PermissionsStore } from './permissions.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
+import { ProjectSettingsStore } from './projectSettings.svelte';
+import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
+import { SettingsAccountStore } from './settingsAccount.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
 import { WindowOptionsStore } from './windowOptions.svelte';
@@ -65,6 +68,17 @@ export const sessions = new SessionsStore(runtime, {
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+});
+/** What Settings, Projects shows of each project. */
+export const projectSettings = new ProjectSettingsStore(api, {
+  reloadProjects: () => app.reloadProjects(),
+  removeChatFolder: async (chat, folder) => {
+    const result = await runtime().sessions.removeFolder(chat, folder);
+    if (result.status === 'error') return result.error.message;
+    const live = sessions.get(chat);
+    if (live) live.options = { ...live.options, addDirs: result.data };
+    return null;
+  },
 });
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
@@ -122,14 +136,29 @@ sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
-/** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
-export const permissions = new PermissionsStore({
-  rt: runtime,
-  openRules: () => ui.openSettings('permissions'),
+/** The account Settings, Tools and Permissions are about. */
+export const settingsAccount = new SettingsAccountStore({
+  accounts: () => accounts.live,
+  chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
 });
-/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
-export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
-export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/** "Change your own setup?", once per account and run. */
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.isDefault ?? false);
+/** Settings, Permissions: the rules of the settings files. */
+export const rules = new RulesStore({
+  rt: runtime,
+  ownSetup: (id) => ownSetup.allows(id),
+  openFile: ({ root, path }, id) => {
+    void import('$lib/workspace/open').then(({ openTarget }) => {
+      openTarget({ scope: { kind: 'project', id }, base: root.path, path }, null, {
+        asText: true,
+        keep: true,
+      });
+      ui.closeSettings();
+    });
+  },
+});
+/** The languages of Settings, Editor and terminal, and their servers. */
+export const lsp = new LspStore(lspPort);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
 export const browser = new BrowserStore({
   layout,

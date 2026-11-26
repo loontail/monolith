@@ -16,8 +16,13 @@ export type Api = Pick<
   | 'projectsList'
   | 'projectAdd'
   | 'projectRename'
-  | 'projectRemove'
   | 'projectReveal'
+  | 'projectSettingsGet'
+  | 'projectFolderAdd'
+  | 'projectFolderRemove'
+  | 'projectRelocate'
+  | 'projectRemove'
+  | 'projectRunning'
   | 'openLogsFolder'
   | 'openDataFolder'
   | 'openLicenses'
@@ -50,10 +55,12 @@ export type {
   ProgramRow_Serialize as ProgramRow,
   ProjectId,
   ProjectItem,
+  ProjectSettings_Serialize as ProjectSettings,
   SessionListItem,
   SessionStatus,
   SettingKey,
   StorageMode,
+  TrustSummary_Serialize as TrustSummary,
   UpdateInfo,
   Value,
   WarningCode,

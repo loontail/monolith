@@ -359,6 +359,7 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       ...over,
     },
     trust: {
+      ...notConnected.trust,
       status: vi.fn(async () => ok(trust(false))),
       accept: vi.fn(async () => ok(trust(true))),
       ...trustOver,
@@ -464,6 +465,26 @@ describe('SessionsStore', () => {
     expect(await store.acceptTrust()).toBe(false);
     expect(rt.trust.accept).not.toHaveBeenCalled();
     expect(rt.sessions.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops trusting only where it was opened to review, and says what could not be', async () => {
+    const revoke = vi.fn<Runtime['trust']['revoke']>(async () => ok(null));
+    const { rt } = runtime({}, { status: vi.fn(async () => ok(trust(true))), revoke });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    const after = vi.fn(async () => {});
+    store.askTrust('p1', 'worktree', after);
+    await settle();
+    expect(await store.revokeTrust()).toBe(false);
+    store.askTrust('p1', 'settings', after);
+    await settle();
+    revoke.mockResolvedValueOnce(refused('storage'));
+    expect(await store.revokeTrust()).toBe(false);
+    expect(store.trust).toMatchObject({ busy: false, error: { code: 'storage' } });
+    expect(after).not.toHaveBeenCalled();
+    expect(await store.revokeTrust()).toBe(true);
+    expect(revoke).toHaveBeenLastCalledWith('p1');
+    expect([store.trust, after.mock.calls.length]).toEqual([null, 1]);
+    expect(rt.trust.accept).not.toHaveBeenCalled();
   });
 
   it('sends the draft on the call; a refused send puts the text back', async () => {

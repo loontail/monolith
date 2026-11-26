@@ -3,7 +3,6 @@
 import { findInChat, mock, openWork, pause, step } from './lib.mjs';
 
 export const scenes = {
-  'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
 
   // W3-06b: chat previews on the dev mocks (`previews` adds m1's turn with rich cards, path
   // links, a local image and formulas). Each viewer opens from a code span in the answer.

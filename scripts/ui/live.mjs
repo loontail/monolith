@@ -124,8 +124,8 @@ export const scenes = {
   },
 
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
-  // and a language server for Rust: the live-downloaded rust-analyzer, or fake-lsp as a Custom
-  // server). The first file shows the L16 card; Start runs the server; then diagnostics,
+  // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
+  // PC). The first file shows the L16 card; Start runs the server; then diagnostics,
   // hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-confirm': async (page) => {
     await openEditorFile(page, 'src/main.rs');
@@ -302,14 +302,6 @@ export const scenes = {
     await openLatestChat(page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
-  },
-  'live-perm-view-rules': async (page) => {
-    await openLatestChat(page);
-    await page
-      .getByRole('button', { name: /View rules/ })
-      .last()
-      .click();
-    await pause(page, 2500);
   },
   'live-perm-always': async (page) => {
     // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).

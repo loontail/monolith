@@ -17,11 +17,13 @@
     items = [],
     groups,
     placeholder = '',
+    tone,
     empty,
     width,
     disabled = false,
     why,
     busy = false,
+    mark,
     add,
     onchange,
     class: className,
@@ -33,6 +35,7 @@
 
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
+  let shown = $derived(current?.label ?? (tone && placeholder ? placeholder : null));
 
   function set(next: string): void {
     if (next === value) return;
@@ -43,10 +46,11 @@
 
 {#snippet rows(of: readonly Choice<V>[])}
   {#each of as item (item.value)}
+    {#snippet own()}{@render mark?.(item)}{/snippet}
     <Menu.Pick
       value={item.value}
       icon={item.icon}
-      leading={item.leading}
+      leading={mark ? own : item.leading}
       detail={item.detail}
       disabled={item.disabled}
       why={item.why}
@@ -55,6 +59,8 @@
     </Menu.Pick>
   {/each}
 {/snippet}
+
+{#snippet chosen()}{#if current}{@render mark?.(current)}{/if}{/snippet}
 
 <Menu.Root kind="pick" bind:open>
   <Menu.Trigger id={id ?? undefined} disabled={disabled === true && !why}>
@@ -65,11 +71,11 @@
         variant="outline"
         size="sm"
         icon={current?.icon}
-        leading={current?.leading}
+        leading={mark && current ? chosen : current?.leading}
         chevron
         {why}
         {busy}
-        aria-label={current ? `${label}: ${current.label}` : label}
+        aria-label={shown === null ? label : `${label}: ${shown}`}
         class={cn(
           'max-w-full min-w-0 shrink gap-2 font-normal',
           width !== undefined && 'justify-start',
@@ -81,7 +87,7 @@
           class={cn(
             'min-w-0 truncate leading-normal',
             width !== undefined && 'flex-1 text-left',
-            !current && 'text-faint',
+            tone === 'attention' ? 'text-attention' : !current && 'text-faint',
           )}
           use:fullText
         >

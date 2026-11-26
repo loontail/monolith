@@ -33,7 +33,6 @@ mod failure;
 pub mod hooks;
 mod init;
 mod mask;
-pub mod permissions;
 mod result;
 pub mod results;
 mod schedule;

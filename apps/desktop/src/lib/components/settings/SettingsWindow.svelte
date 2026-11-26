@@ -7,7 +7,7 @@
   import { tick, untrack } from 'svelte';
   import { ErrorState, LoadingState, Window } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { keymap, ui } from '$lib/stores';
+  import { keymap, settingsAccount, ui } from '$lib/stores';
   import type { SettingsSection } from '$lib/settings/sections';
   import { light, whenThere } from './focus';
   import Late from './Late.svelte';
@@ -39,6 +39,10 @@
   $effect(() => {
     const id = entry.id;
     if (ui.settings.open && !untrack(() => pages[id])) void untrack(() => load(id));
+  });
+
+  $effect(() => {
+    if (!ui.settings.open) untrack(() => settingsAccount.closed());
   });
 
   // The row a link asked for, once its page shows it.
