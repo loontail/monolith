@@ -3,6 +3,7 @@
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { Button, ContextMenu, Tip } from '$lib/components/ui';
   import { File as FileIcon } from '$lib/components/ui/icons';
+  import { formatDateTime } from '$lib/chat/format';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -37,7 +38,7 @@
     return () => observer.disconnect();
   });
 
-  let when = $derived(new Date(item.ts).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
+  let when = $derived(formatDateTime(item.ts));
 </script>
 
 <div
