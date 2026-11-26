@@ -18,6 +18,7 @@ export const ui = area(['ui.'], {
   'ui.nothingToChoose': 'Nothing to choose',
   'ui.remember': 'Remember',
   'ui.cancel': 'Cancel',
+  'ui.undo': 'Undo',
   'ui.showMore': 'Show more',
   'ui.showAll': 'Show all',
   // A file of the tree with edits that are not on disk, and a folder with changed files in it.

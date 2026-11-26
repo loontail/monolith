@@ -153,7 +153,7 @@
       {t('settings.keys.wasReset')}
       {#snippet actions()}
         <Button bind:ref={undoButton} variant="ghost" size="sm" onclick={() => void takeBack()}>
-          {t('settings.keys.undo')}
+          {t('ui.undo')}
         </Button>
       {/snippet}
     </Notice>

@@ -251,6 +251,11 @@ describe('the side bar', () => {
     app.loaded = true;
     app.projectsRead = false;
     expect(textOf(show())).toContain('Chats and projects could not be read Try again');
+    // A core that never answered is the centre's to say, with its own Try again.
+    app.unreachable = true;
+    expect(textOf(show())).not.toMatch(/could not be read|Try again|Loading/u);
+    expect(textOf(show())).toContain('Projects');
+    app.unreachable = false;
     app.projectsRead = true;
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');

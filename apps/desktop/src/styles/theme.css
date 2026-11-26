@@ -275,6 +275,11 @@
     color: var(--fg);
   }
 
+  /* What Search found in a chat, for a moment (lib/chat/reveal.ts). */
+  ::highlight(search-hit) {
+    background-color: var(--editor-find);
+  }
+
   ::placeholder {
     color: var(--fg-faint);
     opacity: 1;

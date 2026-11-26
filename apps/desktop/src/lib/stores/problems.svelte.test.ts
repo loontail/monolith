@@ -35,6 +35,7 @@ const facts = (over: Partial<ProblemFacts> = {}): ProblemFacts => ({
   runtime: [],
   unreachable: false,
   saveError: null,
+  saveFailures: 0,
   settingsOpen: false,
   debugBuild: true,
   ...over,
@@ -72,7 +73,7 @@ describe('every warning of the core', () => {
 
   it('that the window cannot word is still listed in About', () => {
     const [problem] = problemsOf(facts({ runtime: [{ code: 'somethingNew', detail: 'C:\\x' }] }));
-    expect(problem).toMatchObject({ level: 'about', key: 'warning.runtime.other' });
+    expect(problem).toMatchObject({ level: 'about', key: 'shell.problem.other' });
     expect(problem?.params).toEqual({ code: 'somethingNew', detail: 'C:\\x' });
   });
 });
@@ -86,26 +87,29 @@ describe('the places', () => {
           runtime: RUNTIME_CODES.map((code) => ({ code, detail: null })),
           unreachable: true,
           saveError: 'disk full',
+          saveFailures: 1,
         }),
       ).find((p) => p.id === id)?.level;
-    expect(['unreachable', 'storageFailed', 'setting:disk full'].map(level)).toEqual([
-      'strip',
-      'strip',
-      'strip',
-    ]);
+    expect(['unreachable', 'storageFailed', 'setting:1'].map(level)).toEqual(['strip', 'strip', 'strip']);
     expect(
       [
         'foldersNotProtected',
         'loggingDegraded',
         'runtime:bridgeUnavailable',
+        'runtime:identityUnavailable',
         'runtime:bundledConptyMissing',
         'runtime:providerVariablesIgnored',
         'runtime:parentSessionMarkers',
       ].map(level),
-    ).toEqual(Array(6).fill('about'));
+    ).toEqual(Array(7).fill('about'));
     expect(
-      ['runtime:devCliOverride', 'runtime:devFakeKnobs', 'runtime:devElicitationHookOff'].map(level),
-    ).toEqual(['dev', 'dev', 'dev']);
+      [
+        'runtime:devCliOverride',
+        'runtime:devCliOverrideRefused',
+        'runtime:devFakeKnobs',
+        'runtime:devElicitationHookOff',
+      ].map(level),
+    ).toEqual(Array(4).fill('dev'));
   });
 
   it('of the database: the first of its three words', () => {
@@ -116,6 +120,7 @@ describe('the places', () => {
           runtime: runtime.map((code) => ({ code, detail: null })),
         }),
       ).map((p) => p.id);
+    expect(ids(['storageFailed'], ['databaseUnavailable'])).toEqual(['storageFailed']);
     expect(ids(['settingsNotSaved'], ['databaseUnavailable'])).toEqual(['runtime:databaseUnavailable']);
     expect(ids(['settingsNotSaved'], [])).toEqual(['settingsNotSaved']);
   });
@@ -130,28 +135,43 @@ describe('the places', () => {
     const all = problemsOf(
       facts({
         unreachable: true,
-        warnings: [{ code: 'foldersNotProtected', detail: null } as never],
+        warnings: [
+          { code: 'storageFailed', detail: null },
+          { code: 'foldersNotProtected', detail: null },
+          { code: 'loggingDegraded', detail: null },
+        ] as never,
         runtime: [{ code: 'bridgeUnavailable', detail: null }],
+        saveError: 'locked',
+        saveFailures: 2,
       }),
     );
     expect(all.map((p) => [p.id, p.action])).toEqual([
       ['unreachable', 'again'],
+      ['storageFailed', 'logs'],
+      ['setting:2', 'save'],
       ['foldersNotProtected', 'logs'],
+      ['loggingDegraded', null],
       ['runtime:bridgeUnavailable', 'logs'],
     ]);
   });
 
   it('of a setting that was not saved: the strip while Settings is closed, its row in Settings', () => {
     const ids = (over: Partial<ProblemFacts>) => problemsOf(facts(over)).map((p) => p.id);
-    expect(ids({ saveError: 'disk full' })).toEqual(['setting:disk full']);
-    expect(ids({ saveError: 'disk full', settingsOpen: true })).toEqual([]);
-    expect(new ProblemsStore(() => facts({ saveError: 'disk full', settingsOpen: true })).strip).toEqual([]);
-    expect(new ProblemsStore(() => facts({ saveError: 'disk full' })).strip.map((p) => p.params)).toEqual([
-      { message: 'disk full' },
+    expect(ids({ saveError: 'disk full', saveFailures: 1 })).toEqual(['setting:1']);
+    expect(ids({ saveError: 'disk full', saveFailures: 1, settingsOpen: true })).toEqual([]);
+    const open = new ProblemsStore(() =>
+      facts({ saveError: 'disk full', saveFailures: 1, settingsOpen: true }),
+    );
+    expect(open.strip).toEqual([]);
+    const closed = new ProblemsStore(() => facts({ saveError: 'disk full', saveFailures: 1 }));
+    expect(closed.strip.map((p) => [p.key, p.params])).toEqual([
+      ['shell.problem.notSaved', { message: 'disk full' }],
     ]);
   });
+});
 
-  it('a strip that is closed stays closed for the run, About keeps its list', () => {
+describe('the strip', () => {
+  it('closed, stays closed for the run; About keeps its list', () => {
     const now = facts({
       runtime: [
         { code: 'databaseUnavailable', detail: null },
@@ -162,7 +182,41 @@ describe('the places', () => {
     expect(store.strip.map((p) => p.id)).toEqual(['runtime:databaseUnavailable']);
     expect(store.about.map((p) => p.id)).toEqual(['runtime:bridgeUnavailable']);
     store.close('runtime:databaseUnavailable');
+    store.follow();
     expect(store.strip).toEqual([]);
     expect(store.all).toHaveLength(2);
+  });
+
+  it('shows what went and came back, and a setting that was not saved again', () => {
+    let unreachable = $state(true);
+    let failures = $state(1);
+    let settingsOpen = $state(false);
+    const store = new ProblemsStore(() =>
+      facts({
+        unreachable,
+        saveError: failures > 0 ? 'disk full' : null,
+        saveFailures: failures,
+        settingsOpen,
+      }),
+    );
+    const strip = () => store.strip.map((p) => p.id);
+    store.close('unreachable');
+    store.close('setting:1');
+    store.follow();
+    expect(strip()).toEqual([]);
+    // Settings hides the setting's strip while it is open; closed, it is not news.
+    settingsOpen = true;
+    store.follow();
+    settingsOpen = false;
+    store.follow();
+    expect(strip()).toEqual([]);
+    // Another change is not saved.
+    failures = 2;
+    expect(strip()).toEqual(['setting:2']);
+    // The core answers, then does not again.
+    unreachable = false;
+    store.follow();
+    unreachable = true;
+    expect(strip()).toEqual(['unreachable', 'setting:2']);
   });
 });

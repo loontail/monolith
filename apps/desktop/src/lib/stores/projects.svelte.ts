@@ -1,6 +1,6 @@
-// Project actions shared by the sidebar, the home screen, Settings and the palette. Each
-// reports its outcome as a notice; a removal says what is wrong in its own dialog. The project
-// list itself lives in AppStore.
+// Project actions shared by the sidebar, the home screen, Settings and Search. Each reports its
+// outcome as a notice; a removal says what is wrong in its own dialog. The project list itself
+// lives in AppStore.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Api, ProjectId, ProjectItem } from '$lib/ipc/client';
