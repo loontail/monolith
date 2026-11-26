@@ -32,6 +32,13 @@
   let box = $state<HTMLElement | null>(null);
   let editing = $state(false);
   let siteOpen = $state(false);
+  /** The mark or chip that opened the site popover: a press on it closes it, as a trigger's would. */
+  let siteFrom = $state<HTMLElement | null>(null);
+
+  function toggleSite(e: MouseEvent & { currentTarget: EventTarget & HTMLElement }): void {
+    siteFrom = e.currentTarget;
+    siteOpen = !siteOpen;
+  }
 
   let info = $derived(page.info);
   let local = $derived(page.target !== null || info?.local === true);
@@ -41,13 +48,6 @@
   /** No page, and none on its way. */
   let blank = $derived(!local && page.address === '' && page.pending === null && !page.busy);
   /** What the field holds: what is typed, else where the page is. */
-  /** The mark or chip that opened the site popover: a press on it closes it, as a trigger's would. */
-  let siteFrom = $state<HTMLElement | null>(null);
-
-  function toggleSite(e: MouseEvent & { currentTarget: EventTarget & HTMLElement }): void {
-    siteFrom = e.currentTarget;
-    siteOpen = !siteOpen;
-  }
   let text = $derived(page.draft ?? (local ? (page.target?.path ?? '') : page.address));
   let engine = $derived<SearchEngine>(browser.settings?.search ?? 'ask');
   let servers = $derived(
