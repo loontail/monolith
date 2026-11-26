@@ -279,7 +279,6 @@ describe('the focus', () => {
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
-      'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',

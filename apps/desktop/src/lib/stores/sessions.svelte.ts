@@ -187,11 +187,10 @@ export interface TrustPrompt {
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
-   * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
    * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
    * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp' | 'settings';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'lsp' | 'settings';
 }
 
 export interface SessionHooks {

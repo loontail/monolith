@@ -273,7 +273,7 @@ describe('Diff and Blame of a file', () => {
   });
 
   it('offer to make the project’s folder a repository, only where that holds the file', async () => {
-    const made = vi.spyOn(git, 'createRepository').mockResolvedValue(null);
+    const made = vi.spyOn(git, 'createRepository').mockResolvedValue(true);
     const onretry = vi.fn();
     const view = { kind: 'folder' as const, folder: { state: 'none' as const } };
     mountOf(GitState, { view, reading: '', projectId: 'p1', root: { kind: 'project' }, onretry });

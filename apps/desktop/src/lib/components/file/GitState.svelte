@@ -57,9 +57,10 @@
   async function create(project: string): Promise<void> {
     if (creating) return;
     creating = true;
-    refusedInit = await git.createRepository(project);
+    const made = await git.createRepository(project);
     creating = false;
-    if (!refusedInit) onretry();
+    refusedInit = made ? null : git.project(project).error;
+    if (made) onretry();
   }
 
   /** Only a file of the project's own folder is in the repository `git init` makes. */

@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { createLayout, type CellRow, type CommitLike } from './layout';
+import { columnWidth, nodeX, pitchFor, piecePath, ROW } from './paths';
+
+/** Rows 1-17 of the reference (docs/design/redesign/git.md 5.4). */
+const PICTURE: CommitLike[] = [
+  ['1', '2'],
+  ['2', '5'],
+  ['3', '4'],
+  ['4', '6'],
+  ['5', '7', '8'],
+  ['6', '9'],
+  ['7', '9'],
+  ['8', '10'],
+  ['9', '10'],
+  ['10', '11'],
+  ['11', '12'],
+  ['12', '13', '14'],
+  ['13', '15'],
+  ['14', '15'],
+  ['15', '16'],
+  ['16', '17'],
+  ['17'],
+].map(([id = '', ...parents]) => ({ id, parents }));
+
+/** The first row, "Uncommitted changes", as the graph draws it above HEAD. */
+const WORK: CellRow = { lane: 0, pieces: [{ kind: 'out', from: 0, to: 0, dashed: true }] };
+
+/** Where a path ends. */
+function endOf(path: string): [number, number] {
+  let [x, y] = [0, 0];
+  for (const [, op, args = ''] of path.matchAll(/([MVHq])([^MVHq]*)/gu)) {
+    const n = args.trim().split(/\s+/u).map(Number);
+    if (op === 'M') [x, y] = [n[0] ?? 0, n[1] ?? 0];
+    else if (op === 'V') y = n[0] ?? 0;
+    else if (op === 'H') x = n[0] ?? 0;
+    else [x, y] = [x + (n[2] ?? 0), y + (n[3] ?? 0)];
+  }
+  return [x, y];
+}
+
+/** The picture's lines as whole paths: the pieces of the rows, one after the other where they meet. */
+function picture(rows: readonly CellRow[], pitch = 17): string[] {
+  const pieces = rows.flatMap((row, r) =>
+    row.pieces.map((piece) =>
+      piecePath(piece, pitch)
+        .replace(/M(\d+) (\d+)/u, (_, x: string, y: string) => `M${x} ${Number(y) + r * ROW}`)
+        .replace(/V(\d+)/gu, (_, y: string) => `V${Number(y) + r * ROW}`),
+    ),
+  );
+  const startOf = (path: string) => /^M(\d+) (\d+)/u.exec(path)?.slice(1, 3).join(' ') ?? '';
+  const meets = (path: string) => endOf(path)[1] % ROW === 0;
+  const next = new Map(
+    pieces.filter((p) => Number(startOf(p).split(' ')[1]) % ROW === 0).map((p) => [startOf(p), p]),
+  );
+  const used = new Set<string>();
+  const lines: string[] = [];
+  for (const first of pieces) {
+    if (
+      used.has(first) ||
+      (Number(startOf(first).split(' ')[1]) % ROW === 0 &&
+        pieces.some((p) => meets(p) && endOf(p).join(' ') === startOf(first)))
+    )
+      continue;
+    let line = first;
+    used.add(first);
+    for (
+      let more = next.get(endOf(line).join(' '));
+      meets(line) && more;
+      more = next.get(endOf(line).join(' '))
+    ) {
+      used.add(more);
+      line = line.replace(/V\d+$/u, '') + more.replace(/^M\d+ \d+/u, '');
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+describe('the lanes of the graph (5.4)', () => {
+  it('lays out the reference with lanes used again', () => {
+    const rows = createLayout('1').push(PICTURE);
+    // 3, 4, 6 in lane 1; 8 in lane 2; 14 in lane 1 (2.15: the reference has it in lane 3); the rest in 0.
+    expect(rows.map((r) => r.lane)).toEqual([0, 0, 1, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
+    expect(rows[0]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, dashed: true });
+    const lines = picture([WORK, ...rows]);
+    expect(lines).toContain('M14 15V45');
+    expect(lines).toContain('M14 165H40q8 0 8 8V255');
+    expect(lines).toContain('M31 195V277q0 8 -8 8H14');
+    expect(lines).toContain('M48 255V307q0 8 -8 8H14');
+  });
+
+  it('keeps going over pages as in one', () => {
+    const whole = createLayout('1').push(PICTURE);
+    const paged = createLayout('1');
+    expect([...paged.push(PICTURE.slice(0, 6)), ...paged.push(PICTURE.slice(6))]).toEqual(whole);
+    expect(paged.lanes).toBe(3);
+  });
+
+  it('keeps a linear history in lane 0, also when HEAD is not on the first row', () => {
+    const line = ['a', 'b', 'c', 'd', 'e'].map((id, i, all) => ({
+      id,
+      parents: all[i + 1] ? [all[i + 1] as string] : [],
+    }));
+    expect(
+      createLayout('a')
+        .push(line)
+        .map((r) => r.lane),
+    ).toEqual([0, 0, 0, 0, 0]);
+    // `gitr`: HEAD two commits under a branch tip: the line to it is dashed until HEAD.
+    const rows = createLayout('c').push(line);
+    expect(rows.map((r) => r.lane)).toEqual([1, 1, 0, 0, 0]);
+    expect(rows[0]?.pieces.find((p) => p.kind === 'through')).toEqual({
+      kind: 'through',
+      from: 0,
+      to: 0,
+      dashed: true,
+    });
+    expect(rows[3]?.pieces.every((p) => !p.dashed)).toBe(true);
+  });
+
+  it('ends the line at a parent that was drawn already, and at one named twice', () => {
+    // Plain order: a parent above its child.
+    const rows = createLayout('b').push([
+      { id: 'a', parents: [] },
+      { id: 'b', parents: ['a', 'a'] },
+    ]);
+    expect(rows[1]?.pieces.filter((p) => p.kind === 'out')).toEqual([]);
+  });
+
+  it('lays out 20 000 commits in a moment, with the lanes they need', () => {
+    const commits: CommitLike[] = [];
+    for (let i = 0; i < 20_000; i++) {
+      const parents = i + 1 < 20_000 ? [`c${i + 1}`] : [];
+      // A merge every 10 commits of a branch 5 long.
+      if (i % 10 === 0 && i + 6 < 20_000) parents.push(`c${i + 6}`);
+      commits.push({ id: `c${i}`, parents });
+    }
+    const layout = createLayout('c0');
+    const start = performance.now();
+    const rows = [...layout.push(commits.slice(0, 10_000)), ...layout.push(commits.slice(10_000))];
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(rows).toHaveLength(20_000);
+    expect(layout.lanes).toBe(2);
+  });
+});
+
+describe('the paths of a row (5.4)', () => {
+  it('draws the pieces with the radius of the pitch', () => {
+    expect(piecePath({ kind: 'through', from: 2, to: 2 }, 17)).toBe('M48 0V30');
+    expect(piecePath({ kind: 'into', from: 0, to: 0 }, 17)).toBe('M14 0V15');
+    expect(piecePath({ kind: 'out', from: 1, to: 1 }, 17)).toBe('M31 15V30');
+    expect(piecePath({ kind: 'into', from: 1, to: 0 }, 17)).toBe('M31 0V7q0 8 -8 8H14');
+    expect(piecePath({ kind: 'out', from: 0, to: 2 }, 17)).toBe('M14 15H40q8 0 8 8V30');
+    expect(piecePath({ kind: 'into', from: 1, to: 0 }, 9)).toBe('M23 0V10q0 5 -5 5H14');
+  });
+
+  it('grows the column by 17 a lane over 5, then narrows the pitch', () => {
+    expect(columnWidth(1)).toBe(84);
+    expect(columnWidth(5)).toBe(84);
+    expect(columnWidth(6)).toBe(101);
+    expect(columnWidth(40)).toBe(220);
+    expect(pitchFor(13)).toBe(17);
+    expect(pitchFor(14)).toBe(9);
+    expect(nodeX(3, 17)).toBe(65);
+  });
+});

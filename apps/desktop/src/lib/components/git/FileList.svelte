@@ -1,0 +1,138 @@
+<script lang="ts">
+  // A card of changed files (docs/design/redesign/git.md 2.1, 2.6): the groups of a pane, the files of a
+  // commit or a stash. A long one draws the rows that are seen. The arrows go from row to row, also
+  // into the next list of the pane. A listbox (2.13): each row is an option that says whether it is
+  // selected, and holds its buttons.
+  import type { Snippet } from 'svelte';
+  import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
+  import type { ChangeEntry } from '$lib/git/api';
+  import { entryKey, letterOf, split } from '$lib/git/changes';
+  import { conflictText, fileLabel } from '$lib/git/words';
+  import { visibleText } from '$lib/cards/visibleText';
+
+  interface Props {
+    label: string;
+    entries: readonly ChangeEntry[];
+    selected: (entry: ChangeEntry) => boolean;
+    /** The row's one button. */
+    action?: (entry: ChangeEntry) => FileRowProps['action'];
+    onopen: (entry: ChangeEntry, event: MouseEvent) => void;
+    ondblclick?: (entry: ChangeEntry) => void;
+    /** The label row's button. */
+    head?: Snippet;
+    /** The last row: what is not listed. */
+    more?: string;
+    /** It is the first list of its pane: Tab stops at its first row. */
+    first?: boolean;
+    /** Ctrl and Shift select several, which the row button, Space and the menu act on. */
+    multiple?: boolean;
+  }
+
+  let {
+    label,
+    entries,
+    selected,
+    action,
+    onopen,
+    ondblclick,
+    head,
+    more,
+    first = false,
+    multiple = false,
+  }: Props = $props();
+
+  const HEIGHT = 38;
+  /** More rows than these are drawn as they are seen. */
+  const WHOLE = 200;
+  const OVER = 8;
+
+  let box = $state<HTMLElement>();
+  let from = $state(0);
+  let to = $state(40);
+  let windowed = $derived(entries.length > WHOLE);
+  let shown = $derived(windowed ? entries.slice(from, to) : entries);
+
+  $effect(() => {
+    if (!windowed || !box) return;
+    const rows = box;
+    const scroller = rows.closest<HTMLElement>('[data-git-scroll]');
+    if (!scroller) return;
+    const look = () => {
+      const top = scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top;
+      const seen = Math.ceil(scroller.clientHeight / HEIGHT);
+      const at = Math.max(0, Math.min(entries.length - seen, Math.floor(top / HEIGHT)));
+      from = Math.max(0, at - OVER);
+      to = Math.min(entries.length, at + seen + OVER);
+    };
+    look();
+    const size = new ResizeObserver(look);
+    size.observe(scroller);
+    scroller.addEventListener('scroll', look, { passive: true });
+    return () => {
+      size.disconnect();
+      scroller.removeEventListener('scroll', look);
+    };
+  });
+
+  function rowOf(entry: ChangeEntry) {
+    const { name, folder } = split(entry.path);
+    const letter = letterOf(entry);
+    return {
+      name: visibleText(name),
+      folder: visibleText(folder),
+      letter,
+      from: entry.from === null ? undefined : visibleText(entry.from),
+      label: fileLabel({ ...entry, name, folder, letter }),
+      tip: entry.conflict ? conflictText(entry.conflict) : '',
+    };
+  }
+</script>
+
+<CardList {label} action={head} data-git-files={label}>
+  <div
+    bind:this={box}
+    class="rows"
+    role="listbox"
+    aria-label={label}
+    aria-multiselectable={multiple}
+    style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
+    style:padding-bottom={windowed
+      ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
+      : undefined}
+  >
+    {#each shown as entry, i (entryKey(entry))}
+      {@const row = rowOf(entry)}
+      <Tip text={row.tip}>
+        {#snippet children({ props })}
+          <FileRow
+            {...props}
+            role="option"
+            aria-selected={selected(entry)}
+            status={row.letter}
+            from={row.from}
+            name={row.name}
+            path={row.folder}
+            added={entry.added}
+            removed={entry.removed}
+            binary={entry.binary}
+            selected={selected(entry)}
+            label={row.label}
+            tab={first && from === 0 && i === 0 ? 0 : -1}
+            action={action?.(entry)}
+            onclick={(e) => onopen(entry, e)}
+            ondblclick={() => ondblclick?.(entry)}
+            data-file-row={entryKey(entry)}
+            data-measure="git-file"
+          />
+        {/snippet}
+      </Tip>
+    {/each}
+  </div>
+  {#if more}<div class="px-[13px] py-2 text-label text-muted">{more}</div>{/if}
+</CardList>
+
+<style>
+  .rows > :global(* + *) {
+    border-top: 1px solid var(--line);
+  }
+</style>

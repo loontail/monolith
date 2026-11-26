@@ -105,12 +105,16 @@
   });
 
   // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
-  // read, and kept up to date while the tab shows.
+  // read, and the checkout that holds the file is kept up to date while the tab shows.
   $effect(() => {
     const project = tab.projectId;
     if (!visible || !project || !modes.includes('diff')) return;
     void git.ensure(project);
     return git.attach(project);
+  });
+  $effect(() => {
+    if (!visible || !doc || !modes.includes('diff')) return;
+    return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
   });
   let merge = $derived(doc !== null && modes.includes('diff') && git.conflicted(tab.projectId, doc.path));
   let labels = $derived<Readonly<Record<FileMode, string>>>({
