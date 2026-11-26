@@ -1,6 +1,6 @@
-// Worktree chats (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): the registry the sidebar
-// and the chat header read, the home composer's Worktree toggle and base per project, the
-// create dialog and the removal dialog. Reads (the plan, the list, the removal checks) run
+// Worktree chats (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): the registry the chat header
+// reads, the home composer's Worktree toggle and base per project, the dialog of a new worktree
+// and the removal dialog. Reads (the plan, the list, the removal checks) run
 // when the user turns the toggle on or opens a dialog. Every write is a method a click calls:
 // create (git runs the repository's hooks, only after the project's trust, C10), remove
 // (after the BG-56 checks) and Open folder (C4). Nothing here fetches, commits or pushes.
@@ -13,13 +13,15 @@ import type {
   CommandError,
   ProjectId,
   RemovalCheck,
+  Result,
   SessionId,
   Worktree,
+  WorktreeBranch,
   WorktreeId,
   WorktreePlan,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
-import { baseOf, canCreate, canRemove, toggled } from '$lib/worktrees/model';
+import { baseOf, canRemove, toggled } from '$lib/worktrees/model';
 import type { StartRequest } from './home.svelte';
 import type { NoticeKind } from './notices.svelte';
 import type { TrustPrompt } from './sessions.svelte';
@@ -38,23 +40,47 @@ export interface HomeWorktree {
 
 const OFF: HomeWorktree = Object.freeze({ on: false, base: null, ready: null });
 
-/** The create dialog: the plan it shows, and the start that continues after Create. */
+/** A new worktree, asked for in New chat or in Git. */
+export interface NewWorktree {
+  projectId: ProjectId;
+  /** The listed repository; null: the one the project folder is in. */
+  repoId: string | null;
+  /** The branch or the commit it starts from; null: the plan's default. */
+  start: string | null;
+  oncreated: (worktree: Worktree) => unknown;
+}
+
+/** The dialog of a new worktree: the plan it shows. */
 export interface CreatePrompt {
-  request: StartRequest;
+  request: NewWorktree;
   plan: WorktreePlan | null;
-  base: string | null;
   busy: boolean;
   error: CommandError | null;
 }
 
+/** A worktree by its row, or one Monolith did not make, by its folder as its repository lists it. */
+export type RemovalTarget = { worktreeId: WorktreeId } | { repoId: string; path: string };
+
 /** The removal dialog. */
 export interface RemovalPrompt {
-  worktreeId: WorktreeId;
+  target: RemovalTarget;
   check: RemovalCheck | null;
   /** The checks that could not run which the user ticked. */
   confirmed: string[];
   busy: boolean;
   error: CommandError | null;
+}
+
+/** Git's side of worktrees Monolith did not make; it joins in itself (`$lib/git`). */
+export interface ListedWorktrees {
+  check(repoId: string, path: string): Promise<Result<RemovalCheck>>;
+  /** The checks again when they are others than those `shown`. */
+  remove(
+    repoId: string,
+    path: string,
+    confirmed: readonly string[],
+    shown: RemovalCheck,
+  ): Promise<Result<RemovalCheck | null>>;
 }
 
 export interface WorktreeDeps {
@@ -77,6 +103,7 @@ export class WorktreesStore {
   create = $state.raw<CreatePrompt | null>(null);
   removal = $state.raw<RemovalPrompt | null>(null);
   loaded = $state(false);
+  listed: ListedWorktrees | null = null;
 
   readonly #rt: () => Runtime;
   readonly #deps: WorktreeDeps;
@@ -139,7 +166,7 @@ export class WorktreesStore {
   }
 
   async loadPlan(projectId: ProjectId): Promise<WorktreePlan | null> {
-    const result = await call(() => this.#rt().worktrees.plan(projectId));
+    const result = await call(() => this.#rt().worktrees.plan(projectId, null));
     if (result.status === 'error') {
       this.planErrors.set(projectId, result.error);
       return null;
@@ -155,33 +182,40 @@ export class WorktreesStore {
   }
 
   /**
-   * The home composer's Send with the toggle on: opens the create dialog with a fresh plan
-   * (its name is new per plan). A worktree made for a start that was refused is used again
-   * instead, without the dialog.
+   * The home composer's Send with the toggle on: opens the dialog of a new worktree, and the chat
+   * starts in it as part of its Create. A worktree made for a start that was refused, or chosen
+   * before, is used instead, without the dialog.
    */
   async begin(request: StartRequest): Promise<void> {
-    const ready = this.homeOf(request.projectId).ready;
-    const w = this.get(ready);
-    if (ready && w && !w.removedAt) {
-      await this.#startIn(request, ready);
+    const home = this.homeOf(request.projectId);
+    const w = this.get(home.ready);
+    if (home.ready && w && !w.removedAt) {
+      await this.#startIn(request, home.ready);
       return;
     }
-    const home = this.homeOf(request.projectId);
-    this.create = { request, plan: null, base: home.base, busy: true, error: null };
-    const plan = await this.loadPlan(request.projectId);
-    if (this.create?.request !== request) return;
-    this.create = {
-      ...this.create,
-      plan,
-      base: baseOf(plan, this.create.base),
-      busy: false,
-      error: plan ? null : (this.planErrors.get(request.projectId) ?? null),
-    };
+    await this.askCreate({
+      projectId: request.projectId,
+      repoId: null,
+      start: home.base,
+      oncreated: (worktree) => {
+        this.chatIn(request.projectId, worktree.id);
+        return this.#startIn(request, worktree.id);
+      },
+    });
   }
 
-  pickBase(base: string): void {
-    if (this.create) this.create = { ...this.create, base, error: null };
-    if (this.create) this.setBase(this.create.request.projectId, base);
+  /** New chat starts its next chat in this worktree. */
+  chatIn(projectId: ProjectId, worktreeId: WorktreeId): void {
+    this.home.set(projectId, { ...this.homeOf(projectId), on: true, ready: worktreeId });
+  }
+
+  // -------------------------------------------------------------------------------------
+  // A new worktree
+
+  /** Opens the dialog with a fresh plan (its name is new per plan). */
+  async askCreate(request: NewWorktree): Promise<void> {
+    this.create = { request, plan: null, busy: true, error: null };
+    await this.#refreshPlan();
   }
 
   /** "Review folder…": the project folder's trust gate; the plan is read again after it. */
@@ -192,47 +226,49 @@ export class WorktreesStore {
   }
 
   async #refreshPlan(): Promise<void> {
-    const prompt = this.create;
-    if (!prompt) return;
-    const plan = await this.loadPlan(prompt.request.projectId);
-    if (this.create?.request !== prompt.request) return;
-    this.create = { ...this.create, plan: plan ?? this.create.plan, base: baseOf(plan, this.create.base) };
-  }
-
-  canCreate(): boolean {
-    const p = this.create;
-    return !!p && canCreate(p.plan, p.base, p.busy);
+    const request = this.create?.request;
+    if (!request) return;
+    const result = await call(() => this.#rt().worktrees.plan(request.projectId, request.repoId));
+    if (this.create?.request !== request) return;
+    this.create =
+      result.status === 'ok'
+        ? { ...this.create, plan: result.data, busy: false }
+        : { ...this.create, busy: false, error: result.error };
   }
 
   /**
-   * Create (the user's click): git makes the worktree, then the chat starts in it with the
-   * typed text as its first message, both part of this click. The new worktree's folder asks
-   * for its own trust before the chat starts (the trust gate continues the start).
+   * Create (the user's click): git makes the worktree, and what asked for it goes on. A chat in it
+   * asks for the new folder's own trust before it starts.
    */
-  async confirmCreate(): Promise<boolean> {
+  async confirmCreate(branch: WorktreeBranch, base: string): Promise<boolean> {
     const prompt = this.create;
-    if (!prompt?.plan || !this.canCreate() || !prompt.base) return false;
-    const { request, plan, base } = prompt;
+    if (!prompt?.plan || prompt.busy || prompt.plan.problem !== null || !prompt.plan.trusted) return false;
+    const { request, plan } = prompt;
     this.create = { ...prompt, busy: true, error: null };
-    const result = await call(() => this.#rt().worktrees.create(request.projectId, base, plan.branch));
+    // The click accepts the hooks the dialog shows, as they are now.
+    const hooks = plan.hooks.map((h) => h.sha);
+    const result = await call(() =>
+      this.#rt().worktrees.create(request.projectId, request.repoId, branch, base, hooks),
+    );
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
-      // Not trusted (any more), or the name was taken meanwhile: show the fresh plan.
-      const fresh =
-        needsTrust(result.error) || result.error.code === 'worktreeExists'
-          ? await this.loadPlan(request.projectId)
-          : null;
-      this.create = { ...this.create, plan: fresh ?? plan, busy: false, error: result.error };
+      this.create = { ...this.create, busy: false, error: result.error };
+      // Not trusted (any more), a hook changed, or the name was taken meanwhile: a fresh plan.
+      const code = result.error.code ?? '';
+      if (needsTrust(result.error) || code === 'hooksChanged' || code === 'worktreeExists')
+        await this.#refreshPlan();
       return false;
     }
     const { worktree, warning } = result.data;
     this.byId.set(worktree.id, worktree);
-    this.loaded = true;
     this.create = null;
     if (warning) this.#deps.notify('error', this.#deps.t('worktree.created.warning', { message: warning }));
-    this.home.set(request.projectId, { ...this.homeOf(request.projectId), ready: worktree.id });
-    await this.#startIn(request, worktree.id);
+    await request.oncreated(worktree);
     return true;
+  }
+
+  cancelCreate(): void {
+    this.create = null;
   }
 
   async #startIn(request: StartRequest, worktreeId: WorktreeId): Promise<void> {
@@ -248,33 +284,34 @@ export class WorktreesStore {
     if (started) this.home.set(request.projectId, { ...this.homeOf(request.projectId), ready: null });
   }
 
-  cancelCreate(): void {
-    this.create = null;
-  }
-
   // -------------------------------------------------------------------------------------
   // Removal and Open folder
 
   /** "Remove worktree…": the dialog opens and the checks run (a read). */
-  async openRemoval(worktreeId: WorktreeId): Promise<void> {
-    this.removal = { worktreeId, check: null, confirmed: [], busy: true, error: null };
-    await this.#check(worktreeId, null);
+  async openRemoval(target: RemovalTarget): Promise<void> {
+    this.removal = { target, check: null, confirmed: [], busy: true, error: null };
+    await this.#check(target, null);
   }
 
-  async #check(worktreeId: WorktreeId, error: CommandError | null): Promise<void> {
-    const result = await call(() => this.#rt().worktrees.removalCheck(worktreeId));
+  async #check(target: RemovalTarget, error: CommandError | null): Promise<void> {
+    const result = await this.#checkOf(target);
     const prompt = this.removal;
-    if (prompt?.worktreeId !== worktreeId) return;
-    this.removal =
-      result.status === 'ok'
-        ? {
-            ...prompt,
-            check: result.data,
-            confirmed: prompt.confirmed.filter((c) => result.data.needsConfirm.includes(c)),
-            busy: false,
-            error,
-          }
-        : { ...prompt, busy: false, error: result.error };
+    if (prompt?.target !== target) return;
+    if (result.status === 'ok') this.#checked(prompt, result.data, error);
+    else this.removal = { ...prompt, busy: false, error: result.error };
+  }
+
+  #checkOf(target: RemovalTarget): Promise<Result<RemovalCheck>> {
+    if ('worktreeId' in target) return call(() => this.#rt().worktrees.removalCheck(target.worktreeId));
+    const { listed } = this;
+    return listed
+      ? listed.check(target.repoId, target.path)
+      : Promise.resolve({ status: 'error', error: { kind: 'notFound', code: 'gone', message: target.path } });
+  }
+
+  #checked(prompt: RemovalPrompt, check: RemovalCheck, error: CommandError | null): void {
+    const confirmed = prompt.confirmed.filter((c) => check.needsConfirm.includes(c));
+    this.removal = { ...prompt, check, confirmed, busy: false, error };
   }
 
   toggleConfirm(id: string): void {
@@ -292,21 +329,37 @@ export class WorktreesStore {
   async confirmRemove(): Promise<boolean> {
     const prompt = this.removal;
     if (!prompt?.check || !this.canRemove()) return false;
-    const { worktreeId } = prompt;
+    const { target, confirmed } = prompt;
     const branch = prompt.check.branch ?? '';
     this.removal = { ...prompt, busy: true, error: null };
-    const result = await call(() => this.#rt().worktrees.remove(worktreeId, prompt.confirmed));
-    if (this.removal?.worktreeId !== worktreeId) return false;
+    const result: Result<unknown> =
+      'worktreeId' in target
+        ? await call(() => this.#rt().worktrees.remove(target.worktreeId, [...confirmed]))
+        : await this.#removeListed(target, confirmed, prompt.check);
+    if (this.removal?.target !== target) return false;
     if (result.status === 'error') {
       // What the dialog showed was stale: show the fresh checks with the refusal.
       this.removal = { ...this.removal, busy: true };
-      await this.#check(worktreeId, result.error);
+      await this.#check(target, result.error);
+      return false;
+    }
+    if (result.data !== null && 'repoId' in target) {
+      this.#checked(this.removal, result.data as RemovalCheck, null);
       return false;
     }
     this.removal = null;
     await this.reload();
-    this.#deps.notify('info', this.#deps.t('worktree.removed', { branch }));
+    if (branch !== '') this.#deps.notify('info', this.#deps.t('worktree.removed', { branch }));
     return true;
+  }
+
+  #removeListed(
+    { repoId, path }: { repoId: string; path: string },
+    confirmed: readonly string[],
+    shown: RemovalCheck,
+  ): Promise<Result<RemovalCheck | null>> {
+    const gone: Result<never> = { status: 'error', error: { kind: 'notFound', code: 'gone', message: path } };
+    return this.listed?.remove(repoId, path, confirmed, shown) ?? Promise.resolve(gone);
   }
 
   cancelRemoval(): void {

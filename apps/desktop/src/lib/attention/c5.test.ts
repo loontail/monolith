@@ -8,9 +8,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
 import { notConnected, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
-import type { PlanWindow, ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { accounts, app, attention, notices, sessions } from '$lib/stores';
+import { accounts, app, attention, notices } from '$lib/stores';
 import { chat } from '$lib/testing';
 import { mockView, mockProfile } from '$lib/dev/mocks/accounts';
 import InboxView from '$lib/components/inbox/InboxView.svelte';
@@ -33,33 +32,15 @@ const buttons = (markup: string): string[] =>
 const ACCOUNT_ACTIONS =
   /another account|other account|switch account|switch to|move to|continue in|use account|add an account|add account|sign in with|log in|new chats use|default for new chats|sign out|log out|remove/iu;
 
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.now();
-const full = (window: string, extra: Partial<PlanWindow> = {}): PlanWindow => ({
-  window,
-  label: null,
-  usedPercent: 100,
-  resetsAt: NOW + 2 * 60 * 60_000,
-  status: 'rejected',
-  at: NOW - 60_000,
-  ...extra,
-});
-let work: ProfileView;
-let home: ProfileView;
-
 beforeAll(() => {
   const rt: Runtime = { ...notConnected, available: true };
   useRuntime(rt);
-  work = mockView(mockProfile('mockwork', 'Work', '#2f6fd0', true, NOW), 'signedIn', NOW, {
-    loginExpiresAt: NOW + 2 * DAY,
-  });
-  home = mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, NOW), 'signedIn', NOW, {
-    loginExpiresAt: NOW + 40 * DAY,
-  });
-  accounts.views = [work, home];
-  // Work's five-hour window refused; Personal has room.
-  sessions.usage.apply('mockwork', [full('five_hour'), full('seven_day', { usedPercent: 64, status: null })]);
-  sessions.usage.apply('mockhome', [full('five_hour', { usedPercent: 12, status: null })]);
+  const now = Date.now();
+  // Two accounts: the rows name the chat's own, never the other.
+  accounts.views = [
+    mockView(mockProfile('mockwork', 'Work', '#2f6fd0', true, now), 'signedIn', now),
+    mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, now), 'signedIn', now),
+  ];
 });
 
 describe('C5: notifications, the Inbox and their settings offer no account (W3-11)', () => {
@@ -124,6 +105,8 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
         '!/src/lib/components/shell/*.test.ts',
         // Its one account command is Search's "Link an AI account" (components/shell/registry.test.ts).
         '!/src/lib/components/shell/commands.ts',
+        // Its one is "Link" while no account exists (components/shell/first.dom.test.ts).
+        '!/src/lib/components/shell/FirstSteps.svelte',
         '/src/lib/components/settings/general/*.svelte',
         '/src/lib/components/QuitDialog.svelte',
         '/src/lib/quit/*.ts',
@@ -135,7 +118,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     );
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(25);
     const actions =
-      /addAccount|openAdd|signInAgain|startSignIn|setDefaultProfile|setProjectDefault|setRules|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
+      /linkAccount|openLink|signInAgain|accounts\.ask|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
     for (const [path, text] of Object.entries(sources)) expect(text, path).not.toMatch(actions);
   });
 });

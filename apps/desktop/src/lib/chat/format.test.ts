@@ -1,7 +1,7 @@
 // How the app says a moment that may be on another day (docs/design/redesign/agents-inbox.md 2.0).
 
 import { describe, expect, it } from 'vitest';
-import { formatMoment, formatSpan, formatStamp } from './format';
+import { formatDateTime, formatMoment, formatSpan, formatStamp } from './format';
 
 describe('formatMoment', () => {
   const now = new Date(2026, 10, 25, 14, 0).getTime();
@@ -37,6 +37,16 @@ describe('formatStamp', () => {
   it('is the time today, with the date before any other day', () => {
     expect(formatStamp(new Date(2026, 10, 25, 19, 42).getTime(), now)).toBe('19:42');
     expect(formatStamp(new Date(2026, 10, 24, 9, 5).getTime(), now)).toBe('Nov 24, 09:05');
+  });
+});
+
+describe('formatDateTime', () => {
+  const now = new Date(2026, 10, 26, 20, 0).getTime();
+
+  it('is month first, as every other time of the chat, with the year only when it is another', () => {
+    expect(formatDateTime(new Date(2026, 10, 26, 19, 30).getTime(), now)).toBe('Nov 26, 19:30');
+    expect(formatDateTime(new Date(2026, 0, 3, 9, 5).getTime(), now)).toBe('Jan 3, 09:05');
+    expect(formatDateTime(new Date(2025, 11, 23, 19, 42).getTime(), now)).toBe('Dec 23, 2025, 19:42');
   });
 });
 

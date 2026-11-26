@@ -4,7 +4,6 @@
   // that comes while the user types waits for a pause (H6); what was typed stays and comes back. The
   // focus goes to the card only from the composer or from nowhere, and back to the composer after it.
   import { tick, untrack } from 'svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import CardDock from '../../cards/CardDock.svelte';
@@ -14,13 +13,14 @@
   import TodoLine from './TodoLine.svelte';
 
   interface Props {
-    chat: SessionListItem;
     session: LiveSession;
     /** Its tab is the one on screen. */
     visible?: boolean;
+    /** The chat's account signs in again (a refused send). */
+    onSignIn: () => void;
   }
 
-  let { chat, session, visible = true }: Props = $props();
+  let { session, visible = true, onSignIn }: Props = $props();
 
   /** A pause in typing, and how long a card waits for one at most. */
   const PAUSE_MS = 900;
@@ -91,7 +91,7 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {chat} {session} />
+  <ComposerNotice {session} {onSignIn} />
   <TodoLine {session} />
   <QueueList {session} />
   {#if place}

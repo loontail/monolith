@@ -1,16 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render } from 'svelte/server';
-import PolicyDetails from '$lib/components/policy/PolicyDetails.svelte';
-import AccountPolicyBadge from '$lib/components/policy/AccountPolicyBadge.svelte';
-import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { viewFromProfile } from '$lib/accounts/model';
+import { translate } from '$lib/i18n/index.svelte';
 import { notConnected } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { PolicyKey, PolicyView } from '$lib/runtime/types';
-import { policy } from '$lib/stores';
 import { PolicyStore } from '$lib/stores/policy.svelte';
-import { profile } from '$lib/testing';
-import { autoOff, groups, keyNames, rulesOff, shown, tone, viewKey } from './model';
+import { autoOff, orgRules, rulesOff, viewKey } from './model';
 
 const MANAGED = 'C:\\Program Files\\ClaudeCode\\managed-settings.json';
 const USER = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\work1234\\claude\\settings.json';
@@ -50,34 +44,77 @@ const empty = (profileId = 'work1234', projectId: string | null = null): PolicyV
 });
 
 describe('policy model', () => {
-  it('says what is off and how the badge looks', () => {
+  it('says what is off', () => {
     const v = view();
     expect(autoOff(v)).toBe(true);
     expect(rulesOff(v)).toBe(true);
     expect(autoOff(empty())).toBe(false);
     expect(autoOff(null)).toBe(false);
-    expect(shown(v)).toBe(true);
-    expect(shown(empty())).toBe(false);
-    expect(shown({ ...empty(), mayApplyUnknown: true })).toBe(true);
-    expect(tone(v)).toBe('limited');
-    expect(tone({ ...empty(), mayApplyUnknown: true })).toBe('unknown');
-    expect(
-      tone({ ...v, keys: [key('requiredMaximumVersion', 'machineRegistry', 'HKLM', 'versionBlocked')] }),
-    ).toBe('blocked');
-    expect(keyNames(v)).toEqual([
-      'disableAutoMode',
-      'allowManagedPermissionRulesOnly',
-      'permissions.disableBypassPermissionsMode',
-    ]);
     expect(viewKey('a', null)).not.toBe(viewKey('a', 'p'));
   });
+});
 
-  it('groups keys by their source, managed ones marked', () => {
-    const g = groups(view());
-    expect(g.map((x) => [x.source.kind, x.managed, x.keys.length])).toEqual([
-      ['managedFile', true, 2],
-      ['userSettings', false, 1],
+describe("the organization's rules at an account (accounts-settings.md 6.5)", () => {
+  const rules = (v: PolicyView | null) => orgRules(v).map((r) => translate('en', r.text, r.params));
+
+  it('are the managed keys only, one line each, in the drawn words', () => {
+    // The account's own setting is no rule of an organization.
+    expect(rules(view())).toEqual(['Auto mode is off', 'Approvals cannot be remembered']);
+    const both = view({
+      keys: [
+        key('disableAutoMode', 'managedFile', MANAGED, 'autoUnavailable'),
+        key('permissions.disableBypassPermissionsMode', 'machineRegistry', 'HKLM', 'bypassUnavailable'),
+      ],
+    });
+    expect(rules(both)).toEqual(['Auto mode and bypass are off']);
+    expect(orgRules(both)[0]?.sources.map((s) => s.kind)).toEqual(['managedFile', 'machineRegistry']);
+    const every = view({
+      keys: [
+        key('permissions.disableBypassPermissionsMode', 'managedFile', MANAGED, 'bypassUnavailable'),
+        key('a', 'managedFile', MANAGED, 'noPrompts'),
+        key('b', 'managedFile', MANAGED, 'noHookRoute'),
+        key('c', 'managedFile', MANAGED, 'extensionsReadOnly'),
+        key('d', 'managedMcp', MANAGED, 'mcpRestricted'),
+        key('e', 'managedFile', MANAGED, 'mcpRestricted'),
+        key('f', 'managedFile', MANAGED, 'browserRestricted'),
+        key('g', 'managedFile', MANAGED, 'versionRestricted'),
+        key('h', 'userRegistry', 'HKCU', 'versionBlocked'),
+        key('i', 'machineRegistry', 'HKLM', 'signInEnforced'),
+      ],
+    });
+    expect(rules(every)).toEqual([
+      'Bypass is off',
+      'Claude Code denies instead of asking',
+      'Only the organization’s hooks run',
+      'Plugins are set by the organization',
+      'MCP servers are limited',
+      'The browser stays off external pages',
+      'Claude Code versions are limited',
+      'This Claude Code version is not allowed',
+      'The sign-in is set by the organization',
     ]);
+    expect(orgRules(every).find((r) => r.text === 'policy.org.versionBlocked')?.tone).toBe('error');
+    expect(orgRules(every).find((r) => r.text === 'policy.org.mcpRestricted')?.sources).toHaveLength(2);
+  });
+
+  it('say so where something could not be read; nothing without a managed source', () => {
+    expect(rules(empty())).toEqual([]);
+    expect(rules(null)).toEqual([]);
+    expect(rules({ ...empty(), mayApplyUnknown: true })).toEqual([
+      'Rules may apply that Monolith cannot read',
+    ]);
+    const unread = {
+      ...empty(),
+      notes: [
+        { source: { kind: 'machineRegistry' as const, location: 'HKLM' }, problem: 'tooLarge' as const },
+      ],
+    };
+    expect(rules(unread)).toEqual(['Rules may apply that Monolith cannot read']);
+    const own = {
+      ...empty(),
+      notes: [{ source: { kind: 'userSettings' as const, location: USER }, problem: 'invalid' as const }],
+    };
+    expect(rules(own)).toEqual([]);
   });
 });
 
@@ -128,60 +165,5 @@ describe('PolicyStore', () => {
     await store.ensure('gone1234');
     expect(viewFn).toHaveBeenCalledTimes(2);
     expect(store.view('gone1234')).toBeNull();
-  });
-});
-
-describe('the Policy badge', () => {
-  const html = (v: PolicyView, intro = 'intro') =>
-    render(PolicyDetails, { props: { view: v, intro } }).body.replace(/<!--[^>]*-->/g, '');
-
-  it('names each key and where it was found', () => {
-    const out = html(view());
-    for (const text of [
-      'disableAutoMode',
-      'allowManagedPermissionRulesOnly',
-      'permissions.disableBypassPermissionsMode',
-      'Managed settings file',
-      'Managed by your organization',
-      'This account’s settings',
-      'Your settings',
-      'Auto mode is turned off',
-      'Cards offer no options that save rules',
-    ])
-      expect(out).toContain(text);
-    expect(out).toContain(MANAGED.replaceAll('\\', '\\'));
-    expect(out.indexOf('Managed settings file')).toBeLessThan(out.indexOf('This account’s settings'));
-    expect(out).not.toContain('data-policy-unknown');
-  });
-
-  it('says when policy may apply and which source could not be read', () => {
-    const out = html({
-      ...empty(),
-      keys: [key('policyHelper', 'managedFile', MANAGED, 'unknownManaged')],
-      notes: [{ source: { kind: 'machineRegistry', location: 'HKLM\\x' }, problem: 'tooLarge' }],
-      mayApplyUnknown: true,
-    });
-    expect(out).toContain('Policy may apply');
-    expect(out).toContain('data-policy-unknown');
-    expect(out).toContain('Could not be read');
-    expect(out).toContain('too large to read');
-  });
-
-  it('offers nothing, and never another account (C5)', () => {
-    const out = html(view(), 'Settings for Work turn these features off. Monolith follows them.');
-    expect(out).not.toMatch(/<button|<a /);
-    expect(out).not.toMatch(/another account|switch account|other account|Personal/i);
-  });
-
-  it('shows on an account row with its keys in the label', async () => {
-    const work = viewFromProfile(profile('work1234', 'Work'));
-    expect(
-      render(SlotHarness, { props: { component: AccountPolicyBadge, props: { view: work } } }).body,
-    ).not.toContain('data-policy-badge');
-    policy.apply(view({ projectId: null }));
-    const out = render(SlotHarness, { props: { component: AccountPolicyBadge, props: { view: work } } }).body;
-    expect(out).toContain('data-policy-badge="limited"');
-    expect(out).toContain('Limited by policy: disableAutoMode, allowManagedPermissionRulesOnly');
-    expect(out).not.toContain('Personal');
   });
 });

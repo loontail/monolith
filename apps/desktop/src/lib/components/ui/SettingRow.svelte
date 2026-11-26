@@ -5,11 +5,15 @@
   import { setRowLabel } from './around';
   import RowFrame from './RowFrame.svelte';
   import { fullText } from './text';
+  import Tip from './Tip.svelte';
   import { toneText } from './tone';
   import type { SettingRowProps } from './types';
 
   let {
     label,
+    tip,
+    tone = 'fg',
+    struck = false,
     detail,
     detailTone = 'muted',
     icon: Icon,
@@ -23,6 +27,15 @@
   }: SettingRowProps = $props();
 
   const id = $props.id();
+  // What went wrong is read whole: it wraps where a name would be cut.
+  let name = $derived(
+    cn(
+      tone === 'error' ? 'wrap-anywhere' : 'truncate',
+      mono && 'mono',
+      toneText[tone],
+      struck && 'line-through',
+    ),
+  );
 
   setRowLabel({
     labelledby: `${id}-label`,
@@ -39,9 +52,22 @@
     <Icon size={16} class="shrink-0" />
   {/if}
   <span class="grid min-w-0 flex-1">
-    <span id="{id}-label" class={cn('truncate', mono && 'mono')} use:fullText>{label}</span>
+    {#if tip}
+      <Tip text={tip} lines>
+        {#snippet children({ props })}
+          <span {...props} id="{id}-label" class={name}>{label}</span>
+        {/snippet}
+      </Tip>
+    {:else}
+      <span id="{id}-label" class={name} use:fullText>{label}</span>
+    {/if}
     {#if detail}
-      <span id="{id}-detail" class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}>
+      <!-- Why it was not done is read out when it comes. -->
+      <span
+        id="{id}-detail"
+        role={detailTone === 'error' ? 'alert' : undefined}
+        class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}
+      >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>
     {/if}

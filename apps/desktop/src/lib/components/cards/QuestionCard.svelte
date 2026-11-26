@@ -140,7 +140,7 @@
     aria-label={t('card.question.own')}
     maxlength={question.ownMax ?? undefined}
     disabled={sending}
-    class="-ml-[11px] min-w-0 flex-1"
+    class="min-w-0 flex-1"
     oninput={(e: Event) => set(typeOwn(question, d, (e.currentTarget as HTMLInputElement).value))}
     data-question-own
   />

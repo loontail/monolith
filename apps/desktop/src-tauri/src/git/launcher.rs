@@ -71,6 +71,7 @@ impl Launcher for JobLauncher {
         let mut config = PipeConfig::new(spec.program.clone(), args, env, spec.cwd.clone());
         config.below_normal = spec.background;
         config.job = !spec.background;
+        config.silent_breakaway = spec.breakaway;
         config.quiet = true;
         let child = PipeChild::spawn(&config).map_err(|e| io::Error::other(e.to_string()))?;
         let _own = Own::new(child.pid());
@@ -121,7 +122,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use monolith_git::{CancelToken, Git, HookConsent, ProcessIdentity, WriteRun};
+    use monolith_git::commit::NewCommit;
+    use monolith_git::{CancelToken, Git, ProcessIdentity, WriteRun};
 
     use crate::git::tests::{isolated_env, plain_repo};
 
@@ -133,8 +135,8 @@ mod tests {
         let repo = tmp.path().join("repo");
         plain_repo(&git, tmp.path(), &repo);
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.stage(&repo, &["x.txt".into()], &HookConsent::none_present(), &run).unwrap();
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        git.stage(&repo, &["x.txt".into()], &WriteRun::new(&who, &cancel)).unwrap();
         Some((tmp, git, repo))
     }
 
@@ -164,13 +166,14 @@ mod tests {
     fn what_a_hook_left_running_outlives_a_normal_end() {
         let Some((tmp, git, repo)) = fixture() else { return };
         let done = tmp.path().join("done.txt");
-        hook(&repo, "pre-commit", &format!("(sleep 2; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
+        hook(&repo, "pre-commit", &format!("(sleep 4; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
         let started = Instant::now();
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.commit(&repo, "with a background child", false, &consent, &run).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
-        assert!(appears(&done, Duration::from_secs(10)), "the child was ended with the commit");
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        let new = NewCommit { message: "with a background child", amend: false, skip_hooks: false };
+        git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
+        // The commit did not wait for the child, however busy the machine is.
+        assert!(!done.exists() && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert!(appears(&done, Duration::from_secs(15)), "the child was ended with the commit");
     }
 
     #[test]
@@ -178,9 +181,9 @@ mod tests {
         let Some((_tmp, git, repo)) = fixture() else { return };
         hook(&repo, "pre-commit", "(sleep 20) &\nexit 0");
         let started = Instant::now();
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.commit(&repo, "with a child on the pipes", false, &consent, &run).unwrap();
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        let new = NewCommit { message: "with a child on the pipes", amend: false, skip_hooks: false };
+        git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
         assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     }
 
@@ -197,12 +200,45 @@ mod tests {
             assert!(appears(&seen, Duration::from_secs(20)));
             other.cancel();
         });
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &token };
-        let err = git.commit(&repo, "never made", false, &consent, &run).unwrap_err();
+        let who = ProcessIdentity::none();
+        let new = NewCommit { message: "never made", amend: false, skip_hooks: false };
+        let err = git.commit(&repo, &new, &WriteRun::new(&who, &token)).unwrap_err();
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");
+    }
+
+    /// A sign-in's run lets what it starts leave its job: the browser outlives a Cancel, which
+    /// ends the run's own process and nothing is left in the job. Without that the job ends the
+    /// browser with it.
+    #[test]
+    fn a_cancelled_sign_in_leaves_only_its_browser_running() {
+        use monolith_git::{GitError, Kind, RunSpec, Tools};
+        let Some((tmp, git, _repo)) = fixture() else { return };
+        let Some(sh) = Tools::find(&git, None).sh else { return };
+        for breakaway in [true, false] {
+            let opened = tmp.path().join(format!("opened-{breakaway}.txt"));
+            let ran = tmp.path().join(format!("ran-{breakaway}.txt"));
+            // Git's shell finds its own programs by their place; its PATH is the user's.
+            let browser =
+                format!("(echo there > '{}'; /usr/bin/sleep 2; echo on > '{}')", slashed(&opened), slashed(&ran));
+            let script = format!("{browser} > /dev/null 2>&1 &\n/usr/bin/sleep 60");
+            let invocation = git.tool_invocation(&sh, tmp.path(), &["-c", &script], &[], &[]);
+            let token = CancelToken::new();
+            let mut spec = RunSpec::new(invocation, Kind::Net).cancel(&token).limit(Duration::from_secs(90));
+            if breakaway {
+                spec = spec.breakaway();
+            }
+            let (other, seen) = (token.clone(), opened.clone());
+            let stopper = std::thread::spawn(move || {
+                assert!(appears(&seen, Duration::from_secs(20)), "the browser did not start");
+                other.cancel();
+            });
+            let err = git.execute(spec).unwrap_err();
+            stopper.join().unwrap();
+            assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err:?}");
+            assert_eq!(appears(&ran, Duration::from_secs(10)), breakaway, "breakaway: {breakaway}");
+        }
     }
 
     #[test]
@@ -279,6 +315,7 @@ mod tests {
                 env: std::env::vars().collect(),
                 cwd: tmp.path().to_path_buf(),
                 background,
+                breakaway: false,
             };
             let proc = JobLauncher.spawn(&spec).unwrap();
             assert_eq!(proc.left_running(), if background { None } else { Some(true) });
@@ -294,6 +331,7 @@ mod tests {
             env: Vec::new(),
             cwd: PathBuf::from(r"C:\Windows"),
             background: false,
+            breakaway: false,
         };
         let err = JobLauncher.spawn(&spec).err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);

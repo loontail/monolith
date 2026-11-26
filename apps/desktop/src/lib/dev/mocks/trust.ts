@@ -178,6 +178,11 @@ export const trust: MockArea = {
         world.trusted.add(folderKey(world, projectId, sessionId, worktreeId));
         return ok(trustStatus(world, projectId, sessionId, worktreeId));
       },
+      revoke: async (projectId) => {
+        await wait(200);
+        world.trusted.delete(projectId);
+        return ok(null);
+      },
     },
   }),
 };

@@ -15,7 +15,8 @@ export type MenuPart =
   | 'Failed'
   | 'Item'
   | 'Toggle'
-  | 'Stepper';
+  | 'Stepper'
+  | 'Sub';
 
 const IN_PICK: readonly MenuPart[] = [
   'Label',
@@ -36,6 +37,8 @@ export interface MenuState {
   close(): void;
   /** What opened it; a right click has none. */
   trigger: HTMLElement | null;
+  /** It was opened by the pointer, not by a key: what is picked is focused but not lit. */
+  byPointer: boolean;
   /** The label that stands before the next group: it names the group. */
   label: string | undefined;
 }

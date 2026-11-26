@@ -9,7 +9,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { modalOpen } from '$lib/keys/modal';
-  import { app, keymap, sessions } from '$lib/stores';
+  import { accounts, app, keymap, sessions } from '$lib/stores';
   import ChatDock from './chat/dock/ChatDock.svelte';
   import { provideChatPaths } from './chat/paths';
   import { provideRowSources } from './chat/rows/sources';
@@ -50,6 +50,11 @@
   let dock: ChatDock | undefined = $state();
   let atEnd = $state(true);
 
+  // The chat's own account signs in again: from the line of a failed turn and a refused send.
+  function signIn(): void {
+    void accounts.signInAgain(chat.session.profileId);
+  }
+
   // Ctrl+. in the chat's column (the button does the same); Esc never stops.
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || !visible) return;
@@ -78,6 +83,7 @@
         {cwd}
         onBottomChange={(now) => (atEnd = now)}
         onModel={() => dock?.openModels()}
+        onSignIn={signIn}
       />
     {/if}
     {#if failed && empty}
@@ -111,7 +117,7 @@
     {/if}
   </div>
   {#if session}
-    <ChatDock bind:this={dock} {chat} {session} {visible} />
+    <ChatDock bind:this={dock} {session} {visible} onSignIn={signIn} />
     <StopDialog {session} />
   {/if}
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>

@@ -1,7 +1,7 @@
 // Scenes of agents and background work: "Started agents" and the live line in the chat, the Agents
 // panel, workflows, schedules and what Stop does to them (docs/design/activity.md).
 
-import { framesP95, mock, openChatMenu, openSettings, pause, typeInComposer } from './lib.mjs';
+import { chatBox, framesP95, mock, openChatMenu, openSettings, pause, typeInComposer } from './lib.mjs';
 
 export const scenes = {
   // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its
@@ -64,9 +64,9 @@ export const scenes = {
 
   // W3-01c (docs/design/activity.md "Workflows, schedules and the checklist"): the Workflow
   // card (name, planned phases, the usage caution, Ultracode on); the Activity tab with a
-  // running workflow and its phases, the cron and the wakeup with "Ask to cancel", and the
-  // checklist with ids; "Ask to cancel" filling the composer (nothing is sent); the activity
-  // line's checklist chip expanded; the hint while the account's switch is off; the switches.
+  // running workflow and its phases, the cron and the wakeup with "Ask to cancel"; "Ask to cancel"
+  // filling the composer (nothing is sent); the checklist line above the composer, opened; with the
+  // setting Checklist off, no line.
   'workflow-card': mock('demo,wf,wf-card,open:m1', (page) => pause(page, 4200)),
   'activity-workflow': mock('demo,wf,open:m1,panel:agents', (page) => pause(page, 2600)),
   'activity-ask-to-cancel': mock('demo,wf,open:m1,panel:agents', async (page) => {
@@ -80,18 +80,15 @@ export const scenes = {
     await pause(page, 400);
   }),
   'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:agents', (page) => pause(page, 1500)),
-  'settings-checklist': mock('demo,wf', async (page) => {
-    await pause(page, 600);
-    await openSettings(page, 'Accounts');
-    await page.locator('[data-setting="checklist"]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
 
-  // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
-  'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {
+  // Ctrl+. while background work runs (plan R3: Esc never stops a turn): the turn stops, and the
+  // background tasks, which the per-task stop spares, run on without a question.
+  'activity-stop-key': mock('demo,act,act-turn,open:m1', async (page) => {
     await pause(page, 3000);
-    await page.keyboard.press('Escape');
+    await chatBox(page).focus();
+    await page.keyboard.press('Control+Period');
     await pause(page, 700);
+    if ((await page.getByRole('alertdialog').count()) > 0) throw new Error('Stop asked, yet the tasks run on');
   }),
 
   // Stop chat while background work runs: what ends, with End process.

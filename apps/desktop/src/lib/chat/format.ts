@@ -60,6 +60,13 @@ export function formatStamp(ts: number, now = Date.now()): string {
   return dayOf(ts) === dayOf(now) ? time(ts) : `${date(ts)}, ${time(ts)}`;
 }
 
+/** A date and its time: "Nov 26, 19:30", with the year when it is another: "Dec 23, 2025, 19:42". */
+export function formatDateTime(ts: number, now = Date.now()): string {
+  const year = new Date(ts).getFullYear();
+  const day = year === new Date(now).getFullYear() ? date(ts) : `${date(ts)}, ${year}`;
+  return `${day}, ${time(ts)}`;
+}
+
 /** How long something took, as a clock: "0:14", "1:02", "1:00:05". */
 export function formatSpan(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

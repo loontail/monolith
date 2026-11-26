@@ -3,7 +3,6 @@
 // - `wf`: m1 runs the workflow `audit-routes` in the background (its card was answered
 //   earlier) with three planned phases and live progress, has a session cron every 5 minutes
 //   and a wakeup pending, and Claude's checklist from the task tools (ids #1-#4) half done;
-//   m1's account has "Show Claude's checklist" on.
 // - `wf-card`: with `wf`, a new turn in m1 asks to run a second workflow (the Workflow card:
 //   name, phases, the usage caution, Once / Always / Deny), and Ultracode is on for m1.
 // Stop on the workflow ends it as the CLI does. Shapes follow docs/design/activity.md.
@@ -69,13 +68,6 @@ const todos = (statuses: ('pending' | 'in_progress' | 'completed')[]): Value =>
     activeForm,
     status: statuses[i] ?? 'pending',
   }));
-
-/** m1's account turns its checklist switch on (the scene's chats start with the task tools). */
-export function checklistOn(world: MockWorld): void {
-  world.views = world.views.map((v) =>
-    v.profile.id === 'mockwork' ? { ...v, features: { ...v.features, checklist: true } } : v,
-  );
-}
 
 /** The `wf` work, played when m1 opens (so its times are now). */
 export function playWorkflows(world: MockWorld, m1: MockSession): void {

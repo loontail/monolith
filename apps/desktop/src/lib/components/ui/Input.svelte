@@ -2,7 +2,8 @@
   import { tv } from './tv';
 
   // A line of text to type (design-system.md 2.10). `--field` is the ground: `card`, in popovers
-  // `ground`. The focus is the border, without an outline.
+  // `ground`. The focus is the border, without an outline. `bare`: without a box, in a strip that is
+  // the field.
   const look = tv({
     base: 'flex w-full min-w-0 cursor-text items-center border border-line-strong bg-(--field) text-fg transition-colors has-[input:focus]:border-fg has-[input:disabled]:opacity-45',
     variants: {
@@ -11,13 +12,10 @@
         sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base',
         xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row',
       },
+      bare: { true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent' },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {
         true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-fg',
-      },
-      // In a row of its own card (a reason beside the buttons): no ground, a border only with the focus.
-      bare: {
-        true: 'border-transparent bg-transparent has-[input:focus]:border-line-strong',
       },
     },
   });
@@ -33,8 +31,8 @@
     value = $bindable(''),
     size = 'md',
     mono = false,
-    invalid = false,
     bare = false,
+    invalid = false,
     leading,
     trailing,
     class: className,
@@ -57,7 +55,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn(look({ size, invalid, bare }), className)} data-measure={measure} onmousedown={focus}>
+<div class={cn(look({ size, bare, invalid }), className)} data-measure={measure} onmousedown={focus}>
   {@render leading?.()}
   <input
     bind:this={ref}

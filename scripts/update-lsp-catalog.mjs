@@ -5,18 +5,21 @@
 //   node scripts/update-lsp-catalog.mjs [--only=<id>,<id>...] [--lockfiles]
 //
 // For every entry with an `updates` source it asks the publisher (GitHub `releases/latest`, the
-// npm registry's `latest`, nodejs.org's `index.json`) and writes target/lsp-catalog/report.md:
+// npm registry's `latest`, nodejs.org's `index.json`, the Go module proxy's `@latest`) and writes
+// target/lsp-catalog/report.md:
 // the newest version, and for each of the entry's Windows assets the name, URL, exact size and
 // the publisher's own SHA-256 or npm integrity, as TOML to paste into the catalog after
 // review. It never downloads a server: sizes and digests come from the publishers' records
 // (an npm tarball's size from a one-byte range request). An asset without a published digest
-// is reported as such; its hash needs a reviewed download.
+// is reported as such; its hash needs a reviewed download. A Go server has no asset: `go install`
+// checks its modules against the Go checksum database, so only the version is proposed.
 //
 // --lockfiles regenerates catalog/npm/<id>/package-lock.json for the lockfile installs with
 // `npm install --package-lock-only --ignore-scripts` in a temporary folder (metadata only, no
 // tarball, no script), then lists every package whose licence is outside deny.toml's allow list
 // (the entry's `dependency_licences`), any `resolved` URL off the registry and any package
-// with an install script (which `npm ci --ignore-scripts` skips).
+// with an install script (which never runs: Monolith fetches, verifies and unpacks the lockfile's
+// packages itself, without npm).
 //
 // The catalog changes only through a reviewed commit: this script writes nothing under
 // crates/ except the lockfiles with --lockfiles.
@@ -175,6 +178,10 @@ async function propose(entry) {
     );
     return { version, assets };
   }
+  if (u.kind === 'goProxy') {
+    const rec = await json(u.url);
+    return { version: rec.Version.replace(/^v/, ''), assets: [], note: 'Built by `go install`: no asset.' };
+  }
   return null;
 }
 
@@ -221,7 +228,7 @@ async function main(args) {
       const same = p.version === e.version;
       report.push(`## ${e.id}: ${e.version} → ${p.version}${same ? ' (current)' : ''}`, '');
       if (p.note) report.push(p.note, '');
-      if (!same) report.push('```toml', ...p.assets.map(toml), '```', '');
+      if (!same && p.assets.length > 0) report.push('```toml', ...p.assets.map(toml), '```', '');
     } catch (err) {
       report.push(`## ${e.id}`, '', `Failed: ${err.message}`, '');
     }
@@ -229,7 +236,7 @@ async function main(args) {
   if (args.includes('--lockfiles')) {
     report.push('# Lockfiles', '');
     for (const l of lockfiles(entries, allowSet)) {
-      report.push(`## ${l.id}`, '', `- off-list licences (dependency_licences): ${l.offList.join(', ') || 'none'}`, `- resolved off the registry: ${l.offRegistry.join(', ') || 'none'}`, `- install scripts (skipped by --ignore-scripts): ${l.scripts.join(', ') || 'none'}`, '');
+      report.push(`## ${l.id}`, '', `- off-list licences (dependency_licences): ${l.offList.join(', ') || 'none'}`, `- resolved off the registry: ${l.offRegistry.join(', ') || 'none'}`, `- install scripts (never run): ${l.scripts.join(', ') || 'none'}`, '');
     }
   }
   const outDir = join(root, 'target', 'lsp-catalog');

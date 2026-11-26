@@ -58,6 +58,7 @@ describe('LinkPrompt', () => {
       url: 'https://example.com/Path?q=1',
       host: 'example.com',
       secure: true,
+      pane: true,
     });
     expect(await prompt.confirm()).toBe(true);
     expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith('https://example.com/Path?q=1');
@@ -81,6 +82,23 @@ describe('LinkPrompt', () => {
     expect(prompt.problem).toEqual({ kind: 'refused', reason: 'scheme' });
     expect(await prompt.confirm()).toBe(false);
     expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('a page that Monolith refuses to show opens in the system browser only', async () => {
+    const { api, openExternalUrl } = fakeApi();
+    const prompt = new LinkPrompt(api);
+    const shown: string[] = [];
+    prompt.pane = { open: (url) => shown.push(url) };
+    prompt.request('https://code.claude.com/docs/en/setup', { pane: false });
+    expect(prompt.pending?.pane).toBe(false);
+    expect(prompt.confirmPane()).toBe(false);
+    expect(shown).toEqual([]);
+    expect(prompt.pending).not.toBeNull();
+    expect(await prompt.confirm()).toBe(true);
+    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith('https://code.claude.com/docs/en/setup');
+    prompt.request('https://git-scm.com/downloads');
+    expect(prompt.confirmPane()).toBe(true);
+    expect(shown).toEqual(['https://git-scm.com/downloads']);
   });
 
   it('keeps the dialog open and reports a failure from the core', async () => {

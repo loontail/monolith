@@ -1,0 +1,47 @@
+<script lang="ts">
+  // A dialog of one field (docs/design/redesign/git.md 2.9): a new name, an address, a message.
+  import { Button, Dialog, Field, Input } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { untrack } from 'svelte';
+
+  interface Props {
+    open: boolean;
+    title: string;
+    label: string;
+    value: string;
+    /** What is wrong with it. */
+    problem?: (text: string) => string | null;
+    action: string;
+    onsubmit: (text: string) => void;
+    onclose: () => void;
+  }
+
+  let { open, title, label, value, problem, action, onsubmit, onclose }: Props = $props();
+  const t = i18n.t;
+  const form = $props.id();
+
+  let text = $state(untrack(() => value));
+  // What it was called is no mistake: it only leaves the action off.
+  let same = $derived(text.trim() === value);
+  let error = $derived(text.trim() === '' || same ? null : (problem?.(text.trim()) ?? null));
+  let valid = $derived(text.trim() !== '' && error === null && !same);
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (valid) onsubmit(text.trim());
+  }
+</script>
+
+<Dialog {open} {title} size="sm" {onclose}>
+  <form id={form} onsubmit={submit}>
+    <Field {label} {error}>
+      {#snippet children({ id, describedby, invalid })}
+        <Input bind:value={text} {id} {invalid} maxlength={2048} aria-describedby={describedby} />
+      {/snippet}
+    </Field>
+  </form>
+  {#snippet actions()}
+    <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
+    <Button type="submit" {form} variant="primary" disabled={!valid}>{action}</Button>
+  {/snippet}
+</Dialog>

@@ -119,6 +119,12 @@ const VIRTUAL: Readonly<Record<string, number>> = {
   Period: 0xbe,
   Slash: 0xbf,
   Backquote: 0xc0,
+  // Keys of the browser pane only.
+  Numpad0: 0x60,
+  NumpadAdd: 0x6b,
+  NumpadSubtract: 0x6d,
+  Equal: 0xbb,
+  Minus: 0xbd,
 };
 
 function virtualKey(code: string): number | null {

@@ -4,6 +4,7 @@
   // and decides. Only "Trust" records a trust, for exactly the fingerprint shown, after the dialog was
   // on screen for its settle time; Cancel starts nothing. It never opens by itself: a start, a send, a
   // retry, a branch or Settings opens it and goes on afterwards. Monolith never trusts for the user.
+  // Opened from Settings on a trusted folder, it shows what runs there now and can Stop trusting.
   import {
     Button,
     CardList,
@@ -31,13 +32,17 @@
   let blocking = $derived(status?.blocking === true);
   let folder = $derived(status?.folder ?? project?.path ?? '');
   let name = $derived(project?.name ?? folder);
+  // Opened from Settings to look at a folder that is trusted: it can be left.
+  let leave = $derived(prompt?.then === 'settings' && status?.trusted === true);
 
   let title = $derived(
     blocking
       ? t('trust.blockingTitle', { project: name })
-      : worktree
-        ? t('trust.titleWorktree', { name: worktree.branch.split('/').at(-1) ?? worktree.branch })
-        : t('trust.title', { project: name }),
+      : leave
+        ? t('trust.trustedTitle', { project: name })
+        : worktree
+          ? t('trust.titleWorktree', { name: worktree.branch.split('/').at(-1) ?? worktree.branch })
+          : t('trust.title', { project: name }),
   );
 
   const HEADING: Readonly<Record<TrustItemKind, MessageKey>> = {
@@ -167,13 +172,31 @@
     {/if}
     {#if prompt.error && status}
       <p class="text-label text-error select-text" role="alert">
-        {t('trust.error', { message: prompt.error.message })}
+        {t(leave ? 'trust.revokeError' : 'trust.error', { message: prompt.error.message })}
       </p>
     {/if}
   {/if}
   {#snippet actions(gate)}
     {#if blocking}
       <Button variant="ghost" data-safe onclick={() => sessions.cancelTrust()}>{t('ui.close')}</Button>
+    {:else if leave}
+      <Button
+        variant="ghost"
+        data-safe
+        disabled={prompt?.busy === true}
+        onclick={() => sessions.cancelTrust()}
+      >
+        {t('ui.cancel')}
+      </Button>
+      <!-- Taking a trust back runs nothing: it needs no settle time. -->
+      <Button
+        variant="danger"
+        busy={prompt?.busy === true}
+        onclick={() => void sessions.revokeTrust()}
+        data-trust-revoke
+      >
+        {t('trust.revoke')}
+      </Button>
     {:else}
       <Button
         variant="ghost"

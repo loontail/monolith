@@ -14,12 +14,14 @@ pub mod interaction;
 pub mod library;
 pub mod mcp_library;
 pub mod model;
+pub mod net;
 pub mod paths;
 pub mod permissions;
 pub mod policy;
 pub mod preview;
 pub mod redact;
 pub mod search;
+pub mod tools;
 pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
@@ -28,9 +30,10 @@ pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
 pub use git_profile::{
-    ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostKind, HostState,
-    IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol, RepoIdentity, RepoRemote,
-    SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef, ToolEnv, ToolEnvChange, Written,
+    AddressError, ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostAddress,
+    HostKind, HostState, HostUser, IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol,
+    RepoIdentity, RepoRemote, SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef,
+    ToolEnv, ToolEnvChange, Written,
 };
 pub use ids::{
     BrowserProfileId, GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId,
@@ -42,7 +45,6 @@ pub use interaction::{
 };
 pub use model::*;
 pub use paths::Paths;
-pub use permissions::{
-    PermissionRule, PermissionRules, RuleBehavior, RuleDescription, RuleEditability, SettingsError, WorkspaceDirectory,
-};
+pub use permissions::{RuleBehavior, RuleRef, RuleRow, RulesView};
 pub use policy::{PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView};
+pub use tools::{FileProblem, SettingsPlace, ToolScope, ToolScopeKind};

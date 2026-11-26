@@ -4,7 +4,6 @@
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import ContinueAccountItem from '../../accounts/ContinueAccountItem.svelte';
 import TerminalItem from '../../accounts/TerminalItem.svelte';
 import BranchItem from '../branch/BranchItem.svelte';
 import OpenFolderItem from '../../worktrees/OpenFolderItem.svelte';
@@ -32,8 +31,6 @@ export const HEADER_MENU_ITEMS: Slot<HeaderMenuProps> = [
   { id: 'worktreeRemove', component: RemoveWorktreeItem },
   // W3-12: Branch chat, a new chat of the same account (its dialog, then the branch).
   { id: 'branch', component: BranchItem },
-  // W3-04: the chat's account (profiles.md 3.3); the copy itself is W4-09.
-  { id: 'continueAccount', component: ContinueAccountItem },
   { id: 'terminal', component: TerminalItem },
   // W3-08: Compact now…, Recap, Copy session id, Open folder, Export, Archive, Delete….
   { id: 'lifecycle', component: HeaderLifecycleItems },

@@ -13,6 +13,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
 import { targetId, type OpenOptions, type TabRef, type TabTarget } from '$lib/layout/strip';
+import { AddressState } from './address.svelte';
 import {
   addBlocked,
   chordEvent,
@@ -30,6 +31,7 @@ import {
   type Prompt,
   type SearchEngine,
   type TabInfo,
+  zoomStep,
 } from './model';
 import {
   browserPort,
@@ -41,12 +43,25 @@ import {
   type ProjectBrowserProfile,
   type SiteRule,
 } from './port';
+import { LocalServers } from './servers.svelte';
 import type { TabInput } from '$lib/stores/layout.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
   code: string | null;
   message: string;
+  /** The address that was refused, where one was. */
+  address?: string;
+}
+
+/**
+ * A search in a page: what is looked for and what was found (`active`: 1 is the first). `count` is
+ * null while the engine has not said what it found for `text`.
+ */
+export interface Find {
+  text: string;
+  active: number;
+  count: number | null;
 }
 
 /** One `browser` tab of the strip. */
@@ -84,6 +99,16 @@ export class Page {
   search = $state<string | null>(null);
   /** What is typed in the address bar and not entered: it stays until the page moves, or Esc. */
   draft = $state<string | null>(null);
+  /** The Find strip; null: closed. */
+  find = $state.raw<Find | null>(null);
+  /** What was looked for last: the strip opens with it. */
+  lastFind = '';
+  /** The size that is on its way. */
+  zooming = $state<number | null>(null);
+  /** The address field's own state: a tab that comes back has it as it was. */
+  readonly field = new AddressState();
+  /** The user went somewhere from the address field: the page takes the keys once it is there. */
+  focusOnReady = false;
 
   constructor(id: string, identity: Identity, target: TabTarget | null) {
     this.id = id;
@@ -104,6 +129,16 @@ export class Page {
   get goal(): string {
     return editable(this.pending ?? this.going) || this.address;
   }
+
+  /** How large it is shown, in percent. */
+  get zoom(): number {
+    return this.zooming ?? this.info?.zoom ?? 100;
+  }
+
+  /** Something of a page has arrived: the engine shows it. */
+  get ready(): boolean {
+    return this.info?.ready === true;
+  }
 }
 
 export interface BrowserDeps {
@@ -122,12 +157,22 @@ export interface BrowserDeps {
   key(event: KeyboardEventInit): void;
   /** The focus left the page. */
   focusLeft(id: string, forward: boolean): void;
+  /** A page took the keyboard focus (a click in it): menus and popovers close. */
+  pageFocused(): void;
 }
 
 type Remembered = Pick<Page, 'identity' | 'last' | 'target'>;
 
 /** A hidden tab is paused after this long. */
 export const SUSPEND_AFTER = 60_000;
+/** A search starts this long after the last key. */
+export const FIND_AFTER = 120;
+/** Downloads the pane shows at once. */
+export const MAX_DOWNLOADS = 3;
+
+/** A search for `text` that the engine has not answered yet; nothing to find for an empty one. */
+const unknown = (text: string): Find => ({ text, active: 0, count: text ? null : 0 });
+
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
 const OPENED_KEY = 'monolith.browser.opened';
 
@@ -140,6 +185,8 @@ const isError = <T>(
 
 export class BrowserStore {
   status = $state.raw<BrowserStatus | null>(null);
+  /** The last status could not be read: the browser did not answer. */
+  statusFailed = $state(false);
   readonly pages = new SvelteMap<string, Page>();
   prompts = $state.raw<Prompt[]>([]);
   downloads = $state.raw<DownloadInfo[]>([]);
@@ -147,10 +194,18 @@ export class BrowserStore {
   #dismissed = $state.raw<readonly number[]>([]);
   /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
   readonly pageKeys = new WeakSet<Event>();
+  /** The engine tab whose page has the keyboard focus. */
+  focusedTab = $state<number | null>(null);
   /** Identities whose data is going. */
   readonly #clearing = new SvelteSet<string>();
   /** The profile of each project that has one of its own. */
   #projectProfiles = $state.raw<readonly ProjectBrowserProfile[]>([]);
+  /** What each identity's sites were given, as read last; null: it could not be read. */
+  readonly #rules = new SvelteMap<string, readonly SiteRule[] | null>();
+  /** The servers of the projects, while a blank tab is on screen. */
+  readonly servers = new LocalServers();
+  /** The engine tab on screen. */
+  #onScreen: number | null = null;
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
@@ -179,6 +234,9 @@ export class BrowserStore {
   #leaving = new Set<number>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   #timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** Searches that are about to start, by page. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  #finding = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(deps: BrowserDeps) {
     this.#deps = deps;
@@ -222,9 +280,10 @@ export class BrowserStore {
   async #readStatus(): Promise<BrowserStatus | null> {
     const turn = ++this.#statusAsked;
     const r = await browserPort().status();
-    if (isError(r) || turn < this.#statusShown) return null;
+    if (turn < this.#statusShown) return null;
     this.#statusShown = turn;
-    return r.data;
+    this.statusFailed = isError(r);
+    return isError(r) ? null : r.data;
   }
 
   /** The projects' profiles. What cannot be read now stays as it was read last. */
@@ -417,17 +476,27 @@ export class BrowserStore {
     if (this.#has(page) && !page.target && page.pending !== null) void this.go(page.id, page.pending);
   }
 
-  /** What the user entered in the address bar. The last one counts, until the page moves or Esc. */
-  async go(id: string, text: string): Promise<void> {
+  /**
+   * What the user entered in the address bar. The last one counts, until the page moves or Esc. With
+   * `focus` the page takes the keys once it is there.
+   */
+  async go(id: string, text: string, options: { focus?: boolean } = {}): Promise<void> {
     const page = this.pages.get(id);
-    if (!page || !text.trim()) return;
+    if (!page) return;
+    if (!text.trim()) {
+      // Nothing was entered: the field shows where the page is.
+      page.draft = null;
+      return;
+    }
     page.pending = text;
+    page.focusOnReady = options.focus === true;
     // Whose sign-ins it uses and where words go are known first.
     await this.ensure();
     if (!this.#has(page) || page.pending !== text) return;
     if (page.target || page.info?.local) {
-      // A local page stays a local page: an address opens beside it.
+      // A local page stays a local page: an address opens beside it, and its field shows it again.
       page.pending = null;
+      page.draft = null;
       this.newTab(text);
       return;
     }
@@ -437,16 +506,20 @@ export class BrowserStore {
     page.note = null;
     page.search = null;
     if (this.settings?.search === 'ask' && inputKind(text) === 'search') {
-      // Nothing is sent before the user picked an engine.
+      // Nothing is sent before the user picked an engine: the words wait in the address field.
       page.search = text.trim();
+      // What was typed meanwhile stays.
+      page.draft ??= page.search;
+      page.focusOnReady = false;
       return;
     }
     const address = text.trim();
     if (page.tab !== null) {
+      if (page.focusOnReady && page.ready) this.#focusPage(page);
       page.going = address;
       const r = await browserPort().navigate(page.tab, text);
       if (isError(r)) {
-        page.note = r.error;
+        page.note = { ...r.error, address };
         if (page.going === address) page.going = null;
       }
       return;
@@ -466,17 +539,25 @@ export class BrowserStore {
     return inputKind(page.draft) === 'search' ? page.draft.trim() : null;
   }
 
-  /** The user picks the engine words waited for: it is the one from now on. */
-  async searchWith(id: string, engine: Exclude<SearchEngine, 'ask'>): Promise<void> {
+  /**
+   * The user picks the engine for words: it is the one from now on, and they go there. `typed`: the
+   * words of the address field; without them those the page waits with.
+   */
+  async searchWith(
+    id: string,
+    engine: Exclude<SearchEngine, 'ask'>,
+    typed: string | null = null,
+  ): Promise<void> {
     const page = this.pages.get(id);
-    const words = page ? this.question(page) : null;
+    const words = typed ?? (page ? this.question(page) : null);
     this.#picking.add(id);
     const stored = await this.setSettings({ search: engine });
     this.#picking.delete(id);
-    // Put away meanwhile, or the page moved or closed: nothing is sent.
-    if (!stored || !page || words === null || page.search === null || !this.#has(page)) return;
+    // Closed, or put away meanwhile: nothing is sent.
+    if (!stored || !page || words === null || !this.#has(page)) return;
+    if (typed === null ? page.search === null : page.draft === null) return;
     if (!page.address) page.draft = null;
-    await this.go(id, words);
+    await this.go(id, words, { focus: true });
   }
 
   /**
@@ -496,14 +577,6 @@ export class BrowserStore {
     page.pending = null;
     page.search = null;
     page.draft = null;
-  }
-
-  /** The question which engine to use is put away, with the words it was about. */
-  dropQuestion(id: string): void {
-    const page = this.pages.get(id);
-    if (!page) return;
-    page.search = null;
-    if (!page.address) page.draft = null;
   }
 
   async history(id: string, action: 'back' | 'forward' | 'reload' | 'stop'): Promise<void> {
@@ -591,6 +664,7 @@ export class BrowserStore {
         target: page.target,
       });
       const engine = page.tab;
+      this.#hold(page);
       this.pages.delete(tab.id);
       if (engine !== null) void this.#end(engine);
     }
@@ -607,6 +681,17 @@ export class BrowserStore {
     return this.pages.get(page.id) === page;
   }
 
+  /**
+   * The page takes the keys, once, if it is on screen and they are still where the go left them:
+   * nowhere. Put into the address field again, or into the chat beside it, they stay there.
+   */
+  #focusPage(page: Page): void {
+    page.focusOnReady = false;
+    const at = typeof document === 'undefined' ? null : document.activeElement;
+    if (at && at !== at.ownerDocument.body) return;
+    if (page.tab !== null && page.tab === this.#onScreen) void browserPort().focus(page.tab);
+  }
+
   /** `page` has no engine tab any more. */
   #detach(page: Page): void {
     page.last = editable(page.going) || page.address || page.last;
@@ -616,11 +701,18 @@ export class BrowserStore {
     page.fresh = false;
     page.blocked = [];
     page.search = null;
+    page.zooming = null;
+    this.#endFind(page);
   }
 
-  /** `page` goes nowhere any more. Where nothing has been yet, the address stands as it is. */
+  /**
+   * `page` goes nowhere any more. Where nothing has been yet, the address stands as it is. What was
+   * entered went where the page already is, or nowhere: the field shows the page's address again,
+   * unless the user is typing in it.
+   */
   #stays(page: Page): void {
     if (page.fresh) page.last = page.going ?? page.last;
+    if (page.going !== null && !page.field.editing) page.draft = null;
     page.going = null;
   }
 
@@ -628,17 +720,22 @@ export class BrowserStore {
     const before = page.info;
     const blank = isBlank(info.url);
     const moved = before ? before.url !== info.url : !blank;
-    if (moved || (info.loading && !before?.loading)) {
+    const another = !!before && before.document !== info.document;
+    if (moved || another || (info.loading && !before?.loading)) {
       // What was blocked on the page, and what was entered over it, is of the last one.
       page.blocked = [];
       page.search = null;
     }
+    // A search ends with its document.
+    if (another) this.#endFind(page);
     if (moved) {
       page.going = null;
-      page.draft = null;
+      // What is being typed is the user's, whatever the page does.
+      if (!page.field.editing) page.draft = null;
     } else if (before?.loading && !info.loading) this.#stays(page);
     page.info = info;
     page.identity = info.identity;
+    if (page.focusOnReady && info.ready) this.#focusPage(page);
     if (blank) return;
     page.fresh = false;
     page.last = info.url;
@@ -663,6 +760,15 @@ export class BrowserStore {
     }
     if (event.kind === 'tab') return this.#tabChanged(event.tab);
     if (event.kind === 'closed') return this.#closed(event.tab, event.reason);
+    if (event.kind === 'focused') {
+      this.focusedTab = event.tab;
+      this.#deps.pageFocused();
+      return;
+    }
+    if (event.kind === 'blurred') {
+      if (this.focusedTab === event.tab) this.focusedTab = null;
+      return;
+    }
     const page = this.#byTab(event.tab);
     if (event.kind === 'accelerator') {
       const key = chordEvent(event.chord);
@@ -674,6 +780,10 @@ export class BrowserStore {
       page.blocked = addBlocked(page.blocked, event.what, event.reason as BlockReason | null, event.host);
     } else if (event.kind === 'link') {
       this.#deps.askLink(event.url);
+    } else if (event.kind === 'find') {
+      // What is said of another text (one typed before, or none after a stop) is not of this one.
+      if (page.find?.text === event.text)
+        page.find = { ...page.find, active: event.active, count: event.count };
     } else if (event.kind === 'focusLeaves') {
       this.#deps.focusLeft(page.id, event.forward);
     }
@@ -698,6 +808,7 @@ export class BrowserStore {
 
   #closed(tab: number, reason: CloseReason): void {
     this.#wake(tab);
+    if (this.focusedTab === tab) this.focusedTab = null;
     this.#unclaimed.delete(tab);
     this.prompts = this.prompts.filter((p) => p.tab !== tab);
     const ours = this.#leaving.delete(tab);
@@ -713,6 +824,7 @@ export class BrowserStore {
 
   /** `shown` is the engine tab on screen: it runs, the others are paused after a while. */
   shown(shown: number | null): void {
+    this.#onScreen = shown;
     for (const page of [...this.pages.values()]) {
       const tab = page.tab;
       if (tab === null) continue;
@@ -816,9 +928,20 @@ export class BrowserStore {
     return isError(r) ? null : r.data;
   }
 
+  /** What an identity's sites were given, as read last; undefined before, null when it failed. */
+  rules(identity: Identity): readonly SiteRule[] | null | undefined {
+    return this.#rules.get(identityKey(identity));
+  }
+
+  /** Reads what an identity's sites were given (the site popover, when it opens). */
+  async loadRules(identity: Identity): Promise<void> {
+    this.#rules.set(identityKey(identity), await this.sites(identity));
+  }
+
   async forgetSite(identity: Identity, rule: SiteRule): Promise<void> {
     const r = await browserPort().forgetSite(identity, rule.origin, rule.feature);
     if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    if (this.#rules.has(identityKey(identity))) await this.loadRules(identity);
   }
 
   /** A choice about an identity: a failure is said, and what is now is read again. */
@@ -887,9 +1010,12 @@ export class BrowserStore {
 
   // ---- Downloads ----
 
-  /** The downloads the pane shows: those that run, and those not put away yet. */
+  /** The downloads the pane shows, the newest first: those that run, and those not put away yet. */
   get shownDownloads(): DownloadInfo[] {
-    return this.downloads.filter((d) => !this.#dismissed.includes(d.id));
+    return this.downloads
+      .filter((d) => !this.#dismissed.includes(d.id))
+      .toReversed()
+      .slice(0, MAX_DOWNLOADS);
   }
 
   dismissDownload(id: number): void {
@@ -907,9 +1033,115 @@ export class BrowserStore {
 
   // ---- The page on screen ----
 
+  /** The app's own UI takes the keys back from a page that has them. */
+  takeFocus(): Promise<unknown> {
+    return this.focusedTab === null ? Promise.resolve() : browserPort().focus(null);
+  }
+
+  /** The page takes the keys. */
+  async focusPage(page: Page): Promise<void> {
+    if (page.tab !== null) await browserPort().focus(page.tab);
+  }
+
   async devTools(id: string): Promise<void> {
     const tab = this.pages.get(id)?.tab;
     if (tab !== null && tab !== undefined) await browserPort().devTools(tab);
+  }
+
+  // ---- Find ----
+
+  /** A page can be searched, and its size changed. */
+  shows(page: Page): boolean {
+    return page.tab !== null && page.ready && !page.info?.error && !page.info?.crashed;
+  }
+
+  /** Opens the Find strip, with what was looked for last. */
+  openFind(id: string): void {
+    const page = this.pages.get(id);
+    if (!page || page.find || !this.shows(page)) return;
+    page.find = unknown(page.lastFind);
+    if (page.lastFind) this.#search(page);
+  }
+
+  /** What is typed in the Find strip: it is looked for a moment after the last key. */
+  find(id: string, text: string): void {
+    const page = this.pages.get(id);
+    if (!page?.find) return;
+    page.lastFind = text;
+    page.find = unknown(text);
+    this.#hold(page);
+    this.#finding.set(
+      id,
+      setTimeout(() => this.#search(page), FIND_AFTER),
+    );
+  }
+
+  /** The next match, or the one before; what was just typed is looked for at once. */
+  findStep(id: string, step: 1 | -1): void {
+    const page = this.pages.get(id);
+    if (!page) return;
+    if (!page.find) return this.openFind(id);
+    if (this.#finding.has(id)) return this.#search(page);
+    if (page.tab !== null && page.find.text)
+      void browserPort().find(page.tab, { kind: step > 0 ? 'next' : 'previous' });
+  }
+
+  /** Closes the Find strip; nothing stays marked. */
+  closeFind(id: string): void {
+    const page = this.pages.get(id);
+    if (!page?.find) return;
+    this.#endFind(page);
+    if (page.tab !== null) void browserPort().find(page.tab, { kind: 'stop' });
+  }
+
+  #search(page: Page): void {
+    this.#hold(page);
+    if (page.tab === null || !page.find) return;
+    const { text } = page.find;
+    void browserPort()
+      .find(page.tab, text ? { kind: 'start', text } : { kind: 'stop' })
+      .then((r) => {
+        if (!isError(r) || r.error.code === 'noTab') return;
+        // An engine that cannot: the strip would stay empty.
+        this.#endFind(page);
+        page.note = r.error;
+      });
+  }
+
+  #hold(page: Page): void {
+    clearTimeout(this.#finding.get(page.id));
+    this.#finding.delete(page.id);
+  }
+
+  #endFind(page: Page): void {
+    this.#hold(page);
+    page.find = null;
+  }
+
+  // ---- Zoom ----
+
+  /** One size larger or smaller, or as it was. The last one that was asked for counts. */
+  async zoom(id: string, step: 'in' | 'out' | 'reset'): Promise<void> {
+    const page = this.pages.get(id);
+    if (!page || !this.shows(page)) return;
+    const wanted = zoomStep(page.zoom, step);
+    if (wanted === page.zoom) return;
+    const under = page.zooming !== null;
+    page.zooming = wanted;
+    // One call at a time: they must not pass each other.
+    if (!under) await this.#zoomTo(page, page.tab);
+  }
+
+  async #zoomTo(page: Page, tab: number | null): Promise<void> {
+    while (tab !== null && page.tab === tab && page.zooming !== null) {
+      const wanted = page.zooming;
+      const r = await browserPort().zoom(tab, wanted);
+      // Closed, or opened again as another identity, meanwhile.
+      if (page.tab !== tab) return;
+      if (isError(r)) page.note = r.error;
+      else if (page.info) page.info = { ...page.info, zoom: r.data };
+      if (isError(r) || page.zooming === wanted) page.zooming = null;
+    }
   }
 
   dismissNote(id: string): void {

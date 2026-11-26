@@ -15,6 +15,7 @@
     },
     close: () => (open = false),
     trigger: null,
+    byPointer: false,
     label: undefined,
   });
 </script>

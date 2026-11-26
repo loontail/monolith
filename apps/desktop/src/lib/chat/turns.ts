@@ -93,7 +93,8 @@ export type ViewRow = RowBase &
     | { kind: 'withdrawn'; item: TextItem; open: boolean }
     | { kind: 'foot'; files: readonly TurnFile[]; answer: readonly TextItem[] }
     | { kind: 'record'; record: CardRecord; requestId: string }
-    | { kind: 'line'; line: LineData; last: boolean }
+    /** `asked`: a message of the user's began its turn, which Try again sends again. */
+    | { kind: 'line'; line: LineData; last: boolean; asked: boolean }
     | { kind: 'divider'; divider: DividerData }
   );
 
@@ -183,7 +184,14 @@ function blocksOf(turn: ViewTurn, f: TurnFacts): Block[] {
         else if (item.apiError === null) {
           if (item.streaming || item.report || item.text.trim() !== '') blocks.push({ kind: 'text', item });
         } else if (turn.end?.kind !== 'failed' && !f.running)
-          row({ kind: 'line', key: item.key, space: 'block', line: { kind: 'error', item }, last: false });
+          row({
+            kind: 'line',
+            key: item.key,
+            space: 'block',
+            line: { kind: 'error', item },
+            last: false,
+            asked: false,
+          });
         break;
       case 'card': {
         const entry = f.card(item.requestId);
@@ -196,7 +204,14 @@ function blocksOf(turn: ViewTurn, f: TurnFacts): Block[] {
           row({ kind: 'divider', key: item.key, space: 'block', divider: { kind: 'compacted' } });
         else {
           const kind = item.notice === 'restart' ? 'restart' : item.model ? 'answeredBy' : 'refusal';
-          row({ kind: 'line', key: item.key, space: 'block', line: { kind, item }, last: false });
+          row({
+            kind: 'line',
+            key: item.key,
+            space: 'block',
+            line: { kind, item },
+            last: false,
+            asked: false,
+          });
         }
         break;
       case 'accountMove':
@@ -462,6 +477,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   else folded(turn, blocks, rows);
   const end = turn.end;
   if (!end) return rows.out;
+  const asked = turn.messages.some((m) => m.kind === 'user');
   if (end.kind === 'failed')
     rows.push({
       kind: 'line',
@@ -469,9 +485,10 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
       space: 'block',
       line: { kind: 'failed', item: end },
       last: f.last,
+      asked,
     });
   else if (end.kind === 'stopped')
-    rows.push({ kind: 'line', key: end.key, space: 'block', line: { kind: 'stopped' }, last: f.last });
+    rows.push({ kind: 'line', key: end.key, space: 'block', line: { kind: 'stopped' }, last: f.last, asked });
   const answer = f.last ? answerTexts(blocks) : [];
   if (end.files.length > 0 || answer.length > 0)
     rows.push({ kind: 'foot', key: `foot:${end.key}`, space: 'block', files: end.files, answer });

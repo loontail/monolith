@@ -9,7 +9,7 @@ import { openTerminal, type OpenTerminal } from './testing';
 
 const apply = (theme: Theme) =>
   applyLook(
-    { dataset: {}, style: { setProperty: () => {} } } as unknown as HTMLElement,
+    { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
     { theme, textSize: 'normal', codeFont: 'geistMono' } satisfies LookSettings,
     true,
   );

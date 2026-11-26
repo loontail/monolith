@@ -53,6 +53,25 @@ export const shell = area(['shell.'], {
   'shell.panel.noChat': 'No chat is open.',
   'shell.panel.noProject': 'No project is open.',
 
+  // The terminal panel (2.8).
+  'shell.terminal.tabs': 'Terminals',
+  'shell.terminal.new': 'New terminal',
+  'shell.terminal.close': 'Close',
+  'shell.terminal.closeNamed': 'Close {name}',
+  'shell.terminal.starting': 'Starting {shell}…',
+  'shell.terminal.ended': '{shell} ended with code {code}.',
+  'shell.terminal.endedNoCode': '{shell} ended.',
+  'shell.terminal.failed': '{shell} did not start: {message}',
+  'shell.terminal.restart': 'Restart',
+  'shell.terminal.folderGone': 'The folder is gone, so this terminal is in your home folder.',
+  'shell.terminal.noShell': 'No shell was found',
+  'shell.terminal.settings': 'Editor and terminal',
+  'shell.terminal.powershell': 'PowerShell',
+  'shell.terminal.cmd': 'Command Prompt',
+  'shell.terminal.gitBash': 'Git Bash',
+  'shell.terminal.wsl': 'WSL',
+  'shell.terminal.unknown': 'Shell',
+
   // The + menu (2.4).
   'shell.plus.open': 'Open',
   'shell.plus.file': 'File',
@@ -96,7 +115,52 @@ export const shell = area(['shell.'], {
   'shell.key.deny': 'Deny',
   'shell.key.stop': 'Stop',
 
-  // The commands of Search (2.9).
+  // What New chat cannot start without (2.11).
+  'shell.first.label': 'First steps',
+  'shell.first.program': 'No agent program is installed',
+  'shell.first.old': 'Claude Code {version}, needs {required}',
+  'shell.first.broken': 'Claude Code cannot be used: {problem}',
+  'shell.first.link': 'Link',
+  'shell.first.project': 'Add a project',
+  'shell.first.add': 'Add',
+
+  // Problems of the app (2.16): the strip over the content, and Settings, About.
+  'shell.problem.start': 'Monolith could not start',
+  'shell.problem.unreachable': 'The app core does not answer.',
+  'shell.problem.storageFailed': 'The database could not be opened. Chats and settings are not kept.',
+  'shell.problem.settingsNotSaved': 'Settings are kept until Monolith closes.',
+  'shell.problem.notSaved': 'A setting could not be saved: {message}',
+  'shell.problem.foldersNotProtected': 'Some data folders could not be locked to your Windows account.',
+  'shell.problem.loggingDegraded': 'The log file could not be opened.',
+  'shell.problem.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
+  'shell.problem.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
+  'shell.problem.identityUnavailable': 'The sign-ins of accounts cannot be checked: {detail}',
+  'shell.problem.bundledConptyMissing':
+    'The bundled console host is missing. Terminals use the one built into Windows.',
+  'shell.problem.providerVariablesIgnored':
+    'Provider variables in your environment are not passed to chats: {detail}',
+  'shell.problem.parentSessionMarkers':
+    'Monolith was started from inside a Claude Code session. Its markers are removed for chats.',
+  'shell.problem.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+  'shell.problem.devCliOverrideRefused':
+    'Debug override refused: {detail} is not the workspace-built fake-claude, so chats run the installed CLI.',
+  'shell.problem.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
+  'shell.problem.devElicitationHookOff':
+    'Debug override: chats load no Elicitation hook. MCP requests for input come on the chat itself.',
+  'shell.problem.other': 'Runtime warning {code}: {detail}',
+
+  // Search (2.9) and its commands.
+  'shell.search.title': 'Search',
+  'shell.search.placeholder': 'Search chats, files, commands and settings',
+  'shell.search.scope': 'Search in',
+  'shell.search.all': 'All',
+  'shell.search.chats': 'Chats',
+  'shell.search.files': 'Files',
+  'shell.search.commands': 'Commands',
+  'shell.search.settings': 'Settings',
+  'shell.search.archived': 'Archived',
+  'shell.search.messagesFailed': 'Messages could not be searched',
+  'shell.search.findInFiles': 'Find “{text}” in files',
   'shell.command.inbox': 'Inbox',
   'shell.command.findInFiles': 'Find in files',
   'shell.command.sideBar': 'Hide or show the sidebar',
@@ -110,11 +174,4 @@ export const shell = area(['shell.'], {
   'shell.command.reopenTab': 'Reopen closed tab',
   'shell.command.openLogs': 'Open logs',
   'shell.command.quit': 'Quit Monolith',
-
-  // Git, until its area draws the tab (GT-2).
-  'shell.git.loading': 'Looking for a repository…',
-  'shell.git.failed': 'Git could not read the project: {reason}',
-  'shell.git.none': 'No repository in this folder',
-  'shell.git.again': 'Try again',
-  'shell.git.repositories': 'Repository',
 });

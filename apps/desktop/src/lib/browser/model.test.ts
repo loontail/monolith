@@ -4,18 +4,18 @@ import { en } from '$lib/i18n/en';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import {
   addBlocked,
-  addressParts,
   canBeNamed,
   chordEvent,
+  colorScheme,
+  displayAddress,
   downloadShare,
   editable,
-  ENGINES,
   errorKey,
   FEATURE_LABEL,
+  fileParts,
   hostOf,
   identityKey,
   inputKind,
-  isCovered,
   isLocalIdentity,
   LOAD_ERROR,
   MAX_BLOCKED,
@@ -25,7 +25,14 @@ import {
   REASON_LABEL,
   REFUSED_LABEL,
   siteOf,
+  siteState,
+  sizeDone,
+  sizeText,
+  staysInPage,
+  touches,
   wantedHosts,
+  ZOOM_STEPS,
+  zoomStep,
   type Blocked,
 } from './model';
 
@@ -55,22 +62,45 @@ describe('addresses (W4-08b)', () => {
       expect(hostOf(none), none).toBe('');
   });
 
-  it('splits the shown address so the site stands out', () => {
-    expect(addressParts('https://example.org/a?b#c')).toEqual({
-      before: '',
+  it('shows the site apart from the rest, and http:// only where it means something (2.2)', () => {
+    expect(displayAddress('https://example.org/a?b#c')).toEqual({
+      scheme: '',
       host: 'example.org',
-      after: '/a?b#c',
+      rest: '/a?b#c',
     });
-    expect(addressParts('http://localhost:3000/')).toEqual({
-      before: 'http://',
-      host: 'localhost:3000',
-      after: '',
+    // This computer needs no scheme; another site without encryption keeps its http://.
+    expect(displayAddress('http://localhost:5173/sessions')).toEqual({
+      scheme: '',
+      host: 'localhost:5173',
+      rest: '/sessions',
+    });
+    expect(displayAddress('http://tracker.example.org/')).toEqual({
+      scheme: 'http://',
+      host: 'tracker.example.org',
+      rest: '',
     });
     // The host is the real one, not the first that looks like it.
-    expect(addressParts('https://evil.example/https://bank.example').host).toBe('evil.example');
-    expect(addressParts('nonsense')).toEqual({ before: '', host: '', after: 'nonsense' });
+    expect(displayAddress('https://evil.example/https://bank.example').host).toBe('evil.example');
+    expect(displayAddress('nonsense')).toEqual({ scheme: '', host: '', rest: 'nonsense' });
     expect(editable('about:blank')).toBe('');
     expect(editable('https://x.example/')).toBe('https://x.example/');
+  });
+
+  it('shows a file of the project by its folder and its name', () => {
+    expect(fileParts('docs/report.html')).toEqual({ dir: 'docs/', name: 'report.html' });
+    expect(fileParts('docs\\previews\\page.html')).toEqual({ dir: 'docs/previews/', name: 'page.html' });
+    expect(fileParts('index.html')).toEqual({ dir: '', name: 'index.html' });
+  });
+
+  it('marks the page that is there, and nothing that is only on its way', () => {
+    const at = (url: string | null, more: Partial<{ local: boolean; certificate: boolean }> = {}) =>
+      siteState({ url, local: false, certificate: false, ...more });
+    expect(at('https://example.org/')).toBe('https');
+    expect(at('http://example.org/')).toBe('http');
+    expect(at('http://localhost:3000/')).toBe('loopback');
+    expect(at('https://example.org/', { certificate: true })).toBe('certificate');
+    expect(at('https://0123.monolith.test/x', { local: true })).toBe('file');
+    for (const none of [null, 'about:blank', 'nonsense']) expect(at(none), String(none)).toBe('none');
   });
 });
 
@@ -126,6 +156,22 @@ describe('what was blocked', () => {
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
   });
+
+  it('says an error in one sentence without a full stop: it can be the heading of a page (5.4)', () => {
+    // The two that say what happens next, and the lines under a profile's name field, are sentences.
+    const SENTENCES = new Set([
+      'notCleared',
+      'notStored',
+      'profileLabel',
+      'profileLabelHidden',
+      'profileLabelTaken',
+    ]);
+    const headings = Object.entries(en).filter(
+      ([key]) => key.startsWith('browser.error.') && !SENTENCES.has(key.slice('browser.error.'.length)),
+    );
+    expect(headings.length).toBeGreaterThan(10);
+    for (const [key, text] of headings) expect(text, key).not.toMatch(/\.$/u);
+  });
 });
 
 describe('keys in a page', () => {
@@ -180,6 +226,19 @@ describe('keys in a page', () => {
       [key('F12'), 'devTools'],
       [key('ArrowLeft', { altKey: true }), 'back'],
       [key('ArrowRight', { altKey: true }), 'forward'],
+      [key('KeyF', { ctrlKey: true }), 'find'],
+      [key('F3'), 'findNext'],
+      [key('F3', { shiftKey: true }), 'findPrevious'],
+      [key('Equal', { ctrlKey: true, key: '=' }), 'zoomIn'],
+      [key('Equal', { ctrlKey: true, shiftKey: true, key: '+' }), 'zoomIn'],
+      [key('NumpadAdd', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      // A plus of its own, and the minus where a US keyboard has its slash, on a German keyboard.
+      [key('BracketRight', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      [key('Slash', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('Minus', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('NumpadSubtract', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('Digit0', { ctrlKey: true, key: '0' }), 'zoomReset'],
+      [key('Numpad0', { ctrlKey: true, key: '0' }), 'zoomReset'],
     ];
     for (const [event, what] of cases) {
       expect(paneKey(event)).toBe(what);
@@ -188,6 +247,73 @@ describe('keys in a page', () => {
     expect(paneKey(key('KeyT', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(paneKey(key('ArrowLeft'))).toBeNull();
     expect(paneKey(key('KeyA', { ctrlKey: true }))).toBeNull();
+    for (const none of [
+      key('KeyF'),
+      key('KeyF', { ctrlKey: true, shiftKey: true }),
+      key('KeyF', { ctrlKey: true, altKey: true }),
+      key('F3', { ctrlKey: true, altKey: true }),
+      key('Equal'),
+      key('Minus', { ctrlKey: true, shiftKey: true, key: '_' }),
+      key('Digit0', { ctrlKey: true, shiftKey: true, key: ')' }),
+      // A German keyboard's keys where a US one has its = and -.
+      key('Equal', { ctrlKey: true, key: 'Dead' }),
+      key('Minus', { ctrlKey: true, key: 'ß' }),
+      key('F5', { shiftKey: true }),
+      key('ArrowLeft', { altKey: true, shiftKey: true }),
+      key('ArrowLeft', { altKey: true, ctrlKey: true }),
+    ])
+      expect(paneKey(none), JSON.stringify(none)).toBeNull();
+    // A digit's key stays the app's, also where the layout types a sign with it (Czech, French).
+    for (const sign of ['+', '-', '=']) {
+      const digit = key('Digit1', { ctrlKey: true, key: sign });
+      expect([paneKey(digit), action(digit)], sign).toEqual([null, 'chatTab']);
+    }
+  });
+
+  it('turns the chords a page hands over into the pane keys', () => {
+    const pressed = (key: number, more: Partial<Record<'ctrl' | 'shift' | 'alt', boolean>> = {}) => {
+      const event = chordEvent({ ctrl: false, shift: false, alt: false, ...more, key });
+      expect(event, String(key)).not.toBeNull();
+      return paneKey({ code: '', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...event });
+    };
+    const ctrl = { ctrl: true };
+    for (const [key, more, what] of [
+      [0x46, ctrl, 'find'],
+      [0x72, {}, 'findNext'],
+      [0x72, { shift: true }, 'findPrevious'],
+      [0xbb, ctrl, 'zoomIn'],
+      [0xbb, { ctrl: true, shift: true }, 'zoomIn'],
+      [0x6b, ctrl, 'zoomIn'],
+      [0xbd, ctrl, 'zoomOut'],
+      [0x6d, ctrl, 'zoomOut'],
+      [0x30, ctrl, 'zoomReset'],
+      [0x60, ctrl, 'zoomReset'],
+      [0x4c, ctrl, 'address'],
+      [0x74, {}, 'reload'],
+      [0x25, { alt: true }, 'back'],
+    ] as const)
+      expect(pressed(key, more), `${key} ${JSON.stringify(more)}`).toBe(what);
+  });
+
+  it('leaves the focus in the page for what the page does', () => {
+    for (const stays of ['reload', 'back', 'forward', 'devTools', 'findNext', 'zoomIn', 'zoomReset'] as const)
+      expect(staysInPage(stays), stays).toBe(true);
+    for (const goes of ['address', 'newTab', 'find', null] as const)
+      expect(staysInPage(goes), String(goes)).toBe(false);
+  });
+});
+
+describe('zoom and colours', () => {
+  it('steps through the sizes', () => {
+    const all: number[] = [];
+    for (let at = 25; all.at(-1) !== 500; at = zoomStep(at, 'in')) all.push(at);
+    expect(all).toEqual([...ZOOM_STEPS]);
+    expect([zoomStep(500, 'in'), zoomStep(25, 'out'), zoomStep(333, 'reset')]).toEqual([500, 25, 100]);
+    expect([zoomStep(100, 'out'), zoomStep(121, 'in'), zoomStep(121, 'out')]).toEqual([90, 125, 110]);
+  });
+
+  it('follow the theme, or the system with it', () => {
+    expect((['dark', 'light', 'system'] as const).map(colorScheme)).toEqual(['dark', 'light', 'auto']);
   });
 });
 
@@ -196,7 +322,7 @@ describe('placing (airspace)', () => {
 
   it('makes room for what stays over the pane', () => {
     expect(paneRect(slot, [])).toEqual(slot);
-    // The floating context panel takes a column, a notice takes rows.
+    // A tall one takes a column, a notice takes rows.
     const panel = { x: 900, y: 52, width: 300, height: 640 };
     expect(paneRect(slot, [panel])).toEqual({ ...slot, width: 636 });
     const notice = { x: 780, y: 600, width: 360, height: 60 };
@@ -214,12 +340,12 @@ describe('placing (airspace)', () => {
     expect(paneRect({ ...slot, height: 20 }, [])).toBeNull();
   });
 
-  it('freezes only under what touches it', () => {
-    expect(isCovered(slot, [{ x: 0, y: 0, width: 1400, height: 900 }])).toBe(true);
-    expect(isCovered(slot, [{ x: 1000, y: 70, width: 200, height: 20 }])).toBe(true);
-    expect(isCovered(slot, [{ x: 1000, y: 40, width: 200, height: 36 }])).toBe(false);
-    expect(isCovered(slot, [{ x: 10, y: 100, width: 200, height: 300 }])).toBe(false);
-    expect(isCovered(slot, [{ x: 400, y: 200, width: 0, height: 0 }])).toBe(false);
+  it('knows what touches it', () => {
+    expect(touches(slot, { x: 0, y: 0, width: 1400, height: 900 })).toBe(true);
+    expect(touches(slot, { x: 1000, y: 70, width: 200, height: 20 })).toBe(true);
+    expect(touches(slot, { x: 1000, y: 40, width: 200, height: 36 })).toBe(false);
+    expect(touches(slot, { x: 10, y: 100, width: 200, height: 300 })).toBe(false);
+    expect(touches(slot, { x: 400, y: 200, width: 0, height: 0 })).toBe(false);
   });
 });
 
@@ -265,8 +391,19 @@ describe('downloads, identities, search', () => {
     expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'profile', id: 'a' })).toBe(false);
   });
 
-  it('offers three search engines by name; no address of one is here', () => {
-    expect(ENGINES.map((e) => e.id)).toEqual(['duckduckgo', 'google', 'bing']);
-    expect(JSON.stringify(ENGINES)).not.toMatch(/https?:|%s/u);
+  it('says sizes as the strips do', () => {
+    expect(sizeText(512)).toBe('512 B');
+    expect(sizeText(88 * 1024)).toBe('88 KB');
+    expect(sizeText(2.4 * 1024 * 1024)).toBe('2.4 MB');
+    expect(sizeText(18 * 1024 * 1024)).toBe('18 MB');
+    // From 1024 MB on, gigabytes: a 4.7 GB disk image, and 123 456 789 012 bytes.
+    expect(sizeText(1024 * 1024 * 1024)).toBe('1 GB');
+    expect(sizeText(4.7e9)).toBe('4.4 GB');
+    expect(sizeText(123_456_789_012)).toBe('115 GB');
+    expect(sizeDone(1.2 * 1024 * 1024, 2.4 * 1024 * 1024)).toBe('1.2');
+    expect(sizeDone(2.2e9, 4.7e9)).toBe('2');
+    expect(sizeDone(1.5 * 1024 ** 3, 4.7e9)).toBe('1.5');
+    expect(sizeDone(44 * 1024, 88 * 1024)).toBe('44');
+    expect(sizeDone(100, 512)).toBe('100');
   });
 });
