@@ -1,6 +1,6 @@
 # GT-3 Git network, clone, publish, pull requests, prompts
 
-Branch `task/gt-3`, with `task/gt-1b`, `task/sh-2`, main 3281562 (both landed), `task/gt-2` and `task/gp-2` merged. Spec: [git.md](../design/redesign/git.md) 6.3, 6.4 (network rows), 6.12-6.14, GT-3; plan R7a. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md) (network section amended), [ADR 0003](../adr/0003-threat-model.md) T49 and the new T58.
+Branch `task/gt-3`, with `task/gt-1b`, `task/sh-2`, main 3281562 (both landed), `task/gt-2` and `task/gp-2` merged. Spec: [git.md](../design/redesign/git.md) 6.3, 6.4 (network rows), 6.12-6.14, GT-3; plan R7a. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md) (network section amended), [ADR 0003](../adr/0003-threat-model.md) T49 and the new T59 (CT-3 took T58 for the settings files).
 
 ## What is built
 
