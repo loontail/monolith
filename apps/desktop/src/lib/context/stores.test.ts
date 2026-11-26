@@ -44,7 +44,7 @@ const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => 
 
 function setup(
   extensions: Record<string, unknown>,
-  ownSetup = new OwnSetupStore(),
+  ownSetup = new OwnSetupStore(() => false),
   profile: string | null = 'default',
 ) {
   const session = {
@@ -135,7 +135,7 @@ describe('sign-in in place (2.2)', () => {
         return ok({ cancel });
       },
     );
-    const s = setup({ signIn }, new OwnSetupStore(), null);
+    const s = setup({ signIn }, new OwnSetupStore(() => false), null);
     return { ...s, signIn, cancel, emit: (e: McpSignInEvent) => emit(e), code };
   }
 
@@ -176,7 +176,7 @@ describe('sign-in in place (2.2)', () => {
   it('in a console: the same sign-in; the reconnect closes the console', async () => {
     const close = vi.fn();
     const signInConsole = vi.fn(async () => ok({ close } as never));
-    const s = setup({ signInConsole }, new OwnSetupStore(), null);
+    const s = setup({ signInConsole }, new OwnSetupStore(() => false), null);
     expect(await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 })).toBe(true);
     expect(s.session.parts.extensions.signIn?.phase).toBe('console');
     s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 0 });
@@ -194,7 +194,7 @@ describe('sign-in in place (2.2)', () => {
   it('in a console: Cancel and Close end it while it runs or reconnects; a failure stays', async () => {
     const close = vi.fn();
     const signInConsole = vi.fn(async () => ok({ close } as never));
-    const s = setup({ signInConsole }, new OwnSetupStore(), null);
+    const s = setup({ signInConsole }, new OwnSetupStore(() => false), null);
     const part = s.session.parts.extensions;
     await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
     s.store.closeConsole(s.session);
@@ -212,7 +212,7 @@ describe('sign-in in place (2.2)', () => {
   });
 
   it('on the adopted default login the question comes first, once per account and run', async () => {
-    const ownSetup = new OwnSetupStore();
+    const ownSetup = new OwnSetupStore(() => false);
     const signIn = vi.fn(
       async (_s: string, _server: string, confirmed: boolean): Promise<Result<SignInHandle>> =>
         confirmed ? ok({ cancel: () => {} }) : refused('ownSetupConfirm'),
@@ -238,10 +238,23 @@ describe('sign-in in place (2.2)', () => {
 
 describe('the own-setup question (2.8)', () => {
   it('passes other answers and other refusals as they are; no account, no question', async () => {
-    const own = new OwnSetupStore();
+    const own = new OwnSetupStore(() => false);
     expect(await own.run('default', async () => ok(1))).toEqual(ok(1));
     expect(await own.run('default', async () => refused('trustRequired'))).toEqual(refused('trustRequired'));
     expect(await own.run(null, async () => refused('ownSetupConfirm'))).toEqual(refused('ownSetupConfirm'));
+    expect(own.asking).toBeNull();
+  });
+
+  it('one answer per account and run, whichever asked: Settings’ question or a chat’s call', async () => {
+    const own = new OwnSetupStore((id) => id === 'default');
+    const asked = own.allows('default');
+    expect(own.asking).toBe('default');
+    own.answer(true);
+    expect(await asked).toBe(true);
+    // The chat's call goes out confirmed at once: nothing is asked again.
+    const call = vi.fn(async (confirmed: boolean) => (confirmed ? ok('done') : refused('ownSetupConfirm')));
+    expect(await own.run('default', call)).toEqual(ok('done'));
+    expect(call.mock.calls).toEqual([[true]]);
     expect(own.asking).toBeNull();
   });
 });

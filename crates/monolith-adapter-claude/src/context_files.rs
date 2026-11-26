@@ -11,8 +11,9 @@
 use std::path::{Path, PathBuf};
 
 use monolith_core::context::{
-    ContextFiles, ContextHook, FileProblem, FileProblemCode, HookKind, NamedScope, PluginInfo, ToolScope, ToolScopeKind,
+    ContextFileProblem, ContextFiles, ContextHook, FileProblemCode, HookKind, NamedScope, PluginInfo,
 };
+use monolith_core::tools::{ToolScope, ToolScopeKind};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -147,7 +148,9 @@ impl Reader {
         match load(path) {
             Ok(Some(settings)) => self.layer(&settings, &scope, shown),
             Ok(None) => {}
-            Err((code, line)) => self.out.problems.push(FileProblem { file: shown.to_string(), scope, code, line }),
+            Err((code, line)) => {
+                self.out.problems.push(ContextFileProblem { file: shown.to_string(), scope, code, line })
+            }
         }
     }
 

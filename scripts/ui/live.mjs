@@ -238,14 +238,6 @@ export const scenes = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
-  'live-perm-view-rules': async (page) => {
-    await openLatestChat(page);
-    await page
-      .getByRole('button', { name: /View rules/ })
-      .last()
-      .click();
-    await pause(page, 2500);
-  },
   'live-perm-always': async (page) => {
     // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
     await openLatestChat(page);

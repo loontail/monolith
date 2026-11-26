@@ -1,10 +1,10 @@
-// English UI strings of the Context panel (context-tools.md 2.0 to 2.6) and the own-setup question
-// (2.8). `{program}` is the CLI's name (`ctx.program`).
+// English UI strings of the Context panel (context-tools.md 2.0 to 2.6). `{program}` is the CLI's
+// name (`ctx.program`).
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const context = area(['ctx.', 'ownSetup.'], {
+export const context = area(['ctx.'], {
   'ctx.program': 'Claude Code',
   'ctx.tabs': 'Context',
   'ctx.tab.loaded': 'Loaded',
@@ -265,9 +265,4 @@ export const context = area(['ctx.', 'ownSetup.'], {
   'ctx.log.denied.other': '{tool} denied',
   'ctx.log.retry': 'Retry {attempt} of {max}, waits {duration}',
   'ctx.log.retryPlain': 'Retry {attempt}',
-
-  // The own-setup question (2.8).
-  'ownSetup.title': 'Change your own {program} setup?',
-  'ownSetup.text': 'This account uses the setup of your own {program} on this computer.',
-  'ownSetup.change': 'Change',
 });

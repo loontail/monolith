@@ -174,7 +174,7 @@ function demoLoaded(world: MockWorld): Row {
 
 /** What the settings files of m1 say. */
 function demoFiles(world: MockWorld): ContextFiles {
-  const project = { kind: 'project' as const, label: '' };
+  const project = { kind: 'project' as const, projectId: null, label: '' };
   return {
     hooks: [
       {
@@ -204,7 +204,7 @@ function demoFiles(world: MockWorld): ContextFiles {
         label: 'context.ps1',
         kind: 'command',
         argCount: 0,
-        scope: { kind: 'user', label: '' },
+        scope: { kind: 'user', projectId: null, label: '' },
         file: 'settings.json',
       },
     ],
@@ -219,7 +219,7 @@ function demoFiles(world: MockWorld): ContextFiles {
       ? [
           {
             file: `${ATLAS}\\.claude\\settings.local.json`,
-            scope: { kind: 'local', label: '' },
+            scope: { kind: 'local', projectId: null, label: '' },
             code: 'invalid',
             line: 12,
           },
@@ -325,7 +325,7 @@ const REF_PLUGINS: Row = {
 };
 
 function refFiles(): ContextFiles {
-  const project = { kind: 'project' as const, label: '' };
+  const project = { kind: 'project' as const, projectId: null, label: '' };
   return {
     hooks: [
       {

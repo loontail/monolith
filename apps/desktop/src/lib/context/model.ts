@@ -13,7 +13,7 @@ import type {
   SessionCatalog,
 } from '$lib/chat/events';
 import { isConnector, serverRows } from '$lib/extensions/model';
-import type { ContextFiles, ContextHook, FileProblem, ToolScope } from '$lib/ipc/bindings';
+import type { ContextFileProblem, ContextFiles, ContextHook, ToolScope } from '$lib/ipc/bindings';
 import type { MarkState, Tone } from '$lib/components/ui';
 import type { PanelContext, PanelMark } from '$lib/components/shell/registry';
 import { baseName, clock, hookTime, logClock, seconds, share, type Translate } from './format';
@@ -707,7 +707,7 @@ export function hookItems(input: HookInput, t: Translate): { items: HookItem[]; 
 }
 
 /** A settings file that could not be read, as one line. */
-export function problemText(problem: FileProblem, t: Translate): string {
+export function problemText(problem: ContextFileProblem, t: Translate): string {
   const file = baseName(problem.file);
   switch (problem.code) {
     case 'invalid':

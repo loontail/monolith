@@ -391,10 +391,7 @@ describe('words (5)', () => {
     ).join('\n');
     const dynamic = ['ctx.kind.', 'ctx.log.denied.'];
     const unused = Object.keys(en).filter(
-      (k) =>
-        (k.startsWith('ctx.') || k.startsWith('ownSetup.')) &&
-        !sources.includes(`'${k}'`) &&
-        !dynamic.some((d) => k.startsWith(d)),
+      (k) => k.startsWith('ctx.') && !sources.includes(`'${k}'`) && !dynamic.some((d) => k.startsWith(d)),
     );
     expect(unused).toEqual([]);
     for (const gone of [

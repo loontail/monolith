@@ -20,11 +20,12 @@
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
 //! the launch the user started (its `initialize` request and its bounded read-only requests,
 //! [`launch_reads`]) and a view the user opened (decision D1: `get_context_usage
-//! {detail:"summary"}` and `get_settings`, on open and at most once per finished turn,
-//! [`ChatSession::view_reads`]; `mcp_status` on open and every 5 s while a server is pending,
-//! [`ChatSession::mcp_view`]; `list_permission_rules` on open, [`ChatSession::permission_rules`]). A model, mode or effort change made while a launch runs waits inside
-//! the same call until the process is ready and then goes out (BT-04); the launch also
-//! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
+//! {detail:"summary"}` and `get_settings`, on open and at most once per finished turn, and once
+//! more on the user's Try again after one Claude Code did not answer, [`ChatSession::view_reads`];
+//! `mcp_status` on open and every 5 s while a server is pending, [`ChatSession::mcp_view`]). A
+//! model, mode or effort change made while a launch runs waits inside the same call until the
+//! process is ready and then goes out (BT-04); the launch also re-reads the mode and model just
+//! before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Monolith does not serve. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
@@ -67,7 +68,6 @@ mod init;
 mod interactions;
 mod launch_reads;
 mod lifecycle;
-mod permissions;
 mod restart;
 mod tasks;
 

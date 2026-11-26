@@ -127,7 +127,10 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
           ],
         },
         choices: { ...EMPTY_CHOICES, serversOff: { 'off-here': false } },
-        files: { ...FILES, serversOff: [{ name: 'denied', scope: { kind: 'user', label: '' } }] },
+        files: {
+          ...FILES,
+          serversOff: [{ name: 'denied', scope: { kind: 'user', projectId: null, label: '' } }],
+        },
       }),
       t,
     );
@@ -194,7 +197,12 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
       { left: 'turnOn', right: null },
     ]);
     const settings = serverItems(
-      input({ files: { ...FILES, serversOff: [{ name: 'x', scope: { kind: 'project', label: '' } }] } }),
+      input({
+        files: {
+          ...FILES,
+          serversOff: [{ name: 'x', scope: { kind: 'project', projectId: null, label: '' } }],
+        },
+      }),
       t,
     );
     expect(serverButtons(must(settings[0]))).toEqual({ left: null, right: null });
@@ -379,7 +387,10 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
         report: r,
         used,
         choices,
-        files: { ...FILES, skillsOff: [{ name: 'deploy', scope: { kind: 'project', label: '' } }] },
+        files: {
+          ...FILES,
+          skillsOff: [{ name: 'deploy', scope: { kind: 'project', projectId: null, label: '' } }],
+        },
       },
       t,
     );
@@ -560,7 +571,7 @@ describe('hooks (2.1; 6.1 attribution)', () => {
     label,
     kind: 'command',
     argCount: 0,
-    scope: { kind: 'project', label: '' },
+    scope: { kind: 'project', projectId: null, label: '' },
     file: '.claude\\settings.json',
   });
   const run = (
@@ -645,7 +656,10 @@ describe('hooks (2.1; 6.1 attribution)', () => {
     ]);
     expect(hookDetail(must(items[3]), null, t)[0]?.value).toBe('Blocked the call, exit code 2');
     expect(hookDetail(must(items[2]), null, t)[0]?.value).toBe('Not run yet');
-    const off = hookItems({ files: { ...files, allHooksOff: { kind: 'user', label: '' } }, runs: [] }, t);
+    const off = hookItems(
+      { files: { ...files, allHooksOff: { kind: 'user', projectId: null, label: '' } }, runs: [] },
+      t,
+    );
     expect(off.items.map((h) => h.mark)).toEqual(['off', 'off', 'off']);
     expect(hookDetail(must(off.items[0]), null, t)[0]?.value).toBe('Off, all hooks are off');
   });

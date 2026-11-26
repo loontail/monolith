@@ -4,41 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Where a hook, a skill, a server or a plugin is set up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub enum ToolScopeKind {
-    /// The account's own settings.
-    User,
-    /// The project's shared settings.
-    Project,
-    /// The project's settings of this computer.
-    Local,
-    /// The organization's.
-    Managed,
-    /// A plugin's.
-    Plugin,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct ToolScope {
-    pub kind: ToolScopeKind,
-    /// The plugin's name; empty for the others.
-    pub label: String,
-}
-
-impl ToolScope {
-    pub fn of(kind: ToolScopeKind) -> ToolScope {
-        ToolScope { kind, label: String::new() }
-    }
-
-    pub fn plugin(name: &str) -> ToolScope {
-        ToolScope { kind: ToolScopeKind::Plugin, label: name.to_string() }
-    }
-}
+use crate::tools::ToolScope;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -105,10 +71,13 @@ pub enum FileProblemCode {
     Unreadable,
 }
 
+/// A settings file of a chat's layers that could not be read, as the Context panel shows it (a
+/// line under the hooks). Unlike [`crate::tools::FileProblem`] it names no file to act on: the
+/// chat's folder may be a worktree's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub struct FileProblem {
+pub struct ContextFileProblem {
     /// The file, as it is shown.
     pub file: String,
     pub scope: ToolScope,
@@ -131,5 +100,5 @@ pub struct ContextFiles {
     /// The account or the organization turns every hook off. (What a project says of it is
     /// overridden by the launch.)
     pub all_hooks_off: Option<ToolScope>,
-    pub problems: Vec<FileProblem>,
+    pub problems: Vec<ContextFileProblem>,
 }

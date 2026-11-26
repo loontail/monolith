@@ -54,7 +54,6 @@ pub enum ControlSubtype {
     SetMaxThinkingTokens,
     ApplyFlagSettings,
     GetSettings,
-    ListPermissionRules,
     McpStatus,
     McpToggle,
     McpReconnect,
@@ -82,7 +81,6 @@ impl ControlSubtype {
         ControlSubtype::SetMaxThinkingTokens,
         ControlSubtype::ApplyFlagSettings,
         ControlSubtype::GetSettings,
-        ControlSubtype::ListPermissionRules,
         ControlSubtype::McpStatus,
         ControlSubtype::McpToggle,
         ControlSubtype::McpReconnect,
@@ -110,7 +108,6 @@ impl ControlSubtype {
             ControlSubtype::SetMaxThinkingTokens => "set_max_thinking_tokens",
             ControlSubtype::ApplyFlagSettings => "apply_flag_settings",
             ControlSubtype::GetSettings => "get_settings",
-            ControlSubtype::ListPermissionRules => "list_permission_rules",
             ControlSubtype::McpStatus => "mcp_status",
             ControlSubtype::McpToggle => "mcp_toggle",
             ControlSubtype::McpReconnect => "mcp_reconnect",
@@ -143,7 +140,6 @@ impl ControlSubtype {
             ControlSubtype::SetMaxThinkingTokens => UserAction,
             ControlSubtype::ApplyFlagSettings => UserAction,
             ControlSubtype::GetSettings => ReadOnly,
-            ControlSubtype::ListPermissionRules => ReadOnly,
             ControlSubtype::McpStatus => ReadOnly,
             ControlSubtype::McpToggle => UserAction,
             ControlSubtype::McpReconnect => UserAction,
@@ -185,7 +181,6 @@ impl ControlSubtype {
             | ControlSubtype::SetMaxThinkingTokens
             | ControlSubtype::ApplyFlagSettings
             | ControlSubtype::GetSettings
-            | ControlSubtype::ListPermissionRules
             | ControlSubtype::McpStatus
             | ControlSubtype::McpToggle
             | ControlSubtype::McpReconnect
@@ -557,9 +552,6 @@ pub enum ReadRequest {
     /// The MCP servers with their status, tools and errors: an open Context view on its
     /// schedule (`McpWatch`), a click's follow-up read, or the launch's watch.
     McpStatus,
-    /// The rules the session applies, with their sources, its workspace folders, managed-only
-    /// and the settings files it skipped (W3-07): an open Permissions view, on open only.
-    ListPermissionRules,
 }
 
 impl ReadRequest {
@@ -570,7 +562,6 @@ impl ReadRequest {
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
-            ReadRequest::ListPermissionRules => ControlSubtype::ListPermissionRules,
         }
     }
 
@@ -594,8 +585,6 @@ impl ReadRequest {
             ReadRequest::GetTaskOutput { task_id } => json!({ "subtype": "get_task_output", "task_id": task_id }),
             // shape: the Python SDK's `mcp_status` (no `liveReply`; its meaning is unverified).
             ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
-            // shape: sdk.d.ts:5125-5127, no fields.
-            ReadRequest::ListPermissionRules => json!({ "subtype": "list_permission_rules" }),
         }
     }
 }
@@ -607,9 +596,7 @@ impl ControlSubtype {
     pub fn min_interval(self) -> Option<Duration> {
         match self {
             ControlSubtype::GetTaskOutput => Some(Duration::from_secs(2)),
-            ControlSubtype::GetSettings | ControlSubtype::GetContextUsage | ControlSubtype::ListPermissionRules => {
-                Some(Duration::from_secs(1))
-            }
+            ControlSubtype::GetSettings | ControlSubtype::GetContextUsage => Some(Duration::from_secs(1)),
             ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
             _ => None,
         }
@@ -1326,7 +1313,6 @@ mod tests {
             (ControlSubtype::SetMaxThinkingTokens, "set_max_thinking_tokens", User),
             (ControlSubtype::ApplyFlagSettings, "apply_flag_settings", User),
             (ControlSubtype::GetSettings, "get_settings", ReadOnly),
-            (ControlSubtype::ListPermissionRules, "list_permission_rules", ReadOnly),
             (ControlSubtype::McpStatus, "mcp_status", ReadOnly),
             (ControlSubtype::McpToggle, "mcp_toggle", User),
             (ControlSubtype::McpReconnect, "mcp_reconnect", User),
@@ -1386,7 +1372,6 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
-            ReadRequest::ListPermissionRules,
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1569,12 +1554,6 @@ mod tests {
             wire("r1", UserRequest::McpEnable { server: "docs".into() }.body()),
             "{\"request\":{\"enabled\":true,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W3-07: the rules of an open Permissions view (no fields).
-        assert_eq!(
-            wire("r1", ReadRequest::ListPermissionRules.body()),
-            "{\"request\":{\"subtype\":\"list_permission_rules\"},\"request_id\":\"r1\",\"type\":\"control_request\"}
-"
-        );
         assert_eq!(
             wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
             "{\"request\":{\"serverName\":\"plugin:issue-kit:tracker\",\"subtype\":\"mcp_reconnect\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1647,7 +1626,6 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
-            ReadRequest::ListPermissionRules,
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [
@@ -1681,7 +1659,7 @@ mod tests {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
                     walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") {
+                } else if path.extension().is_some_and(|e| e == "rs") && path.file_name() != Some("tests.rs".as_ref()) {
                     let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
                     let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
                     out.push((path.display().to_string(), code));

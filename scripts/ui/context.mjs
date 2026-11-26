@@ -1,6 +1,6 @@
-// Scenes of the Context panel (Loaded, Usage, Log) and of the rules in Settings.
+// Scenes of the Context panel (Loaded, Usage, Log).
 
-import { mock, openSettings, pause, ref, typeInComposer } from './lib.mjs';
+import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
 /** What the panel must measure (context-tools.md 2.0): its frame, the tabs, a group's label, a row. */
 const FRAME = {
@@ -33,22 +33,6 @@ const LOG = {
 };
 
 export const scenes = {
-  // W3-07: Settings › Permissions (rules from every scope, session grants), under a managed
-  // allowManagedPermissionRulesOnly, with skipped settings files and a withheld answer, a refused
-  // read, and without a chat.
-  permissions: mock('demo,perm-rules,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-filtered': mock('demo,perm-rules,open:m1,settings:permissions', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-permissions-filter]').fill('git');
-    await pause(page, 300);
-  }),
-  'permissions-managed': mock('demo,perm-managed,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-errors': mock('demo,perm-errors,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-refused': mock('demo,perm-refuse,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-settings-none': mock('empty', async (page) => {
-    await openSettings(page, 'Permissions');
-    await pause(page, 300);
-  }),
   // CT-1, CT-2: the Context panel (context-tools.md 2.0 to 2.6) against the approved pictures, in
   // both themes, and the states the pictures do not show.
   ...ref('ctx', { sizes: PANEL }),

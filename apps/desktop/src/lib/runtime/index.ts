@@ -93,7 +93,7 @@ export const notConnected: Runtime = {
     choose: refuse,
     reload: refuse,
   },
-  permissions: { rules: refuse },
+  permissions: { list: refuse, remove: refuse, restore: refuse, showFile: refuse },
   attention: {
     notify: refuse,
     state: refuse,
