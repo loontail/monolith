@@ -40,9 +40,11 @@
     onBottomChange: (atEnd: boolean) => void;
     /** Opens the composer's model menu. */
     onModel: () => void;
+    /** The chat's account signs in again. */
+    onSignIn: () => void;
   }
 
-  let { chat, session, cwd, onBottomChange, onModel }: Props = $props();
+  let { chat, session, cwd, onBottomChange, onModel, onSignIn }: Props = $props();
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
@@ -229,12 +231,9 @@
 
   function act(action: LineAction): void {
     switch (action) {
-      case 'signIn': {
-        const account = accounts.view(chat.session.profileId);
-        if (account && accounts.canAdd) accounts.signInAgain(account);
-        else ui.openSettings('aiAccounts');
+      case 'signIn':
+        onSignIn();
         break;
-      }
       case 'retry':
         void sessions.retry(id);
         break;

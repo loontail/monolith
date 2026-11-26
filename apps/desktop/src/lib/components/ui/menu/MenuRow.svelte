@@ -22,6 +22,7 @@
     keys?: string;
     more?: boolean;
     busy?: boolean;
+    working?: boolean;
   }
 
   let {
@@ -36,6 +37,7 @@
     keys,
     more = false,
     busy = false,
+    working = false,
   }: Props = $props();
 </script>
 
@@ -51,7 +53,14 @@
 {/if}
 <span class="grid min-w-0 flex-1 gap-0.5">
   <span class="truncate" use:fullText>{@render children()}</span>
-  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>{/if}
+  {#if detail && working}
+    <span class={cn('flex min-w-0 items-center gap-1.5 text-label', menuDetail[tone])}>
+      <Spinner />
+      <span class="truncate" use:fullText>{detail}</span>
+    </span>
+  {:else if detail}
+    <span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>
+  {/if}
 </span>
 {#if busy && leading}<Spinner />{/if}
 {#if mark && mark !== 'none'}<StateMark state={mark} />{/if}

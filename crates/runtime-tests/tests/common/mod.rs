@@ -15,7 +15,7 @@ use monolith_adapter_claude::session::SessionOptions;
 use monolith_adapter_claude::signin::SignInVerdict;
 use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
 use monolith_core::{
-    Event, EventKind, EventStream, Paths, Profile, Project, ProjectId, ProviderId, Session, SessionHandle,
+    Event, EventKind, EventStream, Paths, Profile, ProfileId, Project, ProjectId, ProviderId, Session, SessionHandle,
     SessionStatus, StartSession, Timestamp, VendorSessionRef,
 };
 
@@ -177,6 +177,26 @@ impl Harness {
     /// A new profile, signed in through "Check sign-in" (the fake reports claude.ai).
     pub async fn signed_in_profile(&self) -> Profile {
         let mut profile = self.adapter.new_profile("Test", "#4f9fd5", Timestamp(1)).unwrap();
+        let check = self.adapter.check_sign_in(&profile).await.unwrap();
+        assert_eq!(check.verdict, SignInVerdict::SignedIn, "{check:?}");
+        profile.identity_pin = check.pin;
+        profile
+    }
+
+    /// The login of the user's own terminal as an account: it runs with `CLAUDE_CONFIG_DIR` unset.
+    pub async fn default_profile(&self) -> Profile {
+        let id = ProfileId::new(ProfileId::DEFAULT);
+        std::fs::create_dir_all(self.paths.profile_tmp_dir(&id)).unwrap();
+        let mut profile = Profile {
+            id,
+            provider_id: ProviderId::new("claude"),
+            label: "Terminal".into(),
+            color: "#888888".into(),
+            home_dir: None,
+            env_allowlist: Vec::new(),
+            identity_pin: None,
+            created_at: Timestamp(2),
+        };
         let check = self.adapter.check_sign_in(&profile).await.unwrap();
         assert_eq!(check.verdict, SignInVerdict::SignedIn, "{check:?}");
         profile.identity_pin = check.pin;

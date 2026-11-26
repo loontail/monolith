@@ -78,9 +78,7 @@ describe('event parser registry (W2-00b)', () => {
         'usageUpdated',
         // AI-1: the usage of a subagent's response.
         'agentUsage',
-        'rateLimitUpdated',
         'contextUsageReported',
-        'planUsageReported',
         'modelChanged',
         'permissionModeChanged',
         'modelsChanged',

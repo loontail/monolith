@@ -7,10 +7,10 @@
 // ahead of it. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { InteractionRequest, PlanWindow } from '$lib/runtime/types';
+import type { AccountPlan, InteractionRequest, PlanWindow } from '$lib/runtime/types';
 import { rememberFile } from '$lib/workspace/quickOpen';
 import { ui } from '$lib/stores';
-import { mockProfile, mockView } from './accounts';
+import { mockProfile, mockView, PLAN } from './accounts';
 import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import type { MockArea } from './registry';
@@ -79,6 +79,13 @@ function next(now: number, hours: number, minutes: number): number {
   return at > now ? at : at + DAY;
 }
 
+/** The next Friday at nine in the morning, as the picture has it. */
+function friday(now: number): number {
+  const at = new Date(now);
+  at.setDate(at.getDate() + ((5 - at.getDay() + 7) % 7 || 7));
+  return at.setHours(9, 0, 0, 0);
+}
+
 const limits = (
   now: number,
   fiveHour: [percent: number, resetsAt: number],
@@ -104,22 +111,21 @@ const limits = (
 
 function accounts(world: MockWorld): void {
   const now = world.now;
-  const view = (id: string, label: string, color: string, plan: string) =>
-    mockView(mockProfile(id, label, color, true, now), 'signedIn', now, {
-      account: {
-        plan,
-        planAt: now - DAY,
-        kind: plan === 'team' ? 'organization' : null,
-        zdr: null,
-        hipaa: null,
-      },
-    });
+  /** Signed in until then, in that month and on that day: the CLI's date is three days later. */
+  const until = (month: number, day: number) => {
+    const at = new Date(now);
+    at.setMonth(month, day);
+    at.setHours(12, 0, 0, 0);
+    return at.getTime() + 3 * DAY;
+  };
+  const view = (id: string, label: string, color: string, plan: AccountPlan, loginExpiresAt: number) =>
+    mockView(mockProfile(id, label, color, true, now), 'signedIn', now, { plan, loginExpiresAt });
   world.views = [
-    view(ACCOUNT.P, 'Claude Personal', '#8457c9', 'max'),
-    view(ACCOUNT.W, 'Claude Work', '#2f6fd0', 'team'),
-    view(ACCOUNT.C, 'Claude Client', '#12877d', 'pro'),
+    view(ACCOUNT.P, 'Claude Personal', '#8457c9', PLAN.max, until(11, 24)),
+    view(ACCOUNT.W, 'Claude Work', '#2f6fd0', PLAN.team, until(11, 30)),
+    view(ACCOUNT.C, 'Claude Client', '#12877d', PLAN.pro, until(12, 3)),
   ];
-  world.limits.set(ACCOUNT.P, limits(now, [38, next(now, 22, 10)], [91, next(now, 9, 0) + 2 * DAY]));
+  world.limits.set(ACCOUNT.P, limits(now, [38, next(now, 22, 10)], [91, friday(now)]));
   world.limits.set(ACCOUNT.W, limits(now, [100, next(now, 21, 0)], [34, next(now, 9, 0) + 3 * DAY]));
   world.limits.set(ACCOUNT.C, limits(now, [4, next(now, 23, 0)], [12, next(now, 9, 0) + 4 * DAY]));
 }

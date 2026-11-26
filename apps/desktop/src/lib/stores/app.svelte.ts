@@ -1,8 +1,8 @@
-// Facts from the core: app info, startup warnings, profiles, projects and chats.
+// Facts from the core: app info, startup warnings, projects and chats.
 
-import type { Api, AppInfo, AppWarning, Profile, ProjectItem, SessionListItem } from '$lib/ipc/client';
+import type { Api, AppInfo, AppWarning, ProjectItem, SessionListItem } from '$lib/ipc/client';
 
-export type AppApi = Pick<Api, 'appInfo' | 'listProfiles' | 'listSessions' | 'projectsList'>;
+export type AppApi = Pick<Api, 'appInfo' | 'listSessions' | 'projectsList'>;
 
 /** The chats and the projects, as the core has them. */
 export interface Lists {
@@ -24,7 +24,6 @@ type Answer<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message
 export class AppStore {
   info = $state<AppInfo | null>(null);
   // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
-  profiles = $state.raw<Profile[]>([]);
   /** In the core's order: by folder, so the projects of one parent folder stand together. */
   projects = $state.raw<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
@@ -61,17 +60,15 @@ export class AppStore {
 
   async load(): Promise<void> {
     this.loading = true;
-    const [info, profiles, sessions, projects] = await Promise.all([
+    const [info, sessions, projects] = await Promise.all([
       ask(() => this.#api.appInfo()),
-      ask(() => this.#api.listProfiles()),
       ask(() => this.#api.listSessions(true)),
       ask(() => this.#api.projectsList()),
     ]);
     if (info?.status === 'ok') this.info = info.data;
-    if (profiles?.status === 'ok') this.profiles = profiles.data;
     this.#takeSessions(sessions);
     this.#takeProjects(projects);
-    this.unreachable = [info, profiles, sessions, projects].includes(null);
+    this.unreachable = [info, sessions, projects].includes(null);
     this.loading = false;
     this.loaded = true;
   }
@@ -86,12 +83,6 @@ export class AppStore {
     const sessions = await ask(() => this.#api.listSessions(true));
     this.#takeSessions(sessions);
     this.unreachable = sessions === null;
-  }
-
-  async reloadProfiles(): Promise<void> {
-    const profiles = await ask(() => this.#api.listProfiles());
-    if (profiles?.status === 'ok') this.profiles = profiles.data;
-    this.unreachable = profiles === null;
   }
 
   /** A read that failed keeps the list there was. */
@@ -153,10 +144,6 @@ export class AppStore {
 
   project(id: string): ProjectItem | undefined {
     return this.projects.find((p) => p.id === id);
-  }
-
-  profile(id: string): Profile | undefined {
-    return this.profiles.find((p) => p.id === id);
   }
 
   chat(id: string): SessionListItem | undefined {

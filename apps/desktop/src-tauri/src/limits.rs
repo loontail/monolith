@@ -62,6 +62,8 @@ impl LimitKind {
     fn of(w: &PlanWindow) -> Option<LimitKind> {
         match w.window.as_str() {
             o if o.starts_with("overage") => None,
+            // Other programs' use of the account: no chat waits for it.
+            "seven_day_oauth_apps" => None,
             "seven_day_opus" => Some(LimitKind::Model("Opus".into())),
             "seven_day_sonnet" => Some(LimitKind::Model("Sonnet".into())),
             "model_scoped" => Some(LimitKind::Model(w.label.clone().unwrap_or_default())),
@@ -78,7 +80,8 @@ impl LimitKind {
 }
 
 /// The window refuses requests: the CLI said so, or a plan-usage answer (which has no status)
-/// says that all of it is used.
+/// says that all of it is used. The UI's `limitState` (lib/accounts/limits.ts) has the same table
+/// of cases.
 fn refuses(w: &PlanWindow) -> bool {
     match w.status.as_deref() {
         Some(status) => status == "rejected",
@@ -92,6 +95,10 @@ pub(crate) fn blocked_until(limits: &PlanLimits, now: Timestamp) -> BTreeMap<Lim
     let mut until: BTreeMap<LimitKind, Option<Timestamp>> = BTreeMap::new();
     for w in limits.windows.iter().filter(|w| refuses(w)) {
         let Some(kind) = LimitKind::of(w) else { continue };
+        // The account goes on with extra usage.
+        if kind == LimitKind::General && limits.using_extra {
+            continue;
+        }
         if w.resets_at.is_some_and(|at| at <= now) {
             continue;
         }
@@ -182,14 +189,14 @@ impl LimitWatch {
         self.ensure_checking(&mut inner);
     }
 
-    /// The account's record changed: `fresh` is what `session` just reported, `limits` the record
-    /// with it.
+    /// The account's record changed: `fresh` is what `session` just reported (none: the user's
+    /// "Check"), `limits` the record with it.
     pub(crate) fn note(
         self: &Arc<Self>,
         profile: &ProfileId,
         limits: &PlanLimits,
         fresh: &[PlanWindow],
-        session: &SessionId,
+        session: Option<&SessionId>,
         now: Timestamp,
     ) {
         let blocked = blocked_until(limits, now);
@@ -204,7 +211,7 @@ impl LimitWatch {
             let met = fresh.iter().any(|w| refuses(w) && LimitKind::of(w).as_ref() == Some(&kind));
             let armed = inner.armed.entry((profile.clone(), kind)).or_insert(Armed { until, session: None });
             armed.until = until;
-            if met {
+            if met && let Some(session) = session {
                 armed.session = Some(session.clone());
             }
         }
@@ -354,7 +361,7 @@ mod tests {
     }
 
     fn limits(windows: Vec<PlanWindow>) -> PlanLimits {
-        PlanLimits { windows }
+        PlanLimits { windows, ..PlanLimits::default() }
     }
 
     fn blocked(windows: Vec<PlanWindow>) -> Vec<(LimitKind, i64)> {
@@ -390,6 +397,18 @@ mod tests {
         assert_eq!(blocked(vec![w("five_hour", None, Some(100.0), Some(2))]), [(General, 2)]);
         assert!(blocked(vec![w("five_hour", None, Some(99.6), Some(2))]).is_empty());
         assert!(blocked(vec![w("five_hour", Some("allowed"), Some(104.0), Some(2))]).is_empty());
+        // What other programs use of the account stops no chat.
+        assert!(blocked(vec![rejected("seven_day_oauth_apps", 5)]).is_empty());
+    }
+
+    /// The CLI goes on with extra usage: the account is not blocked, a model's own limit stands.
+    #[test]
+    fn extra_usage_in_use_blocks_nothing_of_the_account() {
+        let mut record = limits(vec![rejected("five_hour", 2), rejected("seven_day_opus", 30)]);
+        assert_eq!(blocked_until(&record, NOW).len(), 2);
+        record.using_extra = true;
+        let left: Vec<LimitKind> = blocked_until(&record, NOW).into_keys().collect();
+        assert_eq!(left, [model("Opus")]);
     }
 
     #[test]
@@ -427,7 +446,7 @@ mod tests {
     /// What a chat reported, as sessions/usage.rs hands it over (the record is the report here).
     fn report(watch: &Arc<LimitWatch>, profile: &str, session: &str, now: Timestamp, windows: Vec<PlanWindow>) {
         let fresh = windows.clone();
-        watch.note(&p(profile), &limits(windows), &fresh, &s(session), now);
+        watch.note(&p(profile), &limits(windows), &fresh, Some(&s(session)), now);
     }
 
     fn due(watch: &LimitWatch, now: Timestamp) -> Vec<(String, LimitKind, Option<String>)> {
@@ -444,14 +463,14 @@ mod tests {
         report(&watch, "work1234", "s2", at(1), vec![rejected("five_hour", 2), rejected("seven_day", 5)]);
         // Another window's news keeps the chat that met the limit.
         let record = limits(vec![rejected("five_hour", 2), rejected("seven_day", 5)]);
-        watch.note(&p("work1234"), &record, &[w("overage", Some("allowed"), None, None)], &s("s3"), at(1));
+        watch.note(&p("work1234"), &record, &[w("overage", Some("allowed"), None, None)], Some(&s("s3")), at(1));
         report(&watch, "home1234", "s4", at(1), vec![rejected("five_hour", 4)]);
         assert!(due(&watch, at(2)).is_empty(), "the five-hour reset is not the last one");
         assert_eq!(due(&watch, at(4)), [("home1234".into(), LimitKind::General, Some("s4".into()))]);
         assert_eq!(due(&watch, at(5)), [("work1234".into(), LimitKind::General, Some("s2".into()))]);
         assert!(due(&watch, at(6)).is_empty(), "once");
         // The record still names the past reset: nothing arms again.
-        watch.note(&p("work1234"), &record, &[], &s("s2"), at(6));
+        watch.note(&p("work1234"), &record, &[], Some(&s("s2")), at(6));
         assert!(due(&watch, at(9)).is_empty());
     }
 
@@ -484,7 +503,7 @@ mod tests {
             &p("work1234"),
             &limits(vec![armed, other.clone()]),
             std::slice::from_ref(&other),
-            &s("s1"),
+            Some(&s("s1")),
             Timestamp(at(2).0 + 10),
         );
         assert_eq!(due(&watch, at(3)), [("work1234".into(), LimitKind::General, Some("s1".into()))]);
@@ -551,7 +570,7 @@ mod tests {
             &p("work1234"),
             &limits(vec![window.clone()]),
             std::slice::from_ref(&window),
-            &s("s1"),
+            Some(&s("s1")),
             Timestamp(until.0 - 300),
         );
         rx.recv_timeout(Duration::from_secs(10)).unwrap();

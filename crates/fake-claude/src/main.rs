@@ -119,6 +119,7 @@ fn run(argv: &[String]) -> i32 {
         }
         cli::Invocation::Agents { parsed } => commands::agents(&parsed),
         cli::Invocation::AuthLogin { parsed } => commands::auth_login(&parsed),
+        cli::Invocation::AuthLogout => commands::auth_logout(),
         cli::Invocation::McpLogin { name, parsed } => {
             if parsed.flag("help") {
                 println!(
@@ -172,10 +173,6 @@ fn run(argv: &[String]) -> i32 {
             }
             commands::plugin_list(&parsed)
         }
-        cli::Invocation::NotSimulated(what) => {
-            eprintln!("fake-claude: '{what}' is not simulated");
-            log::log("not_simulated", json!({ "command": what }));
-            1
-        }
+        cli::Invocation::NotSimulated(what) => commands::not_simulated(&what),
     }
 }
