@@ -41,12 +41,14 @@
   let when = $derived(formatDateTime(item.ts));
 </script>
 
+<!-- Alt+Up and Alt+Down focus the bubble, whose menu Shift+F10 opens; a message of files alone is
+     focused as a whole. -->
 <div
   class="flex flex-col items-end gap-2"
   role="article"
   aria-label={item.text || t('user.files')}
   tabindex="-1"
-  data-message
+  data-message={item.text ? undefined : ''}
   data-user-message
 >
   {#if item.attachments.length > 0}
@@ -89,6 +91,8 @@
                   'max-w-[78%] rounded-xl bg-selected px-[15px] py-[9px] @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
+                tabindex="-1"
+                data-message
                 data-measure="bubble"
               >
                 <!-- A fade over the last lines of a cut message. -->

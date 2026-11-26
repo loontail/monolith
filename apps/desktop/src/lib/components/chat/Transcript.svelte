@@ -186,13 +186,15 @@
     if (row) list?.scrollToKey(row.key);
   }
 
-  /** Alt+Up and Alt+Down go from message to message. */
+  /** Alt+Up and Alt+Down go from message to message, the answers' texts among them. */
   function onkeydown(event: KeyboardEvent): void {
     if (!event.altKey || event.ctrlKey || event.shiftKey) return;
     const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
     if (by === 0) return;
     event.preventDefault();
-    const messages = rows.filter((r) => r.kind === 'user' || r.kind === 'injected');
+    const messages = rows.filter(
+      (r) => r.kind === 'user' || r.kind === 'injected' || (r.kind === 'text' && !r.item.report),
+    );
     const at = document.activeElement?.closest<HTMLElement>('[data-key]')?.dataset.key;
     const here = messages.findIndex((r) => r.key === at);
     const next = here >= 0 ? messages[here + by] : by < 0 ? messages.at(-1) : messages[0];
