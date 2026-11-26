@@ -80,7 +80,12 @@
   <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
 {/snippet}
 
-<div class="sticky -top-3.5 z-sticky -mx-3.5 -mt-3.5 surface-own px-3.5 pt-3.5 pb-0.5" data-log-filter>
+<!-- Sticky under the tabs: a 2 px band of the panel's colour under the chips covers the rows that
+     pass below, and takes no room, so the card starts 18 px under the chips as drawn. -->
+<div
+  class="sticky -top-3.5 z-sticky -mx-3.5 -mt-3.5 -mb-0.5 surface-own px-3.5 pt-3.5 pb-0.5"
+  data-log-filter
+>
   <Chips
     label={t('ctx.log.label')}
     items={[
