@@ -23,6 +23,7 @@ import FileBlame from './FileBlame.svelte';
 import FileDiff from './FileDiff.svelte';
 import FilePopover from './FilePopover.svelte';
 import FileStrip from './FileStrip.svelte';
+import FileTab from './FileTab.svelte';
 import FindBar from './FindBar.svelte';
 import GitState from './GitState.svelte';
 
@@ -284,5 +285,37 @@ describe('Diff and Blame of a file', () => {
     await cleanup();
     mountOf(GitState, { view, reading: '', projectId: 'p1', root: { kind: 'worktree' }, onretry });
     expect(document.querySelector('[data-state-view] button')).toBeNull();
+  });
+});
+
+describe('a file’s tab and its project’s repositories', () => {
+  it('watches them once while it shows, as the file changes and their list is read', async () => {
+    const fake = fakeGitApi();
+    const watch = vi.fn(fake.gitWatch);
+    const unwatch = vi.fn(fake.gitUnwatch);
+    const lists = vi.fn(fake.gitRepos);
+    useGitApi({ ...fake, gitWatch: watch, gitUnwatch: unwatch, gitRepos: lists });
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileTab, { tab, visible: true });
+    await vi.waitFor(() => expect(lists).toHaveBeenCalled());
+    await settle();
+    expect(watch).toHaveBeenCalledTimes(1);
+    const read = lists.mock.calls.length;
+    // New versions of the file on disk, and the list read again (as the watch tells of a new
+    // repository): the tab shows them, the watch goes on.
+    for (const tag of ['t2', 't3', 't4']) {
+      const version = { size: TEXT.length, mtimeMs: 1, tag, sha256: null };
+      doc.stat = { isDir: false, size: TEXT.length, version } as FileDoc['stat'];
+      await settle();
+    }
+    await git.rescan('p1');
+    for (let i = 0; i < 5; i++) await settle();
+    expect([watch.mock.calls.length, unwatch.mock.calls.length, lists.mock.calls.length]).toEqual([
+      1,
+      0,
+      read + 1,
+    ]);
+    await cleanup();
+    expect(unwatch).toHaveBeenCalledTimes(1);
   });
 });
