@@ -11,6 +11,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type {
   FileAccess,
+  FileVersion,
   FsChangeBatch,
   FsStat,
   RootInfo,
@@ -56,6 +57,8 @@ export interface BufferHandle {
   renamed?(oldKey: string): void;
   /** The text, `\n` between lines (find in files searches it in place of the disk's). */
   text?(): string;
+  /** The disk's version the text was read at or last saved as. */
+  diskVersion?(): FileVersion;
   /** The selection when it is one range on one line (find in files takes it as its text). */
   selection?(): string;
   /**

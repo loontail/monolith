@@ -613,6 +613,10 @@ export class Buffer implements BufferHandle {
     return this.state.doc.toString();
   }
 
+  diskVersion(): FileVersion {
+    return this.disk.version;
+  }
+
   selection(): string {
     const { ranges, main } = this.state.selection;
     if (ranges.length !== 1 || main.empty) return '';

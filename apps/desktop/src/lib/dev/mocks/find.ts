@@ -52,8 +52,14 @@ function problemOf(o: SearchOptions): Problem | null {
       return { error: 'invalidPattern', reason: 'unclosed group' };
     }
   }
-  const bad = (g: string) =>
-    (g.match(/\[/gu)?.length ?? 0) !== (g.match(/\]/gu)?.length ?? 0) || /\{[^}]*$/u.test(g);
+  const bad = (g: string) => {
+    try {
+      new RegExp(globSource(g), 'u');
+      return false;
+    } catch {
+      return true;
+    }
+  };
   if (o.include.some(bad)) return { error: 'invalidInclude', reason: 'not a valid pattern' };
   if (o.exclude.some(bad)) return { error: 'invalidExclude', reason: 'not a valid pattern' };
   return null;
@@ -67,7 +73,44 @@ function matcher(o: SearchOptions): RegExp {
   return new RegExp(word, o.caseSensitive ? 'gu' : 'giu');
 }
 
-/** A glob as the core reads it, for the mocks: `*` within a part, `**` across parts. */
+/** A glob's text as a regular expression: `*` within a part, `**` across parts, `?`, classes, `{a,b}`. */
+function globSource(g: string): string {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i] ?? '';
+    if (c === '*' && g[i + 1] === '*') {
+      out += '.*';
+      i++;
+    } else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else if (c === '[') {
+      // A `]` first in the class is one of its characters.
+      let j = i + 1;
+      const negated = g[j] === '!';
+      if (negated) j++;
+      let body = '';
+      if (g[j] === ']') {
+        body += '\\]';
+        j++;
+      }
+      for (; j < g.length && g[j] !== ']'; j++) body += (g[j] ?? '').replace(/[\\^\]]/u, '\\$&');
+      if (j >= g.length) throw new SyntaxError('an unclosed class');
+      out += `[${negated ? '^' : ''}${body}]`;
+      i = j;
+    } else if (c === '{') {
+      out += '(?:';
+      depth++;
+    } else if (c === '}') {
+      out += ')';
+      depth--;
+    } else if (c === ',' && depth > 0) out += '|';
+    else out += c.replace(/[.+^$()|\\]/u, '\\$&');
+  }
+  return out;
+}
+
+/** A glob as the core reads it, for the mocks. */
 function globMatches(glob: string, path: string): boolean {
   const g = glob
     .trim()
@@ -75,15 +118,7 @@ function globMatches(glob: string, path: string): boolean {
     .replace(/^\.?\//u, '')
     .replace(/\/$/u, '');
   if (!g) return false;
-  const re = g
-    .split('**')
-    .map((part) =>
-      part
-        .replace(/[.+^$()|[\]\\]/gu, '\\$&')
-        .replaceAll('*', '[^/]*')
-        .replaceAll('?', '[^/]'),
-    )
-    .join('.*');
+  const re = globSource(g);
   const anchored = g.includes('/') || g.startsWith('**') ? `^${re}(?:/.*)?$` : `(?:^|/)${re}(?:/.*)?$`;
   return new RegExp(anchored, 'iu').test(path);
 }

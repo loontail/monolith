@@ -377,4 +377,19 @@ mod tests {
         assert!(glob_set(&["  ".into()]).unwrap().is_none());
         assert_eq!(glob_set(&["a[".into()]).err(), Some(FsErrorCode::Invalid));
     }
+
+    /// The UI's "Find in folder" puts each character a glob reads into a class of its own
+    /// (`[[]`, `[]]`, `[{]`, `[*]`, …): the folder matches as it is named.
+    #[test]
+    fn a_folder_escaped_into_classes_matches_only_itself() {
+        let g = glob_set(&["app/[[]slug[]]/**".into()]).unwrap().unwrap();
+        assert!(g.is_match("app/[slug]/page.tsx"));
+        for p in ["app/s/page.tsx", "app/g/x.ts", "app/slug/page.tsx"] {
+            assert!(!g.is_match(p), "{p}");
+        }
+        let g = glob_set(&["a[{]b[,]c[}][*][?]/**".into()]).unwrap().unwrap();
+        assert!(g.is_match("a{b,c}*?/x.rs"));
+        assert!(!g.is_match("ab/x.rs"));
+        assert!(!g.is_match("a{b,c}xy/x.rs"));
+    }
 }

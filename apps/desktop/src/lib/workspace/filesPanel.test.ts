@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
-import { filesPanel, rootFor, sameWant, wantOf } from './filesPanel.svelte';
+import { filesPanel, keepPlace, replacedWords, rootFor, sameWant, wantOf } from './filesPanel.svelte';
 
 const root = (id: string, kind: RootInfo['kind'], path: string, isFile = false) =>
   ({ id, kind, path, name: id, readOnly: false, isFile }) as RootInfo;
@@ -77,6 +77,44 @@ describe('the folder of the Files panel (files-editor.md 2.1)', () => {
     expect(sameWant(a, { ...a, base: 'C:\\B' })).toBe(false);
     expect(sameWant(null, null)).toBe(true);
     expect(sameWant(a, null)).toBe(false);
+  });
+
+  it('keeps the folder on screen across tabs of the same folder', () => {
+    const scope = { kind: 'project' as const, id: 'p1' };
+    const shown = { scope, root: root('p', 'project', 'C:\\src\\atlas') };
+    // Another tab of the folder: new objects of the same values.
+    expect(keepPlace(shown, { scope: { ...scope }, root: { ...shown.root } })).toBe(shown);
+    const other = { scope, root: ROOTS[1] as RootInfo };
+    expect(keepPlace(shown, other)).toBe(other);
+    const ofChat = { scope: { kind: 'chat' as const, id: 'c1' }, root: shown.root };
+    expect(keepPlace(shown, ofChat)).toBe(ofChat);
+    expect(keepPlace(shown, null)).toBeNull();
+    expect(keepPlace(null, shown)).toBe(shown);
+  });
+});
+
+describe('the Git tab and the words of a replace', () => {
+  it('shows the Git tab’s checkout when it is a root of the project, else the project', () => {
+    const git = tab({ kind: 'git' });
+    const worktree = wantOf(git, null, 'p1', none, 'c:\\wt\\atlas-1');
+    expect(worktree && rootFor(worktree, ROOTS)?.id).toBe('w');
+    const elsewhere = wantOf(git, null, 'p1', none, 'D:\\other');
+    expect(elsewhere && rootFor(elsewhere, ROOTS)?.id).toBe('p');
+    expect(wantOf(tab({ kind: 'new' }), null, 'p1', none, 'c:\\wt\\atlas-1')?.base).toBeUndefined();
+  });
+
+  it('never says Replaced when nothing was written', () => {
+    const base = { replaced: 0, files: 0, conflicts: 0, failed: 0 };
+    expect(replacedWords({ ...base, failed: 6000 })).toEqual(['find.done.noneFailed']);
+    expect(replacedWords({ ...base, failed: 1 })).toEqual(['find.done.noneFailedOne']);
+    expect(replacedWords({ ...base, conflicts: 2 })).toEqual(['find.done.noneChanged']);
+    expect(replacedWords({ ...base, conflicts: 1 })).toEqual(['find.done.noneChangedOne']);
+    expect(replacedWords({ ...base, replaced: 4, files: 2 })).toEqual(['find.done.replaced']);
+    expect(replacedWords({ ...base, replaced: 4, files: 2, conflicts: 1 })).toEqual(['find.done.changedOne']);
+    expect(replacedWords({ ...base, replaced: 4, files: 2, failed: 3 })).toEqual([
+      'find.done.failed',
+      { n: 3 },
+    ]);
   });
 });
 

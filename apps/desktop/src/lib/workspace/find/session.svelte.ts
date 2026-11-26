@@ -14,6 +14,7 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import type {
+  FileVersion,
   FsChangeBatch,
   QuickOpenItem,
   ReplaceOutcome_Serialize,
@@ -49,14 +50,17 @@ export type FindApi = Pick<
 export interface FindEditor {
   /** Its text, with `\n` between lines. */
   text(): string;
+  /** The disk's version its text is, while it has no unsaved edits; null with unsaved edits. */
+  clean(): FileVersion | null;
   /** Replaces its text as one undoable edit; the way back while the text is still that, or null. */
   replace(next: string): (() => boolean) | null;
 }
 
 /** What a replace did, for its notice. */
 export interface Replaced {
-  /** Matches replaced. */
+  /** Matches replaced, and the files they were in (none: nothing was written). */
   replaced: number;
+  files: number;
   /** Files that changed after the search, and files that could not be written. */
   conflicts: number;
   failed: number;
@@ -105,14 +109,40 @@ export const NAMES = 5;
 export const MORE_NAMES = 50;
 /** Context lines before and after a match line. */
 export const CONTEXT = 2;
+/** Files one `ws_replace` takes: the core's cap, as many as a search shows lines. */
+export const REPLACE_FILES = MORE_LINES;
 
-/** The comma-separated globs of a filter field. */
+/** The comma-separated globs of a filter field; a comma inside `[...]` or `{...}` is the glob's. */
 export function splitGlobs(text: string): string[] {
-  return text
-    .split(',')
-    .map((g) => g.trim())
-    .filter((g) => g !== '');
+  const out: string[] = [];
+  let depth = 0;
+  let classAt = -1;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (classAt >= 0) {
+      // A `]` first in a class (`[]]`, `[!]]`) is one of its characters.
+      const first = i === classAt + 1 || (i === classAt + 2 && text[classAt + 1] === '!');
+      if (c === ']' && !first) classAt = -1;
+    } else if (c === '[') classAt = i;
+    else if (c === '{') depth++;
+    else if (c === '}') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) {
+      out.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(text.slice(from));
+  return out.map((g) => g.trim()).filter((g) => g !== '');
 }
+
+/** A path as a glob that matches just it: every character a glob reads stands in a class of its own. */
+export function escapeGlob(path: string): string {
+  return path.replace(/[[\]{}*?,]/gu, (c) => `[${c}]`);
+}
+
+/** The glob of everything in a folder of the root; none for the root itself. */
+export const folderGlob = (folder: string): string => (folder ? `${escapeGlob(folder)}/**` : '');
 
 function errorOf(code: string, reason: string): FindError {
   if (code === 'invalidPattern') return { kind: 'pattern', reason };
@@ -280,11 +310,23 @@ export class FindSession {
     this.#typing = setTimeout(() => void this.run(), TYPE_MS);
   }
 
-  /** The results are those of what the fields say now. */
+  /** The results are those of what the fields say now (which files are open aside). */
   get upToDate(): boolean {
     const ran = this.ran;
     if (!ran || this.status === 'waiting') return false;
-    return JSON.stringify(ran.options) === JSON.stringify(this.options());
+    const { only, ...asked } = ran.options;
+    return (only != null) === this.openOnly && JSON.stringify(asked) === JSON.stringify(this.options());
+  }
+
+  /** "Replace all" may be asked: Replace is on, results are left in the list, and nothing runs. */
+  get canReplaceAll(): boolean {
+    return (
+      this.showReplace &&
+      !this.replacing &&
+      this.status !== 'running' &&
+      this.status !== 'waiting' &&
+      this.files.some((f) => !this.dismissed.has(pathKey(f.path)))
+    );
   }
 
   /** Stops the search in flight; what it found stays. */
@@ -336,6 +378,8 @@ export class FindSession {
       return;
     }
     const keepFolds = this.ran !== null && this.ran.options.pattern === this.query && this.lines > LINES;
+    // "Show more" of the names was for the text it was asked with.
+    if (this.ran?.options.pattern !== this.query) this.#namesLimit = NAMES;
     this.#cancel();
     const run = this.#run;
     const options = this.options();
@@ -376,6 +420,8 @@ export class FindSession {
       this.status = 'failed';
       this.error = errorOf(r.error, r.reason);
       this.ran = null;
+      // A filter's reason shows under its field: the row folded, it would show nowhere.
+      if (this.error.kind === 'include' || this.error.kind === 'exclude') this.showFilter = true;
     } else if (this.status === 'running') this.#id = r.id;
   }
 
@@ -546,11 +592,13 @@ export class FindSession {
     const again: string[] = [];
     let replaced = 0;
     let failed = 0;
-    let undoDisk: number | null = null;
+    /** The core's undo of each part written, and the files it wrote. */
+    const undoDisk: { id: number; files: number }[] = [];
     try {
       for (const e of plan.editors) {
         const editor = this.#deps.editor(ran.root, e.path);
-        if (!editor) {
+        // A file the search read from the disk: the editor must still hold that version, unedited.
+        if (!editor || (e.version !== null && !sameVersion(editor.clean(), e.version))) {
           again.push(e.path);
           continue;
         }
@@ -570,24 +618,28 @@ export class FindSession {
         replaced += r.data.replaced;
         done.set(pathKey(e.path), e.lines);
       }
-      if (plan.disk.length > 0) {
+      for (let at = 0; at < plan.disk.length; at += REPLACE_FILES) {
+        const part = plan.disk.slice(at, at + REPLACE_FILES);
         const r = await this.#deps.api
-          .wsReplace(ran.root.id, options, with_, preserve, plan.disk)
+          .wsReplace(ran.root.id, options, with_, preserve, part)
           .catch(() => null);
-        if (r?.status !== 'ok') failed += plan.disk.length;
-        else {
-          undoDisk = r.data.undo;
-          // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
-          const lines = new Map(plan.disk.map((f) => [pathKey(f.path), f.lines]));
-          for (const o of r.data.outcomes as ReplaceOutcome_Serialize[]) {
-            if (o.error === 'conflict') again.push(o.path);
-            else if (o.error) failed++;
-            else {
-              replaced += o.replaced;
-              done.set(pathKey(o.path), lines.get(pathKey(o.path)) ?? []);
-            }
+        if (r?.status !== 'ok') {
+          failed += part.length;
+          continue;
+        }
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+        const lines = new Map(part.map((f) => [pathKey(f.path), f.lines]));
+        let wrote = 0;
+        for (const o of r.data.outcomes as ReplaceOutcome_Serialize[]) {
+          if (o.error === 'conflict') again.push(o.path);
+          else if (o.error) failed++;
+          else {
+            replaced += o.replaced;
+            wrote++;
+            done.set(pathKey(o.path), lines.get(pathKey(o.path)) ?? []);
           }
         }
+        if (r.data.undo !== null) undoDisk.push({ id: r.data.undo, files: wrote });
       }
     } finally {
       this.replacing = false;
@@ -606,20 +658,26 @@ export class FindSession {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
     const touched = [...new Set([...plan.disk.map((f) => f.path), ...plan.editors.map((e) => e.path)])];
     const undo =
-      backs.length > 0 || undoDisk !== null
+      backs.length > 0 || undoDisk.length > 0
         ? async () => {
             let conflicts = 0;
-            for (const back of backs.reverse()) if (!back()) conflicts++;
-            if (undoDisk !== null) {
-              const r = await this.#deps.api.wsReplaceUndo(undoDisk).catch(() => null);
+            for (const back of [...backs].reverse()) if (!back()) conflicts++;
+            for (const part of [...undoDisk].reverse()) {
+              const r = await this.#deps.api.wsReplaceUndo(part.id).catch(() => null);
               if (r?.status === 'ok') conflicts += r.data.filter((o) => o.error).length;
-              else conflicts += done.size - backs.length;
+              else conflicts += part.files;
             }
             if (conflicts > 0) this.#deps.undone({ conflicts });
             // What came back is found again.
             if (this.ran === ran) await this.refresh(touched);
           }
         : null;
-    this.#deps.replaced({ replaced, conflicts: again.length, failed, undo });
+    this.#deps.replaced({ replaced, files: done.size, conflicts: again.length, failed, undo });
   }
+}
+
+/** Two versions of a file are the same bytes: by their hashes when both have one, else by size and time. */
+export function sameVersion(a: FileVersion | null, b: FileVersion): boolean {
+  if (!a) return false;
+  return a.sha256 && b.sha256 ? a.sha256 === b.sha256 : a.tag === b.tag;
 }

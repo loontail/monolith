@@ -20,8 +20,8 @@ use std::sync::Arc;
 
 use monolith_core::RootId;
 use monolith_core::search::{
-    OVERLAY_BYTES, OVERLAY_CAP, QuickOpenResult, ReplaceFile, ReplaceOutcome, ReplaceResult, ReplacedText, SearchEvent,
-    SearchOptions, SearchOverlay, SearchSummary,
+    OVERLAY_BYTES, OVERLAY_CAP, QuickOpenResult, ReplaceFile, ReplaceOutcome, ReplaceResult, ReplacedText,
+    SEARCH_LINE_MAX, SearchEvent, SearchOptions, SearchOverlay, SearchSummary,
 };
 use monolith_workspace::Workspace;
 use monolith_workspace::search::Problem;
@@ -31,8 +31,9 @@ use tauri::ipc::Channel;
 use super::{blocking, fs_error};
 use crate::runtime::{CommandError, CommandErrorKind};
 
-/// Files one replace takes at most.
-const REPLACE_CAP: usize = 5_000;
+/// Files one replace takes at most: as many as a search shows lines (each file has one at least),
+/// so "Replace all" of what a search shows is one replace with one undo.
+const REPLACE_CAP: usize = SEARCH_LINE_MAX;
 
 /// A search that cannot run: its code (`invalidPattern`, `multiline`, `invalidInclude`,
 /// `invalidExclude`) and, for a pattern, the regex engine's reason (never the pattern).

@@ -3,7 +3,9 @@ import type { SearchLine } from '$lib/ipc/bindings';
 import { clear, forget, recent, remember, RECENT_MAX, type RecentSearch } from './history';
 import { comparePaths, type FoundFile, merge, replaceFiles } from './merge';
 import { lineKey, replacePlan } from './plan';
+import { fitOverlays, OVERLAY_BYTES, OVERLAYS, utf8Length } from './overlays';
 import { buildRows, offsets, results, type Row, rowAt, type RowsInput } from './rows';
+import { escapeGlob, folderGlob, splitGlobs } from './session.svelte';
 
 const version = { size: 1, mtimeMs: 0, tag: 't', sha256: 'abc' };
 
@@ -76,8 +78,8 @@ describe('the plan of a replace', () => {
     });
     expect(plan.disk).toEqual([{ path: 'a.rs', version, lines: [1, 3] }]);
     expect(plan.editors).toEqual([
-      { path: 'open.rs', lines: [4] },
-      { path: 'dirty.rs', lines: [1] },
+      { path: 'open.rs', version, lines: [4] },
+      { path: 'dirty.rs', version: null, lines: [1] },
     ]);
     expect([plan.matches, plan.leftOut]).toEqual([8, 3]);
     const one = replacePlan({
@@ -216,5 +218,43 @@ describe('the rows of the results', () => {
     expect(rowAt(tops, 28 + 24 * 10)).toBe(11);
     expect(rowAt(tops, 1e9)).toBe(rows.length - 1);
     expect(rowAt(offsets([]), 10)).toBe(0);
+  });
+});
+
+describe('the globs of a filter field', () => {
+  it('splits at commas, not inside a class or braces', () => {
+    expect(splitGlobs(' src/** , *.lock,,')).toEqual(['src/**', '*.lock']);
+    expect(splitGlobs('*.{ts,svelte}, a[,]b/**')).toEqual(['*.{ts,svelte}', 'a[,]b/**']);
+    expect(splitGlobs('[]],x, [!]],y')).toEqual(['[]]', 'x', '[!]]', 'y']);
+  });
+
+  it('puts a folder with glob characters in its name into classes', () => {
+    expect(folderGlob('app/[slug]')).toBe('app/[[]slug[]]/**');
+    expect(escapeGlob('a{b,c}*?')).toBe('a[{]b[,]c[}][*][?]');
+    expect(folderGlob('')).toBe('');
+    expect(splitGlobs(`${folderGlob('x,y')}, *.md`)).toEqual(['x[,]y/**', '*.md']);
+  });
+});
+
+describe('the unsaved texts one search takes', () => {
+  it('counts UTF-8 bytes as the core does', () => {
+    expect(utf8Length('abc')).toBe(3);
+    expect(utf8Length('é')).toBe(2);
+    expect(utf8Length('中文')).toBe(6);
+    expect(utf8Length('😀')).toBe(4);
+    expect(utf8Length('\ud800')).toBe(3);
+  });
+
+  it('leaves out what does not fit, by bytes and by count', () => {
+    const big = '中'.repeat(2_000_000); // 6 MB of UTF-8 in 2 million UTF-16 units
+    const fit = fitOverlays([
+      { path: 'a', text: big },
+      { path: 'b', text: big },
+      { path: 'c', text: 'small' },
+    ]);
+    expect(fit.map((o) => o.path)).toEqual(['a', 'c']);
+    expect(fit.reduce((n, o) => n + utf8Length(o.text), 0)).toBeLessThanOrEqual(OVERLAY_BYTES);
+    const many = Array.from({ length: OVERLAYS + 5 }, (_, i) => ({ path: `f${i}`, text: 'x' }));
+    expect(fitOverlays(many)).toHaveLength(OVERLAYS);
   });
 });

@@ -4,7 +4,7 @@
 // replaced here are left out and counted: guarded ones, ones that did not decode cleanly, a
 // read-only folder's, an editor that cannot be written.
 
-import type { ReplaceFile } from '$lib/ipc/bindings';
+import type { FileVersion, ReplaceFile } from '$lib/ipc/bindings';
 import { type FoundFile, pathKey } from './merge';
 
 /** Why a file is not replaced here. */
@@ -25,7 +25,8 @@ export interface PlanInput {
 
 export interface ReplacePlan {
   disk: ReplaceFile[];
-  editors: { path: string; lines: number[] }[];
+  /** With the disk's version the search read, or null when it read the editor's unsaved text. */
+  editors: { path: string; version: FileVersion | null; lines: number[] }[];
   /** Files with shown lines that are not replaced here. */
   leftOut: number;
   /** Matches on the lines that change. */
@@ -50,7 +51,7 @@ export function replacePlan({ files, dismissed, blocked, inEditor, only = null }
       continue;
     }
     const numbers = lines.map((l) => l.line);
-    if (editor) plan.editors.push({ path: f.path, lines: numbers });
+    if (editor) plan.editors.push({ path: f.path, version: f.overlay ? null : f.version, lines: numbers });
     else if (f.version) plan.disk.push({ path: f.path, version: f.version, lines: numbers });
     plan.matches += lines.reduce((n, l) => n + l.matches.length, 0);
   }

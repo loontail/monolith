@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  FileVersion,
   ReplaceFile,
   RootInfo,
   SearchEvent_Serialize,
@@ -9,7 +10,7 @@ import type {
 } from '$lib/ipc/bindings';
 import type { RecentSearch } from './history';
 import type { FoundFile } from './merge';
-import { type FindApi, type FindEditor, FindSession, type Replaced } from './session.svelte';
+import { type FindApi, type FindEditor, FindSession, REPLACE_FILES, type Replaced } from './session.svelte';
 
 const ROOT = { id: 'r1', path: 'C:\\src\\p', kind: 'project', readOnly: false } as RootInfo;
 
@@ -81,6 +82,8 @@ class FakeCore {
     searchRoot: async (_root, options, overlays, on) => {
       this.searches.push({ options, overlays });
       if (options.pattern.includes('(')) return { error: 'invalidPattern', reason: 'unclosed group' };
+      if (options.include.some((g) => g.endsWith('[')))
+        return { error: 'invalidInclude', reason: 'unclosed class' };
       const id = this.#next++;
       const go = () => {
         const over = new Map(overlays.map((o) => [o.path, o.text]));
@@ -151,11 +154,15 @@ class FakeCore {
   } as FindApi;
 }
 
-/** An editor over a text, with the way back. */
+/** An editor over a text, with the way back; clean, it is the version of its text (as the fake core makes them). */
 class FakeEditor implements FindEditor {
+  dirty = false;
   constructor(public value: string) {}
   text(): string {
     return this.value;
+  }
+  clean(): FileVersion | null {
+    return this.dirty ? null : { size: this.value.length, mtimeMs: 0, tag: this.value, sha256: this.value };
   }
   replace(next: string): () => boolean {
     const before = this.value;
@@ -270,6 +277,16 @@ describe('find in files, one folder (files-editor.md 2.2)', () => {
     expect(core.cancelled.length).toBe(1);
   });
 
+  it('shows the filter row when a filter cannot be used, the row folded or not', async () => {
+    const { session } = setup();
+    session.query = 'x';
+    session.include = 'src/[';
+    session.showFilter = false;
+    await session.run();
+    expect(session.error).toEqual({ kind: 'include' });
+    expect(session.showFilter).toBe(true);
+  });
+
   it('shows the first batch at once and later ones at most every 100 ms', async () => {
     let on: ((e: SearchEvent_Serialize) => void) | null = null;
     const emit = (e: SearchEvent_Serialize) => on?.(e);
@@ -356,13 +373,13 @@ describe('find in files, one folder (files-editor.md 2.2)', () => {
     core.texts.set('c.rs', 'old, edited elsewhere');
     const plan = session.plan();
     expect(plan?.leftOut).toBe(1);
-    expect(plan?.editors).toEqual([{ path: 'open.rs', lines: [2] }]);
+    expect(plan?.editors).toEqual([{ path: 'open.rs', version: core.version('open.rs'), lines: [2] }]);
     if (plan) await session.replace(plan);
     await settle();
     expect(core.texts.get('a.rs')).toBe('new one\nold two');
     expect(core.texts.get('b.rs')).toBe('new');
     expect(editors.get('open.rs')?.value).toBe('keep\nnew');
-    expect(said[0]).toMatchObject({ replaced: 3, conflicts: 1, failed: 0 });
+    expect(said[0]).toMatchObject({ replaced: 3, files: 3, conflicts: 1, failed: 0 });
     // Replaced lines left; the dismissed line and the changed file stay.
     expect(session.files.map((f) => [f.path, f.lines.map((l) => l.line)])).toEqual([
       ['.mcp.json', [1]],
@@ -391,6 +408,126 @@ describe('find in files, one folder (files-editor.md 2.2)', () => {
     await said[0]?.undo?.();
     expect(editors.get('e.rs')?.value).toBe('typed since');
     expect(undone).toEqual([1]);
+  });
+
+  it('replaces in a clean editor only while it holds the version the search read', async () => {
+    const { core, editors, said, session } = setup();
+    core.texts.set('a.ts', 'foo\nbar');
+    editors.set('a.ts', new FakeEditor('foo\nbar'));
+    session.query = 'foo';
+    session.replacement = 'x';
+    await session.run();
+    await settle();
+    // An agent rewrites the file and the clean editor reloads: `foo` is on another line now.
+    core.texts.set('a.ts', 'bar\nfoo');
+    const reloaded = editors.get('a.ts');
+    if (reloaded) reloaded.value = 'bar\nfoo';
+    const plan = session.plan();
+    if (plan) await session.replace(plan);
+    await settle();
+    expect(editors.get('a.ts')?.value).toBe('bar\nfoo');
+    expect(said[0]).toMatchObject({ replaced: 0, files: 0, conflicts: 1, undo: null });
+    // It was searched again, and shows where `foo` is now.
+    expect(session.files.map((f) => [f.path, f.lines.map((l) => l.line)])).toEqual([['a.ts', [2]]]);
+  });
+
+  it('says that nothing was replaced when the core wrote nothing', async () => {
+    const { core, said, session } = setup();
+    core.texts.set('a.rs', 'old');
+    session.query = 'old';
+    session.replacement = 'new';
+    await session.run();
+    await settle();
+    core.api.wsReplace = async () => ({
+      status: 'error',
+      error: { kind: 'invalidValue', code: null, message: '' },
+    });
+    const plan = session.plan();
+    if (plan) await session.replace(plan);
+    expect(said[0]).toMatchObject({ replaced: 0, files: 0, failed: 1, undo: null });
+    expect(core.texts.get('a.rs')).toBe('old');
+  });
+
+  it('sends a replace of more files than one core call takes in parts, with one undo for all', async () => {
+    const { core, said, session } = setup();
+    core.texts.set('a.rs', 'old');
+    session.query = 'old';
+    session.replacement = 'new';
+    await session.run();
+    await settle();
+    const parts: number[] = [];
+    let undo = 0;
+    core.api.wsReplace = async (_root, _options, _with, _preserve, files) => {
+      parts.push(files.length);
+      return {
+        status: 'ok',
+        data: {
+          outcomes: files.map((f) => ({ path: f.path, replaced: 1, error: null, version: null })),
+          undo: ++undo,
+        },
+      };
+    };
+    const version = core.version('a.rs');
+    const disk = Array.from({ length: REPLACE_FILES + 3 }, (_, i) => ({
+      path: `f${i}.rs`,
+      version,
+      lines: [1],
+    }));
+    await session.replace({ disk, editors: [], leftOut: 0, matches: disk.length });
+    expect(parts).toEqual([REPLACE_FILES, 3]);
+    expect(said[0]).toMatchObject({ replaced: REPLACE_FILES + 3, files: REPLACE_FILES + 3, failed: 0 });
+    await said[0]?.undo?.();
+    expect(core.undone).toEqual([2, 1]);
+  });
+
+  it('asks Replace all only with Replace on, results there and nothing running', async () => {
+    const { core, session } = setup();
+    core.texts.set('a.rs', 'old');
+    session.query = 'old';
+    await session.run();
+    await settle();
+    expect(session.canReplaceAll).toBe(false);
+    session.showReplace = true;
+    expect(session.canReplaceAll).toBe(true);
+    session.dismiss('a.rs');
+    expect(session.canReplaceAll).toBe(false);
+    session.dismissed.clear();
+    session.edited();
+    expect(session.canReplaceAll).toBe(false);
+  });
+
+  it('is up to date after a search of the open files only', async () => {
+    const { core, editors, session } = setup();
+    core.texts.set('a.rs', 'needle');
+    editors.set('a.rs', new FakeEditor('needle'));
+    session.openOnly = true;
+    session.query = 'needle';
+    await session.run();
+    await settle();
+    expect(core.searches[0]?.options.only).toEqual(['a.rs']);
+    expect(session.upToDate).toBe(true);
+    session.openOnly = false;
+    expect(session.upToDate).toBe(false);
+  });
+
+  it('shows 5 names first, 50 after Show more, and 5 again for a new text', async () => {
+    const { core, session } = setup();
+    for (let i = 0; i < 8; i++) {
+      core.texts.set(`util${i}.rs`, 'x');
+      core.texts.set(`config${i}.rs`, 'x');
+    }
+    session.query = 'util';
+    await session.run();
+    await settle();
+    expect(session.names).toHaveLength(5);
+    expect(session.namesMore).toBe(true);
+    session.moreNames();
+    await settle();
+    expect(session.names).toHaveLength(8);
+    session.query = 'config';
+    await session.run();
+    await settle();
+    expect(session.names).toHaveLength(5);
   });
 
   it('folds, unfolds and dismisses', async () => {
