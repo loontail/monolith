@@ -66,7 +66,7 @@
 
   function onkeydown(event: KeyboardEvent): void {
     if (!visible) return;
-    const at = { terminal: ui.terminalFocused, modal: modalOpen(), chat: false };
+    const at = { terminal: ui.terminalFocused, modal: modalOpen(), chat: false, file: true };
     if (keymap.match(event, at) !== 'save') return;
     event.preventDefault();
     void save();

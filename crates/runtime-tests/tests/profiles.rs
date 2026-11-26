@@ -1,6 +1,6 @@
 //! Profiles end to end with fake-claude: the login terminal (the CLI's own sign-in, driven
-//! by the user's keys), "Check sign-in" and the identity pin, default-login detection and
-//! adoption, logout and removal (brief §5.1-§5.4).
+//! by the user's keys), the sign-in without a console, "Check sign-in" with the identity pin and
+//! the plan, logout and removal (brief §5.1-§5.4).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,7 +13,7 @@ use common::chat::*;
 use common::*;
 use monolith_adapter_claude::ClaudeAdapter;
 use monolith_adapter_claude::adapter::error_code;
-use monolith_adapter_claude::signin::SignInVerdict;
+use monolith_adapter_claude::signin::{LINK_MARKER, LeftLink, SignInVerdict};
 use monolith_core::{Profile, ProfileId, Timestamp};
 use monolith_pty::PtyEvent;
 
@@ -118,23 +118,16 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     assert!(matches!(api_key.check_sign_in(&profile).await.unwrap().verdict, SignInVerdict::Mismatch(_)));
 }
 
+/// The login of the user's own terminal spawns without a config dir; forgetting it deletes only
+/// Monolith's own folder for it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir() {
+async fn the_terminals_login_spawns_without_a_config_dir() {
     let h = Harness::new(Options::default()).await;
     let marker = h.home.join(".claude").join("keep.txt");
     std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
     std::fs::write(&marker, b"user data").unwrap();
-
-    let found = h.adapter.detect_default_login().await.unwrap();
-    assert_eq!(found.check.verdict, SignInVerdict::SignedIn);
-    assert!(found.config_dir.is_none());
-    let pin = found.check.pin.clone().unwrap();
-    assert!(monolith_adapter_claude::auth::paths_equivalent(&pin.config_directory, &h.home.join(".claude")));
-
-    let profile = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
+    let profile = h.default_profile().await;
     assert!(profile.id.is_default());
-    assert!(profile.home_dir.is_none());
-    assert_eq!(profile.label, "Existing login");
 
     let (chat, mut rec) = h.started_chat(&profile).await;
     let start = h.chat_starts().pop().unwrap();
@@ -149,27 +142,67 @@ async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir()
     );
     stop_and_check(&h, &chat, &mut rec).await;
 
-    // Forgetting the default profile deletes only Monolith's own folder for it.
     assert!(h.adapter.remove_profile_files(&profile).unwrap());
     assert!(!h.paths.profile_root(&profile.id).exists());
     assert_eq!(std::fs::read(&marker).unwrap(), b"user data");
 }
 
+/// Linking, the adapter's part: the folder has its marker from the first moment, the CLI's own
+/// sign-in runs for it without a console, the check says the plan; signing out and removing leave
+/// nothing (accounts-settings.md 6.4).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_persisted_config_dir_is_offered_as_the_existing_login() {
-    let custom = std::env::temp_dir().join(format!("monolith-rt-custom-{}", std::process::id()));
-    std::fs::create_dir_all(&custom).unwrap();
-    let h = Harness::new(Options {
-        extra_env: vec![("CLAUDE_CONFIG_DIR".into(), custom.display().to_string())],
-        ..Options::default()
-    })
-    .await;
-    let found = h.adapter.detect_default_login().await.unwrap();
-    assert_eq!(found.check.verdict, SignInVerdict::SignedIn);
-    assert_eq!(found.config_dir.as_deref(), Some(custom.as_path()));
-    let profile = h.adapter.default_profile(&found, "Mine", "#123456", Timestamp(3)).unwrap();
-    assert_eq!(profile.home_dir.as_deref(), Some(custom.as_path()));
-    let _ = std::fs::remove_dir_all(&custom);
+async fn a_new_profile_is_a_link_until_it_is_stored() {
+    let knobs = || Options::default().knob("FAKE_CLAUDE_AUTH", "folder").knob("FAKE_CLAUDE_PLAN", "team");
+    let h = Harness::new(knobs()).await;
+    let profile = h.adapter.new_profile("  Claude Work ", "#8457c9", Timestamp(5)).unwrap();
+    let marker = h.paths.profile_root(&profile.id).join(LINK_MARKER);
+    let text = std::fs::read_to_string(&marker).unwrap();
+    let kept: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        kept,
+        serde_json::json!({
+            "provider": "claude", "label": "Claude Work", "color": "#8457c9", "createdAt": 5, "cancelled": false
+        })
+    );
+    let left = |profile: &Profile, cancelled: bool| vec![LeftLink { profile: profile.clone(), cancelled }];
+    assert_eq!(h.adapter.pending_links(), left(&profile, false));
+    assert_eq!(h.adapter.check_sign_in(&profile).await.unwrap().verdict, SignInVerdict::NotSignedIn);
+
+    let login = h.adapter.login_process(&profile).unwrap();
+    assert_eq!(login.wait(Some(TIMEOUT)), Some(0));
+    let check = h.adapter.check_sign_in(&profile).await.unwrap();
+    assert_eq!(check.verdict, SignInVerdict::SignedIn);
+    assert_eq!(check.status.plan.as_deref(), Some("team"), "the plan is known before any chat");
+    // Another folder's sign-in is its own.
+    let other = h.adapter.new_profile("Claude Side", "#2f6fd0", Timestamp(6)).unwrap();
+    assert_eq!(h.adapter.check_sign_in(&other).await.unwrap().verdict, SignInVerdict::NotSignedIn);
+
+    // Stored: no link any more. Idempotent.
+    h.adapter.clear_link_marker(&profile.id).unwrap();
+    h.adapter.clear_link_marker(&profile.id).unwrap();
+    assert_eq!(h.adapter.pending_links(), left(&other, false));
+    assert!(h.adapter.mark_link_cancelled(&profile.id).is_err(), "no link: nothing to cancel");
+
+    // A cancel is kept in the marker, which keeps the rest.
+    h.adapter.mark_link_cancelled(&other.id).unwrap();
+    assert_eq!(h.adapter.pending_links(), left(&other, true));
+    let root = h.paths.profile_root(&other.id);
+    let names: Vec<_> = std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!names.iter().any(|n| n.to_string_lossy().ends_with(".next")), "{names:?}");
+
+    // An API key is no subscription; the folder is signed out and goes.
+    let key = h.with_options(knobs().knob("FAKE_CLAUDE_LOGIN_AS", "api_key"));
+    assert_eq!(key.login_process(&other).unwrap().wait(Some(TIMEOUT)), Some(0));
+    assert!(key.check_sign_in(&other).await.unwrap().verdict.wrong_method());
+    assert!(h.adapter.logout(&other).await.unwrap().signed_out);
+    assert!(h.adapter.remove_profile_files(&other).unwrap());
+    assert!(h.adapter.pending_links().is_empty());
+    assert!(!h.paths.profile_root(&other.id).exists());
+
+    for bad in ["", "a\nb"] {
+        assert_eq!(h.adapter.new_profile(bad, "#8457c9", Timestamp(7)).unwrap_err().code(), "invalid");
+    }
+    assert!(h.adapter.pending_links().is_empty(), "a refused name makes no folder");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -201,9 +234,8 @@ async fn logout_reports_the_cli_result_and_removal_deletes_only_monolith_folders
     // CLAUDE_CONFIG_DIR (it would sign out the machine-wide login).
     let runs = h.log_events("start").len();
     assert_eq!(h.adapter.logout(&foreign).await.unwrap_err().code(), "logoutRefused");
-    let found = h.adapter.detect_default_login().await.unwrap();
-    let default = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
-    let runs = runs + 1; // the detection's auth status
+    let default = h.default_profile().await;
+    let runs = runs + 1; // its auth status
     assert_eq!(h.adapter.logout(&default).await.unwrap_err().code(), "logoutRefused");
     let mut persisted = default.clone();
     persisted.home_dir = Some(h.tmp.path().join("persisted"));
@@ -227,11 +259,11 @@ async fn other_profiles_are_denied_to_a_session() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// Review finding 5: once the default login is adopted, every other profile's session is
+/// Review finding 5: once the terminal's login is an account, every other profile's session is
 /// denied its folder and `~\.claude.json`; the default login's session is denied every
 /// Monolith profile folder.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
+async fn the_terminals_login_is_denied_to_other_sessions_and_back() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let rules_of = |start: &serde_json::Value| -> Vec<String> {
@@ -240,13 +272,12 @@ async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
     let last_start = || h.chat_starts().pop().unwrap();
     let home = monolith_adapter_claude::plugin::permission_path(&h.home).unwrap();
 
-    // Not adopted yet: nothing about ~\.claude.
+    // Not an account: nothing about ~\.claude.
     let (chat, mut rec) = h.started_chat(&profile).await;
     assert!(!rules_of(&last_start()).iter().any(|r| r.contains(&format!("{home}/.claude"))));
     stop_and_check(&h, &chat, &mut rec).await;
 
-    let found = h.adapter.detect_default_login().await.unwrap();
-    let default = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
+    let default = h.default_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let start = last_start();
     let rules = rules_of(&start);
@@ -275,7 +306,6 @@ async fn without_the_identity_salt_identity_operations_are_refused() {
     let unsalted = h.with_options(Options { no_salt: true, ..Options::default() });
     let err = unsalted.check_sign_in(&profile).await.unwrap_err();
     assert_eq!(err.code(), "identityUnavailable", "{err}");
-    assert_eq!(unsalted.detect_default_login().await.unwrap_err().code(), "identityUnavailable");
     assert_eq!(launch_code(&h, &unsalted, &profile).await, "identityUnavailable");
     assert!(!unsalted.logout(&profile).await.unwrap().signed_out, "logout runs without the salt");
 }

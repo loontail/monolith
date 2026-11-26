@@ -4,24 +4,18 @@
   import { Notice } from '$lib/components/ui';
   import { CircleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, sessions, ui } from '$lib/stores';
+  import { sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import RefusalCard from '../../session/RefusalCard.svelte';
 
   interface Props {
-    chat: SessionListItem;
     session: LiveSession;
+    /** The chat's account signs in again. */
+    onSignIn: () => void;
   }
 
-  let { chat, session }: Props = $props();
+  let { session, onSignIn }: Props = $props();
   const t = i18n.t;
-
-  function signIn(): void {
-    const view = accounts.view(chat.session.profileId);
-    if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
-  }
 </script>
 
 {#if session.refusal}
@@ -29,9 +23,9 @@
     error={session.refusal}
     chat={session.id}
     busy={session.sending || session.pending !== null}
-    onSignIn={signIn}
+    {onSignIn}
     onRetry={() => void sessions.send(session.id)}
-    onOpenCli={() => ui.openSettings('commandLine')}
+    onOpenCli={() => ui.openSettings('about')}
     onDismiss={() => sessions.dismissRefusal(session.id)}
   />
 {/if}

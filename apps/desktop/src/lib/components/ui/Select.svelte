@@ -17,6 +17,7 @@
     items = [],
     groups,
     placeholder = '',
+    tone,
     empty,
     width,
     disabled = false,
@@ -33,6 +34,7 @@
 
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
+  let shown = $derived(current?.label ?? (tone && placeholder ? placeholder : null));
 
   function set(next: string): void {
     if (next === value) return;
@@ -51,7 +53,7 @@
       disabled={item.disabled}
       why={item.why}
     >
-      {item.label}
+      <span style:font-family={item.font}>{item.label}</span>
     </Menu.Pick>
   {/each}
 {/snippet}
@@ -69,7 +71,7 @@
         chevron
         {why}
         {busy}
-        aria-label={current ? `${label}: ${current.label}` : label}
+        aria-label={shown === null ? label : `${label}: ${shown}`}
         class={cn(
           'max-w-full min-w-0 shrink gap-2 font-normal',
           width !== undefined && 'justify-start',
@@ -81,7 +83,7 @@
           class={cn(
             'min-w-0 truncate leading-normal',
             width !== undefined && 'flex-1 text-left',
-            !current && 'text-faint',
+            tone === 'attention' ? 'text-attention' : !current && 'text-faint',
           )}
           use:fullText
         >

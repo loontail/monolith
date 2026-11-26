@@ -223,6 +223,27 @@ describe('rows with images (W2-09)', () => {
     expect(render(UserBubble, { props: { item: file } }).body).not.toContain('data-attachment');
   });
 
+  it('a new message’s PDF is a chip with its name, never a picture of its data (N1)', () => {
+    const pdf = new UserItem(
+      'local:2',
+      1,
+      'see',
+      [
+        {
+          kind: 'file',
+          name: 'a.pdf',
+          mediaType: 'application/pdf',
+          url: 'data:application/pdf;base64,JVBE',
+        },
+      ],
+      true,
+    );
+    const html = render(UserBubble, { props: { item: pdf } }).body;
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('data:application/pdf');
+    expect(html).toContain('a.pdf');
+  });
+
   it('an opened step shows the images of its result, each a thumbnail (W3-06b)', () => {
     const timeline = new ChatTimeline(() => {});
     timeline.apply(events(...history()));
@@ -230,6 +251,20 @@ describe('rows with images (W2-09)', () => {
     const html = render(ImageStrip, { props: { images: tool.result?.images ?? [] } }).body;
     expect(html).toContain('data-tool-images="1"');
     expect(html).toContain(`data-attachment="${HASH_B}"`);
+  });
+
+  it('pages of a PDF are named by their number; how many the document has is not known', () => {
+    const page = (hash: string) => ({
+      sessionId: 's',
+      hash,
+      mediaType: 'image/png',
+      width: 600,
+      height: 800,
+    });
+    const html = render(ImageStrip, { props: { images: [page(HASH_A), page(HASH_B)], page: 3 } }).body;
+    expect(html).toContain('aria-label="Page 3"');
+    expect(html).toContain('aria-label="Page 4"');
+    expect(html).not.toMatch(/Page \d+ of/u);
   });
 
   it('an image with neither a preview nor a stored copy says it is not kept', () => {

@@ -68,6 +68,44 @@ Fourteen findings of the reviewers, all taken; with them, what was found on the 
 
 Found on the way: opened at a step by a key, the + menu gave the focus to the step's way back, not its list (a popover puts its content on the page after a list focused itself): `PickList.List` now takes the focus after it is on the page, as its field did. Two scenes `problems` and `problems-about` (mock flag `problems`) capture the problems' places.
 
+`main` with GP-1 and BR-2 merged (BR-2's theme of the browser's pages moved into the new `AppShell`; `bindings.ts` regenerated, equal to the merge).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 2087 and 92 pass |
+| `cargo test -p monolith-desktop --lib` | 472 pass, 1 ignored |
+| `node --test scripts/*.test.mjs` | 72 pass |
+| The shell's 33 scenes over the mocks (`problems`, `problems-about` new; `side-keys` follows the core's order) | all pass; `shell-perf` side bar 20.7 ms, tab 5.5 ms |
+| `ref:work\|plus\|plusf\|plusg\|tabs\|bare\|inbox\|new\|files\|term`, Black and Fog | pass sizes.mjs; the projects' order and Context's amber dot as drawn |
+| Headless Edge by hand | the + menu opened at Git by a key keeps the arrows in its list; with no project it says so and Left goes back; with lists that failed it says so with Try again; the unsaved dot stands clear of "Untitled"; the strip's edges fade |
+
+### Integration on main e4866d66 (AS-1 landed)
+
+`main` ccfbb606 was already in the branch; the full `check.ps1` passed 12 of 12 there. Then AS-1 (the Settings window) landed and was merged, with 31 conflicts:
+
+- **Problems of the app.** Both packages had written `stores/problems.svelte.ts`. The shell's `ProblemsStore` stays (strip, About, closed strips, the database said once, "Try again", `identityUnavailable`). It takes AS-1's reasons (`settings.failed`, the last one) instead of the old `saveError`. As accounts-settings.md 5.1 asks, that strip waits while Settings is open, because the row in Settings says it. AS-1's `databaseUnavailable` in About gives way to the shell's strip (shell.md 2.16). AS-1's `AboutPage` lists `problems.about` with `ProblemAction`. The old `AboutSection`, its `about.*` words and AS-1's title-bar `WarningsButton` (`warnings.*`) are gone.
+- **No global default account.** AS-1's settings store, `settings.rs` and `settings.test.ts` had `ui.defaultProfile` again. It is removed there, together with the "Default" pill of `AccountsSection` and AS-1's tests of the footer that wrote it. SH-2's C5 scan, which says nothing reads or writes one, stays.
+- **Shell.** The re-read of settings once the core answers (AS-1, accounts-settings.md 5.1) went into `shell/AppShell`. The Settings window takes the old dialog's place in `shell/dialogs.ts`. Quick Open, the status bar, the footer, `attention.*` and the old `AppShell` stay deleted.
+- **Mocks.** `problems` (the shell's scenes) and `about-problems` (AS-1's) are both kept. The mock app stores in the database unless `settings-memory` is set.
+- `ui-debt.json` is the union less the deleted files (190). The docs say "Settings › AI accounts" and keep C12 without the status bar's CLI item. `bindings.ts` was regenerated, and no ADR or migration number is taken twice.
+- `shell/side.test.ts`: with AS-1's keymap, a chord that the core does not keep goes back. The test of Search's keys gives the store a core that keeps them.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 11 of 12 at once. js-test failed in `dev/mocks/scenes.test.ts`, which ran past vitest's 5 s while it imported every scene file under load. It passed alone three times (0.7 s, 0.8 s, 0.9 s), and a rerun of the step passed (2145 and 92). The test now has a 30 s timeout with the same assertions. |
+| `pnpm -C apps/desktop exec vitest run` | 2145 pass |
+| `check.ps1` (full) on 2b76dd15 with the timeout | 12 of 12 passed (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate) |
+
+### Integration on main 523bbb63 (GT-1b landed)
+
+GT-1b (Git's local operations) merged without a conflict. Both sides had changed `bindings.ts` and `docs/design/worktrees.md`: the regenerated bindings equal the merge, and the design keeps GT-1b's hooks and `worktree_create(…, hooks)` beside SH-2's header and side bar. No ADR or migration number is taken twice. GT-1b changed the desktop crate, so the full gate ran.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change |
+| `check.ps1` (full) on 66944bab | 12 of 12 passed; js-test 2146 and 92 pass |
+
 ## Deviations
 
 1. `SideRow` and `ProjectGroup` are `NavRow`, `ProjectRow`, `ChatRow` in the windowed `SideList`. Rows of the + menu are measured by a selector (`PickList.Item` has no `data-measure`).
@@ -79,12 +117,11 @@ Found on the way: opened at a step by a key, the + menu gave the focus to the st
 7. The terminal's scene measures the frame only; SH-4 adds head and tab.
 8. Projects stand in the core's order (by folder), not by name: no spec asks for names, and every picture shows the folder order.
 9. Without projects, the + menu's Add project is the last row of its list (`PickList.Add`) rather than a separate button, so Enter and the arrows reach it.
-10. `stores/problems` (SH-3's file) and the Problems card of About (AS-1's U5) are built here, because SH-2 took away the only place those problems had. The card stands in today's `AboutSection`.
+10. `stores/problems` (SH-3's file) and the Problems card of About (AS-1's U5) are built here, because SH-2 took away the only place those problems had. The card stands in AS-1's `AboutPage`.
 11. The global default account (`ui.defaultProfile`) is removed here rather than in AS-2: SH-2 removed its only writer, and accounts-settings.md section 3 says the first package to land deletes it.
 
 ## Followups
 
-- AS-1: its new About keeps the Problems card from `stores/problems` (`about` and `dev`); per accounts-settings.md a failed save shows its strip only while Settings is closed, which `ProblemStrip` does not yet know.
 - SH-3: extends `stores/problems` (notices, first steps) instead of starting another.
 - AS-2: A9's "latest chat anywhere" step and the project's memory; the global default is gone.
 - GT-2: the reference world's repositories in a `reference` hook of `dev/mocks/git.ts`; until then each project is one repository of the tests' stand-in.

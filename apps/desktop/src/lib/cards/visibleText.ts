@@ -64,6 +64,14 @@ export function visibleText(text: string): string {
   return text.replace(PATTERN, (ch) => token(ch.codePointAt(0) ?? 0));
 }
 
+/**
+ * The text as one line: hidden characters and line breaks as tokens, for a name in a row or a part of
+ * a tooltip, where a line break of its own could pass for another line of what is said.
+ */
+export function visibleLine(text: string): string {
+  return visibleText(text).replace(/[\n\r]/gu, (ch) => token(ch.codePointAt(0) ?? 0));
+}
+
 export interface TextPart {
   text: string;
   /** A token standing for a hidden character (the view marks it). */

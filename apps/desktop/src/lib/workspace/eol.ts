@@ -2,9 +2,9 @@
 // CodeMirror keeps lines without their breaks, so this state field holds each line's own
 // break (CRLF, LF or CR), built from the file's text at load and mapped through every
 // change. Unchanged lines keep their own break; a break the user types or pastes gets the
-// file's majority kind (W4-02's EditorConfig decides later). Saving joins the lines with
-// their own breaks, and the final newline stays as it was (CodeMirror's last, empty line).
-// The only way to convert breaks is W4-02's explicit "Change EOL" command.
+// file's majority kind. Saving joins the lines with their own breaks, and the final newline stays
+// as it was (CodeMirror's last, empty line). Only the user's pick in the file popover converts them
+// (`convertEols`), as one undoable edit.
 //
 // Undo and redo restore the exact kinds: every transaction that removes breaks leaves
 // their kinds in the history (`invertedEffects`), keyed by the end of the line each break
@@ -19,6 +19,7 @@ import {
   StateField,
   type Text,
   Transaction,
+  type TransactionSpec,
 } from '@codemirror/state';
 
 export type EolKind = 'lf' | 'crlf' | 'cr';
@@ -34,7 +35,7 @@ const BYTES: readonly string[] = ['', '\n', '\r\n', '\r'];
 /** The breaks of a document: `breaks[i]` follows line `i + 1` (so there are `lines - 1`). */
 export interface EolMap {
   readonly breaks: Uint8Array;
-  /** The kind a typed or pasted break gets: the file's majority (W4-02: EditorConfig). */
+  /** The kind a typed or pasted break gets: the file's majority. */
   readonly fallback: EolKind;
 }
 
@@ -96,6 +97,15 @@ export function eolMapOf(text: string, none: EolKind = DEFAULT_EOL): EolMap {
 
 /** Replaces the whole map (a reload from disk: rebuilt from the new bytes). */
 export const setEols = StateEffect.define<EolMap>();
+
+/** Every break of the file becomes `kind`; undo brings the old ones back. */
+export function convertEols(state: EditorState, kind: EolKind): TransactionSpec {
+  const breaks = new Uint8Array(state.field(eolField).breaks.length).fill(CODES[kind]);
+  return {
+    effects: setEols.of({ breaks, fallback: kind }),
+    annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.eol')],
+  };
+}
 
 interface Restore {
   /** The end of the line the break follows, in the document the carrying transaction makes. */
@@ -185,16 +195,18 @@ export const eolField = StateField.define<EolMap>({
     fallback: DEFAULT_EOL,
   }),
   update(value, tr) {
-    for (const e of tr.effects) if (e.is(setEols)) return e.value;
+    // A map of another text (an undo after an outside reload) does not fit and is left out.
+    for (const e of tr.effects)
+      if (e.is(setEols) && e.value.breaks.length === tr.newDoc.lines - 1) return e.value;
     return tr.docChanged ? mapThrough(value, tr) : value;
   },
 });
 
-/** The kinds a transaction removes, for its inverse in the history. */
+/** The kinds a transaction removes or converts, for its inverse in the history. */
 const keepRemoved = invertedEffects.of((tr) => {
-  if (!tr.docChanged) return [];
   const map = tr.startState.field(eolField, false);
   if (!map) return [];
+  if (!tr.docChanged) return tr.effects.some((e) => e.is(setEols)) ? [setEols.of(map)] : [];
   const doc = tr.startState.doc;
   const removed: Restore[] = [];
   for (const s of plan(map, doc, tr.newDoc, tr.changes, new Map())) {
@@ -251,28 +263,11 @@ export function sameBreaks(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/** What the footer shows: one kind, or "Mixed" with the counts. */
-export interface EolSummary {
-  kind: EolKind | 'mixed';
-  counts: EolCounts;
-  fallback: EolKind;
-}
-
-export function summarize(map: EolMap): EolSummary {
+/** What a file's breaks are: one kind, or mixed. */
+export function summarize(map: EolMap): EolKind | 'mixed' {
   const counts = countBreaks(map.breaks);
   const used = (['crlf', 'lf', 'cr'] as const).filter((k) => counts[k] > 0);
-  return { kind: used.length > 1 ? 'mixed' : (used[0] ?? map.fallback), counts, fallback: map.fallback };
-}
-
-export const eolLabel = (kind: EolKind): string => kind.toUpperCase();
-
-/** "Mixed: CRLF 120, LF 3", or the one kind. */
-export function summaryLabel(summary: EolSummary, mixedWord = 'Mixed'): string {
-  if (summary.kind !== 'mixed') return eolLabel(summary.kind);
-  const parts = (['crlf', 'lf', 'cr'] as const)
-    .filter((k) => summary.counts[k] > 0)
-    .map((k) => `${eolLabel(k)} ${summary.counts[k]}`);
-  return `${mixedWord}: ${parts.join(', ')}`;
+  return used.length > 1 ? 'mixed' : (used[0] ?? map.fallback);
 }
 
 /** The kind of code `code` (tests). */

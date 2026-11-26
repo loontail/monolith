@@ -1,63 +1,42 @@
 <script lang="ts">
-  // Settings › General, "Notify when" (AI-4, docs/design/attention.md): a switch per kind of Windows
+  // Settings, General, "Notify when" (AI-4, docs/design/attention.md): a switch per kind of Windows
   // notification. They show only while Monolith is not the active window, name only the chat and
   // the tool (or the account and its limit), and a click only opens, never answers (brief 8.4, 8.8).
-  // "A chat needs you" also drives the count on the taskbar button.
-  import { Button } from '$lib/components/ui';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { settings, windowOptions } from '$lib/stores';
-  import SwitchRow from './SwitchRow.svelte';
+  // "A chat needs you" also drives the count on the taskbar button. Where Windows shows none of them,
+  // a line under the label says so; the switches keep their values.
+  import { Button, CardList } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { NOTIFY_ROWS } from '$lib/settings/general';
+  import { windowOptions } from '$lib/stores';
+  import SettingSwitch from '../SettingSwitch.svelte';
 
   const t = i18n.t;
-
-  interface Row {
-    id: string;
-    label: MessageKey;
-    on: () => boolean;
-    set: (on: boolean) => Promise<boolean>;
-  }
-  const rows: Row[] = [
-    {
-      id: 'notify-needs-you',
-      label: 'notify.needsYou',
-      on: () => settings.notifyNeedsYou,
-      set: (on) => settings.setNotifyNeedsYou(on),
-    },
-    {
-      id: 'notify-finished',
-      label: 'notify.finished',
-      on: () => settings.notifyFinished,
-      set: (on) => settings.setNotifyFinished(on),
-    },
-    {
-      id: 'notify-limit-resets',
-      label: 'notify.limitResets',
-      on: () => settings.notifyLimitResets,
-      set: (on) => settings.setNotifyLimitResets(on),
-    },
-  ];
+  let state = $derived(windowOptions.notifications);
 </script>
 
-<section data-settings-group="notify">
-  <h3 class="text-base text-fg">{t('notify.group')}</h3>
-  {#if windowOptions.notifications === 'offInWindows'}
-    <p
-      class="flex flex-wrap items-center gap-x-2 text-label leading-6 text-muted"
-      data-notify-state="offInWindows"
-    >
+{#snippet said()}
+  <div
+    class="flex min-h-[26px] flex-wrap items-center gap-x-2 text-label text-muted"
+    data-notify-state={state}
+  >
+    {#if state === 'offInWindows'}
       {t('notify.offInWindows')}
       <Button variant="ghost" size="sm" onclick={() => void windowOptions.openSettings('notifications')}>
         {t('lifetime.openWindowsSettings')}
       </Button>
-    </p>
-  {:else if windowOptions.notifications === 'unsupported'}
-    <p class="text-label leading-6 text-muted" data-notify-state="unsupported">
+    {:else}
       {t('notify.unsupported')}
-    </p>
-  {/if}
-  <div class="mt-2 divide-y divide-line rounded-md border border-line">
-    {#each rows as row (row.id)}
-      <SwitchRow id={row.id} label={t(row.label)} on={row.on()} onset={(on) => void row.set(on)} />
-    {/each}
+    {/if}
   </div>
-</section>
+{/snippet}
+
+<CardList
+  label={t('notify.group')}
+  density="settings"
+  note={state === 'offInWindows' || state === 'unsupported' ? said : undefined}
+  data-settings-group="notify"
+>
+  {#each NOTIFY_ROWS as row (row.row)}
+    <SettingSwitch setting={row.setting} row={row.row} label={t(row.label)} />
+  {/each}
+</CardList>

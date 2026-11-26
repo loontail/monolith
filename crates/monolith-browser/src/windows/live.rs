@@ -1184,6 +1184,44 @@ fn a_clear_has_the_folder_alone() {
     live.stop();
 }
 
+/// Every process the browser had started when it was tied is tied too: in the job, or held apart
+/// when the engine's sandbox has it in a job of its own. Its crash handler, which WebView2 lists
+/// nowhere and which held the folder for half a minute when it was left out, is in the job, so it
+/// ends with a crashed app as well.
+#[test]
+fn every_process_of_the_browser_is_tied() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let me = profile("ab12cd34");
+    for round in 1..=3 {
+        let browser = live.pid(live.open(me.clone(), "about:blank").id);
+        let helpers = process::children(browser);
+        let crash: Vec<u32> = helpers
+            .iter()
+            .copied()
+            .filter(|p| process::command_line_of(*p).is_some_and(|l| l.contains("--type=crashpad-handler")))
+            .collect();
+        assert_eq!(crash.len(), 1, "round {round}: {helpers:?}");
+        assert!(helpers.len() > 2, "round {round}: {helpers:?}");
+        let (of, all) = (me.clone(), helpers.clone());
+        let (in_job, untied) = live.on_ui(move || {
+            ui(|u| {
+                let running = u.slots.get(&of).and_then(|s| s.running.as_ref()).unwrap();
+                // One that ended since it was listed is not untied.
+                let untied = all.iter().copied().filter(|p| !running.ties(*p) && process::is_alive(*p));
+                let untied: Vec<u32> = untied.collect();
+                (running.in_job(crash[0]), untied)
+            })
+        });
+        assert!(in_job, "round {round}: the crash handler is in the job");
+        assert_eq!(untied, Vec::<u32>::new(), "round {round}");
+        live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+    }
+    live.stop();
+}
+
 /// Ending an identity's browser ends what is still being opened as well: from then on no page of
 /// it opens, its browser is gone and its folder is free (a profile that is cleared or removed
 /// while a page of it opens).

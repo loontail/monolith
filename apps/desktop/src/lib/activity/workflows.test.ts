@@ -4,7 +4,7 @@
 // the usage caution, the Ultracode note) with the runtime's own options, answered only on a
 // click; a workflow run and a cron appear in the Agents panel and on their rows; "Cancel this
 // schedule" asks Claude in the user's own message, on the click only; the checklist keeps the task
-// tools' ids.
+// tools' ids, and its line above the composer stays away while the setting Checklist is off.
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { cardHeadline, cardKind, cardVariant } from '$lib/cards/model';
@@ -23,7 +23,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { sessions } from '$lib/stores';
+import { sessions, settings } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { agentsView } from '$lib/agents/model';
@@ -504,6 +504,20 @@ describe('Claude’s checklist (task tools)', () => {
     expect(textOf(html)).not.toContain('Run the tests');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-valuenow="33');
+  });
+
+  it('never stands above the composer while the setting Checklist is off', async () => {
+    const { session } = await opened(work());
+    const get = settings.get.bind(settings);
+    const off = vi
+      .spyOn(settings, 'get')
+      .mockImplementation(((key) => (key === 'chat.checklist' ? false : get(key))) as typeof settings.get);
+    try {
+      expect(render(TodoLine, { props: { session } }).body).not.toContain('data-todo-line');
+    } finally {
+      off.mockRestore();
+    }
+    expect(render(TodoLine, { props: { session } }).body).toContain('data-todo-line');
   });
 
   it('records whether the process started with the task tools', async () => {

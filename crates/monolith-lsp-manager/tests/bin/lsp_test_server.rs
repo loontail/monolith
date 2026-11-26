@@ -10,6 +10,10 @@
 //! - `exit`: exits with `code`.
 //!
 //! Anything else is echoed.
+//!
+//! Started as `go install <target>` it is a Go instead: it reports its arguments and environment to
+//! `TEST_GO_REPORT` and makes `GOBIN\gopls.exe`, or fails, makes nothing or never ends, as the
+//! target says.
 
 use std::io::{self, BufRead, BufReader, Write};
 
@@ -41,7 +45,33 @@ fn send(out: &mut dyn Write, body: &[u8]) {
     let _ = out.flush();
 }
 
+fn go_install(args: &[String]) -> i32 {
+    let target = args.last().map(String::as_str).unwrap_or_default();
+    if let Some(report) = std::env::var_os("TEST_GO_REPORT") {
+        let env: serde_json::Map<String, serde_json::Value> =
+            std::env::vars().map(|(k, v)| (k.to_ascii_uppercase(), v.into())).collect();
+        let _ = std::fs::write(report, serde_json::json!({ "args": args, "env": env }).to_string());
+    }
+    if target.contains("/fail/") {
+        eprintln!("go: downloading {target}\ngo: {target}: not found");
+        return 1;
+    }
+    if target.contains("/slow/") {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+    let Some(bin) = std::env::var_os("GOBIN").filter(|_| !target.contains("/nothing/")) else { return 0 };
+    // As Go leaves them: a module cache beside it.
+    if let Some(modules) = std::env::var_os("GOMODCACHE") {
+        let _ = std::fs::create_dir_all(std::path::Path::new(&modules).join("cache"));
+    }
+    i32::from(std::fs::write(std::path::Path::new(&bin).join("gopls.exe"), b"MZ gopls").is_err())
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "install") {
+        std::process::exit(go_install(&args));
+    }
     let stdin = io::stdin();
     let mut input = BufReader::new(stdin.lock());
     let stdout = io::stdout();

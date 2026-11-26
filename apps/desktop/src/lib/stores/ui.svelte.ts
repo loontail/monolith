@@ -3,47 +3,10 @@
 // every area makes (open a chat, New chat, Inbox, a panel).
 
 import { SvelteSet } from 'svelte/reactivity';
-import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
+import { isSection, type SettingsFocus, type SettingsSection } from '$lib/settings/sections';
 import { LayoutStore, type ContextTab } from './layout.svelte';
-
-/**
- * A registry entry: an id the view state keeps and the label of its button.
- * SETTINGS_SECTION_VIEWS pairs it with its component; the pair is checked by the type (a Record
- * over the ids), and the components stay out of the stores, which components import.
- */
-export interface ViewEntry<Id extends string = string> {
-  readonly id: Id;
-  readonly label: MessageKey;
-}
-
-/** Settings sections, in the order of the dialog's list (components/settings/sections.ts). */
-export const SETTINGS_SECTIONS = [
-  { id: 'general', label: 'settings.general' },
-  { id: 'chats', label: 'settings.chats' },
-  { id: 'accounts', label: 'settings.accounts' },
-  { id: 'projects', label: 'settings.projects' },
-  { id: 'terminal', label: 'settings.terminal' },
-  // W4-08b: links, search, third parties and the identities of the browser pane.
-  { id: 'browser', label: 'browser.section' },
-  { id: 'commandLine', label: 'settings.commandLine' },
-  // W4-12: the section shell; W4-10 adds its panel inside (components/settings/languages).
-  { id: 'languageServers', label: 'lsp.section' },
-  // W3-07: the rules of a running chat, read-only (components/permissions).
-  { id: 'permissions', label: 'permissions.section' },
-  { id: 'about', label: 'settings.about' },
-] as const satisfies readonly ViewEntry[];
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
-
-/** What Settings opens at inside a section (accounts-settings.md 2.1). */
-export interface SettingsFocus {
-  row?: string;
-  account?: string;
-  project?: ProjectId;
-  gitProfile?: string;
-  dialog?: 'linkAccount';
-}
 
 export interface SettingsView {
   open: boolean;
@@ -51,8 +14,9 @@ export interface SettingsView {
   focus: SettingsFocus | null;
 }
 
-/** Search's scopes (shell.md 2.9). */
-export type SearchScope = 'all' | 'chats' | 'files' | 'commands' | 'settings';
+/** Search's scopes (shell.md 2.9), in their order. */
+export const SEARCH_SCOPES = ['all', 'chats', 'files', 'commands', 'settings'] as const;
+export type SearchScope = (typeof SEARCH_SCOPES)[number];
 export interface SearchView {
   open: boolean;
   query: string;
@@ -72,6 +36,8 @@ export interface PlusView {
 const EXPANDED_KEY = 'monolith.sidebar.expanded';
 /** Where the chats with a result not yet seen are remembered (the same kind of convenience). */
 const UNSEEN_KEY = 'monolith.sidebar.unseen';
+/** Where the last section of Settings is remembered (the same kind of convenience). */
+const SECTION_KEY = 'monolith.settings.section';
 const MAX_IDS = 500;
 
 function loadIds(key: string): string[] {
@@ -94,8 +60,17 @@ function saveIds(key: string, ids: Iterable<string>): void {
   }
 }
 
+function loadSection(): SettingsSection {
+  try {
+    const stored = globalThis.localStorage?.getItem(SECTION_KEY);
+    return isSection(stored) ? stored : 'general';
+  } catch {
+    return 'general';
+  }
+}
+
 export class UiStore {
-  settings = $state<SettingsView>({ open: false, section: 'general', focus: null });
+  settings = $state<SettingsView>({ open: false, section: loadSection(), focus: null });
   search = $state<SearchView>({ open: false, query: '', scope: 'all' });
   plus = $state<PlusView>({ open: false, step: 'root', projectId: null, query: '' });
   /** The agent whose view the Agents panel shows; null: its list. */
@@ -123,19 +98,49 @@ export class UiStore {
 
   // ---- Settings, Search, the + menu: one at a time ----
 
+  /** Settings, at a section (else the last one) and at something in it. */
   openSettings(section?: SettingsSection, focus: SettingsFocus | null = null): void {
     this.closeSearch();
     this.closePlus();
-    this.settings = { open: true, section: section ?? this.settings.section, focus };
+    this.showSection(section ?? this.settings.section, focus);
+    this.settings.open = true;
+  }
+
+  /** The section the Settings window shows; remembered for the next time. */
+  showSection(section: SettingsSection, focus: SettingsFocus | null = null): void {
+    this.settings.section = section;
+    this.settings.focus = focus;
+    try {
+      globalThis.localStorage?.setItem(SECTION_KEY, section);
+    } catch {
+      // No storage: it lives for this run.
+    }
+  }
+
+  /** What Settings was opened at was shown. */
+  focusTaken(): void {
+    this.settings.focus = null;
   }
 
   closeSettings(): void {
     this.settings.open = false;
+    this.settings.focus = null;
   }
 
   openSearch(query = '', scope: SearchScope = 'all'): void {
     this.closePlus();
     this.search = { open: true, query, scope };
+  }
+
+  /** What Search looks in: a `>` in front means the commands. */
+  get searchScope(): SearchScope {
+    return this.search.query.startsWith('>') ? 'commands' : this.search.scope;
+  }
+
+  /** A scope of Search is picked; a `>` in front would be another one. */
+  setSearchScope(scope: SearchScope): void {
+    this.search.scope = scope;
+    if (this.search.query.startsWith('>')) this.search.query = this.search.query.slice(1).trimStart();
   }
 
   closeSearch(): void {

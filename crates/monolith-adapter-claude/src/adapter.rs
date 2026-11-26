@@ -21,8 +21,8 @@
 //! locks released).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use monolith_core::{
@@ -271,6 +271,9 @@ pub struct CliStatus {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem` ([`AdapterError::code`]); `detectionFailed` when the detection itself
+    /// could not run.
+    pub problem_code: Option<&'static str>,
     /// An executable override is active (tests, dev runs with fake-claude).
     pub override_active: bool,
 }
@@ -293,6 +296,9 @@ pub struct TerminalProcess {
     pub console: ConsoleInfo,
 }
 
+/// The folders of a project besides its own (Settings, Projects).
+pub type ProjectFolders = Arc<dyn Fn(&ProjectId) -> Vec<String> + Send + Sync>;
+
 /// The Claude Code adapter.
 pub struct ClaudeAdapter {
     pub(crate) config: AdapterConfig,
@@ -304,16 +310,20 @@ pub struct ClaudeAdapter {
     pub(crate) cli_locks: Arc<CliLocks>,
     /// Each profile's last reported CLI version and capabilities ([`crate::reports`]).
     pub(crate) cli_reports: CliReports,
-    /// The "Show thinking summaries" setting (default on; [`thinking_display_args`]).
+    /// The "Thinking summaries" setting ([`thinking_display_args`]). Read at every launch, so a
+    /// change applies from a chat's next start; the app hands both over at its own.
     thinking_summaries: AtomicBool,
-    /// The profiles whose "Show Claude's checklist" switch is on (D7 (3), L17; off by
-    /// default): their structured launches carry [`plugin::CHECKLIST_ENV`] in the settings
-    /// env. Read at every launch, so a change applies from the next start.
-    checklist: std::sync::Mutex<std::collections::HashSet<ProfileId>>,
+    /// The "Checklist" setting, for every account: structured launches carry
+    /// [`plugin::CHECKLIST_ENV`] in the settings env while it is on.
+    checklist: AtomicBool,
+    /// The folders a project gives its chats, read at every launch.
+    project_folders: RwLock<Option<ProjectFolders>>,
     /// The marketplace-declared commands the UI was given to show (W4-06).
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// One change of a settings file at a time ([`crate::settings_edit`]).
+    pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
     /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
     /// git-profiles.md 6.14); asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
@@ -352,10 +362,12 @@ impl ClaudeAdapter {
             locks,
             cli_locks: Arc::new(CliLocks::default()),
             cli_reports: CliReports::default(),
-            thinking_summaries: AtomicBool::new(true),
-            checklist: std::sync::Mutex::new(std::collections::HashSet::new()),
+            thinking_summaries: AtomicBool::new(false),
+            checklist: AtomicBool::new(false),
+            project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            settings_locks: crate::settings_edit::SettingsLocks::default(),
             tool_env: std::sync::RwLock::new(None),
         }
     }
@@ -383,7 +395,7 @@ impl ClaudeAdapter {
         self.cli_reports.get(profile)
     }
 
-    /// The "Show thinking summaries" setting, for every later launch.
+    /// The "Thinking summaries" setting, for every later launch.
     pub fn set_thinking_summaries(&self, on: bool) {
         self.thinking_summaries.store(on, Ordering::Release);
     }
@@ -392,19 +404,25 @@ impl ClaudeAdapter {
         self.thinking_summaries.load(Ordering::Acquire)
     }
 
-    /// The profile's "Show Claude's checklist" switch (D7 (3)), for its later chat launches.
-    pub fn set_checklist(&self, profile: &ProfileId, on: bool) {
-        let mut set = self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if on {
-            set.insert(profile.clone());
-        } else {
-            set.remove(profile);
-        }
+    /// The "Checklist" setting, for every later launch of a chat.
+    pub fn set_checklist(&self, on: bool) {
+        self.checklist.store(on, Ordering::Release);
     }
 
-    /// Whether `profile`'s chats start with Claude's task tools (off unless switched on).
-    pub fn checklist(&self, profile: &ProfileId) -> bool {
-        self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(profile)
+    /// Whether chats start with the agent's task tools.
+    pub fn checklist(&self) -> bool {
+        self.checklist.load(Ordering::Acquire)
+    }
+
+    /// Where the folders of a project come from (the desktop's settings).
+    pub fn set_project_folders(&self, folders: ProjectFolders) {
+        *self.project_folders.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(folders);
+    }
+
+    /// The folders every launch of the project's chats passes as `--add-dir`, as they are now.
+    pub fn project_folders(&self, project: &ProjectId) -> Vec<String> {
+        let read = self.project_folders.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        read.map(|folders| folders(project)).unwrap_or_default()
     }
 
     pub fn config(&self) -> &AdapterConfig {
@@ -509,6 +527,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: true,
                         problem: None,
+                        problem_code: None,
                         override_active,
                     },
                     Err(e) => CliStatus {
@@ -518,6 +537,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: false,
                         problem: Some(e.to_string()),
+                        problem_code: Some(e.code()),
                         override_active,
                     },
                 }
@@ -529,6 +549,7 @@ impl ClaudeAdapter {
                 gate: GATE.to_string(),
                 meets_gate: false,
                 problem: Some(format!("detection failed: {e}")),
+                problem_code: Some("detectionFailed"),
                 override_active,
             },
         }
@@ -817,8 +838,8 @@ impl ClaudeAdapter {
         // elicitations come as control requests on its own stdin.
         let hook_route = self.config.elicitation_hook && !policy.has(PolicyEffect::NoHookRoute);
         let bridge_port = hook_route.then(|| hub.port());
-        // D7 (3): only while the profile's switch is on.
-        let checklist = self.checklist(&profile.id);
+        // Only while the setting is on.
+        let checklist = self.checklist();
         // W3-02b: a plugin the chat turned on is written `true` only when the CLI lists it as
         // installed now (a `true` would make the CLI fetch it): `plugin list --json` with
         // the profile's environment in the chat's folder, under the CLI lock this launch
@@ -992,7 +1013,7 @@ pub(crate) struct Prepared {
     pub policy: PolicyView,
     /// The launch registered the plugin's `Elicitation` hook (W3-07).
     pub hook_route: bool,
-    /// The settings env carries [`plugin::CHECKLIST_ENV`] (D7 (3)).
+    /// The settings env carries [`plugin::CHECKLIST_ENV`].
     pub checklist: bool,
     /// What the folder's Git profile changed in the environment.
     pub tool_env: ToolEnvChange,
@@ -1059,12 +1080,11 @@ pub(crate) fn runtime_warnings(
 /// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in
 /// `--help`; the SDKs pass it, protocol.md §1.1 and P2): V1 (spike-v1.md Q2) saw 2.1.331
 /// accept it on Haiku 5.5 and Opus 5.5, with thinking text on Haiku. Were it false, the flag
-/// would never be passed and the "Show thinking summaries" setting would read "Not available
-/// in this Claude Code version". There is no control-request fallback (ADR 0009: D1 part (b)
-/// is declined).
+/// would never be passed and the setting "Thinking summaries" would be off and say which version
+/// it needs. There is no control-request fallback (ADR 0009: D1 part (b) is declined).
 pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = true;
 
-/// `--thinking-display summarized` while the "Show thinking summaries" setting is on, once
+/// `--thinking-display summarized` while the setting "Thinking summaries" is on, once
 /// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise (E1 = P2).
 pub fn thinking_display_args(show_summaries: bool) -> Vec<String> {
     thinking_display_args_if(THINKING_DISPLAY_FLAG_VERIFIED, show_summaries)

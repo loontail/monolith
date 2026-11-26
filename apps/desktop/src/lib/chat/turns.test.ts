@@ -297,6 +297,21 @@ describe('a finished turn', () => {
     expect(shape(rows(over))).toEqual(['user', 'line:error', 'text', 'foot']);
   });
 
+  it('knows whether a failed turn has a message of the user’s to send again', () => {
+    const failed = { subtype: 'error_during_execution', cause: 'overloaded', message: 'Overloaded' };
+    const t = timeline(
+      user('go'),
+      text('m1', 'Started an agent.'),
+      done(),
+      ev('turnFailed', { ...failed, origin: { kind: 'task-notification', runId: 'r1' } }),
+    );
+    const own = timeline(user('go'), ev('turnFailed', failed));
+    const line = (x: ChatTimeline) => rows(x).find((r) => r.kind === 'line');
+    // "Try again" would send the message of the turn before, which was answered.
+    expect(line(t)).toMatchObject({ last: true, asked: false });
+    expect(line(own)).toMatchObject({ last: true, asked: true });
+  });
+
   it('says why a turn the CLI began by itself began, also without work', () => {
     const t = timeline(
       user('go'),
@@ -418,16 +433,15 @@ describe('many steps', () => {
     return timeline(list);
   };
 
-  it('a turn of 300 steps is one line, and opens to its rows within a frame', () => {
+  // Its frames are measured where frames are: the scene `chat-long` (scripts/ui/chat.mjs) opens a
+  // turn of 2,000 steps in the browser.
+  it('a turn of 300 steps is one line, and opens to a row per step', () => {
     const t = big(300);
     expect(shape(rows(t))).toEqual(['user', 'work:worked', 'text', 'foot']);
     const open = new OpenKeys();
     open.toggle(['b0']);
-    const started = performance.now();
     const opened = rows(t, { open });
-    const took = performance.now() - started;
     expect(opened.filter((r) => r.kind === 'step')).toHaveLength(300);
-    expect(took).toBeLessThan(16);
     // Keys are unique: each step is a row of the list.
     expect(new Set(opened.map((r) => r.key)).size).toBe(opened.length);
   });

@@ -231,6 +231,20 @@ describe('what it says', () => {
     expect(document.querySelectorAll('[role="tooltip"] kbd')).toHaveLength(2);
   });
 
+  it('keeps line breaks only where its element asks for them', () => {
+    const name = element('button', tipProps({ text: 'one\ntwo' }));
+    pointer('pointerover', name);
+    wait(300);
+    const text = () => document.querySelector('[role="tooltip"][data-state="open"] span') as HTMLElement;
+    expect(text().classList.contains('whitespace-pre-line')).toBe(false);
+    pointer('pointerover', document.body);
+    wait(80);
+    const two = element('button', tipProps({ text: 'one\ntwo', lines: true }));
+    pointer('pointerover', two);
+    wait(300);
+    expect(text().classList.contains('whitespace-pre-line')).toBe(true);
+  });
+
   it('follows its element, and goes with it', async () => {
     const button = element('button', tipProps({ text: 'Copy' }));
     pointer('pointerover', button);

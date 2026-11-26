@@ -42,8 +42,8 @@ export type LifecycleEvent =
        */
       perTaskStop?: boolean;
       /**
-       * The process has Claude's task tools: its account's "Show Claude's checklist" was on
-       * at the start (W3-01c, D7 (3)). Absent when the event does not say.
+       * The process has the agent's task tools: the setting "Checklist" was on at the start.
+       * Absent when the event does not say.
        */
       checklist?: boolean;
     }

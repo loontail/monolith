@@ -181,6 +181,60 @@ describe('the live line', () => {
     expect(say(timeline)).toEqual({ word: 'Writing', target: '', title: '' });
   });
 
+  it('stays away while agents run, also after a checklist the main thread wrote beside them', () => {
+    const { timeline } = manual();
+    const todos = (id: string) =>
+      ev('toolCallStarted', {
+        toolUseId: id,
+        name: 'TodoWrite',
+        kind: 'todo',
+        input: { todos: [{ content: 'Fix', activeForm: 'Fixing', status: 'in_progress' }] },
+      });
+    timeline.apply(
+      events(
+        ev('userPrompt', { text: 'go' }),
+        ev('toolCallStarted', {
+          toolUseId: 'a1',
+          name: 'Agent',
+          kind: 'task',
+          input: { subagent_type: 'Plan', description: 'Draft the fix', run_in_background: true },
+        }),
+        ev('subagentStarted', { toolUseId: 'a1', agentType: 'Plan', description: 'Draft the fix' }),
+        ev('toolCallFinished', {
+          toolUseId: 'a1',
+          result: { text: 'Async agent launched successfully.', truncated: false, bytes: 34 },
+          background: { status: 'async_launched', taskId: 'task-a1' },
+        }),
+        ev('subagentBackgrounded', { toolUseId: 'a1', taskId: 'task-a1', via: 'launch' }),
+        todos('t1'),
+      ),
+    );
+    // Its call is still open: a checklist is no work of its own.
+    expect(say(timeline)).toBeNull();
+    timeline.apply(
+      events(ev('toolCallFinished', { toolUseId: 't1', result: { text: 'ok', truncated: false, bytes: 2 } })),
+    );
+    expect(timeline.items.at(-1)?.kind).toBe('tool');
+    expect(say(timeline)).toBeNull();
+    // The main thread reads again: that is said.
+    timeline.apply(
+      events(
+        ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', kind: 'read', input: { file_path: 'a.rs' } }),
+      ),
+    );
+    expect(say(timeline)?.word).toBe('Reading');
+    // Without a running agent, a checklist's turn works on.
+    const alone = manual().timeline;
+    alone.apply(
+      events(
+        ev('userPrompt', { text: 'go' }),
+        todos('t2'),
+        ev('toolCallFinished', { toolUseId: 't2', result: { text: 'ok', truncated: false, bytes: 2 } }),
+      ),
+    );
+    expect(say(alone)?.word).toBe('Working');
+  });
+
   it('offers "Run in background" for the main thread’s command or agent, after 2 s', () => {
     const { timeline } = manual();
     timeline.apply(

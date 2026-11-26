@@ -9,6 +9,8 @@ export const app: MockArea = {
     empty: 'no accounts, no projects, no chats',
     problems:
       'the core warns of everything it can: the strip over the content, the Problems of Settings › About',
+    'core-down': 'the core does not answer the first time',
+    'storage-failed': 'the database could not be opened',
   },
   api: (world) => ({
     appInfo: async () =>
@@ -18,19 +20,29 @@ export const app: MockArea = {
         // The picture's window is the one people have.
         debug: !world.flags.has('ref'),
         dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\mock',
-        storage: world.flags.has('ref') ? 'database' : 'memory',
+        storage:
+          world.flags.has('settings-memory') || world.flags.has('storage-failed') ? 'memory' : 'database',
         warnings: world.flags.has('problems')
           ? ['settingsNotSaved', 'foldersNotProtected', 'loggingDegraded'].map((code) => ({
               code: code as WarningCode,
               detail: null,
             }))
-          : [],
+          : [
+              ...(world.flags.has('storage-failed')
+                ? [{ code: 'storageFailed' as const, detail: null }]
+                : []),
+              ...(world.flags.has('about-problems')
+                ? [{ code: 'foldersNotProtected' as const, detail: null }]
+                : []),
+            ],
         build: {
           target: 'x86_64-pc-windows-msvc',
           profile: 'debug',
           tauriVersion: '2.12.5',
           webviewVersion: null,
         },
+        updateFeed: ['feed', 'update', 'offline'].some((flag) => world.flags.has(`about-${flag}`)),
+        licenses: true,
       }),
   }),
 };

@@ -35,26 +35,40 @@ const FOOT = { ...TRANSCRIPT, foot: { h: 26 } };
 const LIMIT = { ...FOOT, 'turn-notice': { w: 700, h: 42, radius: 8 } };
 const MOVED = { ...FOOT, 'chat-divider': { h: 19 } };
 
-/** Throws when a row of the conversation moved while `run` went on. */
+/**
+ * Throws when what is read moved while `run` went on: the first of the rows in view (the one at the
+ * view's top, also when it began above it) that is still there must stand where it stood. A row may
+ * go meanwhile (the foot of an answer that is no longer the last loses its Copy).
+ */
 const expectStill = async (page, run) => {
-  const where = () =>
+  const inView = () =>
     page.evaluate((log) => {
       const list = document.querySelector(log);
-      if (!list) return null;
-      const top = list.getBoundingClientRect().top;
-      const row = [...list.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().top >= top);
-      return row ? { key: row.dataset.key, top: row.getBoundingClientRect().top } : null;
+      if (!list) return [];
+      const { top, bottom } = list.getBoundingClientRect();
+      return [...list.querySelectorAll('[data-key]')]
+        .map((r) => ({ key: r.dataset.key, box: r.getBoundingClientRect() }))
+        .filter((r) => r.box.bottom > top && r.box.top < bottom)
+        .map((r) => ({ key: r.key, top: r.box.top }))
+        .sort((a, b) => a.top - b.top);
     }, LOG);
-  const before = await where();
-  if (!before) throw new Error('no row in view');
+  const before = await inView();
+  if (before.length === 0) throw new Error('no row in view');
   await run();
   const after = await page.evaluate(
-    ([log, key]) =>
-      document.querySelector(`${log} [data-key="${CSS.escape(key)}"]`)?.getBoundingClientRect().top ?? null,
-    [LOG, before.key],
+    ([log, keys]) =>
+      keys.map(
+        (key) =>
+          document.querySelector(`${log} [data-key="${CSS.escape(key)}"]`)?.getBoundingClientRect().top ??
+          null,
+      ),
+    [LOG, before.map((r) => r.key)],
   );
-  if (after === null || Math.abs(after - before.top) > 1)
-    throw new Error(`the row ${before.key} moved from ${before.top} to ${after}`);
+  const kept = before.findIndex((_, i) => after[i] !== null);
+  if (kept < 0) throw new Error(`no row of ${before.map((r) => r.key).join(', ')} is left`);
+  const was = before[kept];
+  if (Math.abs(after[kept] - was.top) > 1)
+    throw new Error(`the row ${was.key} moved from ${was.top} to ${after[kept]}`);
 };
 
 /** Every cause a failed turn can have, each a scene (`chat-failed:<cause>`). */
@@ -94,11 +108,18 @@ export const scenes = {
     await pause(page, 400);
     await scrollChat(page, 1);
   }),
-  // Copy under the chat's last answer shows where the foot is pointed at.
+  // Copy stands under the chat's last answer, with nothing pointed at (H19).
   'chat-foot': mock('ref,open:done', async (page) => {
     await pause(page, 700);
-    await page.locator('[data-turn-foot]').last().hover();
-    await pause(page, 300);
+    const seen = await page
+      .locator('[data-turn-foot] [data-copy-answer]')
+      .last()
+      .evaluate((el) => {
+        for (let at = el; at; at = at.parentElement)
+          if (Number(getComputedStyle(at).opacity) < 1) return false;
+        return el.getBoundingClientRect().width > 0;
+      });
+    if (!seen) throw new Error('Copy does not stand under the last answer');
   }),
   'chat-changed-files': mock('ref,open:done', async (page) => {
     await pause(page, 700);
@@ -119,6 +140,23 @@ export const scenes = {
     CAUSES.map((cause) => [
       `chat-failed-${cause}`,
       mock(`ref,chat-failed:${cause},open:limit`, (page) => pause(page, 700)),
+    ]),
+  ),
+
+  // A line's action goes with what it does (a message goes out): the focus stays in the transcript.
+  ...Object.fromEntries(
+    ['overloaded', 'contextFull'].map((cause) => [
+      `chat-failed-${cause}-act`,
+      mock(`ref,chat-failed:${cause},open:limit`, async (page) => {
+        await pause(page, 700);
+        await page.locator('[data-line-action]').last().click();
+        await pause(page, 600);
+        const at = await page.evaluate(() => {
+          const el = document.activeElement;
+          return !el || el === document.body ? 'body' : (el.getAttribute('role') ?? el.tagName);
+        });
+        if (at === 'body') throw new Error('the focus fell to the page');
+      }),
     ]),
   ),
 
@@ -158,6 +196,79 @@ export const scenes = {
     await expectStill(page, () => pause(page, 9000));
     await page.getByRole('button', { name: 'To the end' }).click();
     await pause(page, 600);
+  }),
+  // The view is the user's (2.20): the wheel, the scrollbar and the keys move it, and it stays where
+  // it was left while the rows that come into view are measured. Alt+Up and Alt+Down go from message
+  // to message, answers among them, and bring each into view; Shift+F10 opens the focused one's menu.
+  'chat-scroll': mock('ref,chat-long,open:done', async (page, { resize }) => {
+    await resize(1440, 600);
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-work][aria-expanded="false"]`).last().click();
+    await pause(page, 600);
+    const log = page.locator(LOG);
+    const box = await log.boundingBox();
+    if (!box) throw new Error('no conversation');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const top = () => log.evaluate((el) => el.scrollTop);
+    /** `what` moved the view, and it stays there. */
+    const moved = async (what, before) => {
+      await pause(page, 300);
+      const now = await top();
+      if (Math.abs(now - before) < 40) throw new Error(`${what} did not move the view (${before} to ${now})`);
+      await pause(page, 900);
+      const later = await top();
+      if (Math.abs(later - now) > 1) throw new Error(`after ${what} the view went from ${now} to ${later}`);
+      return later;
+    };
+    let at = await top();
+    await page.mouse.wheel(0, -600);
+    at = await moved('a wheel up', at);
+    await page.mouse.wheel(0, 360);
+    at = await moved('a wheel down', at);
+    await log.evaluate((el) => (el.scrollTop = 5000));
+    at = await moved('the scrollbar', at);
+    await log.focus();
+    await page.keyboard.press('PageUp');
+    at = await moved('PageUp', at);
+    await page.keyboard.press('Home');
+    at = await moved('Home', at);
+    await page.keyboard.press('End');
+    at = await moved('End', at);
+    // The answer, then the message of its turn, 2,000 steps above it.
+    const focused = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        const row = el?.closest('[data-key]');
+        const view = el?.closest('[role="log"]')?.getBoundingClientRect();
+        const box = el?.getBoundingClientRect();
+        return {
+          key: row?.getAttribute('data-key') ?? null,
+          message: el?.hasAttribute('data-message') ?? false,
+          shown: Boolean(view && box && box.bottom > view.top && box.top < view.bottom),
+        };
+      });
+    await page.keyboard.press('Alt+ArrowUp');
+    await pause(page, 400);
+    const answer = await focused();
+    if (!answer.message || !answer.key?.startsWith('t:') || !answer.shown)
+      throw new Error(`Alt+Up did not focus the last answer: ${JSON.stringify(answer)}`);
+    await page.keyboard.press('Shift+F10');
+    await pause(page, 300);
+    if (!(await page.getByRole('menuitem', { name: 'Copy answer' }).isVisible()))
+      throw new Error('Shift+F10 did not open the answer’s menu');
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
+    await page.keyboard.press('Alt+ArrowUp');
+    at = await moved('Alt+Up', at);
+    const message = await focused();
+    if (!message.message || !message.key?.startsWith('user:') || !message.shown)
+      throw new Error(`Alt+Up did not bring the message into view: ${JSON.stringify(message)}`);
+    await page.keyboard.press('Shift+F10');
+    await pause(page, 300);
+    if (!(await page.getByRole('menuitem', { name: 'Copy', exact: true }).isVisible()))
+      throw new Error('Shift+F10 did not open the message’s menu');
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
   }),
   // Opening a line keeps it where it is.
   'chat-open-holds': mock('ref,chat-long,open:done', async (page) => {

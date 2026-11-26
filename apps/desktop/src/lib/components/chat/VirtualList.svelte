@@ -75,15 +75,19 @@
   let drawn: { keys: readonly string[]; tops: Float64Array } = { keys: [], tops: rowTops([]) };
   let anchors: readonly Anchor[] = untrack(() => (start ? [start] : []));
   let kept = untrack(() => start !== null);
+  /** The layout `anchors` were taken for. */
+  let anchoredFor: Float64Array | null = null;
 
+  /** Moves the view. It reads no state: a placement must never follow the user's scrolling. */
   function setTop(value: number): void {
     if (!scroller) return;
     const before = scroller.scrollTop;
     scroller.scrollTop = value;
+    const now = scroller.scrollTop;
     // Only a move that happens is told by a scroll event.
-    if (scroller.scrollTop !== before) programmatic = true;
-    scrollTop = scroller.scrollTop;
-    lastTop = scrollTop;
+    if (now !== before) programmatic = true;
+    scrollTop = now;
+    lastTop = now;
   }
 
   function report(): void {
@@ -138,21 +142,28 @@
 
   // Before the page changes: what is read stands where it stands now.
   $effect.pre(() => {
-    void tops;
+    const now = tops;
     if (kept || stick || !scroller) return;
     // A tab that is not shown: where it was when it was.
     kept = scroller.clientHeight === 0;
     anchors = anchorsAt(drawn.keys, drawn.tops, kept ? lastTop : scroller.scrollTop);
+    anchoredFor = now;
   });
 
-  // After it, before it is painted.
+  // After it, before it is painted. Only a new layout places the view: what `place` reads (the
+  // scroll position among it) is not followed, or every scroll of the user would be undone.
   $effect(() => {
     void tops;
-    if (scroller && scroller.clientHeight > 0) place();
+    if (scroller && scroller.clientHeight > 0) untrack(place);
   });
 
   function place(): void {
     if (!scroller || rows.length === 0) return;
+    // What is read, when it was not taken before this layout came.
+    if (!stick && !kept && anchoredFor !== tops) {
+      anchors = anchorsAt(drawn.keys, drawn.tops, lastTop);
+      anchoredFor = tops;
+    }
     const top = stick ? null : anchorTop(anchors, index, tops);
     setTop(top ?? scroller.scrollHeight);
     if (top === null) stick = true;
@@ -234,7 +245,9 @@
 <div
   bind:this={scroller}
   class={cn(
-    // The app's focus outline, drawn inside the scroller (outside it would be clipped).
+    // The app's focus outline, drawn inside the scroller (outside it would be clipped). The
+    // scrollbar's room (8 px, theme.css) is kept on both edges, so the content stays centred
+    // whether the bar shows or not; callers take it off their side padding.
     'min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:[outline-offset:-2px]',
     className,
   )}

@@ -1,0 +1,639 @@
+// The Settings window in a DOM (docs/design/redesign/accounts-settings.md 2.1-2.4, 2.9): its keys, what
+// closes it, where the focus goes, the row a link opens at, pages that break, the keys that are
+// recorded, and that About asks nobody without a click.
+
+import type { Component } from 'svelte';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
+import { installDevMocks } from '$lib/dev/mocks';
+import { en } from '$lib/i18n/en';
+import { SETTINGS_INDEX } from '$lib/settings';
+import type { SettingsSection } from '$lib/settings/sections';
+import { runtime } from '$lib/runtime';
+import { accounts, app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
+import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
+import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
+import Broken, { broken } from './fixtures/Broken.svelte';
+import Things from './fixtures/Things.svelte';
+import { entryOf, SETTINGS } from './sections';
+import SettingsWindow from './SettingsWindow.svelte';
+
+/** Pages are chunks of their own: their first import takes a while. */
+const there = async (selector: string) => {
+  for (let i = 0; i < 100 && all(selector).length === 0; i++) await settle();
+  return $(selector);
+};
+const isOpen = () => all('[data-settings]').length > 0;
+const section = () => $('#settings-page').dataset.settingsSection;
+const row = (id: string) => $(`[data-setting-row="${id}"]`);
+const page = async (id: SettingsSection, rowId?: string) => {
+  ui.openSettings(id, rowId ? { row: rowId } : null);
+  await there('[data-settings-page]');
+};
+
+/** The mocks' core, each call of it seen. */
+const core = {} as { [K in 'settingsSet' | 'programsStatus' | 'appUpdateCheck']: Mock<Api[K]> };
+const CALLS = [
+  'appInfo',
+  'settingsGet',
+  'settingsGetAll',
+  'settingsSet',
+  'listSessions',
+  'projectsList',
+  'programsStatus',
+  'appUpdateCheck',
+  'openDataFolder',
+  'openLogsFolder',
+  'openLicenses',
+] as const;
+
+beforeAll(async () => {
+  await installDevMocks('ref');
+  const seen = Object.fromEntries(
+    CALLS.map((key) => [key, vi.fn(api[key] as (...args: never[]) => unknown)]),
+  );
+  Object.assign(core, seen);
+  useApi(seen as unknown as Api);
+  await Promise.all([settings.load(), app.load(), cli.load(), cli.loadRuntime(), keymap.load()]);
+  // Every page once, so that a test waits for none.
+  await Promise.all(SETTINGS.map((entry) => entry.view()));
+}, 60_000);
+
+beforeEach(() => {
+  const opener = document.createElement('button');
+  opener.id = 'opener';
+  document.body.append(opener);
+  opener.focus();
+  show(SettingsWindow, {});
+});
+
+afterEach(async () => {
+  ui.closeSettings();
+  await settle();
+  await cleanup();
+  await keymap.put({});
+  keymap.recording = false;
+  for (const notice of notices.items) notices.dismiss(notice.id);
+  vi.restoreAllMocks();
+  for (const call of Object.values(core)) call.mockClear();
+});
+
+describe('the window', () => {
+  it('opens at the section it was left at, with the focus in its menu', async () => {
+    ui.showSection('keyboard');
+    ui.openSettings();
+    await there('[data-settings-page]');
+    expect(section()).toBe('keyboard');
+    expect(document.activeElement?.getAttribute('data-section')).toBe('keyboard');
+    const tabs = all('[data-settings] [role="tab"]');
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(SETTINGS.map((s) => en[s.label]));
+    // One stop of the Tab key, and one that is open.
+    expect(tabs.filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+    expect(tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    expect($('[data-settings]').getAttribute('aria-modal')).toBe('true');
+    expect($('[data-settings]').getAttribute('aria-label')).toBe('Settings');
+  });
+
+  it('switches with the arrows, Home and End, and goes into the page with Enter or Right', async () => {
+    await page('general');
+    const at = () => document.activeElement?.getAttribute('data-section');
+    for (const [key, want] of [
+      ['ArrowDown', 'appearance'],
+      ['ArrowDown', 'keyboard'],
+      ['ArrowUp', 'appearance'],
+      ['Home', 'general'],
+      ['ArrowUp', 'about'],
+      ['ArrowDown', 'general'],
+      ['End', 'about'],
+      ['Home', 'general'],
+    ] as const) {
+      await press(key);
+      expect([key, at(), section()]).toEqual([key, want, want]);
+    }
+    await there('[data-settings-group="window"]');
+    await press('ArrowRight');
+    expect($('#settings-page').contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute('role')).toBe('switch');
+    $('[data-section="general"]').focus();
+    await press('Enter');
+    expect(document.activeElement?.getAttribute('role')).toBe('switch');
+  });
+
+  it('closes on Esc, the close button and a click outside, and gives the focus back', async () => {
+    await page('general');
+    await press('Escape');
+    expect(isOpen()).toBe(false);
+    expect(focused()).toBe('opener');
+    await page('general');
+    await click($('[data-settings] button[aria-label^="Close"]'));
+    expect(isOpen()).toBe(false);
+    expect(focused()).toBe('opener');
+    await page('general');
+    await click($('[data-settings] h3'));
+    expect(isOpen()).toBe(true);
+    await click($('[data-overlay="sheet"]'));
+    expect(isOpen()).toBe(false);
+  });
+
+  it('a menu over it takes Esc first', async () => {
+    await page('general');
+    await click(row('permissions').querySelector('button') as HTMLElement);
+    expect(all('[data-overlay="menu"]')).toHaveLength(1);
+    await press('Escape');
+    expect(all('[data-overlay="menu"]')).toHaveLength(0);
+    expect(isOpen()).toBe(true);
+    await press('Escape');
+    expect(isOpen()).toBe(false);
+  });
+
+  it('opens at a row: it has the focus and is lit for a moment, once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      await page('general', 'checklist');
+      await settle();
+      expect(row('checklist').contains(document.activeElement)).toBe(true);
+      expect(row('checklist').hasAttribute('data-lit')).toBe(true);
+      expect(ui.settings.focus).toBeNull();
+      await vi.advanceTimersByTimeAsync(1300);
+      expect(row('checklist').hasAttribute('data-lit')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens at a row whose control comes later: the control gets the focus when it is drawn', async () => {
+    const port = shellPort();
+    let answer: (view: ShellsView) => void = () => undefined;
+    useShellPort({
+      ...port,
+      detect: () => new Promise((resolve) => (answer = (data) => resolve({ status: 'ok', data }))),
+    });
+    try {
+      await page('editor', 'shell');
+      await there('[data-setting-row="shell"]');
+      await settle();
+      expect(row('shell').hasAttribute('data-lit')).toBe(true);
+      expect(row('shell').contains(document.activeElement)).toBe(false);
+      answer({
+        shells: [{ kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' }],
+        default: 'pwsh',
+      });
+      await settle();
+      expect(row('shell').contains(document.activeElement)).toBe(true);
+    } finally {
+      useShellPort(port);
+    }
+  });
+
+  it('a page that breaks says so, the menu goes on, and "Try again" shows it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    broken.on = true;
+    vi.spyOn(entryOf('projects'), 'view').mockResolvedValue({ default: Broken as unknown as Component });
+    ui.openSettings('projects');
+    await there('[data-state-view="error"]');
+    expect($('#settings-page').textContent).toContain('This page could not be shown');
+    await click($('[data-section="general"]'));
+    await there('[data-settings-group="window"]');
+    await click($('[data-section="projects"]'));
+    await there('[data-state-view="error"]');
+    broken.on = false;
+    const again = all('#settings-page button').find((b) => b.textContent?.trim() === 'Try again');
+    await click(again as HTMLElement);
+    expect($('#settings-page').textContent).toContain('Shown');
+  });
+
+  it('a page that cannot be loaded says why and is loaded again', async () => {
+    const view = vi.spyOn(entryOf('browser'), 'view').mockRejectedValueOnce(new Error('the file is gone'));
+    ui.openSettings('browser');
+    await there('[data-state-view="error"]');
+    view.mockRestore();
+    const again = all('#settings-page button').find((b) => b.textContent?.trim() === 'Try again');
+    await click(again as HTMLElement);
+    await there('[data-settings-page]');
+    expect($('#settings-page h3').textContent).toBe('Browser');
+  });
+});
+
+describe('the index of Search', () => {
+  it('has every section, and rows that are on their pages', async () => {
+    expect(SETTINGS_INDEX.filter((hit) => !hit.row).map((hit) => hit.section)).toEqual(
+      SETTINGS.map((s) => s.id),
+    );
+    const keys = SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    await windowOptions.load();
+    for (const hit of SETTINGS_INDEX) {
+      if (!hit.row) continue;
+      ui.openSettings(hit.section);
+      const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
+      const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
+      expect(words, hit.row).toContain(en[hit.label]);
+    }
+  }, 30_000);
+});
+
+describe('General', () => {
+  it('a switch saves its setting, and one that cannot be saved goes back and says why', async () => {
+    await page('general');
+    const set = core.settingsSet;
+    const knob = () => row('notify-finished').querySelector('[role="switch"]') as HTMLElement;
+    expect(knob().getAttribute('aria-checked')).toBe('false');
+    await click(knob());
+    expect(set).toHaveBeenCalledWith('notifications.finished', true);
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    set.mockResolvedValueOnce({ status: 'error', error: { kind: 'storage', message: 'disk full' } });
+    await click(knob());
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    expect(row('notify-finished').textContent).toContain('Not saved: disk full');
+    await click(knob());
+    expect(row('notify-finished').textContent).not.toContain('Not saved');
+  });
+
+  it('never offers bypass, and only rows whose effect is there', async () => {
+    await page('general');
+    await click(row('permissions').querySelector('button') as HTMLElement);
+    const words = all('[data-overlay="menu"] [role="menuitemradio"]').map((el) => el.textContent?.trim());
+    expect(words).toHaveLength(4);
+    expect(words.join(' ')).not.toMatch(/bypass/iu);
+    await press('Escape');
+    expect(all('[data-settings-page] [data-setting-row]').map((el) => el.dataset.settingRow)).toEqual([
+      'open-with-windows',
+      'keep-in-tray',
+      'notify-needs-you',
+      'notify-finished',
+      'notify-limit-resets',
+      'permissions',
+      'thinking-summaries',
+      'checklist',
+    ]);
+  });
+});
+
+describe('Keyboard', () => {
+  const caps = (id: string) =>
+    [...row(`key-${id}`).querySelectorAll('kbd')].map((k) => k.textContent).join(' ');
+  const record = async (id: string) => {
+    const buttons = row(`key-${id}`).querySelectorAll('button');
+    await click(buttons[buttons.length - 1] as HTMLElement);
+  };
+
+  it('takes the next chord, and nothing else acts on keys meanwhile', async () => {
+    await page('keyboard');
+    expect(caps('search')).toBe('Ctrl K');
+    await record('search');
+    expect(keymap.recording).toBe(true);
+    expect(row('key-search').textContent).toContain('Press keys');
+    // A modifier alone is no chord.
+    await press('Control', { code: 'ControlLeft', ctrlKey: true });
+    expect(keymap.recording).toBe(true);
+    const event = await press('k', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(keymap.recording).toBe(false);
+    expect(keymap.overrides).toEqual({ search: 'Ctrl+Shift+KeyS' });
+  });
+
+  it('Esc ends it and leaves the window open, Backspace clears, a click elsewhere ends it', async () => {
+    await page('keyboard');
+    await record('git');
+    await press('Escape');
+    expect([keymap.recording, isOpen(), caps('git')]).toEqual([false, true, 'Ctrl Shift G']);
+    await record('git');
+    await press('Backspace');
+    expect([keymap.recording, caps('git')]).toEqual([false, '']);
+    expect(row('key-git').textContent).toContain('None');
+    await record('browser');
+    await click($('[data-settings] h3'));
+    expect([keymap.recording, isOpen(), caps('browser')]).toEqual([false, true, 'Ctrl Shift B']);
+  });
+
+  it('says who has the keys, and Replace takes them', async () => {
+    await page('keyboard');
+    await record('search');
+    await press('`', { code: 'Backquote', ctrlKey: true });
+    expect(row('key-search').textContent).toContain('Used by Terminal');
+    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl K', 'Ctrl `']);
+    const action = (text: string) =>
+      [...row('key-search').querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLElement;
+    await click(action('Cancel'));
+    expect(row('key-search').textContent).not.toContain('Used by');
+    // What went away hands the focus to the row's keys.
+    expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
+    expect(row('key-search').contains(document.activeElement)).toBe(true);
+    await record('search');
+    await press('`', { code: 'Backquote', ctrlKey: true });
+    await click(action('Replace'));
+    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl `', '']);
+    expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
+    expect(row('key-search').contains(document.activeElement)).toBe(true);
+  });
+
+  it('refuses a bare key and what the system keeps, and goes on recording', async () => {
+    await page('keyboard');
+    await record('search');
+    await press('q', { code: 'KeyQ' });
+    expect(row('key-search').textContent).toContain('Needs Ctrl or Alt');
+    await press('c', { code: 'KeyC', ctrlKey: true });
+    expect(row('key-search').textContent).toContain('Windows keeps this one');
+    expect(keymap.recording).toBe(true);
+    await press('Escape');
+    expect(row('key-search').textContent).not.toContain('Windows keeps');
+    expect(caps('search')).toBe('Ctrl K');
+  });
+
+  it('Reset brings the defaults back, with an Undo in the window that has the focus', async () => {
+    await page('keyboard');
+    const button = (text: string) =>
+      all('[data-settings-page] button').find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+    expect(button('Reset').disabled).toBe(true);
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    expect(button('Reset').disabled).toBe(false);
+    await click(button('Reset'));
+    expect(caps('search')).toBe('Ctrl K');
+    // Inside the window, where its focus trap lets the keyboard reach it, and nothing in the corner.
+    expect($('[data-keys-reset]').textContent).toContain('Shortcuts reset');
+    expect(notices.items).toEqual([]);
+    expect(focused()).toBe('Undo');
+    await click(button('Undo'));
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+    expect(focused()).toBe('Reset');
+    // The next change ends it.
+    await click(button('Reset'));
+    expect(all('[data-keys-reset]')).toHaveLength(1);
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+  });
+
+  it('a reset that could not be stored offers no Undo, and says why', async () => {
+    await page('keyboard');
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    core.settingsSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', message: 'disk full' },
+    });
+    const reset = all('[data-settings-page] button').find((b) => b.textContent?.trim() === 'Reset');
+    await click(reset as HTMLElement);
+    await settle();
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+    expect($('[data-settings-page] [role="alert"]').textContent).toContain('Not saved: disk full');
+    expect(focused()).toBe('Reset');
+  });
+
+  it('keys that could not be stored go back, and the row says why', async () => {
+    await page('keyboard');
+    core.settingsSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', message: 'disk full' },
+    });
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    expect(caps('search')).toBe('Ctrl K');
+    expect(row('key-search').textContent).toContain('Not saved: disk full');
+  });
+
+  it('recording ends with the window', async () => {
+    await page('keyboard');
+    await record('search');
+    ui.closeSettings();
+    await settle();
+    expect(keymap.recording).toBe(false);
+  });
+});
+
+describe('About', () => {
+  it('reads the programs each time it opens, and asks for no update without a click', async () => {
+    const read = core.programsStatus;
+    const asked = core.appUpdateCheck;
+    await page('about');
+    await there('[data-program="ok"]');
+    expect(row('program-claude').textContent).toContain('2.1.330');
+    expect(row('program-glab').textContent).toContain('How to install');
+    // A build without a feed has no button.
+    expect(all('[data-about-head] button')).toHaveLength(0);
+    await click($('[data-section="general"]'));
+    await click($('[data-section="about"]'));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('with a feed, one click asks once', async () => {
+    const info = app.info;
+    app.info = info && { ...info, updateFeed: true };
+    try {
+      const asked = core.appUpdateCheck.mockResolvedValueOnce({
+        status: 'ok',
+        data: { current: '0.1.0', latest: '0.2.0', newer: true, page: 'https://example.org/get' },
+      });
+      await page('about');
+      expect(asked).not.toHaveBeenCalled();
+      await click($('[data-about-head] button'));
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect($('[data-about-head]').textContent).toContain('0.2.0 is available');
+      expect($('[data-about-head] button').textContent).toContain('Open the download page');
+      // The button that was pressed gave way: the one in its place has the focus.
+      expect(focused()).toBe('Open the download page');
+    } finally {
+      app.info = info;
+    }
+  });
+
+  it('says it is not affiliated whatever the check found (hard constraint 6)', async () => {
+    const info = app.info;
+    app.info = info && { ...info, updateFeed: true };
+    const notice = 'Not affiliated with the AI providers it works with';
+    try {
+      core.appUpdateCheck
+        .mockResolvedValueOnce({
+          status: 'ok',
+          data: { current: '0.1.0', latest: '0.1.0', newer: false, page: 'https://example.org/get' },
+        })
+        .mockResolvedValueOnce({
+          status: 'error',
+          error: { kind: 'unavailable', code: 'offline', message: 'the server took too long' },
+        });
+      await page('about');
+      expect($('[data-about-notice]').textContent).toBe(notice);
+      await click($('[data-about-head] button'));
+      expect($('[data-update]').textContent?.trim()).toBe('This is the newest version');
+      expect($('[data-about-notice]').textContent).toBe(notice);
+      // The button stays where it was, and so does the focus.
+      expect(focused()).toBe('Check for updates');
+      await click($('[data-about-head] button'));
+      expect($('[data-update]').textContent?.trim()).toBe('No answer: the server took too long');
+      expect($('[data-about-head]').textContent).toContain(notice);
+    } finally {
+      app.info = info;
+    }
+  });
+
+  const claude = (over: Partial<ProgramRow>): ProgramRow => ({
+    id: 'claude',
+    state: 'ok',
+    version: '2.1.331',
+    required: '2.1.330',
+    path: 'C:/a/claude.exe',
+    problem: null,
+    page: 'https://code.claude.com/docs/en/setup',
+    pane: false,
+    ...over,
+  });
+
+  it('a Claude Code new enough that the launches cannot start says why, and is not old', async () => {
+    const late = 'could not read the version of C:/a/claude.exe: timed out';
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'ok',
+      data: [claude({ state: 'failed', problem: late })],
+    });
+    await page('about');
+    await there('[data-program="failed"]');
+    const text = row('program-claude').textContent ?? '';
+    expect(text).toContain('2.1.331');
+    expect(text).toContain(`Not usable: ${late}`);
+    expect(text).not.toContain('needs');
+    expect(all('[data-setting-row="program-claude"] button')).toHaveLength(0);
+  });
+
+  it('an AI vendor’s page is offered to the system browser only', async () => {
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'ok',
+      data: [claude({ state: 'missing', version: null, path: null })],
+    });
+    await page('about');
+    await there('[data-program="missing"]');
+    try {
+      await click($('[data-setting-row="program-claude"] button'));
+      expect(links.pending).toMatchObject({ url: 'https://code.claude.com/docs/en/setup', pane: false });
+    } finally {
+      links.cancel();
+    }
+  });
+
+  it('"Try again" reads the programs again, and the focus stays in the page', async () => {
+    core.programsStatus.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the environment cannot be read' },
+    });
+    await page('about');
+    await there('[data-row-state="failed"]');
+    expect($('[data-settings-group="programs"]').textContent).toContain('the environment cannot be read');
+    await click($('[data-row-state="failed"] button'));
+    await there('[data-program="ok"]');
+    expect(document.activeElement?.getAttribute('data-setting-row')).toBe('program-claude');
+  });
+});
+
+describe('Tools', () => {
+  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
+    // No account has been read in this file yet.
+    expect(accounts.ready).toBe(false);
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
+    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
+    });
+    try {
+      await page('tools');
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      await accounts.load();
+      await settle();
+      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      const again = $('[data-tools-accounts] button');
+      expect(again.textContent?.trim()).toBe('Try again');
+      await click(again);
+      await settle();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(accounts.failed).toBeNull();
+      expect($('[data-settings-page]').textContent).toContain('No AI account yet');
+    } finally {
+      live.mockRestore();
+      list.mockRestore();
+    }
+  });
+});
+
+describe('a list and the thing chosen in it', () => {
+  let seen: string[] = [];
+  const log = (what: string) => void seen.push(what);
+  const THINGS = [
+    { id: 'a', name: 'Alpha' },
+    { id: 'b', name: 'Beta' },
+    { id: 'c', name: 'Gamma' },
+  ];
+  const tabs = () => all('[role="tab"][data-item]');
+  beforeEach(() => void (seen = []));
+
+  it('shows the first, switches with the keys, and goes into the page', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    expect($('[data-detail-head] h3').textContent).toBe('Alpha');
+    tabs()[0]?.focus();
+    await press('ArrowDown');
+    expect($('[data-detail-head] h3').textContent).toBe('Beta');
+    await press('End');
+    await press('ArrowDown');
+    expect(seen).toEqual(['select b', 'select c', 'select a']);
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    await press('Enter');
+    expect($('[role="tabpanel"]').contains(document.activeElement)).toBe(true);
+    await click($('[data-master-add]'));
+    expect(seen.at(-1)).toBe('add');
+  });
+
+  it('renames in place with F2: Enter saves, Esc keeps the old name, what is wrong stands below', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    tabs()[0]?.focus();
+    await press('F2');
+    const field = () => $('[data-detail-head] input') as HTMLInputElement;
+    const type = async (text: string) => {
+      field().value = text;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    };
+    expect(field().value).toBe('Alpha');
+    await type('taken');
+    field().focus();
+    await press('Enter');
+    expect($('[data-detail-head] [role="alert"]').textContent).toBe('Taken');
+    expect(seen).not.toContain('save taken');
+    await type('locked');
+    await press('Enter');
+    expect($('[data-detail-head] [role="alert"]').textContent).toBe('The disk is full');
+    await press('Escape');
+    expect($('[data-detail-head] h3').textContent).toBe('Alpha');
+    tabs()[0]?.focus();
+    await press('F2');
+    await type(' Omega ');
+    field().focus();
+    await press('Enter');
+    expect(seen.at(-1)).toBe('save Omega');
+    expect($('[data-detail-head] h3').textContent).toBe('Omega');
+  });
+
+  it('says what is missing: nothing yet, or why the list could not be read', async () => {
+    show(Things, { log, things: [] });
+    await settle();
+    expect(document.body.textContent).toContain('No thing yet');
+    await cleanup();
+    show(Things, { log, things: [], failed: 'no disk' });
+    await settle();
+    expect(document.body.textContent).toContain('Things could not be read');
+    expect(document.body.textContent).toContain('no disk');
+    const again = all('button').find((b) => b.textContent?.trim() === 'Try again');
+    await click(again as HTMLElement);
+    expect(seen).toEqual(['retry']);
+  });
+});

@@ -50,8 +50,8 @@ describe('format and translate', () => {
   });
 
   it('translates through the shared instance', () => {
-    expect(translate('en', 'app.name')).toBe('Monolith');
+    expect(translate('en', 'app.brand')).toBe('Monolith');
     expect(i18n.locale).toBe('en');
-    expect(i18n.t('app.name')).toBe('Monolith');
+    expect(i18n.t('app.brand')).toBe('Monolith');
   });
 });

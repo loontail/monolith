@@ -13,13 +13,15 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { nameOf, openTarget } from '$lib/workspace/open';
+import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
-import { browser, layout, sessions, settings, ui } from '$lib/stores';
+import { browser, layout, notices, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
-import { parseCodeFont, parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
-import { SETTINGS_SECTIONS, type PlusStep } from '$lib/stores/ui.svelte';
+import { isSection } from '$lib/settings/sections';
+import { readSetting } from '$lib/stores/settings.svelte';
+import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
+import { gitMockValues } from './git';
 import { MockWorld } from './world';
 import { mockFileUrls } from './workspace';
 
@@ -43,7 +45,7 @@ function openTab(world: MockWorld, kind: string, arg: string): void {
   else if (kind === 'untitled') layout.openUntitled(arg);
   else {
     const target = fileOf(world, arg);
-    if (kind === 'file' && target) openTarget(target, null, { keep: true });
+    if (kind === 'file' && target) openFile(target, null, { keep: true, focus: 'none' });
     // An HTML file of a project, as a page.
     if (kind === 'page' && target) browser.openFile(target, nameOf(target));
   }
@@ -60,9 +62,9 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
   /** `theme:light`, `text:large`, `font:consolas` (design-system.md 2.5). */
-  theme: (value) => void settings.setTheme(parseTheme(value) ?? settings.theme),
-  text: (value) => void settings.setTextSize(parseTextSize(value) ?? settings.textSize),
-  font: (value) => void settings.setCodeFont(parseCodeFont(value) ?? settings.codeFont),
+  theme: (value) => void settings.set('ui.theme', readSetting('ui.theme', value) ?? settings.theme),
+  text: (value) => void settings.set('ui.textSize', readSetting('ui.textSize', value) ?? settings.textSize),
+  font: (value) => void settings.set('ui.codeFont', readSetting('ui.codeFont', value) ?? settings.codeFont),
   /** A result the user has not opened yet, as a live finished turn leaves it. */
   unseen: (id) => ui.resultArrived(id),
   /** A chat this run opened earlier, whose events keep coming while another is on screen. */
@@ -100,9 +102,31 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   plus: (step) => queueMicrotask(() => ui.openPlus(step as PlusStep)),
   /** `search:<text>`. */
   search: (text) => queueMicrotask(() => ui.openSearch(text)),
-  /** `settings:<section>`. */
-  settings: (id) =>
-    queueMicrotask(() => ui.openSettings(SETTINGS_SECTIONS.find((section) => section.id === id)?.id)),
+  /** `errors:<n>`: n errors among the notices, as a language server that keeps failing leaves them. */
+  errors: (count) =>
+    queueMicrotask(() => {
+      for (let i = 1; i <= Number(count); i++)
+        notices.push(
+          'error',
+          `rust-analyzer: the workspace could not be loaded (${i}): cargo metadata failed`,
+        );
+    }),
+  /** `git-error:behind`: every operation fails so; `git-need:publish`: it asks; `git-prs:error`. */
+  'git-error': (code) => {
+    gitMockValues.error = code;
+  },
+  'git-need': (kind) => {
+    gitMockValues.need = kind;
+  },
+  'git-prs': (state) => {
+    gitMockValues.prs = state;
+  },
+  /** `settings:<section>`, `settings:<section>=<row>`. */
+  settings: (value) =>
+    queueMicrotask(() => {
+      const [section, row] = value.split('=');
+      ui.openSettings(isSection(section) ? section : undefined, row ? { row } : null);
+    }),
 };
 
 /** The names of the flags with a value. */

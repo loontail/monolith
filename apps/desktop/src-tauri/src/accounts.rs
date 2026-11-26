@@ -1,53 +1,89 @@
-//! Per-chat accounts (W3-04, docs/design/accounts.md; profiles.md §3.2, §3.6): what the
-//! UI needs to choose the account of each new chat, and to hand a chat to a terminal.
+//! AI accounts (docs/design/accounts.md): what is kept of an account besides its sign-in, the
+//! account each project was used with last, the events that tell the UI of changes, and how a chat
+//! is handed to a terminal.
 //!
-//! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last reported
-//!   (`initialize.account.subscriptionType`, checked by the adapter; nothing else of
-//!   `account` reaches Monolith) and the kind the user confirmed, with the ZDR and HIPAA
-//!   answers for an organization account. The plan is a hint only; nothing chooses an
-//!   account by it.
-//! - **Project defaults** (`accounts.projectDefaults`) and **folder rules**
-//!   (`accounts.rules`): the account a new chat in a project or folder starts with. The UI
-//!   resolves the precedence (`resolveAccount` in `$lib/chats.ts`); these commands only
-//!   check and store what the user set. Accounts are identities, never capacity (C5):
-//!   nothing here reads usage, limits or errors.
+//! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
+//!   check, then each chat's `initialize`), mapped by the adapter to a plan and its kind. Nothing
+//!   else of the CLI's account facts reaches Monolith, and nothing chooses an account by a plan.
+//! - **Project memory** (`project.account.<project>`): the account the last chat started in a
+//!   project ran under. Only a chat that started writes it ([`remember_project`], called by
+//!   `session_start`); a limit, an error or a sign-in never does (hard constraint 5).
 //! - **Continue in a terminal**: the command line that resumes a chat's conversation in the
 //!   user's own terminal (`CLAUDE_CONFIG_DIR=<folder> claude --resume <id>`). It carries a
 //!   folder path and a conversation id, never a credential (C2); Monolith runs nothing.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
-use monolith_adapter_claude::vendor;
-use monolith_core::{ProfileId, ProjectId, SessionId, Timestamp};
+use monolith_adapter_claude::{signin, stream, vendor};
+use monolith_core::{AccountPlan, ProfileId, ProjectId, SessionId, Timestamp};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::profiles::{ProfileView, get_profile, is_removed, view_of};
 use crate::runtime::{CommandError, Runtime};
 
-/// The most folder rules kept.
-pub const MAX_RULES: usize = 100;
-/// The longest folder pattern, in characters.
-pub const MAX_PATTERN_CHARS: usize = 260;
+// ---------------------------------------------------------------------------------------
+// What the UI is told
+// ---------------------------------------------------------------------------------------
 
-const RULES_KEY: &str = "accounts.rules";
-const PROJECT_DEFAULTS_KEY: &str = "accounts.projectDefaults";
+/// Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
+/// or removed, or its plan or expiry became known: the UI reads the accounts again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountChanged {
+    pub profile_id: ProfileId,
+}
 
-fn meta_key(id: &ProfileId) -> String {
-    format!("profile.meta.{id}")
+/// Emitted (event name `limits-changed`) when an account's record of its plan windows changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitsChanged {
+    pub profile_id: ProfileId,
+}
+
+type Tell<T> = Box<dyn Fn(T) + Send + Sync>;
+
+/// The way of both events to the UI; before the app runs (and in tests) nobody is told.
+#[derive(Default)]
+pub struct AccountEvents {
+    account: OnceLock<Tell<AccountChanged>>,
+    limits: OnceLock<Tell<LimitsChanged>>,
+}
+
+impl AccountEvents {
+    pub fn connect(&self, app: &AppHandle) {
+        fn tell<T: tauri_specta::Event + Serialize + Clone>(app: &AppHandle) -> Tell<T> {
+            let app = app.clone();
+            Box::new(move |event: T| {
+                if let Err(e) = event.emit(&app) {
+                    tracing::warn!(error = %e, "cannot tell the window of an account");
+                }
+            })
+        }
+        let _ = self.account.set(tell(app));
+        let _ = self.limits.set(tell(app));
+    }
+
+    pub(crate) fn account(&self, id: &ProfileId) {
+        if let Some(tell) = self.account.get() {
+            tell(AccountChanged { profile_id: id.clone() });
+        }
+    }
+
+    pub(crate) fn limits(&self, id: &ProfileId) {
+        if let Some(tell) = self.limits.get() {
+            tell(LimitsChanged { profile_id: id.clone() });
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------
 // Account meta
 // ---------------------------------------------------------------------------------------
 
-/// Personal or organization: what the data-terms warnings of a later move depend on
-/// (profiles.md §3.4). The user confirms it; the plan only suggests one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum AccountKind {
-    Personal,
-    Organization,
+pub(crate) fn meta_key(id: &ProfileId) -> String {
+    format!("profile.meta.{id}")
 }
 
 /// What Monolith knows about an account besides its sign-in. No e-mail, no organization
@@ -55,261 +91,120 @@ pub enum AccountKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AccountMeta {
-    /// The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
-    /// `team`); `None` before any chat of the account ran.
-    pub plan: Option<String>,
-    /// When a chat last reported it.
+    /// The plan the CLI last named; `None` before it named one.
+    pub plan: Option<AccountPlan>,
+    /// When it did.
     pub plan_at: Option<Timestamp>,
-    /// The kind the user confirmed; `None` until then (an unknown kind counts as an
-    /// organization wherever it matters).
-    pub kind: Option<AccountKind>,
-    /// Organization accounts: the organization uses zero data retention. `None`: not
-    /// answered, or "I don't know".
-    pub zdr: Option<bool>,
-    /// Organization accounts: the organization is set up for HIPAA. `None` as for `zdr`.
-    pub hipaa: Option<bool>,
+}
+
+impl AccountMeta {
+    /// A plan's word as it is kept; `None` for anything else.
+    pub(crate) fn of_word(word: &str, at: Timestamp) -> Option<AccountMeta> {
+        Some(AccountMeta { plan: Some(stream::plan(word)?), plan_at: Some(at) })
+    }
 }
 
 pub(crate) fn load_meta(rt: &Runtime, id: &ProfileId) -> AccountMeta {
     rt.store.setting_get(&meta_key(id)).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
-fn save_meta(rt: &Runtime, id: &ProfileId, meta: &AccountMeta) -> Result<(), CommandError> {
-    let v = serde_json::to_value(meta).map_err(|e| CommandError::invalid(e.to_string()))?;
-    rt.store.setting_set(&meta_key(id), &v)?;
-    Ok(())
-}
-
-/// A plan a chat of `profile` reported (the `accountPlan` event): kept when it is a valid
-/// plan and differs from the one kept. The kind the user confirmed stays as it is.
-pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, plan: &str, at: Timestamp) {
-    if !valid_plan(plan) {
+/// A plan the CLI named for `profile` (a chat's `accountPlan`, or a sign-in check): kept when it
+/// differs from the one kept.
+pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, word: &str, at: Timestamp) {
+    let Some(meta) = AccountMeta::of_word(word, at) else { return };
+    if load_meta(rt, profile).plan == meta.plan {
         return;
     }
-    let mut meta = load_meta(rt, profile);
-    if meta.plan.as_deref() == Some(plan) {
-        return;
-    }
-    meta.plan = Some(plan.to_string());
-    meta.plan_at = Some(at);
-    if let Err(e) = save_meta(rt, profile, &meta) {
-        tracing::warn!(error = %e, "cannot keep the account plan");
+    let saved = serde_json::to_value(&meta)
+        .map_err(|e| e.to_string())
+        .and_then(|v| rt.store.setting_set(&meta_key(profile), &v).map_err(|e| e.to_string()));
+    match saved {
+        Ok(()) => rt.account_events.account(profile),
+        Err(e) => tracing::warn!(error = %e, "cannot keep the account plan"),
     }
 }
 
-/// `[a-z_]{1,32}` (the adapter's check, again before anything is stored).
-fn valid_plan(plan: &str) -> bool {
-    monolith_adapter_claude::stream::plan_word(plan)
+/// The colours accounts get, in the order they are linked: the UI's `AVATAR_COLORS`
+/// (lib/identity.ts), which only shows them.
+pub(crate) const COLORS: [&str; 8] =
+    ["#8457c9", "#2f6fd0", "#108178", "#3d4450", "#b03f8e", "#5a5fd0", "#4a7193", "#9c3f6f"];
+
+/// The colour of the next account: the first none of `used` has, else they start over.
+pub(crate) fn next_color(used: &[String]) -> &'static str {
+    let free = COLORS.iter().find(|c| !used.iter().any(|u| u.eq_ignore_ascii_case(c)));
+    free.copied().unwrap_or(COLORS[used.len() % COLORS.len()])
 }
 
-/// The kind the user picked, with the organization questions (ignored for a personal
-/// account).
-pub(crate) fn set_kind(
-    rt: &Runtime,
-    id: &ProfileId,
-    kind: AccountKind,
-    zdr: Option<bool>,
-    hipaa: Option<bool>,
-) -> Result<AccountMeta, CommandError> {
-    get_profile(rt, id)?;
-    if is_removed(rt, id) {
-        return Err(CommandError::refused("profileRemoved", "the account was removed"));
+/// A name for an account as it is kept, or why it cannot be one: `labelInvalid`, or `labelTaken`
+/// when another account that was not removed (or the one being linked) has it, whatever the case.
+pub(crate) fn free_label(rt: &Runtime, label: &str, own: Option<&ProfileId>) -> Result<String, CommandError> {
+    let label = signin::check_label(label).map_err(|e| {
+        CommandError::new(crate::runtime::CommandErrorKind::InvalidValue, Some("labelInvalid"), e.to_string())
+    })?;
+    if label_taken(rt, &label, own)? {
+        return Err(CommandError::refused("labelTaken", "another account has this name"));
     }
-    let mut meta = load_meta(rt, id);
-    meta.kind = Some(kind);
-    (meta.zdr, meta.hipaa) = match kind {
-        AccountKind::Personal => (None, None),
-        AccountKind::Organization => (zdr, hipaa),
-    };
-    save_meta(rt, id, &meta)?;
-    tracing::info!(profile = %id, ?kind, "account kind confirmed");
-    Ok(meta)
+    Ok(label)
+}
+
+/// Whether an account that was not removed, or the one being linked, has this name.
+pub(crate) fn label_taken(rt: &Runtime, label: &str, own: Option<&ProfileId>) -> Result<bool, CommandError> {
+    let name = label.to_lowercase();
+    let mut live = rt.db()?.list_profiles()?;
+    live.retain(|p| !is_removed(rt, &p.id));
+    live.extend(rt.links.pending());
+    Ok(live.iter().any(|p| Some(&p.id) != own && p.label.trim().to_lowercase() == name))
+}
+
+/// The name, or the first of "<name> 2", "<name> 3", … nobody has.
+pub(crate) fn numbered_label(rt: &Runtime, label: &str, own: &ProfileId) -> Result<String, CommandError> {
+    let mut candidate = label.to_string();
+    for n in 2.. {
+        if !label_taken(rt, &candidate, Some(own))? {
+            break;
+        }
+        // Still a name of the allowed length.
+        let short: String = label.chars().take(signin::MAX_LABEL_CHARS - 4).collect();
+        candidate = format!("{} {n}", short.trim_end());
+    }
+    Ok(candidate)
 }
 
 // ---------------------------------------------------------------------------------------
-// Project defaults and folder rules
+// The account a project was used with last
 // ---------------------------------------------------------------------------------------
 
-/// A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
-/// unless the project has its own default or the draft picked another.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderRule {
-    /// An absolute folder (`D:\work\**`): `*` stands for any part of one folder name, `**`
-    /// for any number of folders, the folder itself included. Matched without case against
-    /// the project's canonical folder.
-    pub pattern: String,
-    pub profile_id: ProfileId,
-    /// Say so above the composer when a new chat here runs under another account.
-    #[serde(default)]
-    pub warn: bool,
+fn project_key(id: &ProjectId) -> String {
+    format!("project.account.{id}")
 }
 
-/// A project's own default account for new chats.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectDefault {
-    pub project_id: ProjectId,
-    pub profile_id: ProfileId,
+/// A chat of `profile` started in `project` (`session_start`, after its launch).
+pub(crate) fn remember_project(rt: &Runtime, project: &ProjectId, profile: &ProfileId) {
+    if let Err(e) = rt.store.setting_set(&project_key(project), &serde_json::json!(profile)) {
+        tracing::warn!(error = %e, "cannot keep the project's account");
+    }
 }
 
-/// The account choices the user set: what `resolveAccount` reads besides the draft's pick
-/// and the chats.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountSettings {
-    /// In the order the user keeps them (a tie between equally long rules goes to the first).
-    pub rules: Vec<FolderRule>,
-    /// One per project at most; projects Monolith no longer knows are left out.
-    pub project_defaults: Vec<ProjectDefault>,
-}
-
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum PatternError {
-    #[error("the folder is empty")]
-    Empty,
-    #[error("the folder is longer than {MAX_PATTERN_CHARS} characters")]
-    TooLong,
-    #[error("use an absolute folder such as D:\\work\\** or \\\\server\\share\\**")]
-    NotAbsolute,
-    #[error("a folder name is empty, \".\" or \"..\"")]
-    BadSegment,
-    #[error("the folder contains a character a Windows path cannot have")]
-    BadCharacter,
-    #[error("\"**\" stands only as a whole folder name")]
-    BadGlobstar,
-    #[error("the drive or share part cannot contain wildcards")]
-    WildcardRoot,
-}
-
-/// A folder pattern as stored: trimmed, `/` turned into `\`, without a trailing `\`, and
-/// checked. Drive patterns (`D:\…`) and share patterns (`\\server\share\…`) are accepted;
-/// `*` and `**` are the only wildcards.
-pub fn normalize_pattern(raw: &str) -> Result<String, PatternError> {
-    let text = raw.trim().replace('/', "\\");
-    if text.is_empty() {
-        return Err(PatternError::Empty);
-    }
-    if text.chars().count() > MAX_PATTERN_CHARS {
-        return Err(PatternError::TooLong);
-    }
-    if text.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | '"' | '|' | '?')) {
-        return Err(PatternError::BadCharacter);
-    }
-    let (root, rest) = if let Some(share) = text.strip_prefix(r"\\") {
-        let mut parts = share.splitn(3, '\\');
-        let (server, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        if server.is_empty() || name.is_empty() {
-            return Err(PatternError::NotAbsolute);
+fn memory(rt: &Runtime) -> Result<HashMap<ProjectId, ProfileId>, CommandError> {
+    let mut out = HashMap::new();
+    for project in rt.store.list_projects()? {
+        let kept = rt.store.setting_get(&project_key(&project.id))?;
+        if let Some(profile) = kept.and_then(|v| serde_json::from_value::<ProfileId>(v).ok()) {
+            out.insert(project.id, profile);
         }
-        if server.contains(['*', ':']) || name.contains(['*', ':']) {
-            return Err(PatternError::WildcardRoot);
-        }
-        (format!(r"\\{server}\{name}"), parts.next().unwrap_or(""))
-    } else {
-        let bytes = text.as_bytes();
-        let drive = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
-        if !drive || (bytes.len() > 2 && bytes[2] != b'\\') {
-            return Err(PatternError::NotAbsolute);
-        }
-        (format!("{}:", char::from(bytes[0]).to_ascii_uppercase()), text.get(3..).unwrap_or(""))
-    };
-    let rest = rest.trim_end_matches('\\');
-    let mut out = root;
-    if rest.is_empty() {
-        out.push('\\');
-        return Ok(out);
-    }
-    for segment in rest.split('\\') {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err(PatternError::BadSegment);
-        }
-        if segment.contains(':') {
-            return Err(PatternError::BadCharacter);
-        }
-        if segment.contains("**") && segment != "**" {
-            return Err(PatternError::BadGlobstar);
-        }
-        out.push('\\');
-        out.push_str(segment);
     }
     Ok(out)
 }
 
-fn load_list<T: serde::de::DeserializeOwned>(rt: &Runtime, key: &str) -> Vec<T> {
-    rt.store.setting_get(key).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
-}
-
-fn save_list<T: Serialize>(rt: &Runtime, key: &str, list: &[T]) -> Result<(), CommandError> {
-    let v = serde_json::to_value(list).map_err(|e| CommandError::invalid(e.to_string()))?;
-    rt.store.setting_set(key, &v)?;
-    Ok(())
-}
-
-/// The stored choices; defaults of projects Monolith no longer knows are left out.
-pub(crate) fn account_settings(rt: &Runtime) -> Result<AccountSettings, CommandError> {
-    let known: std::collections::HashSet<ProjectId> = rt.store.list_projects()?.into_iter().map(|p| p.id).collect();
-    let rules: Vec<FolderRule> = load_list(rt, RULES_KEY);
-    let defaults: Vec<ProjectDefault> = load_list(rt, PROJECT_DEFAULTS_KEY);
-    Ok(AccountSettings {
-        rules: rules.into_iter().filter(|r| normalize_pattern(&r.pattern).is_ok()).collect(),
-        project_defaults: defaults.into_iter().filter(|d| known.contains(&d.project_id)).collect(),
-    })
-}
-
-/// A live (not removed) profile, or the refusal the UI words.
-fn usable_profile(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
-    get_profile(rt, id)?;
-    if is_removed(rt, id) {
-        return Err(CommandError::refused("profileRemoved", "the account was removed"));
-    }
-    Ok(())
-}
-
-pub(crate) fn set_project_default(
-    rt: &Runtime,
-    project: &ProjectId,
-    profile: Option<&ProfileId>,
-) -> Result<AccountSettings, CommandError> {
-    rt.store.get_project(project)?.ok_or_else(|| CommandError::not_found(format!("no project {project}")))?;
-    if let Some(p) = profile {
-        usable_profile(rt, p)?;
-    }
-    let mut defaults: Vec<ProjectDefault> = load_list(rt, PROJECT_DEFAULTS_KEY);
-    defaults.retain(|d| &d.project_id != project);
-    if let Some(p) = profile {
-        defaults.push(ProjectDefault { project_id: project.clone(), profile_id: p.clone() });
-    }
-    save_list(rt, PROJECT_DEFAULTS_KEY, &defaults)?;
-    tracing::info!(%project, profile = profile.map(ProfileId::as_str).unwrap_or("none"), "project default account set");
-    account_settings(rt)
-}
-
-/// Replaces the folder rules: every pattern checked and normalized, no pattern twice (case
-/// ignored), each account live.
-pub(crate) fn set_rules(rt: &Runtime, rules: Vec<FolderRule>) -> Result<AccountSettings, CommandError> {
-    if rules.len() > MAX_RULES {
-        return Err(CommandError::invalid(format!("at most {MAX_RULES} folder rules")));
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut checked = Vec::with_capacity(rules.len());
-    for rule in rules {
-        let pattern = normalize_pattern(&rule.pattern).map_err(|e| {
-            CommandError::new(crate::runtime::CommandErrorKind::InvalidValue, Some("badPattern"), e.to_string())
-        })?;
-        if !seen.insert(pattern.to_lowercase()) {
-            return Err(CommandError::new(
-                crate::runtime::CommandErrorKind::InvalidValue,
-                Some("duplicatePattern"),
-                format!("{pattern} has two rules"),
-            ));
+/// Everything that is kept of an account besides its row and its state goes with it.
+pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+    for (project, profile) in memory(rt)? {
+        if &profile == id {
+            rt.store.setting_delete(&project_key(&project))?;
         }
-        usable_profile(rt, &rule.profile_id)?;
-        checked.push(FolderRule { pattern, profile_id: rule.profile_id, warn: rule.warn });
     }
-    save_list(rt, RULES_KEY, &checked)?;
-    tracing::info!(count = checked.len(), "folder rules saved");
-    account_settings(rt)
+    rt.store.setting_delete(&meta_key(id))?;
+    crate::sessions::forget_account(rt, id)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -395,59 +290,36 @@ pub(crate) fn terminal_command(rt: &Runtime, id: &SessionId) -> Result<TerminalC
 // Commands
 // ---------------------------------------------------------------------------------------
 
-/// The folder rules and the project defaults (a read).
+/// The account the last chat of each project started under (a read; a project without one is not
+/// in it). A removed account stays until its projects are used again; the UI skips it.
 #[tauri::command]
 #[specta::specta]
-pub async fn account_settings_get(rt: State<'_, Arc<Runtime>>) -> Result<AccountSettings, CommandError> {
+pub async fn project_accounts(rt: State<'_, Arc<Runtime>>) -> Result<HashMap<ProjectId, ProfileId>, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || account_settings(&rt)).await.map_err(CommandError::join)?
+    tauri::async_runtime::spawn_blocking(move || memory(&rt)).await.map_err(CommandError::join)?
 }
 
-/// "Use <account> for every new chat in <project>" (`profileId`), or no project default
-/// (`null`). Only the user's click calls it.
+/// Renames an account. Refused: `labelInvalid`, `labelTaken`.
 #[tauri::command]
 #[specta::specta]
-pub async fn project_set_default_profile(
-    rt: State<'_, Arc<Runtime>>,
-    project_id: ProjectId,
-    profile_id: Option<ProfileId>,
-) -> Result<AccountSettings, CommandError> {
-    let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || set_project_default(&rt, &project_id, profile_id.as_ref()))
-        .await
-        .map_err(CommandError::join)?
-}
-
-/// Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
-/// `duplicatePattern` or `profileRemoved`; nothing is saved then.
-#[tauri::command]
-#[specta::specta]
-pub async fn account_rules_set(
-    rt: State<'_, Arc<Runtime>>,
-    rules: Vec<FolderRule>,
-) -> Result<AccountSettings, CommandError> {
-    let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || set_rules(&rt, rules)).await.map_err(CommandError::join)?
-}
-
-/// The kind of an account as the user confirms it, with the ZDR and HIPAA answers of an
-/// organization account. Returns the account's view.
-#[tauri::command]
-#[specta::specta]
-pub async fn profile_set_kind(
+pub async fn profile_rename(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
-    kind: AccountKind,
-    zdr: Option<bool>,
-    hipaa: Option<bool>,
+    label: String,
 ) -> Result<ProfileView, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        set_kind(&rt, &profile_id, kind, zdr, hipaa)?;
-        view_of(&rt, &profile_id)
-    })
-    .await
-    .map_err(CommandError::join)?
+    tauri::async_runtime::spawn_blocking(move || rename(&rt, &profile_id, &label)).await.map_err(CommandError::join)?
+}
+
+fn rename(rt: &Runtime, id: &ProfileId, label: &str) -> Result<ProfileView, CommandError> {
+    let mut profile = get_profile(rt, id)?;
+    if is_removed(rt, id) {
+        return Err(CommandError::refused("profileRemoved", "the account was removed"));
+    }
+    profile.label = free_label(rt, label, Some(id))?;
+    rt.db()?.upsert_profile(&profile)?;
+    rt.account_events.account(id);
+    view_of(rt, id)
 }
 
 /// "Continue in a terminal…": the command lines that resume the chat in the user's own
@@ -468,7 +340,7 @@ pub async fn session_terminal_command(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{Paths, Profile, Project, ProviderId, Session, SessionStatus, VendorSessionRef};
+    use monolith_core::{Paths, PlanKind, Profile, Project, ProviderId, Session, SessionStatus, VendorSessionRef};
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -503,95 +375,9 @@ mod tests {
         rt.store.setting_set(&key, &serde_json::json!({ "removedAt": 5 })).unwrap();
     }
 
+    /// 6.3: one plan per account, mapped once; the kind comes with the word.
     #[test]
-    fn patterns_are_absolute_folders_with_two_wildcards() {
-        let ok = |raw: &str| normalize_pattern(raw).unwrap();
-        assert_eq!(ok(r"  d:\Work\**  "), r"D:\Work\**");
-        assert_eq!(ok("d:/work/*/src/"), r"D:\work\*\src");
-        assert_eq!(ok(r"D:\"), r"D:\");
-        assert_eq!(ok("D:"), r"D:\");
-        assert_eq!(ok(r"\\server\share\team-*\**"), r"\\server\share\team-*\**");
-        assert_eq!(ok(r"D:\work\client*"), r"D:\work\client*");
-        let err = |raw: &str| normalize_pattern(raw).unwrap_err();
-        assert_eq!(err("   "), PatternError::Empty);
-        assert_eq!(err(r"work\**"), PatternError::NotAbsolute);
-        assert_eq!(err(r"\work"), PatternError::NotAbsolute);
-        assert_eq!(err(r"DD:\x"), PatternError::NotAbsolute);
-        assert_eq!(err(r"D:work"), PatternError::NotAbsolute);
-        assert_eq!(err(r"\\server"), PatternError::NotAbsolute);
-        assert_eq!(err(r"\\*\share\x"), PatternError::WildcardRoot);
-        assert_eq!(err(r"D:\a\\b"), PatternError::BadSegment);
-        assert_eq!(err(r"D:\a\..\b"), PatternError::BadSegment);
-        assert_eq!(err(r"D:\a\.\b"), PatternError::BadSegment);
-        assert_eq!(err(r"D:\a?b"), PatternError::BadCharacter);
-        assert_eq!(err("D:\\a\u{7}"), PatternError::BadCharacter);
-        assert_eq!(err(r"D:\a\b:c"), PatternError::BadCharacter);
-        assert_eq!(err(r"D:\a**"), PatternError::BadGlobstar);
-        assert_eq!(err(&format!(r"D:\{}", "a".repeat(MAX_PATTERN_CHARS))), PatternError::TooLong);
-    }
-
-    #[test]
-    fn rules_are_checked_and_stored_in_order() {
-        let (_tmp, rt) = runtime();
-        profile(&rt, "work1234", None);
-        profile(&rt, "home5678", None);
-        profile(&rt, "gone0000", None);
-        remove(&rt, "gone0000");
-        let rule = |pattern: &str, profile: &str, warn: bool| FolderRule {
-            pattern: pattern.into(),
-            profile_id: ProfileId::new(profile),
-            warn,
-        };
-        let saved =
-            set_rules(&rt, vec![rule("d:/work/**", "work1234", true), rule(r"D:\oss\**", "home5678", false)]).unwrap();
-        assert_eq!(saved.rules, vec![rule(r"D:\work\**", "work1234", true), rule(r"D:\oss\**", "home5678", false)]);
-        assert_eq!(account_settings(&rt).unwrap().rules, saved.rules);
-
-        let code = |r: Result<AccountSettings, CommandError>| r.unwrap_err().code.unwrap_or_default();
-        assert_eq!(code(set_rules(&rt, vec![rule("work", "work1234", false)])), "badPattern");
-        assert_eq!(
-            code(set_rules(&rt, vec![rule(r"D:\x\**", "work1234", false), rule(r"d:\X\**", "home5678", false)])),
-            "duplicatePattern"
-        );
-        assert_eq!(code(set_rules(&rt, vec![rule(r"D:\x", "gone0000", false)])), "profileRemoved");
-        assert!(set_rules(&rt, vec![rule(r"D:\x", "nope0000", false)]).is_err());
-        let many = (0..=MAX_RULES).map(|i| rule(&format!(r"D:\r{i}"), "work1234", false)).collect();
-        assert!(set_rules(&rt, many).is_err());
-        assert_eq!(account_settings(&rt).unwrap().rules, saved.rules, "a refused set keeps the stored rules");
-        assert!(set_rules(&rt, vec![]).unwrap().rules.is_empty());
-    }
-
-    #[test]
-    fn a_project_default_is_one_account() {
-        let (_tmp, rt) = runtime();
-        profile(&rt, "work1234", None);
-        profile(&rt, "gone0000", None);
-        remove(&rt, "gone0000");
-        project(&rt, "p1");
-        project(&rt, "p2");
-
-        let s = set_project_default(&rt, &ProjectId::new("p1"), Some(&ProfileId::new("work1234"))).unwrap();
-        assert_eq!(
-            s.project_defaults,
-            vec![ProjectDefault { project_id: ProjectId::new("p1"), profile_id: ProfileId::new("work1234") }]
-        );
-        // Set again: still one entry for the project.
-        let s = set_project_default(&rt, &ProjectId::new("p1"), Some(&ProfileId::new("work1234"))).unwrap();
-        assert_eq!(s.project_defaults.len(), 1);
-        let err = set_project_default(&rt, &ProjectId::new("p2"), Some(&ProfileId::new("gone0000"))).unwrap_err();
-        assert_eq!(err.code.as_deref(), Some("profileRemoved"));
-        assert!(set_project_default(&rt, &ProjectId::new("nope"), None).is_err());
-        let s = set_project_default(&rt, &ProjectId::new("p1"), None).unwrap();
-        assert!(s.project_defaults.is_empty());
-
-        // A project Monolith forgot drops out of the list.
-        set_project_default(&rt, &ProjectId::new("p2"), Some(&ProfileId::new("work1234"))).unwrap();
-        rt.db().unwrap().delete_project(&ProjectId::new("p2")).unwrap();
-        assert!(account_settings(&rt).unwrap().project_defaults.is_empty());
-    }
-
-    #[test]
-    fn the_plan_is_kept_checked_and_the_kind_is_the_users() {
+    fn the_plan_is_kept_with_its_kind() {
         let (_tmp, rt) = runtime();
         let id = profile(&rt, "work1234", None).id;
         assert_eq!(load_meta(&rt, &id), AccountMeta::default());
@@ -599,27 +385,72 @@ mod tests {
         note_plan(&rt, &id, "Team <b>", Timestamp(8));
         note_plan(&rt, &id, "someone@example.invalid", Timestamp(9));
         let meta = load_meta(&rt, &id);
-        assert_eq!((meta.plan.as_deref(), meta.plan_at), (Some("team"), Some(Timestamp(7))));
-        assert_eq!(meta.kind, None, "a plan never confirms a kind");
-
-        let meta = set_kind(&rt, &id, AccountKind::Organization, Some(true), None).unwrap();
-        assert_eq!((meta.kind, meta.zdr, meta.hipaa), (Some(AccountKind::Organization), Some(true), None));
-        note_plan(&rt, &id, "enterprise", Timestamp(10));
-        assert_eq!(load_meta(&rt, &id).kind, Some(AccountKind::Organization), "a new plan keeps the user's kind");
-        // A personal account has no organization answers.
-        let meta = set_kind(&rt, &id, AccountKind::Personal, Some(true), Some(true)).unwrap();
-        assert_eq!((meta.zdr, meta.hipaa), (None, None));
-        assert_eq!(meta.plan.as_deref(), Some("enterprise"));
-
+        let plan = meta.plan.unwrap();
+        assert_eq!((plan.word.as_str(), plan.label.as_str(), plan.kind), ("team", "Team", PlanKind::Organization));
+        assert_eq!(meta.plan_at, Some(Timestamp(7)));
+        note_plan(&rt, &id, "max_20x", Timestamp(10));
         let view = view_of(&rt, &id).unwrap();
-        assert_eq!(view.account.kind, Some(AccountKind::Personal));
-        let json = serde_json::to_value(&view.account).unwrap();
         assert_eq!(
-            json,
-            serde_json::json!({ "plan": "enterprise", "planAt": 10, "kind": "personal", "zdr": null, "hipaa": null })
+            serde_json::to_value(&view.plan).unwrap(),
+            serde_json::json!({ "word": "max_20x", "label": "Max 20x", "kind": "personal" })
         );
-        remove(&rt, "work1234");
-        assert!(set_kind(&rt, &id, AccountKind::Personal, None, None).is_err());
+        // What cannot be read is no plan.
+        rt.store.setting_set(&meta_key(&id), &serde_json::json!({ "plan": "team" })).unwrap();
+        assert_eq!(load_meta(&rt, &id), AccountMeta::default());
+    }
+
+    /// S2, S17: one rule for names, and no two accounts with the same one; a removed account (S4)
+    /// and the account itself do not count.
+    #[test]
+    fn a_name_is_free_or_taken_whatever_its_case() {
+        let (_tmp, rt) = runtime();
+        let work = profile(&rt, "work1234", None).id;
+        profile(&rt, "home5678", None);
+        profile(&rt, "gone0000", None);
+        remove(&rt, "gone0000");
+        let code = |r: Result<String, CommandError>| r.unwrap_err().code.unwrap_or_default();
+        assert_eq!(code(free_label(&rt, " HOME5678 ", None)), "labelTaken");
+        assert_eq!(code(free_label(&rt, "  ", None)), "labelInvalid");
+        assert_eq!(code(free_label(&rt, &"x".repeat(41), None)), "labelInvalid");
+        assert_eq!(free_label(&rt, "gone0000", None).unwrap(), "gone0000");
+        assert_eq!(free_label(&rt, "Work1234", Some(&work)).unwrap(), "Work1234");
+        assert_eq!(rename(&rt, &work, "  Claude Work ").unwrap().profile.label, "Claude Work");
+        assert_eq!(rename(&rt, &work, "home5678").unwrap_err().code.as_deref(), Some("labelTaken"));
+        assert_eq!(rename(&rt, &ProfileId::new("gone0000"), "x").unwrap_err().code.as_deref(), Some("profileRemoved"));
+        assert_eq!(numbered_label(&rt, "Claude Work", &ProfileId::new("new")).unwrap(), "Claude Work 2");
+        assert_eq!(numbered_label(&rt, "Claude Work", &work).unwrap(), "Claude Work");
+    }
+
+    #[test]
+    fn colours_are_given_in_order_and_start_over() {
+        assert_eq!(next_color(&[]), "#8457c9");
+        assert_eq!(next_color(&["#8457C9".into()]), "#2f6fd0");
+        assert_eq!(next_color(&["#2f6fd0".into(), "#123456".into()]), "#8457c9");
+        let all: Vec<String> = COLORS.iter().map(|c| c.to_string()).collect();
+        assert_eq!(next_color(&all), COLORS[0]);
+        let ui = include_str!("../../src/lib/identity.ts");
+        let list = ui.split("AVATAR_COLORS").nth(1).and_then(|t| t.split("];").next()).unwrap();
+        let listed: Vec<&str> = list.split('\'').filter(|t| t.starts_with('#')).collect();
+        assert_eq!(listed, COLORS, "the design system's list");
+    }
+
+    /// The memory of a project follows the chats that started, and goes with the project or the
+    /// account.
+    #[test]
+    fn a_project_remembers_the_account_it_was_used_with() {
+        let (_tmp, rt) = runtime();
+        let (work, home) = (profile(&rt, "work1234", None).id, profile(&rt, "home5678", None).id);
+        let (p1, p2) = (project(&rt, "p1").id, project(&rt, "p2").id);
+        assert!(memory(&rt).unwrap().is_empty());
+        remember_project(&rt, &p1, &work);
+        remember_project(&rt, &p2, &home);
+        remember_project(&rt, &p1, &home);
+        remember_project(&rt, &p1, &work);
+        assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone()), (p2.clone(), home.clone())]));
+        rt.store.setting_set(&project_key(&p2), &serde_json::json!({ "odd": 1 })).unwrap();
+        assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone())]), "an unreadable value is none");
+        forget_account(&rt, &work).unwrap();
+        assert!(memory(&rt).unwrap().is_empty());
     }
 
     #[test]

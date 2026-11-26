@@ -61,6 +61,21 @@ const VARIANTS = new Set([
 const kindOf = (name: string): EventKind =>
   (VARIANTS.has(name) ? { type: name } : { type: 'other', value: name }) as EventKind;
 
+/** `core-down`: the first call of each kind does not reach the core. */
+function lateApi(api: Api): Api {
+  const asked = new Set<string | symbol>();
+  return new Proxy(api, {
+    get(target, key) {
+      const call = Reflect.get(target, key) as (...args: unknown[]) => Promise<unknown>;
+      return (...args: unknown[]) => {
+        if (asked.has(key)) return call(...args);
+        asked.add(key);
+        return Promise.reject(new TypeError('no core'));
+      };
+    },
+  });
+}
+
 export class MockSession {
   handlers: EventsHandler[] = [];
   seq = 0;
@@ -241,7 +256,8 @@ export class MockWorld {
   }
 
   api(): Api {
-    return Object.assign({ ...bindings }, ...this.areas.map((a) => a.api?.(this) ?? {}));
+    const api: Api = Object.assign({ ...bindings }, ...this.areas.map((a) => a.api?.(this) ?? {}));
+    return this.flags.has('core-down') ? lateApi(api) : api;
   }
 
   /** The workspace commands: the areas' fakes over the bindings (W3-13 phase B). */

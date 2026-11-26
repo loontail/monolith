@@ -1,21 +1,26 @@
-//! Context and plan usage (W3-05; docs/design/chat-structured.md §14): the reads of an
-//! open Usage view (decision D1 (a), ADR 0009), the "Check plan usage" click, and each
-//! profile's plan limits as its chats reported them.
+//! Context usage of a chat and plan limits of an account (W3-05; docs/design/chat-structured.md
+//! §14; docs/design/redesign/accounts-settings.md 6.5).
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
 //!   Usage tab, the context ring's popover): on open, and at most once after each finished
 //!   turn while it stays open. The proof of it ([`ViewOpen`]) is made here and nowhere
 //!   else; the runtime bounds what it yields (one request of each kind per turn), so a
 //!   repeated call writes nothing. A chat that is not open in this run is not started.
-//! - `session_check_plan_usage` is the click; the CLI calls the plan-usage endpoint for it
-//!   (hard constraint 12: Monolith calls nothing).
-//! - `profile_plan_limits` reads the profile's record (a read, nothing reaches a CLI). The
-//!   record follows the chats' `rateLimitUpdated` and `planUsageReported` events: per
-//!   window the latest observation wins. It only informs (hard constraint 5): nothing
-//!   chooses or suggests an account from it.
+//! - An account's record (`profile.limits.<id>`) follows its chats' `rateLimitUpdated` and
+//!   `planUsageReported` events: per window the latest observation wins. `profiles_limits` reads
+//!   it; a change is told with `limits-changed`.
+//! - `profiles_limits_refresh` is the account menu or the accounts' page the user opened: a chat
+//!   of the account that runs is asked, at most once a minute; no process is ever started for it.
+//! - `profile_limits_check` is the user's click: a chat that runs is asked, else a process of its
+//!   own that only asks and ends (`ClaudeAdapter::usage_probe`).
+//!
+//! The CLI calls its plan-usage endpoint for both; Monolith calls nothing (hard constraint 12). The
+//! record only informs (hard constraint 5): nothing chooses or suggests an account from it.
 
+use super::lifecycle::{check_launchable_profile, launch_refusal};
 use super::*;
-use monolith_adapter_claude::structured::ViewOpen;
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ReadGrant, UserAction, ViewOpen};
 use serde_json::Value;
 
 /// The settings key of a profile's plan limits.
@@ -46,11 +51,52 @@ pub struct PlanWindow {
     pub observed_at: Timestamp,
 }
 
-/// A profile's plan limits: one row per window.
+/// An account's plan limits: one row per window.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlanLimits {
     pub windows: Vec<PlanWindow>,
+    /// The CLI goes on with extra usage: a window that is used up stops nothing.
+    pub using_extra: bool,
+    /// When it last said so, or that it does not.
+    pub extra_at: Option<Timestamp>,
+}
+
+/// What one report says of an account's limits.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Report {
+    windows: Vec<PlanWindow>,
+    /// Whether extra usage is in use, where it says so, and when.
+    extra: Option<(bool, Timestamp)>,
+}
+
+/// How often an account's plan usage is asked for at most, ms.
+const ASK_EVERY_MS: i64 = 60_000;
+
+/// When each account was last asked for its plan usage.
+#[derive(Default)]
+pub struct UsageReads {
+    at: Mutex<HashMap<ProfileId, Timestamp>>,
+}
+
+impl UsageReads {
+    fn recent(&self, id: &ProfileId, now: Timestamp) -> bool {
+        lock(&self.at).get(id).is_some_and(|at| now.0 < at.0.saturating_add(ASK_EVERY_MS))
+    }
+
+    /// Takes the account's turn to be asked; false: it was asked less than a minute ago.
+    fn take(&self, id: &ProfileId, now: Timestamp) -> bool {
+        if self.recent(id, now) {
+            return false;
+        }
+        lock(&self.at).insert(id.clone(), now);
+        true
+    }
+
+    /// The account did not answer: the next time may ask again.
+    fn release(&self, id: &ProfileId) {
+        lock(&self.at).remove(id);
+    }
 }
 
 /// What an open view's call asked for (the read-only kinds written now; empty when the
@@ -65,10 +111,19 @@ fn clean(s: &str, max: usize) -> String {
     monolith_adapter_claude::stream::clean_text(monolith_adapter_claude::stream::truncate(s, max).0)
 }
 
+/// What an event reports.
+pub(super) fn report_of(e: &Event) -> Report {
+    let extra = match &e.kind {
+        EventKind::RateLimitUpdated => e.payload["usingExtra"].as_bool().map(|on| (on, e.ts)),
+        _ => None,
+    };
+    Report { windows: windows_of(e), extra }
+}
+
 /// The windows an event reports: a `rateLimitUpdated` (the window that decided, and every
 /// other one of `windows`; `utilization` a fraction) or a `planUsageReported` (`windows`,
 /// `utilization` 0-100).
-pub(super) fn windows_of(e: &Event) -> Vec<PlanWindow> {
+fn windows_of(e: &Event) -> Vec<PlanWindow> {
     let p = &e.payload;
     let time = |v: &Value| v.as_i64().filter(|t| *t > 0).map(Timestamp);
     match &e.kind {
@@ -78,8 +133,8 @@ pub(super) fn windows_of(e: &Event) -> Vec<PlanWindow> {
                 PlanWindow {
                     window: clean(window, 64),
                     label: None,
-                    // A fraction; a little over 1 while usage credits cover the rest.
-                    used_percent: used.map(|u| if u <= 2.0 { u * 100.0 } else { u }),
+                    // A fraction; over 1 while extra usage covers the rest.
+                    used_percent: used.map(|u| u * 100.0),
                     status: w["status"].as_str().map(|s| clean(s, 32)),
                     resets_at: time(&w["resetsAt"]),
                     observed_at: e.ts,
@@ -96,29 +151,35 @@ pub(super) fn windows_of(e: &Event) -> Vec<PlanWindow> {
             out.truncate(MAX_WINDOWS);
             out
         }
-        EventKind::Other(k) if k == "planUsageReported" => p["windows"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| {
-                let window = w["window"].as_str().filter(|x| !x.is_empty())?;
-                Some(PlanWindow {
-                    window: clean(window, 64),
-                    label: w["label"].as_str().map(|l| clean(l, 200)),
-                    used_percent: w["utilization"].as_f64().filter(|u| u.is_finite() && *u >= 0.0),
-                    status: None,
-                    resets_at: time(&w["resetsAt"]),
-                    observed_at: e.ts,
-                })
-            })
-            .collect(),
+        EventKind::Other(k) if k == "planUsageReported" => usage_windows(p, e.ts),
         _ => vec![],
     }
 }
 
-/// `limits` with `fresh` merged in: per window (and label) the later observation wins.
-pub(super) fn merged(mut limits: PlanLimits, fresh: Vec<PlanWindow>) -> PlanLimits {
-    for w in fresh {
+/// The windows of a plan-usage answer (`stream::usage::plan_usage`).
+fn usage_windows(usage: &Value, at: Timestamp) -> Vec<PlanWindow> {
+    usage["windows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| {
+            let window = w["window"].as_str().filter(|x| !x.is_empty())?;
+            Some(PlanWindow {
+                window: clean(window, 64),
+                label: w["label"].as_str().map(|l| clean(l, 200)),
+                used_percent: w["utilization"].as_f64().filter(|u| u.is_finite() && *u >= 0.0),
+                status: None,
+                resets_at: w["resetsAt"].as_i64().filter(|t| *t > 0).map(Timestamp),
+                observed_at: at,
+            })
+        })
+        .collect()
+}
+
+/// `limits` with `fresh` merged in: per window (and label), and for the extra usage, the later
+/// observation wins.
+fn merged(mut limits: PlanLimits, fresh: Report) -> PlanLimits {
+    for w in fresh.windows {
         match limits.windows.iter_mut().find(|o| o.window == w.window && o.label == w.label) {
             Some(old) if old.observed_at <= w.observed_at => *old = w,
             Some(_) => {}
@@ -126,6 +187,12 @@ pub(super) fn merged(mut limits: PlanLimits, fresh: Vec<PlanWindow>) -> PlanLimi
         }
     }
     limits.windows.truncate(MAX_WINDOWS);
+    if let Some((on, at)) = fresh.extra
+        && limits.extra_at.is_none_or(|last| last <= at)
+    {
+        limits.using_extra = on;
+        limits.extra_at = Some(at);
+    }
     limits
 }
 
@@ -138,16 +205,20 @@ pub(crate) fn load_limits(rt: &Runtime, profile: &ProfileId) -> PlanLimits {
         .unwrap_or_default()
 }
 
-/// Keeps what a stored event says about the profile's plan windows, and tells the limit watch.
+/// Keeps what a stored event says about the account's limits.
 pub(super) fn remember_limits(rt: &Runtime, profile: &ProfileId, e: &Event) {
-    let fresh = windows_of(e);
-    if fresh.is_empty() {
+    remember(rt, profile, report_of(e), Some(&e.session_id));
+}
+
+/// Keeps a report, tells the limit watch, and the UI when it changed something.
+fn remember(rt: &Runtime, profile: &ProfileId, fresh: Report, session: Option<&SessionId>) {
+    if fresh == Report::default() {
         return;
     }
     let _one = rt.limits.one_report();
     let before = load_limits(rt, profile);
     let after = merged(before.clone(), fresh.clone());
-    rt.limits.note(profile, &after, &fresh, &e.session_id, now());
+    rt.limits.note(profile, &after, &fresh.windows, session, now());
     if after == before {
         return;
     }
@@ -155,7 +226,9 @@ pub(super) fn remember_limits(rt: &Runtime, profile: &ProfileId, e: &Event) {
         && let Err(err) = rt.store.setting_set(&limits_key(profile), &v)
     {
         tracing::warn!(error = %err, "cannot keep the plan limits");
+        return;
     }
+    rt.account_events.limits(profile);
 }
 
 /// The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
@@ -175,42 +248,102 @@ pub async fn session_usage_view(
     Ok(UsageViewReads { asked: asked.iter().map(|s| s.wire().to_string()).collect() })
 }
 
-/// "Check plan usage": `get_usage`, only on that click (the CLI calls the plan-usage
-/// endpoint). Refused with `notRunning` while the chat has no process. Returns the
-/// profile's plan limits after the answer.
+/// The plan limits of every account that was not removed, as their chats last reported them; an
+/// account nothing was reported of is not in it. A read; nothing reaches a CLI.
 #[tauri::command]
 #[specta::specta]
-pub async fn session_check_plan_usage(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-) -> Result<PlanLimits, CommandError> {
-    let live = rt.sessions.get(&session_id)?;
-    let usage = live.chat.check_plan_usage().await.map_err(CommandError::from_core)?;
-    let profile = live.chat.profile_id().clone();
-    // The event's projection keeps the record too; this answer must not wait for it.
-    let e = Event::new(
-        session_id,
-        now(),
-        EventKind::Other("planUsageReported".into()),
-        monolith_core::EventSource::App,
-        usage,
-    );
+pub async fn profiles_limits(rt: State<'_, Arc<Runtime>>) -> Result<HashMap<ProfileId, PlanLimits>, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || Ok(merged(load_limits(&rt, &profile), windows_of(&e))))
-        .await
-        .map_err(CommandError::join)?
+    tauri::async_runtime::spawn_blocking(move || all_limits(&rt)).await.map_err(CommandError::join)?
 }
 
-/// A profile's plan limits as its chats last reported them (`rate_limit_event`, "Check
-/// plan usage"); empty when none did. A read; nothing reaches a CLI.
+fn all_limits(rt: &Runtime) -> Result<HashMap<ProfileId, PlanLimits>, CommandError> {
+    let live = rt.store.list_profiles()?.into_iter().filter(|p| !is_removed(rt, &p.id));
+    Ok(live.map(|p| (p.id.clone(), load_limits(rt, &p.id))).filter(|(_, l)| *l != PlanLimits::default()).collect())
+}
+
+/// The running chats of an account.
+fn running_of(rt: &Runtime, profile: &ProfileId) -> Vec<Arc<LiveSession>> {
+    rt.sessions.all().into_iter().filter(|s| s.chat.profile_id() == profile && s.chat.is_running()).collect()
+}
+
+/// Fresh figures for the account menu or the accounts' page the user opened: an account with a
+/// running chat is asked through it, at most once a minute; no process is started. What they
+/// answer arrives as `limits-changed`.
 #[tauri::command]
 #[specta::specta]
-pub async fn profile_plan_limits(
+pub async fn profiles_limits_refresh(
+    rt: State<'_, Arc<Runtime>>,
+    profile_ids: Vec<ProfileId>,
+) -> Result<(), CommandError> {
+    let by = ViewOpen::visible("profiles_limits_refresh");
+    for id in profile_ids {
+        let running = running_of(&rt, &id);
+        if running.is_empty() || !rt.usage_reads.take(&id, now()) {
+            continue;
+        }
+        let mut answered = false;
+        for live in running {
+            // A chat that is not ready yet is no answer; the next one may be.
+            if live.chat.plan_usage(ReadGrant::from(&by)).await.is_ok() {
+                answered = true;
+                break;
+            }
+        }
+        if !answered {
+            rt.usage_reads.release(&id);
+        }
+    }
+    Ok(())
+}
+
+/// "Check": the account's plan usage on the user's click, from a chat of it that runs, else from a
+/// process that only asks and ends. At most once a minute: sooner the record is returned as it is.
+/// Refused: `notSignedIn`, `signInRunning`, `profileRemoved`, `profileBusy`, `profileCap`,
+/// `policyVersionBlocked`, `usageUnavailable` (the CLI has no limits to report).
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_limits_check(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
 ) -> Result<PlanLimits, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || Ok(load_limits(&rt, &profile_id))).await.map_err(CommandError::join)?
+    let by = UserAction::clicked("profile_limits_check");
+    rt.check_cdp()?;
+    check_launchable_profile(&rt, &profile_id)?;
+    let profile = get_profile(&rt, &profile_id)?;
+    if rt.usage_reads.recent(&profile_id, now()) {
+        return Ok(load_limits(&rt, &profile_id));
+    }
+    let mut usage = None;
+    for live in running_of(&rt, &profile_id) {
+        match live.chat.plan_usage(ReadGrant::from(&by)).await {
+            Ok(answer) => {
+                usage = Some((answer, Some(live.id.clone())));
+                break;
+            }
+            Err(e) if error_code(&e) == Some("notRunning") => {}
+            Err(e) => return Err(CommandError::from_core(e)),
+        }
+    }
+    if usage.is_none() {
+        let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
+        let answer = rt.adapter.usage_probe(&by, &profile).await;
+        let answer = answer.map_err(|e| launch_refusal(&rt, &profile_id, CommandError::from_core(e)))?;
+        usage = Some((answer, None));
+    }
+    let (answer, session) = usage.unwrap_or_default();
+    if answer["available"] == false {
+        return Err(CommandError::refused("usageUnavailable", "Claude Code reports no limits for this account"));
+    }
+    rt.usage_reads.take(&profile_id, now());
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = Report { windows: usage_windows(&answer, now()), extra: None };
+        remember(&rt, &profile_id, report, session.as_ref());
+        Ok(load_limits(&rt, &profile_id))
+    })
+    .await
+    .map_err(CommandError::join)?
 }
 
 #[cfg(test)]
@@ -361,6 +494,77 @@ mod tests {
         assert_eq!((w.window.as_str(), w.used_percent), ("five_hour", None));
         let many: Vec<Value> = (0..100).map(|i| json!({ "window": format!("w{i}"), "utilization": 1 })).collect();
         let lots = event(EventKind::Other("planUsageReported".into()), 2, json!({ "windows": many }));
-        assert_eq!(merged(PlanLimits::default(), windows_of(&lots)).windows.len(), MAX_WINDOWS);
+        assert_eq!(merged(PlanLimits::default(), report_of(&lots)).windows.len(), MAX_WINDOWS);
+    }
+
+    /// S5: a fraction is a fraction, however large; S6: extra usage is kept, the latest word wins.
+    #[test]
+    fn extra_usage_and_large_fractions_are_kept_as_reported() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
+        let id = ProfileId::new("abcd1234");
+        let report = |ts: i64, used: f64, extra: Value| {
+            let w = json!([{ "window": "five_hour", "utilization": used, "status": "allowed", "resetsAt": 9_000 }]);
+            event(EventKind::RateLimitUpdated, ts, json!({ "windows": w, "usingExtra": extra }))
+        };
+        remember_limits(&rt, &id, &report(10, 2.4, json!(true)));
+        let limits = load_limits(&rt, &id);
+        assert_eq!(limits.windows[0].used_percent, Some(240.0));
+        assert!(limits.using_extra && limits.extra_at == Some(Timestamp(10)));
+        // An older word, and a report that says nothing of it, change nothing.
+        remember_limits(&rt, &id, &report(5, 0.1, json!(false)));
+        remember_limits(&rt, &id, &report(11, 2.5, Value::Null));
+        assert!(load_limits(&rt, &id).using_extra);
+        remember_limits(&rt, &id, &report(12, 0.2, json!(false)));
+        assert!(!load_limits(&rt, &id).using_extra);
+        // Only the extra usage changed: kept, too.
+        remember_limits(&rt, &id, &event(EventKind::RateLimitUpdated, 13, json!({ "usingExtra": true })));
+        assert!(load_limits(&rt, &id).using_extra);
+    }
+
+    #[test]
+    fn an_account_is_asked_at_most_once_a_minute() {
+        let reads = UsageReads::default();
+        let (a, b) = (ProfileId::new("a"), ProfileId::new("b"));
+        assert!(reads.take(&a, Timestamp(1_000)));
+        assert!(!reads.take(&a, Timestamp(60_999)), "a minute has not passed");
+        assert!(reads.take(&b, Timestamp(1_000)), "another account");
+        assert!(reads.recent(&a, Timestamp(60_999)) && !reads.recent(&a, Timestamp(61_000)));
+        assert!(reads.take(&a, Timestamp(61_000)));
+        reads.release(&a);
+        assert!(reads.take(&a, Timestamp(61_001)), "it did not answer");
+    }
+
+    /// Every live account with a record, in one read; a removed one is not in it.
+    #[test]
+    fn all_limits_are_the_live_accounts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        for id in ["live0001", "none0002", "gone0003"] {
+            let p = Profile {
+                id: ProfileId::new(id),
+                provider_id: ProviderId::new("claude"),
+                label: id.into(),
+                color: "#abc".into(),
+                home_dir: None,
+                env_allowlist: vec![],
+                identity_pin: None,
+                created_at: Timestamp(1),
+            };
+            rt.db().unwrap().upsert_profile(&p).unwrap();
+        }
+        let full = event(
+            EventKind::Other("planUsageReported".into()),
+            1,
+            json!({ "windows": [{ "window": "five_hour", "utilization": 38 }] }),
+        );
+        remember_limits(&rt, &ProfileId::new("live0001"), &full);
+        remember_limits(&rt, &ProfileId::new("gone0003"), &full);
+        rt.store.setting_set("profile.state.gone0003", &json!({ "removedAt": 5 })).unwrap();
+        let all = all_limits(&rt).unwrap();
+        assert_eq!(all.keys().map(ProfileId::as_str).collect::<Vec<_>>(), ["live0001"]);
+        assert_eq!(all[&ProfileId::new("live0001")].windows[0].used_percent, Some(38.0));
     }
 }

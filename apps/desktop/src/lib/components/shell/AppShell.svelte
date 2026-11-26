@@ -4,24 +4,38 @@
   // and the right panel beside both, which floats over them under 1100 px.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
-  import { colorScheme, paneKey } from '$lib/browser/model';
+  import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
-  import { Tooltip } from '$lib/components/ui';
+  import { ErrorState, Tooltip } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
-  import { app, attention, keymap, layout, sessions, settings, ui, waitingChats, win } from '$lib/stores';
+  import {
+    app,
+    attention,
+    browser,
+    keymap,
+    layout,
+    sessions,
+    settings,
+    ui,
+    waitingChats,
+    win,
+  } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { files, untitled } from '$lib/workspace/files';
-  import Notices from '../Notices.svelte';
-  import { runAction } from './actions';
+  import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
   import { APP_DIALOGS } from './dialogs';
+  import Notices from './Notices.svelte';
   import ProblemStrip from './ProblemStrip.svelte';
   import RightPanel from './RightPanel.svelte';
   import SideBar from './SideBar.svelte';
-  import { start } from './start';
+  import { noCore, readAgain, start } from './start';
   import TerminalPlace from './TerminalPlace.svelte';
   import TitleBar from './TitleBar.svelte';
+
+  const t = i18n.t;
 
   let prefersDark = $state(true);
   /** Under 1100 px the right panel floats. */
@@ -84,6 +98,17 @@
     if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
+  // Settings that could not be read are read once the core answers again (after a load, or a "Try
+  // again"), and the keys with them (accounts-settings.md 5.1).
+  $effect(() => {
+    if (!app.loaded || app.loading || app.unreachable || !settings.loaded || settings.known) return;
+    untrack(() => {
+      void settings.load().then(() => {
+        if (settings.known) void keymap.load();
+      });
+    });
+  });
+
   // The tabs as they were left (nothing of them loads before it shows), and from then on without
   // the chats and the projects that are gone.
   $effect(() => {
@@ -99,10 +124,19 @@
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
-    // A page, its bar and its tab keep their own keys (shell.md 2.14).
-    if (layout.active.kind === 'browser' && !ui.terminalFocused && paneKey(event)) return;
+    // A page, its bar and its tab keep their own keys (shell.md 2.14); beside a chat only those that
+    // came from the page or are typed in its column (browser.md 2.12).
+    const fromPage = browser.pageKeys.has(event);
+    if (
+      layout.active.kind === 'browser' &&
+      !ui.terminalFocused &&
+      paneKey(event) &&
+      paneHasKeys(layout.beside, fromPage)
+    )
+      return;
     const modal = modalOpen() && (ui.search.open ? 'search' : true);
-    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false });
+    const file = layout.active.kind === 'file';
+    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false, file });
     if (action && runAction(action)) event.preventDefault();
   }
 </script>
@@ -122,7 +156,20 @@
         <ProblemStrip />
         <div class="relative flex min-h-0 flex-1">
           <div class="flex min-w-0 flex-1 flex-col" bind:clientHeight={mainHeight} data-measure="main">
-            <CenterArea />
+            {#if noCore()}
+              <ErrorState
+                scale="page"
+                title={t('shell.problem.start')}
+                text={t('shell.problem.unreachable')}
+                actions={[
+                  { label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() },
+                  { label: t('shell.command.openLogs'), onclick: () => void openLogs() },
+                ]}
+                data-no-core
+              />
+            {:else}
+              <CenterArea />
+            {/if}
             <TerminalPlace centre={mainHeight} />
           </div>
           {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
@@ -134,7 +181,8 @@
   {#each APP_DIALOGS as dialog (dialog.id)}
     <dialog.component />
   {/each}
-  <Notices />
+  <!-- Without the side bar, and over a dialog. -->
+  <Notices place="floating" />
 </Tooltip.Provider>
 
 <style>
