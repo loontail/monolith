@@ -173,7 +173,7 @@
 {/snippet}
 
 {#snippet words(label: string, value: string)}
-  <span class="truncate text-caption text-faint">{label}</span>
+  <span class="caption truncate text-caption text-faint">{label}</span>
   <span class="flex min-w-0 items-center gap-1.5 font-semibold">
     <span class="min-w-0 truncate" use:fullText>{value}</span>
     <ChevronDown size={12} class="shrink-0" />
@@ -257,7 +257,9 @@
 </div>
 
 <style>
-  :global(.selector) {
+  :global(.selector),
+  /* The caption's named size brings a line height of its own. */
+  .caption {
     line-height: 1.3;
   }
 </style>

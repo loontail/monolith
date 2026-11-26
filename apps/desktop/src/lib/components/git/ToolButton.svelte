@@ -62,7 +62,7 @@
       busy={running && !cancels}
       aria-label={cancels ? `${label}: ${t('git.cancel')}` : label}
       class={cn(
-        'tool grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption over:bg-hover over:text-fg @max-[700px]/content:h-[30px] @max-[700px]/content:min-w-[34px] @max-[700px]/content:place-content-center @max-[700px]/content:px-2 @max-[700px]/content:py-0',
+        'tool grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption over:bg-hover over:text-fg disabled:opacity-[0.38] data-why:opacity-[0.38] @max-[700px]/content:h-[30px] @max-[700px]/content:min-w-[34px] @max-[700px]/content:place-content-center @max-[700px]/content:px-2 @max-[700px]/content:py-0',
         hot ? 'text-fg' : 'text-muted',
       )}
       onclick={press}
@@ -71,7 +71,7 @@
       data-measure="git-tool"
     >
       <span class="grid size-[17px] place-items-center">
-        {#if running}<Spinner />{:else}<Icon size={17} class={cn(hot && 'text-ok')} />{/if}
+        {#if running}<Spinner size={14} />{:else}<Icon size={17} class={cn(hot && 'text-ok')} />{/if}
       </span>
       <span class="@max-[700px]/content:hidden">{label}</span>
     </Pressable>
