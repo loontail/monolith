@@ -185,6 +185,8 @@ pub struct Runtime {
     pub links: crate::link::Links,
     /// What the UI is told of accounts and their limits (accounts.rs).
     pub account_events: crate::accounts::AccountEvents,
+    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
+    pub rule_undos: crate::permission_rules::RuleUndos,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -307,6 +309,7 @@ impl Runtime {
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -339,6 +342,7 @@ impl Runtime {
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 

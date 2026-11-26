@@ -21,6 +21,7 @@ pub mod policy;
 pub mod preview;
 pub mod redact;
 pub mod search;
+pub mod tools;
 pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
@@ -41,7 +42,6 @@ pub use ids::{
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;
 pub use paths::Paths;
-pub use permissions::{
-    PermissionRule, PermissionRules, RuleBehavior, RuleDescription, RuleEditability, SettingsError, WorkspaceDirectory,
-};
+pub use permissions::{RuleBehavior, RuleRef, RuleRow, RulesView};
 pub use policy::{PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView};
+pub use tools::{FileProblem, SettingsPlace, ToolScope, ToolScopeKind};

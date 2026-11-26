@@ -95,7 +95,7 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
+/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
 /// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
@@ -303,8 +303,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::registry::registry_add,
             crate::registry::registry_remove,
             crate::registry::registry_search,
-            // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
-            crate::sessions::permissions::session_permission_rules,
+            // ---- Settings files and permission rules (permission_rules.rs, settings_files.rs) ----
+            crate::permission_rules::permission_rules_list,
+            crate::permission_rules::permission_rule_remove,
+            crate::permission_rules::permission_rule_restore,
+            crate::settings_files::tools_show_file,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -494,7 +497,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::limits::LimitReset,
             crate::accounts::AccountChanged,
             crate::accounts::LimitsChanged,
-            crate::tray::OpenInbox
+            crate::tray::OpenInbox,
+            crate::settings_files::ToolsChanged
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)

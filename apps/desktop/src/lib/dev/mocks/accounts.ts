@@ -115,8 +115,11 @@ function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number):
   if (flags.has('acc-noplan')) Object.assign(over, { plan: null });
   if (flags.has('acc-running')) Object.assign(over, { runningSessions: 2 });
   if (flags.has('acc-same') && list[1]) Object.assign(over, { sameAccountAs: [list[1].profile.id] });
-  if (flags.has('acc-long'))
-    Object.assign(over, { profile: { ...first.profile, label: 'Claude account of the western office' } });
+  let profile = first.profile;
+  if (flags.has('acc-long')) profile = { ...profile, label: 'Claude account of the western office' };
+  // As the core sees it (extcli::is_own_setup): an account without a folder of its own.
+  if (flags.has('acc-own-setup')) profile = { ...profile, homeDir: null };
+  if (profile !== first.profile) Object.assign(over, { profile });
   if (flags.has('acc-removed'))
     Object.assign(over, { removed: true, signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 });
   return [{ ...first, ...over }, ...list.slice(1)];
@@ -223,6 +226,7 @@ export const accounts: MockArea = {
     'acc-running': 'two chats of the first account run',
     'acc-same': 'the first two accounts are one sign-in',
     'acc-long': 'the first account has a long name',
+    'acc-own-setup': "the first account has no folder of its own: it uses the user's own setup",
     'acc-removed': 'the first account was removed; its chats stay',
     'acc-loading': 'the accounts are never read',
     'acc-failed': 'the accounts cannot be read',

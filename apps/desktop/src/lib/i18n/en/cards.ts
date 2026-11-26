@@ -136,8 +136,6 @@ export const cards = area(['card.', 'form.'], {
   'card.status.expired': 'Expired: denied',
   'card.status.sessionEnded': 'Closed: the session ended',
   'card.status.completed': 'Completed in your browser',
-  'card.viewRules': 'View rules…',
-  'card.viewRules.title': 'The rules this chat applies to {tool} (read-only)',
   'card.elicitation.waiting': 'Waiting for {server} to confirm',
   'card.elicitation.confirmed': '{server} confirmed',
 

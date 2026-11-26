@@ -597,12 +597,28 @@ export const commands = {
 	 */
 	registrySearch: (registryId: string, query: string, cursor: string | null, refresh: boolean, options?: InvokeOptions) => typedError<RegistryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("registry_search", { registryId, query, cursor, refresh }, options)),
 	/**
-	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
-	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
-	 *  ready process (nothing is asked). Refused: `tooSoon` (asked less than a second ago;
-	 *  nothing written), `controlRequestRefused`, `controlFailed`.
+	 *  The rules of the account's settings file, of every project's two and of the organization, and the
+	 *  files that cannot be read. Reads files only.
 	 */
-	sessionPermissionRules: (sessionId: SessionId, options?: InvokeOptions) => typedError<PermissionRules_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("session_permission_rules", { sessionId }, options)),
+	permissionRulesList: (profileId: ProfileId, options?: InvokeOptions) => typedError<RulesView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("permission_rules_list", { profileId }, options)),
+	/**
+	 *  Takes one rule out of the file it stands in, on the user's click: that list entry and nothing
+	 *  else. Refused: `settingsChanged` (the file is not what the page saw; nothing is written),
+	 *  `managed`, `ownSetup` (the user's own setup, until they confirmed), and what keeps a file from
+	 *  being read or written (`settingsInvalid`, `settingsReadOnly`, `settingsLink`, `settingsBusy`, …).
+	 */
+	permissionRuleRemove: (profileId: ProfileId, rule: RuleRef, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<RuleRemoved, CommandError_Serialize>(__TAURI_INVOKE("permission_rule_remove", { profileId, rule, ownSetupConfirmed }, options)),
+	/**
+	 *  The page's Undo: puts a rule back that was removed in this run, between its old neighbours,
+	 *  whatever else changed in the file. Refused like a removal, and `notFound` for a removal that is
+	 *  not known (any more).
+	 */
+	permissionRuleRestore: (profileId: ProfileId, undo: string, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<RuleRestored, CommandError_Serialize>(__TAURI_INVOKE("permission_rule_restore", { profileId, undo, ownSetupConfirmed }, options)),
+	/**
+	 *  A settings file, on the user's click: a project's is where the editor opens it, the account's is
+	 *  shown in Explorer (nothing is returned). The organization's are refused (`managed`).
+	 */
+	toolsShowFile: (profileId: ProfileId, file: SettingsPlace, options?: InvokeOptions) => typedError<ShownFile | null, CommandError_Serialize>(__TAURI_INVOKE("tools_show_file", { profileId, file }, options)),
 	/**
 	 *  What "New chat in a worktree" would do in `project_id`, in one of its repositories or in the
 	 *  one its folder is in (reads only; runs no hook).
@@ -1156,6 +1172,7 @@ export const events = {
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
+	toolsChanged: makeEvent<ToolsChanged_Serialize, ToolsChanged_Deserialize>("tools-changed"),
 };
 
 /* Constants */
@@ -1290,13 +1307,13 @@ export type AppInfo_Serialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
  *  from `code`.
  */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
 /**
- *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Deserialize = {
@@ -1305,7 +1322,7 @@ export type AppWarning_Deserialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Serialize = {
@@ -3080,6 +3097,39 @@ export type FileDiff_Serialize = {
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
+
+/**  A settings file that cannot be read. */
+export type FileProblem = FileProblem_Serialize | FileProblem_Deserialize;
+
+/**  A settings file that cannot be read. */
+export type FileProblem_Deserialize = {
+	file: SettingsPlace,
+	scope: ToolScope_Deserialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**
+	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
+	 */
+	code: string,
+	/**  The line it stopped at, where that says something. */
+	line?: number | null,
+};
+
+/**  A settings file that cannot be read. */
+export type FileProblem_Serialize = {
+	file: SettingsPlace,
+	scope: ToolScope_Serialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**
+	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
+	 */
+	code: string,
+	/**  The line it stopped at, where that says something. */
+	line: number | null,
+};
 
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
@@ -5751,86 +5801,6 @@ export type PendingRepo = {
 	code: string,
 };
 
-/**  One rule with its source. */
-export type PermissionRule = PermissionRule_Serialize | PermissionRule_Deserialize;
-
-/**  One rule with its source. */
-export type PermissionRule_Deserialize = {
-	behavior: RuleBehavior,
-	/**
-	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
-	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
-	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
-	 *  newer one (kept, capped).
-	 */
-	source: string,
-	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
-	rule: string,
-	description?: RuleDescription_Deserialize | null,
-	editability: RuleEditability,
-	/**
-	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
-	 *  file, is ignored by the session.
-	 */
-	notInEffect: boolean,
-};
-
-/**  One rule with its source. */
-export type PermissionRule_Serialize = {
-	behavior: RuleBehavior,
-	/**
-	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
-	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
-	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
-	 *  newer one (kept, capped).
-	 */
-	source: string,
-	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
-	rule: string,
-	description: RuleDescription_Serialize | null,
-	editability: RuleEditability,
-	/**
-	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
-	 *  file, is ignored by the session.
-	 */
-	notInEffect: boolean,
-};
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules = PermissionRules_Serialize | PermissionRules_Deserialize;
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules_Deserialize = {
-	rules: PermissionRule_Deserialize[],
-	workspaceDirectories: WorkspaceDirectory[],
-	/**  The session's original working folder (`None` when the CLI withheld it). */
-	originalCwd?: string | null,
-	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
-	managedOnly: boolean,
-	errors: SettingsError_Deserialize[],
-	/**  The CLI cut this answer (a connection that stores its answers). */
-	withheld: boolean,
-	/**  Monolith's caps dropped entries (rules, folders or errors). */
-	truncated: boolean,
-	readAt: Timestamp,
-};
-
-/**  A chat's rules as its CLI reported them at `read_at`. */
-export type PermissionRules_Serialize = {
-	rules: PermissionRule_Serialize[],
-	workspaceDirectories: WorkspaceDirectory[],
-	/**  The session's original working folder (`None` when the CLI withheld it). */
-	originalCwd: string | null,
-	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
-	managedOnly: boolean,
-	errors: SettingsError_Serialize[],
-	/**  The CLI cut this answer (a connection that stores its answers). */
-	withheld: boolean,
-	/**  Monolith's caps dropped entries (rules, folders or errors). */
-	truncated: boolean,
-	readAt: Timestamp,
-};
-
 /**  Where an install is. */
 export type Phase = "downloading" | "verifying" | 
 /**  Unpacking, or building with the user's Go. */
@@ -7334,41 +7304,113 @@ export type RootRefusal =
 /**  The folder is gone, is not a folder, or could not be read. */
 "unavailable";
 
-/**  What a rule does with a matching tool call. */
+/**  What a rule does with a matching tool call: the list of `permissions` it stands in. */
 export type RuleBehavior = "allow" | "ask" | "deny";
 
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription = RuleDescription_Serialize | RuleDescription_Deserialize;
-
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription_Deserialize = {
-	prefix: string,
-	emphasis?: string | null,
-	suffix?: string | null,
+/**  The rule a removal takes out: the row it was clicked on. */
+export type RuleRef = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	index: number,
+	raw: string,
+	etag: string,
 };
 
-/**
- *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
- *  fixed words around the rule-derived `emphasis`.
- */
-export type RuleDescription_Serialize = {
-	prefix: string,
-	emphasis: string | null,
-	suffix: string | null,
+/**  What a removal did. */
+export type RuleRemoved = {
+	/**  What the file is now. */
+	etag: string,
+	/**  The removal's name, for `permission_rule_restore`. */
+	undo: string,
 };
 
-/**
- *  Where a rule lives, as the CLI reports it: `persistent` (a settings file: user, project,
- *  local), `session` (in this process only: `session`, `cliArg`), `readonly` (policy, flag
- *  settings, commands and every other source). An unknown value reads as `readonly`.
- */
-export type RuleEditability = "persistent" | "session" | "readonly";
+/**  What an Undo did. */
+export type RuleRestored = {
+	/**  What the file was: not what the page knows, when something else changed it meanwhile. */
+	before: string,
+	/**  What the file is now. */
+	etag: string,
+	/**  The rule's place in its list. */
+	index: number,
+};
+
+/**  One rule of one file. */
+export type RuleRow = RuleRow_Serialize | RuleRow_Deserialize;
+
+/**  One rule of one file. */
+export type RuleRow_Deserialize = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	/**  Its place in the list. */
+	index: number,
+	/**
+	 *  The rule as the file has it, at most [`MAX_RAW`] characters. It may carry hidden
+	 *  characters, which the UI shows as tokens.
+	 */
+	raw: string,
+	scope: ToolScope_Deserialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**  What the file was when the rule was read; empty for a rule that cannot be removed. */
+	etag: string,
+	/**  The organization set it. */
+	locked: boolean,
+	/**  The organization allows only its own rules, and this is another one. */
+	inEffect: boolean,
+};
+
+/**  One rule of one file. */
+export type RuleRow_Serialize = {
+	file: SettingsPlace,
+	list: RuleBehavior,
+	/**  Its place in the list. */
+	index: number,
+	/**
+	 *  The rule as the file has it, at most [`MAX_RAW`] characters. It may carry hidden
+	 *  characters, which the UI shows as tokens.
+	 */
+	raw: string,
+	scope: ToolScope_Serialize,
+	/**  The file, as the user reads it. */
+	place: string,
+	/**  What the file was when the rule was read; empty for a rule that cannot be removed. */
+	etag: string,
+	/**  The organization set it. */
+	locked: boolean,
+	/**  The organization allows only its own rules, and this is another one. */
+	inEffect: boolean,
+};
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView = RulesView_Serialize | RulesView_Deserialize;
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView_Deserialize = {
+	/**
+	 *  The organization's, the account's, then each project's by its name; in a file as the file
+	 *  has them. At most [`MAX_RULES`].
+	 */
+	rows: RuleRow_Deserialize[],
+	problems: FileProblem_Deserialize[],
+	/**  Managed `allowManagedPermissionRulesOnly`. */
+	managedOnly: boolean,
+	/**  There are more rules, or more projects, than are read. */
+	truncated: boolean,
+};
+
+/**  The rules of the account, and what could not be read. */
+export type RulesView_Serialize = {
+	/**
+	 *  The organization's, the account's, then each project's by its name; in a file as the file
+	 *  has them. At most [`MAX_RULES`].
+	 */
+	rows: RuleRow_Serialize[],
+	problems: FileProblem_Serialize[],
+	/**  Managed `allowManagedPermissionRulesOnly`. */
+	managedOnly: boolean,
+	/**  There are more rules, or more projects, than are read. */
+	truncated: boolean,
+};
 
 export type RuntimeStatus = RuntimeStatus_Serialize | RuntimeStatus_Deserialize;
 
@@ -7890,27 +7932,19 @@ export type SettingSwitch_Serialize = {
 	value: string,
 };
 
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;
-
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError_Deserialize = {
-	file?: string | null,
-	/**  The field's dot path, empty for a whole-file error. */
-	path: string,
-	message: string,
-};
-
-/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
-export type SettingsError_Serialize = {
-	file: string | null,
-	/**  The field's dot path, empty for a whole-file error. */
-	path: string,
-	message: string,
-};
-
 /**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
 export type SettingsPage = "notifications" | "startupApps";
+
+/**  A settings file, as IPC names it. The core finds the file itself; no path comes from the page. */
+export type SettingsPlace = 
+/**  The account's own: every project. */
+{ kind: "user" } | 
+/**  A project's `.claude\settings.json`, shared with whoever has the repository. */
+{ kind: "project"; projectId: ProjectId } | 
+/**  A project's `.claude\settings.local.json`, this user's own. */
+{ kind: "local"; projectId: ProjectId } | 
+/**  The organization's, by its order; never written. */
+{ kind: "managed"; index: number };
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -8089,6 +8123,13 @@ export type ShownCommand_Serialize = {
 	 *  read all of what would run.
 	 */
 	truncated: boolean,
+};
+
+/**  Where a settings file is shown. */
+export type ShownFile = {
+	root: RootInfo,
+	/**  The file in it. */
+	path: string,
 };
 
 /**  The user's answer to a question of the dialog. */
@@ -8625,6 +8666,49 @@ export type TipKind =
 /**  A local branch checked out in another worktree. */
 "worktree" | "remote" | "tag";
 
+export type ToolScope = ToolScope_Serialize | ToolScope_Deserialize;
+
+/**  Whose a row is. */
+export type ToolScopeKind = "user" | "project" | "local" | "managed";
+
+export type ToolScope_Deserialize = {
+	kind: ToolScopeKind,
+	projectId?: ProjectId | null,
+	/**  The project's name; empty where the kind says all. */
+	label: string,
+};
+
+export type ToolScope_Serialize = {
+	kind: ToolScopeKind,
+	projectId: ProjectId | null,
+	/**  The project's name; empty where the kind says all. */
+	label: string,
+};
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged = ToolsChanged_Serialize | ToolsChanged_Deserialize;
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged_Deserialize = {
+	profileId: ProfileId,
+	projectId?: ProjectId | null,
+};
+
+/**
+ *  Emitted (event name `tools-changed`) after Monolith changed a settings file: of an account, and
+ *  of one project when it was a project's.
+ */
+export type ToolsChanged_Serialize = {
+	profileId: ProfileId,
+	projectId: ProjectId | null,
+};
+
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
 
@@ -8897,13 +8981,6 @@ export type WarningCode =
 "foldersNotProtected" | 
 /**  The log file could not be set up; logging is limited. */
 "loggingDegraded";
-
-/**  One folder of the chat's permission scope besides its working folder. */
-export type WorkspaceDirectory = {
-	path: string,
-	/**  A settings source, `cliArg` (`--add-dir`, the chat's Folders list) or `session`. */
-	source: string,
-};
 
 /**
  *  A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).

@@ -1,5 +1,5 @@
 {
-  "max": 172,
+  "max": 170,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -120,8 +120,6 @@
     "src/lib/components/markdown/CodeFence.svelte",
     "src/lib/components/markdown/CodeSpan.svelte",
     "src/lib/components/markdown/Inlines.svelte",
-    "src/lib/components/permissions/PermissionsSection.svelte",
-    "src/lib/components/permissions/PermissionsView.svelte",
     "src/lib/components/session/CapRefusal.svelte",
     "src/lib/components/session/RefusalCard.svelte",
     "src/lib/components/terminal/FindBar.svelte",

@@ -25,13 +25,15 @@ import { LimitsStore } from './limits.svelte';
 import { LinkStore } from './link.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
-import { PermissionsStore } from './permissions.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { ProjectSettingsStore } from './projectSettings.svelte';
+import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
+import { SettingsAccountStore } from './settingsAccount.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
 import { WindowOptionsStore } from './windowOptions.svelte';
@@ -152,10 +154,29 @@ sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
-/** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
-export const permissions = new PermissionsStore({
+/** The account Settings, Tools and Permissions are about. */
+export const settingsAccount = new SettingsAccountStore({
+  accounts: () => accounts.live,
+  chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
+});
+/**
+ * "Change your own setup?", once per account and run: for an account without a folder of its own, as
+ * the core asks (extcli::is_own_setup).
+ */
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
+/** Settings, Permissions: the rules of the settings files. */
+export const rules = new RulesStore({
   rt: runtime,
-  openRules: () => ui.openSettings('permissions'),
+  ownSetup: (id) => ownSetup.allows(id),
+  openFile: ({ root, path }, id) => {
+    void import('$lib/workspace/open').then(({ openTarget }) => {
+      openTarget({ scope: { kind: 'project', id }, base: root.path, path }, null, {
+        asText: true,
+        keep: true,
+      });
+      ui.closeSettings();
+    });
+  },
 });
 /** The languages of Settings, Editor and terminal, and their servers. */
 export const lsp = new LspStore(lspPort);

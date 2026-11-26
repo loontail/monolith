@@ -194,6 +194,8 @@ export interface SelectProps<V extends string> extends RootButton {
   width?: number;
   why?: string;
   busy?: boolean;
+  /** What stands before each name, where every choice has its own: an account's letter. */
+  mark?: Snippet<[Choice<V>]>;
   /** The last row: "Link an AI account". */
   add?: { label: string; onselect: () => void };
   onchange?: (value: V) => void;
@@ -283,6 +285,8 @@ export interface TipProps {
   text: string;
   keys?: readonly string[];
   side?: Side;
+  /** Its line breaks are kept (a text that the caller made, never one from data alone). */
+  lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
   /** Spread `props` on the element that has the tooltip. */
@@ -679,8 +683,15 @@ export interface CardListProps extends Plain {
 
 export interface SettingRowProps extends Plain {
   label: string;
-  /** The label says that something is wrong. */
-  tone?: Tone;
+  /**
+   * What the name's tooltip says, when that is more than the name. Its line breaks are kept: the
+   * caller makes it of visible text (`visibleLine`), one line per part.
+   */
+  tip?: string;
+  /** `error`: the name is a reason, and wraps instead of being cut. */
+  tone?: Tone | 'faint';
+  /** The name of what was taken out. */
+  struck?: boolean;
   detail?: string | Snippet;
   detailTone?: Tone;
   icon?: IconComponent;
