@@ -535,6 +535,42 @@ fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
     assert!(asked.body.contains(r#""private":true"#));
 }
 
+/// The push of a Publish signs in at the address that was just made, as the profile: its sign-in
+/// is of that remote, which was not there when the operation began.
+#[test]
+fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
+    use crate::git::views::{GitOp, OpAnswer, OpResult, PublishTo};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-92");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    h.f.git(&h.f.repo, &["remote", "remove", "origin"]);
+    let id = h.f.root_id();
+    let host = crate::git::prs::options(&h.f.rt, &h.f.open(&id).unwrap()).hosts.first().cloned().unwrap();
+    // Git reaches no host here: every request of it goes to a proxy that is not there.
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let config = h.f.tmp.path().join("gitconfig");
+    let own = std::fs::read_to_string(&config).unwrap() + &format!("[http]\n\tproxy = http://127.0.0.1:{gone}\n");
+    std::fs::write(&config, own).unwrap();
+    let made = r#"{"clone_url":"https://github.com/sam/proj.git","ssh_url":"git@github.com:sam/proj.git"}"#;
+    h.fixture.route("/user/repos", Route::Answer { status: 201, body: made.into(), headers: Vec::new() });
+    h.f.op(&id, GitOp::Publish).unwrap();
+    let to = PublishTo::Host { host_id: host.host_id, owner: "sam".into(), name: "proj".into(), private: true };
+    let mut result = None;
+    let started = h.f.runs.started_of(|| result = Some(h.f.answer(&id, GitOp::Publish, OpAnswer::Publish { to })));
+    let result = result.unwrap().unwrap();
+    assert!(matches!(result, OpResult::Failed { .. }), "{result:?}");
+    assert_eq!(h.f.git(&h.f.repo, &["config", "remote.origin.url"]), "https://github.com/sam/proj.git");
+    let (_, env) = started.iter().find(|(args, _)| args.iter().any(|a| a == "push")).unwrap();
+    let keys: Vec<&str> =
+        env.iter().filter(|(k, _)| k.starts_with("GIT_CONFIG_KEY_")).map(|(_, v)| v.as_str()).collect();
+    assert!(keys.contains(&"credential.https://github.com.helper"), "{keys:?}");
+    assert!(keys.contains(&"credential.https://github.com.namespace"), "{keys:?}");
+}
+
 /// A profile has a host of a kind at an address once: another way to it is refused before any
 /// program starts, and is "Sign in again" with that way, which keeps the row.
 #[test]

@@ -21,7 +21,7 @@ use monolith_core::{GitHostId, GitProfileId, HostKind, ProjectId, SignInMethod};
 use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::net::{PullMode, Push};
 use monolith_git::remote_url::{self, RemoteUrl};
-use monolith_git::{GitError, RemoteHost, RepoRoots};
+use monolith_git::{GitError, ProcessUse, RemoteHost, RepoRoots};
 use monolith_hosts::HostError;
 use monolith_hosts::create::{self, CreateError, NewRepo};
 
@@ -413,8 +413,12 @@ fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
         let line = format!("{host} is not connected to the repository's Git profile");
         return Err(Fail::Code { code: FailureCode::HostNotConnected, files: vec![host], line });
     }
+    // Its sign-in is of the new remote's address: as the repository is now, with this
+    // operation's prompt.
+    let mut identity = ctx.rt.git.identity(git, &reopened.checkout.roots, ProcessUse::Network)?;
+    identity.env.extend(ctx.identity.env.iter().filter(|(name, _)| name == monolith_relay::ENV).cloned());
     let push = Push { remote: "origin", branch: &branch, to: &branch, set_upstream: true, lease: None };
-    ctx.run(false, |r| git.push(dir, &push, r))?;
+    ctx.run_as(&identity, false, |r| git.push(dir, &push, r))?;
     done()
 }
 

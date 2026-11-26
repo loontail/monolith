@@ -142,8 +142,18 @@ impl Ctx<'_> {
         own_locks: bool,
         f: impl FnOnce(&monolith_git::WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, GitError> {
+        self.run_as(self.identity, own_locks, f)
+    }
+
+    /// [`Ctx::run`] as `identity`: one built after an earlier step changed what it depends on.
+    pub(super) fn run_as<T>(
+        &self,
+        identity: &ProcessIdentity,
+        own_locks: bool,
+        f: impl FnOnce(&monolith_git::WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, GitError> {
         let op = Op { name: self.name, repo: self.repo, roots: &self.o.checkout.roots, own_locks };
-        self.rt.git.step(self.git(), &op, self.running, self.identity, Some(self.listener), f)
+        self.rt.git.step(self.git(), &op, self.running, identity, Some(self.listener), f)
     }
 
     /// A step that must not be stopped by the user's Cancel: it puts back what the operation set
