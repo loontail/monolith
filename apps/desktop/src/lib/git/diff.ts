@@ -1,41 +1,22 @@
-// A file's diff as the core reads it (W4-04): its hunks in the shape the chat's patch cards use,
-// then rows with old and new line numbers. Text only; nothing here is rendered as HTML.
+// A file's diff as rows (docs/design/redesign/git.md 2.4): the changed lines with what is around them; what
+// lies between two changes is a band.
 
-import { patchRows, type Hunk, type PatchRow } from '$lib/chat/cards';
+import type { DiffLine } from '$lib/components/ui';
+import { visibleText } from '$lib/cards/visibleText';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { FileDiff } from './api';
 
-const MARK = { context: ' ', add: '+', del: '-' } as const;
-
-/** The hunks of a diff, each line with its mark. */
-export function hunksOf(diff: FileDiff): Hunk[] {
-  return diff.hunks.map((h) => ({
-    oldStart: h.oldStart,
-    oldLines: h.lines.filter((l) => l.kind !== 'add').length,
-    newStart: h.newStart,
-    newLines: h.lines.filter((l) => l.kind !== 'del').length,
-    lines: h.lines.flatMap((l) => {
-      const line = `${MARK[l.kind]}${l.text}`;
-      return l.noNewline ? [line, '\\ No newline at end of file'] : [line];
-    }),
-  }));
-}
-
-/** The rows to draw, hunk headers included. */
-export function diffRows(diff: FileDiff): PatchRow[] {
-  return patchRows(hunksOf(diff));
-}
-
-/** Lines added and removed. */
-export function diffCounts(diff: FileDiff): { added: number; removed: number } {
-  const lines = diff.hunks.flatMap((h) => h.lines);
-  return {
-    added: lines.filter((l) => l.kind === 'add').length,
-    removed: lines.filter((l) => l.kind === 'del').length,
-  };
-}
-
-/** What changed besides the lines: the file's mode. */
-export function diffNotes(diff: FileDiff): string[] {
-  const { oldMode, newMode } = diff;
-  return oldMode && newMode && oldMode !== newMode ? [`${oldMode} → ${newMode}`] : [];
+export function diffRows(diff: FileDiff): DiffLine[] {
+  const rows: DiffLine[] = [];
+  const note = (text: string) => rows.push({ kind: 'note', text });
+  if (diff.from !== null && diff.from !== diff.path)
+    note(i18n.t('git.diff.renamed', { path: visibleText(diff.from) }));
+  if (diff.oldMode !== null && diff.newMode !== null && diff.oldMode !== diff.newMode)
+    note(i18n.t('git.diff.mode', { from: diff.oldMode, to: diff.newMode }));
+  diff.hunks.forEach((hunk, i) => {
+    if (i > 0) rows.push({ kind: 'fold', from: hunk.newStart, count: 0 });
+    for (const { kind, old, new: now, text } of hunk.lines) rows.push({ kind, old, new: now, text });
+  });
+  if (diff.truncated) note(i18n.t('git.diff.truncated'));
+  return rows;
 }

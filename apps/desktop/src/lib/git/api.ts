@@ -8,7 +8,6 @@ import { commands } from '$lib/ipc/bindings';
 import type {
   ChangeEntry_Serialize,
   CommandError_Serialize,
-  CommitDone_Serialize,
   CommitView_Serialize,
   ConflictView_Serialize,
   DiffLine_Serialize,
@@ -19,7 +18,6 @@ import type {
   GitFailure_Serialize,
   GitOp_Deserialize,
   HeadView_Serialize,
-  HookPlan_Serialize,
   Hunk_Serialize,
   InProgress_Serialize,
   LocalRef_Serialize,
@@ -70,13 +68,6 @@ export type GitApi = Pick<
   | 'gitWatch'
   | 'gitUnwatch'
   | 'gitWorktreeCheck'
-  // The W4-04 view's writes, until the write pipeline replaces them.
-  | 'gitHooks'
-  | 'gitStage'
-  | 'gitUnstage'
-  | 'gitCommit'
-  | 'gitSwitch'
-  | 'gitBranchCreate'
 >;
 
 let target: GitApi = commands;
@@ -137,8 +128,6 @@ export type OpNeed = OpNeed_Serialize;
 export type OpResult = OpResult_Serialize;
 export type GitFailure = GitFailure_Serialize;
 export type GitEvent = GitEvent_Deserialize;
-export type HookPlan = HookPlan_Serialize;
-export type CommitDone = CommitDone_Serialize;
 export type {
   Author,
   BlameCommit,
@@ -150,12 +139,12 @@ export type {
   DiffLineKind,
   DiffWhat,
   FolderState,
-  GitWrite,
   GraphChunk,
   GraphEnd,
   GraphRow,
   HeadKind,
   HistoryPage,
+  HostKind,
   HistoryRow,
   IgnoreWhat,
   Located,
@@ -180,6 +169,7 @@ export type {
   RepoProgram,
   ResetMode,
   ResolveSide,
+  RootRefusal,
   SwitchTarget,
   Tip,
   TipKind,

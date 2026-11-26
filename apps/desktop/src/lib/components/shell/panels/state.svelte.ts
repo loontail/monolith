@@ -20,7 +20,6 @@ export interface ProjectViewProps {
 }
 
 class PanelViews {
-  changes = $state<'chat' | 'git'>('git');
   files = $state<'tree' | 'search' | 'problems'>('tree');
 }
 
