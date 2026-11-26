@@ -86,6 +86,7 @@
           value={view.profile.id}
           detail={condition.kind === 'fine' ? undefined : condition.text}
           tone={tone(condition)}
+          working={condition.kind === 'signingIn'}
           onselect={() => run(view, condition)}
         >
           {#snippet leading()}<AccountMark account={view} size={26} />{/snippet}

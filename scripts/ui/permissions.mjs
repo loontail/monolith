@@ -33,7 +33,7 @@ const SIZES = {
     h: 20,
     lines: true,
   },
-  'the account': { at: '[data-settings-account]', h: 26, radius: 8 },
+  'the account': { at: '[data-account-select]', h: 26, radius: 8 },
   'a remove button': {
     at: `${page_} [data-rule] button`,
     w: 30,
@@ -42,12 +42,12 @@ const SIZES = {
   },
 };
 
-/** The page, on the account that was adopted from the user's own login. */
+/** The page, on the first account, which uses the user's own setup (`acc-own-setup`). */
+const OWN_SETUP = 'demo,accounts,acc-own-setup,open:m1,settings:permissions';
 const onOwnSetup = async (page) => {
-  await openSettings(page, 'Permissions');
   await page.locator(PUSH).waitFor();
-  await page.locator('[data-settings-account]').click();
-  await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
+  await page.locator('[data-account-select]').click();
+  await page.getByRole('menuitemradio').first().click();
   await page.locator(PUSH).waitFor();
 };
 
@@ -129,7 +129,7 @@ export const scenes = {
 
   // The account: the open chat's, another one, and the menu.
   'sperm-account': both('x', '', async (page) => {
-    const pick = page.locator('[data-settings-account]');
+    const pick = page.locator('[data-account-select]');
     if ((await pick.textContent()).trim() !== 'Claude Personal')
       throw new Error("not the open chat's account");
     await take(page, PNPM);
@@ -139,32 +139,26 @@ export const scenes = {
   }).x,
   'sperm-account-other': both('x', '', async (page) => {
     await take(page, PNPM);
-    await page.locator('[data-settings-account]').click();
+    await page.locator('[data-account-select]').click();
     await page.getByRole('menuitemradio', { name: 'Claude Work' }).click();
     await page.locator(PNPM).waitFor();
     await expectState(page, PNPM, 'set');
     // The next time Settings opens it is the open chat's again.
     await page.keyboard.press('Escape');
     await openSettings(page, 'Permissions');
-    const now = (await page.locator('[data-settings-account]').textContent()).trim();
+    const now = (await page.locator('[data-account-select]').textContent()).trim();
     if (now !== 'Claude Personal') throw new Error(`Settings opened on ${now}`);
   }).x,
 
   // The user's own setup: asked once, No does nothing, Esc is No.
-  'sperm-own-setup': mock('demo,accounts,open:m1,settings:permissions', async (page) => {
-    await page.locator(PUSH).waitFor();
-    await page.locator('[data-settings-account]').click();
-    await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
-    await page.locator(PUSH).waitFor();
+  'sperm-own-setup': mock(OWN_SETUP, async (page) => {
+    await onOwnSetup(page);
     await take(page, PUSH);
     await page.getByRole('alertdialog').waitFor();
     await pause(page, 900);
   }),
-  'sperm-own-setup-answers': mock('demo,accounts,open:m1,settings:permissions', async (page) => {
-    await page.locator(PUSH).waitFor();
-    await page.locator('[data-settings-account]').click();
-    await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
-    await page.locator(PUSH).waitFor();
+  'sperm-own-setup-answers': mock(OWN_SETUP, async (page) => {
+    await onOwnSetup(page);
     await take(page, PUSH);
     await page.getByRole('alertdialog').waitFor();
     await page.keyboard.press('Escape');

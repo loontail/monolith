@@ -12,11 +12,21 @@ import { sourceOf } from './changes';
 import type { DiffSourceKind } from './projects.svelte';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
+import { gitUi } from './ui.svelte';
 
-/** The project's Git tab, at this checkout. */
-export function openRepo(projectId: ProjectId, repo: RepoState): void {
+/**
+ * The project's Git tab, at this checkout. A tab that opens shows the uncommitted changes (2.5); `aimed`:
+ * the caller selected or opened something in it, which stays.
+ */
+export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): void {
   if (git.view(projectId, 'tab')?.id !== repo.id) git.showInTab(projectId, repo.id);
+  gitUi.aimed = aimed ? repo.id : null;
   layout.openGit(projectId);
+  // A tab that opens takes it as it mounts; one that was open already has no use for it.
+  if (aimed)
+    setTimeout(() => {
+      if (gitUi.aimed === repo.id) gitUi.aimed = null;
+    }, 0);
 }
 
 /** A file's diff, its blame or its history in place of the graph of the Git tab. */
@@ -28,7 +38,7 @@ export function openCentre(
 ): void {
   if (source.kind !== 'commit' && source.kind !== 'stash') repo.select({ kind: 'work' });
   repo.open(source, mode);
-  openRepo(projectId, repo);
+  openRepo(projectId, repo, true);
 }
 
 /** Which diff a file's tab shows for a row of the Changes panel. */
@@ -85,7 +95,7 @@ export function openCommit(projectId: ProjectId, repoId: string, id: string): vo
   if (!repo) return;
   repo.centre = null;
   repo.show(id);
-  openRepo(projectId, repo);
+  openRepo(projectId, repo, true);
 }
 
 /** A worktree in the Git tab. */
@@ -136,9 +146,9 @@ export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTa
   return worktree.worktreeId === null ? null : { scope, base: worktree.path, path: '' };
 }
 
-/** A file in Edit. */
-export function openFile(target: TabTarget): void {
-  openFileTab(target, null, { keep: true });
+/** A file in Edit; `preview`: in the tab the next preview replaces, until it is kept. */
+export function openFile(target: TabTarget, preview = false): void {
+  openFileTab(target, null, { keep: !preview });
 }
 
 /** A file or a folder in Explorer. */

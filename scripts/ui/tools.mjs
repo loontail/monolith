@@ -48,11 +48,11 @@ const SIZES = {
 };
 
 /** The page on the account that was adopted from the user's own login (the demo's accounts). */
-const OWN = 'demo,accounts,open:m1,settings:tools';
+const OWN = 'demo,accounts,acc-own-setup,open:m1,settings:tools';
 const onOwnSetup = async (page) => {
   await page.locator(row('server:browser')).waitFor();
   await page.locator('[data-account-select]').click();
-  await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
+  await page.getByRole('menuitemradio').first().click();
   await page.locator(row('server:browser')).waitFor();
   await pause(page, 300);
 };

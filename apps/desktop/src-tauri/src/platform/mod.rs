@@ -6,10 +6,31 @@ mod windows;
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
-    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
-    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
+    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
+    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
+    small_icon_size, to_front, wsl_distribution,
 };
+
+/// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
+/// with its port, if any): `<namespace>:https://[account@]host[/path]`, a path such as its
+/// renewal token's. Another host whose name only starts the same is not it.
+pub fn is_host_entry(name: &str, namespace: &str, address: &str) -> bool {
+    let (Some(rest), Some(host)) = (
+        name.strip_prefix(namespace).and_then(|r| r.strip_prefix(':')).and_then(|r| r.strip_prefix("https://")),
+        address.strip_prefix("https://"),
+    ) else {
+        return false;
+    };
+    let (authority, path) = match rest.find('/') {
+        Some(at) => rest.split_at(at),
+        None => (rest, ""),
+    };
+    let named = authority.rsplit('@').next().unwrap_or(authority);
+    !host.is_empty()
+        && named.eq_ignore_ascii_case(host.trim_end_matches('/'))
+        && (path.is_empty() || path.starts_with('/'))
+}
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -102,6 +123,10 @@ mod fallback {
         unsupported("opening the system's settings")
     }
 
+    pub fn wsl_distribution() -> io::Result<Option<String>> {
+        unsupported("WSL")
+    }
+
     pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
         unsupported("starting with the system")
     }
@@ -133,11 +158,49 @@ mod fallback {
     pub fn ask_yes_no(_owner: isize, _title: &str, _question: &str) -> io::Result<bool> {
         unsupported("a dialog of the system's own")
     }
+
+    pub fn delete_credentials(_prefix: &str) -> io::Result<usize> {
+        unsupported("removing a Git profile's entries of the system's credential store")
+    }
+
+    pub fn delete_host_credentials(_namespace: &str, _address: &str) -> io::Result<usize> {
+        unsupported("removing a Git host's entries of the system's credential store")
+    }
 }
 
 #[cfg(not(windows))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
-    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
-    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
+    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
+    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
+    small_icon_size, to_front, wsl_distribution,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::is_host_entry;
+
+    #[test]
+    fn a_hosts_entries_are_told_by_their_names() {
+        let (ns, host) = ("monolith-ab12", "https://bitbucket.org");
+        for name in [
+            "monolith-ab12:https://bitbucket.org",
+            "monolith-ab12:https://sam@bitbucket.org",
+            "monolith-ab12:https://bitbucket.org/refresh_token",
+            "monolith-ab12:https://sam%40example.com@Bitbucket.org/refresh_token",
+        ] {
+            assert!(is_host_entry(name, ns, host), "{name}");
+        }
+        for name in [
+            "monolith-ab12:https://bitbucket.org.example.com",
+            "monolith-ab12:https://bitbucket.org:8443",
+            "monolith-ab123:https://bitbucket.org",
+            "git:https://bitbucket.org",
+            "monolith-ab12:https://github.com",
+            "monolith-ab12:http://bitbucket.org",
+        ] {
+            assert!(!is_host_entry(name, ns, host), "{name}");
+        }
+        assert!(is_host_entry("monolith-ab12:https://git.example.com:8443/x", ns, "https://git.example.com:8443"));
+    }
+}

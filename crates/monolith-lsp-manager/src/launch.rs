@@ -52,10 +52,8 @@ pub const REMOVE_NAMES: &[&str] = &[
 pub enum LaunchSource {
     /// Downloaded and verified by Monolith (`lsp\<id>\<version>\`).
     Managed,
-    /// Installed outside Monolith, found by detection, picked by the user.
-    Installed,
-    /// A program and arguments the user entered.
-    Custom,
+    /// Found on this PC, switched on by the user.
+    Found,
 }
 
 /// What the host starts (W4-10's contract).
@@ -63,7 +61,7 @@ pub enum LaunchSource {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ServerLaunch {
-    /// The catalog id, or `custom`.
+    /// The catalog id.
     pub server: String,
     pub name: String,
     /// Absolute; started by path, never searched.

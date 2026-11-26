@@ -66,7 +66,7 @@
     <EmptyState scale="row" text={t('git.details.gone')} />
   {:else}
     <div>
-      <h2 class="text-title wrap-anywhere select-text">{visibleText(subject)}</h2>
+      <h2 class="mb-1 text-title wrap-anywhere select-text">{visibleText(subject)}</h2>
       {#if view && view.body !== ''}<CommitBody text={view.body} />{/if}
     </div>
     <CardList label={t('git.details.title')}>

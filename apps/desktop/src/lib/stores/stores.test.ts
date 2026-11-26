@@ -66,8 +66,9 @@ describe('AppStore', () => {
     expect(store.loading).toBe(true);
     await first;
     expect([store.loaded, store.loading, store.unreachable]).toEqual([true, false, true]);
-    // An error is an answer, and no list.
+    // An error is an answer, and no list; it says why.
     expect([store.chatsRead, store.projectsRead, store.lists]).toEqual([true, false, null]);
+    expect(store.projectsFailed).toBe('The database is locked');
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists).toBeNull();
@@ -76,6 +77,7 @@ describe('AppStore', () => {
     Object.assign(api, good);
     await store.load();
     expect(store.unreachable).toBe(false);
+    expect(store.projectsFailed).toBeNull();
     expect(store.lists?.projects.map((p) => p.id)).toEqual(['a']);
     expect(store.lists?.sessions).toEqual([]);
     expect(known).toHaveBeenCalledTimes(1);
@@ -106,6 +108,7 @@ function projectFixture(initial: ProjectItem[] = []) {
   const list = {
     projects: initial,
     reloadProjects: vi.fn(async () => {}),
+    reloadSessions: vi.fn(async () => {}),
   };
   const notices = new NoticeStore();
   const ok = <T>(data: T) => ({ status: 'ok' as const, data });
@@ -115,6 +118,7 @@ function projectFixture(initial: ProjectItem[] = []) {
     projectAdd: vi.fn<ProjectApi['projectAdd']>(async () => ok(project('new', 'app'))),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
+    projectRunning: vi.fn<ProjectApi['projectRunning']>(async () => ok(0)),
     projectReveal: vi.fn<ProjectApi['projectReveal']>(async () => ok(null)),
   };
   const t = (key: string, params?: Record<string, string | number>) =>
@@ -161,27 +165,58 @@ describe('ProjectActions', () => {
     expect(notices.items.at(-1)?.text).toContain('project.error.picker');
   });
 
-  it('words a refused remove as "still has chats"', async () => {
-    const { actions, api, list, notices, err } = projectFixture([project('p', 'web')]);
-    api.projectRemove.mockResolvedValueOnce(
-      err({ kind: 'inUse', message: 'project p still has 2 sessions' }),
-    );
-    expect(await actions.remove('p')).toBe(false);
-    expect(notices.items[0]?.text).toContain('project.error.inUse');
-    expect(notices.items[0]?.text).toContain('web');
+  it('shows one that is there without a word where it is asked to', async () => {
+    const { actions, notices } = projectFixture([project('new', 'app')]);
+    expect((await actions.addFromPicker(true))?.id).toBe('new');
+    expect(notices.items).toEqual([]);
+  });
+
+  it('removes a project, with its chats when that was said, and says why not', async () => {
+    const { actions, api, list, notices } = projectFixture([project('p', 'web')]);
+    const refused = { kind: 'refused' as const, code: 'chatsRunning', message: '2 chats are running' };
+    api.projectRemove.mockResolvedValueOnce({ status: 'error', error: refused });
+    expect(await actions.remove('p', true)).toEqual({ running: true });
     expect(list.reloadProjects).not.toHaveBeenCalled();
-    expect(await actions.remove('p')).toBe(true);
-    expect(list.reloadProjects).toHaveBeenCalledOnce();
+    const locked = { kind: 'storage' as const, code: null, message: 'disk full' };
+    api.projectRemove.mockResolvedValueOnce({ status: 'error', error: locked });
+    expect(await actions.remove('p', true)).toEqual({ running: false, reason: 'disk full' });
+    expect(list.reloadProjects).not.toHaveBeenCalled();
+    expect(await actions.remove('p', true)).toBeNull();
+    expect(api.projectRemove).toHaveBeenLastCalledWith('p', true);
+    expect([list.reloadProjects.mock.calls.length, list.reloadSessions.mock.calls.length]).toEqual([1, 1]);
+    expect(await actions.remove('p', false)).toBeNull();
+    expect(list.reloadSessions).toHaveBeenCalledOnce();
+    api.projectRemove.mockRejectedValueOnce(new Error('no IPC'));
+    expect(await actions.remove('p', false)).toEqual({ running: false, reason: 'no IPC' });
+    // Its dialog says it.
+    expect(notices.items).toEqual([]);
+  });
+
+  it('says how many chats of a project run, as its removal has it', async () => {
+    const { actions, api } = projectFixture([project('p', 'web')]);
+    api.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
+    expect(await actions.running('p')).toBe(2);
+    expect(api.projectRunning).toHaveBeenLastCalledWith('p');
+    api.projectRunning.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'notFound', code: null, message: 'no project p' },
+    });
+    expect(await actions.running('p')).toBeNull();
   });
 
   it('renames and reveals', async () => {
     const { actions, api, notices, err } = projectFixture([project('p', 'web')]);
-    expect(await actions.rename('p', 'Web')).toBe(true);
+    expect(await actions.rename('p', 'Web')).toBeNull();
     expect(api.projectRename).toHaveBeenCalledWith('p', 'Web');
+    api.projectRename.mockResolvedValue(err({ kind: 'storage', message: 'disk full' }));
+    expect(await actions.rename('p', 'Web', true)).toBe('disk full');
+    expect(notices.items).toEqual([]);
+    expect(await actions.rename('p', 'Web')).toBe('disk full');
+    expect(notices.items[0]?.text).toContain('project.error.rename');
     expect(await actions.reveal('p')).toBe(true);
     api.projectReveal.mockResolvedValueOnce(err({ kind: 'platform', message: 'gone' }));
     expect(await actions.reveal('p')).toBe(false);
-    expect(notices.items[0]?.text).toContain('project.error.reveal');
+    expect(notices.items[1]?.text).toContain('project.error.reveal');
   });
 
   it('runs one picker at a time', async () => {

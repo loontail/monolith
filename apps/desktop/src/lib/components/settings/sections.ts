@@ -69,7 +69,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   projects: {
     group: 2,
     label: 'settings.nav.projects',
-    view: () => import('./hosted/ProjectsHost.svelte'),
+    view: () => import('./projects/ProjectsPage.svelte'),
   },
   tools: {
     group: 2,
@@ -84,7 +84,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   editor: {
     group: 3,
     label: 'settings.nav.editor',
-    view: () => import('./hosted/EditorHost.svelte'),
+    view: () => import('./editor/EditorPage.svelte'),
   },
   browser: {
     group: 3,

@@ -25,7 +25,6 @@ import { intel } from './intel';
 import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
-import { lsp } from './lsp';
 import { mark } from './mark';
 import { panel } from './panel';
 import { permissions } from './permissions';
@@ -70,7 +69,6 @@ export const EN_AREAS = {
   tools,
   layout,
   editor,
-  lsp,
   intel,
   previews,
   documents,

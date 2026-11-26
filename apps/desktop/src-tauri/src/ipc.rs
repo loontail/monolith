@@ -95,7 +95,7 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
+/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
 /// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
@@ -187,8 +187,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::projects::projects_list,
             crate::projects::project_add,
             crate::projects::project_rename,
-            crate::projects::project_remove,
             crate::projects::project_reveal,
+            crate::project_settings::project_settings_get,
+            crate::project_settings::project_folder_add,
+            crate::project_settings::project_folder_remove,
+            crate::project_settings::project_relocate,
+            crate::project_settings::project_trust_revoke,
+            crate::project_settings::project_remove,
+            crate::project_settings::project_running,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
             folders::open_data_folder,
@@ -379,16 +385,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_ack,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
+            crate::lsp_manager::lsp_language_set,
             crate::lsp_manager::lsp_install,
-            crate::lsp_manager::lsp_install_update,
             crate::lsp_manager::lsp_cancel_install,
             crate::lsp_manager::lsp_remove,
-            crate::lsp_manager::lsp_check_updates,
-            crate::lsp_manager::lsp_set_check_on_start,
-            crate::lsp_manager::lsp_set_choice,
-            crate::lsp_manager::lsp_use_installed_node,
-            crate::lsp_manager::lsp_prompt,
-            crate::lsp_manager::lsp_prompt_answer,
             crate::lsp_manager::lsp_launch_preview,
             crate::lsp_manager::lsp_confirm_start,
             crate::lsp_manager::lsp_start,
@@ -429,23 +429,30 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::ops::git_clone,
             crate::git::folders::git_trust_folder,
             crate::git::folders::git_untrust_folder,
-            // The W4-04 view's writes, until the write pipeline is there (gt-1b).
-            crate::git::legacy::git_hooks,
-            crate::git::legacy::git_stage,
-            crate::git::legacy::git_unstage,
-            crate::git::legacy::git_commit,
-            crate::git::legacy::git_switch,
-            crate::git::legacy::git_branch_create,
             // ---- Git profiles (git_profiles/): reads, then what only a click starts ----
             crate::git_profiles::profiles::git_profiles_list,
             crate::git_profiles::repos::git_identity,
             crate::git_profiles::repos::git_project_identities,
             crate::git_profiles::profiles::git_profile_remove_plan,
+            crate::git_profiles::hosts::git_host_options,
+            crate::git_profiles::hosts::git_host_check,
+            crate::git_profiles::hosts::git_host_disconnect_plan,
+            crate::git_profiles::keys::git_signing_keys,
+            crate::git_profiles::keys::git_ssh_keys,
+            crate::git_profiles::keys::git_ssh_public_key,
             crate::git_profiles::profiles::git_profile_create,
             crate::git_profiles::profiles::git_profile_update,
             crate::git_profiles::profiles::git_profile_retry,
             crate::git_profiles::profiles::git_profile_remove,
             crate::git_profiles::repos::git_identity_set,
+            crate::git_profiles::signin::git_host_connect,
+            crate::git_profiles::signin::git_host_again,
+            crate::git_profiles::signin::git_host_flow_answer,
+            crate::git_profiles::signin::git_host_flow_cancel,
+            crate::git_profiles::hosts::git_host_update,
+            crate::git_profiles::hosts::git_host_disconnect,
+            crate::git_profiles::keys::git_signing_set,
+            crate::git_profiles::keys::git_ssh_key_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
             // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -653,9 +660,10 @@ mod tests {
             "shellAttach",
             "shellsList",
             "lspOverview",
+            "lspLanguageSet",
             "lspInstall",
-            "lspCheckUpdates",
-            "lspPrompt",
+            "projectSettingsGet",
+            "projectTrustRevoke",
             "lspStart",
             "lspSend",
             "attentionNotify",
@@ -693,12 +701,6 @@ mod tests {
             "gitClone",
             "gitTrustFolder",
             "gitUntrustFolder",
-            "gitHooks",
-            "gitStage",
-            "gitUnstage",
-            "gitCommit",
-            "gitSwitch",
-            "gitBranchCreate",
             "gitProfilesList",
             "gitProfileCreate",
             "gitProfileUpdate",

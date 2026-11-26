@@ -369,9 +369,9 @@ export class Buffer implements BufferHandle {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // A save the user asked for (not autosave): format on save, where it is on. What fails there
-    // costs the formatting, never the save.
-    if (options.explicit)
+    // Format on save, where it is on (W4-10): the user's own Ctrl+S and Save All, and the save when
+    // the focus leaves the file. What fails there costs the formatting, never the save.
+    if (options.format)
       for (const service of BUFFER_SERVICES)
         try {
           await service.beforeSave?.(this);
@@ -730,7 +730,7 @@ export class Buffer implements BufferHandle {
     const before = this.disk.meta;
     const meta: TextMeta = { ...before, ...encoding, source: 'requested' };
     this.disk = { ...this.disk, meta };
-    const outcome = await this.save({ explicit: true, byUser: true });
+    const outcome = await this.save({ format: true, byUser: true });
     if (outcome !== 'saved') this.disk = { ...this.disk, meta: before };
     this.doc.meta = this.disk.meta;
     return outcome;

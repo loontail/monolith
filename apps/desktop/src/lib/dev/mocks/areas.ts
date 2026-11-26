@@ -27,6 +27,7 @@ import { rows } from './rows';
 import { rules } from './rules';
 import { tools } from './tools';
 import { running } from './running';
+import { projects } from './projects';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -52,6 +53,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   rows,
   cards,
   trust,
+  // After trust: what a project's page says of it.
+  projects,
   settings,
   policy,
   terminal,
@@ -76,7 +79,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
   branch,
-  // W4-12: the language-server manager (its own port, $lib/lsp/port).
+  // The languages and their servers (their own port, $lib/lsp/port).
   lsp,
   // Settings, Tools: an account's servers, skills, plugins and hooks (its own port, $lib/tools/port).
   tools,

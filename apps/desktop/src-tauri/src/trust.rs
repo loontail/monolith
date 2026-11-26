@@ -45,7 +45,7 @@ fn place_key(project: &Project, worktree: Option<&Worktree>) -> String {
     }
 }
 
-fn mods_key(id: &SessionId) -> String {
+pub(crate) fn mods_key(id: &SessionId) -> String {
     format!("session.trust.mods.{id}")
 }
 
@@ -331,6 +331,66 @@ pub(crate) fn rebase_after_own_edit(
         tracing::info!(project = %project.id, "the folder's trust follows an edit made here");
     }
     Ok(true)
+}
+
+/// The trust of a project's folder in one word (Settings, Projects).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TrustState {
+    Trusted,
+    /// What the folder runs is not what was trusted.
+    Changed,
+    Untrusted,
+    /// Chats cannot run here whatever is trusted.
+    Blocked,
+    /// The folder could not be looked at.
+    Unreadable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustSummary {
+    pub state: TrustState,
+    /// What blocks, or why the folder could not be looked at.
+    pub reason: Option<String>,
+}
+
+/// The project folder's trust as it is now (blocking: reads the project files).
+pub(crate) fn summary(rt: &Runtime, project: &Project) -> TrustSummary {
+    let of = |state, reason| TrustSummary { state, reason };
+    let report = match inspect(project, None) {
+        Ok(report) => report,
+        Err(e) => return of(TrustState::Unreadable, Some(e.message)),
+    };
+    if let Some(item) = report.blocking() {
+        return of(TrustState::Blocked, Some(format!("{} in {}", item.name, item.source)));
+    }
+    match stored_fingerprint(rt, project, None) {
+        Some(f) if f == report.fingerprint => of(TrustState::Trusted, None),
+        Some(_) => of(TrustState::Changed, None),
+        None => of(TrustState::Untrusted, None),
+    }
+}
+
+/// Takes back every trust the user gave a project: its folder's, its worktrees', its chats' mods'
+/// and the language servers confirmed there. Nothing that runs is touched: the next start of a
+/// chat asks.
+pub(crate) fn forget(rt: &Runtime, id: &ProjectId) -> Result<(), CommandError> {
+    let mut keys = vec![key(id)];
+    keys.extend(rt.store.setting_keys(&format!("lsp.confirm.project.{id}."))?);
+    if let Ok(db) = rt.db() {
+        for w in db.list_worktrees(Some(id), true)? {
+            keys.push(worktree_key(&w.id));
+            keys.extend(rt.store.setting_keys(&format!("lsp.confirm.worktree.{}.", w.id))?);
+        }
+    }
+    let filter =
+        monolith_store::SessionFilter { profile_id: None, project_id: Some(id.clone()), include_archived: true };
+    keys.extend(rt.store.list_sessions(&filter)?.iter().map(|row| mods_key(&row.session.id)));
+    for key in keys {
+        rt.store.setting_delete(&key)?;
+    }
+    Ok(())
 }
 
 fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {

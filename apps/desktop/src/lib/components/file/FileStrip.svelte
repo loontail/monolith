@@ -55,11 +55,11 @@
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ explicit: true, byUser: true });
+    else await buffer?.save({ format: true, byUser: true });
   }
 
   /** The user's own save, from the strip. */
-  const save = () => void buffer?.save({ explicit: true, byUser: true });
+  const save = () => void buffer?.save({ format: true, byUser: true });
 
   function away(target: 'explorer' | 'default'): void {
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);

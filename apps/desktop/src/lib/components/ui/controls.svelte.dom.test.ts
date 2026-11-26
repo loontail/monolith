@@ -268,6 +268,20 @@ describe('buttons', () => {
     expect(none.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('a ghost button looks hovered while its menu is open, a steady one keeps its look', () => {
+    const classes = (component: unknown, props: Record<string, unknown>) =>
+      [...one(show(component, { 'aria-expanded': 'true', ...props }), 'button').classList].filter((c) =>
+        c.startsWith('aria-expanded:'),
+      );
+    const label = { children: words('Work'), variant: 'ghost', size: 'strip' };
+    expect(classes(Button, label)).toEqual(['aria-expanded:bg-hover', 'aria-expanded:text-fg']);
+    expect(classes(Button, { ...label, steady: true })).toEqual([]);
+    const icon = { label: 'More', icon: Plus };
+    expect(classes(IconButton, icon)).toEqual(['aria-expanded:text-fg', 'aria-expanded:bg-hover']);
+    // The bar's More is in the text colour while open (`active`), without a ground.
+    expect(classes(IconButton, { ...icon, steady: true, active: true })).toEqual(['aria-expanded:text-fg']);
+  });
+
   it('a panel button says what its mark says', () => {
     const onclick = vi.fn();
     const root = show(PanelButton, {
@@ -521,6 +535,18 @@ describe('a select', () => {
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
     const empty = one(show(Select, { label: 'Profile', items: CHOICES, placeholder: 'Choose' }), 'button');
     expect([empty.getAttribute('aria-label'), empty.textContent.trim()]).toEqual(['Profile', 'Choose']);
+    expect(one(empty, 'span').classList.contains('text-faint')).toBe(true);
+    // A chosen one that is gone is a problem: in the attention tone, and named.
+    const gone = one(
+      show(Select, { label: 'Shell', items: CHOICES, placeholder: 'Not found', tone: 'attention' }),
+      'button',
+    );
+    expect([gone.getAttribute('aria-label'), gone.textContent.trim()]).toEqual([
+      'Shell: Not found',
+      'Not found',
+    ]);
+    expect([...one(gone, 'span').classList].filter((c) => c.startsWith('text-'))).toContain('text-attention');
+    expect(one(gone, 'span').classList.contains('text-faint')).toBe(false);
   });
 
   it('opens on its choice, and a pick chooses', async () => {

@@ -15,6 +15,7 @@ pub mod interaction;
 pub mod library;
 pub mod mcp_library;
 pub mod model;
+pub mod net;
 pub mod paths;
 pub mod permissions;
 pub mod policy;
@@ -31,9 +32,10 @@ pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices};
 pub use git_profile::{
-    ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostKind, HostState,
-    IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol, RepoIdentity, RepoRemote,
-    SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef, ToolEnv, ToolEnvChange, Written,
+    AddressError, ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostAddress,
+    HostKind, HostState, HostUser, IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol,
+    RepoIdentity, RepoRemote, SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef,
+    ToolEnv, ToolEnvChange, Written,
 };
 pub use ids::{
     BrowserProfileId, GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId,

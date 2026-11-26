@@ -135,19 +135,21 @@ class MockShell {
   }
 }
 
-function mockShells(folder: () => string, ran: string | null): ShellPort {
+function mockShells(folder: () => string, ran: string | null, gone: boolean): ShellPort {
   const shells = new Map<string, MockShell>();
   let counter = 0;
   const view: ShellsView = {
     shells: [
+      { kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
       {
         kind: 'windowsPowerShell',
         program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
       },
       { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
-      { kind: 'gitBash', program: 'C:\\Program Files\\Git\\bin\\bash.exe' },
+      ...(gone ? [] : [{ kind: 'gitBash' as const, program: 'C:\\Program Files\\Git\\bin\\bash.exe' }]),
+      { kind: 'wsl', program: 'C:\\Windows\\System32\\wsl.exe', distribution: 'Ubuntu-24.04' },
     ],
-    default: 'windowsPowerShell',
+    default: 'pwsh',
   };
   return {
     available: true,
@@ -156,7 +158,7 @@ function mockShells(folder: () => string, ran: string | null): ShellPort {
       counter += 1;
       const shell = new MockShell(
         `sh-${counter}`,
-        kind ?? 'windowsPowerShell',
+        kind ?? view.default ?? 'pwsh',
         cwd ?? folder(),
         counter === 1 ? ran : null,
       );
@@ -176,11 +178,12 @@ function mockShells(folder: () => string, ran: string | null): ShellPort {
 export const terminal: MockArea = {
   flags: {
     terminal: 'opens the terminal panel at load with a pretend PowerShell (dir, git status, cls, exit)',
+    'shell-gone': 'the shell that was chosen is not installed any more',
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;
     const ran = world.flags.has('ref') ? TESTED : null;
-    useShellPort(mockShells(() => `${HOME}\\src\\monolith`, ran));
+    useShellPort(mockShells(() => `${HOME}\\src\\monolith`, ran, world.flags.has('shell-gone')));
     // Once the chats are there: the shell starts in the folder of the project in view.
     if (world.flags.has('terminal')) later(0, () => layout.toggleTerminal());
   },

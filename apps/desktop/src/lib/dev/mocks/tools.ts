@@ -287,7 +287,9 @@ function port(world: MockWorld): ToolsPort {
   const handlers = new Set<(id: ProfileId) => void>();
   const f = world.flags;
   const ownSetup = (profileId: ProfileId, confirmed: boolean): Result<never> | null =>
-    profileId === 'default' && !confirmed ? fail('ownSetup', 'confirm it first') : null;
+    world.viewOf(profileId)?.profile.homeDir === null && !confirmed
+      ? fail('ownSetup', 'confirm it first')
+      : null;
   const folderOf = (projectId: string | null) =>
     projectId ? (projectOf(world, projectId)?.path ?? null) : null;
   const shown = (projectId: string | null, path: string): ShownFile => {

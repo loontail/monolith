@@ -22,6 +22,7 @@ const WORDS: Readonly<Partial<Record<SettingsSection, string>>> = {
   aiAccounts: 'sign in claude link',
   tools: 'extensions plugins mcp servers skills hooks',
   permissions: 'rules allow deny',
+  projects: 'folders trust worktrees',
   editor: 'languages servers shell code',
   browser: 'web pages links search cookies',
   about: 'version updates programs logs licenses problems',
@@ -48,6 +49,9 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'tools', row: 'tools-skill', label: 'tools.group.skill', words: 'commands' },
   { section: 'tools', row: 'tools-plugin', label: 'tools.group.plugin', words: 'marketplaces' },
   { section: 'tools', row: 'tools-hook', label: 'tools.group.hook' },
+  { section: 'editor', row: 'autosave', label: 'settings.editor.autosave', words: 'autosave files' },
+  { section: 'editor', row: 'format-on-save', label: 'settings.editor.format', words: 'formatter' },
+  { section: 'editor', row: 'shell', label: 'settings.editor.shell', words: 'terminal powershell bash wsl' },
   { section: 'about', row: 'folder-data', label: 'settings.about.folder.data', words: 'folder' },
   { section: 'about', row: 'folder-logs', label: 'settings.about.folder.logs', words: 'folder' },
 ];

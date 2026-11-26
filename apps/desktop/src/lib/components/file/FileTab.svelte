@@ -125,7 +125,7 @@
         show(next);
         editorFocus.request(tab.id);
       }
-    } else if (action === 'save') void doc.buffer?.save({ explicit: true, byUser: true });
+    } else if (action === 'save') void doc.buffer?.save({ format: true, byUser: true });
     else if (action === 'jumpBack') jumps.back();
     else if (action === 'jumpForward') jumps.forward();
     else return;

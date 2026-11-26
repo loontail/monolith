@@ -9,7 +9,8 @@ import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
-import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
+import { LspStore } from '$lib/lsp/store.svelte';
+import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
 import { toolsPort } from '$lib/tools/port';
 import { ToolsStore } from '$lib/tools/store.svelte';
@@ -28,6 +29,7 @@ import { NoticeStore } from './notices.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
+import { ProjectSettingsStore } from './projectSettings.svelte';
 import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -67,13 +69,25 @@ export const sessions = new SessionsStore(runtime, {
   patchSession: (id, patch) => app.patchSession(id, patch),
   projectOf: (id) => app.chat(id)?.session.projectId ?? null,
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
-  isOwnSetup: (id) => accounts.view(id)?.isDefault ?? false,
+  // As the core asks (extcli::is_own_setup): an account without a folder of its own.
+  isOwnSetup: (id) => accounts.view(id)?.profile.homeDir === null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
   started: () => void accounts.reload(),
 });
 /** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
 export const ownSetup = sessions.ownSetup;
+/** What Settings, Projects shows of each project. */
+export const projectSettings = new ProjectSettingsStore(api, {
+  reloadProjects: () => app.reloadProjects(),
+  removeChatFolder: async (chat, folder) => {
+    const result = await runtime().sessions.removeFolder(chat, folder);
+    if (result.status === 'error') return result.error.message;
+    const live = sessions.get(chat);
+    if (live) live.options = { ...live.options, addDirs: result.data };
+    return null;
+  },
+});
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));
@@ -88,6 +102,8 @@ export const link: LinkStore = new LinkStore({
     if (linked || accounts.view(id)?.signIn === 'identityChanged')
       ui.openSettings('aiAccounts', { account: id });
   },
+  cleanupLater: (label, reason) =>
+    void notices.push('error', i18n.t('link.account.later', { account: label, reason })),
 });
 export const accounts: AccountsStore = new AccountsStore({
   rt: runtime,
@@ -97,7 +113,7 @@ export const accounts: AccountsStore = new AccountsStore({
 /** What the plan limits of the accounts come to. */
 export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
-/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+/** What keeps the app from working as it should: the strip over the content, Settings â€º About. */
 export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
@@ -161,9 +177,8 @@ export const rules = new RulesStore({
     });
   },
 });
-/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
-export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
-export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/** The languages of Settings, Editor and terminal, and their servers. */
+export const lsp = new LspStore(lspPort);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
 export const browser = new BrowserStore({
   layout,
@@ -192,6 +207,7 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = {
@@ -202,7 +218,10 @@ links.pane = {
   },
 };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
 /** Settings, Tools: the MCP servers, skills, plugins and hooks of one account. */
 export const tools = new ToolsStore({
   port: toolsPort,

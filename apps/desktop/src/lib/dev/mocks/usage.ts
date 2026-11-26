@@ -136,6 +136,7 @@ export const usage: MockArea = {
     'acc-limits-all': 'every kind of plan window, with extra usage in use',
     'acc-limits-loading': 'the plan windows are never read',
     'acc-limits-failed': 'the plan windows cannot be read or checked',
+    'acc-limits-unreported': 'Claude Code reports no plan windows when they are checked',
     'acc-limits-checking': '"Check" never ends',
     'usage-report': 'm1 ends with typed /context and /usage answers (tables)',
     'usage-read': "m1's history holds a context breakdown an earlier read of the Context panel",
@@ -264,6 +265,8 @@ export const usage: MockArea = {
           if (world.flags.has('acc-limits-checking')) await new Promise(() => {});
           await wait(600);
           if (world.flags.has('acc-limits-failed')) return failed();
+          if (world.flags.has('acc-limits-unreported'))
+            return fail('usageUnavailable', 'Claude Code reports no limits for this account');
           const now = Date.now();
           const fresh = { usingExtra: false, windows: windows(now).map((w) => ({ ...w, at: now })) };
           checked.set(profileId, fresh);

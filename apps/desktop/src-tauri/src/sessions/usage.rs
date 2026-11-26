@@ -1,5 +1,5 @@
 //! Context usage of a chat and plan limits of an account (W3-05; docs/design/chat-structured.md
-//! Â§14; docs/design/redesign/accounts-settings.md 6.5).
+//! §14; docs/design/redesign/accounts-settings.md 6.5).
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
 //!   Usage tab, the context ring's popover): on open, and at most once after each finished
@@ -36,7 +36,7 @@ const MAX_WINDOWS: usize = 24;
 #[serde(rename_all = "camelCase")]
 pub struct PlanWindow {
     /// The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
-    /// `overage`, â€¦, or `model_scoped` with its `label`.
+    /// `overage`, …, or `model_scoped` with its `label`.
     pub window: String,
     /// The display name of a model-scoped window (`get_usage`).
     pub label: Option<String>,

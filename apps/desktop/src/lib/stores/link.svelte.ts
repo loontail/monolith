@@ -33,6 +33,12 @@ export type LinkState =
   | 'refused'
   | 'failed';
 
+/**
+ * What an account's own sign-in that `failed` came to: its check could not run, or it is signed in
+ * in a way that cannot be used. Null: it did not start (the message says why), or it is a link's.
+ */
+export type SignInFailure = 'check' | 'unusable';
+
 /** States in which a sign-in runs. */
 const RUNNING: ReadonlySet<LinkState> = new Set(['starting', 'browser', 'console', 'checking']);
 
@@ -45,6 +51,8 @@ export interface LinkDeps {
   changed(): Promise<void>;
   /** A new account is there, or an account's sign-in ended in another state than before. */
   done(id: ProfileId, linked: boolean): void;
+  /** A cancelled link's folder could not be signed out or deleted now; the next start does it. */
+  cleanupLater(label: string, reason: string): void;
 }
 
 /** What to do once a new account is linked, besides showing it. */
@@ -62,6 +70,8 @@ export class LinkStore {
   taken = $state(false);
   /** Why it failed. */
   message = $state<string | null>(null);
+  /** What an account's own sign-in that failed came to. */
+  failure = $state<SignInFailure | null>(null);
   /** The browser takes long: other ways are offered. */
   slow = $state(false);
   terminal = $state.raw<TerminalSource | null>(null);
@@ -107,11 +117,18 @@ export class LinkStore {
 
   // ---- A new account ----
 
-  /** The form; where one is open already, that stays. `then`: what asked for it wants the account. */
+  /**
+   * The form; where one is open already, that stays. `then`: what asked for it wants the account.
+   * One sign-in at a time: while an account's own runs, that one comes forward instead.
+   */
   open(then: Then | null = null): void {
     if (!this.available) return;
     if (this.kind === 'link') {
       this.#then = then ?? this.#then;
+      return;
+    }
+    if (this.running) {
+      this.place = 'dialog';
       return;
     }
     if (this.kind === 'again') this.cancel();
@@ -164,6 +181,7 @@ export class LinkStore {
       // Nothing was made yet: the form, with what is wrong with it.
       this.state = 'form';
       this.message = null;
+      this.failure = null;
       if (this.problem === null) await this.signIn();
       return;
     }
@@ -176,6 +194,7 @@ export class LinkStore {
     this.place = 'dialog';
     this.#calm();
     this.message = null;
+    this.failure = null;
     this.state = 'console';
     this.terminal = null;
   }
@@ -192,12 +211,19 @@ export class LinkStore {
     const linkId = this.#linkId;
     const running = this.#running;
     const kind = this.kind;
+    const label = this.label.trim();
     this.#reset();
-    if (kind === 'link' && linkId !== null)
-      this.#closing = call(() => this.#deps.rt().profiles.linkCancel(linkId)).then(() =>
-        this.#deps.changed(),
-      );
+    if (kind === 'link' && linkId !== null) this.#cancelLink(linkId, label);
     else running?.cancel();
+  }
+
+  /** The core ends the link; what it could not clean up now is said. */
+  #cancelLink(linkId: string, label: string): void {
+    this.#closing = call(() => this.#deps.rt().profiles.linkCancel(linkId)).then(async (result) => {
+      if (result.status === 'error' && result.error.code === 'linkCleanupLater')
+        this.#deps.cleanupLater(label, result.error.message);
+      await this.#deps.changed();
+    });
   }
 
   /** After a UI reload: the sign-in that still runs is on screen again. */
@@ -249,18 +275,19 @@ export class LinkStore {
     const run = (this.#run += 1);
     this.#running = null;
     this.message = null;
+    this.failure = null;
     if (mode.mode === 'browser') {
       this.terminal = null;
       this.state = 'starting';
     }
     const { rt } = this.#deps;
     const on = this.#handler(run);
+    const label = this.label.trim();
     let result: Result<SignInRun | LinkRun>;
     if (kind === 'link') {
       await this.#closing;
       if (run !== this.#run) return;
       const linkId = this.#linkId;
-      const label = this.label.trim();
       result = await call<LinkRun>(() =>
         linkId === null
           ? rt().profiles.linkStart(label, mode, on)
@@ -274,7 +301,7 @@ export class LinkStore {
     }
     if (run !== this.#run) {
       // Cancelled, or started anew, while it started.
-      if (result.status === 'ok') this.#drop(kind, result.data);
+      if (result.status === 'ok') this.#drop(kind, label, result.data);
       return;
     }
     if (result.status === 'error') {
@@ -288,11 +315,10 @@ export class LinkStore {
     this.#watch();
   }
 
-  #drop(kind: 'link' | 'again', run: SignInRun | LinkRun): void {
+  #drop(kind: 'link' | 'again', label: string, run: SignInRun | LinkRun): void {
     if (kind === 'link' && 'linkId' in run) {
       // Cancelled before the core said which link it is.
-      if (this.#linkId !== run.linkId)
-        this.#closing = call(() => this.#deps.rt().profiles.linkCancel(run.linkId));
+      if (this.#linkId !== run.linkId) this.#cancelLink(run.linkId, label);
     } else run.cancel();
   }
 
@@ -337,7 +363,12 @@ export class LinkStore {
       this.#calm();
       this.terminal = null;
       this.state = 'checking';
-    } else if (event.type === 'linkEnded') this.#ended(event.code, event.message);
+    } else if (event.type === 'linkEnded')
+      this.#ended(
+        event.code,
+        event.message,
+        this.kind === 'again' && event.code === 'failed' ? 'check' : null,
+      );
     else void this.#checked(event.profile);
   }
 
@@ -355,15 +386,17 @@ export class LinkStore {
     if (view.signIn === 'signedIn' || view.signIn === 'identityChanged') {
       this.#reset();
       this.#deps.done(view.profile.id, false);
-    } else if (view.signIn === 'mismatch') this.#ended(view.wrongKind ? 'wrongKind' : 'failed', view.message);
+    } else if (view.signIn === 'mismatch')
+      this.#ended(view.wrongKind ? 'wrongKind' : 'failed', view.message, view.wrongKind ? null : 'unusable');
     else this.#ended('notFinished', null);
   }
 
-  #ended(end: LinkEnd, message: string | null): void {
+  #ended(end: LinkEnd, message: string | null, failure: SignInFailure | null = null): void {
     this.#calm();
     this.#running = null;
     this.terminal = null;
     this.message = message;
+    this.failure = failure;
     this.state = end;
   }
 
@@ -393,6 +426,7 @@ export class LinkStore {
     this.label = '';
     this.taken = false;
     this.message = null;
+    this.failure = null;
     this.terminal = null;
   }
 }

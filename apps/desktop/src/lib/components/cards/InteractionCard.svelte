@@ -57,7 +57,7 @@
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { scrollBehavior } from '$lib/motion';
-  import { accounts, app, layout, links, policy, sessions } from '$lib/stores';
+  import { app, layout, links, policy, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -203,11 +203,6 @@
   let picked = $state<Record<string, string>>({});
   let confirming = $state<string | null>(null);
   const scopeOf = (view: OptionView): string | null => picked[view.option.id] ?? view.scope?.raw ?? null;
-  // The shared login's user settings are the user's own ~/.claude/settings.json.
-  let sharedLogin = $derived.by(() => {
-    const profile = app.chat(request.sessionId)?.session.profileId;
-    return profile ? accounts.view(profile)?.isDefault === true : false;
-  });
 
   function alwaysLabel(view: OptionView, scope: string | null): string {
     const phrase = scope ? SCOPE_PHRASE[scope] : undefined;
@@ -223,7 +218,6 @@
   }
 
   function scopeWhere(raw: string): string {
-    if (raw === 'userSettings' && sharedLogin) return t('card.scope.userSettings.whereDefault');
     const key = SCOPE_WHERE[raw];
     return key ? t(key) : raw;
   }

@@ -35,6 +35,28 @@ describe('a menu that picks', () => {
     expect(seen).toEqual(['personal']);
   });
 
+  it('opened by the pointer, lights what is picked only once a key or the pointer moves', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    const panel = () => $('[role="menu"]');
+    expect(focused()).toContain('Claude Work');
+    expect(panel().hasAttribute('data-quiet')).toBe(true);
+    await press('ArrowDown');
+    expect(panel().hasAttribute('data-quiet')).toBe(false);
+    await press('Escape');
+    await click('#pick');
+    expect(panel().hasAttribute('data-quiet')).toBe(true);
+    panel().dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await settle();
+    expect(panel().hasAttribute('data-quiet')).toBe(false);
+    await press('Escape');
+    // By a key: lit at once.
+    $('#pick').focus();
+    await press('Enter');
+    expect(focused()).toContain('Claude Work');
+    expect(panel().hasAttribute('data-quiet')).toBe(false);
+  });
+
   it('with a listener leaves the choice to its parent', async () => {
     show(Menus, { log, decides: true });
     await click('#pick');
@@ -125,6 +147,18 @@ describe('a menu that picks', () => {
     expect($('#pick').textContent).toContain('work');
   });
 
+  it('a row whose thing is at work elsewhere shows a spinner and still leads there', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    const side = row('Claude Side');
+    expect(side.querySelectorAll('.spinner')).toHaveLength(1);
+    expect(side.getAttribute('aria-busy')).toBeNull();
+    expect(row('Claude Work').querySelectorAll('.spinner')).toHaveLength(0);
+    await click(side);
+    expect(seen).toEqual(['side']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
   it('shows what is on its way and what failed, and reads it again without closing', async () => {
     show(Menus, { log });
     await click('#pick');
@@ -212,6 +246,25 @@ describe('a menu of actions', () => {
     expect(focused()).toBe('Zoom 110%');
     await press('ArrowDown');
     expect(focused()).toBe('Word wrap');
+  });
+
+  it('opens a submenu beside its row, runs its choice and closes both', async () => {
+    show(Menus, { log });
+    await click('#action');
+    const ignore = row('Ignore');
+    expect(ignore.getAttribute('aria-haspopup')).toBe('menu');
+    ignore.focus();
+    await press('ArrowRight');
+    expect(all('[role="menu"]')).toHaveLength(2);
+    expect(focused()).toBe('This file');
+    await press('ArrowLeft');
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect(focused()).toBe('Ignore');
+    await press('ArrowRight');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(seen).toEqual(['ignore folder']);
+    expect(all('[role="menu"]')).toEqual([]);
   });
 
   it('toggles', async () => {

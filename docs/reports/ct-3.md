@@ -91,3 +91,12 @@ Also on the way: the source scan `user_actions_come_only_from_click_handlers` ke
 | vitest: ui, settings, stores, permissions, tools, accounts, cards, shell, after that merge | 929 passed; `sections.test.ts` "load the page of general" timed out once at 30 s while cargo built beside it, and passed when run again |
 | `node --test scripts/ui-debt.test.mjs` | passed |
 | `ref:sperm`, `ref-light:sperm`, `sperm-reading`, `-refused`, `-problem` (both themes), `-changed`, `-managed`, `-removed`, `-undo`, `-changed-again`, `-account`, `-own-setup-answers`, `-no-account` over Vite (1530) | 16 of 16, looked at: the select reads P, W, C; reading is one row in Allow; a refused read is one card; problems stand above Allow |
+
+### Integration on main with AS-4 and GP-2
+
+`main` 05d46fc3 (AS-4) merged. Conflicts: `trust.rs` keeps this branch's `inspect_project`, `OwnEdit` and `rebase_after_own_edit` beside AS-4's `TrustState`, `summary` and `forget`; `stores/index.ts` imports both `RulesStore` and `ProjectSettingsStore`; `ui-debt.json` is the union of both removals (181 files); `settings.md` names the hosts that are left (`AccountsHost`, `ToolsHost`, `BrowserHost`). Bindings regenerated, the same as the merge's. Then `main` 5f56bdff (GP-2): `bindings.ts` regenerated; GP-2 took T54-T57 of ADR 0003, so the settings files' threat of this branch is T58 (no other file named it). No store migration on this branch; ADR 0032 stays.
+
+| Check | Result |
+|---|---|
+| `check.ps1` (full) on c4cfeb66 | 12 passed, 0 failed, 0 skipped in 1,228 s; cargo 2,154 tests, vitest 2,274 and 92 of the viewers, scripts 79 |
+| Earlier full runs (before GP-2) under the machine's load | the 11 other steps passed; `cargo test` stopped three times on a different timing test each time, none of this branch: `monolith-bridge` `limits::a_slot_is_released_when_its_body_times_out` (503 "busy" for 408), `monolith-browser` `windows::live::{stopping_an_identity_ends_what_is_being_opened, the_browser_ends_with_a_crashed_app, a_clear_has_the_folder_alone, links_leave_a_local_page_only_by_the_user, identities_are_apart_and_wiped_at_exit}` (files still held, `0x800700AA` busy, a target that navigated), `monolith-workspace` `search::cancel_stops_a_search_within_100_ms` (278 ms); each passed alone three times, and the step passed on the next try |

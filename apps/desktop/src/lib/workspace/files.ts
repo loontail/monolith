@@ -1,9 +1,10 @@
 // The app's open-files store, wired to the sessions store, the tab strip and the drafts.
 
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import { app, layout, sessions } from '$lib/stores';
+import { app, layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
 import { Drafts } from './drafts.svelte';
+import { followAutosave } from './saving.svelte';
 import { type FileDoc, FilesStore } from './store.svelte';
 
 function chatLike(s: LiveSession) {
@@ -41,6 +42,7 @@ layout.closeHooks = {
   dirty: (id) => files.isDirty(id),
 };
 files.closeNow = (ids) => layout.forceClose(ids);
+followAutosave(files, () => settings.get('editor.autosave'));
 
 // The window lost focus: what may autosave, saves (L11).
 if (typeof window !== 'undefined') window.addEventListener('blur', () => files.flushAll());

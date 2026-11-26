@@ -117,7 +117,6 @@ export const cards = area(['card.', 'form.'], {
   'card.scope.localSettings.where': '.claude/settings.local.json in this project, only for you',
   'card.scope.projectSettings.where': '.claude/settings.json: saved in the repo, affects everyone',
   'card.scope.userSettings.where': 'This account’s Claude Code settings.json, written by Claude Code',
-  'card.scope.userSettings.whereDefault': 'Your own ~/.claude/settings.json, written by Claude Code',
   'card.scope.session.phrase': 'for this chat',
   'card.scope.localSettings.phrase': 'in this project (for you)',
   'card.scope.projectSettings.phrase': 'in this project, for everyone',

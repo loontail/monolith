@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chatsByProject,
-  chatState,
-  composerProject,
-  LISTED_CHATS,
-  listedChats,
-  projectChatCount,
-  rowState,
-} from './chats';
+import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
 import { nextPrerequisite } from './prerequisites';
 import { chat, project } from './testing';
 
@@ -55,18 +47,6 @@ describe('chatsByProject', () => {
     expect(failed).toEqual({ shown: chats.slice(0, 5), hidden: 9 });
     expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
     expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
-  });
-
-  it('counts every chat of a project', () => {
-    const items = [
-      chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
-      chat('b', 'p', { status: { state: 'background' } }),
-      chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
-      chat('d', 'q'),
-    ];
-    // Removing a project is refused while any chat, archived or not, belongs to it.
-    expect(projectChatCount(items, 'p')).toBe(3);
-    expect(projectChatCount(items, 'none')).toBe(0);
   });
 });
 

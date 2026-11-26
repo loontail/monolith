@@ -190,10 +190,11 @@ export interface TrustPrompt {
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
-   * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
+   * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
+   * `lsp`: the language server of the open file can start then.
    * `tools`: a change of Settings, Tools that runs Claude Code's command in the project.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp' | 'tools';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'settings' | 'lsp' | 'tools';
 }
 
 export interface SessionHooks {
@@ -912,6 +913,26 @@ export class SessionsStore {
         busy: false,
         error: result.error,
       };
+      return false;
+    }
+    const resume = this.#afterTrust;
+    this.#afterTrust = null;
+    this.trust = null;
+    await resume?.();
+    return true;
+  }
+
+  /**
+   * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
+   * mods goes. What runs goes on; the next start asks.
+   */
+  async revokeTrust(): Promise<boolean> {
+    const prompt = this.trust;
+    if (!prompt || prompt.then !== 'settings' || prompt.busy) return false;
+    this.trust = { ...prompt, busy: true, error: null };
+    const result = await call(() => this.#rt().trust.revoke(prompt.projectId));
+    if (result.status === 'error') {
+      this.trust = { ...prompt, busy: false, error: result.error };
       return false;
     }
     const resume = this.#afterTrust;
