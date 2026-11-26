@@ -12,6 +12,7 @@ import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspStore } from '$lib/lsp/store.svelte';
+import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
@@ -22,13 +23,15 @@ import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
-import { PermissionsStore } from './permissions.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { ProjectSettingsStore } from './projectSettings.svelte';
+import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
+import { SettingsAccountStore } from './settingsAccount.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
 import { WindowOptionsStore } from './windowOptions.svelte';
@@ -84,7 +87,7 @@ export function waitingChats(): SessionListItem[] {
 }
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
-/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+/** What keeps the app from working as it should: the strip over the content, Settings â€º About. */
 export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
@@ -134,10 +137,26 @@ sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
-/** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
-export const permissions = new PermissionsStore({
+/** The account Settings, Tools and Permissions are about. */
+export const settingsAccount = new SettingsAccountStore({
+  accounts: () => accounts.live,
+  chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
+});
+/** "Change your own setup?", once per account and run. */
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.isDefault ?? false);
+/** Settings, Permissions: the rules of the settings files. */
+export const rules = new RulesStore({
   rt: runtime,
-  openRules: () => ui.openSettings('permissions'),
+  ownSetup: (id) => ownSetup.allows(id),
+  openFile: ({ root, path }, id) => {
+    void import('$lib/workspace/open').then(({ openTarget }) => {
+      openTarget({ scope: { kind: 'project', id }, base: root.path, path }, null, {
+        asText: true,
+        keep: true,
+      });
+      ui.closeSettings();
+    });
+  },
 });
 /** The languages of Settings, Editor and terminal, and their servers. */
 export const lsp = new LspStore(lspPort);
@@ -169,6 +188,7 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = {
@@ -179,8 +199,11 @@ links.pane = {
   },
 };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
-/** The extension library of one account (W4-06): Settings › Tools. */
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
+/** The extension library of one account (W4-06): Settings â€º Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>

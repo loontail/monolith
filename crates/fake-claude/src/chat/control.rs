@@ -367,7 +367,6 @@ impl Chat {
             Some("mcp_status") => answer(self.mcp.status_request()),
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
             Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
-            Some("list_permission_rules") => answer(self.permission_rules_reply()),
             Some("reload_plugins") => answer(self.reload_plugins(&req)),
             Some("reload_skills") => ok(self.reload_skills()),
             Some("reload_output_styles") => ok(self.reload_output_styles()),
@@ -582,9 +581,6 @@ impl Chat {
                 if interrupt {
                     // The tool gets its denial; the next model call is not made.
                     self.interrupted = true;
-                }
-                if behavior == "allow" {
-                    self.record_grants(&perms);
                 }
                 return Ok(match behavior {
                     "allow" => Decision::Allow {

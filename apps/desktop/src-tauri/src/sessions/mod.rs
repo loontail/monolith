@@ -44,7 +44,6 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
 pub(crate) mod options;
-pub(crate) mod permissions;
 pub(crate) mod tasks;
 pub(crate) mod usage;
 
@@ -430,7 +429,6 @@ mod tests {
             ".chat.mcp_view(",
             ".chat.mcp_toggle(",
             ".chat.mcp_reconnect(",
-            ".chat.permission_rules(",
             ".chat.choose(",
             ".chat.reload_extensions(",
             ".chat.restart_for_choices(",
@@ -445,6 +443,8 @@ mod tests {
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",
             "registries.search(",
+            // CT-3: every edit of a settings file.
+            "settings_files::edit(",
             // "Check for updates": the one request to a feed.
             "updates.check(",
             "start_sign_in(&rt",

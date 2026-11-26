@@ -1,5 +1,5 @@
 {
-  "max": 169,
+  "max": 162,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -24,12 +24,7 @@
     "src/lib/components/activity/ScheduledSection.svelte",
     "src/lib/components/activity/TaskOutput.svelte",
     "src/lib/components/activity/TaskRow.svelte",
-    "src/lib/components/browser/BrowserBar.svelte",
     "src/lib/components/browser/BrowserProfiles.svelte",
-    "src/lib/components/browser/BrowserStrips.svelte",
-    "src/lib/components/browser/IdentityChip.svelte",
-    "src/lib/components/browser/LocalWebChip.svelte",
-    "src/lib/components/browser/PageState.svelte",
     "src/lib/components/bypass/BypassDialog.svelte",
     "src/lib/components/bypass/BypassModeItem.svelte",
     "src/lib/components/cards/CodeBlock.svelte",
@@ -117,8 +112,6 @@
     "src/lib/components/markdown/CodeFence.svelte",
     "src/lib/components/markdown/CodeSpan.svelte",
     "src/lib/components/markdown/Inlines.svelte",
-    "src/lib/components/permissions/PermissionsSection.svelte",
-    "src/lib/components/permissions/PermissionsView.svelte",
     "src/lib/components/policy/AccountPolicyBadge.svelte",
     "src/lib/components/policy/PolicyDetails.svelte",
     "src/lib/components/session/CapRefusal.svelte",

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings › Browser (W4-08b; D4): search, what goes to third parties, the browser profiles, and
   // what each site was given. Every change is a click; opening this starts nothing and asks nobody.
-  import { ENGINES } from '$lib/browser/model';
+  import { ENGINES } from '$lib/browser/address.svelte';
   import type { BrowserSettings } from '$lib/browser/port';
   import { Button, Select, Switch } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -114,6 +114,6 @@
 {:else}
   <p class="flex items-center gap-2 text-base text-muted" role="status" data-browser-unread>
     {t('browser.setting.unread')}
-    <Button size="sm" variant="ghost" onclick={() => void read()}>{t('browser.state.tryAgain')}</Button>
+    <Button size="sm" variant="ghost" onclick={() => void read()}>{t('browser.page.tryAgain')}</Button>
   </p>
 {/if}
