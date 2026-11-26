@@ -3546,7 +3546,7 @@ export type GitHostPatch = GitHostPatch_Serialize | GitHostPatch_Deserialize;
 export type GitHostPatch_Deserialize = {
 	method?: SignInMethod | null,
 	commitEmail?: string | null,
-	/**  An SSH key, by its fingerprint. */
+	/**  An SSH key, by its fingerprint; empty for the one SSH chooses itself. */
 	keyId?: string | null,
 	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
 	account?: string | null,
@@ -3556,7 +3556,7 @@ export type GitHostPatch_Deserialize = {
 export type GitHostPatch_Serialize = {
 	method: SignInMethod | null,
 	commitEmail: string | null,
-	/**  An SSH key, by its fingerprint. */
+	/**  An SSH key, by its fingerprint; empty for the one SSH chooses itself. */
 	keyId: string | null,
 	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
 	account: string | null,

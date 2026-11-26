@@ -56,7 +56,7 @@ pub struct HostOptions {
 pub struct GitHostPatch {
     pub method: Option<SignInMethod>,
     pub commit_email: Option<String>,
-    /// An SSH key, by its fingerprint.
+    /// An SSH key, by its fingerprint; empty for the one SSH chooses itself.
     pub key_id: Option<String>,
     /// GitHub on the machine's sign-in: the account of the user's other tools this sign-in is.
     pub account: Option<String>,
@@ -482,7 +482,9 @@ impl GitIdentities {
                 CommandError::new(CommandErrorKind::InvalidValue, Some("emailInvalid"), "enter an email")
             })?)),
         };
-        let key = match &patch.key_id {
+        // Empty: the key SSH chooses itself ("Default key").
+        let key = match patch.key_id.as_deref() {
+            Some("") => Some(None),
             Some(key) => {
                 let home = self.ssh_home(git).ok_or_else(|| refused("sshFailed", "no home folder"))?;
                 let tools = self.tools(git);
@@ -490,7 +492,7 @@ impl GitIdentities {
                 let found = ssh.keys().map_err(git_error)?.into_iter().find(|k| k.fingerprint == *key);
                 let found = found.ok_or_else(|| CommandError::not_found("no such SSH key"))?;
                 let path = found.path.ok_or_else(|| refused("keyInAgent", "the agent alone holds this key"))?;
-                Some(SshKeyRef { path: path.to_string_lossy().into_owned(), fingerprint: found.fingerprint })
+                Some(Some(SshKeyRef { path: path.to_string_lossy().into_owned(), fingerprint: found.fingerprint }))
             }
             None => None,
         };
@@ -513,7 +515,7 @@ impl GitIdentities {
             }
             if let Some(key) = &key {
                 let mut auth = row.ssh.clone().unwrap_or(SshAuth { user: "git".into(), port: None, key: None });
-                auth.key = Some(key.clone());
+                auth.key.clone_from(key);
                 row.ssh = Some(auth);
                 row.checked_at = None;
             }
