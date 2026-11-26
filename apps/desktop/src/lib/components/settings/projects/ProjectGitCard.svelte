@@ -11,7 +11,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles, projectRepos } from '$lib/git-profiles';
   import type { CommandError } from '$lib/git-profiles/contract';
-  import { codeWords } from '$lib/git-profiles/model';
+  import { refusalText } from '$lib/git-profiles/model';
   import type { ListedRepo } from '$lib/git-profiles/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
@@ -31,11 +31,9 @@
   /** Names two repositories share: their rows say where each is. */
   let shared = $derived(repos.map((repo) => repo.name).filter((name, i, all) => all.indexOf(name) !== i));
 
-  /** Why, in the words of 6.19 where it has them, else the core's own as a sentence. */
+  /** Why, in the words of 6.19 where it has them, else the first line of the core's own as a sentence. */
   function reason(error: CommandError): string {
-    const known = codeWords(error.code);
-    if (known) return t(known);
-    const text = visibleText(error.message);
+    const text = visibleText(refusalText(t, error));
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
@@ -45,7 +43,7 @@
     const failed = gitProfiles.pickFailed.get(repo.id);
     if (failed)
       return {
-        detail: t('gitProfiles.picker.failed', { message: visibleText(failed.message) }),
+        detail: t('gitProfiles.picker.failed', { message: visibleText(refusalText(t, failed.error)) }),
         detailTone: 'error',
       };
     if (!single && shared.includes(repo.name)) return { detail: visibleText(repo.rel.replaceAll('/', '\\')) };

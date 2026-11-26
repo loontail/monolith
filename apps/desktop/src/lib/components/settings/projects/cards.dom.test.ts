@@ -122,6 +122,10 @@ describe('the card "Git profile"', () => {
     await pick('Work');
     const card = '[data-settings-group="git-profile"]';
     await until(() => ($(card).textContent ?? '').includes('could not be written'), 'the failure is said');
+    // In the words of 6.19 for its code, not the core's own.
+    expect($(card).textContent).toContain(
+      'The profile could not be written: Another program is changing the repository’s settings',
+    );
     expect(chip.getAttribute('aria-label')).toBe('Git profile of atlas: Personal');
     await click(button(card, 'Try again'));
     expect(port.setIdentity).toHaveBeenLastCalledWith('atlas', { kind: 'profile', id: 'work' });
@@ -149,6 +153,41 @@ describe('the card "Git profile"', () => {
     expect(failed.textContent).toContain('Git is not installed');
     await click(button(failed, 'Try again'));
     await select();
+  });
+
+  it('waits without words while who commits is not read, and is off where git cannot read', async () => {
+    ui.openSettings('projects', { project: 'web-admin' });
+    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
+    port.projectRepos.mockResolvedValueOnce({
+      status: 'ok',
+      data: [
+        { id: 'atlas', name: 'atlas', rel: '', kind: 'root', identity: null, error: null },
+        {
+          id: 'atlas-web',
+          name: 'web',
+          rel: 'web',
+          kind: 'nested',
+          identity: null,
+          error: { kind: 'refused', code: null, message: 'the folder belongs to another Windows user' },
+        },
+      ],
+    });
+    ui.openSettings('projects', { project: 'atlas' });
+    await until(() => $('[data-detail-head]').textContent?.includes('atlas') === true, 'atlas shows');
+    const chip = await there('[data-project-repo="atlas"] [data-profile-select="unknown"]');
+    expect(chip.getAttribute('aria-label')).toBe('Git profile of atlas');
+    expect(chip.getAttribute('aria-busy')).toBe('true');
+    expect((chip as HTMLButtonElement).disabled).toBe(true);
+    expect(chip.textContent?.trim()).toBe('');
+    // Nothing is being read in a repository git cannot read: it says why, and its select is off.
+    const unread = $('[data-project-repo="atlas-web"]');
+    expect(unread.textContent).toContain('The folder belongs to another Windows user');
+    const off = $('[data-project-repo="atlas-web"] [data-measure="profile-select"]') as HTMLButtonElement;
+    expect(off.disabled).toBe(true);
+    expect(off.getAttribute('aria-busy')).toBeNull();
+    expect($('[data-settings-group="git-profile"]').textContent).not.toContain('Choose a Git profile');
+    expect(port.setIdentity).not.toHaveBeenCalled();
   });
 });
 

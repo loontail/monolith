@@ -41,8 +41,12 @@
       ? face.profile.label
       : face.kind === 'own'
         ? face.label
-        : t('gitProfiles.picker.choose'),
+        : face.kind === 'none'
+          ? t('gitProfiles.picker.choose')
+          : '',
   );
+  /** Git cannot read the repository, or who commits there is not read yet. */
+  let off = $derived(disabled || face.kind === 'unknown');
 
   function pick(value: string): void {
     open = false;
@@ -51,7 +55,7 @@
 </script>
 
 <Menu.Root kind="pick" bind:open>
-  <Menu.Trigger {disabled}>
+  <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
       <Button
         {...props}
@@ -59,8 +63,11 @@
         size="sm"
         chevron
         class="max-w-[220px] shrink-0"
-        {disabled}
-        aria-label={t('settings.projects.git.pick', { repo: name, label })}
+        disabled={off}
+        aria-label={label
+          ? t('settings.projects.git.pick', { repo: name, label })
+          : t('settings.projects.git.menu', { repo: name })}
+        aria-busy={face.kind === 'unknown' && !disabled ? 'true' : undefined}
         data-profile-select={face.kind}
         data-measure="profile-select"
       >
@@ -77,7 +84,9 @@
             dot={drifted(identity)}
             dim={writing}
           />
-          <span class={['truncate font-normal', face.kind === 'none' && 'text-attention']}>{label}</span>
+          {#if label}
+            <span class={['truncate font-normal', face.kind === 'none' && 'text-attention']}>{label}</span>
+          {/if}
         </span>
       </Button>
     {/snippet}
