@@ -120,9 +120,9 @@ describe('worktree model (W2-11)', () => {
     const again = removal([check('outsideSessions', 'unknown'), check('changes', 'ok')]);
     expect(sameRemoval(shown, again)).toBe(true);
     expect(sameRemoval(shown, removal([check('changes', 'blocks', 1, ['a.rs'])]))).toBe(false);
-    expect(sameRemoval(shown, removal([check('changes', 'warns'), check('outsideSessions', 'unknown')]))).toBe(
-      false,
-    );
+    expect(
+      sameRemoval(shown, removal([check('changes', 'warns'), check('outsideSessions', 'unknown')])),
+    ).toBe(false);
     expect(sameRemoval(shown, { ...shown, needsConfirm: [] })).toBe(false);
   });
 
