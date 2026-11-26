@@ -417,9 +417,9 @@ export const scenes = {
     await openChatMenu(page);
     await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
     await pause(page, 1500);
-    await page.getByRole('checkbox', { name: /Checked/ }).click();
+    await page.getByRole('checkbox', { name: /^Sessions started outside Monolith/ }).click();
     await pause(page);
-    await page.getByRole('button', { name: 'Remove worktree' }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await pause(page, 2500);
   },
 
