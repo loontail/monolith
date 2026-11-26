@@ -1,3 +1,5 @@
+<svelte:options runes />
+
 <script lang="ts">
   // A menu and a popover built before the design system (overlays.dom.test.ts): the registry closes
   // them as it closes its own.

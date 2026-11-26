@@ -106,6 +106,7 @@
     icon={X}
     size="sm"
     iconSize={14}
+    tip="top"
     onclick={() => void browser.forgetSite(page.identity, rule)}
   />
 {/snippet}
@@ -114,7 +115,7 @@
   <Popover.Content
     label={t('browser.bar.site')}
     {anchor}
-    tip="top"
+    keep={opener}
     width={330}
     pad="info"
     offset={6}
@@ -125,7 +126,6 @@
       <Icon size={17} class="shrink-0" />
       <div class="grid min-w-0 leading-snug">
         <span class="truncate font-semibold" data-browser-site-title>{title}</span>
-    keep={opener}
         <span class="text-muted">{stateText}</span>
       </div>
     </div>
