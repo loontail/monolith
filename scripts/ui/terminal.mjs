@@ -24,7 +24,7 @@ const tabs = (page) =>
           : el.getAttribute('aria-label'),
       ),
     );
-/** Where the keys go: the terminal on screen, a tab, the composer, else its name. */
+/** Where the keys go: the terminal on screen, a tab, the composer, else its name or its words. */
 const focus = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
@@ -32,6 +32,7 @@ const focus = (page) =>
       return el.closest('[data-terminal-view]')?.checkVisibility() ? 'terminal' : 'a hidden terminal';
     if (el instanceof HTMLElement && el.dataset.terminalTab) return `tab ${el.getAttribute('aria-label')}`;
     if (el?.closest('[data-composer]')) return 'composer';
+    if (el?.tagName === 'BUTTON' && !el.hasAttribute('aria-label')) return el.textContent.trim();
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
 const add = async (page) => {
@@ -176,7 +177,7 @@ export const scenes = {
     await pause(page, 200);
     same('its x hides it', await shown(page), false);
   }),
-  // A shell that ended: Restart starts it again in its tab, Close ends the tab.
+  // A shell that ended: the keys go on to Restart, which starts it again in its tab; Close ends the tab.
   'terminal-restart': checked('terminal-restart', OPEN, async (page) => {
     await pause(page, 900);
     await type(page, 'exit 3');
@@ -185,7 +186,23 @@ export const scenes = {
       await page.locator('[data-terminal-end]').innerText(),
       'PowerShell ended with code 3.\nRestart\nClose',
     );
-    await page.getByRole('button', { name: 'Restart' }).click();
+    same('the keys that typed exit', await focus(page), 'Restart');
+    await press(page, 'Tab');
+    same('Tab', await focus(page), 'Close');
+    await press(page, 'Shift+Tab');
+    same('Shift+Tab', await focus(page), 'Restart');
+    // A click in it, to copy what it printed, does not catch the keys there.
+    await page.locator('[data-terminal-view]:visible .xterm-screen').click();
+    same('a click in it', await focus(page), 'terminal');
+    await press(page, 'KeyX', 'Tab');
+    same('Tab out of it', await focus(page), 'Restart');
+    same('nothing typed', await lastLine(page), 'PS C:\\src\\atlas> exit 3');
+    await press(page, 'Control+Backquote');
+    same('hidden', [await shown(page), await focus(page)], [false, 'composer']);
+    await press(page, 'Control+Backquote');
+    await pause(page, 300);
+    same('opened again', await focus(page), 'Restart');
+    await press(page, 'Enter');
     await pause(page, 500);
     same('Restart', [await tabs(page), await focus(page)], [['[PowerShell, atlas]'], 'terminal']);
     same('with a prompt', await lastLine(page), 'PS C:\\src\\atlas>');

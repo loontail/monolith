@@ -44,7 +44,7 @@
       {
         onLink: (url) => void links.request(url),
         onEvent: (event) => {
-          if (event.type === 'exited') panel.markExited(id, event.exitCode ?? null);
+          if (event.type === 'exited') panel.markExited(id, event.exitCode ?? null, focused);
         },
         onFocusChange: (now) => {
           focused = now;
@@ -83,11 +83,24 @@
     };
   });
 
-  // The user asked for the terminal on screen: it gets the keyboard.
+  let over = $derived(tab.state === 'exited' || tab.state === 'failed');
+
+  // Its shell ended: nothing can be typed into the terminal, and the keys are the page's.
   $effect(() => {
-    if (!shown || !open || !panel.wantsFocus) return;
+    if (open && tab.state === 'exited') open.end();
+  });
+
+  /** The bar of a shell that ended or did not start. */
+  let bar: HTMLElement | undefined = $state();
+
+  // The user asked for the terminal on screen: it gets the keyboard, or its Restart when its shell
+  // is not running.
+  $effect(() => {
+    if (!shown || !panel.wantsFocus) return;
+    const target = over ? bar?.querySelector<HTMLElement>('button') : open;
+    if (!target) return;
     panel.wantsFocus = false;
-    open.focus();
+    target.focus();
   });
 </script>
 
@@ -109,7 +122,11 @@
     {/if}
   </div>
   {#if tab.state === 'exited'}
-    <div class="flex h-[34px] shrink-0 items-center border-t border-line px-4" data-terminal-end>
+    <div
+      bind:this={bar}
+      class="flex h-[34px] shrink-0 items-center border-t border-line px-4"
+      data-terminal-end
+    >
       <EmptyState
         scale="row"
         class="flex-1"
@@ -123,7 +140,11 @@
       />
     </div>
   {:else if tab.state === 'failed'}
-    <div class="flex h-[34px] shrink-0 items-center border-t border-line px-4" data-terminal-end>
+    <div
+      bind:this={bar}
+      class="flex h-[34px] shrink-0 items-center border-t border-line px-4"
+      data-terminal-end
+    >
       <ErrorState
         scale="row"
         class="flex-1"
