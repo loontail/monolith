@@ -6,6 +6,7 @@ import { untrack } from 'svelte';
 import { git } from '$lib/git';
 import { gitApi, type FileDiff, type FolderState, type GitResult } from '$lib/git/api';
 import { readAgain } from '$lib/git/compat';
+import type { RootInfo } from '$lib/ipc/bindings';
 import { files } from './files';
 import type { FileDoc } from './store.svelte';
 
@@ -74,6 +75,24 @@ export class GitFile<T> {
     } catch (e) {
       show({ kind: 'failed', code: null, message: e instanceof Error ? e.message : String(e) });
     }
+  }
+}
+
+/**
+ * Whether the file's Diff has something to show: it is in a repository and differs from the last
+ * commit (one git does not track yet is all added). False where git has nothing of it to show (no
+ * repository, committed since, Git missing) or cannot say: a turn's file opens in Edit then.
+ */
+export async function hasDiff(root: Pick<RootInfo, 'id'>, path: string): Promise<boolean> {
+  try {
+    const at = await gitApi.gitLocate(root.id, path);
+    if (at.status !== 'ok' || at.data.kind !== 'found') return false;
+    const diff = await workDiff(at.data.repo, at.data.path);
+    if (diff.status !== 'ok') return false;
+    const { what, hunks } = diff.data;
+    return what !== 'empty' && (what !== 'text' || hunks.length > 0);
+  } catch {
+    return false;
   }
 }
 
