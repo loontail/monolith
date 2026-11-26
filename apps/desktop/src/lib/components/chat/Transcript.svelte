@@ -254,14 +254,16 @@
   }
 </script>
 
+<!-- The column lines up with the dock's (748 px with 24 px sides, 16 px under 420): the list keeps
+     8 px for its scrollbar on each edge, which the rows' padding gives back. -->
 <VirtualList
   bind:this={list}
   {rows}
   estimate={estimateRow}
   label={t('chat.list')}
   class="h-full pt-5 pb-3"
-  innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
-  rowClass="px-6 @max-[420px]/chat:px-4"
+  innerClass="mx-auto w-full max-w-[732px] @max-[420px]/chat:max-w-none"
+  rowClass="px-4 @max-[420px]/chat:px-2"
   start={view.anchor}
   onBottomChange={bottom}
   onleave={(anchor) => (view.anchor = anchor)}
