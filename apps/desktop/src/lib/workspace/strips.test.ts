@@ -17,7 +17,10 @@ const CALM: StripState = {
   comparing: false,
   name: 'main.rs',
   encoding: 'windows-1251',
+  tried: null,
   readOnlyRoot: false,
+  fileRoot: false,
+  defaultApp: true,
   mode: 'edit',
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
@@ -57,8 +60,17 @@ describe('the strip', () => {
   it('says each thing of the table', () => {
     for (const [state, model] of TABLE) expect(strip(state)).toMatchObject(model);
     expect(strip({ readOnlyRoot: true })?.id).toBe('root');
+    // A root that is one file (a picked file, the app's licences) says so of the file.
+    expect(strip({ readOnlyRoot: true })?.text).toBe('file.strip.root');
+    expect(strip({ readOnlyRoot: true, fileRoot: true })).toMatchObject({
+      id: 'root',
+      text: 'file.strip.rootFile',
+      actions: [],
+    });
     expect(strip({ deleted: true })?.id).toBe('deleted');
     expect(strip({ conflict: 'changed', comparing: true })?.actions[0]).toBe('back');
+    // A program or a script over 20 MB is never handed to its default app.
+    expect(strip({ status: 'tooLarge', defaultApp: false })).toMatchObject({ id: 'large', actions: [] });
   });
 
   it('is the first that applies', () => {
@@ -77,6 +89,8 @@ describe('the strip', () => {
       params: { encoding: 'windows-1251' },
     });
     expect(strip({ saveError: 'somethingElse' })?.reason).toBe('file.reason.other');
+    // A Save with that failed names the encoding it tried, not the one the file is still in.
+    expect(strip({ saveError: 'lossy', tried: 'Shift_JIS' })?.params).toEqual({ encoding: 'Shift_JIS' });
   });
 
   it('of the other views is about what they do not show', () => {

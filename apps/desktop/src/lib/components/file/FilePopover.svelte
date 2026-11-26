@@ -21,9 +21,10 @@
   import { plainPlace } from '$lib/layout/title';
   import { ui } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { copyText, installedApps, openWith } from '$lib/workspace/external';
+  import { copyText, defaultAppAllows, installedApps, openWith } from '$lib/workspace/external';
   import {
     breaksText,
+    chosenEncoding,
     encodingText,
     ENCODINGS,
     indentText,
@@ -35,9 +36,9 @@
   import { reopenDoc } from '$lib/workspace/files';
   import type { Indentation } from '$lib/workspace/indent';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
+  import { servedLanguage } from '$lib/workspace/lsp/languages';
   import type { LspServer } from '$lib/workspace/lsp/server.svelte';
   import { openFile } from '$lib/workspace/open';
-  import { isExecutable } from '$lib/workspace/preview';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { filePath } from '../shell/paths';
   import ActionRow from './ActionRow.svelte';
@@ -62,6 +63,8 @@
   let query = $state('');
   let languages = $state.raw<readonly string[]>([]);
   let installed = $state.raw<readonly ExternalTarget[]>([]);
+  /** "Open in the default app" can work: the core's answer (never programs and scripts). */
+  let defaultApp = $state(false);
 
   /** The text of the file, while the tab edits it. */
   let buffer = $derived(mode === 'edit' && doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
@@ -78,8 +81,11 @@
   });
 
   $effect(() => {
-    if (open) void installedApps().then((list) => (installed = list));
-    else {
+    if (open) {
+      void installedApps().then((list) => (installed = list));
+      const name = doc.name;
+      void defaultAppAllows(name).then((ok) => (defaultApp = ok && doc.name === name));
+    } else {
       step = 'facts';
       typing = false;
       query = '';
@@ -205,7 +211,7 @@
 
   function reload(): void {
     open = false;
-    if (mode === 'edit' || doc.buffer) void reopenDoc(doc, null);
+    if (mode === 'edit' || doc.buffer) void reopenDoc(doc, chosenEncoding(doc.meta));
     else doc.touched += 1;
   }
 </script>
@@ -336,7 +342,9 @@
             label={t('file.pop.install')}
             onclick={() => {
               open = false;
-              ui.openSettings('editor');
+              // At the language's row (files-editor.md 2.14).
+              const row = servedLanguage(doc.name)?.language;
+              ui.openSettings('editor', row ? { row } : null);
             }}
           />
         {/if}
@@ -363,7 +371,11 @@
                 placeholder={t('file.pop.goTo')}
                 class="w-28"
                 onkeydown={(e) => {
-                  if (e.key === 'Enter') gone();
+                  if (e.key !== 'Enter' || e.isComposing) return;
+                  // The key is the field's: the text it goes to never gets it as a line break.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  gone();
                 }}
               />
             </KeyValueRow>
@@ -371,6 +383,7 @@
             <FactRow
               name={t('file.pop.position')}
               value={positionText(doc.cursor)}
+              choice={false}
               onclick={() => void typeLine()}
               data-fact="position"
             />
@@ -519,7 +532,7 @@
               data-do={app.target}
             />
           {/each}
-          {#if !isExecutable(doc.name)}
+          {#if defaultApp}
             <ActionRow
               icon={ExternalLink}
               label={t('file.pop.openDefault')}

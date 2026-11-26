@@ -1,17 +1,13 @@
-//! The permission rules a chat's CLI applies, as its `list_permission_rules` control request
-//! reports them (W3-07; docs/design/permissions.md).
-//!
-//! Read-only (roadmap L2): Monolith shows these rules and never writes one. A rule reaches a
-//! settings file only through the user's answer on a card, which the CLI saves itself
-//! (docs/design/chat-structured.md §3). The adapter builds a [`PermissionRules`] from the
-//! CLI's answer with every string capped; a rule's text is kept verbatim otherwise (it may
-//! carry hidden characters, which the UI shows as tokens).
+//! The permission rules of an account as Settings, Permissions lists them (docs/adr/0032;
+//! docs/design/permissions.md): what the settings files on disk say, read without the CLI and
+//! without a running chat. The rules of one process (the session's grants, Monolith's own launch
+//! protections) end with it and are not listed.
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::Timestamp;
+use crate::tools::{FileProblem, SettingsPlace, ToolScope};
 
-/// What a rule does with a matching tool call.
+/// What a rule does with a matching tool call: the list of `permissions` it stands in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -21,85 +17,70 @@ pub enum RuleBehavior {
     Deny,
 }
 
-/// Where a rule lives, as the CLI reports it: `persistent` (a settings file: user, project,
-/// local), `session` (in this process only: `session`, `cliArg`), `readonly` (policy, flag
-/// settings, commands and every other source). An unknown value reads as `readonly`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub enum RuleEditability {
-    Persistent,
-    Session,
-    Readonly,
+impl RuleBehavior {
+    pub const ALL: [RuleBehavior; 3] = [RuleBehavior::Allow, RuleBehavior::Ask, RuleBehavior::Deny];
+
+    /// Its key in a settings file's `permissions`.
+    pub fn key(self) -> &'static str {
+        match self {
+            RuleBehavior::Allow => "allow",
+            RuleBehavior::Ask => "ask",
+            RuleBehavior::Deny => "deny",
+        }
+    }
 }
 
-/// The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
-/// fixed words around the rule-derived `emphasis`.
+/// One rule of one file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub struct RuleDescription {
-    pub prefix: String,
-    pub emphasis: Option<String>,
-    pub suffix: Option<String>,
+pub struct RuleRow {
+    pub file: SettingsPlace,
+    pub list: RuleBehavior,
+    /// Its place in the list.
+    pub index: u32,
+    /// The rule as the file has it, at most [`MAX_RAW`] characters. It may carry hidden
+    /// characters, which the UI shows as tokens.
+    pub raw: String,
+    pub scope: ToolScope,
+    /// The file, as the user reads it.
+    pub place: String,
+    /// What the file was when the rule was read; empty for a rule that cannot be removed.
+    pub etag: String,
+    /// The organization set it.
+    pub locked: bool,
+    /// The organization allows only its own rules, and this is another one.
+    pub in_effect: bool,
 }
 
-/// One rule with its source.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The rules of the account, and what could not be read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub struct PermissionRule {
-    pub behavior: RuleBehavior,
-    /// The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
-    /// (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
-    /// `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
-    /// newer one (kept, capped).
-    pub source: String,
-    /// The stored rule as the CLI holds it (`Bash(npm test:*)`), capped.
-    pub rule: String,
-    pub description: Option<RuleDescription>,
-    pub editability: RuleEditability,
-    /// Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
-    /// file, is ignored by the session.
-    pub not_in_effect: bool,
-}
-
-/// One folder of the chat's permission scope besides its working folder.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceDirectory {
-    pub path: String,
-    /// A settings source, `cliArg` (`--add-dir`, the chat's Folders list) or `session`.
-    pub source: String,
-}
-
-/// A settings file the CLI skipped (its rules are not in effect and not listed).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsError {
-    pub file: Option<String>,
-    /// The field's dot path, empty for a whole-file error.
-    pub path: String,
-    pub message: String,
-}
-
-/// A chat's rules as its CLI reported them at `read_at`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct PermissionRules {
-    pub rules: Vec<PermissionRule>,
-    pub workspace_directories: Vec<WorkspaceDirectory>,
-    /// The session's original working folder (`None` when the CLI withheld it).
-    pub original_cwd: Option<String>,
-    /// Managed `allowManagedPermissionRulesOnly`: only policy rules apply.
+pub struct RulesView {
+    /// The organization's, the account's, then each project's by its name; in a file as the file
+    /// has them. At most [`MAX_RULES`].
+    pub rows: Vec<RuleRow>,
+    pub problems: Vec<FileProblem>,
+    /// Managed `allowManagedPermissionRulesOnly`.
     pub managed_only: bool,
-    pub errors: Vec<SettingsError>,
-    /// The CLI cut this answer (a connection that stores its answers).
-    pub withheld: bool,
-    /// Monolith's caps dropped entries (rules, folders or errors).
+    /// There are more rules, or more projects, than are read.
     pub truncated: bool,
-    pub read_at: Timestamp,
+}
+
+/// The rules of one view at most.
+pub const MAX_RULES: usize = 2_000;
+/// A rule's text in a view at most (characters).
+pub const MAX_RAW: usize = 4_000;
+
+/// The rule a removal takes out: the row it was clicked on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct RuleRef {
+    pub file: SettingsPlace,
+    pub list: RuleBehavior,
+    pub index: u32,
+    pub raw: String,
+    pub etag: String,
 }

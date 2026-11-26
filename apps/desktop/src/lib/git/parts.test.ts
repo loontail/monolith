@@ -7,7 +7,8 @@ import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
-import { change, repoBrief, repoDetail } from './fake';
+import { change, refsView, repoBrief, repoDetail } from './fake';
+import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
 import { stripOf } from './strip';
@@ -66,6 +67,19 @@ describe('the lists of changed files', () => {
     const inside = change('lib/sub', { submodule: { from: 'a', to: 'a', dirty: true } });
     const moved = change('lib/other', { submodule: { from: 'a', to: 'b', dirty: true } });
     expect(names(groupsOf([inside, moved]).changes)).toEqual(['lib/other']);
+  });
+});
+
+describe('the refs (2.5)', () => {
+  const prs = { list: null, loading: false, connected: false };
+
+  it('list the branch of a repository without commits as the current one of Local', () => {
+    const refs = refsView({ locals: [], tips: [] });
+    const [local] = refGroups(refs, prs, '', new Set(), 'main');
+    expect(local?.rows).toEqual([{ kind: 'unborn', key: 'local main', label: 'main' }]);
+    // Once it has a commit, it is a branch like any other.
+    const born = refGroups(refsView(), prs, '', new Set(), 'main')[0];
+    expect(born?.rows.map((r) => r.kind)).toEqual(['local']);
   });
 });
 

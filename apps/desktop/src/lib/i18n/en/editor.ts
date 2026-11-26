@@ -103,6 +103,7 @@ export const editor = area(['file.', 'files.'], {
   'file.strip.managed': 'This file is managed on this computer and is read-only.',
   'file.strip.linked': 'This file is reached through a link, so it is read-only here.',
   'file.strip.root': 'This folder is read-only here.',
+  'file.strip.rootFile': 'This file is read-only here.',
   'file.strip.large': 'This file is over 20 MB and opens read-only.',
   'file.strip.unsaved': 'Unsaved edits are not shown.',
   'file.reason.inUse': 'another program holds it.',
@@ -134,7 +135,8 @@ export const editor = area(['file.', 'files.'], {
 
   'file.diff.reading': 'Reading the diff',
   'file.blame.reading': 'Reading the history',
-  'file.git.none': 'This file is in no repository.',
+  'file.git.none': 'No repository in this folder',
+  'file.git.create': 'Create repository',
   'file.git.notTrusted': 'Its repository belongs to another Windows user.',
   'file.git.missing': 'Git is not installed.',
   'file.git.old': 'Git is too old.',

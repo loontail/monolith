@@ -26,12 +26,14 @@
     rev?: string | null;
     /** The file in a root: where the saved text is read. */
     target?: TabTarget | null;
+    /** The encoding the user chose for the saved text; null: as it was found. */
+    encoding?: string | null;
     visible?: boolean;
     /** Opens Edit at a line. */
     onopen?: (line: number) => void;
   }
 
-  let { repoId, path, rev = null, target = null, visible = true, onopen }: Props = $props();
+  let { repoId, path, rev = null, target = null, encoding = null, visible = true, onopen }: Props = $props();
   const t = i18n.t;
 
   /** The editor's own limit: a longer text has no Blame. */
@@ -69,7 +71,7 @@
     }
     const root = target ? await rootOf(target) : null;
     if (!root || !target) return { error: { kind: 'notFound', code: 'gone', message: path } };
-    const r = await workspace.fsOpenText(root.id, target.path, null, MAX_BYTES);
+    const r = await workspace.fsOpenText(root.id, target.path, encoding, MAX_BYTES);
     if (r.status === 'error') {
       if (r.error.code === 'binary') return { said: t('git.blame.binary') };
       if (r.error.code === 'tooLarge') return { said: t('git.blame.long') };
@@ -122,11 +124,12 @@
     }
   }
 
-  /** What makes the blame another: the commit, HEAD, and this file's entries in the state. */
+  /** What makes the blame another: the commit, HEAD, this file's entries in the state, its encoding. */
   let key = $derived.by(() => {
     const entries = repo?.detail?.files.filter((e) => e.path === path) ?? [];
     const head = repo?.detail?.brief.head.oid ?? '';
-    return `${rev ?? ''}|${head}|${entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join()}`;
+    const changes = entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join();
+    return `${rev ?? ''}|${head}|${changes}|${encoding ?? ''}`;
   });
   let readKey: string | null = null;
   let readPath: string | null = null;

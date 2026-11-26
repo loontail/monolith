@@ -54,29 +54,21 @@ export const openSettings = async (page, section) => {
   if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
-export const openAddAccount = async (page) => {
-  await openPalette(page, 'link account');
+/** Link an AI account, from Search. */
+export const openLink = async (page) => {
+  await openPalette(page, 'link an ai account');
   await page.keyboard.press('Enter');
-  await pause(page, 600);
-};
-export const signInStep = async (page) => {
-  await openAddAccount(page);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await pause(page, 1000);
-};
-export const checkSignIn = async (page) => {
-  await signInStep(page);
-  await page.getByRole('button', { name: 'Check sign-in' }).click();
-  await pause(page, 700);
+  await page.locator('[data-link-account]').waitFor();
+  await pause(page, 400);
 };
 
 // ---- The extension library of an account ----
 
 /** Settings › Tools, for an account (W4-06). */
 export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'AI accounts');
-  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
+  await openSettings(page, 'Tools');
+  await page.locator('[data-account-select]').click();
+  await page.getByRole('menuitemradio', { name: account }).click();
   await pause(page, 500);
 };
 export const loadLibrary = async (page, account) => {

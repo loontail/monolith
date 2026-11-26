@@ -7,8 +7,9 @@
 //! timeout ([`AUTH_STATUS_TIMEOUT`], no kill) and runs at most once per profile at a time
 //! ([`ProfileLocks`]). The documented JSON fields are `loggedIn`, `authMethod`
 //! (`none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper`, `third_party`),
-//! `configDirectory` (2.1.268+) and `loginExpiresAt` (2.1.318+, or null); unknown fields
-//! are ignored. Its output is hostile text: nothing from it is logged.
+//! `configDirectory` (2.1.268+) and `loginExpiresAt` (2.1.318+, or null); `subscriptionType` is
+//! taken as a plan's plain word and nothing else (`stream::plan_of`); unknown fields are ignored.
+//! Its output is hostile text: nothing from it is logged.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -177,7 +178,8 @@ pub fn parse_auth_status(stdout: &str, exit_code: Option<i32>) -> Result<AuthSta
             _ => None,
         })
         .map(str::to_string);
-    Ok(AuthStatus { logged_in, method, config_directory, expires_at, organization })
+    let plan = obj.get("subscriptionType").and_then(Value::as_str).and_then(crate::stream::plan_of);
+    Ok(AuthStatus { logged_in, method, config_directory, expires_at, organization, plan })
 }
 
 /// The JSON object starting at the first line that begins with `{` (other lines may
@@ -396,6 +398,14 @@ mod tests {
         assert_eq!(s.config_directory, Some(PathBuf::from(r"C:\Users\u\x")));
         assert_eq!(s.expires_at, Some(Timestamp(1_796_119_200_000)));
         assert_eq!(s.organization, None);
+        assert_eq!(s.plan.as_deref(), Some("max"));
+        // Only a plan's word: nothing that could be a name or an address.
+        for odd in ["Someone's Organization", "a@example.com", "Claude Max <b>", ""] {
+            let json = serde_json::json!({ "loggedIn": true, "subscriptionType": odd }).to_string();
+            assert_eq!(parse_auth_status(&json, Some(0)).unwrap().plan, None, "{odd}");
+        }
+        let named = r#"{"loggedIn":true,"subscriptionType":"Claude Team Premium"}"#;
+        assert_eq!(parse_auth_status(named, Some(0)).unwrap().plan.as_deref(), Some("team_premium"));
     }
 
     #[test]
@@ -445,6 +455,7 @@ mod tests {
             config_directory: dir.map(PathBuf::from),
             expires_at: None,
             organization: None,
+            plan: None,
         }
     }
 

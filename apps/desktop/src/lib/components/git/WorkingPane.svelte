@@ -15,7 +15,7 @@
   import { Check, Minus, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
-  import { diffShown, fileTarget, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -51,13 +51,14 @@
     else if (event.shiftKey) picked.extend(entry, order);
     else {
       picked.only(entry);
+      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel (2.4).
       if (!entry.folder) openDiff(projectId, repo, entry, where);
     }
   }
 
   function edit(entry: ChangeEntry) {
-    const target = fileTarget(projectId, repo.view, entry.path);
-    if (target && entry.letter !== 'D' && !entry.folder && entry.submodule === null) openFile(target);
+    const target = changedFile(projectId, repo.view, entry);
+    if (target) openFile(target);
   }
 
   /** The row's button: it acts on every selected file of the group. */
@@ -68,18 +69,48 @@
     else repo.stage(paths);
   }
 
-  const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: () => act(e) });
-  const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: () => act(e) });
-  const resolve = (e: ChangeEntry) => ({
-    label: t('git.files.resolved'),
-    icon: Check,
-    onclick: () => act(e),
-  });
+  const press = (e: ChangeEntry) => () => void moving(() => act(e));
+  const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: press(e) });
+  const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: press(e) });
+  const resolve = (e: ChangeEntry) => ({ label: t('git.files.resolved'), icon: Check, onclick: press(e) });
 
-  // ---- The keys ----
+  // ---- The focus, where its row or its group went ----
 
   const rows = () => [...(lists?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
   const button = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>('button');
+
+  /**
+   * Runs a move of rows. The focus on a row, or on its button, goes to the row that takes its place in
+   * the pane, on the same button; it never falls out of the pane.
+   */
+  async function moving(run: () => void) {
+    const on = document.activeElement;
+    const row = on instanceof HTMLElement ? on.closest<HTMLElement>('[data-file-row]') : null;
+    const at = row ? rows().indexOf(row) : -1;
+    const which =
+      row && on instanceof HTMLElement ? [...row.querySelectorAll<HTMLElement>('button')].indexOf(on) : -1;
+    run();
+    if (at < 0) return;
+    await tick();
+    if (on instanceof HTMLElement && on.isConnected && lists?.contains(on)) return;
+    const left = rows();
+    const next = left[Math.min(at, left.length - 1)];
+    const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
+    (buttons[which] ?? buttons[0])?.focus();
+  }
+
+  /** Stage all, Unstage all: when their group goes, the focus goes to the other one. */
+  async function moveAll(run: () => void, other: string) {
+    const on = document.activeElement;
+    run();
+    await tick();
+    if (!(on instanceof HTMLElement) || on.isConnected) return;
+    const group = lists?.querySelector(`[data-git-files="${CSS.escape(other)}"]`);
+    (group?.querySelector<HTMLElement>('[data-git-head]') ?? button(rows()[0]))?.focus();
+  }
+
+  // ---- The keys ----
+
   const entryOf = (row: Element | null | undefined) => {
     const key = row instanceof HTMLElement ? row.dataset.fileRow : undefined;
     return key === undefined ? undefined : order.find((e) => entryKey(e) === key);
@@ -106,11 +137,8 @@
     else if (event.key === 'End' && !ctrl) go(all.length - 1);
     else if (event.key === ' ' && !ctrl) {
       event.preventDefault();
-      act(entry);
       // The row went to another list: the focus stays in its place.
-      await tick();
-      const left = rows();
-      button(left[Math.min(at, left.length - 1)])?.focus();
+      await moving(() => act(entry));
       return;
     } else if (event.key === 'Delete' && entry.group !== 'conflict') {
       const files = picked.with(entry, order);
@@ -178,6 +206,7 @@
                 action={resolve}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 first
               />
             {/if}
@@ -189,11 +218,17 @@
                 action={stage}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 {more}
                 first={groups.conflicts.length === 0}
               >
                 {#snippet head()}
-                  <Button variant="ghost" size="sm" onclick={() => repo.stageAll()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => void moveAll(() => repo.stageAll(), t('git.files.staged'))}
+                    data-git-head
+                  >
                     {t('git.files.stageAll')}
                   </Button>
                 {/snippet}
@@ -207,11 +242,17 @@
                 action={unstage}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 more={groups.changes.length === 0 ? more : undefined}
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
               >
                 {#snippet head()}
-                  <Button variant="ghost" size="sm" onclick={() => repo.unstageAll()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => void moveAll(() => repo.unstageAll(), t('git.files.changes'))}
+                    data-git-head
+                  >
                     {t('git.files.unstageAll')}
                   </Button>
                 {/snippet}

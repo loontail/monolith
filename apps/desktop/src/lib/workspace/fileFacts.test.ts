@@ -6,6 +6,7 @@ import type { RootInfo } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import {
   breaksText,
+  chosenEncoding,
   encodingText,
   ENCODINGS,
   folderOf,
@@ -63,6 +64,14 @@ describe('the facts of a text', () => {
       'windows-1251, guessed',
     );
     expect(kindText('archive')).toBe('Archive');
+  });
+
+  it('keep the encoding the user chose when the file is read again, and only that one', () => {
+    const meta = { encoding: 'windows-1251', bom: false, source: 'requested' as const };
+    expect(chosenEncoding(meta)).toBe('windows-1251');
+    expect(chosenEncoding({ ...meta, source: 'guess' })).toBeNull();
+    expect(chosenEncoding({ encoding: 'UTF-8', source: 'utf8' })).toBeNull();
+    expect(chosenEncoding(null)).toBeNull();
   });
 
   it('offer fifteen encodings, each with its words', () => {

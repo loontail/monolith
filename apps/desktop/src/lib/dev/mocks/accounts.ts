@@ -1,24 +1,24 @@
-// DEV ONLY. Accounts of the dev mocks: profiles in every sign-in state, Add account, the
-// browser sign-in and the login console; per-chat accounts (W3-04): plans and kinds, the
-// folder rules and project defaults, and "Continue in a terminal". Nothing here is real
-// data; paths use placeholders.
+// DEV ONLY. Accounts of the dev mocks: in every sign-in state, what they do on screen (rename, sign
+// out, remove, sign in again), linking a new one in every way that can go, and "Continue in a
+// terminal". Nothing here is real data; paths use placeholders.
 
 import type { Profile_Serialize } from '$lib/ipc/bindings';
-import type { SignInHandle } from '$lib/runtime/ports';
+import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import {
-  NO_ACCOUNT_META,
-  type AccountSettings,
-  type ProfileView,
-  type ShellCommand,
-  type SignInState,
-} from '$lib/runtime/types';
+import type { AccountPlan, LinkEnd, ProfileView, ShellCommand, SignInState } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
-import { fail, later, ok, okData, wait, type MockArea } from './registry';
+import { fail, later, ok, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+
+/** The plans the mocks use, as the core maps them. */
+export const PLAN = {
+  max: { word: 'max', label: 'Max', kind: 'personal' },
+  pro: { word: 'pro', label: 'Pro', kind: 'personal' },
+  team: { word: 'team', label: 'Team', kind: 'organization' },
+} as const satisfies Record<string, AccountPlan>;
 
 export function mockProfile(
   id: string,
@@ -56,9 +56,9 @@ export function mockView(
 ): ProfileView {
   return {
     profile,
-    isDefault: profile.id === 'default',
     signIn,
     message: null,
+    wrongKind: false,
     loginExpiresAt: signIn === 'signedIn' ? now + 40 * DAY : null,
     checkedAt: now - 5 * MINUTE,
     sameAccountAs: [],
@@ -66,8 +66,7 @@ export function mockView(
     runningSessions: 0,
     loginTerminal: null,
     pendingIdentity: null,
-    reloginReplacesSystemLogin: profile.id === 'default',
-    account: NO_ACCOUNT_META,
+    plan: null,
     ...extra,
   };
 }
@@ -82,42 +81,48 @@ export function baseViews(
       mockProfile('mockwork', 'Work', '#2f6fd0', true, now),
       flags.has('work-signedout') ? 'signedOut' : 'signedIn',
       now,
-      { account: { plan: 'team', planAt: now - DAY, kind: 'organization', zdr: false, hipaa: false } },
+      { plan: PLAN.team },
     ),
-    mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, now), 'signedIn', now, {
-      // W3-11: in the warning range; with `login-urgent` past "sign in again by".
-      loginExpiresAt: now + (flags.has('login-urgent') ? 2 : 6) * DAY,
-      account: { plan: 'max', planAt: now - DAY, kind: null, zdr: null, hipaa: null },
-    }),
+    mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, now), 'signedIn', now, { plan: PLAN.max }),
   ];
   if (flags.has('one-account')) return views.slice(0, 1);
   if (!accounts) return views;
   return [
     ...views,
-    mockView(mockProfile('default', 'Claude Code (existing)', '#108178', true, now), 'signedIn', now),
-    mockView(mockProfile('mockcli1', 'Client project', '#9c3f6f', false, now), 'needsSignIn', now),
-    mockView(mockProfile('mockold1', 'Old laptop', '#8457c9', true, now), 'signedOut', now, {
-      message: 'Not logged in. Run the sign-in again.',
-    }),
+    mockView(mockProfile('mockold1', 'Old laptop', '#8457c9', true, now), 'signedOut', now),
     mockView(mockProfile('mockapi1', 'Console', '#5a5fd0', true, now), 'mismatch', now, {
-      message:
-        'The CLI reports a Console (API key) sign-in; sessions start only with a claude.ai subscription sign-in.',
+      wrongKind: true,
+      message: 'the CLI reports sign-in method "api_key"',
     }),
     mockView(mockProfile('mockgone', 'Retired', '#3d4450', false, now), 'signedOut', now, { removed: true }),
   ];
 }
 
-/** The folder rules and project defaults the flags seed (W3-04). */
-function seededSettings(flags: ReadonlySet<string>): AccountSettings {
-  return {
-    rules: flags.has('account-rules')
-      ? [
-          { pattern: 'C:\\src\\monolith\\**', profileId: 'mockwork', warn: true },
-          { pattern: 'C:\\src\\**', profileId: 'mockhome', warn: false },
-        ]
-      : [],
-    projectDefaults: flags.has('project-default') ? [{ projectId: 'mockp2', profileId: 'mockhome' }] : [],
-  };
+/** What the `acc-` flags make of the first account (Claude Personal in the world `ref`). */
+function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number): ProfileView[] {
+  if (flags.has('acc-none')) return [];
+  const list = flags.has('acc-one') ? views.slice(0, 1) : views;
+  const first = list[0];
+  if (!first) return list;
+  const over: Partial<ProfileView> = {};
+  if (flags.has('acc-signedout')) Object.assign(over, { signIn: 'signedOut', loginExpiresAt: null });
+  if (flags.has('acc-apikey'))
+    Object.assign(over, { signIn: 'mismatch', wrongKind: true, loginExpiresAt: null });
+  if (flags.has('acc-changed'))
+    Object.assign(over, { signIn: 'identityChanged', pendingIdentity: 'mock-fingerprint' });
+  if (flags.has('acc-expiring')) Object.assign(over, { loginExpiresAt: now + 8 * DAY });
+  if (flags.has('acc-nodate')) Object.assign(over, { loginExpiresAt: null });
+  if (flags.has('acc-noplan')) Object.assign(over, { plan: null });
+  if (flags.has('acc-running')) Object.assign(over, { runningSessions: 2 });
+  if (flags.has('acc-same') && list[1]) Object.assign(over, { sameAccountAs: [list[1].profile.id] });
+  let profile = first.profile;
+  if (flags.has('acc-long')) profile = { ...profile, label: 'Claude account of the western office' };
+  // As the core sees it (extcli::is_own_setup): an account without a folder of its own.
+  if (flags.has('acc-own-setup')) profile = { ...profile, homeDir: null };
+  if (profile !== first.profile) Object.assign(over, { profile });
+  if (flags.has('acc-removed'))
+    Object.assign(over, { removed: true, signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 });
+  return [{ ...first, ...over }, ...list.slice(1)];
 }
 
 /** "Continue in a terminal" for a mock chat: as `session_terminal_command` builds it. */
@@ -148,211 +153,228 @@ function terminalCommand(world: MockWorld, sessionId: string) {
   });
 }
 
+/** The CLI's sign-in of the mocks: what it says, and when. */
+class MockSignIn {
+  #live = true;
+
+  constructor(
+    readonly flags: ReadonlySet<string>,
+    readonly on: SignInHandler,
+    /** It worked. */
+    readonly works: () => void,
+  ) {}
+
+  /** The browser's: it ends as the flags say, by itself; `link-wait`: never. */
+  run(mode: SignInMode): SignInRun {
+    const terminal = mode.mode === 'console' ? this.#console() : null;
+    if (!terminal && !this.flags.has('link-wait')) later(900, () => this.#end());
+    return { terminal, cancel: () => (this.#live = false) };
+  }
+
+  #end(): void {
+    if (!this.#live) return;
+    this.on({ type: 'exited', exitCode: 0 });
+    if (this.flags.has('link-checking')) return;
+    later(500, () => {
+      if (!this.#live) return;
+      const ends: [flag: string, code: LinkEnd, message: string | null][] = [
+        ['link-notfinished', 'notFinished', null],
+        ['link-apikey', 'wrongKind', null],
+        ['link-refused', 'refused', null],
+        ['link-fail', 'failed', 'Claude Code printed no readable JSON.'],
+      ];
+      const end = ends.find(([flag]) => this.flags.has(flag));
+      if (end) this.on({ type: 'linkEnded', code: end[1], message: end[2] });
+      else this.works();
+    });
+  }
+
+  /** The console: Enter in it signs in. */
+  #console(): BufferedTerminal {
+    const terminal: BufferedTerminal = new BufferedTerminal(
+      {
+        write: (data) => {
+          if (!data.includes('\r')) terminal.push(encode(data));
+          else {
+            terminal.push(encode('\r\n\x1b[32mSigned in (mock).\x1b[0m\r\n'));
+            later(300, () => this.#end());
+          }
+        },
+        resize: () => {},
+        close: () => (this.#live = false),
+      },
+      'mock-login',
+    );
+    later(300, () => terminal.push(encode(loginScreen())));
+    return terminal;
+  }
+}
+
 export const accounts: MockArea = {
   flags: {
     accounts: 'accounts in every sign-in state',
-    'one-account': 'a single account (no avatars in the sidebar)',
-    'work-signedout': 'Work, the default account, is signed out',
-    'login-urgent': "Personal's sign-in may end any time (past its earlier end date; W3-11)",
-    'account-rules': 'folder rules: C:\\src\\monolith\\** to Work (warn), C:\\src\\** to Personal',
-    'project-default': 'loontail-launcher uses Personal for every new chat',
-    'no-existing': 'no existing CLI sign-in to adopt',
-    'signin-mismatch': 'Check sign-in finds a Console sign-in',
-    'signin-changed': 'Check sign-in finds another account than the pin',
-    'signin-notyet': 'Check sign-in finds no sign-in yet',
-    'signin-auto': 'the browser sign-in finishes by itself after a moment',
-    'signin-console': 'the CLI asks for a console during the browser sign-in',
-    'signin-nobrowser': 'the runtime has no browser sign-in',
+    'one-account': 'a single account',
+    'work-signedout': 'Work, the account of most projects, is signed out',
+    'acc-none': 'no account',
+    'acc-one': 'the first account alone',
+    'acc-signedout': 'the first account is signed out',
+    'acc-apikey': 'the first account is signed in with an API key',
+    'acc-changed': 'the first account is signed in as another one now',
+    'acc-expiring': "the first account's sign-in ends soon",
+    'acc-nodate': "no date of the first account's sign-in is known",
+    'acc-noplan': "the first account's plan is not known",
+    'acc-running': 'two chats of the first account run',
+    'acc-same': 'the first two accounts are one sign-in',
+    'acc-long': 'the first account has a long name',
+    'acc-own-setup': "the first account has no folder of its own: it uses the user's own setup",
+    'acc-removed': 'the first account was removed; its chats stay',
+    'acc-loading': 'the accounts are never read',
+    'acc-failed': 'the accounts cannot be read',
+    'acc-refused': 'signing out and removing are refused',
+    'link-wait': 'the sign-in waits in the browser for ever',
+    'link-checking': 'the check after the sign-in never ends',
+    'link-notfinished': 'the sign-in ends without one',
+    'link-apikey': 'the sign-in is an API key',
+    'link-refused': 'the organization does not allow the sign-in',
+    'link-fail': 'the sign-in cannot be checked',
+    'link-taken': 'the core says that the name is taken',
+    'link-later': 'a cancelled link cannot be signed out now',
+    memory: 'the first project was used with the last account',
   },
   init: (world) => {
     world.views = world.flags.has('empty')
       ? []
-      : baseViews(world.now, world.flags.has('accounts'), world.flags);
+      : flagged(baseViews(world.now, world.flags.has('accounts'), world.flags), world.flags, world.now);
   },
   // With one account, every chat is that account's (after the areas added theirs).
   seed: (world) => {
     if (world.flags.has('one-account')) for (const c of world.chats) c.profileId = 'mockwork';
   },
-  api: (world) => ({
-    // As the real `list_profiles`: a removed account with chats stays in the store's list
-    // (only the runtime's views mark it removed, profiles.md T2).
-    listProfiles: async () => okData(world.views.map((v) => v.profile as Profile_Serialize)),
-  }),
+  reference: (world) => {
+    world.views = flagged(world.views, world.flags, world.now);
+  },
   runtime: (world) => {
-    let settings = seededSettings(world.flags);
+    const handlers = new Set<(id: string) => void>();
+    const changed = (id: string) => handlers.forEach((handler) => handler(id));
+    const put = (id: string, over: Partial<ProfileView>) => {
+      const view = world.viewOf(id);
+      if (!view) return fail('notFound', 'No such account.', 'notFound');
+      const next = { ...view, ...over };
+      world.views = world.views.map((v) => (v.profile.id === id ? next : v));
+      changed(id);
+      return ok(next);
+    };
+    const refuse = () =>
+      world.flags.has('acc-refused')
+        ? fail('stillSignedIn', 'Claude Code still reports a sign-in after signing out')
+        : null;
+    const signedIn = (id: string): Partial<ProfileView> => {
+      const { label, color } = world.viewOf(id)?.profile ?? { label: '', color: '' };
+      return {
+        signIn: 'signedIn',
+        wrongKind: false,
+        message: null,
+        pendingIdentity: null,
+        loginExpiresAt: world.now + 33 * DAY,
+        profile: mockProfile(id, label, color, true, world.now),
+      };
+    };
+    /** The link in progress. */
+    let link: { id: string; label: string; run: SignInRun | null } | null = null;
+
+    const runLink = (id: string, label: string, mode: SignInMode, on: SignInHandler): LinkRun => {
+      link?.run?.cancel();
+      const signIn = new MockSignIn(world.flags, on, () => {
+        const profileId = `mocknew${world.nextId()}`;
+        const colors = ['#3d4450', '#b03f8e', '#5a5fd0'];
+        const color = colors[world.views.length % colors.length] ?? '#3d4450';
+        const view = mockView(mockProfile(profileId, label, color, true, world.now), 'signedIn', world.now, {
+          plan: PLAN.pro,
+          ...(world.flags.has('link-same') && world.views[0]
+            ? { sameAccountAs: [world.views[0].profile.id] }
+            : {}),
+        });
+        world.views = [...world.views, view];
+        link = null;
+        on({ type: 'linked', profile: view });
+        changed(profileId);
+      });
+      const run = signIn.run(mode);
+      link = { id, label, run };
+      return { ...run, linkId: id };
+    };
+
     return {
       sessions: {
         terminalCommand: async (sessionId) => terminalCommand(world, sessionId),
       },
       profiles: {
-        list: async () => ok(world.views),
-        accountSettings: async () => ok(settings),
-        setProjectDefault: async (projectId, profileId) => {
-          const rest = settings.projectDefaults.filter((d) => d.projectId !== projectId);
-          settings = {
-            ...settings,
-            projectDefaults: profileId ? [...rest, { projectId, profileId }] : rest,
-          };
-          return ok(settings);
+        list: async () => {
+          if (world.flags.has('acc-loading')) await new Promise(() => {});
+          return world.flags.has('acc-failed')
+            ? fail('storage', 'the database is locked', 'storage')
+            : ok(world.views);
         },
-        setRules: async (rules) => {
-          const seen = new Set<string>();
-          for (const rule of rules) {
-            const key = rule.pattern.toLowerCase();
-            if (seen.has(key))
-              return fail('duplicatePattern', `${rule.pattern} has two rules`, 'invalidValue');
-            seen.add(key);
-          }
-          settings = { ...settings, rules: rules.map((r) => ({ ...r, warn: r.warn ?? false })) };
-          return ok(settings);
+        projectAccounts: async () => {
+          const project = world.projects[0];
+          const account = world.views.at(-1);
+          return ok(
+            world.flags.has('memory') && project && account ? { [project.id]: account.profile.id } : {},
+          );
         },
-        setKind: async (profileId, kind, zdr, hipaa) => {
-          const view = world.viewOf(profileId);
-          if (!view) return fail('notFound', 'No such profile.', 'notFound');
-          const organization = kind === 'organization';
-          const next: ProfileView = {
-            ...view,
-            account: {
-              ...view.account,
-              kind,
-              zdr: organization ? zdr : null,
-              hipaa: organization ? hipaa : null,
-            },
-          };
-          world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
-          return ok(next);
+        onChanged: (handler) => {
+          handlers.add(handler);
+          return () => handlers.delete(handler);
         },
-        create: async (label, color) => {
-          const id = `mocknew${world.nextId()}`;
-          const view = mockView(mockProfile(id, label, color, false, world.now), 'needsSignIn', world.now);
-          world.views = [...world.views, view];
-          return ok(view);
+        linkStart: async (label, mode, on) => {
+          await wait(200);
+          if (world.flags.has('link-taken')) return fail('labelTaken', 'another account has this name');
+          if (link) return fail('linkRunning', 'another account is being linked');
+          return ok(runLink(`link-${world.nextId()}`, label, mode, on));
         },
-        signIn: async (profileId, onEvent) => {
-          await wait(350);
-          if (world.flags.has('signin-nobrowser'))
-            return fail('notSupported', 'This runtime has no browser sign-in.', 'unavailable');
-          let live = true;
-          // The CLI wanted a console: the login ends without a sign-in.
-          if (world.flags.has('signin-console'))
-            later(700, () => {
-              if (!live) return;
-              const view = world.viewOf(profileId);
-              onEvent({ type: 'exited', exitCode: 1 });
-              if (view) onEvent({ type: 'signIn', profile: { ...view, signIn: 'needsSignIn' } });
-            });
-          if (world.flags.has('signin-auto'))
-            later(1800, () => {
-              if (!live) return;
-              const view = world.viewOf(profileId);
-              if (!view) return;
-              const next: ProfileView = {
-                ...view,
-                signIn: 'signedIn',
-                loginExpiresAt: world.now + 30 * 24 * 60 * 60_000,
-                profile: mockProfile(
-                  view.profile.id,
-                  view.profile.label,
-                  view.profile.color,
-                  true,
-                  world.now,
-                ),
-              };
-              world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
-              onEvent({ type: 'exited', exitCode: 0 });
-              onEvent({ type: 'signIn', profile: next });
-            });
-          const handle: SignInHandle = { cancel: () => (live = false) };
-          return ok(handle);
+        linkRetry: async (linkId, mode, on) => {
+          await wait(200);
+          if (link?.id !== linkId) return fail('noLink', 'this link is not in progress any more');
+          return ok(runLink(linkId, link.label, mode, on));
+        },
+        linkCancel: async () => {
+          link?.run?.cancel();
+          link = null;
+          return world.flags.has('link-later')
+            ? fail('linkCleanupLater', 'Claude Code did not answer in time')
+            : ok(null);
+        },
+        linkStatus: async () => ok(null),
+        signIn: async (profileId, mode, stopChats, on) => {
+          await wait(200);
+          if (stopChats) put(profileId, { runningSessions: 0 });
+          const signIn = new MockSignIn(world.flags, on, () => {
+            const next = put(profileId, signedIn(profileId));
+            if (next.status === 'ok') on({ type: 'signIn', profile: next.data });
+          });
+          return ok(signIn.run(mode));
         },
         signInAttach: async () => fail('terminalClosed', 'No such terminal.', 'notFound'),
-        loginMode: async () => ok(null),
-        loginStart: async (profileId) => {
-          const terminal = new BufferedTerminal(
-            {
-              write: (data) => {
-                // The mock "signs in" when the user presses Enter in it.
-                if (data.includes('\r')) {
-                  terminal.push(encode('\r\n\x1b[32mSigned in (mock).\x1b[0m Press Check sign-in.\r\n'));
-                  const view = world.viewOf(profileId);
-                  if (view) view.signIn = 'signedIn';
-                } else terminal.push(encode(data));
-              },
-              resize: () => {},
-              close: () => {},
-            },
-            `login-${profileId}`,
-          );
-          later(300, () => terminal.push(encode(loginScreen())));
-          return ok(terminal);
-        },
-        loginAttach: async () => fail('terminalClosed', 'No such terminal.', 'notFound'),
-        checkSignIn: async (profileId, confirm) => {
-          const view = world.viewOf(profileId);
-          if (!view) return fail('notFound', 'No such profile.', 'notFound');
+        checkSignIn: async (profileId) => {
           await wait(300);
-          let next: ProfileView;
-          if (world.flags.has('signin-mismatch'))
-            next = {
-              ...view,
-              signIn: 'mismatch',
-              message:
-                'The CLI reports a Console (API key) sign-in; sessions start only with a claude.ai subscription sign-in.',
-            };
-          else if (world.flags.has('signin-changed') && !confirm)
-            next = {
-              ...view,
-              signIn: 'identityChanged',
-              message:
-                'This profile was pinned to another organization; the CLI now reports a different one.',
-              pendingIdentity: 'mock-fingerprint',
-            };
-          else if (world.flags.has('signin-notyet') && view.signIn !== 'signedIn')
-            next = { ...view, signIn: 'needsSignIn' };
-          else
-            next = {
-              ...view,
-              signIn: 'signedIn',
-              message: null,
-              loginExpiresAt: world.now + 30 * 24 * 60 * 60_000,
-              profile: {
-                ...mockProfile(view.profile.id, view.profile.label, view.profile.color, true, world.now),
-              },
-            };
-          world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
-          return ok(next);
+          return put(profileId, signedIn(profileId));
         },
-        adoptDefaultDetect: async () => {
-          await wait(250);
-          return ok({
-            signIn: world.flags.has('no-existing') ? 'signedOut' : 'signedIn',
-            message: null,
-            loginExpiresAt: world.now + 20 * 24 * 60 * 60_000,
-            configDirectory: 'C:\\Users\\<user>\\.claude',
-            alreadyAdopted: world.views.some((v) => v.isDefault),
-          });
-        },
-        adoptDefault: async (label, color) => {
-          const view = mockView(mockProfile('default', label, color, true, world.now), 'signedIn', world.now);
-          world.views = [...world.views, view];
-          return ok(view);
-        },
-        update: async (profileId, label, color) => {
+        rename: async (profileId, label) => {
           const view = world.viewOf(profileId);
-          if (!view) return fail('notFound', 'No such profile.', 'notFound');
-          const next = { ...view, profile: { ...view.profile, label, color } };
-          world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
-          return ok(next);
+          return put(profileId, view ? { profile: { ...view.profile, label } } : {});
         },
         logout: async (profileId) => {
-          const view = world.viewOf(profileId);
-          if (!view) return fail('notFound', 'No such profile.', 'notFound');
-          const next: ProfileView = { ...view, signIn: 'signedOut', loginExpiresAt: null };
-          world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
-          return ok(next);
+          await wait(300);
+          return (
+            refuse() ?? put(profileId, { signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 })
+          );
         },
         remove: async (profileId) => {
+          await wait(300);
+          const refused = refuse();
+          if (refused) return refused;
           world.views = world.views.filter((v) => v.profile.id !== profileId);
+          changed(profileId);
           return ok(null);
         },
       },

@@ -3,12 +3,12 @@
 //!
 //! ```text
 //! lsp\
-//!   .partial\<id>-<random>\   a download and its extraction while it runs; removed on any
-//!                             failure, and swept at startup
+//!   .partial\<id>-<random>\   a download and its extraction (or a build) while it runs;
+//!                             removed on any failure, and swept at startup
 //!   .trash\                   a replaced install before it is deleted
 //!   .data\<id>\<folder>\      per-folder data some servers need (Eclipse JDT LS's -data)
 //!   <id>\<version>\           an installed server or runtime, with install.json
-//!   state.json                choices, prompt answers, the update setting (state.rs)
+//!   state.json                the languages' switches (state.rs)
 //! ```
 //!
 //! A version folder appears only through one rename of a fully verified, fully extracted
@@ -47,13 +47,10 @@ pub struct InstallRecord {
     pub version: String,
     pub platform: String,
     pub licence: String,
-    /// `catalog` (the reviewed catalog) or `update` (a newer version the user installed from
-    /// "Check for updates", checked with the publisher's own digest).
-    pub origin: String,
     /// Milliseconds since 1970.
     pub installed_at: u64,
     pub assets: Vec<AssetRecord>,
-    /// `npm ci` from the catalog's lockfile ran (with the lockfile's own integrity checks).
+    /// The assets are the packages of the catalog's lockfile.
     #[serde(default)]
     pub npm_lockfile: bool,
     pub files: Vec<FileEntry>,
@@ -95,10 +92,17 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        if let Err(e) = std::fs::remove_dir_all(&self.dir)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!(error = %e, "language servers: cannot remove a staging folder");
+        // What a build that was ended had open is let go a moment later.
+        for attempt in 0.. {
+            match std::fs::remove_dir_all(&self.dir) {
+                Ok(()) => return,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) if attempt < 10 => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => {
+                    tracing::warn!(error = %e, "language servers: cannot remove a staging folder");
+                    return;
+                }
+            }
         }
     }
 }
@@ -214,6 +218,20 @@ impl Store {
         out
     }
 
+    /// Removes every install of `id` but the newest. One that cannot go now (a server runs from it)
+    /// goes the next time.
+    pub fn prune(&self, id: &str) {
+        for (dir, _) in self.installs(id).into_iter().skip(1) {
+            let aside = self.trash().join(format!("{id}-{}", random_suffix()));
+            let gone = std::fs::create_dir_all(self.trash())
+                .and_then(|()| std::fs::rename(&dir, &aside))
+                .and_then(|()| std::fs::remove_dir_all(&aside));
+            if let Err(e) = gone {
+                tracing::info!(error = %e, server = id, "language servers: an earlier version stays for now");
+            }
+        }
+    }
+
     /// Removes every install of `id` (and its per-folder data). Returns the bytes freed.
     pub fn remove(&self, id: &str) -> std::io::Result<u64> {
         let freed = self.installs(id).iter().map(|(_, r)| r.total_size()).sum();
@@ -231,7 +249,7 @@ impl Store {
         Ok(freed)
     }
 
-    /// Nothing is left in `.partial` (tests and the UI's disk use).
+    /// Nothing is left in `.partial` (tests).
     pub fn partial_is_empty(&self) -> bool {
         std::fs::read_dir(self.partial()).map_or(true, |mut d| d.next().is_none())
     }

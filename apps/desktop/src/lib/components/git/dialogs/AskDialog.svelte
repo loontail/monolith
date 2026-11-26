@@ -163,15 +163,17 @@
 {:else if need.kind === 'publish'}
   <PublishDialog {open} {repo} onpublish={(to) => answer({ kind: 'publish', to })} onclose={dismiss} />
 {:else if need.kind === 'unmerged'}
+  <!-- Delete branch: the core always asks, and names the commits only this branch has. -->
+  {@const lost = need.subjects.length > 0 || need.more}
   <ConfirmDialog
     {open}
     title={t('git.dialog.deleteBranch', { name: visibleText(need.branch) })}
-    text={t('git.dialog.unmerged')}
+    text={lost ? t('git.dialog.unmerged') : undefined}
     confirm={{ label: t('git.dialog.delete'), danger: true }}
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.subjects} most={5} more={need.more} danger />
+    {#if lost}<NameList names={need.subjects} most={5} more={need.more} danger />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'discard'}
   {@const all = [...need.files, ...need.untracked]}

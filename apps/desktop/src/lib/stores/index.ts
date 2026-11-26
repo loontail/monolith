@@ -11,8 +11,10 @@ import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
-import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
+import { LspStore } from '$lib/lsp/store.svelte';
+import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
+import type { ProfileId } from '$lib/runtime/types';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
@@ -20,14 +22,19 @@ import { ChatActionsStore } from './chatActions.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
+import { LimitsStore } from './limits.svelte';
+import { LinkStore } from './link.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
-import { PermissionsStore } from './permissions.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
+import { ProjectSettingsStore } from './projectSettings.svelte';
+import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
+import { SettingsAccountStore } from './settingsAccount.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
 import { WindowOptionsStore } from './windowOptions.svelte';
@@ -65,12 +72,43 @@ export const sessions = new SessionsStore(runtime, {
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+  started: () => void accounts.reload(),
+});
+/** What Settings, Projects shows of each project. */
+export const projectSettings = new ProjectSettingsStore(api, {
+  reloadProjects: () => app.reloadProjects(),
+  removeChatFolder: async (chat, folder) => {
+    const result = await runtime().sessions.removeFolder(chat, folder);
+    if (result.status === 'error') return result.error.message;
+    const live = sessions.get(chat);
+    if (live) live.options = { ...live.options, addDirs: result.data };
+    return null;
+  },
 });
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));
 }
-export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
+/** The sign-in of the CLI on screen: a new account, or an account again. */
+export const link: LinkStore = new LinkStore({
+  rt: runtime,
+  labels: () => accounts.live.map((v) => v.profile.label),
+  view: (id) => accounts.view(id),
+  changed: () => accounts.reload(),
+  done: (id, linked) => {
+    if (linked || accounts.view(id)?.signIn === 'identityChanged')
+      ui.openSettings('aiAccounts', { account: id });
+  },
+  cleanupLater: (label, reason) =>
+    void notices.push('error', i18n.t('link.account.later', { account: label, reason })),
+});
+export const accounts: AccountsStore = new AccountsStore({
+  rt: runtime,
+  link: () => link,
+  reloadSessions: () => app.reloadSessions(),
+});
+/** What the plan limits of the accounts come to. */
+export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
 /** What keeps the app from working as it should: the strip over the content, Settings › About. */
 export const problems = new ProblemsStore(() => ({
@@ -111,25 +149,36 @@ export const attention = new AttentionStore({
         ? i18n.t('notify.limitReset', { account: label })
         : i18n.t('notify.limitResetModel', { account: label, model: window }),
     ),
-  expiryReported: (id, at) => {
-    const profile = app.chat(id)?.session.profileId;
-    const view = profile ? accounts.view(profile) : undefined;
-    if (view && view.loginExpiresAt !== at) void accounts.loadViews();
-  },
   cliChanged: () => void cli.load(),
 });
 sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
-/** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
-export const permissions = new PermissionsStore({
-  rt: runtime,
-  openRules: () => ui.openSettings('permissions'),
+/** The account Settings, Tools and Permissions are about. */
+export const settingsAccount = new SettingsAccountStore({
+  accounts: () => accounts.live,
+  chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
 });
-/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
-export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
-export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/**
+ * "Change your own setup?", once per account and run: for an account without a folder of its own, as
+ * the core asks (extcli::is_own_setup).
+ */
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
+/** Settings, Permissions: the rules of the settings files. */
+export const rules = new RulesStore({
+  rt: runtime,
+  ownSetup: (id) => ownSetup.allows(id),
+  openFile: ({ root, path }, id) => {
+    void import('$lib/workspace/open').then(({ openFile }) => {
+      // The settings file's text (files-editor.md 2.13: it opens in Edit).
+      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit', keep: true });
+      ui.closeSettings();
+    });
+  },
+});
+/** The languages of Settings, Editor and terminal, and their servers. */
+export const lsp = new LspStore(lspPort);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
 export const browser = new BrowserStore({
   layout,
@@ -158,6 +207,7 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = {
@@ -168,7 +218,10 @@ links.pane = {
   },
 };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
 /** The extension library of one account (W4-06): Settings › Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
@@ -219,10 +272,8 @@ export const chatActions = new ChatActionsStore({
   openChat: (id, projectId) => ui.openChat(id, projectId),
 });
 
-/** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */
-export function addAccount(): void {
-  if (accounts.canAdd) {
-    ui.closeSearch();
-    accounts.openAdd();
-  } else ui.openSettings('aiAccounts');
+/** "Link an AI account" everywhere outside Settings: the dialog over its page. */
+export function linkAccount(then: ((id: ProfileId) => void) | null = null): void {
+  ui.openSettings('aiAccounts');
+  accounts.openLink(then);
 }

@@ -93,5 +93,11 @@
       })}
   />
 {:else}
-  <GitState state={shown} reading={t('file.diff.reading')} onretry={() => void file.find()} />
+  <GitState
+    state={shown}
+    reading={t('file.diff.reading')}
+    projectId={tab.projectId}
+    root={doc.root}
+    onretry={() => void file.find()}
+  />
 {/if}

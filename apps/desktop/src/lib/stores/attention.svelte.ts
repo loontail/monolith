@@ -49,8 +49,6 @@ export interface AttentionDeps {
   openInbox(): void;
   /** A limit has reset and Windows did not say it: said in the app. */
   limitNotice(reset: LimitReset): void;
-  /** A chat's result said when its login ends (its account is read again when it differs). */
-  expiryReported?(id: SessionId, at: number): void;
   /** A chat's CLI reported another version (the CLI facts are read again). */
   cliChanged?(): void;
 }
@@ -81,14 +79,10 @@ export class AttentionStore implements SessionPart {
         this.#needsYou(session, event.request);
         break;
       case 'turnCompleted':
-        if (event.credentialExpiresAt !== null)
-          this.#deps.expiryReported?.(session.id, event.credentialExpiresAt);
         this.#pending.add(session.id);
         break;
       case 'turnFailed':
         // A failed or interrupted turn is not "finished" (the chat shows why).
-        if (event.credentialExpiresAt !== null)
-          this.#deps.expiryReported?.(session.id, event.credentialExpiresAt);
         this.#pending.delete(session.id);
         break;
       case 'cliVersionChanged':

@@ -15,6 +15,7 @@ import {
   Moon,
   Plus,
   ScrollText,
+  Shield,
   SideBar,
   Sliders,
   Sun,
@@ -27,7 +28,7 @@ import { GIT_COMMANDS } from '$lib/git/commands';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
-import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
+import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { addProject, findFile, openGit, openLogs, toggleSideBar } from './actions';
 import { PANELS } from './registry';
@@ -141,6 +142,13 @@ export const COMMANDS: readonly Command[] = [
     action: 'settings',
     run: () => ui.openSettings(),
   },
+  {
+    id: 'settings-permissions',
+    label: 'permissions.command',
+    icon: Shield,
+    words: 'rules allow ask deny',
+    run: () => ui.openSettings('permissions'),
+  },
   theme('dark', 'shell.command.themeBlack', Moon),
   theme('light', 'shell.command.themeFog', Sun),
   theme('system', 'shell.command.themeSystem', SunMoon),
@@ -149,7 +157,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.linkAccount',
     icon: UserPlus,
     words: 'sign in add',
-    run: addAccount,
+    run: () => linkAccount(),
   },
   {
     id: 'close-tab',

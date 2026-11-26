@@ -6,6 +6,7 @@
       root: 'relative flex min-w-0 items-center',
       text: 'grid min-w-0 flex-1',
       value: 'max-w-[50%] shrink-0 truncate text-right text-muted tabular-nums',
+      icon: 'grid w-4 shrink-0 place-items-center text-muted',
     },
     variants: {
       size: {
@@ -16,6 +17,8 @@
           value: 'text-row',
         },
         compact: { root: 'h-[38px] gap-[11px] px-[13px]', value: 'text-label' },
+        /** A row of a list in a popover (webi, webn): as compact, 13 px, its icon and words as drawn. */
+        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label', icon: 'w-[15px]' },
       },
     },
   });
@@ -85,7 +88,7 @@
   {:else if mark}
     <StateMark state={mark} />
   {:else if Icon}
-    <span class="grid w-4 shrink-0 place-items-center text-muted"><Icon size={iconSize} /></span>
+    <span class={s.icon()}><Icon size={iconSize} /></span>
   {/if}
   <span class={s.text()}>
     <span class={cn('truncate', mono && 'mono')} use:fullText>

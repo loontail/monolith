@@ -173,7 +173,7 @@
 {/snippet}
 
 {#snippet words(label: string, value: string)}
-  <span class="truncate text-caption text-faint">{label}</span>
+  <span class="caption truncate text-caption text-faint">{label}</span>
   <span class="flex min-w-0 items-center gap-1.5 font-semibold">
     <span class="min-w-0 truncate" use:fullText>{value}</span>
     <ChevronDown size={12} class="shrink-0" />
@@ -186,7 +186,7 @@
   data-git-toolbar
 >
   <div
-    class="flex w-[228px] min-w-0 shrink-0 gap-0.5 px-1 @max-[1000px]/content:w-[200px] @max-[860px]/content:w-auto @max-[860px]/content:max-w-[40%]"
+    class="flex w-[228px] min-w-0 shrink-0 gap-0.5 px-1 @max-[1100px]/content:w-[200px] @max-[860px]/content:w-auto @max-[860px]/content:max-w-[40%]"
   >
     {#if several || worktree}
       <RepoMenu {projectId} where="tab" offset={10} alignOffset={6}>
@@ -253,11 +253,13 @@
       {/each}
     </div>
   {/if}
-  <div class="w-[364px] shrink-0 @max-[1000px]/content:w-80 @max-[860px]/content:hidden"></div>
+  <div class="w-[364px] shrink-0 @max-[1100px]/content:w-80 @max-[860px]/content:hidden"></div>
 </div>
 
 <style>
-  :global(.selector) {
+  :global(.selector),
+  /* The caption's named size brings a line height of its own. */
+  .caption {
     line-height: 1.3;
   }
 </style>

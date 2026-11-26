@@ -1,5 +1,6 @@
-// Format on save runs for the user's own saves only (W4-10): Ctrl+S and Save All ask the
-// buffer services first; autosave never does (it would reformat while the user types).
+// Format on save runs for the user's own saves and when the focus leaves the file (W4-10): those ask
+// the buffer services first; the autosave of a pause never does (it would reformat while the user
+// types).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RootInfo } from '$lib/ipc/bindings';
@@ -56,16 +57,19 @@ beforeEach(() => {
 });
 
 describe('saves and the buffer services', () => {
-  it('autosave never asks them', async () => {
-    const { doc } = await open();
+  it('the autosave of a pause never asks them, the one of a file that is left does', async () => {
+    const { doc, buffer } = await open();
     // Autosave saves through the document (autosave.ts).
     expect(await doc.save()).toBe('saved');
     expect(asked.count).toBe(0);
+    buffer.apply({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
+    expect(await doc.save(true)).toBe('saved');
+    expect(asked.count).toBe(1);
   });
 
   it('Ctrl+S and Save All ask them once each', async () => {
     const { store, buffer } = await open();
-    expect(await buffer.save({ explicit: true })).toBe('saved');
+    expect(await buffer.save({ format: true })).toBe('saved');
     expect(asked.count).toBe(1);
     buffer.apply({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
     await store.saveAll();
@@ -76,7 +80,7 @@ describe('saves and the buffer services', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     asked.fails = true;
     const { store, doc, buffer } = await open();
-    expect(await buffer.save({ explicit: true })).toBe('saved');
+    expect(await buffer.save({ format: true })).toBe('saved');
     expect(doc.isDirty).toBe(false);
     buffer.apply({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
     expect(await store.saveForQuit([doc])).toEqual([]);
@@ -87,7 +91,7 @@ describe('saves and the buffer services', () => {
 
   it('a save that is not wanted any more after the services writes nothing', async () => {
     const { doc, buffer } = await open();
-    expect(await buffer.save({ explicit: true, wanted: () => false })).toBe('skipped');
+    expect(await buffer.save({ format: true, wanted: () => false })).toBe('skipped');
     expect(asked.count).toBe(1);
     expect(doc.isDirty).toBe(true);
   });
