@@ -24,6 +24,7 @@
   } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
+  import { cn } from '$lib/utils';
 
   let {
     page,
@@ -46,9 +47,11 @@
     siteState({ local, url: info?.url ?? null, certificate: info?.error === 'certificate' }),
   );
   let web = $derived(info?.web ?? []);
+  /** The site's origin; none for a file, nor for a page without one (`about:blank` has "null"). */
   let origin = $derived.by(() => {
     try {
-      return local || !info ? null : new URL(info.url).origin;
+      const at = local || !info ? null : new URL(info.url).origin;
+      return at && at !== 'null' ? at : null;
     } catch {
       return null;
     }
@@ -75,13 +78,14 @@
   let host = $derived(origin ? new URL(origin).host : null);
   let managed = $derived(browser.status?.managed.blockExternal === true);
 
-  const STATE: Readonly<Record<SiteState, { icon: IconComponent; text: MessageKey }>> = {
+  /** How the page is connected; for nothing that arrived yet, no word: it would not be true. */
+  const STATE: Readonly<Record<SiteState, { icon: IconComponent; text: MessageKey | null }>> = {
     https: { icon: Lock, text: 'browser.state.encrypted' },
     http: { icon: TriangleAlert, text: 'browser.state.plain' },
     certificate: { icon: TriangleAlert, text: 'browser.state.certificate' },
     loopback: { icon: Laptop, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
-    none: { icon: Globe, text: 'browser.state.plain' },
+    none: { icon: Globe, text: null },
   };
   const FEATURE: Readonly<Record<SiteFeature, { icon: IconComponent; text: MessageKey }>> = {
     camera: { icon: Video, text: 'browser.feature.camera' },
@@ -90,9 +94,13 @@
     clipboardRead: { icon: Clipboard, text: 'browser.feature.clipboardRead' },
   };
   let Icon = $derived(STATE[site].icon);
-  let stateText = $derived(
-    site === 'file' && web.length === 0 ? t('browser.state.offline') : t(STATE[site].text),
-  );
+  let stateText = $derived.by(() => {
+    if (site === 'file' && web.length === 0) return t('browser.state.offline');
+    const text = STATE[site].text;
+    return text ? t(text) : null;
+  });
+  /** A warning is in the attention tone, as on the field's mark. */
+  let warns = $derived(site === 'http' || site === 'certificate');
 
   // What this profile answered for the site is read when the popover opens.
   $effect(() => {
@@ -123,10 +131,10 @@
     data-measure="browser-site"
   >
     <div class="flex items-center gap-3">
-      <Icon size={17} class="shrink-0" />
+      <Icon size={17} class={cn('shrink-0', warns && 'text-attention')} />
       <div class="grid min-w-0 leading-snug">
         <span class="truncate font-semibold" data-browser-site-title>{title}</span>
-        <span class="text-muted">{stateText}</span>
+        {#if stateText}<span class="text-muted" data-browser-site-state>{stateText}</span>{/if}
       </div>
     </div>
 

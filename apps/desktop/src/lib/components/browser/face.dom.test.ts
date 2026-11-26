@@ -14,6 +14,7 @@ import AskStrip from './AskStrip.svelte';
 import IdentityMenu from './IdentityMenu.svelte';
 import MoreMenu from './MoreMenu.svelte';
 import PageState from './PageState.svelte';
+import SitePopover from './SitePopover.svelte';
 
 const PROFILES: BrowserProfile[] = [
   { id: 'b1', label: 'Personal', color: '#8457c9', keepData: false },
@@ -413,6 +414,39 @@ describe('the address', () => {
     await press('Escape');
     expect(drop).toHaveBeenCalledWith('browser:1');
     expect(document.activeElement).not.toBe(field());
+  });
+});
+
+describe('what is known of the site (2.3)', () => {
+  function popover(url: string, change: (page: Page) => void = () => {}): void {
+    const page = new Page('browser:1', { kind: 'private' }, null);
+    page.tab = 7;
+    page.info = tabInfo(url);
+    change(page);
+    show(SitePopover, { page, open: true, anchor: null, opener: null });
+  }
+  const head = () => $('[data-browser-site-popover] svg');
+
+  it('warns of a plain connection in the tone of the field’s mark', async () => {
+    popover('http://plain.example.org/path');
+    await settle();
+    expect(text($('[data-browser-site-title]'))).toBe('plain.example.org');
+    expect(text($('[data-browser-site-state]'))).toBe('Not encrypted');
+    expect(head().classList.contains('text-attention')).toBe(true);
+  });
+
+  it('says nothing of a connection where nothing has arrived', async () => {
+    // Refused on its way from a blank tab: only what was blocked is known.
+    popover('about:blank', (p) => {
+      p.fresh = true;
+      p.last = 'https://example.org/';
+      p.blocked = [{ what: 'navigation', reason: 'vendor', host: 'claude.ai', count: 1 }];
+    });
+    await settle();
+    expect(text($('[data-browser-site-title]'))).toBe('example.org');
+    expect(document.querySelector('[data-browser-site-state]')).toBeNull();
+    expect(text($('[data-browser-site-popover]'))).not.toMatch(/encrypted/iu);
+    expect(head().classList.contains('text-attention')).toBe(false);
   });
 });
 
