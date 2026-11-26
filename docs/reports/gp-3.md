@@ -29,10 +29,12 @@ Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838f
 ## Deviations
 
 1. (Resolved in the sync.) Hosts, signing and keys were written against 6.17 before GP-2 landed; they now run on its commands, and `hosts: null`, the flag `git-profiles-nohosts`, the scene `sgp-nohosts`, the code `notBuilt` and the UI's no-reply addresses are gone.
-2. Connect a host: "Sign in with" is a select at the left of the foot, not a card row, so the drawn state keeps its 364 px with the methods a real computer has.
+2. Connect a host: "Sign in with" is the card row of spec 2.2 (since the review). Every computer has more than one way to sign in to gitlab.com (Credential Manager, SSH key, token), so the drawn state `ref:shost` has that row under Address and is 413 high, not the picture's 364; the picture draws a computer with one way. The lead may want the picture updated.
 3. The machine profile shows "Signing key" only once Monolith chose one (it signs with the key of the user's Git settings): the picture has no such row.
 4. 2.6, 2.7 (browser) and the store's `profileOfProject`, `profileOfHost`, `retire` are void (R27). `ProfileSelect` and the Projects cards are GP-4's.
-5. Flags `git-identity-own|none|drift` (spec: `git-own|none|drift`; `git-none` is GT-2's). Input fields are the DS's 30 and 32 px (drawn 28 and 32). Select menus have their own width (drawn 322).
+5. Flags `git-identity-own|none|drift` (spec: `git-own|none|drift`; `git-none` is GT-2's). Input fields are the DS's 30 and 32 px (drawn 28 and 32). The open host row's menus and the signing key's are 322 wide (since the review); the Connect dialog's selects keep their own width (the spec gives none).
+7. The commit chip in the `none` state may be 200 wide (spec 170): "Choose a Git profile" needs 115 px of words and is never cut. An identity not read yet shows a neutral ring without words and the chip is off (spec silent).
+8. "Published by {host}" names GitHub, GitLab, Bitbucket and Azure DevOps by the grid's words; Codeberg, the fifth host whose keys the core pins, is named by its address (`codeberg.org`), as no word of 2.9 is its name.
 6. The first commit (e8953b69) also carries the removal of `AuthorRing` and `git/authors.ts`, staged before it.
 
 ## Sync (2026-11-26)
@@ -51,6 +53,27 @@ Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838f
 | `cargo test -p monolith-desktop` | 579 pass, 1 ignored |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | after `main` 93e93169 (FE-1) merged: one conflict, the dev mock areas (both stay after git); bindings regenerated, unchanged | `check.ps1 -Fast` 8 passed; `pnpm -C apps/desktop test` 195 files, 2482 tests and 92 pass; `cargo test -p monolith-desktop` 576 pass, 1 ignored |
+
+## Review fixes (2026-11-26)
+
+Independent reviewers found 27 problems on `task/gp-3`; each was checked against the code, the core and the pictures, and fixed (none rejected; two were the same finding).
+
+- Sign-in: Cancel or Esc while a sign-in starts ends it once the core gives its id (`port.cancel`); a dialog opened anew hears nothing of an earlier sign-in, and options read for a closed dialog start nothing.
+- A host row's "Sign in with" no longer calls `git_host_update { method }` (which ends the sign-in at once): it opens "Sign in to {name}" on that way (`AgainRequest.method`), so the old sign-in stays until the new one is made. The dev mock's `update` signs a host out when its way changes, as the core does.
+- Every open host row has "Commit email"; an SSH-key host also "Key" (spec order). Its menus and the signing key's are 322 wide (Select's new `menuWidth`).
+- Addresses follow the core's `host_address` (scp form on any tile, users only for SSH, `<org>.visualstudio.com`, ports as `u16`, the core's own test cases); the Azure start `dev.azure.com/` is not an error; a repository's "Sign in" passes the remote's whole address and is "Sign in to {name}" without the grid, the address fixed, an unknown https host as `https`.
+- OpStrip read the action after it had turned into "Try again", so "Connect" of an unknown host key never started at the key; it now keeps the pressed action.
+- `git-profiles-changed` reads again every repository the window shows (newest answer kept); the repository menu's sign-in line reads through the same identities.
+- Menu rows and a pick carry the e-mail of that profile's host on the push remote; a pick's failure is said with the 6.19 words; an identity not read yet is `unknown`, not "Choose a Git profile".
+- Faces: the host key whole on its own line, "Published by" the host whose key it is; no "The code to enter" label (key removed); "Sign in with" a card row; Key and Account selects at their own width; switching signing on says why keys cannot be read, Esc gives the focus back to the switch; the drift dot 7 px at the ring's top right; the Author card's line under Name; host rows' second line at 1.4; the head's gap 8; "New profile" in the nav colour; the chip at rest under its open menu and never cutting "Choose a Git profile"; without Git the words in the error colour and hosts shut.
+- New scenes: `shost-checking`, `shost-hostkey-codeberg`, `sgp-signing-esc`, `gitm-busy`, `gitr-signin`, `gitr-hostkey`.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 195 files, 2494 tests pass; viewers 6 files, 92 pass |
+| `cargo test -p monolith-desktop --lib git_profiles`; `-p monolith-core --lib git_profile` | 45 pass; 6 pass |
+| 185 scenes over Vite on 1540 (`sgp-*`, `shost-*`, `gitm-*`, `gitr-*`, `ref:`/`ref-light:` of every Settings screen and gitm, gitr, AS-1's `settings-*`) | all captured; `settings-project-menu-light` timed out once and passed when run again; new and changed ones looked at |
 
 ## Not verified
 
