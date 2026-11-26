@@ -17,7 +17,8 @@ Branch `task/ch-1` (worktree s9), built on main `9fe8eedc` (DS-3 landed) with `t
 - Vite dev mocks (port 1590): `ref:work|one|limit|moved|changes` in both themes pass `sizes.mjs` (column 700, first bubble 304 x 38, lines and foot 26, notice 700 x 42) and match the pictures in the transcript; opened work, every failure cause, todos, queue, Changed files, narrow; opening 2,000 steps: longest frame 12.3 ms, scrolling p95 6.1 ms; a row in view stays put while a reply streams and ends with the view scrolled up.
 
 ## Deviations
-- Copy under the last answer shows while its foot is pointed at or focused: the pictures draw the foot without it.
+- Copy stands under the last answer at all times (H19, 7.3), though the pictures draw the foot without it.
+- A PDF page's thumbnail and lightbox say "Page 3", not 2.8's "Page 3 of 12": a read's facts hold the pages it took, never the document's count.
 - The dock still shows today's card in the composer's place (CardDock is CH-2); the card's bare keys are gone now. The composer's own Esc still interrupts (PromptBox, CH-3).
 - `accountMoved`, `accountMoveUndone`, `handedOff` are parsed here with `{ from: { name }, to: { name } }`; Undo shows only with a handler (AS-3); `continueFailed` has no action yet; a gone conversation offers New chat (no summary dialog yet).
 - A process that exits in a turn becomes the line `exit` (or `start` before init) in the timeline; a stop or app exit is "Stopped". Codex-only causes are left out (no Codex now).
@@ -43,6 +44,7 @@ What had waited, done now:
 - The scene `activity-esc` (Esc and the kept note, both gone) is `activity-stop-key`: Ctrl+. while background work runs stops the turn, the spared tasks run on, no dialog.
 - The live scenes of the chat ran against the dev app with fake-claude (`MONOLITH_HOME=…\Monolith-dev\ch-1`, 1590/9309) and were brought up to date: `live-retry` clicks Try again, `live-bg` opens Started agents only while its agent works, `live-activity` presses Ctrl+. in the chat's column (in the Agents panel it does nothing, as 2.20 says), `live-checklist-on` uses Settings › General, `live-workflows` opens New chat with Ctrl+N.
 - Still waiting, as above: CardDock and the composer's Esc (CH-2, CH-3), Undo of a move and the summary dialog (AS-3), warnings (CT-1), `turnFiles` (FE-1), reveal from Search (SH-3) and from the Agents panel's own rows (AI-2).
+- Still waiting: `components/chat/panel/PlanTab.svelte` and `panel/plan.ts`. Section 8 removes the panel's plan tab, and `TodosTab` is gone, but SH-2's `shell/views/DocTab.svelte` shows the plan through `PlanTab`, and `sessions/approvals.test.ts` renders it (`planFileName` too). CH-2 deletes both when its `PlanDocument` takes the `doc` tab.
 
 | What | Result |
 |---|---|
@@ -52,6 +54,27 @@ What had waited, done now:
 | `ref:work\|one\|limit\|moved\|changes`, dark and light, Vite mocks on 1590 | pass `sizes.mjs`; the transcript as in the pictures (the header's chip, the composer and the panels are other packages') |
 | The chat's mock scenes (`chat-*`, every `chat-failed-*`, `activity-checklist-*`, `activity-stop-key`) | all get there. `chat-long`: longest frame 30 ms opening 2,000 steps, scrolling p95 6.3 ms, with the machine at 100 % CPU; the commit before the merge measured the same 30 ms in the same minutes (the 12.3 ms above was a quiet machine) |
 | Live, fake-claude: sign-in, project, trust, `live-start`, `-agent`, `-answer`, `-interrupt`, `-crash`, `-retry`, `-stop`, `-denied`, `-reload`, `-bg`, `-activity`, `-checklist-on`, `-workflows` | the turns fold to "Worked" and open to their steps (Read, Ran, Used; "Denied by Auto mode", "Denied by a rule"), the question's record "Answered Color", "Stopped" after Ctrl+. and after the composer's Stop, "Claude stopped" with Details and Try again on the latest failure only, "Continued after Map the crates finished" for the CLI's own turn, "Started agents" while an agent works; all replayed the same after a reload |
+
+## After the review
+
+Sixteen findings, all checked against the code and fixed (none rejected); main `283e8da9` (AS-4, GP-2, CT-3) merged, `ui-debt.json` keeps what neither side took out (148).
+- Blocker, the transcript could not be scrolled: `VirtualList`'s `setTop` read the `scrollTop` state inside the effect that places the view, so every scroll placed it again with stale anchors and snapped back. The placement follows only a new layout (`untrack`), reads the position from the scroller, and takes anchors from the drawn rows when none were taken for that layout. Wheel, scrollbar, PageUp, Home, End, Alt+Up and reveal move the view and it stays (scene `chat-scroll`, which fails on the old code).
+- The column lines up with the dock beside a page and with a docked panel: the rows' padding gives back the list's 8 px scrollbar room on each edge (`webs`: text, last bubble and composer all 296 to 738; full width a centred 700 px column).
+- A `processExited` ends only a turn the CLI had (a confirmed message's, one it began, or while it worked): the restart before a send (Bypass, tools) no longer puts "Stopped" under the message just sent nor splits off its reply; an exit before the runtime took a message leaves it to the send's refusal.
+- N1: the send keeps a preview for images only and the bubble draws a picture only for an image; a PDF is its name chip.
+- Try again only on a turn a message of the user's began (a wakeup, a cron or an agent's end has none to send again; the line's other actions stay). After Try again or Compact, and Try again under a message not sent, the focus goes to the transcript, never to the page (`components/chat/focus.ts`, scenes `chat-failed-*-act`).
+- Copy stands under the last answer at all times (H19, 7.3).
+- Alt+Up and Alt+Down focus the bubble itself and the answers too, so Shift+F10 and the menu key open their menus (Copy, Branch from here; Copy answer, Copy selection).
+- The live line stays away while an agent of the turn runs and nothing of the main thread does, a checklist beside the agents included (`ref,chat-todos,open:working` shows only "Started agents").
+- PDF pages say "Page 3" (deviation above); the message's tooltip is month first with the year only when it is another (`formatDateTime`); the diff head's path link keeps room for its ring and Diff draws its ring inside (`--focus` reports nothing on `chat-work-open`).
+- The unit test of 300 steps asserts no wall clock; `chat-long` measures the frames. The fold scenes check the first row in view that is left (a foot may go when a new message makes another answer the last).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test`; `node --test scripts/*.test.mjs` | 2320 and 92 pass; 79 pass |
+| `cargo test -p monolith-adapter-claude -p fake-claude -p monolith-desktop -p runtime-tests` | 1252 passed, 0 failed, 1 ignored; bindings up to date |
+| `ref:work\|one\|limit\|moved\|changes` in both themes, `chat-scroll`, `-foot`, `-fold-holds`, `-open-holds`, `-long`, `-work-open`, `-todos`, `-narrow`, every `chat-failed-*` and `-act`, Vite mocks on 1590 | all get there and pass `sizes.mjs`; opening 2,000 steps: longest frame 24.3 ms, scrolling p95 6.3 ms |
 
 ## Not verified
 - The checklist line in the live app: fake-claude's turn that makes the list ends, and the CLI's next turn (after the workflow) does not touch it, so the line is gone before a capture (2.11; the mocks and unit tests show it).
