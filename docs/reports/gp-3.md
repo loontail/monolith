@@ -73,6 +73,7 @@ Independent reviewers found 27 problems on `task/gp-3`; each was checked against
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | `pnpm -C apps/desktop test` | 195 files, 2494 tests pass; viewers 6 files, 92 pass |
 | `cargo test -p monolith-desktop --lib git_profiles`; `-p monolith-core --lib git_profile` | 45 pass; 6 pass |
+| after `main` 67c3dfa7 (SH-3) merged: CommandPalette.svelte goes as on main; `shell/commands.ts` keeps `Command.params` and `commandLabel`, which SH-3's SearchList now ranks and shows commands by (`matchesCommand` goes); bindings regenerated, unchanged | `pnpm -C apps/desktop test` 199 files, 2566 tests and 92 pass; `cargo test -p monolith-desktop --lib git_profiles` 45 pass; `git-profiles-search`, `gitr-signin`, `ref:sgp`, `gitm-pick` captured and looked at; `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped |
 | 185 scenes over Vite on 1540 (`sgp-*`, `shost-*`, `gitm-*`, `gitr-*`, `ref:`/`ref-light:` of every Settings screen and gitm, gitr, AS-1's `settings-*`) | all captured; `settings-project-menu-light` timed out once and passed when run again; new and changed ones looked at |
 
 ## Not verified
