@@ -122,18 +122,6 @@ export const cards = area(['card.', 'form.'], {
   'card.doc.copyFailed': 'The plan was not copied',
   'card.doc.empty': 'This chat has no plan',
 
-  // The proposed edits of a call in the chat's Changes panel (components/cards/DiffView).
-  'card.diff.noFile': '(no file path)',
-  'card.diff.edit': 'edit {n}',
-  'card.diff.replaceAll': 'every occurrence',
-  'card.diff.whole': 'new content',
-  'card.diff.unchanged': '{count} unchanged lines',
-  'card.diff.show': 'Show the diff ({count} lines)',
-  'card.diff.showAll': 'Show all ({count} lines)',
-  'card.diff.shownOf': '{shown} of {count} lines',
-  'card.diff.plain': 'Large edit: shown as removed lines, then added lines',
-  'card.diff.comparing': 'Large edit: comparing the lines…',
-
   'form.error.required': 'Required.',
   'form.error.number': 'Enter a number.',
   'form.error.integer': 'Enter a whole number.',

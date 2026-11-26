@@ -4,7 +4,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import DiffView from '$lib/components/cards/DiffView.svelte';
 import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
 import { recordOf } from '$lib/chat/records';
 import { stepAnswer, stepMark } from '$lib/chat/steps';
@@ -192,11 +191,6 @@ describe('big diffs (CU-21)', () => {
     const request = bigWriteCard('s1', NOW);
     const diffs = editDiffs('Write', permissionPayload(request).input);
     expect(diffs?.[0]?.lines).toHaveLength(5000);
-    const opened = render(SlotHarness, {
-      props: { component: DiffView, props: { diffs, collapseBig: false } },
-    }).body;
-    expect(opened).toContain('data-diff-rows="5000"');
-    expect(opened).toContain(`data-diff-shown="${DIFF_ROW_CAP}"`);
     // In a card: one block of the file, at most 360 px high, its first 400 rows.
     const card = html(entry(request));
     expect(card).toContain('data-diff-block');
