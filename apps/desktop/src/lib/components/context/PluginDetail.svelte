@@ -1,6 +1,7 @@
 <script lang="ts">
   // A plugin's detail (context-tools.md 2.1, Plugins): its state, why it failed, its version and
-  // where it comes from; Reload for a failed one, and the chat's own "Turn off here".
+  // where it comes from; Reload for a failed one, and the chat's own "Turn off here" where a choice
+  // can name it (`name@marketplace`; a plugin that only failed may be known by its name alone).
   import { Button } from '$lib/components/ui';
   import { pluginDetail, type PluginItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -16,8 +17,8 @@
   let error = $derived(part.errors.get(item.key) ?? null);
   let off = $derived(item.state === 'offHere' || item.state === 'offNext');
 
-  function choose(next: boolean): void {
-    void sessions.extensions.choose(session, item.key, { kind: 'plugin', id: item.plugin, off: next });
+  function choose(id: string, next: boolean): void {
+    void sessions.extensions.choose(session, item.key, { kind: 'plugin', id, off: next });
   }
 </script>
 
@@ -36,12 +37,16 @@
     </Button>
   {/if}
   <span class="flex-1"></span>
-  {#if off}
-    <Button variant="quiet" size="sm" disabled={busy} onclick={() => choose(false)}>
+  {#if item.plugin === null}
+    <!-- No id: no choice can name it. -->
+  {:else if off}
+    {@const id = item.plugin}
+    <Button variant="quiet" size="sm" disabled={busy} onclick={() => choose(id, false)}>
       {t('ctx.turnOnHere')}
     </Button>
   {:else}
-    <Button variant="ghost" size="sm" disabled={busy} onclick={() => choose(true)}>
+    {@const id = item.plugin}
+    <Button variant="ghost" size="sm" disabled={busy} onclick={() => choose(id, true)}>
       {t('ctx.turnOffHere')}
     </Button>
   {/if}

@@ -142,10 +142,16 @@ function demoLoaded(world: MockWorld): Row {
     loadedPlugins: [
       {
         name: 'issue-kit',
-        source: 'issue-kit@market',
+        id: 'issue-kit@market',
+        marketplace: 'market',
         path: `${CONFIG}\\plugins\\cache\\market\\issue-kit\\1.2.0`,
       },
-      { name: 'ship', source: 'ship@market', path: `${CONFIG}\\plugins\\cache\\market\\ship\\0.9.0` },
+      {
+        name: 'ship',
+        id: 'ship@market',
+        marketplace: 'market',
+        path: `${CONFIG}\\plugins\\cache\\market\\ship\\0.9.0`,
+      },
       { name: 'monolith-bridge', own: true },
     ],
     pluginErrors: world.flags.has('ext-noerrors')
@@ -291,10 +297,16 @@ const REF_PLUGINS: Row = {
   loadedPlugins: [
     {
       name: 'issue-kit',
-      source: 'issue-kit@market',
+      id: 'issue-kit@market',
+      marketplace: 'market',
       path: `${CONFIG}\\plugins\\cache\\market\\issue-kit\\1.2.0`,
     },
-    { name: 'ui-kit', source: 'ui-kit@market', path: `${CONFIG}\\plugins\\cache\\market\\ui-kit\\0.4.0` },
+    {
+      name: 'ui-kit',
+      id: 'ui-kit@market',
+      marketplace: 'market',
+      path: `${CONFIG}\\plugins\\cache\\market\\ui-kit\\0.4.0`,
+    },
     { name: 'monolith-bridge', own: true },
   ],
   pluginErrors: [

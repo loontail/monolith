@@ -823,8 +823,11 @@ export function agentItems(
 export type PluginState = 'loaded' | 'failed' | 'offHere' | 'offNext' | 'onNext';
 
 export interface PluginItem extends Row {
-  /** The id the chat's choices use (`name@marketplace`, or the name). */
-  plugin: string;
+  /**
+   * The id the chat's choices use (`name@marketplace`); null when nothing told it (a plugin that
+   * only failed, named by its name): no choice can name it, so its detail offers none.
+   */
+  plugin: string | null;
   state: PluginState;
   version: string | null;
   from: string | null;
@@ -839,32 +842,58 @@ export interface PluginInput {
   running: boolean;
 }
 
-/** The Plugins group: loaded and failed plugins, and those this chat turned off. */
+/** A plugin id as settings files key it (`name@origin`), as the core checks it (`is_plugin_id`). */
+export function isPluginId(id: string): boolean {
+  const at = id.indexOf('@');
+  if (at < 0) return false;
+  const [name, origin] = [id.slice(0, at), id.slice(at + 1)];
+  const ok = (part: string) => part.length >= 1 && part.length <= 100 && /^[A-Za-z0-9._-]+$/u.test(part);
+  return ok(name) && ok(origin) && origin !== 'inline';
+}
+
+/**
+ * The Plugins group: loaded and failed plugins, and those this chat turned off; one row per
+ * plugin, whether a load error names it by its id or only by its name.
+ */
 export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
   const info = new Map((input.files?.plugins ?? []).map((p) => [p.name, p]));
   const errors = new Map<string, string | null>();
   for (const e of input.init?.pluginErrors ?? []) if (!errors.has(e.plugin)) errors.set(e.plugin, e.message);
+  /** The errors by the name part of what they name. */
+  const byName = new Map([...errors.keys()].map((named) => [named.split('@')[0] as string, named]));
   const offHere = new Set(input.choices.pluginsOff);
   const wasOff = new Set(input.launched.pluginsOff);
   const out: PluginItem[] = [];
-  const add = (name: string, id: string, marketplace: string | null, loaded: boolean) => {
-    if (out.some((p) => p.plugin === id)) return;
-    const failed = errors.has(name) || errors.has(id);
+  /** The same plugin: the same id, or the same name where one of them has no id. */
+  const same = (p: PluginItem, name: string, id: string | null) =>
+    id !== null && p.plugin !== null ? p.plugin === id : p.name === name;
+  const add = (name: string, id: string | null, marketplace: string | null, loaded: boolean) => {
+    if (out.some((p) => same(p, name, id))) return;
+    // By its id; else by its name, or, without an id of its own, any error of that name.
+    const error =
+      id !== null && errors.has(id)
+        ? id
+        : errors.has(name)
+          ? name
+          : id === null
+            ? (byName.get(name) ?? null)
+            : null;
     let state: PluginState;
-    if (offHere.has(id)) state = input.running && loaded && !wasOff.has(id) ? 'offNext' : 'offHere';
-    else if (wasOff.has(id) && input.running) state = 'onNext';
-    else state = failed ? 'failed' : 'loaded';
+    if (id !== null && offHere.has(id))
+      state = input.running && loaded && !wasOff.has(id) ? 'offNext' : 'offHere';
+    else if (id !== null && wasOff.has(id) && input.running) state = 'onNext';
+    else state = error !== null ? 'failed' : 'loaded';
     const own = info.get(name);
     const version = own?.version ?? null;
     out.push({
-      key: `plugin:${id}`,
+      key: `plugin:${id ?? name}`,
       plugin: id,
       name,
       source: version,
       state,
       version,
       from: marketplace ?? own?.from ?? null,
-      why: errors.get(name) ?? errors.get(id) ?? null,
+      why: error === null ? null : (errors.get(error) ?? null),
       mark: state === 'failed' ? 'failed' : state === 'loaded' ? 'done' : 'off',
       status:
         state === 'failed'
@@ -876,15 +905,18 @@ export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
   };
   for (const p of input.init?.plugins ?? []) {
     if (p.own) continue;
-    add(p.name, p.id ?? p.name, p.marketplace, true);
+    add(p.name, p.id !== null && isPluginId(p.id) ? p.id : null, p.marketplace, true);
   }
-  for (const name of errors.keys()) {
-    const id = name;
-    add(name.split('@')[0] as string, id, name.includes('@') ? (name.split('@')[1] as string) : null, false);
+  // A plugin that failed to load is known by what its error names: `name@marketplace` or the name.
+  for (const named of errors.keys()) {
+    const id = isPluginId(named) ? named : null;
+    const at = named.indexOf('@');
+    add(at < 0 ? named : named.slice(0, at), id, id === null ? null : named.slice(at + 1), false);
   }
   for (const id of [...offHere, ...wasOff]) {
-    const [name, marketplace] = id.split('@');
-    add(name as string, id, marketplace ?? null, false);
+    if (!isPluginId(id)) continue;
+    const at = id.indexOf('@');
+    add(id.slice(0, at), id, id.slice(at + 1), false);
   }
   return out;
 }
