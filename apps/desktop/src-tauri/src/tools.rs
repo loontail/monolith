@@ -869,6 +869,56 @@ mod tests {
         assert!(!s.trusted());
     }
 
+    /// Accept: the trust follows what Claude Code's own commands of Tools change in the folder (a
+    /// plugin's switch, a server added to `.mcp.json`) and a skill made, and does not when something
+    /// else changed beside it.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn trust_follows_a_plugin_a_server_and_a_skill_of_tools_alone() {
+        let s = setup();
+        let mcp = s.project.path.join(".mcp.json");
+        std::fs::write(&mcp, r#"{ "mcpServers": { "tracker": { "command": "npx" } } }"#).unwrap();
+        s.trust();
+        let project = Some(s.project.id.clone());
+
+        // A plugin's switch: the CLI writes `enabledPlugins` into the project's shared settings.
+        let shared = s.project_file("settings.json");
+        let file = SettingsFile::shared(s.project.path.clone());
+        let plugin = async { Ok(std::fs::write(&shared, r#"{ "enabledPlugins": { "kit@acme": false } }"#).unwrap()) };
+        own_change(&s.rt, project.as_ref(), Expected::Settings(file), plugin).await.unwrap();
+        assert!(s.trusted(), "a plugin's switch");
+
+        // A server the CLI added to `.mcp.json`.
+        let both = r#"{ "mcpServers": { "tracker": { "command": "npx" }, "notes": { "command": "uvx" } } }"#;
+        let server = async { Ok(std::fs::write(&mcp, both).unwrap()) };
+        own_change(&s.rt, project.as_ref(), Expected::Parts(vec![layer_part(".mcp.json", "notes")]), server)
+            .await
+            .unwrap();
+        assert!(s.trusted(), "a server added");
+
+        // A skill made in the project's `.claude`.
+        let root = s.project.path.join(".claude");
+        let skill = async { skills_admin::create(&root, "release-notes", "").map_err(skill_refused) };
+        own_change(&s.rt, project.as_ref(), Expected::Parts(new_skill_parts(&root, "release-notes")), skill)
+            .await
+            .unwrap();
+        assert!(root.join("skills").join("release-notes").join("SKILL.md").is_file());
+        assert!(s.trusted(), "a skill made");
+
+        // The CLI's server, and a hook nobody asked for in the same folder: the trust is asked again.
+        let three = r#"{ "mcpServers": { "tracker": { "command": "npx" }, "notes": { "command": "uvx" }, "db": { "command": "db" } } }"#;
+        let hook = r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "x" }] }] } }"#;
+        let local = s.project_file("settings.local.json");
+        let foreign = async {
+            std::fs::write(&mcp, three).unwrap();
+            Ok(std::fs::write(&local, hook).unwrap())
+        };
+        own_change(&s.rt, project.as_ref(), Expected::Parts(vec![layer_part(".mcp.json", "db")]), foreign)
+            .await
+            .unwrap();
+        assert!(!s.trusted(), "a foreign change beside");
+    }
+
     #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_with_a_key_stays_in_its_file() {

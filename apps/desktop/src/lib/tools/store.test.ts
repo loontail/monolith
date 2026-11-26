@@ -431,6 +431,122 @@ describe('Add', () => {
     expect(port.search).toHaveBeenCalledOnce();
   });
 
+  it('of a server by hand: an empty form, an address typed into it, and its plan on a click', async () => {
+    await store.open('work');
+    port.plan.mockResolvedValue(ok({ blocked: null } as never));
+    store.startAdd();
+    const s = store.add?.server;
+    if (!s) throw new Error('no Add');
+    s.byHand();
+    expect([s.phase, s.name, s.form.command, s.form.url]).toEqual(['form', '', '', '']);
+    s.name = 'tracker';
+    s.form = { ...s.form, runs: 'address', url: 'https://mcp.tracker.example.invalid/mcp' };
+    s.addRow('headers');
+    const header = s.form.headers[0];
+    if (!header) throw new Error('no row');
+    s.setRow('headers', header.id, { name: 'Authorization', value: 'not-a-real-value' });
+    // Not the user's own click: nothing is planned.
+    await s.review({ isTrusted: false, detail: 1 });
+    expect(port.plan).not.toHaveBeenCalled();
+    await s.review(CLICK);
+    expect(s.phase).toBe('review');
+    expect(port.plan.mock.calls[0]?.[2]).toEqual({
+      kind: 'manual',
+      name: 'tracker',
+      scope: 'user',
+      server: {
+        kind: 'remote',
+        transport: 'http',
+        url: 'https://mcp.tracker.example.invalid/mcp',
+        headers: [{ name: 'Authorization', value: 'not-a-real-value', secret: true }],
+        oauth: null,
+      },
+    });
+  });
+
+  it('of a server from a registry: the picked entry, its option and its values', async () => {
+    await store.open('work');
+    const registry = {
+      id: 'official',
+      name: 'MCP Registry',
+      url: 'https://registry.example.invalid',
+      on: true,
+      custom: false,
+    };
+    const entry = {
+      name: 'io.example/weather',
+      title: 'Weather',
+      description: null,
+      version: '1.2.0',
+      status: 'active',
+      publishedAt: null,
+      repositoryUrl: null,
+      websiteUrl: null,
+      suggestedName: 'weather',
+      options: [
+        {
+          id: 'package:0',
+          kind: 'npm',
+          target: '@example/weather-mcp',
+          version: '1.2.0',
+          installable: true,
+          reason: null,
+          inputs: [
+            {
+              id: 'env:WEATHER_KEY',
+              label: 'WEATHER_KEY',
+              place: 'env',
+              description: null,
+              required: true,
+              secret: true,
+              default: null,
+              placeholder: null,
+              choices: [],
+              format: 'string',
+              repeated: false,
+            },
+          ],
+        },
+      ],
+    };
+    port.registries.mockResolvedValue(ok([registry]));
+    port.search.mockResolvedValue(
+      ok({
+        registryId: 'official',
+        query: 'weather',
+        entries: [entry],
+        nextCursor: null,
+        asOf: 0,
+        cached: false,
+        skipped: 0,
+      }),
+    );
+    port.plan.mockResolvedValue(ok({ blocked: null } as never));
+    store.startAdd();
+    const s = store.add?.server;
+    if (!s) throw new Error('no Add');
+    s.type('weather');
+    await s.search(CLICK);
+    expect(port.search).toHaveBeenCalledOnce();
+    const found = s.entries[0];
+    if (!found) throw new Error('no entry');
+    s.pick(found);
+    expect([s.phase, s.name, s.option?.id]).toEqual(['form', 'weather', 'package:0']);
+    s.inputs = { ...s.inputs, 'env:WEATHER_KEY': 'not-a-real-value' };
+    await s.review(CLICK);
+    expect(s.phase).toBe('review');
+    expect(port.plan.mock.calls[0]?.[2]).toMatchObject({
+      kind: 'registry',
+      name: 'weather',
+      scope: 'user',
+      registryId: 'official',
+      entry: 'io.example/weather',
+      version: '1.2.0',
+      option: 'package:0',
+      inputs: { 'env:WEATHER_KEY': 'not-a-real-value' },
+    });
+  });
+
   it('of a plugin with a declared command: shown first, run only on the second click', async () => {
     await store.open('work');
     const entry = {
