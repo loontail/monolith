@@ -11,7 +11,7 @@ import type {
   GitToolsView,
   HostOptions,
   HostPatch,
-  HostsPort,
+  HostSignOut,
   IdentityChoice,
   ProfilePatch,
   RemovePlan,
@@ -37,9 +37,16 @@ export type ProfilesDialog =
       readonly kind: 'remove';
       readonly id: string;
       readonly plan: RemovePlan | null;
-      readonly failed: string | null;
+      readonly failed: CommandError | null;
     }
-  | { readonly kind: 'disconnect'; readonly profileId: string; readonly host: GitHostView };
+  | {
+      readonly kind: 'disconnect';
+      readonly profileId: string;
+      readonly host: GitHostView;
+      /** What Disconnect does to the sign-in, once the core said it. */
+      readonly plan: HostSignOut | null;
+      readonly failed: CommandError | null;
+    };
 
 /** What a page or the commit button asks of the window (Settings, its dialogs). */
 export interface ProfilesShell {
@@ -50,8 +57,6 @@ export interface ProfilesShell {
 
 /** A host's sign-in is checked when its row opens, at most this often, ms. */
 const CHECK_MS = 5 * 60_000;
-
-const noCore = (message: string): CommandError => ({ kind: 'unavailable', code: 'noCore', message });
 
 export class GitProfilesStore {
   profiles = $state.raw<readonly GitProfileView[]>([]);
@@ -104,11 +109,6 @@ export class GitProfilesStore {
         void this.reload();
       },
     );
-  }
-
-  /** The host commands are there (GP-2). */
-  get hosts(): boolean {
-    return this.#port().hosts !== null;
   }
 
   /** Git itself is not installed: hosts and keys cannot be used. */
@@ -216,7 +216,7 @@ export class GitProfilesStore {
     this.dialog =
       plan.status === 'ok'
         ? { kind: 'remove', id, plan: plan.data, failed: null }
-        : { kind: 'remove', id, plan: null, failed: plan.error.message };
+        : { kind: 'remove', id, plan: null, failed: plan.error };
   }
 
   /** Removes a profile; null, or why it could not be. What stayed is said. */
@@ -306,44 +306,46 @@ export class GitProfilesStore {
     this.#shell.openSettings(profileId, dialog);
   }
 
-  /** A failure's "Sign in": the Connect dialog for the repository's profile, over the window. */
+  /**
+   * A failure's "Sign in": the Connect dialog for the repository's profile, over the window. A host
+   * the profile has signs in again (with `method` when one is asked for), another one connects.
+   */
   signIn(profileId: string | null, prefill: Prefill): void {
     const profile = this.view(profileId) ?? this.profiles[0];
     if (!profile) return this.openSettings();
-    if (!this.hosts) return this.openSettings(profile.id);
+    const address = prefill.address?.toLowerCase();
     const known = profile.hosts.find(
-      (h) => h.address === prefill.address && (!prefill.kind || h.kind === prefill.kind),
+      (h) => h.address.toLowerCase() === address && (!prefill.kind || h.kind === prefill.kind),
     );
-    if (known) this.flow.again(profile, known);
+    if (known) this.flow.again(profile, known, prefill);
     else this.flow.connect(profile, prefill);
   }
 
   // ---- Hosts and keys (GP-2) ----
 
-  #withHosts<T>(run: (port: HostsPort) => Promise<Result<T>>): Promise<Result<T>> {
-    const port = this.#port().hosts;
-    return port ? run(port) : Promise.resolve({ status: 'error', error: noCore('no host commands') });
+  get #hosts() {
+    return this.#port().hosts;
   }
 
   /** Connect a host to the selected profile. */
   connect(profileId: string, prefill: Prefill = {}): void {
     const profile = this.view(profileId);
-    if (profile && this.hosts) this.flow.connect(profile, prefill);
+    if (profile) this.flow.connect(profile, prefill);
   }
 
   /** "Sign in again", "Check", "Replace token". */
   againHost(host: GitHostView): void {
     const profile = this.view(host.profileId);
-    if (profile && this.hosts) this.flow.again(profile, host);
+    if (profile) this.flow.again(profile, host);
   }
 
   /** How the host's sign-in can be made on this computer. */
   hostOptions(host: GitHostView): Promise<Result<HostOptions>> {
-    return this.#withHosts((port) => port.options(host.profileId, host.kind, host.address));
+    return this.#hosts.options(host.profileId, host.kind, host.address);
   }
 
   async updateHost(host: GitHostView, patch: HostPatch): Promise<CommandError | null> {
-    const saved = await this.#withHosts((port) => port.update(host.id, patch));
+    const saved = await this.#hosts.update(host.id, patch);
     if (saved.status === 'error') return saved.error;
     this.#replace(saved.data.profile);
     return null;
@@ -351,23 +353,30 @@ export class GitProfilesStore {
 
   /** Opening a row checks its sign-in, at most every five minutes. */
   async checkHost(host: GitHostView): Promise<void> {
-    const port = this.#port().hosts;
     const last = this.#checked.get(host.id);
-    if (!port || (last !== undefined && this.#now() - last < CHECK_MS)) return;
+    if (last !== undefined && this.#now() - last < CHECK_MS) return;
     this.#checked.set(host.id, this.#now());
-    const checked = await port.check(host.id);
+    const checked = await this.#hosts.check(host.id);
     if (checked.status !== 'ok') return;
     const profile = this.view(host.profileId);
     if (profile)
       this.#replace({ ...profile, hosts: profile.hosts.map((h) => (h.id === host.id ? checked.data : h)) });
   }
 
-  askDisconnect(host: GitHostView): void {
-    this.dialog = { kind: 'disconnect', profileId: host.profileId, host };
+  /** "Disconnect": the question says what goes, as the core worked it out. */
+  async askDisconnect(host: GitHostView): Promise<void> {
+    const asked = { kind: 'disconnect', profileId: host.profileId, host } as const;
+    this.dialog = { ...asked, plan: null, failed: null };
+    const plan = await this.#hosts.disconnectPlan(host.id);
+    if (this.dialog?.kind !== 'disconnect' || this.dialog.host.id !== host.id) return;
+    this.dialog =
+      plan.status === 'ok'
+        ? { ...asked, plan: plan.data, failed: null }
+        : { ...asked, plan: null, failed: plan.error };
   }
 
   async disconnect(host: GitHostView): Promise<CommandError | null> {
-    const saved = await this.#withHosts((port) => port.disconnect(host.id));
+    const saved = await this.#hosts.disconnect(host.id);
     if (saved.status === 'error') return saved.error;
     this.#replace(saved.data.profile);
     this.#checked.delete(host.id);
@@ -376,25 +385,26 @@ export class GitProfilesStore {
   }
 
   signingKeys(profileId: string): Promise<Result<SigningKeyView[]>> {
-    return this.#withHosts((port) => port.signingKeys(profileId));
+    return this.#hosts.signingKeys(profileId);
   }
 
   async setSigning(profileId: string, on: boolean, keyId: string | null): Promise<CommandError | null> {
-    const saved = await this.#withHosts((port) => port.setSigning(profileId, on, keyId));
+    const saved = await this.#hosts.setSigning(profileId, on, keyId);
     if (saved.status === 'error') return saved.error;
     this.#replace(saved.data.profile);
     return null;
   }
 
   sshKeys(): Promise<Result<SshKeyView[]>> {
-    return this.#withHosts((port) => port.sshKeys());
+    return this.#hosts.sshKeys();
   }
 
-  createSshKey(name: string): Promise<Result<SshKeyView>> {
-    return this.#withHosts((port) => port.createSshKey(name));
+  /** "New SSH key"; made for a profile, its comment is the profile's e-mail. */
+  createSshKey(name: string, profileId: string | null): Promise<Result<SshKeyView>> {
+    return this.#hosts.createSshKey(name, profileId);
   }
 
   publicKey(keyId: string): Promise<Result<string>> {
-    return this.#withHosts((port) => port.publicKey(keyId));
+    return this.#hosts.publicKey(keyId);
   }
 }

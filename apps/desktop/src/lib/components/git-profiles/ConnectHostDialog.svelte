@@ -22,8 +22,11 @@
     ADDRESS,
     codeWords,
     HOST_LETTER,
+    hostKeys,
     KIND_NAME,
     METHOD_NAME,
+    refusalText,
+    sshKeyDetail,
     TILE_KINDS,
     useToken,
   } from '$lib/git-profiles/model';
@@ -36,6 +39,8 @@
   const flow = gitProfiles.flow;
   /** The row "Another account" of the accounts. */
   const ANOTHER = '';
+  /** The row "Default key": SSH chooses the key itself. */
+  const DEFAULT_KEY = '';
 
   let keys = $state.raw<readonly SshKeyView[]>([]);
   let making = $state(false);
@@ -44,7 +49,7 @@
   let again = $derived(flow.againHost);
   let step = $derived(flow.step);
   let running = $derived(flow.running);
-  let method = $derived<SignInMethod | null>(flow.method ?? flow.methods[0] ?? null);
+  let method = $derived<SignInMethod | null>(flow.chosenMethod);
   let address = $derived(flow.readAddress ?? flow.address.trim());
 
   const BADGES = { github, gitlab, bitbucket, gitea, azureDevops: azure, ssh } as const;
@@ -68,15 +73,13 @@
       : [],
   );
   let keyChoices = $derived<Choice[]>([
-    { value: 'default', label: t('gitProfiles.host.defaultKey') },
-    ...keys.map((k): Choice => ({ value: k.id, label: k.name, detail: k.detail })),
+    { value: DEFAULT_KEY, label: t('gitProfiles.host.defaultKey') },
+    ...keys.map((k): Choice => ({ value: k.id, label: k.name, detail: sshKeyDetail(k) })),
   ]);
-  let failure = $derived.by(() => {
-    const failed = flow.failure;
-    if (!failed) return null;
-    const words = codeWords(failed.code);
-    return words ? t(words, { address }) : failed.message;
-  });
+  let failure = $derived(flow.failure ? refusalText(t, flow.failure, { address }, true) : null);
+  let optionsFailed = $derived(
+    flow.optionsFailed ? refusalText(t, flow.optionsFailed, { address }, true) : null,
+  );
   let addressProblem = $derived.by(() => {
     const problem = flow.addressProblem;
     return problem && problem !== 'empty'
@@ -110,7 +113,7 @@
 
   async function readKeys(): Promise<void> {
     const read = await gitProfiles.sshKeys();
-    if (read.status === 'ok') keys = read.data;
+    if (read.status === 'ok') keys = hostKeys(read.data);
   }
 
   function submit(event: SubmitEvent): void {
@@ -194,14 +197,14 @@
       <CardList density="settings">
         <SettingRow
           label={t('gitProfiles.connect.address')}
-          detail={addressProblem ?? undefined}
+          detail={addressProblem ?? optionsFailed ?? undefined}
           detailTone="error"
         >
           <Input
             bind:value={flow.address}
             placeholder={ADDRESS[flow.kind].example}
             disabled={running || again !== null}
-            invalid={addressProblem !== null}
+            invalid={addressProblem !== null || optionsFailed !== null}
             spellcheck={false}
             maxlength={300}
             class="w-[250px] shrink"
@@ -266,12 +269,12 @@
           <SettingRow label={t('gitProfiles.host.key')}>
             <Select
               label={t('gitProfiles.host.key')}
-              value={flow.sshKeyId ?? 'default'}
+              value={flow.sshKeyId ?? DEFAULT_KEY}
               items={keyChoices}
               disabled={running}
               class="w-[250px]"
               add={{ label: t('gitProfiles.keys.new'), onselect: () => (making = true) }}
-              onchange={(id) => (flow.sshKeyId = id === 'default' ? null : id)}
+              onchange={(id) => (flow.sshKeyId = id === DEFAULT_KEY ? null : id)}
             />
           </SettingRow>
         {/if}
@@ -299,7 +302,7 @@
       <span class="flex items-center gap-2 text-label text-muted" role="status" data-sign-in-waiting>
         <Spinner />{waiting}
       </span>
-    {:else if methods.length > 1 && !again && step.kind === 'form'}
+    {:else if methods.length > 1 && step.kind === 'form'}
       <!-- How it signs in: the default first; the rows a method needs come into the card. -->
       <Select
         label={t('gitProfiles.host.signInWith')}
@@ -335,6 +338,7 @@
 
 <NewKeyDialog
   open={making}
+  profileId={flow.profileId}
   onmade={(id) => {
     making = false;
     flow.sshKeyId = id;

@@ -6,7 +6,7 @@
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
-  import { codeWords, FIELD_WORDS, labelProblem, LIMITS } from '$lib/git-profiles/model';
+  import { codeWords, FIELD_WORDS, labelProblem, LIMITS, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
   import DetailHead from '../settings/DetailHead.svelte';
@@ -55,16 +55,14 @@
 
   async function saveLabel(label: string): Promise<string | null> {
     const refused = await gitProfiles.update(profile.id, { label });
-    if (refused === null) return null;
-    const words = codeWords(refused.code);
-    return words ? t(words) : refused.message;
+    return refused === null ? null : refusalText(t, refused);
   }
 
   async function retry(): Promise<void> {
     retrying = true;
     const refused = await gitProfiles.retry(profile.id);
     retrying = false;
-    retryFailed = refused?.message ?? null;
+    retryFailed = refused ? refusalText(t, refused) : null;
   }
 
   const reason = (code: string): string => {
@@ -122,4 +120,4 @@
   {#if retryFailed}<p class="text-label text-error" role="alert">{retryFailed}</p>{/if}
 {/if}
 
-{#if gitProfiles.hosts}<HostsCard {profile} />{/if}
+<HostsCard {profile} />

@@ -6,6 +6,7 @@
   import { Button, Select, SettingRow, Switch, type Choice } from '$lib/components/ui';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';
+  import { firstLine, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import NewKeyDialog from './NewKeyDialog.svelte';
 
@@ -30,9 +31,9 @@
   let keyShown = $derived(
     choosing || failed !== null || (profile.signing.on && (profile.signing.key !== null || !profile.machine)),
   );
-  let current = $derived(
-    keys?.find((k) => k.id === profile.signing.key?.value || k.name === profile.signing.key?.label) ?? null,
-  );
+  let current = $derived(keys?.find((k) => k.current) ?? null);
+  /** Its public half can be copied: an SSH key of this computer, not one the user's settings name. */
+  let copyable = $derived(current?.format === 'ssh' && !current.settings);
   let groups = $derived([
     {
       label: t('gitProfiles.keys.ssh'),
@@ -45,13 +46,13 @@
   ]);
 
   function choice(key: SigningKeyView): Choice {
-    return { value: key.id, label: key.name, detail: key.detail };
+    return { value: key.id, label: key.label, detail: key.detail };
   }
 
   async function readKeys(): Promise<readonly SigningKeyView[] | null> {
     const read = await gitProfiles.signingKeys(profile.id);
     if (read.status === 'error') {
-      keysFailed = read.error.message;
+      keysFailed = t('gitProfiles.keys.failed');
       return null;
     }
     keysFailed = null;
@@ -76,7 +77,10 @@
     const all = await readKeys();
     busy = false;
     if (!all) return;
-    if (all.length === 1 && all[0]) return use(all[0].id);
+    // The key it signed with before, else the one key that fits: no question.
+    const obvious = all.filter((k) => k.obvious);
+    const known = all.find((k) => k.current) ?? (obvious.length === 1 ? obvious[0] : undefined);
+    if (known) return use(known.id);
     choosing = true;
     open = true;
   }
@@ -87,15 +91,16 @@
     busy = false;
     choosing = false;
     failed = message(refused);
+    if (refused === null) keys = keys?.map((k) => ({ ...k, current: k.id === keyId })) ?? null;
   }
 
   function message(error: { code: string | null; message: string } | null): string | null {
     if (error === null) return null;
     if (error.code === 'signProbeFailed') {
-      const line = error.message.split(/\r?\n/u).find((l) => l.trim() !== '') ?? '';
+      const line = firstLine(error.message);
       return `${t('gitProfiles.error.signProbeFailed')}${line ? `: ${line}` : ''}`;
     }
-    return error.message;
+    return refusalText(t, error);
   }
 
   // Closing the menu without a choice turns the switch back off.
@@ -104,9 +109,12 @@
   });
 
   async function copy(): Promise<void> {
-    if (!current) return;
+    if (!current || !copyable) return;
     const key = await gitProfiles.publicKey(current.id);
-    if (key.status !== 'ok') return;
+    if (key.status !== 'ok') {
+      failed = refusalText(t, key.error);
+      return;
+    }
     try {
       await navigator.clipboard.writeText(key.data);
       copied = true;
@@ -127,7 +135,7 @@
     detailTone="error"
     data-setting-row="git-profile-signing-key"
   >
-    {#if current?.format === 'ssh'}
+    {#if copyable}
       <Button variant="ghost" size="sm" onclick={() => void copy()}>
         {copied ? t('ui.copied') : t('gitProfiles.copyPublicKey')}
       </Button>
@@ -154,6 +162,7 @@
 
 <NewKeyDialog
   open={making}
+  profileId={profile.id}
   onmade={(id) => {
     making = false;
     void readKeys().then(() => use(id));

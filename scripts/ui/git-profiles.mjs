@@ -213,7 +213,6 @@ export const scenes = {
       () => !document.querySelector("[data-master-add]") || "it is there",
     );
   }),
-  "sgp-nohosts": mock(`${SETTINGS},git-profiles-nohosts`, ready),
   "sgp-edit-email": mock(SETTINGS, async (p) => {
     await ready(p);
     await page(p).locator('[data-setting-row="git-profile-email"]').click();

@@ -3,6 +3,8 @@
 // user's answers go back to it. A token typed here is handed over once and forgotten.
 
 import type {
+  AgainRequest,
+  CommandError,
   ConnectRequest,
   FlowAnswer,
   GitHostView,
@@ -22,6 +24,7 @@ export interface Prefill {
   /** The repository the sign-in is for. */
   readonly repo?: string;
   readonly method?: SignInMethod;
+  /** An unknown SSH host key ("Connect"): the sign-in starts at once and stops at the host key. */
   readonly step?: 'hostKey';
 }
 
@@ -47,6 +50,9 @@ export interface FlowFailure {
   readonly message: string;
 }
 
+/** How long the typing of an address pauses before its options are read, ms. */
+const TYPING_MS = 300;
+
 /** The steps in which the dialog waits: a sign-in takes ten minutes at most (6.10), the core ends it. */
 export const RUNNING_STEPS: readonly FlowStep['kind'][] = ['starting', 'browser', 'window', 'checking'];
 
@@ -68,7 +74,8 @@ export class HostFlow {
   /** The last sign-in waited for the browser. */
   sawBrowser = $state(false);
   options = $state.raw<HostOptions | null>(null);
-  optionsFailed = $state<string | null>(null);
+  /** Why the ways to sign in could not be read (a banned host, an address the core refuses). */
+  optionsFailed = $state.raw<CommandError | null>(null);
   step = $state.raw<FlowStep>({ kind: 'form' });
   failure = $state.raw<FlowFailure | null>(null);
   /** The account chosen in the step "Which account". */
@@ -78,12 +85,15 @@ export class HostFlow {
   /** The repository the sign-in is for, where a repository asked. */
   repo = $state<string | null>(null);
 
-  #flowId: string | null = null;
+  #flowId: number | null = null;
   #asked = 0;
-  readonly #port: () => HostsPort | null;
+  /** The sign-in starts as soon as the ways to sign in are read ("Connect" of an unknown host key). */
+  #startOnRead = false;
+  #typing: ReturnType<typeof setTimeout> | undefined;
+  readonly #port: () => HostsPort;
   readonly #ondone: (host: GitHostView) => void;
 
-  constructor(port: () => HostsPort | null, ondone: (host: GitHostView) => void) {
+  constructor(port: () => HostsPort, ondone: (host: GitHostView) => void) {
     this.#port = port;
     this.#ondone = ondone;
   }
@@ -111,13 +121,18 @@ export class HostFlow {
     return this.options?.methods ?? [];
   }
 
+  /** How it signs in: the one chosen, else the default of this computer. */
+  get chosenMethod(): SignInMethod | null {
+    return this.method ?? this.options?.defaultMethod ?? this.methods[0] ?? null;
+  }
+
   /** The words of the primary button. */
   get primary(): 'signIn' | 'connect' | 'continue' | 'trust' | 'tryAgain' | 'use' {
     if (this.step.kind === 'account') return 'continue';
     if (this.step.kind === 'hostKey') return 'trust';
     if (this.step.kind === 'other') return 'use';
     if (this.failure) return 'tryAgain';
-    const method = this.method ?? this.methods[0];
+    const method = this.chosenMethod;
     if (method === 'sshKey' || method === 'token' || this.account !== null) return 'connect';
     return 'signIn';
   }
@@ -125,11 +140,12 @@ export class HostFlow {
   /** Everything the request needs is there. */
   get ready(): boolean {
     if (this.running || this.readAddress === null) return false;
-    const method = this.method ?? this.methods[0];
+    const method = this.chosenMethod;
     if (!method) return false;
     if (method === 'token' && this.token.trim() === '') return false;
-    if (method === 'token' && (this.kind === 'https' || this.kind === 'bitbucket') && this.user.trim() === '')
-      return false;
+    // Signing in again, the user of a token is the one the host has unless another is typed.
+    const userNeeded = this.kind === 'https' || this.kind === 'bitbucket';
+    if (method === 'token' && userNeeded && !this.againHost && this.user.trim() === '') return false;
     return true;
   }
 
@@ -141,19 +157,29 @@ export class HostFlow {
     const kind =
       prefill.kind ?? (prefill.address ? kindOfAddress(prefill.address) : null) ?? firstFreeKind(profile);
     this.#kind(kind, prefill.address);
-    if (prefill.method) this.method = prefill.method;
+    if (prefill.step === 'hostKey') {
+      this.method = 'sshKey';
+      this.#startOnRead = true;
+    } else if (prefill.method) this.method = prefill.method;
     this.open = true;
     void this.#readOptions();
   }
 
-  /** "Sign in again", "Check", "Replace token": the same dialog without the grid. */
-  again(profile: GitProfileView, host: GitHostView): void {
+  /**
+   * "Sign in again", "Check", "Replace token": the same dialog without the grid. `prefill.method`:
+   * another way than the host's (a sign-in that cannot list pull requests starts on an access
+   * token). An unknown host key starts the check at once when the host signs in with an SSH key;
+   * another way is only offered, the user changes it with a click.
+   */
+  again(profile: GitProfileView, host: GitHostView, prefill: Pick<Prefill, 'method' | 'step'> = {}): void {
     this.#reset();
     this.profileId = profile.id;
     this.againHost = host;
     this.kind = host.kind;
     this.address = host.address;
-    this.method = host.method;
+    this.method = prefill.method ?? (prefill.step === 'hostKey' ? 'sshKey' : host.method);
+    this.sshKeyId = host.ssh?.key?.fingerprint ?? null;
+    this.#startOnRead = prefill.step === 'hostKey' && this.method === host.method;
     this.open = true;
     void this.#readOptions();
   }
@@ -161,14 +187,20 @@ export class HostFlow {
   /** Another tile: its default address, unless the user typed one. */
   choose(kind: HostKind): void {
     if (this.running || kind === this.kind) return;
+    this.#startOnRead = false;
     this.#kind(kind);
     void this.#readOptions();
   }
 
-  /** The address was edited: its options are read again once it is whole. */
+  /**
+   * The address was edited: its options are read again once the typing pauses (for GitHub the core
+   * asks Git Credential Manager which accounts it has).
+   */
   edited(): void {
     this.failure = null;
-    if (this.readAddress !== null) void this.#readOptions();
+    this.#startOnRead = false;
+    clearTimeout(this.#typing);
+    this.#typing = setTimeout(() => void this.#readOptions(), TYPING_MS);
   }
 
   #kind(kind: HostKind, address?: string): void {
@@ -190,27 +222,32 @@ export class HostFlow {
   async #readOptions(): Promise<void> {
     const port = this.#port();
     const address = this.readAddress;
-    if (!port || !this.profileId || address === null) {
+    const asked = ++this.#asked;
+    if (!this.profileId || address === null) {
       this.options = null;
+      this.optionsFailed = null;
+      this.#startOnRead = false;
       return;
     }
-    const asked = ++this.#asked;
     const read = await port.options(this.profileId, this.kind, address);
     if (asked !== this.#asked) return;
+    const start = this.#startOnRead;
+    this.#startOnRead = false;
     if (read.status === 'ok') {
       this.options = read.data;
       this.optionsFailed = null;
       if (this.method !== null && !read.data.methods.includes(this.method)) this.method = null;
+      // Only with the way it was opened for: SSH may not be on this computer.
+      if (start && this.method !== null && this.ready) await this.submit();
     } else {
       this.options = null;
-      this.optionsFailed = read.error.message;
+      this.optionsFailed = read.error;
     }
   }
 
   /** The primary button. */
   async submit(): Promise<void> {
     const port = this.#port();
-    if (!port) return;
     const step = this.step;
     if (step.kind === 'account' && this.chosen)
       return this.#answer({ kind: 'account', account: this.chosen });
@@ -222,7 +259,7 @@ export class HostFlow {
     this.step = { kind: 'starting' };
     const onEvent = (event: SignInEvent) => this.#hear(event);
     const started = this.againHost
-      ? await port.again(this.againHost.id, onEvent)
+      ? await port.again(this.againHost.id, this.#againRequest(this.againHost), onEvent)
       : await port.connect(this.profileId, this.#request(), onEvent);
     // The token is handed over: the field forgets it.
     this.token = '';
@@ -234,7 +271,7 @@ export class HostFlow {
   }
 
   #request(): ConnectRequest {
-    const method = this.method ?? this.methods[0] ?? 'credentialManager';
+    const method = this.chosenMethod ?? 'credentialManager';
     return {
       kind: this.kind,
       address: this.readAddress ?? this.address,
@@ -244,12 +281,24 @@ export class HostFlow {
       user: method === 'token' && this.user.trim() !== '' ? this.user.trim() : null,
       sshKeyId: method === 'sshKey' ? this.sshKeyId : null,
       device: this.device,
+      repo: this.repo,
+    };
+  }
+
+  #againRequest(host: GitHostView): AgainRequest {
+    const method = this.chosenMethod ?? host.method;
+    return {
+      token: method === 'token' ? this.token : null,
+      user: method === 'token' && this.user.trim() !== '' ? this.user.trim() : null,
+      method: method === host.method ? null : method,
+      sshKeyId: method === 'sshKey' ? this.sshKeyId : null,
+      device: this.device,
     };
   }
 
   async #answer(answer: FlowAnswer): Promise<void> {
     const port = this.#port();
-    if (!port || !this.#flowId) return;
+    if (this.#flowId === null) return;
     this.step = { kind: 'checking' };
     const sent = await port.answer(this.#flowId, answer);
     if (sent.status === 'error') this.#fail(sent.error.code ?? 'failed', sent.error.message);
@@ -329,10 +378,12 @@ export class HostFlow {
     this.open = false;
     this.#flowId = null;
     this.token = '';
-    if (port && id) await port.cancel(id);
+    if (id !== null) await port.cancel(id);
   }
 
   #reset(): void {
+    clearTimeout(this.#typing);
+    this.#startOnRead = false;
     this.#flowId = null;
     this.againHost = null;
     this.options = null;

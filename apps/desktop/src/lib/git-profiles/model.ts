@@ -3,8 +3,16 @@
 // chip of a repository, addresses and their defaults, the commit e-mails of a host, and the words
 // of the core's codes.
 
-import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { GitHostView, GitProfileView, HostKind, RepoIdentity, SignInMethod } from './contract';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import type {
+  CommandError,
+  GitHostView,
+  GitProfileView,
+  HostKind,
+  RepoIdentity,
+  SignInMethod,
+  SshKeyView,
+} from './contract';
 
 // ---- Letters ----
 
@@ -41,27 +49,17 @@ export function personLetters(name: string): string {
 
 // ---- Whose an e-mail is ----
 
-/** The no-reply address a host gives its user (6.11); null where it is not known. */
-export function noReplyAddress(
-  host: Pick<GitHostView, 'kind' | 'address' | 'username' | 'userId'>,
-): string | null {
-  const { username: login, userId: id } = host;
-  if (!login || !id) return null;
-  const server = host.address.split('/')[0]?.toLowerCase() ?? '';
-  if (host.kind === 'github') return `${id}+${login}@users.noreply.${server}`;
-  if (host.kind === 'gitlab') return `${id}-${login}@users.noreply.${server}`;
-  return null;
-}
-
 const lower = (text: string): string => text.trim().toLowerCase();
 
-/** Every address commits of a profile carry. */
+/**
+ * Every address commits of a profile carry: its own, each host's commit e-mail, and what the core
+ * knows a host gives the account (its own address, its no-reply ones, 6.11).
+ */
 export function addressesOf(profile: GitProfileView): Set<string> {
   const all = new Set([lower(profile.authorEmail)]);
   for (const host of profile.hosts) {
     if (host.commitEmail) all.add(lower(host.commitEmail));
-    const noReply = noReplyAddress(host);
-    if (noReply) all.add(lower(noReply));
+    for (const email of host.commitEmails) all.add(lower(email));
   }
   return all;
 }
@@ -281,15 +279,23 @@ export function kindOfAddress(address: string): TileKind | null {
   return null;
 }
 
-/** The commit e-mails a host's row offers (2.1.1): the profile's first, then what the host gives. */
+/**
+ * The commit e-mails a host's row offers (2.1.1): the profile's first, then the host's own address
+ * for the account and its no-reply one, then one the user typed.
+ */
 export function commitEmailChoices(profile: GitProfileView, host: GitHostView): string[] {
-  const all = [profile.authorEmail];
-  const noReply = noReplyAddress(host);
-  if (noReply) all.push(noReply);
+  const all = [profile.authorEmail, ...host.commitEmails];
   if (host.commitEmail) all.push(host.commitEmail);
   const seen = new Set<string>();
   return all.filter((email) => !seen.has(lower(email)) && seen.add(lower(email)));
 }
+
+/** What an SSH key's row says under its name: "Ed25519, SHA256:abc…". */
+export const sshKeyDetail = (key: Pick<SshKeyView, 'kind' | 'fingerprint'>): string =>
+  `${key.kind}, ${key.fingerprint}`;
+
+/** The keys a host can sign in with: those with a file (a key only the agent holds is refused). */
+export const hostKeys = (keys: readonly SshKeyView[]): SshKeyView[] => keys.filter((k) => k.path !== null);
 
 // ---- Fields ----
 
@@ -371,15 +377,59 @@ const CODE_WORDS: Readonly<Record<string, MessageKey>> = {
   noIdentity: 'gitProfiles.error.noIdentity',
   databaseUnavailable: 'gitProfiles.error.databaseUnavailable',
   storage: 'gitProfiles.error.databaseUnavailable',
+  notFound: 'gitProfiles.error.notFound',
   repoUnknown: 'gitProfiles.error.repoUnknown',
   repoRefused: 'gitProfiles.error.repoUnknown',
   gitBusy: 'gitProfiles.error.gitBusy',
-  notBuilt: 'gitProfiles.error.notBuilt',
+  // The hosts' and keys' own (GP-2).
+  methodUnavailable: 'gitProfiles.error.methodUnavailable',
+  accountUnknown: 'gitProfiles.error.accountUnknown',
+  keyInAgent: 'gitProfiles.error.keyInAgent',
+  keyNeeded: 'gitProfiles.error.keyNeeded',
+  keyNameInvalid: 'gitProfiles.error.keyName',
+  sshFailed: 'gitProfiles.error.sshFailed',
+  sshUnchecked: 'gitProfiles.error.sshUnchecked',
+  profileGone: 'gitProfiles.error.profileGone',
+  signOutFailed: 'gitProfiles.error.signOutFailed',
+  otherAccount: 'gitProfiles.error.otherAccount',
 };
 
-/** The words of a code; null: the core's own message is shown. */
-export const codeWords = (code: string | null | undefined): MessageKey | null =>
-  code && Object.hasOwn(CODE_WORDS, code) ? (CODE_WORDS[code] ?? null) : null;
+/** What a code means in a sign-in, where it is not what it means elsewhere. */
+const SIGN_IN_WORDS: Readonly<Record<string, MessageKey>> = {
+  // A host of unknown kind is checked by reading one of its repositories.
+  repoUnknown: 'gitProfiles.error.noRepoToCheck',
+};
+
+/** The words of a code; null: the core's own message is shown. `signIn`: said in a sign-in. */
+export function codeWords(code: string | null | undefined, signIn = false): MessageKey | null {
+  if (!code) return null;
+  if (signIn && Object.hasOwn(SIGN_IN_WORDS, code)) return SIGN_IN_WORDS[code] ?? null;
+  return Object.hasOwn(CODE_WORDS, code) ? (CODE_WORDS[code] ?? null) : null;
+}
+
+/** The first line of a program's message that says something. */
+export const firstLine = (text: string): string =>
+  text
+    .split(/\r?\n/u)
+    .find((line) => line.trim() !== '')
+    ?.trim() ?? '';
+
+/**
+ * What a refusal says (6.19): the words of its code, filled with `params` and the first line of the
+ * core's message, else that line itself.
+ */
+export function refusalText(
+  t: (key: MessageKey, params?: Params) => string,
+  error: Pick<CommandError, 'code' | 'message'> & { readonly kind?: CommandError['kind'] },
+  params: Params = {},
+  signIn = false,
+): string {
+  // What went meanwhile (a host, a key, a profile) has no code of its own.
+  const code = error.code ?? (error.kind === 'notFound' ? 'notFound' : null);
+  const words = codeWords(code, signIn);
+  const line = firstLine(error.message);
+  return words ? t(words, { message: line, ...params }) : line;
+}
 
 /** What a code's failure offers instead (6.19): "Use an access token". */
 export const useToken = (code: string | null | undefined): boolean =>

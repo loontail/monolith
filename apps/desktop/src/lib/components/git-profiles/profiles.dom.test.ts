@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitProfiles } from '$lib/git-profiles';
 import type { RepoIdentity } from '$lib/git-profiles/contract';
+import type { ProfilesDialog } from '$lib/git-profiles/store.svelte';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import GitProfilesPage from './GitProfilesPage.svelte';
@@ -103,6 +104,40 @@ describe('Settings â€º Git profiles', () => {
     expect(gitProfiles.dialog).toBeNull();
     expect(texts('[role="tab"]')).toEqual(['Personal', 'Work', 'Open source', 'Client']);
     expect($('[data-detail-head] h3').textContent).toBe('Client');
+  });
+
+  it('asks Disconnect with what the core says goes', async () => {
+    const asked = async (profile: string, row: number): Promise<string | undefined> => {
+      gitProfiles.dialog = null;
+      gitProfiles.selected = profile;
+      await settle();
+      await click(all('[data-host-row]')[row] as HTMLElement);
+      const open = await there('[data-host-open]');
+      const button = [...open.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Disconnect');
+      await click(button as HTMLElement);
+      // The question waits for what the core says goes.
+      const planned = (): boolean => {
+        const dialog = gitProfiles.dialog as ProfilesDialog | null;
+        return dialog?.kind === 'disconnect' && dialog.plan !== null;
+      };
+      for (let i = 0; i < 100 && !planned(); i++) await settle();
+      return texts('[role="dialog"] p, [role="alertdialog"] p')[0];
+    };
+    show(GitProfilesPage, {});
+    await there('[data-host-row]');
+    // Personal's GitHub is the sign-in of the user's other tools.
+    expect(await asked('personal', 0)).toBe('Monolith forgets it. Your other Git tools stay signed in.');
+    // Work's GitLab is a token of the profile's own.
+    expect(await asked('work', 0)).toBe('s.reed is signed out of gitlab.work.example on this computer.');
+  });
+
+  it('offers to sign out of the sign-ins a removed profile keeps on its own', async () => {
+    gitProfiles.selected = 'work';
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    await gitProfiles.askRemove('work');
+    await there('[data-remove-sign-out]');
+    expect(texts('[data-remove-sign-out]')[0]).toBe('Sign out of gitlab.work.example, github.work.example');
   });
 });
 

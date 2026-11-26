@@ -16,13 +16,16 @@ import {
   kindOfAddress,
   labelProblem,
   listNames,
+  firstLine,
+  hostKeys,
   menuRows,
   nameProblem,
-  noReplyAddress,
   personLetters,
   profileLetters,
   profileOfEmail,
   readAddress,
+  refusalText,
+  sshKeyDetail,
   useToken,
 } from './model';
 
@@ -38,12 +41,14 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   userId: '4711',
   credentialUser: 'sreed',
   commitEmail: null,
+  accountEmail: null,
   ssh: null,
   api: 'full',
   state: 'connected',
   checkedAt: null,
   position: 0,
   name: 'GitHub',
+  commitEmails: [],
   ...over,
 });
 
@@ -103,25 +108,19 @@ describe('letters', () => {
 describe('whose an address is', () => {
   const work = profile('work', 'Work', 's.reed@work.example', {
     hosts: [
-      host(),
-      host({ id: 'h2', kind: 'gitlab', address: 'gitlab.work.example', commitEmail: 'sam@gl.example' }),
+      host({ commitEmails: ['4711+sreed@users.noreply.github.com'] }),
+      host({
+        id: 'h2',
+        kind: 'gitlab',
+        address: 'gitlab.work.example',
+        commitEmail: 'sam@gl.example',
+        commitEmails: ['4711-sreed@users.noreply.gitlab.work.example'],
+      }),
     ],
   });
   const home = profile('home', 'Personal', 'sam@home.example');
 
-  it('knows the no-reply addresses of GitHub and GitLab, and no other', () => {
-    expect(noReplyAddress(host())).toBe('4711+sreed@users.noreply.github.com');
-    expect(noReplyAddress(host({ kind: 'gitlab', address: 'gitlab.com' }))).toBe(
-      '4711-sreed@users.noreply.gitlab.com',
-    );
-    expect(noReplyAddress(host({ address: 'github.work.example' }))).toBe(
-      '4711+sreed@users.noreply.github.work.example',
-    );
-    expect(noReplyAddress(host({ kind: 'gitea' }))).toBeNull();
-    expect(noReplyAddress(host({ userId: null }))).toBeNull();
-  });
-
-  it('finds the first profile by its e-mail, a host’s commit e-mail or a no-reply address, case aside', () => {
+  it('finds the first profile by its e-mail, a host’s commit e-mail or one the core says the host gives, case aside', () => {
     expect([...addressesOf(work)]).toEqual([
       's.reed@work.example',
       '4711+sreed@users.noreply.github.com',
@@ -242,19 +241,40 @@ describe('addresses', () => {
 });
 
 describe('commit e-mails of a host', () => {
-  it('offer the profile’s first, then the no-reply and the chosen one, each once', () => {
+  it('offer the profile’s first, then what the host gives and the chosen one, each once', () => {
     const work = profile('work', 'Work', 's.reed@work.example');
-    expect(commitEmailChoices(work, host())).toEqual([
+    const given = ['sreed@github.example', '4711+sreed@users.noreply.github.com'];
+    expect(commitEmailChoices(work, host({ commitEmails: given }))).toEqual([
       's.reed@work.example',
-      '4711+sreed@users.noreply.github.com',
+      ...given,
     ]);
-    expect(commitEmailChoices(work, host({ commitEmail: 'S.Reed@work.example', userId: null }))).toEqual([
+    expect(commitEmailChoices(work, host({ commitEmail: 'S.Reed@work.example' }))).toEqual([
       's.reed@work.example',
     ]);
-    expect(commitEmailChoices(work, host({ commitEmail: 'other@work.example', userId: null }))).toEqual([
-      's.reed@work.example',
-      'other@work.example',
-    ]);
+    expect(
+      commitEmailChoices(
+        work,
+        host({ commitEmail: 'other@work.example', commitEmails: ['other@work.example'] }),
+      ),
+    ).toEqual(['s.reed@work.example', 'other@work.example']);
+  });
+});
+
+describe('SSH keys of a host', () => {
+  const key = (name: string, path: string | null) => ({
+    id: `SHA256:${name}`,
+    name,
+    kind: 'Ed25519',
+    fingerprint: `SHA256:${name}`,
+    comment: '',
+    path,
+    inAgent: path === null,
+  });
+
+  it('are those with a file, each said by its kind and fingerprint', () => {
+    const keys = [key('id_ed25519', 'C:/Users/<user>/.ssh/id_ed25519'), key('agent', null)];
+    expect(hostKeys(keys).map((k) => k.name)).toEqual(['id_ed25519']);
+    expect(sshKeyDetail(key('id_ed25519', null))).toBe('Ed25519, SHA256:id_ed25519');
   });
 });
 
@@ -319,6 +339,18 @@ describe('words', () => {
       'repoUnknown',
       'repoRefused',
       'gitBusy',
+      // The hosts' and keys' own (GP-2's report).
+      'methodUnavailable',
+      'accountUnknown',
+      'keyInAgent',
+      'keyNeeded',
+      'keyNameInvalid',
+      'sshFailed',
+      'sshUnchecked',
+      'profileGone',
+      'signOutFailed',
+      'otherAccount',
+      'notFound',
     ];
     for (const code of codes) {
       const key = codeWords(code);
@@ -328,5 +360,31 @@ describe('words', () => {
     expect(codeWords('somethingNew')).toBeNull();
     expect(codeWords(null)).toBeNull();
     expect(useToken('glabTaken') && useToken('noCredentialManager') && !useToken('hostExists')).toBe(true);
+  });
+
+  it('say in a sign-in what a code means there', () => {
+    expect(codeWords('repoUnknown')).toBe('gitProfiles.error.repoUnknown');
+    expect(codeWords('repoUnknown', true)).toBe('gitProfiles.error.noRepoToCheck');
+    expect(codeWords('hostExists', true)).toBe('gitProfiles.error.hostExists');
+  });
+
+  it('fill a refusal’s words, else show the first line of the core’s message', () => {
+    const t = (key: string, params: Record<string, unknown> = {}) =>
+      (en[key as keyof typeof en] as string).replace(/\{(\w+)\}/gu, (_, name: string) =>
+        String(params[name]),
+      );
+    expect(refusalText(t, { code: 'hostExists', message: 'x' }, { address: 'gitlab.com' })).toBe(
+      'gitlab.com is already connected',
+    );
+    expect(refusalText(t, { code: 'sshFailed', message: '\nssh: not found\nmore' })).toBe(
+      'SSH could not run: ssh: not found',
+    );
+    expect(refusalText(t, { code: null, kind: 'notFound', message: 'no such host' })).toBe(
+      'It is not there any more',
+    );
+    expect(refusalText(t, { code: 'somethingNew', message: '  \nthe core said this\n' })).toBe(
+      'the core said this',
+    );
+    expect(firstLine('\r\n  \r\nline\r\nnext')).toBe('line');
   });
 });
