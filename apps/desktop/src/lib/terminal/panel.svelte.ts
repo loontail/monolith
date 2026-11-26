@@ -1,45 +1,48 @@
-// The terminal panel's state (W3-15; ADR 0012): the user's own shells as tabs, each tab one
-// or more side-by-side panes. Hidden at start and lazy: nothing is detected or started
-// before the user opens the panel (Ctrl+`), and only the user's clicks and keys start,
-// split, rename, clear or end a terminal. The panel never writes into a shell: its only
-// path to a shell's input is the view's input gate (./input.ts), fed by the user's events.
+// The terminal panel's state (docs/design/redesign/shell.md 2.8; ADR 0013): the user's own shells, one
+// per tab. Hidden at start and lazy: nothing is detected or started before the user opens the panel
+// (Ctrl+`), and only the user's clicks and keys start or end a terminal. The panel never writes into
+// a shell: its only path to a shell's input is the view's input gate (./input.ts), fed by the user's
+// events.
 //
 // It knows no chat. The folder a new terminal starts in comes from `folder()` (./folder.ts
 // reads the open chat's, worktree's or project's folder, and nothing else).
 
+import type { Result } from '$lib/runtime/types';
 import { InputGate } from './input';
-import type { ShellHandle, ShellInfo, ShellKind, ShellPort, ShellsView, TerminalSize } from './shells';
+import type { ShellCommand, ShellHandle, ShellKind, ShellPort, ShellsView, TerminalSize } from './shells';
 
-/** Panes side by side in one tab. */
-export const MAX_PANES = 4;
-/** Where "the first-use tip was dismissed" is remembered (a per-window convenience). */
-const TIP_KEY = 'monolith.terminal.tipSeen';
+export type ShellState = 'starting' | 'running' | 'exited' | 'failed';
 
-export type PaneState = 'starting' | 'running' | 'exited' | 'failed';
-
-export interface ShellPane {
+export interface ShellTab {
   readonly id: string;
+  /** Its name, whatever runs in it (`openStarted`); null: the program's title or the shell's name. */
+  readonly label: string | null;
   shellId: string | null;
   kind: ShellKind | null;
-  /** The folder it was asked to start in (null: the home folder). */
+  /** The folder it was asked to start in; null: the core's choice (home). */
+  readonly asked: string | null;
+  /** The folder it starts in: the core's answer (home when the asked one was gone), null until then. */
   cwd: string | null;
-  /** The core's folder (after a fallback to home when the asked one was gone). */
-  startedIn: string | null;
   cwdFallback: boolean;
-  /** The program's title (xterm.js), shown when the tab has no name. */
+  /** The program's title (xterm.js). */
   title: string;
-  state: PaneState;
+  state: ShellState;
   exitCode: number | null;
   error: string | null;
 }
 
-export interface ShellTab {
-  readonly id: string;
-  /** The user's name for the tab; null shows the shell's title or kind. */
-  name: string | null;
-  panes: ShellPane[];
-  activePane: string;
-}
+/** Starts a tab's shell at a size. */
+type StartShell = (size: TerminalSize) => Promise<Result<ShellHandle>>;
+
+/**
+ * A core command that starts the shell of a tab at a size, with its own command line (a new
+ * worktree's setup, GP-4): `(size, output, events) => commands.shellOpenSetup(worktreeId, size.cols,
+ * size.rows, output, events)`.
+ */
+export type StartCommand = (
+  size: TerminalSize,
+  ...channels: Parameters<ShellCommand>
+) => ReturnType<ShellCommand>;
 
 export interface PanelDeps {
   port: () => ShellPort;
@@ -47,255 +50,281 @@ export interface PanelDeps {
   folder: () => string | null;
   /** The user's default shell ('auto' or a kind). */
   preferred: () => ShellKind | 'auto';
-}
-
-function loadTipSeen(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(TIP_KEY) === '1';
-  } catch {
-    return false;
-  }
+  /** The panel is on screen. */
+  shown: () => boolean;
+  show: () => void;
+  /** The user types in a terminal. */
+  typing: () => boolean;
 }
 
 export class ShellPanelStore {
   tabs = $state<ShellTab[]>([]);
   activeTab = $state<string | null>(null);
   detected = $state<ShellsView | null>(null);
-  /** Why the last start failed (shown in the panel until the next start). */
-  problem = $state<string | null>(null);
-  tipSeen = $state(loadTipSeen());
-  /** The panel has been opened in this window (the lazy start ran). */
-  started = $state(false);
+  /**
+   * The user asked for a terminal: the active tab's view takes the keyboard once it can, its terminal
+   * or, when its shell ended or did not start, its Restart.
+   */
+  wantsFocus = $state(false);
+  /** What a new shell starts with; the panel keeps it up to date while it is on screen. */
+  size: TerminalSize = { cols: 100, rows: 8 };
 
   // The views' sources and input gates: class instances, kept out of the reactive state
   // (a view reads them once, when it mounts).
   /* eslint-disable svelte/prefer-svelte-reactivity */
   readonly #handles = new Map<string, ShellHandle>();
   readonly #gates = new Map<string, InputGate>();
+  readonly #starts = new Map<string, StartShell>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
   readonly #deps: PanelDeps;
   #counter = 0;
-  #starting: Promise<void> | null = null;
+  /** Puts the shells a UI reload left running in tabs, once. */
+  #attached: Promise<void> | null = null;
+  #opening: Promise<void> | null = null;
+  /** It is the core's start of a tab that opens the panel: the focus stays where it is. */
+  #quiet = false;
+  /** Tabs of the core's on their way (`openStarted`): the panel starts no shell of its own beside them. */
+  #coming = 0;
 
   constructor(deps: PanelDeps) {
     this.#deps = deps;
   }
 
   get active(): ShellTab | undefined {
-    return this.tabs.find((t) => t.id === this.activeTab);
+    return this.tab(this.activeTab);
   }
 
-  /** The running shell behind a pane, for its view. */
-  handle(paneId: string): ShellHandle | undefined {
-    return this.#handles.get(paneId);
+  tab(id: string | null): ShellTab | undefined {
+    return this.tabs.find((tab) => tab.id === id);
   }
 
-  /** The pane's input gate (its write counter). */
-  gate(paneId: string): InputGate {
-    let gate = this.#gates.get(paneId);
+  /** The running shell behind a tab, for its view. */
+  handle(id: string): ShellHandle | undefined {
+    return this.#handles.get(id);
+  }
+
+  /** The tab's input gate (its write counter). */
+  gate(id: string): InputGate {
+    let gate = this.#gates.get(id);
     if (!gate) {
       gate = new InputGate();
-      this.#gates.set(paneId, gate);
+      this.#gates.set(id, gate);
     }
     return gate;
   }
 
-  pane(paneId: string): ShellPane | undefined {
-    for (const tab of this.tabs) {
-      const pane = tab.panes.find((p) => p.id === paneId);
-      if (pane) return pane;
-    }
-    return undefined;
+  /** There is no shell to start: none was found on this computer. */
+  get noShell(): boolean {
+    return this.tabs.length === 0 && this.detected?.shells.length === 0;
   }
 
-  /** The shell a new terminal starts: the user's pick when installed, else the default. */
-  defaultKind(): ShellKind | null {
+  /**
+   * The panel came on screen. The first time the shells a UI reload left running are attached; where
+   * there is no tab, the default shell starts. The terminal gets the keyboard when the user opened
+   * the panel.
+   */
+  opened(): Promise<void> {
+    if (!this.#quiet) this.wantsFocus = true;
+    this.#quiet = false;
+    this.#opening ??= this.#open();
+    return this.#opening;
+  }
+
+  /**
+   * Openings at once share the one tab it adds; the next opening is another once that tab is there,
+   * also while its shell still starts (or never answers and the user closed it).
+   */
+  async #open(): Promise<void> {
+    let id: string | null = null;
+    try {
+      await this.#attach();
+      if (this.tabs.length === 0 && this.#coming === 0) id = await this.#addDefault();
+    } finally {
+      this.#opening = null;
+    }
+    if (id !== null) await this.#launch(id);
+  }
+
+  /** Before any shell starts: one that just started is not one that was left. */
+  #attach(): Promise<void> {
+    this.#attached ??= this.#attachAll();
+    return this.#attached;
+  }
+
+  async #attachAll(): Promise<void> {
+    const port = this.#deps.port();
+    const list = await port.list();
+    for (const info of list.status === 'ok' ? list.data : []) {
+      if (info.ended) continue;
+      const attached = await port.attach(info.shellId);
+      if (attached.status !== 'ok') continue;
+      const id = this.#add({ kind: info.kind, asked: info.cwd }, (size) =>
+        port.open(info.kind, info.cwd, size),
+      );
+      this.#running(id, attached.data);
+    }
+  }
+
+  /** A new tab with the default shell, in the open chat's, worktree's or project's folder. */
+  async newTerminal(): Promise<void> {
+    const id = await this.#addDefault();
+    if (id !== null) await this.#launch(id);
+  }
+
+  /** The tab of `newTerminal`, before its shell starts; null: no shell was found. */
+  async #addDefault(): Promise<string | null> {
+    await this.#attach();
+    const port = this.#deps.port();
+    if (!this.detected?.shells.length) {
+      const detected = await port.detect();
+      this.detected = detected.status === 'ok' ? detected.data : null;
+      if (this.detected?.shells.length === 0) return null;
+      // What cannot be looked for cannot be started either: the tab says why.
+    }
+    const kind = this.#defaultKind();
+    const folder = this.#deps.folder();
+    const id = this.#add({ kind, asked: folder }, (size) => port.open(kind, folder, size));
+    // Not before: the tab that was on screen would take it.
+    this.wantsFocus = true;
+    return id;
+  }
+
+  /**
+   * A tab whose shell the core starts with a command line of its own (a new worktree's setup,
+   * git-profiles.md 6.16), after the shells a UI reload left. The panel opens, the focus stays where
+   * it is and a terminal the user types in stays on screen. Restart runs `command` again.
+   */
+  async openStarted(label: string, command: StartCommand): Promise<void> {
+    const port = this.#deps.port();
+    const start: StartShell = (size) => port.start((output, events) => command(size, output, events));
+    this.#coming += 1;
+    let id: string;
+    try {
+      if (!this.#deps.shown()) {
+        this.#quiet = true;
+        this.#deps.show();
+      }
+      await this.#attach();
+      id = this.#add({ label }, start, !this.#deps.typing());
+    } finally {
+      this.#coming -= 1;
+    }
+    await this.#launch(id);
+  }
+
+  /** Starts a shell again in a tab whose shell ended or did not start (the user's Restart). */
+  async restart(id: string): Promise<void> {
+    const tab = this.tab(id);
+    if (!tab || tab.state === 'running' || tab.state === 'starting') return;
+    this.#release(id);
+    tab.shellId = null;
+    tab.title = '';
+    this.wantsFocus = true;
+    await this.#launch(id);
+  }
+
+  /** Ends a tab's shell and removes the tab; its left neighbour is next. */
+  close(id: string): void {
+    const index = this.tabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    this.#release(id);
+    this.#starts.delete(id);
+    this.tabs.splice(index, 1);
+    if (this.activeTab === id) this.activeTab = this.tabs[Math.max(0, index - 1)]?.id ?? null;
+  }
+
+  /** Shows a tab; with `focus` its terminal gets the keyboard. */
+  select(id: string, focus = false): void {
+    if (!this.tab(id)) return;
+    this.activeTab = id;
+    if (focus) this.wantsFocus = true;
+  }
+
+  setTitle(id: string, title: string): void {
+    const tab = this.tab(id);
+    if (tab) tab.title = title.slice(0, 200);
+  }
+
+  /**
+   * The shell ended on its own (`exit`) or was closed. `focused`: its terminal had the keyboard, which
+   * goes on to the tab's Restart (nothing can be typed into it any more).
+   */
+  markExited(id: string, exitCode: number | null, focused = false): void {
+    const tab = this.tab(id);
+    if (!tab) return;
+    tab.state = 'exited';
+    tab.exitCode = exitCode;
+    if (focused && this.activeTab === id) this.wantsFocus = true;
+  }
+
+  /** The shell the user picked when it is installed, else the detected default. */
+  #defaultKind(): ShellKind | null {
     const preferred = this.#deps.preferred();
     const found = this.detected?.shells ?? [];
     if (preferred !== 'auto' && found.some((s) => s.kind === preferred)) return preferred;
     return this.detected?.default ?? null;
   }
 
-  /**
-   * The user opened the panel. The first time: the shells a UI reload left running are
-   * attached again, or the default shell starts in the open chat's folder.
-   */
-  opened(size: TerminalSize): Promise<void> {
-    this.#starting ??= this.#start(size);
-    return this.#starting;
-  }
-
-  async #start(size: TerminalSize): Promise<void> {
-    this.started = true;
-    const port = this.#deps.port();
-    const [detected, list] = await Promise.all([port.detect(), port.list()]);
-    if (detected.status === 'ok') this.detected = detected.data;
-    else this.problem = detected.error.message;
-    const running = list.status === 'ok' ? list.data.filter((s) => !s.ended) : [];
-    for (const info of running) {
-      const attached = await port.attach(info.shellId);
-      if (attached.status !== 'ok') continue;
-      const pane = this.#newPane(info.kind, info.cwd);
-      this.#addTab(pane);
-      this.#running(pane.id, attached.data);
-    }
-    if (this.tabs.length === 0 && detected.status === 'ok') await this.newTerminal(null, size);
-  }
-
-  /** A new tab with a shell of `kind` (the default when null) in the open chat's folder. */
-  async newTerminal(kind: ShellKind | null, size: TerminalSize): Promise<void> {
-    const pane = this.#newPane(kind ?? this.defaultKind(), this.#deps.folder());
-    this.#addTab(pane);
-    await this.#launch(pane.id, size);
-  }
-
-  /** A second shell beside the active one, of the same kind and in the same folder. */
-  async split(size: TerminalSize): Promise<void> {
-    const tab = this.active;
-    if (!tab || tab.panes.length >= MAX_PANES) return;
-    const from = tab.panes.find((p) => p.id === tab.activePane);
-    const pane = this.#newPane(from?.kind ?? this.defaultKind(), from ? from.cwd : this.#deps.folder());
-    tab.panes.push(pane);
-    tab.activePane = pane.id;
-    await this.#launch(pane.id, size);
-  }
-
-  /** Starts a new shell in a pane whose shell ended (the user's Restart). */
-  async restart(paneId: string, size: TerminalSize): Promise<void> {
-    const pane = this.pane(paneId);
-    if (!pane || pane.state === 'running' || pane.state === 'starting') return;
-    this.#handles.get(paneId)?.source.close();
-    this.#handles.delete(paneId);
-    this.#gates.delete(paneId);
-    await this.#launch(paneId, size);
-  }
-
-  /** Ends a pane's shell and removes the pane (and its tab when it was the last). */
-  kill(paneId: string): void {
-    const tab = this.tabs.find((t) => t.panes.some((p) => p.id === paneId));
-    this.#handles.get(paneId)?.source.close();
-    this.#handles.delete(paneId);
-    this.#gates.delete(paneId);
-    if (!tab) return;
-    const index = tab.panes.findIndex((p) => p.id === paneId);
-    tab.panes.splice(index, 1);
-    if (tab.panes.length === 0) {
-      this.#removeTab(tab.id);
-      return;
-    }
-    if (tab.activePane === paneId) tab.activePane = (tab.panes[Math.max(0, index - 1)] as ShellPane).id;
-  }
-
-  /** Ends every shell of a tab and removes it. */
-  closeTab(tabId: string): void {
-    const tab = this.tabs.find((t) => t.id === tabId);
-    if (!tab) return;
-    for (const pane of [...tab.panes]) this.kill(pane.id);
-  }
-
-  select(tabId: string): void {
-    if (this.tabs.some((t) => t.id === tabId)) this.activeTab = tabId;
-  }
-
-  focusPane(paneId: string): void {
-    const tab = this.tabs.find((t) => t.panes.some((p) => p.id === paneId));
-    if (!tab) return;
-    tab.activePane = paneId;
-    this.activeTab = tab.id;
-  }
-
-  /** The user's name for a tab; an empty name returns to the shell's own title. */
-  rename(tabId: string, name: string): void {
-    const tab = this.tabs.find((t) => t.id === tabId);
-    if (tab) tab.name = name.trim().slice(0, 80) || null;
-  }
-
-  setTitle(paneId: string, title: string): void {
-    const pane = this.pane(paneId);
-    if (pane) pane.title = title.slice(0, 200);
-  }
-
-  /** The shell ended on its own (`exit`) or was closed. */
-  markExited(paneId: string, exitCode: number | null): void {
-    const pane = this.pane(paneId);
-    if (!pane) return;
-    pane.state = 'exited';
-    pane.exitCode = exitCode;
-  }
-
-  dismissTip(): void {
-    this.tipSeen = true;
-    try {
-      globalThis.localStorage?.setItem(TIP_KEY, '1');
-    } catch {
-      // No storage: the tip stays dismissed for this run.
-    }
-  }
-
-  #newPane(kind: ShellKind | null, cwd: string | null): ShellPane {
-    return {
-      id: `p${++this.#counter}`,
+  #add(
+    tab: { label?: string; kind?: ShellKind | null; asked?: string | null },
+    start: StartShell,
+    show = true,
+  ): string {
+    const id = `t${++this.#counter}`;
+    this.tabs.push({
+      id,
+      label: tab.label ?? null,
       shellId: null,
-      kind,
-      cwd,
-      startedIn: null,
+      kind: tab.kind ?? null,
+      asked: tab.asked ?? null,
+      cwd: null,
       cwdFallback: false,
       title: '',
       state: 'starting',
       exitCode: null,
       error: null,
-    };
+    });
+    this.#starts.set(id, start);
+    if (show || this.activeTab === null) this.activeTab = id;
+    return id;
   }
 
-  #addTab(pane: ShellPane): void {
-    const tab: ShellTab = { id: `t${++this.#counter}`, name: null, panes: [pane], activePane: pane.id };
-    this.tabs.push(tab);
-    this.activeTab = tab.id;
+  #release(id: string): void {
+    this.#handles.get(id)?.source.close();
+    this.#handles.delete(id);
+    this.#gates.delete(id);
   }
 
-  #removeTab(tabId: string): void {
-    const index = this.tabs.findIndex((t) => t.id === tabId);
-    if (index < 0) return;
-    this.tabs.splice(index, 1);
-    if (this.activeTab === tabId)
-      this.activeTab = this.tabs[Math.min(index, this.tabs.length - 1)]?.id ?? null;
-  }
-
-  async #launch(paneId: string, size: TerminalSize): Promise<void> {
-    const pane = this.pane(paneId);
-    if (!pane) return;
-    pane.state = 'starting';
-    pane.error = null;
-    pane.exitCode = null;
-    this.problem = null;
-    const result = await this.#deps.port().open(pane.kind, pane.cwd, size);
-    if (result.status === 'error') {
-      const still = this.pane(paneId);
-      if (still) {
-        still.state = 'failed';
-        still.error = result.error.message;
-      }
-      this.problem = result.error.message;
-      return;
+  async #launch(id: string): Promise<void> {
+    const tab = this.tab(id);
+    const start = this.#starts.get(id);
+    if (!tab || !start) return;
+    tab.state = 'starting';
+    tab.error = null;
+    tab.exitCode = null;
+    const result = await start(this.size);
+    const still = this.tab(id);
+    if (result.status === 'ok') {
+      // Closed while it started: the new shell ends, too.
+      if (still) this.#running(id, result.data);
+      else result.data.source.close();
+    } else if (still) {
+      // A keyboard that was on its way to the terminal goes to the tab's Restart (ShellView).
+      still.state = 'failed';
+      still.error = result.error.message;
     }
-    if (!this.pane(paneId)) {
-      // Closed while it started: end the new shell too.
-      result.data.source.close();
-      return;
-    }
-    this.#running(paneId, result.data);
   }
 
-  #running(paneId: string, handle: ShellHandle): void {
-    const pane = this.pane(paneId);
-    if (!pane) return;
-    const info: ShellInfo = handle.info;
-    this.#handles.set(paneId, handle);
-    pane.shellId = info.shellId;
-    pane.kind = info.kind;
-    pane.startedIn = info.cwd;
-    pane.cwdFallback = info.cwdFallback;
-    pane.state = info.ended ? 'exited' : 'running';
-    pane.exitCode = info.exitCode;
+  #running(id: string, handle: ShellHandle): void {
+    const tab = this.tab(id);
+    if (!tab) return;
+    const { info } = handle;
+    this.#handles.set(id, handle);
+    tab.shellId = info.shellId;
+    tab.kind = info.kind;
+    tab.cwd = info.cwd;
+    tab.cwdFallback = info.cwdFallback;
+    tab.state = info.ended ? 'exited' : 'running';
+    tab.exitCode = info.exitCode;
   }
 }
