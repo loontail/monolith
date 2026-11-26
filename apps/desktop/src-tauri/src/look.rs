@@ -7,18 +7,25 @@
 //!   with System; the page's colour scheme follows it (Tauri). Both follow the setting and the system
 //!   ([`follow`]).
 //! - A script that runs before the page's first line puts the choice on the root element, where the
-//!   stylesheet reads it ([`Look::script`]). It is a fixed template; only whitelisted values get into
-//!   it. It gives the root element the ground, too: until the stylesheet is there, a document in a
-//!   dark scheme is drawn in a grey of WebView2's own (#121212). From then on the page follows the
-//!   settings itself (lib/theme.svelte.ts `applyLook`, which takes that ground away again).
+//!   stylesheet reads it ([`Look::script`]). It is a fixed template (look.js); only whitelisted values
+//!   get into it. It gives the root element the ground, too: until the stylesheet is there, a document
+//!   in a dark scheme is drawn in a grey of WebView2's own (#121212). From then on the page follows
+//!   the settings itself (lib/theme.svelte.ts `applyLook`, which takes that ground away again).
+//! - The script is the window's for good, but the page is loaded again after its process ended, or
+//!   on a reload: then it starts in the look the page applied last, which the page keeps in the
+//!   window's session storage ([`LOOK_KEY`]; gone with the window), as far as the same whitelist
+//!   allows it. A choice made since the start does not flash back to the one of the start.
 
 use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager, Theme, WebviewWindow};
 
 use crate::ipc::AppState;
-use crate::settings::{SettingKey, chosen};
+use crate::settings::{SettingKey, TEXT_SIZES, THEMES, chosen};
 use crate::store::StoreHandle;
 use crate::window::MAIN_LABEL;
+
+/// Where the page keeps the look it applied last (`LOOK_KEY` in src/lib/theme.svelte.ts).
+const LOOK_KEY: &str = "monolith.look";
 
 /// The grounds of Black and Fog (src/styles/tokens.css `--ground`).
 const BLACK: Color = Color(0x00, 0x00, 0x00, 0xff);
@@ -65,23 +72,8 @@ pub struct Look {
     code_font: String,
 }
 
-/// Runs in the page before its first line. The root element may not be there yet: then as soon as it
-/// is, before anything is drawn. A viewer's frame has a look of its own.
-const SCRIPT: &str = r#"(() => {
-  if (window.top !== window) return;
-  const chosen = __CHOSEN__;
-  const put = () => {
-    const root = document.documentElement;
-    if (!root) return false;
-    const dark = chosen.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : chosen.theme === 'dark';
-    root.dataset.theme = dark ? 'dark' : 'light';
-    root.style.backgroundColor = dark ? __BLACK__ : __FOG__;
-    root.dataset.textSize = chosen.textSize;
-    root.style.setProperty('--code-font', chosen.codeFont);
-    return true;
-  };
-  if (!put()) new MutationObserver((_, seen) => put() && seen.disconnect()).observe(document, { childList: true });
-})();"#;
+/// Runs in the page before its first line: a function of one object, called by [`Look::script`].
+const SCRIPT: &str = include_str!("look.js");
 
 impl Look {
     pub fn read(store: &StoreHandle) -> Look {
@@ -93,17 +85,20 @@ impl Look {
         }
     }
 
+    /// The start script: the template, called with JSON made of whitelisted values only.
     pub fn script(&self) -> String {
-        let chosen = serde_json::json!({
-            "theme": self.theme,
-            "textSize": self.text_size,
-            "codeFont": font_stack(&self.code_font),
+        let hex = |c: Color| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+        let fonts: serde_json::Map<String, serde_json::Value> =
+            FAMILIES.iter().map(|(id, _)| ((*id).to_string(), font_stack(id).into())).collect();
+        let args = serde_json::json!({
+            "chosen": { "theme": self.theme, "textSize": self.text_size, "codeFont": self.code_font },
+            "themes": THEMES,
+            "textSizes": TEXT_SIZES,
+            "fonts": fonts,
+            "grounds": { "dark": hex(BLACK), "light": hex(FOG) },
+            "key": LOOK_KEY,
         });
-        let hex = |c: Color| format!("'#{:02x}{:02x}{:02x}'", c.0, c.1, c.2);
-        SCRIPT
-            .replace("__CHOSEN__", &chosen.to_string())
-            .replace("__BLACK__", &hex(BLACK))
-            .replace("__FOG__", &hex(FOG))
+        format!("({})({args});", SCRIPT.trim_end())
     }
 
     /// The window's theme; `None`: the system's.
@@ -163,13 +158,35 @@ mod tests {
     fn the_script_carries_the_choice_and_nothing_else() {
         let look = Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
         let script = look.script();
-        assert!(script.contains(
-            r#"const chosen = {"codeFont":"Consolas, 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, monospace","textSize":"large","theme":"light"};"#
-        ));
-        assert!(!script.contains("__"), "{script}");
-        assert!(script.contains("root.style.backgroundColor = dark ? '#000000' : '#eef0f2';"), "{script}");
+        // The template, called with one object of JSON.
+        let call = script.strip_prefix(&format!("({})(", SCRIPT.trim_end())).unwrap();
+        let args: Value = serde_json::from_str(call.strip_suffix(");").unwrap()).unwrap();
+        assert_eq!(
+            args["chosen"],
+            serde_json::json!({ "theme": "light", "textSize": "large", "codeFont": "consolas" })
+        );
+        assert_eq!(args["themes"], serde_json::json!(["dark", "light", "system"]));
+        assert_eq!(args["textSizes"], serde_json::json!(["small", "normal", "large"]));
+        assert_eq!(
+            args["fonts"]["consolas"],
+            "Consolas, 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, monospace"
+        );
+        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#000000", "light": "#eef0f2" }));
+        assert_eq!(args["key"], LOOK_KEY);
+        assert_eq!(args.as_object().unwrap().len(), 6);
+        // Every code font the script may take from the page is one a setting may hold.
+        let fonts = args["fonts"].as_object().unwrap();
+        assert_eq!(fonts.len(), FAMILIES.len());
+        for id in fonts.keys() {
+            assert!(SettingKey::UiCodeFont.validate(&Value::from(id.as_str())).is_ok(), "{id}");
+        }
+        for (list, key) in [(&args["themes"], SettingKey::UiTheme), (&args["textSizes"], SettingKey::UiTextSize)] {
+            for value in list.as_array().unwrap() {
+                assert!(key.validate(value).is_ok(), "{value}");
+            }
+        }
         // Not in the viewer frames.
-        assert!(script.contains("if (window.top !== window) return;"));
+        assert!(SCRIPT.contains("if (window.top !== window) return;"));
     }
 
     /// A value that is not on the list (an edited database) never gets into the page.
@@ -233,5 +250,7 @@ mod tests {
         let html = ui("app.html");
         assert!(!html.contains("data-theme") && !html.contains("color-scheme"));
         assert!(theme.contains("root.style.removeProperty('background-color');"));
+        // The page keeps what it applied where the script looks for it.
+        assert!(theme.contains(&format!("export const LOOK_KEY = '{LOOK_KEY}';")));
     }
 }

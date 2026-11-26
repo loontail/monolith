@@ -80,8 +80,8 @@ setting_keys! {
     WindowKeepInTray = "window.keepInTray",
 }
 
-const THEMES: [&str; 3] = ["dark", "light", "system"];
-const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
+pub(crate) const THEMES: [&str; 3] = ["dark", "light", "system"];
+pub(crate) const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
