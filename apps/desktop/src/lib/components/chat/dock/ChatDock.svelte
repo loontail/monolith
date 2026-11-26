@@ -3,7 +3,6 @@
   // and under them one thing: the composer, or in its place the card that waits for the user. A card
   // that comes while the user types waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import InteractionCard from '../../cards/InteractionCard.svelte';
@@ -13,13 +12,12 @@
   import TodoLine from './TodoLine.svelte';
 
   interface Props {
-    chat: SessionListItem;
     session: LiveSession;
     /** The chat's account signs in again (a refused send). */
     onSignIn: () => void;
   }
 
-  let { chat, session, onSignIn }: Props = $props();
+  let { session, onSignIn }: Props = $props();
 
   /** A pause in typing, and how long a card waits for one at most. */
   const PAUSE_MS = 900;
