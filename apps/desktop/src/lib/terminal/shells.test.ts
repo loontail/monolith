@@ -11,14 +11,7 @@ import { InputGate, isProtocolReply } from './input';
 import { placeName, shownTitle, tabName } from './names';
 import { osc52Text } from './osc52';
 import { ShellPanelStore, type PanelDeps } from './panel.svelte';
-import {
-  SHELL_KINDS,
-  type ShellHandle,
-  type ShellInfo,
-  type ShellKind,
-  type ShellPort,
-  type ShellsView,
-} from './shells';
+import type { ShellHandle, ShellInfo, ShellKind, ShellPort, ShellsView } from './shells';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const zero = (): InputCounts => ({ key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 });
@@ -552,15 +545,14 @@ describe('OSC 52: the clipboard is written, never read', () => {
   });
 });
 
-describe('the panel’s height and the default shell', () => {
-  it('keeps the height in bounds and reads only known shells', () => {
+describe('the panel’s height', () => {
+  it('stays in bounds', () => {
     expect(clampTerminal(10, 900)).toBe(TERMINAL_HEIGHT.min);
     expect(clampTerminal(5000, 900)).toBe(540);
     expect(clampTerminal(300, 900)).toBe(300);
     expect(clampTerminal(Number.NaN, 900)).toBe(TERMINAL_HEIGHT.default);
     // A window too low for both still shows the panel.
     expect(clampTerminal(300, 100)).toBe(TERMINAL_HEIGHT.min);
-    expect(SHELL_KINDS).toHaveLength(5);
   });
 });
 

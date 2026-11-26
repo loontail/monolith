@@ -21,9 +21,6 @@ export type { ShellKind };
 export type ShellInfo = ShellInfo_Serialize;
 export type ShellsView = ShellsView_Serialize;
 
-/** Every kind, in the order Settings lists them (as `ShellKind::ALL`). */
-export const SHELL_KINDS: readonly ShellKind[] = ['pwsh', 'windowsPowerShell', 'cmd', 'gitBash', 'wsl'];
-
 export interface TerminalSize {
   cols: number;
   rows: number;

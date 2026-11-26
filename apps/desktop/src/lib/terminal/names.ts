@@ -6,20 +6,7 @@ import { plainTitle } from '$lib/layout/title';
 import type { ShellTab } from './panel.svelte';
 import type { ShellKind } from './shells';
 
-/** Every kind apart (Settings). */
-export const SHELL_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
-  pwsh: 'terminal.shell.pwsh',
-  windowsPowerShell: 'terminal.shell.windowsPowerShell',
-  cmd: 'terminal.shell.cmd',
-  gitBash: 'terminal.shell.gitBash',
-  wsl: 'terminal.shell.wsl',
-};
-
-export function shellNameKey(kind: ShellKind): MessageKey {
-  return SHELL_NAMES[kind];
-}
-
-/** In the panel a PowerShell is a PowerShell, whichever runs. */
+/** In the panel a PowerShell is a PowerShell, whichever runs (Settings keeps the two apart). */
 export const TAB_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
   pwsh: 'shell.terminal.powershell',
   windowsPowerShell: 'shell.terminal.powershell',
