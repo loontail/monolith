@@ -219,6 +219,13 @@ describe('buttons', () => {
     expect(onclick).not.toHaveBeenCalled();
   });
 
+  it('one that waits for what it shows says so to a screen reader, without a spinner', () => {
+    const root = show(Button, { 'aria-busy': 'true', disabled: true, children: words('Who commits') });
+    const button = one(root, 'button');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(all(root, '.spinner')).toHaveLength(0);
+  });
+
   it('a running one without an icon keeps its words, which are its name, under the spinner', () => {
     const root = show(Button, { busy: true, children: words('Delete') });
     const button = one(root, 'button');
