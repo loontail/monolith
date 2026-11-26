@@ -550,6 +550,10 @@ fn an_update_of_submodules_asks_about_what_it_would_run_in_them() {
     assert!(!f.repo.join("lib").join(".git").exists() && kept.is_dir());
     assert_eq!(asked(&f), ["lib: post-checkout", "lib: remote.origin.uploadpack"]);
     assert!(!log.exists(), "nothing ran");
+    // In a trusted project its hooks are accepted at first sight, as the superproject's are; what
+    // its settings name is asked about still.
+    f.trust();
+    assert_eq!(asked(&f), ["lib: remote.origin.uploadpack"]);
     // Allowed where they are, the update runs them.
     let (_, shas) = programs_asked(f.op(&id, update.clone()));
     done(f.answer(&id, update.clone(), OpAnswer::Programs { shas }));

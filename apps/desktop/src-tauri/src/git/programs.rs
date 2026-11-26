@@ -126,17 +126,18 @@ fn accept_in(rt: &Runtime, common: &Path, programs: &[Program]) -> Result<(), Co
 pub fn unaccepted(rt: &Runtime, o: &Opened, act: Act, skip_hooks: bool) -> Result<Vec<Program>, CommandError> {
     let written = rt.git_identities.written(&o.checkout);
     let programs = o.git.programs(&o.checkout, act, skip_hooks, &written).map_err(git_error)?;
-    left_over(rt, o, o.dir(), &o.checkout.roots.common_dir, programs)
+    let all = || o.git.own_hooks(o.dir(), ALL_HOOKS);
+    left_over(rt, o, &o.checkout.roots.common_dir, programs, all)
 }
 
-/// Of `programs` of the repository at `dir` (`common`: its common git folder), those nobody
-/// accepted there.
+/// Of `programs` of the repository whose common git folder is `common`, those nobody accepted
+/// there; `all`: every hook it has.
 fn left_over(
     rt: &Runtime,
     o: &Opened,
-    dir: &Path,
     common: &Path,
     programs: Vec<Program>,
+    all: impl FnOnce() -> Result<Vec<Program>, monolith_git::GitError>,
 ) -> Result<Vec<Program>, CommandError> {
     if let Some(odd) = programs.iter().find(|p| !p.exact) {
         return Err(CommandError::refused(
@@ -148,7 +149,7 @@ fn left_over(
     let hooks = || programs.iter().any(|p| p.kind == ProgramKind::Hook && !p.accepted(&known));
     // A submodule is in the project its superproject is in.
     if known.is_empty() && hooks() && require_trust(rt, &o.entry).is_ok() {
-        let all = o.git.own_hooks(dir, ALL_HOOKS).map_err(git_error)?;
+        let all = all().map_err(git_error)?;
         accept_in(rt, common, &all)?;
         known = accepted_in(rt, common);
     }
@@ -171,7 +172,7 @@ impl Unaccepted {
         for sub in o.git.update_reaches(&o.checkout, paths).map_err(git_error)? {
             let written = rt.git_identities.written_at(&sub.roots, &sub.config);
             let programs = o.git.inner_programs(&sub, &written).map_err(git_error)?;
-            let missing = left_over(rt, o, &sub.dir, &sub.roots.common_dir, programs)?;
+            let missing = left_over(rt, o, &sub.roots.common_dir, programs, || o.git.inner_hooks(&sub, ALL_HOOKS))?;
             if !missing.is_empty() {
                 inner.push((sub, missing));
             }

@@ -256,33 +256,39 @@ impl Git {
     /// What an update of submodules may run in `inner`, a repository it goes into, accepted or
     /// not: its hooks of a checkout, a merge and a rebase, and what its own settings name.
     pub fn inner_programs(&self, inner: &Inner, written: &Written) -> Result<Vec<Program>, GitError> {
-        let names = Act::Submodule.hooks();
-        let mut out = if inner.kept {
-            // Without its files git cannot say where a folder its settings name is: such a
-            // setting is asked about itself.
-            let setting = inner.config.entries().iter().rev().find(|e| same_key(&e.key, "core.hookspath"));
-            match setting.filter(|e| e.scope.is_repository()) {
-                Some(e) => vec![of_settings(RiskyKey {
-                    key: e.key.clone(),
-                    values: vec![e.value.clone().unwrap_or_default()],
-                    pinned: false,
-                    exact: e.exact,
-                })],
-                None => {
-                    let folder = inner.roots.git_dir.join("hooks");
-                    present(&folder, names)?.into_iter().map(hook_program).collect::<Result<_, _>>()?
-                }
-            }
-        } else {
-            if inner.config.names_far_file("core.hookspath", &inner.roots.top_level, self.home().as_deref()) {
-                return Err(far());
-            }
-            self.own_hooks(&inner.dir, names)?
-        };
+        let mut out = self.inner_hooks(inner, Act::Submodule.hooks())?;
+        // Without its files git cannot say where a folder the settings of a git folder without a
+        // checkout name is: such a setting is asked about itself.
+        if inner.kept
+            && let Some(e) = hooks_setting(&inner.config).filter(|e| e.scope.is_repository())
+        {
+            let values = vec![e.value.clone().unwrap_or_default()];
+            out.push(of_settings(RiskyKey { key: e.key.clone(), values, pinned: false, exact: e.exact }));
+        }
         let keys = inner.config.risky_programs(&inner.roots, Act::Submodule.risks(), true, written);
         out.extend(keys.into_iter().map(of_settings));
         Ok(out)
     }
+
+    /// Of `names`, the hooks of the repository `inner` that are there, whatever runs them.
+    pub fn inner_hooks(&self, inner: &Inner, names: &[&str]) -> Result<Vec<Program>, GitError> {
+        if !inner.kept {
+            if inner.config.names_far_file("core.hookspath", &inner.roots.top_level, self.home().as_deref()) {
+                return Err(far());
+            }
+            return self.own_hooks(&inner.dir, names);
+        }
+        // The folder of a setting is the setting's question; the user's own folder is theirs.
+        if hooks_setting(&inner.config).is_some() {
+            return Ok(Vec::new());
+        }
+        present(&inner.roots.git_dir.join("hooks"), names)?.into_iter().map(hook_program).collect()
+    }
+}
+
+/// The `core.hooksPath` that counts.
+fn hooks_setting(config: &crate::Config) -> Option<&crate::ConfigEntry> {
+    config.entries().iter().rev().find(|e| same_key(&e.key, "core.hookspath"))
 }
 
 /// A key of the settings as a program.
