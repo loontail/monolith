@@ -42,34 +42,40 @@
   </div>
 {/snippet}
 
-<div
-  class="mx-[18px] my-1.5 overflow-hidden rounded-md border border-line surface-ground font-sans text-base whitespace-normal text-fg"
-  data-git-conflict-block={index}
->
-  {@render head(t('git.conflict.current', { name: visibleText(current) }), () =>
-    takeBlock(view, index, 'current'),
-  )}
-  {@render lines(placed.lines.current, 0)}
-  {#if placed.lines.base}
-    <Pressable
-      inset
-      aria-expanded={base}
-      class="flex h-[30px] w-full items-center gap-1.5 border-y border-line px-3.5 text-left text-label text-faint over:bg-hover"
-      onclick={() => (base = !base)}
-    >
-      {#if base}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
-      {t('git.conflict.base')}
-    </Pressable>
-    {#if base}{@render lines(placed.lines.base, null)}{/if}
-  {/if}
-  {@render head(t('git.conflict.incoming', { name: visibleText(incoming) }), () =>
-    takeBlock(view, index, 'incoming'),
-  )}
-  {@render lines(placed.lines.incoming, 1)}
-  <div class="flex h-[30px] items-center gap-1 border-t border-line px-1">
-    <Button variant="ghost" size="sm" onclick={() => takeBlock(view, index, 'both')}>
-      {t('git.conflict.takeBoth')}
-    </Button>
-    <Button variant="ghost" size="sm" onclick={() => editBlock(view, index)}>{t('git.conflict.edit')}</Button>
+<!-- The space around the card is padding: a margin would collapse out of the widget, and the editor
+     would place the lines under it 12 px too high. -->
+<div class="px-[18px] py-1.5">
+  <div
+    class="overflow-hidden rounded-md border border-line surface-ground font-sans text-base whitespace-normal text-fg"
+    data-git-conflict-block={index}
+  >
+    {@render head(t('git.conflict.current', { name: visibleText(current) }), () =>
+      takeBlock(view, index, 'current'),
+    )}
+    {@render lines(placed.lines.current, 0)}
+    {#if placed.lines.base}
+      <Pressable
+        inset
+        aria-expanded={base}
+        class="flex h-[30px] w-full items-center gap-1.5 border-y border-line px-3.5 text-left text-label text-faint over:bg-hover"
+        onclick={() => (base = !base)}
+      >
+        {#if base}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+        {t('git.conflict.base')}
+      </Pressable>
+      {#if base}{@render lines(placed.lines.base, null)}{/if}
+    {/if}
+    {@render head(t('git.conflict.incoming', { name: visibleText(incoming) }), () =>
+      takeBlock(view, index, 'incoming'),
+    )}
+    {@render lines(placed.lines.incoming, 1)}
+    <div class="flex h-[30px] items-center gap-1 border-t border-line px-1">
+      <Button variant="ghost" size="sm" onclick={() => takeBlock(view, index, 'both')}>
+        {t('git.conflict.takeBoth')}
+      </Button>
+      <Button variant="ghost" size="sm" onclick={() => editBlock(view, index)}>
+        {t('git.conflict.edit')}
+      </Button>
+    </div>
   </div>
 </div>

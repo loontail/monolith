@@ -4,13 +4,14 @@
 // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan, perm,
 // autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
 
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   chatBox,
   clickAfterWord,
   findInChat,
   hoverWord,
-  openAddAccount,
+  openLink,
   openChatMenu,
   openEditorFile,
   openGitPanel,
@@ -40,31 +41,41 @@ const LIVE_MODELS = [
   'models/plate.3mf',
 ];
 
+/** The Git tab of the data root's only project (Ctrl+Shift+G; again it goes back), with its first rows. */
+async function gitTabOfOne(page) {
+  const tab = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+  if ((await tab.count()) === 0) await page.keyboard.press('Control+Shift+KeyG');
+  await tab.locator('[data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
+  return tab;
+}
+
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
+  // Linking an account (accounts-settings.md 2.6): the CLI's own sign-in, then the account.
   'live-add-account': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1500);
   },
   'live-signin': async (page) => {
-    // Continue starts the browser sign-in (`claude auth login`, no console).
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.locator('[data-link-sign-in]').click();
     await pause(page, 400);
   },
   'live-signin-done': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 4000);
+    await page.locator('[data-link-sign-in]').click();
+    await page.locator('[data-link-account]').waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
   },
   'live-signin-console': async (page) => {
-    await openAddAccount(page);
+    await openLink(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.locator('[data-link-sign-in]').click();
     await pause(page, 400);
-    await page.getByRole('button', { name: 'Open sign-in console' }).click();
+    await page.getByRole('button', { name: 'Use a console' }).click();
     await pause(page, 3000);
   },
   'live-project': async (page) => {
@@ -123,8 +134,8 @@ export const scenes = {
   },
 
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
-  // and a language server for Rust: the live-downloaded rust-analyzer, or fake-lsp as a Custom
-  // server). The first file shows the L16 card; Start runs the server; then diagnostics,
+  // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
+  // PC). The first file shows the L16 card; Start runs the server; then diagnostics,
   // hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-confirm': async (page) => {
     await openEditorFile(page, 'src/main.rs');
@@ -301,14 +312,6 @@ export const scenes = {
     await openLatestChat(page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
-  },
-  'live-perm-view-rules': async (page) => {
-    await openLatestChat(page);
-    await page
-      .getByRole('button', { name: /View rules/ })
-      .last()
-      .click();
-    await pause(page, 2500);
   },
   'live-perm-always': async (page) => {
     // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
@@ -715,14 +718,14 @@ export const scenes = {
     await pause(page, 4500);
   },
 
-  // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
-  // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
-  // card waits for the click; Allow once starts the run; the Activity tab lists the run with
-  // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
-  // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
+  // W3-01c: the checklist on (Settings › General), then a new chat whose prompt runs a workflow,
+  // makes a checklist and schedules a cron. The Workflow card waits for the click; Allow once starts
+  // the run; the Activity tab lists the run with its phases, the cron and the checklist with ids;
+  // "Ask to cancel" fills the box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on
+  // the way.
   'live-checklist-on': async (page) => {
-    await openSettings(page, 'AI accounts');
-    const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
+    await openSettings(page, 'General');
+    const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
     await toggle.scrollIntoViewIfNeeded();
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
     await pause(page, 600);
@@ -771,51 +774,252 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // A changed file's diff, from its row in the panel.
+  // A changed file from its row in the panel: it opens beside the chat, and the panel stays with the
+  // row selected.
   'live-git-change': async (page) => {
     await openGitPanel(page);
-    await page.locator('[data-git-pane="panel"] [data-file-row] button').first().click();
-    await page.locator('[data-git-diff] [data-diff]').first().waitFor({ timeout: 20_000 });
+    const first = page.locator('[data-git-pane="panel"] [data-file-row]').first();
+    await first.locator('button').first().click();
+    await page
+      .locator('[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])')
+      .first()
+      .waitFor({ timeout: 20_000 });
+    await page.locator('[data-panel="changes"]').waitFor();
+    if ((await first.getAttribute('aria-selected')) !== 'true') throw new Error('the row is not selected');
     await pause(page, 800);
     await redactUser(page);
   },
 
   // The writes on clicks in the Git tab of a local repository (a change in UI_SNAPSHOT_STAGE,
-  // default src/render.rs): stage it, commit it, make a branch, go back to main. A repository with
-  // hooks asks first; Allow is the user's click here. Each step writes a picture.
+  // default src/render.rs): stage it, commit it, amend the commit, Undo and Redo the amend, stash a
+  // new change and pop it, make a branch, go back to main. A repository with hooks asks first;
+  // Allow is the user's click here. Each step writes a picture.
   'live-git': async (page, { shot }) => {
-    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const stage = process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs';
+    const file = stage.split('/').pop();
     await openGitTab(page);
     const tab = page.locator('[data-git-tab]:visible');
-    await tab
-      .locator('[data-git-pane="tab"] [data-file-row]', { hasText: file })
-      .first()
-      .getByRole('button', { name: 'Stage', exact: true })
-      .click();
+    const row = (subject) => tab.locator('[data-git-row]').filter({ hasText: subject });
+    const changed = tab.locator('[data-git-pane="tab"] [data-file-row]', { hasText: file });
+    const allow = async (name) => {
+      const ask = page.locator('[role="alertdialog"]');
+      await ask.waitFor({ timeout: 3000 }).catch(() => {});
+      if (!(await ask.isVisible().catch(() => false))) return;
+      await redactUser(page);
+      await shot(name);
+      await pause(page, 600);
+      await ask.getByRole('button', { name: 'Allow' }).click();
+    };
+    await changed.first().getByRole('button', { name: 'Stage', exact: true }).click();
     await tab.locator('[data-git-files="Staged"] [data-file-row]', { hasText: file }).waitFor({ timeout: 20_000 });
     await tab.locator('textarea[data-git-message]').fill('feat(render): clear the frame');
     await tab.locator('[data-git-commit]').click();
-    const ask = page.locator('[role="alertdialog"]');
-    await ask.waitFor({ timeout: 3000 }).catch(() => {});
-    if (await ask.isVisible().catch(() => false)) {
-      await redactUser(page);
-      await shot('live-git-0-programs');
-      await pause(page, 600);
-      await ask.getByRole('button', { name: 'Allow' }).click();
-    }
-    await tab.locator('[data-git-row]').filter({ hasText: 'clear the frame' }).waitFor({ timeout: 20_000 });
+    await allow('live-git-0-programs');
+    await row('clear the frame').waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
     await shot('live-git-1-committed');
+    // Amend: the box takes the last message, the button says so.
+    await tab.getByRole('checkbox', { name: 'Amend' }).check();
+    await tab.locator('textarea[data-git-message]').fill('feat(render): clear the frame once');
+    await tab.locator('[data-git-commit]').click();
+    await allow('live-git-1-programs');
+    await row('clear the frame once').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-2-amended');
+    // Undo takes the amend back, Redo does it again.
+    await tab.locator('[data-git-tool="undo"]').click();
+    await row('clear the frame once').waitFor({ state: 'detached', timeout: 20_000 });
+    await row('clear the frame').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-3-undone');
+    await tab.locator('[data-git-tool="redo"]').click();
+    await row('clear the frame once').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    // Stash a new change, then pop it.
+    appendFileSync(join(process.env.UI_SNAPSHOT_PROJECT, ...stage.split('/')), '// one more line\n');
+    await changed.first().waitFor({ timeout: 20_000 });
+    await tab.locator('[data-git-tool="stash"]').click();
+    await allow('live-git-4-programs');
+    await changed.first().waitFor({ state: 'detached', timeout: 20_000 });
+    await tab.locator('[data-ref-row^="stash"]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-4-stashed');
+    await tab.locator('[data-git-tool="pop"]').click();
+    await allow('live-git-5-programs');
+    await changed.first().waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-row^="stash"]').first().waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-5-popped');
     await tab.locator('[data-git-tool="branch"]').click();
     await page.locator('[data-git-new-branch] input').fill('feature/live-check');
     await page.keyboard.press('Enter');
+    await allow('live-git-6-programs');
     await tab.locator('[data-git-branch]', { hasText: 'feature/live-check' }).waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
-    await shot('live-git-2-branch');
+    await shot('live-git-6-branch');
     await tab.locator('[data-ref-row="local main"]').dblclick();
+    await allow('live-git-7-programs');
     await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    await pause(page, 1200);
+    await redactUser(page);
+  },
+
+  // GT-4 live (after live-project, the data root's one project: Ctrl+Shift+G opens its Git tab, no chat
+  // needed). A file's diff in the Git tab (UI_SNAPSHOT_STAGE, default src/render.rs, changed in two
+  // places), its first added line picked by its number and staged by real git, then the file's Blame and
+  // history. What git staged is checked outside (`git diff --cached`).
+  'live-git-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = (group) => tab.locator(`[data-git-files="${group}"] [data-file-row]`, { hasText: file });
+    await row('Changes').first().click();
+    const diff = tab.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-lines-0-picked');
+    await tab.locator('[data-git-lines="stage"]').click();
+    await row('Staged').waitFor({ timeout: 20_000 });
+    // The file keeps its other change: it is in both groups.
+    await row('Changes').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-1-staged');
+    await tab.locator('[data-git-centre="blame"]').click();
+    await tab.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-2-blame');
+    await tab.locator('[data-git-centre="history"]').click();
+    await tab.locator('[data-git-history-row]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // The same in the file's own tab (files-editor.md 2.9): Open file from the row's menu in the Git tab,
+  // the Diff chip, the first added line picked, the bar's Stage, Show unstaged; then the Blame chip.
+  'live-git-file-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = tab.locator('[data-git-files="Changes"] [data-file-row]', { hasText: file });
+    await row.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open file', exact: true }).click();
+    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
+    await body.getByRole('tab', { name: 'Diff' }).click();
+    const diff = body.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-file-lines-0-picked');
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    // Against the last commit the file shows both runs still; with a part of it staged, lines picked
+    // there offer the unstaged side, where they can be staged.
+    const lastAdded = diff.locator('[data-diff="add"] [data-diff-number="new"]').last();
+    await lastAdded.click();
+    await body.locator('[data-git-lines="unstaged"]').click();
+    // The unstaged side, where the staged line differs no more: the other run is picked again and staged.
+    await diff.locator('[data-diff="del"]').nth(1).waitFor({ timeout: 20_000 });
+    await lastAdded.click();
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-file-lines-1-staged');
+    await body.getByRole('tab', { name: 'Blame' }).click();
+    await body.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // GT-4's conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
+  // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main, take what
+  // comes in in render.rs's first block by a click and both sides of its second by the keys, Mark
+  // resolved; crlf.rs opens next, F7 and Alt+2 take what comes in; commit the merge. The files' text
+  // is checked outside.
+  'live-git-conflict-view': async (page, { shot }) => {
+    const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
+    const tab = await gitTabOfOne(page);
+    await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+    const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
+    await conflict('render.rs').first().waitFor({ timeout: 20_000 });
+    await conflict('render.rs').first().locator('button').first().click();
+    const block = tab.locator('[data-git-conflict-block]');
+    await block.first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-0-cards');
+    await block.first().getByRole('button', { name: 'Take', exact: true }).last().click();
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Shift+F7');
+    await page.keyboard.press('Alt+3');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await tab.locator('[data-git-conflict$="crlf.rs"]').waitFor({ timeout: 20_000 });
+    await block.first().waitFor({ timeout: 20_000 });
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('F7');
+    await page.keyboard.press('Alt+2');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await conflict('crlf.rs').first().waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-1-resolved');
+    // The box holds git's own message of the merge.
+    await tab.locator('[data-git-commit]').click();
+    await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
+    await pause(page, 800);
+    await redactUser(page);
+  },
+
+  // A merge with a conflict, on clicks (UI_SNAPSHOT_CONFLICT: a branch of the project's repository
+  // that changes a line main changed too; UI_SNAPSHOT_STAGE the file, default src/render.rs): merge
+  // it into main, Abort; merge again, take the incoming side, commit the merge.
+  'live-git-conflict': async (page, { shot }) => {
+    const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    await openGitTab(page);
+    const tab = page.locator('[data-git-tab]:visible');
+    const strip = tab.locator('[data-git-strip="unfinished"]');
+    const conflict = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file });
+    const merge = async () => {
+      await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      await conflict.first().waitFor({ timeout: 20_000 });
+      await strip.waitFor({ timeout: 20_000 });
+    };
+    await merge();
+    await pause(page, 800);
+    await redactUser(page);
+    await shot('live-git-conflict-0-conflict');
+    await strip.getByRole('button', { name: 'Abort', exact: true }).click();
+    await strip.waitFor({ state: 'detached', timeout: 20_000 });
+    await conflict.first().waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await merge();
+    await conflict.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Take incoming', exact: true }).click();
+    await conflict.first().waitFor({ state: 'detached', timeout: 20_000 });
+    await tab.locator('[data-git-files="Staged"] [data-file-row]', { hasText: file }).waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-1-resolved');
+    // The box holds git's own message of the merge.
+    await tab.locator('[data-git-commit]').click();
+    await strip.waitFor({ state: 'detached', timeout: 20_000 });
+    await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
     await redactUser(page);
   },

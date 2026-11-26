@@ -76,18 +76,24 @@
     {/if}
     {#if entry.untracked}
       <ContextMenu.Divider />
-      <ContextMenu.Label>{t('git.menu.ignore')}</ContextMenu.Label>
-      {#if !entry.folder}
-        <ContextMenu.Item onselect={() => ignore('file')}>{t('git.menu.ignoreFile')}</ContextMenu.Item>
-      {/if}
-      {#if extension}
-        <ContextMenu.Item onselect={() => ignore('extension')}>
-          {t('git.menu.ignoreExtension', { extension })}
-        </ContextMenu.Item>
-      {/if}
-      {#if folder}
-        <ContextMenu.Item onselect={() => ignore('folder')}>{t('git.menu.ignoreFolder')}</ContextMenu.Item>
-      {/if}
+      <ContextMenu.Sub>
+        <ContextMenu.SubTrigger>{t('git.menu.ignore')}</ContextMenu.SubTrigger>
+        <ContextMenu.SubContent label={t('git.menu.ignore')}>
+          {#if !entry.folder}
+            <ContextMenu.Item onselect={() => ignore('file')}>{t('git.menu.ignoreFile')}</ContextMenu.Item>
+          {/if}
+          {#if extension}
+            <ContextMenu.Item onselect={() => ignore('extension')}>
+              {t('git.menu.ignoreExtension', { extension })}
+            </ContextMenu.Item>
+          {/if}
+          {#if folder}
+            <ContextMenu.Item onselect={() => ignore('folder')}>
+              {t('git.menu.ignoreFolder')}
+            </ContextMenu.Item>
+          {/if}
+        </ContextMenu.SubContent>
+      </ContextMenu.Sub>
     {/if}
   {:else}
     <ContextMenu.Item keys="Space" onselect={() => repo.unstage(paths)}>

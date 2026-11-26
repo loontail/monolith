@@ -3,8 +3,8 @@
 // Monolith's own operation, the message is kept, and a worktree's chat shows its worktree (G9).
 
 import { describe, expect, it } from 'vitest';
-import type { GitApi, GitResult, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, ok, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
+import { change, fakeGitApi, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -142,6 +142,36 @@ describe('reads', () => {
     stop();
   });
 
+  it('drops a read that began before an operation answered, and reads again', async () => {
+    let reads = 0;
+    const old = later<GitResult<RepoDetail>>();
+    const before = repoDetail({ files: FILES });
+    const after = repoDetail({ files: [change('a.rs', { group: 'staged' }), ...FILES.slice(1)] });
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        // The second read is the one a watch started while an agent wrote files.
+        return reads === 2 ? old.promise : ok(reads === 1 ? before : after);
+      },
+      gitOp: () => ok<OpResult>({ kind: 'done', detail: after, refsMoved: false, note: null }),
+    });
+    const stop = repo.look('panel');
+    await settle();
+    repo.changed(['workTree']);
+    repo.stage(['a.rs']);
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    // The old read comes last: what it says is older than the stage.
+    old.resolve({ status: 'ok', data: before });
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    expect(names(repo.groups.changes)).toEqual(['b.rs']);
+    expect(reads).toBe(3);
+    stop();
+  });
+
   it('does not read what nobody looks at, and reads it when a view comes', async () => {
     let reads = 0;
     const repo = repoWith({
@@ -182,20 +212,36 @@ describe('the message', () => {
   });
 
   it('Undo puts the message of a commit back, and Redo takes it again', async () => {
-    let detail = repoDetail({
-      undo: { kind: 'commit', label: 'Clamp' },
-      headMessage: 'Clamp terminal resize',
-    });
+    let detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Something else' });
+    const note: OpNote = { kind: 'draft', message: 'Clamp terminal resize\n\nOne clamp.' };
     const repo = repoWith({
       gitRepo: () => ok(detail),
-      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null }),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
     });
     await repo.refresh();
     await repo.undo();
-    expect(repo.draft).toBe('Clamp terminal resize');
+    // The core's word for the undone commit, not what the last read said HEAD was.
+    expect(repo.draft).toBe('Clamp terminal resize\n\nOne clamp.');
     detail = repoDetail({ redo: { kind: 'commit', label: 'Clamp' } });
     repo.take(detail);
     await repo.redo();
+    expect(repo.draft).toBe('');
+  });
+
+  it('Undo leaves a typed message, and an empty one without the core’s word for it', async () => {
+    const detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Clamp' });
+    let note: OpNote | null = { kind: 'draft', message: 'Clamp' };
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
+    });
+    await repo.refresh();
+    repo.draft = 'Mine';
+    await repo.undo();
+    expect(repo.draft).toBe('Mine');
+    repo.draft = '';
+    note = null;
+    await repo.undo();
     expect(repo.draft).toBe('');
   });
 
@@ -206,6 +252,36 @@ describe('the message', () => {
     expect(repo.canCommit).toBe(false);
     repo.amend = true;
     expect(repo.canCommit).toBe(true);
+  });
+});
+
+describe('a project whose folder is not watched any more (5.3)', () => {
+  it('asks for its list again whenever it shows, and on the focus', async () => {
+    const lists: boolean[] = [];
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({
+        gitRepos: (_id, rescan) => {
+          lists.push(rescan);
+          return ok(repoList({ folder: { state: 'none' }, repos: [] }));
+        },
+      }),
+    });
+    const panel = projects.attach('p1');
+    await settle();
+    expect(lists).toEqual([false]);
+    // Another view comes while the watch hears the folder: nothing is read.
+    projects.attach('p1')();
+    projects.focused();
+    expect(lists).toEqual([false]);
+    projects.heard('p1', { kind: 'watchLost', repo: null });
+    const tab = projects.attach('p1');
+    projects.focused();
+    await settle();
+    expect(lists).toEqual([false, true, true]);
+    tab();
+    panel();
   });
 });
 
@@ -234,5 +310,72 @@ describe('a chat in a worktree (G9)', () => {
     expect(projects.view('p1', 'panel', chat)?.id).toBe(REPO_ID);
     projects.pick('p1', 'wt', chat);
     expect(projects.view('p1', 'panel', chat)?.id).toBe('wt');
+  });
+});
+
+describe('the checkout of a file (its tab, files-editor.md 2.5)', () => {
+  const nested = repoView({
+    id: 'b',
+    key: 'c:\\src\\atlas\\b\\.git',
+    name: 'b',
+    rel: 'b',
+    path: 'C:\\src\\atlas\\b',
+  });
+  const conflict = (path: string) =>
+    change(path, { group: 'conflict', conflict: 'bothChanged', letter: '!' });
+  const projectsWith = (api: Partial<GitApi>) =>
+    new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({ gitRepos: () => ok(repoList({ repos: [repoView(), nested] })), ...api }),
+    });
+
+  it('is the deepest listed one, in any case and with either separator', async () => {
+    const projects = projectsWith({});
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\b\\lib.rs')).toBeNull();
+    await projects.ensure('p1');
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\b\\lib.rs')?.id).toBe('b');
+    expect(projects.checkoutOf('p1', 'c:/SRC/Atlas/B/lib.rs')?.id).toBe('b');
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\bin\\x.rs')?.id).toBe(REPO_ID);
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas')).toBeNull();
+    expect(projects.checkoutOf('p1', 'C:\\elsewhere\\lib.rs')).toBeNull();
+    expect(projects.checkoutOf(null, 'C:\\src\\atlas\\b\\lib.rs')).toBeNull();
+  });
+
+  it('says a file is in conflict once the checkout that holds it is read', async () => {
+    const files = (id: string) =>
+      id === 'b' ? [conflict('src/lib.rs'), change('README.md')] : [conflict('b/src/lib.rs')];
+    const projects = projectsWith({ gitRepo: (id) => ok(repoDetail({ files: files(id) })) });
+    await projects.ensure('p1');
+    const file = 'C:\\src\\atlas\\b\\src\\lib.rs';
+    expect(projects.conflicted('p1', file)).toBe(false);
+    const done = projects.checkoutOf('p1', file)?.look('panel');
+    await settle();
+    expect(projects.conflicted('p1', file)).toBe(true);
+    expect(projects.conflicted('p1', 'c:\\SRC\\ATLAS\\B\\SRC\\LIB.RS')).toBe(true);
+    expect(projects.conflicted('p1', 'C:\\src\\atlas\\b\\README.md')).toBe(false);
+    expect(projects.conflicted('p1', 'C:\\src\\atlas\\b\\src\\main.rs')).toBe(false);
+    expect(projects.conflicted(null, file)).toBe(false);
+    done?.();
+  });
+
+  it('makes the folder a repository on the click, and keeps why it was refused', async () => {
+    let made = false;
+    const projects = projectsWith({
+      gitRepos: () => ok(made ? repoList() : repoList({ folder: { state: 'none' }, repos: [] })),
+      gitInit: () => {
+        made = true;
+        return ok(repoList());
+      },
+    });
+    await projects.ensure('p1');
+    expect(projects.project('p1').repos).toEqual([]);
+    expect(await projects.createRepository('p1')).toBe(true);
+    expect(projects.project('p1').repos.map((r) => r.id)).toEqual([REPO_ID]);
+    const refusing = projectsWith({
+      gitInit: () => refused('invalid', 'this folder is in a repository already'),
+    });
+    expect(await refusing.createRepository('p1')).toBe(false);
+    expect(refusing.project('p1').error?.message).toBe('this folder is in a repository already');
   });
 });

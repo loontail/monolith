@@ -247,7 +247,11 @@
   }
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-graph data-git-commits={graph.commits.length}>
+<div
+  class="@container/graph flex min-h-0 min-w-0 flex-1 flex-col"
+  data-git-graph
+  data-git-commits={graph.commits.length}
+>
   {#if finding}
     <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-1.5" data-git-find>
       <SearchField
@@ -268,13 +272,19 @@
       class="flex h-8 shrink-0 items-center gap-2.5 border-b border-line pr-3.5 pl-1.5 text-label text-faint"
       data-measure="git-graph-head"
     >
-      <span class="w-[126px] shrink-0 text-right">{t('git.graph.refs')}</span>
+      <span
+        class="w-[126px] shrink-0 truncate text-right @max-[560px]/graph:w-[90px] @max-[480px]/graph:hidden"
+      >
+        {t('git.graph.refs')}
+      </span>
       <span class="flex shrink-0 items-center gap-2" style:width="{columnWidth(graph.lanes)}px">
         {t('git.graph.graph')}
         {#if graph.busy && graph.state === 'ready'}<Spinner />{/if}
       </span>
       <span class="min-w-0 flex-1 truncate">{t('git.graph.message')}</span>
-      <span class="w-5 shrink-0 @max-[700px]/content:hidden">{t('git.graph.by')}</span>
+      <span class="w-5 shrink-0 @max-[700px]/content:hidden @max-[560px]/graph:hidden">
+        {t('git.graph.by')}
+      </span>
       <span class="w-[52px] shrink-0 @max-[700px]/content:hidden">{t('git.graph.when')}</span>
     </div>
   {/if}

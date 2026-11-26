@@ -51,7 +51,7 @@ fn transient(e: &std::io::Error) -> bool {
 }
 
 /// Runs `f` again while it fails with a sharing violation, then answers `InUse`.
-fn retry<T>(mut f: impl FnMut() -> std::io::Result<T>) -> FsResult<T> {
+pub(crate) fn retry<T>(mut f: impl FnMut() -> std::io::Result<T>) -> FsResult<T> {
     let mut left = RETRIES;
     loop {
         match f() {
@@ -105,9 +105,8 @@ impl Chain {
     }
 }
 
-/// The volume root a root's chain starts at, and the root's own folders below it.
-fn chain_start(root: &Root) -> FsResult<(String, Vec<&str>)> {
-    let v = root.verbatim.as_str();
+/// The volume root the chain of a folder's final path starts at, and its folders below it.
+fn chain_start(v: &str) -> FsResult<(String, Vec<&str>)> {
     if let Some(rest) = v.strip_prefix(r"\\?\UNC\") {
         // A root on a share: the user put it there; the chain starts at the share.
         let mut it = rest.split('\\').filter(|c| !c.is_empty());
@@ -140,7 +139,12 @@ pub(crate) fn hold_chain(root: &Root, parts: &[&str]) -> Result<Chain, ChainErro
     if root.is_file {
         return Err(ChainError::Code(FsErrorCode::Denied));
     }
-    let (start, own) = chain_start(root)?;
+    hold_below(&root.verbatim, parts)
+}
+
+/// [`hold_chain`] for a folder by its final path (verbatim).
+pub(crate) fn hold_below(folder: &str, parts: &[&str]) -> Result<Chain, ChainError> {
+    let (start, own) = chain_start(folder)?;
     let mut held = vec![retry(|| ww::open_hold(&start))?];
     let mut cur = start;
     for (i, comp) in own.iter().chain(parts.iter()).enumerate() {

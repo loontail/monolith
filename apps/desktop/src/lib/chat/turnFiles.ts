@@ -8,7 +8,7 @@
 
 import type { Value } from '$lib/ipc/client';
 import { normPath } from '$lib/workspace/agents';
-import { editFacts, type Hunk, patchOf } from './cards';
+import { editFacts, firstChangedLine, type Hunk, patchOf } from './cards';
 import type { StructuredResult } from './events';
 
 export interface TurnChange {
@@ -130,6 +130,32 @@ export function editChanges(edit: EditLike): TurnChange[] {
     }
   }
   return [change(edit.key, 0, 'opaque', null)];
+}
+
+/**
+ * The first line of the file the turn changed, by its patches' numbers (the top-most of them); null
+ * when none has numbers (an Edit's own strings).
+ */
+export function firstLine(file: Pick<TurnFile, 'changes'>): number | null {
+  let first: number | null = null;
+  for (const { hunk } of file.changes) {
+    if (!hunk || hunk.newStart <= 0) continue;
+    const line = firstChangedLine([hunk]);
+    if (line !== null && line > 0 && (first === null || line < first)) first = line;
+  }
+  return first;
+}
+
+/**
+ * What the turn wrote first into the file, for changes without line numbers (an Edit's own strings):
+ * the text of the first line it added that is not blank; the editor finds its line.
+ */
+export function firstAdded(file: Pick<TurnFile, 'changes'>): string | null {
+  for (const { hunk } of file.changes) {
+    const line = hunk?.lines.find((l) => l.startsWith('+') && l.slice(1).trim() !== '');
+    if (line) return line.slice(1);
+  }
+  return null;
 }
 
 /** A chat's finished edits by turn (newest first) and file (in the order first edited). */

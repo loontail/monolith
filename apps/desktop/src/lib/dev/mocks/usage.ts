@@ -1,12 +1,12 @@
-// DEV ONLY. Context and plan usage (W3-05): an open Usage view's reads (D1) answer with the
-// context breakdown and the applied effort, once per finished turn of the chat, as the
-// runtime bounds them; "Check plan usage" answers with the plan windows; each account's
-// stored windows. Nothing here is real data; paths use placeholders.
+// DEV ONLY. Context usage (W3-05) and the accounts' plan limits (AS-2): an open Usage view's reads (D1)
+// answer with the context breakdown and the applied effort, once per finished turn of the chat, as the
+// runtime bounds them; "Check" answers with fresh plan windows. Nothing here is real data; paths use
+// placeholders.
 
 import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
-import type { PlanWindow } from '$lib/runtime/types';
-import { ok, wait, type MockArea } from './registry';
+import type { AccountLimits, PlanWindow, ProfileId } from '$lib/runtime/types';
+import { fail, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import type { MockSession, MockWorld } from './world';
 
@@ -80,55 +80,47 @@ function contextOf(s: MockSession): number {
 
 const turnsOf = (s: MockSession) => s.events.filter((e) => kindName(e) === 'turnCompleted').length;
 
-/** The plan windows "Check plan usage" and the stored record report. */
-function windows(world: MockWorld): PlanWindow[] {
-  const now = Date.now();
-  if (world.flags.has('usage-none')) return [];
-  if (world.flags.has('usage-past'))
-    return [
-      {
-        window: 'five_hour',
-        label: null,
-        usedPercent: 78,
-        resetsAt: now - 40 * 60_000,
-        status: 'allowed',
-        at: now - 4 * HOUR,
-      },
-      {
-        window: 'seven_day',
-        label: null,
-        usedPercent: 46,
-        resetsAt: now + 2 * DAY,
-        status: 'allowed',
-        at: now - 4 * HOUR,
-      },
-    ];
+const planWindow = (window: string, label: string | null, used: number, resetsAt: number, at: number) =>
+  ({ window, label, usedPercent: used, resetsAt, status: 'allowed', at }) satisfies PlanWindow;
+
+/** What an account without a record of its own has. */
+function windows(now: number): PlanWindow[] {
+  const at = now - 20 * 60_000;
   return [
-    {
-      window: 'five_hour',
-      label: null,
-      usedPercent: 34,
-      resetsAt: now + 2 * HOUR,
-      status: null,
-      at: now - 20 * 60_000,
-    },
-    {
-      window: 'seven_day',
-      label: null,
-      usedPercent: 91,
-      resetsAt: now + 3 * DAY,
-      status: null,
-      at: now - 20 * 60_000,
-    },
-    {
-      window: 'model_scoped',
-      label: 'Fable',
-      usedPercent: 12,
-      resetsAt: now + 3 * DAY,
-      status: null,
-      at: now - 20 * 60_000,
-    },
+    planWindow('five_hour', null, 34, now + 2 * HOUR, at),
+    planWindow('seven_day', null, 91, now + 3 * DAY, at),
+    planWindow('model_scoped', 'Fable', 12, now + 3 * DAY, at),
   ];
+}
+
+/** An account's record, as the flags want it. */
+function record(world: MockWorld, id: ProfileId): AccountLimits | null {
+  const f = world.flags;
+  if (f.has('acc-limits-none')) return null;
+  const now = Date.now();
+  const own = world.limits.get(id) ?? windows(now);
+  if (f.has('acc-limits-old'))
+    return {
+      usingExtra: false,
+      windows: own.map((w, i) => ({
+        ...w,
+        at: now - 30 * HOUR,
+        // The shorter window has reset since.
+        resetsAt: i === 0 ? now - 26 * HOUR : w.resetsAt,
+      })),
+    };
+  if (f.has('acc-limits-all'))
+    return {
+      usingExtra: true,
+      windows: [
+        { ...planWindow('overage', null, 41, now + 9 * DAY, now), status: null },
+        planWindow('seven_day_opus', null, 84, now + 3 * DAY, now),
+        { ...planWindow('five_hour', null, 100, now + 2 * HOUR, now), status: 'rejected' },
+        { ...planWindow('seven_day', null, 0, now + 3 * DAY, now), usedPercent: null },
+        planWindow('seven_day_oauth_apps', null, 3, now + 3 * DAY, now),
+      ],
+    };
+  return { usingExtra: false, windows: own };
 }
 
 /** Per chat, the finished turns at the last view read (the runtime's bound, D1). */
@@ -138,8 +130,13 @@ export const usage: MockArea = {
   flags: {
     'usage-high': "m1's context is at 92% of its window (the ring turns amber)",
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
-    'usage-past': 'the plan windows were reported before a reset (the five-hour one greys out)',
-    'usage-none': 'no plan windows were reported ("Plan usage: run /usage")',
+    'acc-limits-none': 'no plan windows were reported',
+    'acc-limits-old': 'the plan windows are a day old, and one has reset since',
+    'acc-limits-all': 'every kind of plan window, with extra usage in use',
+    'acc-limits-loading': 'the plan windows are never read',
+    'acc-limits-failed': 'the plan windows cannot be read or checked',
+    'acc-limits-unreported': 'Claude Code reports no plan windows when they are checked',
+    'acc-limits-checking': '"Check" never ends',
     'usage-report': 'm1 ends with typed /context and /usage answers (tables)',
     'usage-read': "m1's history holds a context breakdown an earlier Usage view read",
   },
@@ -148,8 +145,6 @@ export const usage: MockArea = {
     const m1chat = world.chats.find((c) => c.id === 'm1');
     if (!m1chat) return;
     const m1 = world.session(m1chat);
-    if (f.has('usage-none') || f.has('usage-past'))
-      m1.events = m1.events.filter((e) => kindName(e) !== 'rateLimitUpdated');
     const s = new Script('m1-usage');
     if (f.has('usage-high')) {
       s.add('usageUpdated', { contextTokens: 184_300, model: 'claude-opus-5-5' }, 10);
@@ -157,20 +152,6 @@ export const usage: MockArea = {
     if (f.has('usage-capped')) {
       m1.options = { ...m1.options, effort: 'max' };
       s.add('settingsReported', { effort: 'high', ultracode: false }, 10);
-    }
-    if (f.has('usage-past')) {
-      // Reported four hours ago; the five-hour window has reset since.
-      for (const w of windows(world))
-        s.add(
-          'rateLimitUpdated',
-          {
-            status: w.status,
-            resetsAt: w.resetsAt,
-            utilization: (w.usedPercent ?? 0) / 100,
-            rateLimitType: w.window,
-          },
-          10,
-        );
     }
     if (f.has('usage-read')) s.add('contextUsageReported', breakdown(contextOf(m1) - 20_000), 10);
     if (f.has('usage-report')) {
@@ -240,45 +221,58 @@ export const usage: MockArea = {
     }
     if (s.events.length > 0) m1.record(s);
   },
-  runtime: (world) => ({
-    usage: {
-      // D1: one breakdown and one settings read on open and per finished turn, as the
-      // runtime bounds them; nothing while the chat does not run.
-      view: async (sessionId) => {
-        const s = world.sessions.get(sessionId);
-        if (!s?.running) return ok([]);
-        const turns = turnsOf(s);
-        if (lastRead.get(sessionId) === turns) return ok([]);
-        lastRead.set(sessionId, turns);
-        await wait(180);
-        s.emit('contextUsageReported', breakdown(Math.max(1_200, contextOf(s) - 20_000)));
-        const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
-        s.emit('settingsReported', {
-          effort: capped ? 'high' : (s.options.effort ?? 'medium'),
-          ultracode: false,
-        });
-        return ok(['get_context_usage', 'get_settings']);
+  runtime: (world) => {
+    /** What "Check" answered, over the flags. */
+    const checked = new Map<ProfileId, AccountLimits>();
+    const handlers = new Set<(id: ProfileId) => void>();
+    const failed = () => fail('storage', 'the database is locked', 'storage');
+    return {
+      usage: {
+        // D1: one breakdown and one settings read on open and per finished turn, as the
+        // runtime bounds them; nothing while the chat does not run.
+        view: async (sessionId) => {
+          const s = world.sessions.get(sessionId);
+          if (!s?.running) return ok([]);
+          const turns = turnsOf(s);
+          if (lastRead.get(sessionId) === turns) return ok([]);
+          lastRead.set(sessionId, turns);
+          await wait(180);
+          s.emit('contextUsageReported', breakdown(Math.max(1_200, contextOf(s) - 20_000)));
+          const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
+          s.emit('settingsReported', {
+            effort: capped ? 'high' : (s.options.effort ?? 'medium'),
+            ultracode: false,
+          });
+          return ok(['get_context_usage', 'get_settings']);
+        },
+        limits: async () => {
+          if (world.flags.has('acc-limits-loading')) await new Promise(() => {});
+          if (world.flags.has('acc-limits-failed')) return failed();
+          const all: Partial<Record<ProfileId, AccountLimits>> = {};
+          for (const { profile } of world.views) {
+            const of = checked.get(profile.id) ?? record(world, profile.id);
+            if (of) all[profile.id] = of;
+          }
+          return ok(all);
+        },
+        refresh: async () => ok(null),
+        check: async (profileId) => {
+          if (world.flags.has('acc-limits-checking')) await new Promise(() => {});
+          await wait(600);
+          if (world.flags.has('acc-limits-failed')) return failed();
+          if (world.flags.has('acc-limits-unreported'))
+            return fail('usageUnavailable', 'Claude Code reports no limits for this account');
+          const now = Date.now();
+          const fresh = { usingExtra: false, windows: windows(now).map((w) => ({ ...w, at: now })) };
+          checked.set(profileId, fresh);
+          handlers.forEach((handler) => handler(profileId));
+          return ok(fresh);
+        },
+        onChanged: (handler) => {
+          handlers.add(handler);
+          return () => handlers.delete(handler);
+        },
       },
-      checkPlan: async (sessionId) => {
-        const s = world.sessions.get(sessionId);
-        await wait(600);
-        const fresh = windows(world).map((w) => ({ ...w, at: Date.now() }));
-        s?.emit('planUsageReported', {
-          available: true,
-          windows: fresh.map((w) => ({
-            window: w.window,
-            label: w.label,
-            utilization: w.usedPercent,
-            resetsAt: w.resetsAt,
-          })),
-        });
-        return ok(fresh);
-      },
-      limits: async (profileId) =>
-        ok(
-          world.limits.get(profileId) ??
-            (world.flags.has('usage-past') || world.flags.has('usage-none') ? [] : windows(world)),
-        ),
-    },
-  }),
+    };
+  },
 };

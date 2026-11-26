@@ -114,6 +114,28 @@ impl Store {
         Ok(())
     }
 
+    /// Changes a host as it is now, in one transaction: what another writer kept meanwhile is
+    /// what `f` sees and keeps. The host as changed; `None` when it is not there (any more).
+    /// The id, the profile, the kind and the address stay what they are.
+    pub fn update_git_host(&self, id: &GitHostId, f: impl FnOnce(&mut GitHost)) -> Result<Option<GitHost>> {
+        self.write(|conn| {
+            let data: Option<String> = conn
+                .query_row("SELECT data FROM git_hosts WHERE id = ?1", [id.as_str()], |row| row.get(0))
+                .optional()?;
+            let Some(data) = data else { return Ok(None) };
+            let mut host: GitHost = serde_json::from_str(&data)?;
+            let (id, profile, kind, address) =
+                (host.id.clone(), host.profile_id.clone(), host.kind, host.address.clone());
+            f(&mut host);
+            (host.id, host.profile_id, host.kind, host.address) = (id, profile, kind, address);
+            conn.execute(
+                "UPDATE git_hosts SET position = ?2, data = ?3 WHERE id = ?1",
+                params![host.id.as_str(), host.position, serde_json::to_string(&host)?],
+            )?;
+            Ok(Some(host))
+        })
+    }
+
     /// Idempotent.
     pub fn delete_git_host(&self, id: &GitHostId) -> Result<()> {
         self.lock().execute("DELETE FROM git_hosts WHERE id = ?1", [id.as_str()])?;
@@ -205,6 +227,7 @@ mod tests {
             user_id: None,
             credential_user: Some("sam".into()),
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,
@@ -272,6 +295,15 @@ mod tests {
         let of_a: Vec<GitHost> =
             store.git_hosts()?.into_iter().filter(|h| h.profile_id == GitProfileId::new("a")).collect();
         assert_eq!(of_a, vec![two, one.clone()]);
+        // A change made on the host as it is now keeps what is not changed, and the row's place.
+        let changed = store.update_git_host(&one.id, |h| {
+            h.state = HostState::SignedOut;
+            h.address = "elsewhere.example.com".into();
+        })?;
+        let changed = changed.ok_or("the host is there")?;
+        assert_eq!((changed.state, changed.address.as_str()), (HostState::SignedOut, "github.com"));
+        assert!(store.git_hosts()?.contains(&changed));
+        assert_eq!(store.update_git_host(&GitHostId::new("none"), |h| h.state = HostState::Connected)?, None);
         store.delete_git_host(&one.id)?;
         store.delete_git_host(&one.id)?;
         assert_eq!(store.git_hosts()?.len(), 2);

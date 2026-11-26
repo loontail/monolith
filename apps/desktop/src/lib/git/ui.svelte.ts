@@ -43,6 +43,8 @@ export class GitUi {
   pull = $state<'merge' | 'rebase' | null>(null);
   /** Diffs of the Git tab show the two sides beside each other (kept in `GitStorage`). */
   split = $state(false);
+  /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */
+  aimed: string | null = null;
 
   /** The New branch popover at a control; a second press closes it. */
   toggleNewBranch(request: NewBranch): void {

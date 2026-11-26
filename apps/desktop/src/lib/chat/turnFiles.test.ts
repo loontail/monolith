@@ -2,7 +2,15 @@
 
 import { describe, expect, it } from 'vitest';
 import type { StructuredResult } from './events';
-import { buildTurns, editChanges, editPath, type EditLike, type TurnChange } from './turnFiles';
+import {
+  buildTurns,
+  editChanges,
+  editPath,
+  type EditLike,
+  firstAdded,
+  firstLine,
+  type TurnChange,
+} from './turnFiles';
 
 const structured = (patch: unknown, extra: Record<string, unknown> = {}): StructuredResult =>
   ({ v: 1, kind: 'edit', tool: 'Edit', filePath: 'C:\\p\\a.txt', patch, ...extra }) as StructuredResult;
@@ -138,5 +146,30 @@ describe('the files a turn changed', () => {
       'C:\\p\\n.ipynb',
     );
     expect(buildTurns([{ key: 'x', name: 'Edit', input: {} }])).toEqual([]);
+  });
+
+  it('start at the top-most line their patches changed', () => {
+    const [turn] = buildTurns([
+      edit('t1', 'C:\\p\\a.txt', [HUNK_2], 0),
+      edit('t2', 'C:\\p\\a.txt', [HUNK_1], 0),
+    ]);
+    // Line 9 is context: the change is the line added after it.
+    expect(firstLine({ changes: editChanges(edit('t', 'C:\\p\\a.txt', [HUNK_2])) })).toBe(10);
+    expect(turn?.files[0] && firstLine(turn.files[0])).toBe(2);
+    // An Edit's own strings know no line.
+    const strings = editChanges({
+      key: 'e',
+      name: 'Edit',
+      input: { file_path: 'C:\\p\\a.txt', old_string: 'foo', new_string: 'bar' },
+    });
+    expect(firstLine({ changes: strings })).toBeNull();
+    // Then what it wrote finds the line: the first that is not blank.
+    const wrote = editChanges({
+      key: 'w',
+      name: 'Edit',
+      input: { file_path: 'C:\\p\\a.txt', old_string: 'x', new_string: '\n    let n = 1;\nx' },
+    });
+    expect(firstAdded({ changes: wrote })).toBe('    let n = 1;');
+    expect(firstAdded({ changes: [] })).toBeNull();
   });
 });

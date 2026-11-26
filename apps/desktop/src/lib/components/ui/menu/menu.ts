@@ -10,5 +10,8 @@ export { default as Pick } from './MenuPick.svelte';
 export { default as Picks } from './MenuPicks.svelte';
 export { default as Root } from './MenuRoot.svelte';
 export { default as Stepper } from './MenuStepper.svelte';
+export { default as Sub } from './MenuSub.svelte';
+export { default as SubContent } from './MenuSubContent.svelte';
+export { default as SubTrigger } from './MenuSubTrigger.svelte';
 export { default as Toggle } from './MenuToggle.svelte';
 export { default as Trigger } from './MenuTrigger.svelte';

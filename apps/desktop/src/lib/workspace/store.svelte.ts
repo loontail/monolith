@@ -19,6 +19,7 @@ import type {
   FsChangeBatch,
   FsStat,
   RootInfo,
+  SaveEncoding,
   TextMeta,
   WsScope,
 } from '$lib/ipc/bindings';
@@ -46,8 +47,11 @@ export interface SaveOptions {
    * too, and an unsaved new file asks for its place. Autosave and a quit never pass it.
    */
   byUser?: boolean;
-  /** The user's own Ctrl+S and Save All: format on save runs only then, never for autosave. */
-  explicit?: boolean;
+  /**
+   * Format on save first, where it is on: the user's own Ctrl+S and Save All, and the save when the
+   * focus leaves the file, never the autosave of a pause.
+   */
+  format?: boolean;
   /** Asked once more right before the write: a save that came too late writes nothing. */
   wanted?: () => boolean;
 }
@@ -104,6 +108,11 @@ export class FileDoc implements AutosaveTarget {
   saving = $state(false);
   /** The last save's error code (`inUse`, `lossy`, `denied`, …), until the next save. */
   saveError = $state<string | null>(null);
+  /**
+   * The encoding of a Save with that was not written (it failed, or met the read-only attribute):
+   * what its strip names and tries again. The file stays in its own encoding meanwhile.
+   */
+  triedEncoding = $state.raw<SaveEncoding | null>(null);
   access = $state<FileAccess>('writable');
   /** The file decoded with errors: read-only until reopened with another encoding. */
   lossy = $state(false);
@@ -195,8 +204,8 @@ export class FileDoc implements AutosaveTarget {
     return null;
   }
 
-  save(): Promise<SaveOutcome> {
-    return this.buffer?.save() ?? Promise.resolve('skipped');
+  save(left = false): Promise<SaveOutcome> {
+    return this.buffer?.save({ format: left }) ?? Promise.resolve('skipped');
   }
 }
 
@@ -401,8 +410,8 @@ export class FilesStore {
 
   /** The root a tab target lies in (by its folder), or the picked file it is. */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
-    const picked = pickedRoot(target);
-    if (picked) return picked;
+    const pick = pickedRoot(target);
+    if (pick) return pick;
     const find = (list: RootInfo[]) =>
       list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
     return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));
@@ -481,7 +490,7 @@ export class FilesStore {
 
   /** Save All: every dirty file that can save now (a conflict waits for its strip). */
   async saveAll(): Promise<void> {
-    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
+    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ format: true }))));
   }
 
   /** Files with edits that neither a save nor a draft would hold if the app quit now. */
@@ -534,7 +543,7 @@ export class FilesStore {
       // A conflict is decided in the file, where both texts show, never by a save from here; an
       // unsaved new file needs a place that only the user can pick, in its tab.
       if (doc.isDirty && !doc.conflict && doc.untitled === null && wanted())
-        await doc.buffer?.save({ explicit: true, byUser: true, wanted });
+        await doc.buffer?.save({ format: true, byUser: true, wanted });
     };
     await Promise.all(docs.map((doc) => within(save(doc), withinMs)));
     return docs.filter((doc) => doc.isDirty);
@@ -565,6 +574,14 @@ export class FilesStore {
     };
   }
 
+  /** Settings, Save automatically. Turned on, what was edited meanwhile saves itself too. */
+  autosaves(on: boolean): void {
+    this.autosave.enabled = on;
+    for (const doc of this.dirtyDocs())
+      if (on) this.autosave.edited(doc);
+      else this.autosave.cancel(doc.key);
+  }
+
   /** Focus left the editors (the window blurred): autosave what may save. */
   flushAll(): void {
     for (const doc of this.dirtyDocs()) this.autosave.flush(doc);
@@ -590,8 +607,8 @@ export class FilesStore {
     const close: string[] = [];
     await Promise.all(
       dirty.map(async (d) => {
-        if (d.doc.blocker() === null && (await d.doc.save()) === 'saved' && !d.doc.isDirty)
-          close.push(d.tab.id);
+        const saves = this.autosave.enabled && d.doc.blocker() === null;
+        if (saves && (await d.doc.save(true)) === 'saved' && !d.doc.isDirty) close.push(d.tab.id);
         else ask.push(d);
       }),
     );
@@ -613,7 +630,7 @@ export class FilesStore {
       const tab = prompt.tabs[i];
       if (!tab) continue;
       if (doc.conflict) continue;
-      const saved = await doc.buffer?.save({ explicit: true, byUser: true });
+      const saved = await doc.buffer?.save({ format: true, byUser: true });
       // An unsaved new file's tab is its file's now, under the file's id.
       if (saved === 'saved' && !doc.isDirty) closable.push(doc.key);
     }

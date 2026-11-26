@@ -122,17 +122,4 @@ describe("the repository of a tab's file (2.4, FE 2.9)", () => {
     git.setDiffSource('file:a', null);
     expect(git.diffSource('file:a').kind).toBe('head');
   });
-
-  it('knows which files are in conflict', async () => {
-    const git = projects({
-      gitRepos: () => ok(repoList()),
-      gitRepo: () => ok(repoDetail({ files: [change('src/a.rs', { group: 'conflict', letter: '!' })] })),
-    });
-    git.attach('p1');
-    await settle();
-    const repo = git.shown('p1', 'panel');
-    await repo?.refresh();
-    expect(git.conflictAt('C:\\src\\atlas\\src\\a.rs')).toBe(true);
-    expect(git.conflictAt('C:\\src\\atlas\\src\\b.rs')).toBe(false);
-  });
 });

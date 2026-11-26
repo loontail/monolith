@@ -219,7 +219,7 @@ describe('drafts', () => {
     expect(doc.draft?.restored).toBe(false);
     expect(w.drafts.holds(doc)).toBe(true);
     expect(c.saved, 'autosave is off').toEqual([]);
-    expect(await buffer.save({ explicit: true, byUser: true })).toBe('saved');
+    expect(await buffer.save({ format: true, byUser: true })).toBe('saved');
     await later();
     expect(c.drafts.size).toBe(0);
     expect(doc.draft).toBeNull();
@@ -422,7 +422,7 @@ describe('a guarded file', () => {
     expect(await w.store.flushForQuit()).toEqual([]);
     expect(await buffer.save()).toBe('skipped');
     expect(c.saved).toEqual([]);
-    expect(await buffer.save({ explicit: true, byUser: true })).toBe('saved');
+    expect(await buffer.save({ format: true, byUser: true })).toBe('saved');
     expect(c.saved).toEqual([{ path: '.mcp.json', text: ' {}\n', guardedOk: true }]);
     await later();
     expect(c.drafts.size).toBe(0);
@@ -446,7 +446,7 @@ describe('an unsaved new file', () => {
     await later(3000);
     expect(c.saved).toEqual([]);
     expect(await buffer.save()).toBe('skipped');
-    expect(await buffer.save({ explicit: true, byUser: true })).toBe('saved');
+    expect(await buffer.save({ format: true, byUser: true })).toBe('saved');
     // The suggested name, in the project's folder; breaks as Windows writes them in a new file.
     expect(c.saved).toEqual([{ path: 'notes.md', text: '# Notes\r\n', guardedOk: false }]);
     const id = fileTab('notes.md').id;
@@ -482,10 +482,10 @@ describe('an unsaved new file', () => {
     const { c, doc, buffer } = await untitled();
     type(buffer, 'notes');
     c.knobs.place = 'outside';
-    expect(await buffer.save({ explicit: true, byUser: true })).toBe('failed');
+    expect(await buffer.save({ format: true, byUser: true })).toBe('failed');
     expect(notices.items.map((n) => n.text)).toContain('Choose a place in the project.');
     c.knobs.place = null;
-    expect(await buffer.save({ explicit: true, byUser: true })).toBe('skipped');
+    expect(await buffer.save({ format: true, byUser: true })).toBe('skipped');
     expect([doc.untitled, doc.isDirty, serialize(buffer.state), doc.saveError]).toEqual([
       1,
       true,

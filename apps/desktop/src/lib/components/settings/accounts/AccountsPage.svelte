@@ -1,0 +1,191 @@
+<script lang="ts" module>
+  // The account that was looked at last, for the next time the page opens.
+  const last = $state<{ id: string | null }>({ id: null });
+</script>
+
+<script lang="ts">
+  // Settings, AI accounts (docs/design/redesign/accounts-settings.md 2.5): the accounts in the order
+  // they were linked, and the chosen one: its sign-in, its limits, and what its organization set.
+  import { untrack } from 'svelte';
+  import { labelProblem, MAX_LABEL, planText, PROGRAM, type LabelProblem } from '$lib/accounts/names';
+  import { programOf } from '$lib/accounts/program';
+  import { signedOut } from '$lib/accounts/signin';
+  import { Button, CardList, EmptyState, Menu, SettingRow, Tip } from '$lib/components/ui';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
+  import type { ProfileView } from '$lib/runtime/types';
+  import { accounts, app, cli, link, policy, ui } from '$lib/stores';
+  import AccountMark from '../../accounts/AccountMark.svelte';
+  import LimitsCard from '../../accounts/LimitsCard.svelte';
+  import { programPage } from '../../accounts/program';
+  import SignInCard from '../../accounts/SignInCard.svelte';
+  import DetailHead from '../DetailHead.svelte';
+  import MasterDetail from '../MasterDetail.svelte';
+
+  const t = i18n.t;
+
+  interface Row {
+    id: string;
+    view: ProfileView;
+  }
+  let rows = $derived(accounts.live.map((view): Row => ({ id: view.profile.id, view })));
+
+  let chosen = $state<string | null>(
+    untrack(() => (ui.chatId ? app.chat(ui.chatId)?.session.profileId : null) ?? last.id),
+  );
+  let renaming = $state(false);
+
+  function choose(id: string): void {
+    renaming = false;
+    chosen = id;
+    last.id = id;
+  }
+
+  // Opened at an account, or to link one.
+  $effect(() => {
+    const focus = ui.settings.focus;
+    if (!focus?.account && focus?.dialog !== 'linkAccount') return;
+    ui.focusTaken();
+    untrack(() => {
+      if (focus.account) choose(focus.account);
+      if (focus.dialog === 'linkAccount') accounts.openLink();
+    });
+  });
+
+  let shown = $derived((rows.find((row) => row.id === chosen) ?? rows[0])?.id ?? null);
+  $effect(() => {
+    if (shown !== null) void policy.ensure(shown);
+  });
+
+  // The page says what is, also what changed outside the app.
+  void accounts.reload();
+
+  let program = $derived(programOf(cli.info));
+
+  const PROBLEM: Readonly<Record<LabelProblem, MessageKey>> = {
+    empty: 'account.label.empty',
+    tooLong: 'account.label.tooLong',
+    unprintable: 'account.label.unprintable',
+    taken: 'account.label.takenHere',
+  };
+  const others = (id: string): string[] =>
+    accounts.live.filter((v) => v.profile.id !== id).map((v) => v.profile.label);
+
+  function validate(id: string, label: string): string | null {
+    const problem = labelProblem(label, others(id));
+    return problem === null ? null : t(PROBLEM[problem], { max: MAX_LABEL });
+  }
+
+  async function rename(id: string, label: string): Promise<string | null> {
+    const refused = await accounts.rename(id, label);
+    if (refused === null) return null;
+    return refused.code === 'labelTaken' ? t('account.label.takenHere') : refused.message;
+  }
+
+  const from = (rule: OrgRule): string =>
+    rule.sources.map((s) => `${t(SOURCE_TEXT[s.kind])}: ${s.location}`).join('\n');
+</script>
+
+<MasterDetail
+  label={t('settings.nav.aiAccounts')}
+  items={rows}
+  selected={shown}
+  onselect={choose}
+  onrename={(id) => {
+    choose(id);
+    renaming = true;
+  }}
+  add={{ label: t('account.add'), run: () => accounts.openLink() }}
+  item={({ view }) => ({
+    label: view.profile.label,
+    ...(link.busy(view.profile.id)
+      ? { detail: t('account.signingIn') }
+      : signedOut(view)
+        ? { detail: t('account.signedOut') }
+        : {}),
+  })}
+  loading={!accounts.ready}
+  failed={accounts.failed && rows.length === 0 ? accounts.failed.message : null}
+  onretry={() => void accounts.reload()}
+>
+  {#snippet mark(row: Row)}<AccountMark account={row.view} size={28} />{/snippet}
+
+  {#snippet detail(row: Row)}
+    {@const { id, view } = row}
+    {@const rules = orgRules(policy.view(id))}
+    <DetailHead
+      title={view.profile.label}
+      sub={planText(view)}
+      bind:renaming
+      rename={{
+        value: view.profile.label,
+        max: MAX_LABEL,
+        validate: (label) => validate(id, label),
+        save: (label) => rename(id, label),
+      }}
+    >
+      {#snippet media()}<AccountMark account={view} size={44} />{/snippet}
+      {#snippet menu()}
+        <Menu.Item onselect={() => (renaming = true)}>{t('account.rename')}</Menu.Item>
+        {#if view.signIn !== 'signedOut' && view.signIn !== 'needsSignIn'}
+          <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.signOut')}</Menu.Item>
+        {/if}
+        <Menu.Item danger onselect={() => accounts.ask('remove', id)}>{t('account.remove')}</Menu.Item>
+      {/snippet}
+    </DetailHead>
+
+    {#if program.state === 'missing' || program.state === 'old'}
+      <CardList
+        label={t('account.card.program')}
+        labelTone="plain"
+        density="settings"
+        data-settings-group="program"
+      >
+        <SettingRow
+          tone="attention"
+          label={program.state === 'old'
+            ? t('link.account.tooOld', {
+                program: PROGRAM,
+                version: program.version,
+                required: program.required,
+              })
+            : t('account.programMissing', { program: PROGRAM })}
+        >
+          <Button size="sm" onclick={() => void programPage()}>
+            {t(program.state === 'old' ? 'link.account.update' : 'link.account.install')}
+          </Button>
+        </SettingRow>
+      </CardList>
+    {/if}
+
+    <SignInCard {view} />
+
+    {#if view.signIn === 'signedIn'}<LimitsCard {id} />{/if}
+
+    {#if rules.length > 0}
+      <CardList
+        label={t('account.card.rules')}
+        labelTone="plain"
+        density="settings"
+        data-settings-group="organization-rules"
+      >
+        {#each rules as rule (rule.text)}
+          <Tip text={from(rule)} off={rule.sources.length === 0}>
+            {#snippet children({ props })}
+              <SettingRow
+                {...props}
+                label={t(rule.text, rule.params)}
+                tone={rule.tone}
+                data-org-rule={rule.text}
+              />
+            {/snippet}
+          </Tip>
+        {/each}
+      </CardList>
+    {/if}
+  {/snippet}
+
+  {#snippet empty()}
+    <EmptyState text={t('account.none')} />
+  {/snippet}
+</MasterDetail>

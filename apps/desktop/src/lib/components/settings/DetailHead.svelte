@@ -2,6 +2,7 @@
   // The head of a thing in Settings (accounts-settings.md 2.1): its picture, its name and what it is,
   // and a menu. A path is copied with a click. Renaming puts a field in the place of the name: Enter
   // or leaving it saves, Esc keeps the old one, and what is wrong with the new one stands below.
+  // After Enter or Esc the focus goes back to what started it (the list's row, or the menu's button).
   import { tick, type Snippet } from 'svelte';
   import { IconButton, Input, Menu, Pressable } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
@@ -42,6 +43,19 @@
   let problem = $state<string | null>(null);
   let saving = $state(false);
   let copied = $state(false);
+  let head = $state<HTMLElement | null>(null);
+  /** What had the focus when renaming began. */
+  let back: HTMLElement | null = null;
+
+  $effect(() => {
+    if (!renaming) return;
+    // A menu's row goes with the menu: its button stands for it.
+    const active = document.activeElement;
+    back =
+      active instanceof HTMLElement && active !== document.body && !active.closest('[role="menu"]')
+        ? active
+        : null;
+  });
 
   $effect(() => {
     if (!renaming || !rename) return;
@@ -50,11 +64,19 @@
     void tick().then(() => field?.select());
   });
 
-  async function save(): Promise<void> {
+  /** The field closes; after Enter or Esc the focus goes back, before the field is gone. */
+  function close(giveBack: boolean): void {
+    renaming = false;
+    const to = back?.isConnected ? back : head?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+    back = null;
+    if (giveBack) to?.focus();
+  }
+
+  async function save(giveBack: boolean): Promise<void> {
     if (!renaming || !rename || saving) return;
     const next = value.trim();
     if (next === rename.value) {
-      renaming = false;
+      close(giveBack);
       return;
     }
     problem = rename.validate(next);
@@ -62,25 +84,25 @@
     saving = true;
     problem = await rename.save(next);
     saving = false;
-    if (problem === null) renaming = false;
+    if (problem === null) close(giveBack);
   }
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
       event.preventDefault();
-      void save();
+      void save(true);
     } else if (event.key === 'Escape') {
       // The field's, not the window's.
       event.preventDefault();
       event.stopPropagation();
-      renaming = false;
+      close(true);
     }
   }
 
   /** Leaving the field saves it; a name that cannot be is given up. */
   async function leave(): Promise<void> {
-    await save();
-    if (problem !== null && !saving) renaming = false;
+    await save(false);
+    if (problem !== null && !saving) close(false);
   }
 
   async function copy(): Promise<void> {
@@ -94,7 +116,7 @@
   }
 </script>
 
-<div class="flex min-w-0 items-center gap-3" data-detail-head>
+<div bind:this={head} class="flex min-w-0 items-center gap-3" data-detail-head>
   <span class="flex shrink-0">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}

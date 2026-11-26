@@ -1,5 +1,6 @@
-// Autosave (W3-14, roadmap L11): on by default, after 1 s without edits and when the editor
-// loses focus (the tab switches, the window blurs). It never saves across a conflict, and
+// Autosave (W3-14, roadmap L11): on by default (Settings, Save automatically), after 1 s without
+// edits and when the editor loses focus (the tab switches, the window blurs; that save formats the
+// file where the user has it so). It never saves across a conflict, and
 // never while an agent writes the same file (an Edit, Write, MultiEdit or NotebookEdit that
 // started and has not finished, or an open permission card for that path): it checks
 // again every half second and saves once the write is over. A save is version-checked, so
@@ -36,7 +37,8 @@ export interface AutosaveTarget {
   readonly key: string;
   dirty(): boolean;
   blocker(): AutosaveBlock | null;
-  save(): Promise<unknown>;
+  /** `left`: the focus left it. */
+  save(left?: boolean): Promise<unknown>;
 }
 
 export interface AutosaveTimers {
@@ -83,13 +85,13 @@ export class Autosave {
 
   /** The buffer changed: save it once it has been idle for a second. */
   edited(target: AutosaveTarget): void {
-    this.#schedule(target, this.#idle);
+    this.#schedule(target, this.#idle, false);
   }
 
   /** Focus left the buffer: save now when nothing blocks it. */
   flush(target: AutosaveTarget): void {
     if (!target.dirty()) return;
-    this.#schedule(target, 0);
+    this.#schedule(target, 0, true);
   }
 
   /** The buffer is gone or saved by the user: forget its timer. */
@@ -115,23 +117,23 @@ export class Autosave {
     return this.#pending.has(key);
   }
 
-  #schedule(target: AutosaveTarget, ms: number): void {
+  #schedule(target: AutosaveTarget, ms: number, left: boolean): void {
     if (!this.enabled || this.#held) return;
     this.cancel(target.key);
     this.#pending.set(
       target.key,
-      this.#timers.set(() => void this.#run(target), ms),
+      this.#timers.set(() => void this.#run(target, left), ms),
     );
   }
 
-  async #run(target: AutosaveTarget): Promise<void> {
+  async #run(target: AutosaveTarget, left: boolean): Promise<void> {
     this.#pending.delete(target.key);
     if (!this.enabled || this.#held || !target.dirty()) return;
     const block = target.blocker();
     if (block === null) {
-      await target.save();
+      await target.save(left);
       return;
     }
-    if (RETRY.has(block)) this.#schedule(target, this.#retry);
+    if (RETRY.has(block)) this.#schedule(target, this.#retry, left);
   }
 }

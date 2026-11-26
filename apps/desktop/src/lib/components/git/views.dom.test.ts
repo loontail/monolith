@@ -204,19 +204,43 @@ describe('Blame (2.7)', () => {
       summary: `By ${name}`,
       uncommitted: false,
     });
+    // Made before the view reads the clock: their age is 3 days and some milliseconds, never under.
+    const commits = [commit('a', 'Sam Reed'), commit('b', 'Kim'), { ...commit('0', ''), uncommitted: true }];
     await withApi({
       gitBlob: () => ok(new TextEncoder().encode('a\nb\nc\nd\n').buffer as ArrayBuffer),
-      gitBlame: () =>
-        ok({
-          commits: [commit('a', 'Sam Reed'), commit('b', 'Kim'), { ...commit('0', ''), uncommitted: true }],
-          lines: [0, 0, 1, 2],
-          truncated: false,
-        }),
+      gitBlame: () => ok({ commits, lines: [0, 0, 1, 2], truncated: false }),
     });
     show(BlameView, { repoId: REPO_ID, path: 'a.rs', rev: OID });
     await settle();
     expect(all('[data-git-blame-who]').map((b) => b.textContent?.trim())).toEqual(['Sam 3 d', 'Kim 3 d']);
     expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe('4');
+  });
+
+  it('draws only the lines on screen of a file of 5 000, and goes to its end with the keys', async () => {
+    const n = 5_000;
+    const text = Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
+    const commits = ['a', 'b', 'c'].map((id, i) => ({
+      id: id.repeat(40),
+      author: { name: `Author${i}`, email: `a${i}@example.invalid` },
+      time: Date.now() - (i + 1) * 86_400_000,
+      summary: `Commit ${id}`,
+      uncommitted: false,
+    }));
+    await withApi({
+      gitBlob: () => ok(new TextEncoder().encode(text).buffer as ArrayBuffer),
+      // Runs of 7 lines by turns.
+      gitBlame: () =>
+        ok({ commits, lines: Array.from({ length: n }, (_, i) => Math.floor(i / 7) % 3), truncated: false }),
+    });
+    show(BlameView, { repoId: REPO_ID, path: 'big.rs', rev: OID });
+    await settle();
+    expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe(String(n));
+    expect(all('[data-line]').length).toBeLessThanOrEqual(120);
+    $('[data-git-blame-lines]').focus();
+    await press('End');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-line')).toBe(String(n));
+    expect(document.activeElement?.textContent).toContain(`line ${n}`);
   });
 
   it('says that a file is not committed yet', async () => {
@@ -270,6 +294,27 @@ describe('a conflict (2.10)', () => {
         op: 'resolve',
         path: 'a.rs',
         how: { kind: 'text', text: 'top\nmine\nmiddle\none\ntwo\nend\n', version },
+      },
+    ]);
+  });
+
+  it('writes the resolved text in the line breaks of the file', async () => {
+    const crlf = TEXT.replaceAll('\n', '\r\n');
+    await withApi({
+      gitConflict: () => ok(conflictView({ path: 'a.rs', text: crlf, version, markers: true })),
+    });
+    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
+    await settle();
+    const take = (name: string) =>
+      all('[data-git-conflict-block="0"] button').filter((b) => b.textContent?.trim() === name);
+    await click(take('Take')[1] as HTMLElement);
+    await click(take('Take both')[0] as HTMLElement);
+    await click($('[data-git-resolve]'));
+    expect(ops).toEqual([
+      {
+        op: 'resolve',
+        path: 'a.rs',
+        how: { kind: 'text', text: 'top\r\ntheirs\r\nmiddle\r\none\r\ntwo\r\nend\r\n', version },
       },
     ]);
   });

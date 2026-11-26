@@ -1,7 +1,7 @@
 //! Quitting (brief §6.6; review finding 13; ADR 0027; docs/design/session-runtime.md "Exit").
 //!
 //! Every quit goes through the UI: the window's close button without the tray (tray.rs), Quit in
-//! the tray menu and the palette's command ([`app_quit_request`]) all end in [`request`], which
+//! the tray menu and Search's command ([`app_quit_request`]) all end in [`request`], which
 //! sends [`QuitRequested`] with the chats that would lose work ([`busy_sessions`]). The UI first
 //! saves what saves itself; with nothing busy and nothing unsaved it answers at once, so a quiet
 //! quit asks nothing and shows nothing. Otherwise it asks, in a window that is brought forward. It
@@ -33,7 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use monolith_adapter_claude::structured::{CloseFacts, EXIT_GRACE, UserAction, end_all};
+use monolith_adapter_claude::structured::{ChatSession, CloseFacts, EXIT_GRACE, UserAction, end_all};
 use monolith_core::SessionId;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -179,6 +179,11 @@ fn busy_of(starting: bool, facts: Option<CloseFacts>) -> Vec<Busy> {
     out
 }
 
+/// What `chat` would lose if its process ended now.
+pub(crate) fn busy_now(chat: &ChatSession) -> Vec<Busy> {
+    busy_of(chat.state() == "starting", chat.close_facts())
+}
+
 /// The chats that would lose work.
 pub fn busy_sessions(rt: &Runtime) -> Vec<BusySession> {
     let mut out: Vec<BusySession> = rt
@@ -186,7 +191,7 @@ pub fn busy_sessions(rt: &Runtime) -> Vec<BusySession> {
         .all()
         .into_iter()
         .filter_map(|s| {
-            let busy = busy_of(s.chat.state() == "starting", s.chat.close_facts());
+            let busy = busy_now(&s.chat);
             if busy.is_empty() {
                 return None;
             }
@@ -325,7 +330,7 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-/// "Quit Monolith" of the command palette: as Quit in the tray menu.
+/// "Quit Monolith" of Search's commands: as Quit in the tray menu.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_quit_request(app: AppHandle) -> Result<(), CommandError> {

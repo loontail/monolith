@@ -147,6 +147,22 @@ describe('SettingsStore', () => {
     expect([store.theme, store.failed.size]).toEqual(['dark', 0]);
   });
 
+  it('saves again what was not saved', async () => {
+    const { api, settingsSet, values } = core({ 'ui.theme': 'light' });
+    const store = new SettingsStore(api);
+    await store.load();
+    settingsSet.mockResolvedValueOnce(refusal('locked')).mockResolvedValueOnce(refusal('locked'));
+    await Promise.all([store.set('ui.theme', 'system'), store.set('chat.checklist', false)]);
+    expect([store.failed.size, store.failures]).toEqual([2, 2]);
+    settingsSet.mockResolvedValueOnce(refusal('locked'));
+    expect(await store.retry()).toBe(false);
+    expect([store.failed.size, store.failures]).toEqual([1, 3]);
+    expect(await store.retry()).toBe(true);
+    expect(values).toMatchObject({ 'ui.theme': 'system', 'chat.checklist': false });
+    expect([store.theme, store.failed.size]).toEqual(['system', 0]);
+    expect(await store.retry()).toBe(true);
+  });
+
   it('a setting that was never stored goes back to its default', async () => {
     const { api, settingsSet } = core();
     const store = new SettingsStore(api);

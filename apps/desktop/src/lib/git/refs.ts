@@ -16,6 +16,8 @@ import type {
 
 export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'local'; branch: LocalRef; /** Something to push. */ push: boolean }
+  /** HEAD's branch before its first commit: there is no ref yet. */
+  | { kind: 'unborn' }
   | { kind: 'remote'; remote: string; branch: RemoteRef }
   | { kind: 'addRemote' }
   | { kind: 'prsLoading' }
@@ -55,18 +57,25 @@ export const worktreeName = (w: WorktreeRef): string => w.branch?.split('/').at(
 export const localKey = (name: string): string => `local ${name}`;
 export const stashKey = (oid: string): string => `stash ${oid}`;
 
-function locals(refs: RefsView): RefRow[] {
+function locals(refs: RefsView, unborn: string | null): RefRow[] {
   const rank = (b: LocalRef) => (b.current ? 0 : b.name === refs.defaultBranch ? 1 : 2);
-  return [...refs.locals]
-    .sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name))
-    .map((branch) => ({
-      kind: 'local',
-      key: localKey(branch.name),
-      label: branch.name,
-      branch,
-      push:
-        (branch.ahead ?? 0) > 0 || (branch.current && branch.upstream === null && refs.remotes.length > 0),
-    }));
+  const head: RefRow[] =
+    unborn !== null && !refs.locals.some((b) => b.name === unborn)
+      ? [{ kind: 'unborn', key: localKey(unborn), label: unborn }]
+      : [];
+  return [
+    ...head,
+    ...[...refs.locals]
+      .sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name))
+      .map((branch): RefRow => ({
+        kind: 'local',
+        key: localKey(branch.name),
+        label: branch.name,
+        branch,
+        push:
+          (branch.ahead ?? 0) > 0 || (branch.current && branch.upstream === null && refs.remotes.length > 0),
+      })),
+  ];
 }
 
 function remotes(refs: RefsView): RefRow[] {
@@ -114,16 +123,20 @@ const stashes = (refs: RefsView): RefRow[] =>
 const tags = (refs: RefsView): RefRow[] =>
   refs.tags.map((tag) => ({ kind: 'tag', key: `tag ${tag.name}`, label: tag.name, tag }));
 
-/** The groups, those that are always there among them; the empty others are left out. */
+/**
+ * The groups, those that are always there among them; the empty others are left out. `unborn`: the
+ * branch HEAD is on before its first commit, the current row of Local.
+ */
 export function refGroups(
   refs: RefsView,
   pulls: Prs,
   filter: string,
   open: ReadonlySet<GroupId>,
+  unborn: string | null = null,
 ): RefGroup[] {
   const wanted = filter.trim().toLocaleLowerCase();
   const all: [GroupId, RefRow[]][] = [
-    ['local', locals(refs)],
+    ['local', locals(refs, unborn)],
     [
       'remote',
       refs.remotes.length > 0 ? remotes(refs) : [{ kind: 'addRemote', key: 'addRemote', label: '' }],

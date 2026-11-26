@@ -6,7 +6,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs, gitOps } from '$lib/git';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
-  import { openConflict, openWorktree } from '$lib/git/open';
+  import { openConflict, openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -129,6 +129,7 @@
         const [first] = repo.groups.conflicts;
         repo.select({ kind: 'work' });
         repo.dismiss();
+        // From the panel the file's tab shows its conflicts beside the chat; from the strip, the Git tab.
         if (first) openConflict(projectId, repo, first.path, look === 'notice' ? 'panel' : 'tab');
         break;
       }
@@ -165,10 +166,13 @@
     });
   }
 
-  function showStash() {
+  async function showStash() {
+    repo.dismiss();
+    if (!repo.refs) await repo.needRefs();
     const oid = repo.refs?.stashes[0]?.oid;
     if (oid) repo.select({ kind: 'stash', oid });
-    repo.dismiss();
+    // The panel has no column for it: the Git tab shows its details.
+    if (look === 'notice') openRepo(projectId, repo, oid !== undefined);
   }
 
   const list = (names: readonly string[]) => names.map(visibleText).join(', ');
@@ -263,7 +267,7 @@
       { off },
     )}
   {:else if strip?.kind === 'waiting'}
-    {@render button(t('git.strip.showStash'), showStash, { quiet: true })}
+    {@render button(t('git.strip.showStash'), () => void showStash(), { quiet: true })}
   {:else if strip?.kind === 'submodules'}
     {@const paths = [...strip.paths]}
     {@render button(t('git.strip.update'), () => void repo.act({ op: 'submoduleUpdate', paths }), {

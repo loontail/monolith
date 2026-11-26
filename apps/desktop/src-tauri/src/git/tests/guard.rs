@@ -3,9 +3,8 @@
 use monolith_core::workspace::RootRefusal;
 
 use super::*;
-use crate::git::legacy;
 use crate::git::registry::{Access, access};
-use crate::git::views::{BlobSide, DiffSource, DiffWhat, FolderState, GitOp, RepoProblem};
+use crate::git::views::{BlobSide, DiffSource, DiffWhat, FolderState, GitOp, RepoProblem, SwitchTarget};
 
 type GitCommand = (&'static str, fn(&Fixture, &str) -> Result<(), CommandError>);
 
@@ -32,14 +31,21 @@ const COMMANDS: &[GitCommand] = &[
         }
     }),
     ("identity", |f, id| f.open(id).map(|o| f.rt.git_identities.of(&o)).map(drop)),
-    ("op", |f, id| f.op(id, GitOp::StageAll).map(drop)),
-    ("hooks", |f, id| legacy::plan(&f.rt, &f.view, id).map(drop)),
-    ("stage", |f, id| legacy::stage(&f.rt, &f.view, id, &["src/lib.rs".into()], &[]).map(drop)),
-    ("unstage", |f, id| legacy::unstage(&f.rt, &f.view, id, &["src/lib.rs".into()], &[]).map(drop)),
-    ("commit", |f, id| legacy::commit(&f.rt, &f.view, id, "m", false, &[]).map(drop)),
-    ("switch", |f, id| legacy::switch(&f.rt, &f.view, id, "main", &[]).map(drop)),
-    ("branch", |f, id| legacy::branch_create(&f.rt, &f.view, id, ("x", &"0".repeat(40)), false, &[]).map(drop)),
+    ("stage all", |f, id| f.op(id, GitOp::StageAll).map(drop)),
+    ("stage", |f, id| f.op(id, stage("src/lib.rs")).map(drop)),
+    ("unstage", |f, id| f.op(id, GitOp::Unstage { paths: vec!["src/lib.rs".into()] }).map(drop)),
+    ("commit", |f, id| f.op(id, commit("m")).map(drop)),
+    ("switch", |f, id| f.op(id, GitOp::Switch { to: SwitchTarget::Local { name: "main".into() } }).map(drop)),
+    ("branch", |f, id| f.op(id, GitOp::BranchCreate { name: "x".into(), start: None }).map(drop)),
 ];
+
+fn stage(path: &str) -> GitOp {
+    GitOp::Stage { paths: vec![path.into()] }
+}
+
+fn commit(message: &str) -> GitOp {
+    GitOp::Commit { message: message.into(), amend: false, skip_hooks: false }
+}
 
 fn diff(f: &Fixture, id: &str, source: &DiffSource) -> Result<crate::git::views::FileDiff, CommandError> {
     read::file_diff(&f.rt, &f.view, id, source, None)
@@ -225,8 +231,7 @@ fn credential_files_are_never_staged_shown_or_committed_from_here() {
     assert_eq!(d.files.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["a.txt"]);
     assert_eq!(d.total, 1);
     for path in [".credentials.json", "cfg/.claude.json", "CFG/.CLAUDE.JSON"] {
-        let stage = legacy::stage(&f.rt, &f.view, &id, &[path.into()], &[]);
-        assert_eq!(code(stage).as_deref(), Some("protected"), "{path}");
+        assert_eq!(code(f.op(&id, stage(path))).as_deref(), Some("protected"), "{path}");
         for source in [
             DiffSource::Untracked { path: path.into() },
             DiffSource::Unstaged { path: path.into(), from: None },
@@ -258,17 +263,17 @@ fn credential_files_are_never_staged_shown_or_committed_from_here() {
         assert_eq!(code(diff(&f, &id, &source)).as_deref(), Some("invalid"), "{source:?}");
     }
     assert!(read::blob_bytes(&f.rt, &f.view, &id, &BlobSide::Index { path: "cfg".into() }).is_err());
-    assert_eq!(code(legacy::stage(&f.rt, &f.view, &id, &["cfg".into()], &[])).as_deref(), Some("invalid"));
+    assert_eq!(code(f.op(&id, stage("cfg"))).as_deref(), Some("invalid"));
     f.git(&f.repo, &["reset", "-q"]);
     // Staged elsewhere (the user's own terminal): shown, so that it can be taken back; the
     // commit is refused and nothing was committed.
     f.git(&f.repo, &["add", ".credentials.json"]);
     let d = f.detail(&id);
     assert!(d.files.iter().any(|c| c.path == ".credentials.json"), "{:?}", d.files);
-    let commit = legacy::commit(&f.rt, &f.view, &id, "oops", false, &[]);
-    assert_eq!(code(commit).as_deref(), Some("protectedStaged"));
+    assert_eq!(code(f.op(&id, commit("oops"))).as_deref(), Some("protected"));
     assert_eq!(f.git(&f.repo, &["rev-list", "--count", "HEAD"]), "1");
-    legacy::unstage(&f.rt, &f.view, &id, &[".credentials.json".into()], &[]).unwrap();
+    f.op(&id, GitOp::Unstage { paths: vec![".credentials.json".into()] }).unwrap();
+    assert_eq!(f.git(&f.repo, &["diff", "--cached", "--name-only"]), "");
     assert!(f.repo.join(".credentials.json").is_file());
 }
 
@@ -288,8 +293,7 @@ fn files_in_denied_places_are_never_staged_shown_or_committed_from_here() {
     junction(&top.join("link"), &data.join("db"));
     std::fs::hard_link(data.join("db").join("x.txt"), top.join("alias.txt")).unwrap();
     for path in ["dh/db/x.txt", "dh", "link/x.txt", "alias.txt"] {
-        let stage = legacy::stage(&f.rt, &f.view, &id, &[path.into()], &[]);
-        assert_eq!(code(stage).as_deref(), Some("denied"), "{path}");
+        assert_eq!(code(f.op(&id, stage(path))).as_deref(), Some("denied"), "{path}");
         for source in
             [DiffSource::Untracked { path: path.into() }, DiffSource::Unstaged { path: path.into(), from: None }]
         {
@@ -306,12 +310,12 @@ fn files_in_denied_places_are_never_staged_shown_or_committed_from_here() {
     assert!(d.files.iter().all(|c| !c.path.starts_with("dh/")), "{:?}", d.files);
     // Staged elsewhere: not committed from here.
     f.git(&top, &["add", "dh/db/x.txt"]);
-    let commit = legacy::commit(&f.rt, &f.view, &id, "oops", false, &[]);
-    assert_eq!(code(commit).as_deref(), Some("protectedStaged"));
+    assert_eq!(code(f.op(&id, commit("oops"))).as_deref(), Some("protected"));
+    assert_eq!(f.git(&top, &["rev-list", "--count", "HEAD"]), "1");
     // Other files of the repository work.
     f.git(&top, &["reset", "-q"]);
     std::fs::write(top.join("src").join("lib.rs"), "changed\n").unwrap();
-    let d = legacy::stage(&f.rt, &f.view, &id, &["src/lib.rs".into()], &[]).unwrap();
+    let Ok(OpResult::Done { detail: d, .. }) = f.op(&id, stage("src/lib.rs")) else { panic!("not staged") };
     assert_eq!(d.files.iter().filter(|c| c.group == crate::git::views::ChangeGroup::Staged).count(), 1);
 }
 
@@ -365,7 +369,7 @@ fn what_changes_a_repository_is_reached_by_the_webviews_commands_only() {
     for file in files {
         let rel = file.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
         let text = std::fs::read_to_string(&file).unwrap();
-        if !rel.starts_with("git/") && ["git::ops", "git::folders", "git::legacy"].iter().any(|m| text.contains(m)) {
+        if !rel.starts_with("git/") && ["git::ops", "git::folders"].iter().any(|m| text.contains(m)) {
             named.push(rel);
         }
     }

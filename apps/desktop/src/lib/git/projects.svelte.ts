@@ -82,6 +82,8 @@ interface Book {
   /** What the trees hold of each listed checkout. */
   readonly treeLooks: Map<string, () => void>;
   watch: { id: number | null; ended: boolean } | null;
+  /** The watch does not hear the folder: repositories that come and go are not heard of. */
+  folderLost: boolean;
   loading: Promise<void> | null;
   /** Who waits for the end of the look through the folder. */
   readonly waiting: (() => void)[];
@@ -178,9 +180,17 @@ export class GitProjects {
   #book(id: string): Book {
     let book = this.#books.get(id);
     if (!book) {
-      // Bookkeeping, never rendered.
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity
-      book = { views: 0, trees: 0, treeLooks: new Map(), watch: null, loading: null, waiting: [] };
+      book = {
+        views: 0,
+        trees: 0,
+        // Bookkeeping, never rendered.
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
+        treeLooks: new Map(),
+        watch: null,
+        folderLost: false,
+        loading: null,
+        waiting: [],
+      };
       this.#books.set(id, book);
     }
     return book;
@@ -390,6 +400,39 @@ export class GitProjects {
     return null;
   }
 
+  // ---- The checkout of a file ----
+
+  /**
+   * The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there in
+   * lower case. Case and the kind of separator do not count, as on Windows.
+   */
+  #holding(id: string, path: string): { repo: RepoState; rel: string } | null {
+    const file = pathKey(path);
+    let best: { view: RepoView; dir: string } | null = null;
+    for (const view of this.project(id).repos) {
+      const dir = pathKey(view.path);
+      if (view.problem !== null || !file.startsWith(`${dir}/`)) continue;
+      if (!best || dir.length > best.dir.length) best = { view, dir };
+    }
+    const repo = best && this.repo(best.view.id);
+    return best && repo ? { repo, rel: file.slice(best.dir.length + 1) } : null;
+  }
+
+  /**
+   * The state of the checkout that holds the file at `path` (absolute). A file's tab looks at it while
+   * it shows, so that what it says of the file follows HEAD and the index.
+   */
+  checkoutOf(id: string | null | undefined, path: string): RepoState | null {
+    return id ? (this.#holding(id, path)?.repo ?? null) : null;
+  }
+
+  /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge (git.md 2.10). */
+  conflicted(id: string | null | undefined, path: string): boolean {
+    const held = id ? this.#holding(id, path) : null;
+    if (!held) return false;
+    return held.repo.files.some((f) => f.group === 'conflict' && f.path.toLowerCase() === held.rel);
+  }
+
   /** The panel and the tab show this repository; in the panel of a worktree's chat only that chat's. */
   pick(id: string, repoId: string, chat?: SessionListItem | null): void {
     const view = this.project(id).repos.find((r) => r.id === repoId);
@@ -500,8 +543,9 @@ export class GitProjects {
       }
       if (book.watch === null) {
         book.watch = { id: null, ended: false };
+        book.folderLost = false;
         void this.#watch(id, book.watch);
-      }
+      } else if (book.folderLost) void this.#list(id, true);
       let released = false;
       return () => {
         if (released) return;
@@ -572,18 +616,6 @@ export class GitProjects {
       if (found.length > 0) return found;
     }
     return [];
-  }
-
-  /** A file of any checkout that was read is in conflict; by its absolute path. */
-  conflictAt(path: string): boolean {
-    const key = pathKey(path);
-    for (const repo of [...this.#repos.values(), ...this.#located.values()]) {
-      const top = pathKey(repo.view.path);
-      if (top === '' || !key.startsWith(`${top}/`)) continue;
-      const rel = key.slice(top.length + 1);
-      if (repo.groups.conflicts.some((e) => e.path.toLowerCase() === rel)) return true;
-    }
-    return false;
   }
 
   // ---- A file of a tab (files-editor.md 2.9) ----
@@ -670,6 +702,8 @@ export class GitProjects {
     else if (event.kind === 'watchLost') {
       const lost = event.repo ?? null;
       if (lost !== null) this.#repos.get(lost)?.lost();
+      // The folder: its list is asked for again whenever it shows.
+      else this.#book(id).folderLost = true;
     } else if (event.kind === 'changed') this.#repos.get(event.repo)?.changed(event.what);
     else this.#repos.get(event.repo)?.changed(['fetch', 'refs']);
   }
@@ -677,6 +711,7 @@ export class GitProjects {
   /** The window has the focus again. */
   focused(): void {
     for (const repo of this.#repos.values()) repo.focused();
+    for (const [id, book] of this.#books) if (book.folderLost && book.views > 0) void this.#list(id, true);
   }
 
   #stale(repoId: string): void {

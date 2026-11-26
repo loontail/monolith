@@ -48,7 +48,7 @@
       {...props}
       bind:this={row}
       class={[
-        'focus-inset flex h-[38px] items-center gap-0.5 rounded-sm pr-1 pl-2.5 select-none data-highlighted:bg-hover',
+        'focus-inset flex h-[38px] items-center gap-0.5 rounded-sm pr-1 pl-2.5 select-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover',
         disabled && 'opacity-45',
       ]}
       aria-label="{label} {value}"

@@ -70,7 +70,7 @@ export class FakeLspPort implements LspHostPort {
         args: this.#o.args ?? [],
         envAdditions: [],
         version: null,
-        source: 'custom',
+        source: 'found',
       },
       fingerprint: `fp:${(this.#o.args ?? []).join(' ')}`,
       folder: this.#o.folder,

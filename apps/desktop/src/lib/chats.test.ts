@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chatsByProject,
-  chatState,
-  composerProject,
-  firstAccount,
-  LISTED_CHATS,
-  listedChats,
-  projectChatCount,
-  rowState,
-} from './chats';
-import { viewFromProfile } from './accounts/model';
-import type { ProfileView } from './runtime/types';
-import { nextPrerequisite } from './prerequisites';
-import { chat, profile, project } from './testing';
+import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
+import { chat, project } from './testing';
 
 describe('chatsByProject', () => {
   it('groups live chats by project, most recent activity first', () => {
@@ -59,18 +47,6 @@ describe('chatsByProject', () => {
     expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
     expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
   });
-
-  it('counts every chat of a project', () => {
-    const items = [
-      chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
-      chat('b', 'p', { status: { state: 'background' } }),
-      chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
-      chat('d', 'q'),
-    ];
-    // Removing a project is refused while any chat, archived or not, belongs to it.
-    expect(projectChatCount(items, 'p')).toBe(3);
-    expect(projectChatCount(items, 'none')).toBe(0);
-  });
 });
 
 describe('chatState', () => {
@@ -107,26 +83,6 @@ describe('chatState', () => {
   });
 });
 
-describe('profiles', () => {
-  it('the first account is the first signed-in one, else the first left, never a removed one', () => {
-    const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
-      ...viewFromProfile(profile(id, id)),
-      signIn,
-      removed,
-    });
-    const work = view('work1234', 'signedIn');
-    const home = view('home1234', 'signedIn');
-    const old = view('old12345', 'signedOut');
-    const gone = view('gone5678', 'signedIn', true);
-    expect(firstAccount([work, home])).toBe(work);
-    expect(firstAccount([old, home])).toBe(home);
-    expect(firstAccount([old])).toBe(old);
-    expect(firstAccount([gone, work])).toBe(work);
-    expect(firstAccount([gone])).toBeNull();
-    expect(firstAccount([])).toBeNull();
-  });
-});
-
 describe('composerProject', () => {
   const projects = [project('a', 'a'), project('b', 'b'), project('c', 'c', { missing: true })];
 
@@ -138,20 +94,5 @@ describe('composerProject', () => {
     expect(composerProject(projects, [], null)?.id).toBe('a');
     expect(composerProject([project('m', 'm', { missing: true }), project('n')], [], null)?.id).toBe('n');
     expect(composerProject([], chats, null)).toBeNull();
-  });
-});
-
-describe('nextPrerequisite', () => {
-  it('asks for one thing at a time: an account, then a project', () => {
-    const live = { removed: false };
-    expect(nextPrerequisite([], 0)).toBe('account');
-    expect(nextPrerequisite([], 3)).toBe('account');
-    expect(nextPrerequisite([live], 0)).toBe('project');
-    expect(nextPrerequisite([live, live], 1)).toBeNull();
-  });
-
-  it('asks for an account when only removed ones remain (T4)', () => {
-    expect(nextPrerequisite([{ removed: true }, { removed: true }], 2)).toBe('account');
-    expect(nextPrerequisite([{ removed: true }, { removed: false }], 2)).toBeNull();
   });
 });

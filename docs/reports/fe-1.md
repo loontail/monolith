@@ -66,3 +66,52 @@ No dependency left work waiting here: Diff and Blame wait for GT-4, the rest for
 
 - The running app with fake-claude (only the dev mocks over Vite); real git answers for Diff and Blame are tested in Rust by GT-1a, not through this tab.
 - Screen readers, 200 % scaling, the language-server rows against a real server.
+
+## After the review
+
+Eighteen findings, all confirmed against the code (and the pictures where visual) and fixed; none rejected.
+
+- **Edits never lost or written by surprise.** Strip 2's and the Preview's Close tab go through the close guard (`layout.close`), so edits autosave cannot save ask "Save your changes?". The popover's Position field takes its Enter (it inserted a line break that autosave wrote). A failed Save with keeps the encoding it tried (`FileDoc.triedEncoding`): the strip names it, Try again and Overwrite repeat it (`Buffer.retrySave`), the file stays in its own. Reload from disk, a change on disk and Blame keep an encoding the user chose (`chosenEncoding`).
+- **Only what can work is offered.** New read-only command `default_app_allowed(names)` (ACL, bindings) answers by `open_external`'s own rule (block list and `AssocIsDangerous`); the popover, strip 11 and a preview's problem page ask it (cached per extension); `isExecutable` is gone. Diff and Blame without a repository show git.md 2.3's "No repository in this folder" with Create repository (`git.createRepository`, click only, for a file of the project's own folder; the click-only test covers it); a bare repository reads "Git cannot read its repository." The popover's Install opens Settings at the language's row.
+- **Focus and keys.** The find bar answers each request once per file (`FindValue.asked`): a bar that comes back with its tab keeps the focus where it was and the caret where it was, the words typed elsewhere become its query. Diff and Blame are one Tab stop with Up, Down, Page Up, Page Down, Home, End and Enter (Edit at the line); Blame draws the line of the keys on its own so scrolling keeps its focus.
+- **Changed files** (chat.md 2.6): the drawn `Button quiet sm` "Changed files"; the file opens in Diff when git shows a change of it (`hasDiff`: `git_locate` and the work diff), else in Edit at the first line the turn changed (`firstLine`, or the line holding what it wrote, `firstAdded`); the menu rows have the letter, name, folder and `+n −m`, a gone file "deleted" and no action. An edit card's Diff does the same.
+- **As drawn.** Rust's primitive types in the keyword colour (`rustPrimitives` in the Rust support); Compare in the editor's language and colours, its arrows at their chunks (`styles/editor.css`, over CodeMirror's later rule); the caret a 1.5 px box (a border snapped to 1 px); a narrow header's one chip is a chip (`Chips one`, 22 px, measured by `file-narrow`); Position has no mark of a choice; a conflicted file's Diff chip reads Merge (`git.conflicted`, `file.mode.merge`; the tab keeps its project's repositories read while it shows).
+- **Large text.** Opening after 150 ms, "This file could not be read." with Try again, and the view's own failure with Try again.
+
+Left as they are: the turn foot's Copy and an edit card's Diff and Open stay raw buttons (CH-1 rewrites the foot and replaces `PatchView` with `DiffBlock`; both files stay in `ui-debt.json`).
+
+A note on the history: the first five commits of the review were staged by zero-context hunks, which put four single lines a few lines off (one of them left `FileStrip.svelte` uncompilable in 5a3a93c2); 0c612c55 puts them back. History was not rewritten.
+
+`main` 5f56bdff (AS-4, GP-2) merged: a save formats with `format`, EditorPane stays deleted, main's `lsp.ts` strings and prompt import are gone, the trust dialog's `then` has `lsp` and `settings`, `files.ts` follows the autosave switch. Then `main` 283e8da9 (CT-3): its rules store opened a settings file with the removed `openTarget({ asText })`, now `openFile` in Edit; `ui-debt.json` holds 172 files.
+
+| What (after the review and both merges) | Result |
+|---|---|
+| `pnpm -C apps/desktop exec vitest run` | 2357 pass in 184 files; new `components/file/file.dom.test.ts` (7), `editor/theme.dom.test.ts` (2), cases in `strips`, `filePopover`, `fileFacts`, `turnFiles`, git `store` and `clicks` |
+| `cargo test -p monolith-desktop` | 559 pass, 1 ignored; new: `the_default_app_is_offered_by_the_rule_that_refuses_it` |
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change after either merge |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| scenes over Vite: `ref:file`, `ref-light:file`, `ref:chd`, `file-narrow`, `file-diff-norepo` (new, mock flag `git-none`), `file-popover`, `file-conflict` (with `--focus`), `file-not-saved`, `file-readonly`, `file-deleted`, `file-findbar`, `file-blame`, `file-leave-edit`, `file-menu`, `ref:changes` | all get there, no console error; looked at; the caret measures 1.5 px |
+
+### Integration on main 6f3a5dce (GT-2 landed)
+
+GT-2 replaced the Git store (`git/store`, `compat`, `model`, `graph`, `diff`) with `GitProjects` and `RepoState`. The merge (ac52e3fb) takes GT-2's side of every Git file, and the file tab moves onto it:
+
+- `GitProjects.checkoutOf(project, path)`: the deepest listed checkout whose folder holds the file. Case and separators do not count, as on Windows. While a file's tab shows, it calls `look('panel')` on that checkout, so Diff, Blame and the Merge chip follow HEAD and the index. This replaces the removed `git.revision`.
+- `GitProjects.conflicted(project, path)` reads the checkout's status (git.md 2.10). Create repository returns a boolean, and the strip takes the refusal from the project's `error`.
+- The retry of a read the core cancelled (`readAgain`) moved from the removed `compat.ts` into `gitFile.svelte.ts`. It is the only user of that retry.
+- The Changes panel opens a changed file's tab in Diff (`openFile(target, true, 'diff')`, git.md 2.4). GT-2 had left this for the file tab's Diff mode.
+- New cases in `git/repo.test.ts`: the holding checkout (depth, case, separators, outside), conflict once read, Create repository and its refusal. `file.dom.test.ts` follows the boolean.
+- `bindings.ts` was regenerated and equals the merge. No migration or ADR number is shared, `git grep -i` for the old name is empty, and `ui-debt.json` is GT-2's union with this branch.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on aacf9b8c | 11 passed, 1 failed (`cargo-test`, the load flake below), 0 skipped |
+| the two failed tests alone, three times | 3 of 3 pass |
+| `check.ps1 -Only cargo-test` again | PASS: 2170 tests pass, 8 ignored, in every crate (the first run stopped at `monolith-browser`) |
+| vitest in the gate | 2420 pass in 191 files; viewers 92 |
+| `node --test scripts/*.test.mjs` | 79 pass |
+
+A load flake, recorded and not changed: in the full gate, `monolith-browser`'s `windows::live::tabs_navigate_hide_and_stop` and `the_browser_ends_with_a_crashed_app` saw WebView2 processes still alive after `wait_ended`'s 15 s, on a machine shared with other builds. This branch changes nothing under `crates/`. Both tests passed alone three times out of three, and in the cargo-test rerun.
+
+Not verified after this merge: the `file-*` and `ref:changes` scenes over Vite (only the gate ran).

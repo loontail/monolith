@@ -8,13 +8,27 @@
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { openWith } from '$lib/workspace/external';
+  import { defaultAppAllows, openWith } from '$lib/workspace/external';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { fileStrip, type StripAction } from '$lib/workspace/strips';
   import { filePopover } from './popover.svelte';
 
   let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
   const t = i18n.t;
+
+  /** Its default app can open it (asked of the core for a file too large to edit). */
+  let defaultApp = $state(false);
+  $effect(() => {
+    if (doc.status !== 'tooLarge') return;
+    const name = doc.name;
+    let alive = true;
+    void defaultAppAllows(name).then((ok) => {
+      if (alive) defaultApp = ok;
+    });
+    return () => {
+      alive = false;
+    };
+  });
 
   let strip = $derived(
     fileStrip({
@@ -29,8 +43,10 @@
       access: doc.access,
       comparing: doc.comparing && mode === 'edit',
       encoding: doc.meta?.encoding ?? '',
+      tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
       fileRoot: doc.root?.isFile ?? false,
+      defaultApp,
       mode,
     }),
   );
@@ -49,17 +65,18 @@
     if (keep && mine !== undefined) buffer?.applyText(mine);
   }
 
+  /** A Save clicked in the strip is the user's own, as Ctrl+S is. */
+  const BY_USER = { format: true, byUser: true } as const;
+
+  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
   async function overwrite(): Promise<void> {
-    if ((await buffer?.save({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
+    if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
   }
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ explicit: true, byUser: true });
+    else await buffer?.save(BY_USER);
   }
-
-  /** The user's own save, from the strip. */
-  const save = () => void buffer?.save({ explicit: true, byUser: true });
 
   function away(target: 'explorer' | 'default'): void {
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
@@ -80,16 +97,20 @@
       leaveCompare(true);
       void buffer?.keepMine();
     },
-    closeTab: () => layout.forceClose([tab.id]),
+    // Through the close guard: unsaved edits are saved first or asked about.
+    closeTab: () => layout.close(tab.id),
     saveAgain: () => void saveAgain(),
-    notNow: () => (doc.askOverwrite = false),
+    notNow: () => {
+      doc.askOverwrite = false;
+      doc.triedEncoding = null;
+    },
     overwrite: () => void overwrite(),
-    retry: save,
+    retry: () => void buffer?.retrySave(BY_USER),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
     discard: () => void buffer?.discardRestored(),
-    save,
+    save: () => void buffer?.save(BY_USER),
   };
 </script>
 

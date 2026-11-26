@@ -4,6 +4,7 @@
   import { LocatedFile } from '$lib/git/located.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
+  import { chosenEncoding } from '$lib/workspace/fileFacts';
   import { openFile } from '$lib/workspace/open';
   import BlameView from '../git/BlameView.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
@@ -36,7 +37,20 @@
 </script>
 
 {#if found}
-  <BlameView repoId={found.repo.id} path={found.path} target={tab.target ?? null} {visible} onopen={edit} />
+  <BlameView
+    repoId={found.repo.id}
+    path={found.path}
+    target={tab.target ?? null}
+    encoding={chosenEncoding(doc.meta)}
+    {visible}
+    onopen={edit}
+  />
 {:else}
-  <GitState state={shown} reading={t('file.blame.reading')} onretry={() => void file.find()} />
+  <GitState
+    state={shown}
+    reading={t('file.blame.reading')}
+    projectId={tab.projectId}
+    root={doc.root}
+    onretry={() => void file.find()}
+  />
 {/if}
