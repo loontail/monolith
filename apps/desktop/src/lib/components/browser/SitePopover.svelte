@@ -29,7 +29,15 @@
     page,
     open = $bindable(false),
     anchor,
-  }: { page: Page; open: boolean; anchor: HTMLElement | null } = $props();
+    opener,
+  }: {
+    page: Page;
+    open: boolean;
+    /** The field: it hangs from its left edge. */
+    anchor: HTMLElement | null;
+    /** The mark or chip that opened it, which closes it again. */
+    opener: HTMLElement | null;
+  } = $props();
   const t = i18n.t;
 
   let info = $derived(page.info);
@@ -116,6 +124,7 @@
       <Icon size={17} class="shrink-0" />
       <div class="grid min-w-0 leading-snug">
         <span class="truncate font-semibold" data-browser-site-title>{title}</span>
+    keep={opener}
         <span class="text-muted">{stateText}</span>
       </div>
     </div>

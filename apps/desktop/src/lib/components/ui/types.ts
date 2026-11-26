@@ -508,12 +508,17 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   label: string;
   /** `none`: the focus stays where it is (a field outside that the rows belong to). */
   initialFocus?: 'first' | 'none';
-  /** What it hangs from, where that is not the trigger. */
+  /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
   ref?: HTMLElement | null;
   children: Snippet;
 }
 
+  /**
+   * What a press does not close it from: the field its rows belong to (with `initialFocus="none"`
+   * that is the anchor), or a button that opens and closes it and is not its trigger.
+   */
+  keep?: HTMLElement | null;
 export interface PopoverHeadProps {
   title: string;
   /** The way back to the step before. */

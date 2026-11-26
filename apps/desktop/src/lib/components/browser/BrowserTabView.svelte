@@ -7,6 +7,7 @@
   import { tick, untrack } from 'svelte';
   import { paneHasKeys, paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
+  import { overlays } from '$lib/overlays.svelte';
   import { browser, browserPane, layout, ui } from '$lib/stores';
   import type { TabViewProps } from '../shell/registry';
   import AskStrip from './AskStrip.svelte';
@@ -60,7 +61,7 @@
     const key = paneKey(event);
     if (!key) return;
     event.preventDefault();
-    if (key === 'address') focusAddress();
+    if (key === 'address') void focusAddress();
     else if (key === 'newTab') browser.newTab();
     else if (key === 'devTools') void browser.devTools(page.id);
     else if (key === 'find') findInPage(page.id);
@@ -84,7 +85,10 @@
     });
   }
 
-  function focusAddress(): void {
+  /** Ctrl+L: a menu or popover that holds the focus lets it go first. */
+  async function focusAddress(): Promise<void> {
+    overlays.closeFloating();
+    await tick();
     const input = document.querySelector<HTMLInputElement>(
       `[data-browser-view="${tab.id}"] [data-browser-address]`,
     );

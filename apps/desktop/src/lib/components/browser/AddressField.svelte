@@ -41,6 +41,13 @@
   /** No page, and none on its way. */
   let blank = $derived(!local && page.address === '' && page.pending === null && !page.busy);
   /** What the field holds: what is typed, else where the page is. */
+  /** The mark or chip that opened the site popover: a press on it closes it, as a trigger's would. */
+  let siteFrom = $state<HTMLElement | null>(null);
+
+  function toggleSite(e: MouseEvent & { currentTarget: EventTarget & HTMLElement }): void {
+    siteFrom = e.currentTarget;
+    siteOpen = !siteOpen;
+  }
   let text = $derived(page.draft ?? (local ? (page.target?.path ?? '') : page.address));
   let engine = $derived<SearchEngine>(browser.settings?.search ?? 'ask');
   let servers = $derived(
@@ -164,7 +171,7 @@
           aria-label={t('browser.bar.site')}
           aria-haspopup="dialog"
           aria-expanded={siteOpen}
-          onclick={() => (siteOpen = !siteOpen)}
+          onclick={toggleSite}
           data-browser-site={site}
         >
           <Icon size={15} />
@@ -227,7 +234,7 @@
       )}
       aria-haspopup="dialog"
       aria-expanded={siteOpen}
-      onclick={() => (siteOpen = !siteOpen)}
+      onclick={toggleSite}
       data-browser-web={web ? 'web' : 'offline'}
     >
       {#if web}<Wifi size={14} />{t('browser.chip.web')}{:else}<WifiOff size={14} />{t(
@@ -243,7 +250,7 @@
           aria-label={t('browser.bar.blocked')}
           aria-haspopup="dialog"
           aria-expanded={siteOpen}
-          onclick={() => (siteOpen = !siteOpen)}
+          onclick={toggleSite}
           data-browser-blocked={page.blocked.length}
         >
           <Ban size={15} />
@@ -308,4 +315,4 @@
   {/each}
 {/snippet}
 
-<SitePopover {page} bind:open={siteOpen} anchor={box} />
+<SitePopover {page} bind:open={siteOpen} anchor={box} opener={siteFrom} />

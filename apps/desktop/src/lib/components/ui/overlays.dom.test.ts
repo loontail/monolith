@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { overlays } from '$lib/overlays.svelte';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
+import Anchored from './fixtures/Anchored.svelte';
 import Layers from './fixtures/Layers.svelte';
 import Nested from './fixtures/Nested.svelte';
 import OldFloating from './fixtures/OldFloating.svelte';
@@ -233,6 +234,37 @@ describe('closeFloating', () => {
       await settle();
       expect(kinds(), trigger).toEqual([]);
     }
+  });
+});
+
+describe('a popover that hangs from a field it does not belong to', () => {
+  beforeEach(async () => {
+    await cleanup();
+    show(Anchored, {});
+  });
+
+  it('closes on a press in that field, and the field gets the focus', async () => {
+    await click('#opener');
+    expect(kinds()).toEqual(['popover']);
+    expect($('[data-overlay="popover"]').contains(document.activeElement)).toBe(true);
+    await click('#field');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('field');
+  });
+
+  it('closes again from the button that opened it, which keeps the focus', async () => {
+    await click('#opener');
+    expect(kinds()).toEqual(['popover']);
+    await click('#opener');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('opener');
+  });
+
+  it('gives the focus back to its opener when a press lands on nothing that takes it', async () => {
+    await click('#opener');
+    await click('#box');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('opener');
   });
 });
 
