@@ -33,3 +33,21 @@ Date: 2026-11-25. Branch `task/fe-4` from `main` b79d66a9 with `task/fe-1` (b68c
 - Frame viewers' bars (PDF, EPUB, static HTML, 3D) on screen: the dev mocks have no viewer origin, so their scenes show the unavailable state; the bars are wired as before to the same frame commands.
 - A real rust-analyzer or Svelte server (fake-lsp and the mock host only); the dev app with fake-claude was not run.
 - macOS and Linux.
+
+## On main with its dependencies
+
+Date: 2026-11-26. `main` 93e93169 (FE-1 and AS-4 as they landed, with SH-2, GT-2, AS-2, BR-3, CT-3 and GP-2), then `main` 67c3dfa7 (SH-3) merged.
+
+- **Where both sides met.** The viewers stay in `components/viewers/`. FE-1's default-app rule (`default_app_allowed`, `defaultAppAllows`) replaces `isExecutable` in `PreviewProblem` and `ExternalViewer`; the other viewers offer the default app only for kinds the core never blocks. The large-text line viewer keeps FE-1's loading, failure and retry states. The popover's server row and strips 12 to 14 sit beside FE-1's default-app answer, tried encoding and read-only file root. The clients take AS-4's batched language switches (shared servers) under this package's start rule; its new tests no longer ask for a confirmation. `ui-debt.json` holds 113 files.
+- **Trust given once.** AS-4's Projects page restarted every server of the project after a Review, beside this package's trust listener, so a waiting server started, stopped and started again. `sessions.onTrust` now tells of a trust given and of one taken back, wherever it was clicked: the clients start what waited for the first and end the project's servers on the second; the page only reads its settings again.
+- **Found on the way (FE-1's file).** A file tab's git effect read the repository list through `git.ensure`, so every new list ended its watch and started the next one, which read the list again, without end. Over the dev mocks a text file's Preview froze the page (every `viewer-*` scene of a text file failed, on `main` too). The list is asked for untracked, and the effects follow whether the file has a Diff (`file.dom.test.ts`).
+- **Still waiting.** References still go to the interim Files panel's References list: FE-2 has not landed.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | no change after either merge |
+| `cargo test -p monolith-desktop --lib`; `-p fake-lsp -p monolith-lsp-manager` | 579 passed (1 ignored); all passed |
+| `pnpm -C apps/desktop test` | 2527 tests in 198 files and 93 of the viewers pass |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `viewer-*` (60), `lsp-*` (18), `file-*`, `preview-*`, `ref:file` in both themes over Vite on 1600 | all reach their state and their sizes, except `file-diff-none` and `file-diff-norepo` (FE-1's), which fail the same way on `main` 67c3dfa7: the mocks' `README.md` has a change there |
+| `git grep` of the old product name | empty |
