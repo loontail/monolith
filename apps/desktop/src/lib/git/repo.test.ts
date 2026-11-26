@@ -142,6 +142,36 @@ describe('reads', () => {
     stop();
   });
 
+  it('drops a read that began before an operation answered, and reads again', async () => {
+    let reads = 0;
+    const old = later<GitResult<RepoDetail>>();
+    const before = repoDetail({ files: FILES });
+    const after = repoDetail({ files: [change('a.rs', { group: 'staged' }), ...FILES.slice(1)] });
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        // The second read is the one a watch started while an agent wrote files.
+        return reads === 2 ? old.promise : ok(reads === 1 ? before : after);
+      },
+      gitOp: () => ok<OpResult>({ kind: 'done', detail: after, refsMoved: false, note: null }),
+    });
+    const stop = repo.look('panel');
+    await settle();
+    repo.changed(['workTree']);
+    repo.stage(['a.rs']);
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    // The old read comes last: what it says is older than the stage.
+    old.resolve({ status: 'ok', data: before });
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    expect(names(repo.groups.changes)).toEqual(['b.rs']);
+    expect(reads).toBe(3);
+    stop();
+  });
+
   it('does not read what nobody looks at, and reads it when a view comes', async () => {
     let reads = 0;
     const repo = repoWith({
