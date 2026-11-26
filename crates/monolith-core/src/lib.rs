@@ -44,4 +44,7 @@ pub use model::*;
 pub use paths::Paths;
 pub use permissions::{RuleBehavior, RuleRef, RuleRow, RulesView};
 pub use policy::{PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView};
-pub use tools::{FileProblem, SettingsPlace, ToolScope, ToolScopeKind};
+pub use tools::{
+    FileProblem, HookDraft, HookFacts, ServerDraft, ServerKind, SettingsPlace, ToolGroup, ToolLock, ToolMenu, ToolRow,
+    ToolScope, ToolScopeKind, ToolsView,
+};

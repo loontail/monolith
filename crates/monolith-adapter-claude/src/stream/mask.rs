@@ -26,7 +26,7 @@ const CLOSERS: &[char] = &['"', '\'', '`', '\\', ':', ',', ';', '.', ')', ']', '
 const QUOTES: &[char] = &['"', '\'', '`'];
 
 /// `line` with its credentials masked.
-pub(super) fn mask_line(line: &str) -> String {
+pub(crate) fn mask_line(line: &str) -> String {
     // One mask: what the log redaction hides reads the same.
     let line = mask_named(&redact(line).replace(REDACTED, MASK));
     let words: Vec<String> = line.split(' ').map(mask_word).collect();

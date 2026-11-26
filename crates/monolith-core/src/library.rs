@@ -57,6 +57,9 @@ pub enum LibraryAction {
     /// `plugin install <id> --scope <s> --json [--accept-command <sha256>]`: the hash only
     /// after the user's second click on the command the CLI showed.
     Install { id: String, scope: LibraryScope, accept_sha256: Option<String> },
+    /// `plugin update <id> --scope <s> --json [--accept-command <sha256>]`: as an install, the hash
+    /// only after the user's second click on the command the CLI showed.
+    Update { id: String, scope: LibraryScope, accept_sha256: Option<String> },
     /// `plugin uninstall <id> --scope <s> --json [--keep-data]`.
     Uninstall { id: String, scope: LibraryScope, keep_data: bool },
     /// `plugin enable <id> --scope <s> --json`.
@@ -76,6 +79,7 @@ impl LibraryAction {
     pub fn kind(&self) -> &'static str {
         match self {
             LibraryAction::Install { .. } => "install",
+            LibraryAction::Update { .. } => "update",
             LibraryAction::Uninstall { .. } => "uninstall",
             LibraryAction::Enable { .. } => "enable",
             LibraryAction::Disable { .. } => "disable",
@@ -89,6 +93,7 @@ impl LibraryAction {
     pub fn scope(&self) -> Option<LibraryScope> {
         match self {
             LibraryAction::Install { scope, .. }
+            | LibraryAction::Update { scope, .. }
             | LibraryAction::Uninstall { scope, .. }
             | LibraryAction::Enable { scope, .. }
             | LibraryAction::Disable { scope, .. } => Some(*scope),
@@ -101,6 +106,7 @@ impl LibraryAction {
         matches!(
             self,
             LibraryAction::Install { .. }
+                | LibraryAction::Update { .. }
                 | LibraryAction::MarketplaceAdd { .. }
                 | LibraryAction::MarketplaceUpdate { .. }
         )

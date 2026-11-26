@@ -31,7 +31,7 @@ mod checklist;
 pub mod extensions;
 pub mod hooks;
 mod init;
-mod mask;
+pub(crate) mod mask;
 mod result;
 pub mod results;
 mod schedule;

@@ -26,6 +26,9 @@ pub enum RootKind {
     Attachments,
     /// One file the user chose in the open dialog (read-only).
     Pick,
+    /// A folder of an AI account's own text (a skill, a command, an agent, a rule) in its settings
+    /// folder, which Settings, Tools opens in the editor.
+    Account,
 }
 
 /// A root as the UI sees it.

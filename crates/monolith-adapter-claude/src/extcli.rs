@@ -2,9 +2,9 @@
 //! "Library"; extensions research §3.2-§4.5; roadmap D5).
 //!
 //! - **One typed command per click** ([`ExtCommand`]): `plugin list --json [--available]`,
-//!   `plugin marketplace list --json`, `plugin install|uninstall|enable|disable … --json`,
-//!   `plugin configure <id> --json [--values-stdin]`, `plugin marketplace add|remove|update
-//!   … --json`, `mcp list`, and (W4-07, [`crate::extmcp`]) `mcp add-json <name> -`, `mcp
+//!   `plugin marketplace list --json`, `plugin install|update|uninstall|enable|disable …
+//!   --json`, `plugin configure <id> --json [--values-stdin]`, `plugin marketplace
+//!   add|remove|update … --json`, and (W4-07, [`crate::extmcp`]) `mcp add-json <name> -`, `mcp
 //!   remove` and `mcp logout`. Arguments are built here only, checked against
 //!   [`FORBIDDEN_ARGS`]: never `-y`, `--yes`, `--prune`, `--all`, `--config` or
 //!   `--marketplace` (a marketplace-declared command is accepted only with
@@ -39,9 +39,8 @@
 //!   commands that ended mid token refresh signed users out, cl-2.1.300-330).
 //!
 //! Network: Monolith itself fetches nothing. Marketplace clones and plugin downloads are the
-//! CLI's own traffic, after a click (C12). Whether `plugin list --available` and `marketplace
-//! list` stay offline is V2's question ([`LISTS_OFFLINE_VERIFIED`]); until then the UI lists
-//! on a click only.
+//! CLI's own traffic, after a click (C12). The lists (`plugin list --available`, `marketplace
+//! list`) are read when the user opens Add, Plugin (context-tools.md 2.8): a click.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -62,11 +61,6 @@ use crate::auth::AuthError;
 use crate::mcp_login::check_server_name;
 use crate::runner::{RunError, RunOutput, RunRequest, Stdin};
 use crate::stream;
-
-/// V2 (W3-09) shows whether `plugin list --json --available` and `plugin marketplace list
-/// --json` make no network request. Until then they run on a click only, never when a view
-/// opens or after a change (roadmap W4-06 "In"); the UI mirrors it (`lib/library/model.ts`).
-pub const LISTS_OFFLINE_VERIFIED: bool = false;
 
 /// How long a change may run before Monolith stops waiting (a clone or download can take
 /// long). It is never killed: the account's CLI lock stays held until it exits.
@@ -97,7 +91,6 @@ pub const MAX_MESSAGE: usize = 2_000;
 pub const MAX_DESCRIPTION: usize = 500;
 pub const MAX_COMMAND: usize = 8_000;
 pub const MAX_LIST: usize = 1_000;
-pub const MAX_MCP_LIST: usize = 64 << 10;
 /// At most this many option values are sent at once, each one line of at most 4 KiB.
 pub const MAX_OPTIONS: usize = 64;
 pub const MAX_OPTION_VALUE: usize = 4 << 10;
@@ -115,8 +108,6 @@ pub enum ExtCommand {
     ShowOptions { id: String },
     /// `plugin configure <id> --values-stdin --json` (the values on stdin).
     SaveOptions { id: String },
-    /// `mcp list` (text; health-checks, so stdio servers start: a click only).
-    McpList,
     /// `mcp add-json <name> - --scope <s> [--client-secret]`: the configuration on stdin, the
     /// client secret in the child's environment (W4-07).
     McpAdd { name: String, scope: LibraryScope, client_secret: bool },
@@ -143,7 +134,6 @@ impl ExtCommand {
             ExtCommand::PluginList { available: false } => s(&["plugin", "list", "--json"]),
             ExtCommand::PluginList { available: true } => s(&["plugin", "list", "--json", "--available"]),
             ExtCommand::MarketplaceList => s(&["plugin", "marketplace", "list", "--json"]),
-            ExtCommand::McpList => s(&["mcp", "list"]),
             ExtCommand::McpAdd { name, scope, client_secret } => {
                 check_new_name(name).map_err(|e| AdapterError::Library { code: e.code, message: e.message })?;
                 let mut a = s(&["mcp", "add-json", name, "-", "--scope", scope.as_str()]);
@@ -175,6 +165,17 @@ impl ExtCommand {
                         return Err(invalid("only a marketplace plugin is installed"));
                     }
                     let mut a = s(&["plugin", "install", id, "--scope", scope.as_str(), "--json"]);
+                    if let Some(sha) = accept_sha256 {
+                        if !library::is_sha256(sha) {
+                            return Err(invalid("not a sha256 the CLI reported"));
+                        }
+                        a.extend(["--accept-command".to_string(), sha.clone()]);
+                    }
+                    a
+                }
+                LibraryAction::Update { id, scope, accept_sha256 } => {
+                    check_plugin_id(id)?;
+                    let mut a = s(&["plugin", "update", id, "--scope", scope.as_str(), "--json"]);
                     if let Some(sha) = accept_sha256 {
                         if !library::is_sha256(sha) {
                             return Err(invalid("not a sha256 the CLI reported"));
@@ -244,7 +245,6 @@ impl ExtCommand {
             ExtCommand::Change(a) => a.kind(),
             ExtCommand::ShowOptions { .. } => "showOptions",
             ExtCommand::SaveOptions { .. } => "saveOptions",
-            ExtCommand::McpList => "mcpList",
             ExtCommand::McpAdd { .. } => "mcpAdd",
             ExtCommand::McpRemove { .. } => "mcpRemove",
             ExtCommand::McpLogout { .. } => "mcpLogout",
@@ -727,7 +727,9 @@ pub fn writes(action: &LibraryAction) -> Vec<String> {
         LibraryScope::Local => "localSettings",
     };
     let v: Vec<&str> = match action {
-        LibraryAction::Install { scope, .. } => vec![scope_file(*scope), "pluginCache"],
+        LibraryAction::Install { scope, .. } | LibraryAction::Update { scope, .. } => {
+            vec![scope_file(*scope), "pluginCache"]
+        }
         LibraryAction::Uninstall { scope, .. } => vec![scope_file(*scope), "pluginCache", "credentials"],
         LibraryAction::Enable { scope, .. } | LibraryAction::Disable { scope, .. } => vec![scope_file(*scope)],
         LibraryAction::MarketplaceAdd { .. } => vec!["userSettings", "pluginCache"],
@@ -934,7 +936,8 @@ impl ClaudeAdapter {
         };
         check_change(profile, own_setup_confirmed, &policy)?;
         // Checked before anything runs: only a hash this app was given to show is accepted.
-        if let LibraryAction::Install { id, accept_sha256: Some(sha), .. } = action
+        if let LibraryAction::Install { id, accept_sha256: Some(sha), .. }
+        | LibraryAction::Update { id, accept_sha256: Some(sha), .. } = action
             && !self.ext_shown.take(&profile.id, id, sha)
         {
             return Err(AdapterError::Library {
@@ -948,7 +951,7 @@ impl ClaudeAdapter {
         tracing::info!(profile = %profile.id, action = action.kind(), by = by.command(), "library change");
         let out = self.ext_run(profile, &folder, &ExtCommand::Change(action.clone()), None).await?;
         let result = outcome(action, &out, crate::session::now());
-        if let LibraryAction::Install { id, .. } = action {
+        if let LibraryAction::Install { id, .. } | LibraryAction::Update { id, .. } = action {
             self.ext_shown.record(&profile.id, id, result.shown_command.as_ref());
         }
         Ok(result)
@@ -995,14 +998,6 @@ impl ClaudeAdapter {
         let out = self.ext_run(profile, folder, &ExtCommand::SaveOptions { id: id.to_string() }, Some(stdin)).await?;
         Ok(parse_saved(&out, values))
     }
-
-    /// `mcp list` on a click: the CLI's text, cleaned and capped, for display only (never
-    /// logged or kept; it health-checks, so the account's stdio servers start).
-    pub async fn ext_mcp_list(self: &Arc<Self>, profile: &Profile, folder: &ExtFolder) -> Result<String, AdapterError> {
-        let out = self.ext_run(profile, folder, &ExtCommand::McpList, None).await?;
-        let text = if out.stdout.trim().is_empty() { &out.stderr } else { &out.stdout };
-        Ok(clean(text, MAX_MCP_LIST))
-    }
 }
 
 /// The two lists' raw parts, each its own result (one can fail while the other answers).
@@ -1010,7 +1005,7 @@ pub type RawLists = (Result<RunOutput, AdapterError>, Result<RunOutput, AdapterE
 
 impl ClaudeAdapter {
     /// `plugin list --json --available` and `plugin marketplace list --json`, one after the
-    /// other under the account's CLI lock (a click; [`LISTS_OFFLINE_VERIFIED`]).
+    /// other under the account's CLI lock (a click).
     pub async fn ext_lists(self: &Arc<Self>, profile: &Profile, folder: &ExtFolder) -> RawLists {
         let plugins = self.ext_run(profile, folder, &ExtCommand::PluginList { available: true }, None).await;
         let markets = self.ext_run(profile, folder, &ExtCommand::MarketplaceList, None).await;
@@ -1095,7 +1090,6 @@ mod tests {
             ExtCommand::PluginList { available: false },
             ExtCommand::PluginList { available: true },
             ExtCommand::MarketplaceList,
-            ExtCommand::McpList,
             ExtCommand::ShowOptions { id: id.clone() },
             ExtCommand::SaveOptions { id: id.clone() },
             ExtCommand::McpLogout { name: "docs".into() },
@@ -1107,6 +1101,8 @@ mod tests {
             for action in [
                 LibraryAction::Install { id: id.clone(), scope, accept_sha256: None },
                 LibraryAction::Install { id: id.clone(), scope, accept_sha256: Some(sha.clone()) },
+                LibraryAction::Update { id: id.clone(), scope, accept_sha256: None },
+                LibraryAction::Update { id: id.clone(), scope, accept_sha256: Some(sha.clone()) },
                 LibraryAction::Uninstall { id: id.clone(), scope, keep_data: false },
                 LibraryAction::Uninstall { id: id.clone(), scope, keep_data: true },
                 LibraryAction::Enable { id: id.clone(), scope },

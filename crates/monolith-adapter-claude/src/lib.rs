@@ -88,8 +88,10 @@ pub mod runner;
 pub mod session;
 pub mod settings_edit;
 pub mod signin;
+pub mod skills_admin;
 pub mod stream;
 pub mod structured;
+pub mod tools;
 pub mod trust;
 pub mod vendor;
 
