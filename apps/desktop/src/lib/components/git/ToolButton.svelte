@@ -71,7 +71,7 @@
       data-measure="git-tool"
     >
       <span class="grid size-[17px] place-items-center">
-        {#if running}<Spinner size={14} />{:else}<Icon size={17} class={cn(hot && 'text-ok')} />{/if}
+        {#if running}<Spinner />{:else}<Icon size={17} class={cn(hot && 'text-ok')} />{/if}
       </span>
       <span class="@max-[700px]/content:hidden">{label}</span>
     </Pressable>
