@@ -1,6 +1,6 @@
 # GP-3: Settings › Git profiles and the commit picker (report)
 
-Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 landed), with `task/as-1` (f67a72b0) and `task/gt-2` (89f7e682) merged, which are not on main yet. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 2.0-2.4, 2.8, 2.9, 5.1-5.3; plan R12, R20, R27.
+Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838fa2db (gp-1, bp-1, ds-3) with `task/as-1` and `task/gt-2` merged before they landed; now on `main` at 6f3a5dce (as-1, gt-2, gp-2 and the rest landed), with the faces on GP-2's host commands (see "Sync"). Spec: [git-profiles.md](../design/redesign/git-profiles.md) 2.0-2.4, 2.8, 2.9, 5.1-5.3; plan R12, R20, R27.
 
 ## What is built
 
@@ -8,8 +8,9 @@ Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 lande
 - **Settings › Git profiles** (`components/git-profiles/`): list (marks 28, New profile hidden at 20), head (ring 44, Rename, Remove…, F2), Author (Name and Email edited in their rows, Sign commits, Signing key with SSH and GPG groups, New SSH key, Copy public key), the pending line with a reason per name and Try again, Hosts (rows of 59, one open: Sign in with, Account, Commit email with Other…, Key, Sign in again, Check, Replace token, Disconnect), states (import, none, not read, Git missing, signed out, unreachable, checking). Dialogs: New profile, Remove (sign-out row), Disconnect (three texts), New SSH key, Connect a host (grid, address rules, token, key, account, code, which account, host key, other account, failure with "Use an access token" or "Use a code instead"; over Settings and over the window).
 - **Commit picker** in GT-2's `CommitBlock` (Git tab and Changes panel): chip 26, menu 322 with rows 57, own and none states (Commit off), dot for changed or not written, red line for a sign-in, failure line with Try again. OpStrip's Choose opens it, Sign in and Connect open Connect a host for the repository's profile.
 - **AuthorMark** in the graph and the commit (a profile's ring for its addresses); `AuthorRing` and `git/authors.ts` removed. Search: Add a Git profile, each profile by its name (`Command.params`).
+- **Hosts, sign-ins and keys on GP-2's commands** (the sync): the live port calls the 14 generated commands, sign-in events come on a channel, flow ids are numbers; `contract.ts` takes every type from the bindings. Disconnect asks `git_host_disconnect_plan` and shows its sentence (the button waits for it); Remove offers to sign out of the addresses `RemovePlan.signOut` lists; a host's commit e-mails are the core's `commitEmails` (the UI no longer works out no-reply addresses); signing keys carry `current`, `obvious` and `settings` (switching on uses the key signed with before or the one obvious key, else the menu opens; Copy public key only for an SSH key of the folder); "Default key" of an SSH host is an empty `keyId` (core: the key goes, SSH chooses); "New SSH key" passes the profile, whose e-mail becomes the key's comment; a repository's "Sign in" signs in again to a host the profile has (address compared case aside), with `method` when one is asked for, else connects; "Connect" of an unknown host key (`step: hostKey`) starts the SSH check at once and stops at the host key, for a new host or one that signs in with a key (another way is only offered); the address's ways to sign in are read 300 ms after the typing pauses, and why they cannot be read stands under the address. Every refusal is said with `refusalText` (6.19 words filled with the address and the first line of the core's message; words for GP-2's codes `methodUnavailable`, `accountUnknown`, `keyInAgent`, `keyNeeded`, `keyNameInvalid`, `sshFailed`, `sshUnchecked`, `profileGone`, `signOutFailed`, `otherAccount`, a gone item, and `repoUnknown` in a sign-in).
 - **Small additions to shared parts**: `MasterDetail` `mark` (as AS-2 has it) and `add.hidden`; `DetailHead` `menuLabel`, and its rename field takes the focus; `SettingRow` `tight`; `SettingsFocus.dialog` gains `newGitProfile`, `connectHost`; profiles are read at start.
-- **Mocks and scenes**: `dev/mocks/gitProfiles.ts` (the pictures' three profiles; 20 flags), the Git mock's repositories carry profiles; `scripts/ui/git-profiles.mjs`: `ref:sgp`, `ref:shost`, `ref:gitm` (which now drafts and opens the menu) and 47 state and key scenes.
+- **Mocks and scenes**: `dev/mocks/gitProfiles.ts` (the pictures' three profiles; 19 flags), the Git mock's repositories carry profiles; `scripts/ui/git-profiles.mjs`: `ref:sgp`, `ref:shost`, `ref:gitm` (which now drafts and opens the menu) and 46 state and key scenes.
 - **On the way**: AS-1's new settings read-again effect moved into SH-2's `shell/AppShell.svelte` at the merge; GT-2's `git-file` sizes measure DS-3's FileRow as it landed on main (its 13 px are the button's); AS-1's `settings-keys` checks the focused element, not its words (a running agent row counts seconds).
 
 ## How it was checked
@@ -27,12 +28,25 @@ Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 lande
 
 ## Deviations
 
-1. Hosts, signing and keys are GP-2's commands, which are not in the bindings: their shapes are in `contract.ts` from 6.17, the live port has `hosts: null`, and the page then shows no Hosts card and no Sign commits (scene `sgp-nohosts`); a repository's Sign in opens the profile's page. The mocks have them all.
+1. (Resolved in the sync.) Hosts, signing and keys were written against 6.17 before GP-2 landed; they now run on its commands, and `hosts: null`, the flag `git-profiles-nohosts`, the scene `sgp-nohosts`, the code `notBuilt` and the UI's no-reply addresses are gone.
 2. Connect a host: "Sign in with" is a select at the left of the foot, not a card row, so the drawn state keeps its 364 px with the methods a real computer has.
 3. The machine profile shows "Signing key" only once Monolith chose one (it signs with the key of the user's Git settings): the picture has no such row.
 4. 2.6, 2.7 (browser) and the store's `profileOfProject`, `profileOfHost`, `retire` are void (R27). `ProfileSelect` and the Projects cards are GP-4's.
 5. Flags `git-identity-own|none|drift` (spec: `git-own|none|drift`; `git-none` is GT-2's). Input fields are the DS's 30 and 32 px (drawn 28 and 32). Select menus have their own width (drawn 322).
 6. The first commit (e8953b69) also carries the removal of `AuthorRing` and `git/authors.ts`, staged before it.
+
+## Sync (2026-11-26)
+
+- `main` merged at 6f3a5dce (only GT-2's status line since the merge before; no conflict). The work a stopped agent had stashed (GP-2's commands wired into the faces) was taken back and finished: the dev mocks speak GP-2's shapes (numbered flows, Sign in again with its request, the Disconnect plan, signing keys with `current` and `obvious` by the core's rule, keys made for a profile, `RemovePlan.signOut`), the tests follow them, and the mocks' SSH key paths were broken template literals (`C:Users<user>.ssh${name}`), now `C:\Users\<user>\.ssh\<name>`.
+- Core (GP-2's `git_host_update`): an empty `keyId` gives an SSH host back to the key SSH chooses (test `an_ssh_host_goes_back_to_the_key_ssh_chooses`); bindings regenerated (one doc line).
+- New tests: model (the core's commit e-mails, `hostKeys`, `sshKeyDetail`, words of GP-2's codes, `refusalText`), flow (sign in again with its request, another way with a token, the SSH key kept, the default way, the typing pause and refused options, the host-key start for a new and a known host), store (Sign in over the window, the Disconnect plan and a dialog closed meanwhile, disconnect, a key for a profile), DOM (Disconnect's sentence from the plan, Remove's sign-out row).
+
+| What | Result |
+|---|---|
+| `ref:` and `ref-light:` sgp, shost, gitm, gitr with `--against` (Vite on 1540, dev mocks) | match the pictures as before (looked at) |
+| 46 state scenes `sgp-*`, `shost-*`, `gitm-*`, `git-profiles-search` | all captured, no console error; disconnect, remove, signing, keys and sign in again looked at |
+| vitest of the area (model, store, flow, DOM, settings sections) | pass |
+| `cargo test -p monolith-desktop --lib git_profiles` | 45 pass (host tests 17) |
 
 ## Not verified
 
@@ -41,6 +55,6 @@ Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 lande
 
 ## Follow-ups
 
-- GP-2: give `livePort.hosts` the generated commands and take the types of `contract.ts` (6.17 shapes, plus `device` and `account`) from the bindings; `git_profile_remove` with `signOut`.
-- SH-3: Search renders `t(command.label, command.params)` (one profile per row); GT-2 on main: the `git-file` sizes as here.
-- AS-4: `settings.projects.rulesNote` and `ProjectsSection` (section 3 of the spec).
+- GT-3: pull requests answer `hostScope` with "Sign in" as `gitProfiles.signIn(profile, { address, method: 'token' })` (the store and the dialog take it; nothing on main sends it yet); the Prompt dialog for passphrases.
+- GP-4: `ProfileSelect` and the Projects cards (section 2.5).
+- The faces have not run against the real core's host commands in a dev app with the fake tools; GP-2's tests cover the core.
