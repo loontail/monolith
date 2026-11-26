@@ -34,8 +34,14 @@
   right: 12px;
 }
 
-/* Compare: the arrows that take a change from the disk stand between the two editors. */
-.cm-merge-revert button {
+/* Compare: the arrows that take a change from the disk stand between the two editors. CodeMirror
+   places each at its chunk's first line, measured from the top of the text, which lies under the
+   content's padding of 10px (editor/theme.ts); an arrow is a line high, with room for its ring.
+   Over CodeMirror's own rule, which comes later and sets `font: inherit`. */
+.cm-mergeView .cm-merge-revert button {
+  margin-top: 10px;
+  height: var(--lh-code);
+  line-height: var(--lh-code);
   border-radius: 4px;
   color: var(--fg-muted);
 }

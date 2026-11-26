@@ -81,10 +81,12 @@ export const scenes = {
           .last();
         await span.scrollIntoViewIfNeeded();
         await span.click();
+        // Data opens in Edit; its tree is a chip away.
+        if (name === 'json') await page.getByRole('tab', { name: 'Preview' }).click();
         // A viewer is a chunk of its own: the first one may still be loading.
         await page
           .locator(
-            '[data-preview-view] [data-image-viewer], [data-preview-view] [data-json-viewer="ok"], [data-preview-view] [data-table-viewer], [data-preview-view] [data-lines-viewer], [data-preview-view] [data-hex-viewer], [data-preview-view] [data-markdown-viewer]',
+            '[data-file-preview] [data-image-viewer], [data-file-preview] [data-json-viewer="ok"], [data-file-preview] [data-table-viewer], [data-file-preview] [data-lines-viewer], [data-file-preview] [data-hex-viewer], [data-file-preview] [data-markdown-viewer]',
           )
           .first()
           .waitFor({ timeout: 15000 });
@@ -127,10 +129,9 @@ export const scenes = {
           page,
           page.locator('[data-path-link]').filter({ hasText: `docs/previews/${file}` }),
         );
-        if (name === 'tree') {
-          await span.click({ button: 'right' });
-          await page.getByRole('menuitem', { name: 'Open as tree' }).click();
-        } else await span.click();
+        await span.click();
+        // It opens in Edit.
+        if (name === 'tree') await page.getByRole('tab', { name: 'Preview' }).click();
         await page.locator(wait).first().waitFor({ timeout: 15000 });
         await pause(page, 900);
         if (name === 'archive') {

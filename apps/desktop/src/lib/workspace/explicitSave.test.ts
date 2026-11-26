@@ -41,7 +41,7 @@ async function open() {
     watchRoot: async () => 1,
     wsUnwatch: async () => ok(null),
   } as unknown as WorkspaceApi);
-  const store = new FilesStore({ chats: () => [], chatsOf: () => [] });
+  const store = new FilesStore({ chats: () => [] });
   const target = { scope: { kind: 'project', id: 'p' }, base: 'C:\\proj', path: 'a.rs' };
   const doc = store.open({ id: 'file:x', kind: 'file', title: 'a.rs', target } as TabRef);
   if (!doc) throw new Error('no doc');

@@ -9,7 +9,7 @@ import { getContext, setContext } from 'svelte';
 import { sessions } from '$lib/stores';
 import { fileUrl, workspace } from '$lib/workspace';
 import { createResolver, touchedPaths, type Resolved } from '$lib/workspace/links';
-import { openResolved } from '$lib/workspace/open';
+import { openResolved, type OpenOptions } from '$lib/workspace/open';
 import { viewerOf } from '$lib/workspace/preview';
 import { setMarkdownImages } from '../markdown/images';
 import { PathMenuState } from './pathMenuState.svelte';
@@ -31,11 +31,7 @@ export interface ChatPaths {
   /** What is known about `path` without asking (undefined: not asked yet). */
   peek(path: string): Resolved | null | undefined;
   /** Opens a resolved file in a tab: a preview, or kept (Ctrl+click), at `line`. */
-  open(
-    resolved: Resolved,
-    line: number | null,
-    options: { keep: boolean; background: boolean; find?: string | null },
-  ): void;
+  open(resolved: Resolved, line: number | null, options: OpenOptions): void;
   /** The path's menu at the pointer (a right click, Shift+F10). */
   menu(event: MouseEvent | KeyboardEvent, item: PathMenuItem): void;
 }

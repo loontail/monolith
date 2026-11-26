@@ -26,7 +26,7 @@
         stat={pdf.stat}
         viewer="pdf"
         visible={props.visible}
-        owner={targetId('preview', props.target)}
+        owner={targetId('file', props.target)}
       />
     {:else}
       <PreviewProblem {...props} message={t('preview.office.old')} />

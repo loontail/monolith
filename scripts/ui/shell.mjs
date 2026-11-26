@@ -85,7 +85,7 @@ function same(what, is, should) {
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
 const activeTab = (page) =>
-  page.locator('[role="tab"][aria-selected="true"]').first().getAttribute('data-tab-id');
+  page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
 const focus = (page) =>
   page.evaluate(() => {
@@ -271,7 +271,7 @@ export const scenes = {
       await press(page, 'End', ' ');
       same('End and Space', await activeTab(page), ids[2]);
       // The editor takes the focus when it shows.
-      await page.locator('[role="tab"][aria-selected="true"]').focus();
+      await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').focus();
       await press(page, 'Delete');
       same('Delete', [await activeTab(page), await focus(page)], [ids[1], `tab ${ids[1]}`]);
       await press(page, 'Shift+F10');

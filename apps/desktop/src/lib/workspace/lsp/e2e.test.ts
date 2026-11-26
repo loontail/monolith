@@ -171,6 +171,7 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     diagnostics: (uri) => problems.raw(uri),
     pickAction: async (_view, actions) => actions[0] ?? null,
     writable: () => true,
+    mark: () => undefined,
     notify: (_kind, text) => void w.notes.push(text),
   });
   const server = new LspServer('k', 'rust', { projectId: 'p1', worktreeId: null }, port.launchPreview(), {

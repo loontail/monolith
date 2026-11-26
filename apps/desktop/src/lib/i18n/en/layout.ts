@@ -22,7 +22,4 @@ export const layout = area(['layout.'], {
   'layout.viewer.loading': 'Loading…',
   'layout.viewer.failed': 'This file could not be read.',
   'layout.viewer.binary': 'This file is not text.',
-  'layout.viewer.readOnly': 'Read-only',
-  'layout.viewer.gone': 'This file is no longer there.',
-  'layout.diff.open': 'Open as a tab',
 });

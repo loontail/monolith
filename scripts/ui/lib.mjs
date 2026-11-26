@@ -404,20 +404,20 @@ export const openEditorFile = async (page, path) => {
     await pause(page, 600);
   }
   await page.locator(`[data-file-row="${path}"]`).dblclick({ timeout: 15_000 });
-  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
   await pause(page, 500);
 };
 /** The server runs and has published (a real one answers nothing useful while it indexes). */
 export const waitForServer = async (page) => {
-  await page.locator('[data-footer-lsp="running"]').first().waitFor({ timeout: 60_000 });
-  await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+  await page.locator('[data-lsp="running"]').first().waitFor({ timeout: 60_000 });
+  await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
   await pause(page, 800);
 };
 /** The viewport point of `word` in the editor (its first occurrence, plus `shift` characters). */
 const wordPoint = (page, word, shift = 1) =>
   page.evaluate(
     ([w, d]) => {
-      const content = document.querySelector('[data-editor-pane] .cm-content');
+      const content = document.querySelector('[data-file-edit] .cm-content');
       const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
       const text = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) text.push(n);

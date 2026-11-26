@@ -21,7 +21,7 @@ it('a picked file is a root of its own, for this run', async () => {
     fileBase: '',
     thumbBase: '',
   } as RootInfo;
-  const files = new FilesStore({ chats: () => [], chatsOf: () => [] });
+  const files = new FilesStore({ chats: () => [] });
   const other = { scope, base: 'C:/Monolith/other.txt', path: '' };
   expect(await files.rootOf(other)).toBeNull();
   wsRoots.mockClear();

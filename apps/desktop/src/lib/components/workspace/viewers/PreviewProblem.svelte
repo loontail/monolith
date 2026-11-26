@@ -3,8 +3,7 @@
   // core refuses executables and scripts), Explorer, or its bytes.
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { openWith } from '$lib/workspace/external';
-  import { isExecutable } from '$lib/workspace/preview';
+  import { defaultAppAllows, openWith } from '$lib/workspace/external';
   import { problemKey } from '$lib/workspace/previewData';
   import type { ViewerProps } from './types';
   import HexViewer from './HexViewer.svelte';
@@ -18,6 +17,17 @@
   let bytes = $state(false);
   let name = $derived(props.target.path.split('/').pop() || props.target.base);
   let words = $derived(message ?? t(problemKey(code), { size: formatBytes(props.stat.size) }));
+  /** The core's answer: never programs and scripts. */
+  let defaultApp = $state(false);
+  $effect(() => {
+    let alive = true;
+    void defaultAppAllows(name).then((ok) => {
+      if (alive) defaultApp = ok;
+    });
+    return () => {
+      alive = false;
+    };
+  });
 </script>
 
 {#if bytes}
@@ -28,7 +38,7 @@
       <p class="text-base break-all text-fg">{name}</p>
       <p class="text-base text-muted" role="status">{words}</p>
       <div class="flex flex-wrap justify-center gap-2 pt-1">
-        {#if !isExecutable(name)}
+        {#if defaultApp}
           <button
             type="button"
             class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"

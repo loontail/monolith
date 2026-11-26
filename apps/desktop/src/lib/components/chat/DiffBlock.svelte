@@ -10,7 +10,7 @@
   import { refine } from '$lib/diff/refine';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { openChatDiff } from '$lib/workspace/open';
+  import { hasDiff } from '$lib/workspace/gitFile.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
   import PathLink from './PathLink.svelte';
   import { chatPaths } from './paths';
@@ -23,7 +23,10 @@
     hunks?: readonly Hunk[] | null;
     /** A proposed edit. */
     diff?: EditDiff | null;
-    /** It was made: "Diff" shows what the chat changed in the file. */
+    /**
+     * It was made: "Diff" shows the file against the last commit, or Edit at the first changed line
+     * where git shows no change of it (no repository, committed since).
+     */
     finished?: boolean;
     /** The patch is only the start of it. */
     cut?: boolean;
@@ -66,7 +69,9 @@
 
   async function showDiff(): Promise<void> {
     const found = await paths?.resolve(path);
-    if (paths && found) openChatDiff(paths.chatId, found);
+    if (!paths || !found || found.isDir) return;
+    const shows = await hasDiff(found.root, found.target.path);
+    paths.open(found, shows ? null : line, { mode: shows ? 'diff' : 'edit', keep: true });
   }
 </script>
 
