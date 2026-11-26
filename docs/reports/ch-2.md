@@ -1,6 +1,6 @@
 # CH-2 Chat: cards, records, plan
 
-Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ed986e9`, not landed) merged.
+Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ea6fddc`, not landed) merged.
 
 ## Built
 - Rust (6.1): `monolith-core` `AnswerRecord` (permission, question, plan, elicitation); `mapper::answer_record` builds it from the card and the click's answer (texts cleaned, 2,000 characters, 10 questions, 20 answers; a form's values never); every `interactionAnswered` carries `record`, only its kind is traced. A question may be skipped: the CLI gets the answered ones. Permission cards carry `payload.toolKind`. The Markdown export writes questions with their answers, denials with their reasons, a plan kept with its feedback.
@@ -30,7 +30,7 @@ Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ed986e9
 - The reason field and a question's own words are the design system's `Input bare` as main now has it (no box and no border with the focus, the caret shows it); the card's frame says where the keys are. The look of their own that this package had given `bare` went in the sync: the lint rule `monolith/ui-classes` takes no looks on a primitive.
 
 ## Sync (early review, step 1)
-- Finished the stopped merge of `task/ch-1` (`0ed986e9`, with main `ec4279b6`), then merged main `5314e26a`. Resolved with both sides: `TrustDialog` keeps the restyle and gains Settings' review mode ("You trust {project}", Cancel, `danger` "Stop trusting", its error line; no settle time, it runs nothing); `ChatDock` keeps `visible` and takes `onSignIn` (CH-1 dropped `chat`); main moved the elicitation tests out of `permissions.test.ts` (deleted with the read-only Permissions store) into `cards/elicitation.test.ts`, which now tests `ElicitationCard` and the records; `rules.test` keeps `DecisionFrame` among the frames whose border shows the focus.
+- Finished the stopped merge of `task/ch-1` (`0ed986e9`, with main `ec4279b6`), then merged main `5314e26a` and the next tip of `task/ch-1` (`0ea6fddc`: its report only). Resolved with both sides: `TrustDialog` keeps the restyle and gains Settings' review mode ("You trust {project}", Cancel, `danger` "Stop trusting", its error line; no settle time, it runs nothing); `ChatDock` keeps `visible` and takes `onSignIn` (CH-1 dropped `chat`); main moved the elicitation tests out of `permissions.test.ts` (deleted with the read-only Permissions store) into `cards/elicitation.test.ts`, which now tests `ElicitationCard` and the records; `rules.test` keeps `DecisionFrame` among the frames whose border shows the focus.
 - Adapted: Search's focus into a chat (CH-1 `2679e4d4`) takes the card frame by `[data-dock] [data-decision]` (focus.ts, its DOM test, `search.mjs`); `settings.mjs` presses the dialog's "Trust".
 - Bindings regenerated: no change.
 
