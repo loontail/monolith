@@ -572,7 +572,7 @@ function launch(world: MockWorld, s: MockSession, resumed: boolean): void {
   s.emit('statusChanged', { state: 'starting' });
   later(world.flags.has('ctx-starting') ? 60_000 : 700, () => {
     if (!s.running) return;
-    initLive(s);
+    initLive(s, !world.flags.has('ctx-no-init'));
     s.emit('statusChanged', { state: 'idle' });
     answer(world, s, 'launch');
   });
@@ -620,6 +620,7 @@ export const context: MockArea = {
     'ctx-files-fail': 'the settings files cannot be read',
     'ctx-exited': 'with ext: m1’s process ended after being idle (what it loaded stays)',
     'ctx-starting': 'Start stays at "Starting" (the process never finishes starting)',
+    'ctx-no-init': 'Start brings no init, as Claude Code’s comes with the first message',
     'ctx-log-long': 'with ext: m1’s log holds 2,100 lines (older ones are not kept)',
   },
   seed: (world) => {

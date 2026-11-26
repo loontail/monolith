@@ -1,6 +1,6 @@
 // Scenes of the Context panel (Loaded, Usage, Log) and of the rules in Settings.
 
-import { mock, openSettings, pause, ref } from './lib.mjs';
+import { mock, openSettings, pause, ref, typeInComposer } from './lib.mjs';
 
 /** What the panel must measure (context-tools.md 2.0): its frame, the tabs, a group's label, a row. */
 const FRAME = {
@@ -175,6 +175,34 @@ export const scenes = {
     await pause(page, 900);
     await page.getByRole('radio', { name: 'Problems' }).click();
     await pause(page, 300);
+  }),
+  // Lines that arrive while the Log shows are drawn at once, and it follows the bottom.
+  'ctx-log-live': mock('demo,ext,open:m4,panel:context=log', async (page) => {
+    await pause(page, 900);
+    const before = await page.locator('[data-log-row]').count();
+    await typeInComposer(page, 'Run the tests again please');
+    await page.waitForFunction((n) => document.querySelectorAll('[data-log-row]').length > n, before, {
+      timeout: 15_000,
+    });
+    const gap = await page.evaluate(() => {
+      const body = document.querySelector('[data-context-tab]');
+      return body ? body.scrollHeight - body.scrollTop - body.clientHeight : -1;
+    });
+    if (gap < 0 || gap > 24) throw new Error(`the log does not follow the bottom (${gap} px from it)`);
+  }),
+  // Started without a message (no init before it): what the launch reads told, no endless Reading.
+  'ctx-woken': mock('demo,ext,ctx-no-init,open:m4,panel:context=loaded', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-wake]').click();
+    await page.locator('[data-process]').waitFor({ state: 'detached' });
+    await pause(page, 1500);
+    if (await page.locator('[data-panel="context"]').getByText('Reading', { exact: true }).count())
+      throw new Error('a group still reads');
+  }),
+  // Claude Code refuses the read of the context: the card says so and offers Try again.
+  'ctx-usage-refused': mock('demo,usage-refuse,open:m1,panel:context=usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-group="where"]').getByRole('button', { name: 'Try again' }).waitFor();
   }),
   'ctx-log-long': mock('demo,ext,ctx-log-long,open:m1,panel:context=log', async (page) => {
     await pause(page, 1500);
