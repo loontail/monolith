@@ -529,11 +529,7 @@ export class LspClients {
       mark: () => jumps.mark(),
       notify: (kind, text) => void notices.push(kind, text),
       resolve: (uri) => this.#resolveTarget(projectScope, uri),
-      references: {
-        looking: (symbol, retry) => filesPanel.looking(symbol, retry),
-        found: (symbol, items) => filesPanel.references(symbol, items),
-        failed: (symbol, retry) => filesPanel.referencesFailed(symbol, retry),
-      },
+      references: { looking: (symbol, retry) => filesPanel.looking(symbol, retry) },
     };
   }
 

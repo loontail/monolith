@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
-import { rootFor, sameWant, wantOf } from './filesPanel.svelte';
+import { filesPanel, rootFor, sameWant, wantOf } from './filesPanel.svelte';
 
 const root = (id: string, kind: RootInfo['kind'], path: string, isFile = false) =>
   ({ id, kind, path, name: id, readOnly: false, isFile }) as RootInfo;
@@ -77,5 +77,25 @@ describe('the folder of the Files panel (files-editor.md 2.1)', () => {
     expect(sameWant(a, { ...a, base: 'C:\\B' })).toBe(false);
     expect(sameWant(null, null)).toBe(true);
     expect(sameWant(a, null)).toBe(false);
+  });
+});
+
+describe('References (files-editor.md 2.3)', () => {
+  it('lists the references of the newest request only', () => {
+    const retry = () => {};
+    const foo = filesPanel.looking('foo', retry);
+    const bar = filesPanel.looking('bar', retry);
+    const place = {
+      target: { scope: { kind: 'project' as const, id: 'p1' }, base: 'C:\\src\\atlas', path: 'a.rs' },
+      line: 1,
+      columns: [0, 3] as const,
+    };
+    foo.found([place]);
+    expect(filesPanel.refs).toMatchObject({ symbol: 'bar', status: 'looking' });
+    foo.failed();
+    expect(filesPanel.refs?.status).toBe('looking');
+    bar.found([place, place]);
+    expect(filesPanel.refs).toMatchObject({ symbol: 'bar', status: 'ready' });
+    expect(filesPanel.refs?.items).toHaveLength(2);
   });
 });

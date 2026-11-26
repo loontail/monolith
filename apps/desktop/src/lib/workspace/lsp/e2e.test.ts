@@ -179,9 +179,13 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     notify: (_kind, text) => void w.notes.push(text),
     resolve: async (uri) => (await w.host.resolve(uri))?.target ?? null,
     references: {
-      looking: (symbol) => void w.references.push({ symbol, places: null }),
-      found: (symbol, places) => void w.references.push({ symbol, places }),
-      failed: (symbol) => void w.references.push({ symbol, places: [] }),
+      looking: (symbol) => {
+        w.references.push({ symbol, places: null });
+        return {
+          found: (places) => void w.references.push({ symbol, places }),
+          failed: () => void w.references.push({ symbol, places: [] }),
+        };
+      },
     },
   });
   const server = new LspServer('k', 'rust', { projectId: 'p1', worktreeId: null }, port.launchPreview(), {

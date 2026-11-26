@@ -101,9 +101,13 @@ export interface ReferencePlace {
 }
 
 export interface ReferenceSink {
-  looking(symbol: string, retry: () => void): void;
-  found(symbol: string, items: readonly ReferencePlace[]): void;
-  failed(symbol: string, retry: () => void): void;
+  /** A request starts ("Looking"); its answer goes to what this returns, dropped once a newer one started. */
+  looking(symbol: string, retry: () => void): ReferenceReply;
+}
+
+export interface ReferenceReply {
+  found(items: readonly ReferencePlace[]): void;
+  failed(): void;
 }
 
 /** References listed at most. */
@@ -142,7 +146,7 @@ function referencesCommand(host: FeatureHost): Command {
     host.mark();
     const run = (): void => {
       void (async () => {
-        host.references.looking(symbol, run);
+        const reply = host.references.looking(symbol, run);
         plugin.client.sync();
         try {
           const locations = await plugin.client.request<unknown, Location[] | null>(
@@ -153,9 +157,9 @@ function referencesCommand(host: FeatureHost): Command {
               context: { includeDeclaration: true },
             },
           );
-          host.references.found(symbol, await placesOf(locations ?? [], (uri) => host.resolve(uri)));
+          reply.found(await placesOf(locations ?? [], (uri) => host.resolve(uri)));
         } catch {
-          host.references.failed(symbol, run);
+          reply.failed();
         }
       })();
     };

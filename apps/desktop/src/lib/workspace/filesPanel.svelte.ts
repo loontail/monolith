@@ -131,20 +131,34 @@ class FilesPanel {
     layout.openPanel('files', { list });
   }
 
-  /** References: "Looking" until they come. */
-  looking(symbol: string, retry: () => void): void {
+  #asked = 0;
+
+  /**
+   * References: "Looking" until they come. The answer goes to what this returns; once another
+   * request started, it is dropped there (the list is the newest request's).
+   */
+  looking(symbol: string, retry: () => void): ReferenceAnswer {
+    const asked = ++this.#asked;
     this.refs = { symbol, status: 'looking', items: [], retry };
     this.show('references');
+    const latest = () => asked === this.#asked;
+    return {
+      found: (items) => {
+        if (!latest()) return;
+        this.refs = { symbol, status: 'ready', items, retry };
+        if (this.list !== 'references') this.show('references');
+      },
+      failed: () => {
+        if (latest()) this.refs = { symbol, status: 'failed', items: [], retry };
+      },
+    };
   }
+}
 
-  references(symbol: string, items: readonly ReferenceItem[]): void {
-    this.refs = { symbol, status: 'ready', items, retry: this.refs?.retry ?? null };
-    if (this.list !== 'references') this.show('references');
-  }
-
-  referencesFailed(symbol: string, retry: () => void): void {
-    this.refs = { symbol, status: 'failed', items: [], retry };
-  }
+/** Where one request's references go. */
+export interface ReferenceAnswer {
+  found(items: readonly ReferenceItem[]): void;
+  failed(): void;
 }
 
 export const filesPanel = new FilesPanel();
