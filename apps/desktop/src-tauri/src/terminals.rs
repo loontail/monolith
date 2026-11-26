@@ -60,9 +60,10 @@ pub enum TerminalEvent {
     #[serde(rename_all = "camelCase")]
     LinkEnded { code: LinkEnd, message: Option<String> },
     /// An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
-    /// after the reconnect (`None` when the reconnect failed or the chat stopped).
+    /// after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
+    /// open Context view may read again (a server is pending), as the reconnect's answer says.
     #[serde(rename_all = "camelCase")]
-    McpReconnected { status: Option<String> },
+    McpReconnected { status: Option<String>, next_in_ms: Option<u32> },
     /// An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
     /// chats that know the server reconnected it.
     #[serde(rename_all = "camelCase")]

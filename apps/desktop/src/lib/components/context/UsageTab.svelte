@@ -26,7 +26,14 @@
   let where = $derived(whereRows(report?.report ?? null, t));
   let models = $derived(modelRows(session.timeline.tokens.models, t));
   let error = $derived(sessions.usage.viewErrors.get(session.id) ?? null);
-  let reading = $derived(session.running && session.init !== null && report === null && error === null);
+  // Reading while the panel's read is on its way or the process starts; else what came stands,
+  // or "Not reported yet". An init came: the context holds something, if not told how much.
+  let reading = $derived(
+    sessions.usage.viewing.has(session.id) ||
+      part.waking ||
+      (session.running && session.state === 'starting'),
+  );
+  let initCame = $derived(session.parts.extensions.loaded !== null);
   let hasMessages = $derived(session.timeline.items.some((i) => i.kind === 'user'));
   let compactWhy = $derived(
     part.compacting
@@ -37,7 +44,7 @@
           ? t('ctx.usage.compactEmpty')
           : undefined,
   );
-  const retry = () => void sessions.usage.viewReads(session.id);
+  const retry = () => void sessions.usage.viewReads(session.id, true);
 </script>
 
 <CardList label={t('ctx.usage.context')} data-group="context">
@@ -65,16 +72,16 @@
         />
       {/snippet}
     </Tip>
-  {:else if session.init !== null}
-    <BarRow name={t('ctx.usage.used')} percent={0} value="0%" data-used />
   {:else if error}
     <ErrorState
       scale="row"
       text={t('ctx.usage.noAnswer', { program })}
       actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
     />
-  {:else if session.running}
+  {:else if reading}
     <LoadingState scale="row" text={t('ctx.reading')} />
+  {:else if initCame}
+    <BarRow name={t('ctx.usage.used')} percent={0} value="0%" tone="muted" data-used />
   {:else}
     <EmptyState scale="row" text={t('ctx.notReported')} />
   {/if}
@@ -85,18 +92,19 @@
   {/if}
 </CardList>
 
+<!-- Shares of a whole, not how full something is: no attention tone (2.5). -->
 <CardList label={t('ctx.usage.where')} data-group="where">
   {#each where as line (line.key)}
-    <BarRow name={line.name} percent={line.percent} value={line.value} data-where={line.key} />
+    <BarRow name={line.name} percent={line.percent} value={line.value} tone="muted" data-where={line.key} />
   {/each}
-  {#if where.length === 0}
-    {#if error}
-      <ErrorState
-        scale="row"
-        text={t('ctx.usage.noAnswer', { program })}
-        actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
-      />
-    {:else if reading}
+  {#if error}
+    <ErrorState
+      scale="row"
+      text={t('ctx.usage.noAnswer', { program })}
+      actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
+    />
+  {:else if where.length === 0}
+    {#if reading}
       <LoadingState scale="row" text={t('ctx.reading')} />
     {:else}
       <EmptyState scale="row" text={t('ctx.notReported')} />
@@ -108,7 +116,14 @@
   {#each models as line (line.key)}
     <Tip text={line.title ?? ''}>
       {#snippet children({ props })}
-        <BarRow {...props} name={line.name} percent={line.percent} value={line.value} data-model={line.key} />
+        <BarRow
+          {...props}
+          name={line.name}
+          percent={line.percent}
+          value={line.value}
+          tone="muted"
+          data-model={line.key}
+        />
       {/snippet}
     </Tip>
   {/each}

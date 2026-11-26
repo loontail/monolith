@@ -184,7 +184,7 @@ export interface PanelEntry {
   mark?(context: PanelContext): PanelMark;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, FE-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (AI-2, FE-2). */
 export const PANELS: readonly PanelEntry[] = [
   { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },

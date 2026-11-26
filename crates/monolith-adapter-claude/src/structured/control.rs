@@ -29,6 +29,8 @@
 //! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
 //! have no [`ControlSubtype`] variant, so they cannot be built at all.
 
+use std::collections::HashSet;
+
 use super::*;
 
 /// When a control subtype may be sent (module docs).
@@ -297,6 +299,8 @@ impl ReadGrant {
 pub(super) struct ViewLedger {
     turns: u64,
     last: HashMap<ControlSubtype, u64>,
+    /// The kinds whose last read Claude Code did not answer.
+    failed: HashSet<ControlSubtype>,
 }
 
 impl ViewLedger {
@@ -320,6 +324,32 @@ impl ViewLedger {
     fn release(&mut self, subtype: ControlSubtype) {
         self.last.remove(&subtype);
     }
+
+    /// How the read of `subtype` went: an unanswered one may go out again on the user's Try again.
+    fn answered(&mut self, subtype: ControlSubtype, answered: bool) {
+        if answered {
+            self.failed.remove(&subtype);
+        } else {
+            self.failed.insert(subtype);
+        }
+    }
+
+    /// The user's Try again: the kinds Claude Code did not answer may be read once more this turn.
+    fn again(&mut self) {
+        for subtype in self.failed.drain() {
+            self.last.remove(&subtype);
+        }
+    }
+}
+
+/// What a Usage view's call did ([`ChatSession::view_reads`]).
+#[derive(Debug, Default)]
+pub struct ViewReads {
+    /// The kinds written now (one refused before a write is not).
+    pub asked: Vec<ControlSubtype>,
+    /// The kinds Claude Code did not answer: refused or timed out after the write, or not
+    /// offered by this CLI. The user's Try again may read them once more.
+    pub failed: Vec<(ControlSubtype, CoreError)>,
 }
 
 /// The keys `apply_flag_settings` may carry (cli-features.md §3.2). `permissions`, `env`,
@@ -1133,15 +1163,20 @@ impl ChatSession {
     /// (`ReadGrant::from(&ViewOpen)`, its [`ControlSubtype::min_interval`] floor) and only
     /// when the process's [`ViewLedger`] allows it: once on open and once after each
     /// finished turn, however often the view calls. Nothing goes out while no process is
-    /// ready. Returns the kinds written now (one refused before a write is not).
-    pub async fn view_reads(&self, by: &ViewOpen) -> Vec<ControlSubtype> {
-        let Some(proc) = self.ready_proc() else { return Vec::new() };
+    /// ready. `again`: the user's Try again after a read Claude Code did not answer, which may
+    /// read those kinds once more this turn. Returns the kinds written now (one refused before a
+    /// write is not) and those that were not answered.
+    pub async fn view_reads(&self, by: &ViewOpen, again: bool) -> ViewReads {
+        let Some(proc) = self.ready_proc() else { return ViewReads::default() };
         let due: Vec<ControlSubtype> = {
             let mut ledger = lock(&proc.view_reads);
+            if again {
+                ledger.again();
+            }
             VIEW_READS.iter().copied().filter(|s| ledger.take(*s)).collect()
         };
         if due.is_empty() {
-            return due;
+            return ViewReads::default();
         }
         tracing::debug!(session = %self.id, view = by.view(), ?due, "view reads");
         let timeout = self.shared.options.chat_control_timeout;
@@ -1158,32 +1193,42 @@ impl ChatSession {
         };
         let (context, settings) = tokio::join!(read(ReadRequest::GetContextUsage), read(ReadRequest::GetSettings));
         let mut out = Vec::new();
-        let mut written = Vec::new();
+        let mut reads = ViewReads::default();
         for (subtype, result) in [(ControlSubtype::GetContextUsage, context), (ControlSubtype::GetSettings, settings)] {
-            match result {
-                None => {}
+            let answered = match result {
+                None => continue,
                 Some(Ok(v)) => {
-                    written.push(subtype);
+                    reads.asked.push(subtype);
                     out.push(if subtype == ControlSubtype::GetContextUsage {
                         app_event(&self.id, EventKind::ContextUsageReported, stream::usage::context_usage(&v))
                     } else {
                         let e = effective_settings(&v);
                         app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload())
                     });
+                    true
                 }
                 // Refused by the floor before a write: this turn's read may go out later.
-                Some(Err(ControlError::TooSoon)) => lock(&proc.view_reads).release(subtype),
-                // Refused before a write; `controlRequestRefused` is out.
-                Some(Err(ControlError::NotOffered(_))) => {}
+                Some(Err(ControlError::TooSoon)) => {
+                    lock(&proc.view_reads).release(subtype);
+                    continue;
+                }
+                // Refused before a write; `controlRequestRefused` is out. This CLI never answers it.
+                Some(Err(e @ ControlError::NotOffered(_))) => {
+                    reads.failed.push((subtype, self.refusal(subtype, e)));
+                    false
+                }
                 Some(Err(e)) => {
-                    written.push(subtype);
+                    reads.asked.push(subtype);
                     let e = self.refusal(subtype, e);
                     tracing::debug!(session = %self.id, error = %e, subtype = subtype.wire(), "view read failed");
+                    reads.failed.push((subtype, e));
+                    false
                 }
-            }
+            };
+            lock(&proc.view_reads).answered(subtype, answered);
         }
         self.shared.publish(out);
-        written
+        reads
     }
 
     /// The account's plan usage (`get_usage`): on the user's click, or for an account view the

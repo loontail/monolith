@@ -54,7 +54,6 @@ import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
-import { OwnSetupStore } from './ownSetup.svelte';
 import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
@@ -218,14 +217,20 @@ export interface SessionHooks {
   projectOf(id: SessionId): ProjectId | null;
   /** The account of a chat (its model catalog is the account's). */
   profileOf?(id: SessionId): ProfileId | null;
-  /** The account uses the setup of the user's own command line (context-tools.md 2.8). */
-  isOwnSetup?(id: ProfileId): boolean;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   /** A new chat started and its first message went out. */
   started?(): void;
   resultArrived?(id: SessionId): void;
+  /**
+   * The question before a call changes the user's own setup (stores/ownSetup.svelte.ts `run`);
+   * without it the call runs as not confirmed, and the core refuses what needs the question.
+   */
+  ownSetup?<T>(
+    profileId: ProfileId | null,
+    call: (confirmed: boolean) => Promise<Result<T>>,
+  ): Promise<Result<T> | null>;
 }
 
 /** Stored statuses of a chat whose process may still run (after a webview reload). */
@@ -254,8 +259,6 @@ export class SessionsStore {
   readonly extensions: ExtensionsStore;
   /** The Context panel's part (context-tools.md 5). */
   readonly context: ContextStore;
-  /** The question before a change of the user's own setup (context-tools.md 2.8). */
-  readonly ownSetup: OwnSetupStore;
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
@@ -276,7 +279,6 @@ export class SessionsStore {
     this.#rt = rt;
     this.#hooks = hooks;
     this.#schedule = schedule;
-    this.ownSetup = new OwnSetupStore((id) => hooks.isOwnSetup?.(id) ?? false);
     const ctx: SessionsContext = {
       rt,
       hooks,
@@ -289,7 +291,8 @@ export class SessionsStore {
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
-      ownSetup: (id, run) => this.ownSetup.run(hooks.profileOf?.(id) ?? null, run),
+      ownSetup: (id, run) =>
+        hooks.ownSetup ? hooks.ownSetup(hooks.profileOf?.(id) ?? null, run) : run(false),
     };
     this.options = new OptionsStore(ctx);
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));

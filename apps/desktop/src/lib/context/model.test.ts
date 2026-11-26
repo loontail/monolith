@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EMPTY_CHOICES, type ContextReport, type ExtensionChoices } from '$lib/chat/events';
-import { serverViewOf } from '$lib/chat/events/extensions';
+import { serverViewOf, type LoadedPlugin } from '$lib/chat/events/extensions';
 import type { ContextFiles, ContextHook } from '$lib/ipc/bindings';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
@@ -17,6 +17,7 @@ import {
   hookDetail,
   hookItems,
   instructionItems,
+  isPluginId,
   matches,
   pluginDetail,
   pluginItems,
@@ -126,7 +127,10 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
           ],
         },
         choices: { ...EMPTY_CHOICES, serversOff: { 'off-here': false } },
-        files: { ...FILES, serversOff: [{ name: 'denied', scope: { kind: 'user', label: '' } }] },
+        files: {
+          ...FILES,
+          serversOff: [{ name: 'denied', scope: { kind: 'user', projectId: null, label: '' } }],
+        },
       }),
       t,
     );
@@ -193,7 +197,12 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
       { left: 'turnOn', right: null },
     ]);
     const settings = serverItems(
-      input({ files: { ...FILES, serversOff: [{ name: 'x', scope: { kind: 'project', label: '' } }] } }),
+      input({
+        files: {
+          ...FILES,
+          serversOff: [{ name: 'x', scope: { kind: 'project', projectId: null, label: '' } }],
+        },
+      }),
       t,
     );
     expect(serverButtons(must(settings[0]))).toEqual({ left: null, right: null });
@@ -378,7 +387,10 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
         report: r,
         used,
         choices,
-        files: { ...FILES, skillsOff: [{ name: 'deploy', scope: { kind: 'project', label: '' } }] },
+        files: {
+          ...FILES,
+          skillsOff: [{ name: 'deploy', scope: { kind: 'project', projectId: null, label: '' } }],
+        },
       },
       t,
     );
@@ -488,6 +500,67 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
       ['From', 'market'],
     ]);
   });
+
+  const init = (
+    plugins: LoadedPlugin[],
+    errors: string[],
+  ): NonNullable<Parameters<typeof pluginItems>[0]['init']> => ({
+    plugins,
+    pluginErrors: errors.map((plugin) => ({
+      plugin,
+      type: 'hooks-invalid',
+      message: 'bad hooks',
+      path: null,
+    })),
+    skills: [],
+    agents: [],
+    terminalCommands: [],
+    outputStyle: null,
+    fastModeState: null,
+  });
+  const loadedKit: LoadedPlugin = { name: 'kit', own: false, id: 'kit@m', marketplace: 'm', path: null };
+  const items = (i: ReturnType<typeof init>, off: string[] = []) =>
+    pluginItems(
+      {
+        init: i,
+        files: FILES,
+        choices: { ...EMPTY_CHOICES, pluginsOff: off },
+        launched: EMPTY_CHOICES,
+        running: true,
+      },
+      t,
+    );
+
+  it('one row per plugin, whether its load error names it by its id or by its name', () => {
+    for (const named of ['kit', 'kit@m']) {
+      const rows = items(init([loadedKit], [named]));
+      expect(rows.map((p) => [p.key, p.plugin, p.state, p.why])).toEqual([
+        ['plugin:kit@m', 'kit@m', 'failed', 'bad hooks'],
+      ]);
+    }
+  });
+
+  it('a plugin that only failed, by its name, has no id a choice could name', () => {
+    const rows = items(init([], ['broken-kit']));
+    expect(rows.map((p) => [p.key, p.plugin, p.name, p.state])).toEqual([
+      ['plugin:broken-kit', null, 'broken-kit', 'failed'],
+    ]);
+    // By its id it has one; a choice the core would refuse is not listed.
+    const named = items(init([], ['broken-kit@m']), ['broken-kit', 'x@inline']);
+    expect(named.map((p) => [p.key, p.plugin, p.from])).toEqual([
+      ['plugin:broken-kit@m', 'broken-kit@m', 'm'],
+    ]);
+    // A loaded plugin without a marketplace id (a folder of its own) neither.
+    const own = items(init([{ ...loadedKit, id: null, marketplace: null }], ['kit@m']));
+    expect(own.map((p) => [p.plugin, p.state])).toEqual([[null, 'failed']]);
+  });
+
+  it('matches the core’s plugin ids', () => {
+    expect(['kit@m', 'a.b_c-d@market-1'].map(isPluginId)).toEqual([true, true]);
+    expect(['kit', '@m', 'kit@', 'kit@inline', 'k it@m', `${'k'.repeat(101)}@m`].map(isPluginId)).toEqual(
+      Array(6).fill(false),
+    );
+  });
 });
 
 describe('hooks (2.1; 6.1 attribution)', () => {
@@ -498,7 +571,7 @@ describe('hooks (2.1; 6.1 attribution)', () => {
     label,
     kind: 'command',
     argCount: 0,
-    scope: { kind: 'project', label: '' },
+    scope: { kind: 'project', projectId: null, label: '' },
     file: '.claude\\settings.json',
   });
   const run = (
@@ -583,7 +656,10 @@ describe('hooks (2.1; 6.1 attribution)', () => {
     ]);
     expect(hookDetail(must(items[3]), null, t)[0]?.value).toBe('Blocked the call, exit code 2');
     expect(hookDetail(must(items[2]), null, t)[0]?.value).toBe('Not run yet');
-    const off = hookItems({ files: { ...files, allHooksOff: { kind: 'user', label: '' } }, runs: [] }, t);
+    const off = hookItems(
+      { files: { ...files, allHooksOff: { kind: 'user', projectId: null, label: '' } }, runs: [] },
+      t,
+    );
     expect(off.items.map((h) => h.mark)).toEqual(['off', 'off', 'off']);
     expect(hookDetail(must(off.items[0]), null, t)[0]?.value).toBe('Off, all hooks are off');
   });

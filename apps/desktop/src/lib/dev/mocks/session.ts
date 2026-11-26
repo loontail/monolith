@@ -119,13 +119,14 @@ export function initScript(
 }
 
 /** What a CLI that starts now reports, live (a send that starts or resumes the chat). */
-export function initLive(s: MockSession): void {
+export function initLive(s: MockSession, init = true): void {
   s.emit('commandsChanged', { commands: COMMANDS });
   if (!s.world.flags.has('no-catalog')) s.emit('modelsChanged', { models: MOCK_MODELS as unknown as Value });
   s.emit('settingsReported', {
     effort: s.options.effort ?? 'medium',
     ultracode: s.options.ultracode === true,
   });
+  if (!init) return;
   s.emit('vendorSessionStarted', {
     vendorSessionId: `vendor-${s.chat.id}`,
     model: resolved(s.options.model),

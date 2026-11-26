@@ -267,6 +267,10 @@ function signInChannels(mode: SignInMode['mode'], onEvent: SignInHandler) {
   };
 }
 
+/** When an open Context view may read again, as the runtime said; null: not again. */
+const msOf = (ms: number | null | undefined): number | null =>
+  typeof ms === 'number' && ms >= 0 ? ms : null;
+
 /** A sign-in without a console. */
 const handleOf = (terminalId: string): SignInHandle => ({
   cancel: () => void run(() => commands.terminalClose(terminalId)),
@@ -278,7 +282,7 @@ const sizeOf = (mode: SignInMode) => (mode.mode === 'console' ? mode : { cols: 8
 /** A Context panel's read or an MCP click's answer. */
 const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => ({
   asked: r.asked,
-  nextInMs: typeof r.nextInMs === 'number' && r.nextInMs >= 0 ? r.nextInMs : null,
+  nextInMs: msOf(r.nextInMs),
 });
 
 /** What a choice did. */
@@ -290,7 +294,8 @@ const choiceOf = (r: ChoiceView): ChoiceAnswer => ({
 /** An MCP sign-in's terminal events (`started` is implied). */
 export function mcpSignInEventOf(event: TerminalEvent): McpSignInEvent | null {
   if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
-  if (event.type === 'mcpReconnected') return { type: 'reconnected', status: event.status ?? null };
+  if (event.type === 'mcpReconnected')
+    return { type: 'reconnected', status: event.status ?? null, nextInMs: msOf(event.nextInMs) };
   return null;
 }
 
@@ -498,11 +503,7 @@ export const ipcRuntime: Runtime = {
     reload: (sessionId) => run(() => commands.sessionExtensionsReload(sessionId)),
   },
   usage: {
-    view: (sessionId) =>
-      map(
-        () => commands.sessionUsageView(sessionId),
-        (r) => r.asked,
-      ),
+    view: (sessionId, again) => run(() => commands.sessionUsageView(sessionId, again)),
     limits: () =>
       map(
         () => commands.profilesLimits(),

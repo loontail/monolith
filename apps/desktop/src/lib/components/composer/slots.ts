@@ -23,7 +23,7 @@ export interface HomeChipProps {
 
 /**
  * What the chat loaded and how full its context is are the Context panel's (context-tools.md 2.1,
- * 2.5); the chat's account is in its header (AS-2).
+ * 2.5); its account is the chat header's (accounts-settings.md 2.10).
  */
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
   // W3-08: the goal a typed `/goal` set, with Clear.

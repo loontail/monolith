@@ -2,9 +2,9 @@
 //! §14; docs/design/redesign/accounts-settings.md 6.5).
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
-//!   Usage tab, the context ring's popover): on open, and at most once after each finished
-//!   turn while it stays open. The proof of it ([`ViewOpen`]) is made here and nowhere
-//!   else; the runtime bounds what it yields (one request of each kind per turn), so a
+//!   Context panel's Usage and Loaded tabs, and their Try again): on open, and at most once after
+//!   each finished turn while it stays open. The proof of it ([`ViewOpen`]) is made here and
+//!   nowhere else; the runtime bounds what it yields (one request of each kind per turn), so a
 //!   repeated call writes nothing. A chat that is not open in this run is not started.
 //! - An account's record (`profile.limits.<id>`) follows its chats' `rateLimitUpdated` and
 //!   `planUsageReported` events: per window the latest observation wins. `profiles_limits` reads
@@ -104,7 +104,19 @@ impl UsageReads {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageViewReads {
+    /// The kinds written now.
     pub asked: Vec<String>,
+    /// The kinds Claude Code did not answer, and why.
+    pub failed: Vec<UsageViewFailure>,
+}
+
+/// A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageViewFailure {
+    /// The control subtype (`get_context_usage`, `get_settings`).
+    pub subtype: String,
+    pub error: CommandError,
 }
 
 fn clean(s: &str, max: usize) -> String {
@@ -231,21 +243,32 @@ fn remember(rt: &Runtime, profile: &ProfileId, fresh: Report, session: Option<&S
     rt.account_events.limits(profile);
 }
 
-/// The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
-/// called when it opens, and at most once after each finished turn while it stays open
-/// and visible. The runtime sends `get_context_usage {detail:"summary"}` and `get_settings`
-/// only within its bound; their answers arrive as `contextUsageReported` and
-/// `settingsReported`. A chat that is not open, or has no process, asks for nothing.
+/// The reads of an open Usage view (the Context panel; D1): called when it opens, and at
+/// most once after each finished turn while it stays open and visible; `again` is its Try
+/// again after a read Claude Code did not answer, which may read that kind once more. The
+/// runtime sends `get_context_usage {detail:"summary"}` and `get_settings` only within its
+/// bound; their answers arrive as `contextUsageReported` and `settingsReported`. A chat that
+/// is not open, or has no process, asks for nothing.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_usage_view(
     rt: State<'_, Arc<Runtime>>,
     session_id: SessionId,
+    again: bool,
 ) -> Result<UsageViewReads, CommandError> {
-    let Some(live) = rt.sessions.find(&session_id) else { return Ok(UsageViewReads { asked: vec![] }) };
+    let Some(live) = rt.sessions.find(&session_id) else {
+        return Ok(UsageViewReads { asked: vec![], failed: vec![] });
+    };
     let by = ViewOpen::visible("session_usage_view");
-    let asked = live.chat.view_reads(&by).await;
-    Ok(UsageViewReads { asked: asked.iter().map(|s| s.wire().to_string()).collect() })
+    let reads = live.chat.view_reads(&by, again).await;
+    Ok(UsageViewReads {
+        asked: reads.asked.iter().map(|s| s.wire().to_string()).collect(),
+        failed: reads
+            .failed
+            .into_iter()
+            .map(|(s, e)| UsageViewFailure { subtype: s.wire().to_string(), error: CommandError::from_core(e) })
+            .collect(),
+    })
 }
 
 /// The plan limits of every account that was not removed, as their chats last reported them; an

@@ -7,12 +7,13 @@
 mod common;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use common::chat::*;
 use common::*;
 use monolith_adapter_claude::adapter::{ClaudeAdapter, error_code};
-use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
-use monolith_core::{CoreError, Profile, Session, SessionHandle, Timestamp, VendorSessionRef};
+use monolith_adapter_claude::structured::{ChatRequest, ChatSession, UserAction};
+use monolith_core::{CoreError, EventKind, Profile, Session, SessionHandle, Timestamp, VendorSessionRef};
 
 /// Opens `session` as a trusted chat of `adapter` (no process yet).
 fn open(h: &Harness, adapter: &Arc<ClaudeAdapter>, profile: &Profile, session: Session) -> ChatSession {
@@ -211,4 +212,55 @@ async fn resume_runs_only_assigned_or_verified_conversations() {
     assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(forged.as_str()));
     let (target, key) = h.adapter.check_resume_target(&own.display().to_string(), &session, &profile).unwrap();
     assert_eq!((target, key), (own.display().to_string(), forged.clone()));
+}
+
+/// Start in the Context panel (`wake`, context-tools.md 6.7): the launch of a send without the
+/// message. The launch's own reads follow, nothing else is written, a second Start on a running
+/// chat starts nothing, and the idle ceiling ends the process like any other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wake_starts_the_chat_without_a_message() {
+    let h = Harness::new(Options { chat_idle_exit: Some(Duration::from_millis(2_500)), ..Options::default() }).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    assert!(!chat.is_running());
+    let by = UserAction::clicked("session_wake");
+    chat.wake(&by).await.unwrap();
+    assert!(chat.is_running(), "ready when it returns");
+    rec.wait("started", |e| e.kind == EventKind::ProcessStarted).await;
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    rec.wait("usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    let stdin = h.log_events("stdin");
+    assert!(stdin.iter().all(|l| l["type"] != "user"), "no user line: {stdin:?}");
+    assert_eq!(h.chat_starts().len(), 1);
+
+    // Start again while it runs: nothing new.
+    chat.wake(&by).await.unwrap();
+    assert_eq!(h.chat_starts().len(), 1);
+
+    // Quiet reads are no activity: the idle ceiling ends it.
+    let exit = rec.wait("the idle exit", |e| e.kind == EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["idleExit"], true, "{}", exit.payload);
+    assert!(!chat.is_running());
+    assert!(h.log_events("stdin").iter().all(|l| l["type"] != "user"));
+
+    // A later Start is a new process.
+    chat.wake(&by).await.unwrap();
+    assert!(chat.is_running());
+    assert_eq!(h.chat_starts().len(), 2);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// A refused Start says why, as a send's launch would, and starts nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_wake_says_why() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let signed_out = h.with_options(Options::default().knob("FAKE_CLAUDE_AUTH", "none"));
+    let chat = open(&h, &signed_out, &profile, h.session(&profile));
+    let err = chat.wake(&UserAction::clicked("session_wake")).await.unwrap_err();
+    assert_eq!(code(&err), "notSignedIn", "{err}");
+    assert!(!chat.is_running());
+    assert!(nothing_started(&h));
+    assert_eq!(signed_out.locks().running(&profile.id), 0, "the refused Start holds nothing");
 }

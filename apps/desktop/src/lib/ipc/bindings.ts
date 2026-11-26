@@ -402,13 +402,14 @@ export const commands = {
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
 	/**
-	 *  The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
-	 *  called when it opens, and at most once after each finished turn while it stays open
-	 *  and visible. The runtime sends `get_context_usage {detail:"summary"}` and `get_settings`
-	 *  only within its bound; their answers arrive as `contextUsageReported` and
-	 *  `settingsReported`. A chat that is not open, or has no process, asks for nothing.
+	 *  The reads of an open Usage view (the Context panel; D1): called when it opens, and at
+	 *  most once after each finished turn while it stays open and visible; `again` is its Try
+	 *  again after a read Claude Code did not answer, which may read that kind once more. The
+	 *  runtime sends `get_context_usage {detail:"summary"}` and `get_settings` only within its
+	 *  bound; their answers arrive as `contextUsageReported` and `settingsReported`. A chat that
+	 *  is not open, or has no process, asks for nothing.
 	 */
-	sessionUsageView: (sessionId: SessionId, options?: InvokeOptions) => typedError<UsageViewReads, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId }, options)),
+	sessionUsageView: (sessionId: SessionId, again: boolean, options?: InvokeOptions) => typedError<UsageViewReads_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId, again }, options)),
 	/**
 	 *  The plan limits of every account that was not removed, as their chats last reported them; an
 	 *  account nothing was reported of is not in it. A read; nothing reaches a CLI.
@@ -446,9 +447,10 @@ export const commands = {
 	sessionWake: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_wake", { sessionId }, options)),
 	/**
 	 *  The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
-	 *  opens, its window comes back or a turn ended, then only the follow-ups the answer's `nextInMs`
-	 *  asks for. The runtime sends `mcp_status` only on its schedule; the answer arrives as
-	 *  `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+	 *  opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
+	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer
+	 *  arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+	 *  Refused with `controlRequestRefused` or `controlFailed` when Claude Code did not answer.
 	 */
 	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
 	/**
@@ -484,7 +486,8 @@ export const commands = {
 	 *    `rows`, which the user drives.
 	 * 
 	 *  When it ends with 0, the chat reconnects the server and reads its status, as part of
-	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status and when an open
+	 *  Context view may read again. Refused:
 	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 	 *  `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
@@ -2259,14 +2262,16 @@ export type ContextFile = {
 };
 
 /**
- *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
- *  shown path, not by [`crate::SettingsPlace`]).
+ *  A settings file of a chat's layers that could not be read, as the Context panel shows it (a
+ *  line under the hooks). Unlike [`crate::tools::FileProblem`] it names no file to act on: the
+ *  chat's folder may be a worktree's.
  */
 export type ContextFileProblem = ContextFileProblem_Serialize | ContextFileProblem_Deserialize;
 
 /**
- *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
- *  shown path, not by [`crate::SettingsPlace`]).
+ *  A settings file of a chat's layers that could not be read, as the Context panel shows it (a
+ *  line under the hooks). Unlike [`crate::tools::FileProblem`] it names no file to act on: the
+ *  chat's folder may be a worktree's.
  */
 export type ContextFileProblem_Deserialize = {
 	/**  The file, as it is shown. */
@@ -2277,8 +2282,9 @@ export type ContextFileProblem_Deserialize = {
 };
 
 /**
- *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
- *  shown path, not by [`crate::SettingsPlace`]).
+ *  A settings file of a chat's layers that could not be read, as the Context panel shows it (a
+ *  line under the hooks). Unlike [`crate::tools::FileProblem`] it names no file to act on: the
+ *  chat's folder may be a worktree's.
  */
 export type ContextFileProblem_Serialize = {
 	/**  The file, as it is shown. */
@@ -8647,9 +8653,10 @@ export type TerminalEvent_Deserialize =
 { type: "linkEnded"; code: LinkEnd; message?: string | null } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
- *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
+ *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
-{ type: "mcpReconnected"; status?: string | null } | 
+{ type: "mcpReconnected"; status?: string | null; nextInMs?: number | null } | 
 /**
  *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
  *  chats that know the server reconnected it.
@@ -8673,9 +8680,10 @@ export type TerminalEvent_Serialize =
 { type: "linkEnded"; code: LinkEnd; message: string | null } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
- *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
+ *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
-{ type: "mcpReconnected"; status: string | null } | 
+{ type: "mcpReconnected"; status: string | null; nextInMs: number | null } | 
 /**
  *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
  *  chats that know the server reconnected it.
@@ -8831,30 +8839,36 @@ export type ToolRow_Serialize = {
 
 export type ToolScope = ToolScope_Serialize | ToolScope_Deserialize;
 
-/**  Whose a row is: where a hook, a skill, a server, a plugin or a rule is set up. */
+/**  Whose a row is: where a rule, a hook, a skill, a server or a plugin is set up. */
 export type ToolScopeKind = 
 /**  The account's own settings: every project. */
 "user" | 
-/**  The project's shared settings. */
+/**  A project's shared settings. */
 "project" | 
-/**  The project's settings of this computer. */
+/**  A project's settings of this computer. */
 "local" | 
 /**  The organization's. */
 "managed" | 
-/**  A plugin's. */
+/**  A plugin's (the Context panel's hooks; never a rule's). */
 "plugin";
 
 export type ToolScope_Deserialize = {
 	kind: ToolScopeKind,
 	projectId?: ProjectId | null,
-	/**  The project's name, or the plugin's; empty where the kind says all. */
+	/**
+	 *  The project's name, or the plugin's; empty where the kind says all (and for the chat's own
+	 *  project in the Context panel).
+	 */
 	label: string,
 };
 
 export type ToolScope_Serialize = {
 	kind: ToolScopeKind,
 	projectId: ProjectId | null,
-	/**  The project's name, or the plugin's; empty where the kind says all. */
+	/**
+	 *  The project's name, or the plugin's; empty where the kind says all (and for the chat's own
+	 *  project in the Context panel).
+	 */
 	label: string,
 };
 
@@ -9085,12 +9099,49 @@ export type Upstream = {
 	gone: boolean,
 };
 
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure = UsageViewFailure_Serialize | UsageViewFailure_Deserialize;
+
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure_Deserialize = {
+	/**  The control subtype (`get_context_usage`, `get_settings`). */
+	subtype: string,
+	error: CommandError_Deserialize,
+};
+
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure_Serialize = {
+	/**  The control subtype (`get_context_usage`, `get_settings`). */
+	subtype: string,
+	error: CommandError_Serialize,
+};
+
 /**
  *  What an open view's call asked for (the read-only kinds written now; empty when the
  *  runtime's bound or a stopped chat left nothing to ask).
  */
-export type UsageViewReads = {
+export type UsageViewReads = UsageViewReads_Serialize | UsageViewReads_Deserialize;
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads_Deserialize = {
+	/**  The kinds written now. */
 	asked: string[],
+	/**  The kinds Claude Code did not answer, and why. */
+	failed: UsageViewFailure_Deserialize[],
+};
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads_Serialize = {
+	/**  The kinds written now. */
+	asked: string[],
+	/**  The kinds Claude Code did not answer, and why. */
+	failed: UsageViewFailure_Serialize[],
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };

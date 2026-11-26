@@ -23,20 +23,20 @@ pub enum SettingsPlace {
     McpJson { project_id: ProjectId },
 }
 
-/// Whose a row is: where a hook, a skill, a server, a plugin or a rule is set up.
+/// Whose a row is: where a rule, a hook, a skill, a server or a plugin is set up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ToolScopeKind {
     /// The account's own settings: every project.
     User,
-    /// The project's shared settings.
+    /// A project's shared settings.
     Project,
-    /// The project's settings of this computer.
+    /// A project's settings of this computer.
     Local,
     /// The organization's.
     Managed,
-    /// A plugin's.
+    /// A plugin's (the Context panel's hooks; never a rule's).
     Plugin,
 }
 
@@ -46,7 +46,8 @@ pub enum ToolScopeKind {
 pub struct ToolScope {
     pub kind: ToolScopeKind,
     pub project_id: Option<ProjectId>,
-    /// The project's name, or the plugin's; empty where the kind says all.
+    /// The project's name, or the plugin's; empty where the kind says all (and for the chat's own
+    /// project in the Context panel).
     pub label: String,
 }
 

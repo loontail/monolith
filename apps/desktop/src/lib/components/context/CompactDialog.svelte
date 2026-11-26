@@ -6,6 +6,8 @@
   import { chatActions } from '$lib/stores';
 
   const t = i18n.t;
+  /** The focus grows from 3 lines to about 8, then scrolls in itself: the dialog stays whole. */
+  const FOCUS_MAX = 180;
   let prompt = $derived(chatActions.compacting);
 
   function onkeydown(event: KeyboardEvent): void {
@@ -29,6 +31,7 @@
         {id}
         aria-describedby={describedby}
         rows={3}
+        maxHeight={FOCUS_MAX}
         maxlength={4000}
         value={prompt?.focus ?? ''}
         oninput={(e: Event & { currentTarget: HTMLTextAreaElement }) =>

@@ -142,10 +142,16 @@ function demoLoaded(world: MockWorld): Row {
     loadedPlugins: [
       {
         name: 'issue-kit',
-        source: 'issue-kit@market',
+        id: 'issue-kit@market',
+        marketplace: 'market',
         path: `${CONFIG}\\plugins\\cache\\market\\issue-kit\\1.2.0`,
       },
-      { name: 'ship', source: 'ship@market', path: `${CONFIG}\\plugins\\cache\\market\\ship\\0.9.0` },
+      {
+        name: 'ship',
+        id: 'ship@market',
+        marketplace: 'market',
+        path: `${CONFIG}\\plugins\\cache\\market\\ship\\0.9.0`,
+      },
       { name: 'monolith-bridge', own: true },
     ],
     pluginErrors: world.flags.has('ext-noerrors')
@@ -168,7 +174,7 @@ function demoLoaded(world: MockWorld): Row {
 
 /** What the settings files of m1 say. */
 function demoFiles(world: MockWorld): ContextFiles {
-  const project = { kind: 'project' as const, label: '' };
+  const project = { kind: 'project' as const, projectId: null, label: '' };
   return {
     hooks: [
       {
@@ -198,7 +204,7 @@ function demoFiles(world: MockWorld): ContextFiles {
         label: 'context.ps1',
         kind: 'command',
         argCount: 0,
-        scope: { kind: 'user', label: '' },
+        scope: { kind: 'user', projectId: null, label: '' },
         file: 'settings.json',
       },
     ],
@@ -213,7 +219,7 @@ function demoFiles(world: MockWorld): ContextFiles {
       ? [
           {
             file: `${ATLAS}\\.claude\\settings.local.json`,
-            scope: { kind: 'local', label: '' },
+            scope: { kind: 'local', projectId: null, label: '' },
             code: 'invalid',
             line: 12,
           },
@@ -291,10 +297,16 @@ const REF_PLUGINS: Row = {
   loadedPlugins: [
     {
       name: 'issue-kit',
-      source: 'issue-kit@market',
+      id: 'issue-kit@market',
+      marketplace: 'market',
       path: `${CONFIG}\\plugins\\cache\\market\\issue-kit\\1.2.0`,
     },
-    { name: 'ui-kit', source: 'ui-kit@market', path: `${CONFIG}\\plugins\\cache\\market\\ui-kit\\0.4.0` },
+    {
+      name: 'ui-kit',
+      id: 'ui-kit@market',
+      marketplace: 'market',
+      path: `${CONFIG}\\plugins\\cache\\market\\ui-kit\\0.4.0`,
+    },
     { name: 'monolith-bridge', own: true },
   ],
   pluginErrors: [
@@ -313,7 +325,7 @@ const REF_PLUGINS: Row = {
 };
 
 function refFiles(): ContextFiles {
-  const project = { kind: 'project' as const, label: '' };
+  const project = { kind: 'project' as const, projectId: null, label: '' };
   return {
     hooks: [
       {
@@ -560,7 +572,7 @@ function launch(world: MockWorld, s: MockSession, resumed: boolean): void {
   s.emit('statusChanged', { state: 'starting' });
   later(world.flags.has('ctx-starting') ? 60_000 : 700, () => {
     if (!s.running) return;
-    initLive(s);
+    initLive(s, !world.flags.has('ctx-no-init'));
     s.emit('statusChanged', { state: 'idle' });
     answer(world, s, 'launch');
   });
@@ -608,6 +620,7 @@ export const context: MockArea = {
     'ctx-files-fail': 'the settings files cannot be read',
     'ctx-exited': 'with ext: m1’s process ended after being idle (what it loaded stays)',
     'ctx-starting': 'Start stays at "Starting" (the process never finishes starting)',
+    'ctx-no-init': 'Start brings no init, as Claude Code’s comes with the first message',
     'ctx-log-long': 'with ext: m1’s log holds 2,100 lines (older ones are not kept)',
   },
   seed: (world) => {
@@ -806,9 +819,13 @@ export const context: MockArea = {
           if (code !== 0) return;
           stateOf(world, sessionId).signedIn.add(server);
           later(500, () => {
-            answer(world, s, 'action');
+            const read = answer(world, s, 'action');
             const row = rowsOf(world, sessionId).find((r) => r.name === server);
-            onEvent({ type: 'reconnected', status: row ? String(row.status) : null });
+            onEvent({
+              type: 'reconnected',
+              status: row ? String(row.status) : null,
+              nextInMs: read.nextInMs,
+            });
           });
         });
         const handle: SignInHandle = { cancel: () => (live = false) };
@@ -824,8 +841,12 @@ export const context: MockArea = {
                 stateOf(world, sessionId).signedIn.add(server);
                 terminal.emit({ type: 'exited', exitCode: 0 });
                 const s = world.sessions.get(sessionId);
-                if (s) answer(world, s, 'action');
-                terminal.emit({ type: 'mcpReconnected', status: 'connected' });
+                const read = s ? answer(world, s, 'action') : null;
+                terminal.emit({
+                  type: 'mcpReconnected',
+                  status: 'connected',
+                  nextInMs: read?.nextInMs ?? null,
+                });
               } else terminal.push(encode(data));
             },
             resize: () => {},

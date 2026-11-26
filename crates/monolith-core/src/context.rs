@@ -71,11 +71,12 @@ pub enum FileProblemCode {
     Unreadable,
 }
 
+/// A settings file of a chat's layers that could not be read, as the Context panel shows it (a
+/// line under the hooks). Unlike [`crate::tools::FileProblem`] it names no file to act on: the
+/// chat's folder may be a worktree's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-/// A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
-/// shown path, not by [`crate::SettingsPlace`]).
 pub struct ContextFileProblem {
     /// The file, as it is shown.
     pub file: String,

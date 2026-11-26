@@ -1,7 +1,7 @@
 // W3-05: context, usage and effective settings. How much context is left (one function for the
-// chat and the Context panel); the effort cap; plan windows per account, greyed after a reset;
-// the parsers of the new events; no cost in a turn's footer; the `/context` and
-// `/usage` answers as tables; C5 (limits inform). The Context panel's own: context/*.test.ts.
+// chat and the Context panel); the effort cap; plan limits are the account's (a chat's limit
+// events make no item of it, "Check" is Settings'); no cost in a turn's footer; the `/context`
+// and `/usage` answers as tables. The Context panel's own: context/*.test.ts.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -81,6 +81,19 @@ describe('plan limits are the account’s', () => {
   it('a chat’s rate limit events make no item of the chat', () => {
     for (const kind of ['rateLimitUpdated', 'planUsageReported'])
       expect(chatEvent(ev(kind, { rateLimitType: 'five_hour', windows: [] }))).toBeNull();
+  });
+
+  it('“Check” of an account’s limits runs only from its button in Settings', () => {
+    const sources = import.meta.glob('../**/*.{svelte,ts}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const calls = (needle: string) =>
+      Object.entries(sources)
+        .filter(([f, code]) => !f.endsWith('.test.ts') && !f.includes('/dev/') && code.includes(needle))
+        .map(([f]) => f);
+    expect(calls('limits.check(')).toEqual(['../components/accounts/LimitsCard.svelte']);
   });
 });
 

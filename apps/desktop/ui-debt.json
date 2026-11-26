@@ -1,5 +1,5 @@
 {
-  "max": 118,
+  "max": 115,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -9,7 +9,6 @@
     "src/lib/components/IconButton.svelte",
     "src/lib/components/LinkDialog.svelte",
     "src/lib/components/Notices.svelte",
-    "src/lib/components/RemoveProjectDialog.svelte",
     "src/lib/components/accounts/TerminalDialog.svelte",
     "src/lib/components/accounts/TerminalItem.svelte",
     "src/lib/components/activity/ActivityLine.svelte",
@@ -19,9 +18,7 @@
     "src/lib/components/activity/ScheduledSection.svelte",
     "src/lib/components/activity/TaskOutput.svelte",
     "src/lib/components/activity/TaskRow.svelte",
-    "src/lib/components/browser/BrowserBar.svelte",
     "src/lib/components/browser/BrowserProfiles.svelte",
-    "src/lib/components/browser/PageState.svelte",
     "src/lib/components/bypass/BypassDialog.svelte",
     "src/lib/components/bypass/BypassModeItem.svelte",
     "src/lib/components/cards/CodeBlock.svelte",

@@ -83,14 +83,16 @@ The answer to `mcp_status`: `{servers[McpServerView], trigger: "launch" | "view"
 - **The Context panel's Loaded tab** while the panel is open and the window on screen (`ContextReads`, `lib/context/reads.ts`): `mcp_status` once when it opens, the chat or its process changes, the window comes back or a turn ends (2 s floor); then every 5 s while a server is pending, at most 60 s from the open or the last click (`MCP_VIEW_EVERY`, `MCP_VIEW_WINDOW`). The settings files (`session_context_files`, no process) on the panel's open, the window's return and a new process.
 - **The Usage tab:** `get_context_usage` and `get_settings` on open and once per finished turn (1 s floor).
 - **The Log tab, a closed panel, a hidden window:** nothing.
-- **After a click** on Reconnect, Restart, Turn on or Sign in: one `mcp_status` as part of that click, and the panel's schedule restarts from it.
+- **After a click** on Reconnect, Restart, Turn on or Sign in: one `mcp_status` as part of that click, and the panel's schedule restarts from it (for Sign in, from `mcpReconnected`'s `nextInMs`).
+- **Not answered:** a read Claude Code refused, let time out or does not offer is the panel's error ("Claude Code did not answer", Try again); nothing follows up on it. Try again asks once more (`opened`, or `again` for the Usage reads).
 - **Code:** `ChatSession::mcp_view(&ViewOpen, opened)` and the process's `McpWatch` (`structured/extensions.rs`); the UI's `ContextReads` and `trackContextReads` (`lib/context/reads.svelte.ts`), the only callers of `sessions.extensions.viewRead`, `sessions.usage.viewReads` and `sessions.context.readFiles` besides their "Try again" buttons.
 
 ## IPC (`apps/desktop/src-tauri/src/{extensions,context}.rs`, `sessions/lifecycle.rs`; all in `ipc/acl_commands.rs`)
 
 ```rust
 #[tauri::command] async fn session_extensions_view(session_id, opened: bool) -> McpViewReadView
-// { asked: bool, nextInMs: number | null }: the panel's read (the handler creates ViewOpen).
+// { asked: bool, nextInMs: number | null }: the panel's read (the handler creates ViewOpen);
+// controlRequestRefused or controlFailed when Claude Code did not answer it.
 #[tauri::command] async fn session_context_files(session_id) -> ContextFiles
 // hooks, skillsOff, serversOff, plugins, allHooksOff?, problems: what the settings files say
 // (no process; 2 s budget, `slowFiles`).
@@ -124,7 +126,7 @@ The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, 
 
 ## UI
 
-The Context panel (`components/context/`, `docs/design/redesign/context-tools.md` 2.0 to 2.6): Loaded (MCP servers, skills, instructions, hooks, agents, plugins, session), Usage and Log; the panel's button carries `contextMark` (amber for a sign-in, red for a failure). The sign-in runs in place in the server's detail ("Opening your browser", "Continue in your browser" with Cancel; a failure offers it again and "In a console"). An account connector's Sign in opens its settings page through the link dialog.
+The Context panel (`components/context/`, `docs/design/redesign/context-tools.md` 2.0 to 2.6): Loaded (MCP servers, skills, instructions, hooks, agents, plugins, session), Usage and Log; the panel's button carries `contextMark` (amber for a sign-in, red for a failure). The sign-in runs in place in the server's detail ("Opening your browser", "Continue in your browser" with Cancel; a failure offers it again and "In a console"); it is over with the reconnect, and the detail offers the server's own buttons again. The console dialog has Cancel while its CLI runs and Close once it ended (which then takes the focus); Esc is the dialog's, not the console's. An account connector's Sign in opens its settings page through the link dialog.
 
 ## Per-chat choices ("Turn off here", CT-1)
 

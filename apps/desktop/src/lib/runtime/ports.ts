@@ -19,6 +19,7 @@ import type {
   BackgroundResult,
   ChatOptions,
   ChatSendResult,
+  CommandError,
   CliInfo,
   EffortSettings,
   IdleChat,
@@ -433,17 +434,28 @@ export interface PolicyPort {
   onChanged(handler: (view: PolicyView) => void): () => void;
 }
 
+/** What a Usage view's reads did. */
+export interface UsageViewRead {
+  /** The kinds asked now (`get_context_usage`, `get_settings`). */
+  asked: string[];
+  /** The kinds Claude Code did not answer (refused, timed out, not offered), and why. */
+  failed: { subtype: string; error: CommandError }[];
+}
+
 /**
- * Context usage of a chat and the plan limits of accounts (ADR 0009 D1). `view` is the call of a
- * Usage view the user opened and that is on screen: when it opens and at most once after each
- * finished turn; the runtime bounds it. Limits only inform (C5).
+ * Context usage of a chat and the plan limits of accounts (W3-05; ADR 0009 D1). `view` is the
+ * call of a Usage view the user opened and that is on screen (the Context panel's Usage and Loaded
+ * tabs, and their Try again): when it opens and at most once after each finished turn while it
+ * stays open; never from an always-visible chip, a hidden chat or a timer. The runtime bounds it
+ * anyway. Limits only inform (C5).
  */
 export interface UsagePort {
   /**
-   * -> `session_usage_view(sessionId)`: the CLI's context breakdown and applied effort; the
-   * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
+   * -> `session_usage_view(sessionId, again)`: the CLI's context breakdown and applied effort;
+   * the answers arrive as `contextUsageReported` and `settingsReported`. `again`: the user's Try
+   * again, which may read a kind that was not answered once more this turn.
    */
-  view(sessionId: SessionId): Promise<Result<string[]>>;
+  view(sessionId: SessionId, again: boolean): Promise<Result<UsageViewRead>>;
   /** -> `profiles_limits()`: what is kept of every account's plan windows. A read. */
   limits(): Promise<Result<Partial<Record<ProfileId, AccountLimits>>>>;
   /**
@@ -483,8 +495,11 @@ export interface ChoiceAnswer {
 export type McpSignInEvent =
   /** The login process ended. */
   | { type: 'exited'; exitCode: number | null }
-  /** It ended with 0 and the chat reconnected the server: its status now (null: failed). */
-  | { type: 'reconnected'; status: string | null };
+  /**
+   * It ended with 0 and the chat reconnected the server: its status now (null: failed), and when
+   * an open Context view may read again (a server is pending; null: not again).
+   */
+  | { type: 'reconnected'; status: string | null; nextInMs: number | null };
 
 /**
  * What a chat loaded, and MCP sign-in (docs/design/extensions.md). `view` is the call of a Context

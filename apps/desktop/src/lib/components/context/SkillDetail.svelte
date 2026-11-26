@@ -1,13 +1,15 @@
 <script lang="ts">
   // A skill's detail (context-tools.md 2.1, Skills): its state, its file and what its list entry
   // costs; "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat
-  // turned off. A skill goes to the running process at once.
+  // turned off. A skill goes to the running process at once. The button keeps the focus while the
+  // click runs, and the focus goes to the one that takes its place.
   import { Button } from '$lib/components/ui';
   import { skillDetail, type SkillItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import KeyValues from './KeyValues.svelte';
+  import { refocus } from './refocus';
 
   let { session, item, onopen }: { session: LiveSession; item: SkillItem; onopen: (path: string) => void } =
     $props();
@@ -19,8 +21,9 @@
   let off = $derived(item.state === 'offHere');
   let canOff = $derived(item.switchable && (item.state === 'loaded' || item.state === 'available'));
 
-  function choose(next: boolean): void {
-    void sessions.extensions.choose(session, item.key, { kind: 'skill', name: item.skill, off: next });
+  async function choose(next: boolean): Promise<void> {
+    await sessions.extensions.choose(session, item.key, { kind: 'skill', name: item.skill, off: next });
+    void refocus(item.key, [`[data-skill-action="${next ? 'on' : 'off'}"]`, '[data-skill-action]']);
   }
 </script>
 
@@ -29,11 +32,11 @@
   <div class="flex items-center gap-2">
     <span class="flex-1"></span>
     {#if off}
-      <Button variant="quiet" size="sm" {busy} disabled={busy} onclick={() => choose(false)}>
+      <Button variant="quiet" size="sm" {busy} onclick={() => void choose(false)} data-skill-action="on">
         {t('ctx.turnOnHere')}
       </Button>
     {:else}
-      <Button variant="ghost" size="sm" disabled={busy} onclick={() => choose(true)}>
+      <Button variant="ghost" size="sm" {busy} onclick={() => void choose(true)} data-skill-action="off">
         {t('ctx.turnOffHere')}
       </Button>
     {/if}

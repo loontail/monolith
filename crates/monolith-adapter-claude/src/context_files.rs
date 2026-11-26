@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use monolith_core::context::{
     ContextFileProblem, ContextFiles, ContextHook, FileProblemCode, HookKind, NamedScope, PluginInfo,
 };
-use monolith_core::{ToolScope, ToolScopeKind};
+use monolith_core::tools::{ToolScope, ToolScopeKind};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 

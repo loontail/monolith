@@ -436,6 +436,53 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
   });
 });
 
+describe('the BT-05 banner', () => {
+  it('shows for runtimeFilesChanged and internalError with Stop while running, and names no account', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    emit([ev('warning', { code: 'eventsDropped' }, { kind: { type: 'warning' } })]);
+    expect(s.parts.alerts.banner).toBeNull();
+    emit([ev('warning', { code: 'runtimeFilesChanged', message: 'x' }, { kind: { type: 'warning' } })]);
+    expect(s.parts.alerts.banner).toBe('runtimeFilesChanged');
+    const markup = render(WarningBanner, {
+      props: { code: 'runtimeFilesChanged', running: true, onStop: () => {} },
+    }).body;
+    expect(buttons(markup)).toEqual(['Stop the chat']);
+    expect(markup).toContain('role="alert"');
+    expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
+    expect(text(markup)).not.toMatch(/\baccount\b/iu);
+    const internal = render(WarningBanner, {
+      props: { code: 'internalError', running: false, onStop: () => {} },
+    }).body;
+    expect(buttons(internal)).toEqual([]);
+    expect(text(internal)).not.toMatch(/\baccount\b/iu);
+    // The process ends: its files go with it.
+    emit([ev('processExited', { exitCode: 0, stopRequested: true }, { kind: { type: 'processExited' } })]);
+    expect(s.parts.alerts.banner).toBeNull();
+    // An internal error stays for this run (the chat's sends are held).
+    emit([ev('warning', { code: 'internalError' }, { kind: { type: 'warning' } })]);
+    emit([ev('processExited', { exitCode: 0, stopRequested: true }, { kind: { type: 'processExited' } })]);
+    expect(s.parts.alerts.banner).toBe('internalError');
+  });
+
+  it('a replayed warning of a process that no longer runs shows nothing', async () => {
+    const { rt } = runtime(
+      {
+        attachEvents: vi.fn(async (_id, _after, onEvents) => {
+          onEvents([ev('warning', { code: 'internalError' }, { kind: { type: 'warning' } }), marker(false)]);
+          return ok(false);
+        }),
+      },
+      { running: false },
+    );
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    expect(store.get('s1')?.parts.alerts.banner).toBeNull();
+  });
+});
+
 describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
   it('lists up to 200 commands and counts the rest (CU-10)', () => {
     const names = Array.from({ length: 250 }, (_, i) => `cmd-${String(i).padStart(3, '0')}`);

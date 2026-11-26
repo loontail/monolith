@@ -26,6 +26,7 @@ import { LimitsStore } from './limits.svelte';
 import { LinkStore } from './link.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
@@ -69,14 +70,14 @@ export const sessions = new SessionsStore(runtime, {
   patchSession: (id, patch) => app.patchSession(id, patch),
   projectOf: (id) => app.chat(id)?.session.projectId ?? null,
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
-  // As the core asks (extcli::is_own_setup): an account without a folder of its own.
-  isOwnSetup: (id) => accounts.view(id)?.profile.homeDir === null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+  ownSetup: (profileId, call) => ownSetup.run(profileId, call),
   started: () => void accounts.reload(),
 });
 /** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
-export const ownSetup = sessions.ownSetup;
+// As the core asks (extcli::is_own_setup): an account without a folder of its own.
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
 /** What Settings, Projects shows of each project. */
 export const projectSettings = new ProjectSettingsStore(api, {
   reloadProjects: () => app.reloadProjects(),

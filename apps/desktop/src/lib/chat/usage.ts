@@ -1,5 +1,4 @@
-// Context usage as the UI shows it (W3-05): how much context is left and the effort cap. The plan
-// windows of accounts are lib/accounts/limits.ts.
+// Context usage as the UI shows it (W3-05): how much context is left and the effort cap.
 
 import { EFFORTS, type EffectiveSettings, type Effort } from '$lib/runtime/types';
 

@@ -43,6 +43,8 @@ export interface ControllerOptions {
   osc52?: boolean;
   /** One of the app's actions has this chord in a terminal; without it every key is the PTY's. */
   bound?(event: KeyboardEvent): boolean;
+  /** A key that stays the window's, whatever it is (Esc of the dialog a terminal stands in). */
+  windowKey?(event: KeyboardEvent): boolean;
 }
 
 export class TerminalController {
@@ -106,6 +108,8 @@ export class TerminalController {
     this.host.addEventListener('contextmenu', this.#onContextMenu);
 
     this.term.attachCustomKeyEventHandler((event) => {
+      // xterm.js leaves it alone: it reaches the window's own listeners.
+      if (options.windowKey?.(event)) return false;
       const action = terminalKeyAction(
         event,
         this.term.hasSelection(),

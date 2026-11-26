@@ -5,11 +5,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, EMPTY_CHOICES, type ContextReport } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
-import type { McpSignInEvent, SignInHandle } from '$lib/runtime/ports';
+import type { McpRead, McpSignInEvent, SignInHandle } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import { ContextStore, HOOK_RUNS_CAP, SessionContext } from '$lib/stores/context.svelte';
 import { ExtensionsStore, SessionExtensions } from '$lib/stores/extensions.svelte';
 import { OwnSetupStore } from '$lib/stores/ownSetup.svelte';
+import { UsageStore } from '$lib/stores/usage.svelte';
 import type { SessionsContext } from '$lib/stores/sessionParts';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -43,7 +44,7 @@ const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => 
 
 function setup(
   extensions: Record<string, unknown>,
-  ownSetup = new OwnSetupStore(),
+  ownSetup = new OwnSetupStore(() => false),
   profile: string | null = 'default',
 ) {
   const session = {
@@ -134,20 +135,31 @@ describe('sign-in in place (2.2)', () => {
         return ok({ cancel });
       },
     );
-    const s = setup({ signIn }, new OwnSetupStore(), null);
+    const s = setup({ signIn }, new OwnSetupStore(() => false), null);
     return { ...s, signIn, cancel, emit: (e: McpSignInEvent) => emit(e), code };
   }
 
-  it('opens the browser, waits there, and ends when the CLI reconnects the server', async () => {
+  it('opens the browser, waits there, and is over when the chat reconnected the server', async () => {
     const s = signInSetup();
+    const followed: [string, McpRead][] = [];
+    const stop = s.store.onSignInReconnected((id, read) => followed.push([id, read]));
     const started = s.store.signIn(s.session, 'database');
     expect(s.session.parts.extensions.signIn?.phase).toBe('starting');
     expect(await started).toBe(true);
     expect(s.session.parts.extensions.signIn?.phase).toBe('browser');
     s.emit({ type: 'exited', exitCode: 0 });
     expect(s.session.parts.extensions.signIn?.phase).toBe('ended');
-    s.emit({ type: 'reconnected', status: 'connected' });
-    expect(s.session.parts.extensions.signIn).toMatchObject({ phase: 'reconnected', status: 'connected' });
+    // Still pending after the reconnect: the open panel follows it, as after Reconnect.
+    s.emit({ type: 'reconnected', status: 'pending', nextInMs: 5_000 });
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(followed).toEqual([['s1', { asked: true, nextInMs: 5_000 }]]);
+    // A later sign-in's reconnect goes to no listener that stopped.
+    stop();
+    await s.store.signIn(s.session, 'database');
+    s.emit({ type: 'exited', exitCode: 0 });
+    s.emit({ type: 'reconnected', status: 'connected', nextInMs: null });
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(followed).toHaveLength(1);
   });
 
   it('Cancel ends it; a failure says how, and offers it again', async () => {
@@ -161,20 +173,46 @@ describe('sign-in in place (2.2)', () => {
     expect(s.session.parts.extensions.signIn).toMatchObject({ phase: 'failed', exitCode: 1 });
   });
 
-  it('in a console: the same sign-in, closed with the console', async () => {
+  it('in a console: the same sign-in; the reconnect closes the console', async () => {
     const close = vi.fn();
     const signInConsole = vi.fn(async () => ok({ close } as never));
-    const s = setup({ signInConsole }, new OwnSetupStore(), null);
+    const s = setup({ signInConsole }, new OwnSetupStore(() => false), null);
     expect(await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 })).toBe(true);
     expect(s.session.parts.extensions.signIn?.phase).toBe('console');
     s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 0 });
-    s.store.closeConsole(s.session);
-    expect(close).toHaveBeenCalledTimes(1);
     expect(s.session.parts.extensions.signIn?.phase).toBe('ended');
+    s.store.onSignInEvent(s.session, 'database', {
+      type: 'reconnected',
+      status: 'connected',
+      nextInMs: null,
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(s.session.parts.extensions.signInConsole).toBeNull();
+  });
+
+  it('in a console: Cancel and Close end it while it runs or reconnects; a failure stays', async () => {
+    const close = vi.fn();
+    const signInConsole = vi.fn(async () => ok({ close } as never));
+    const s = setup({ signInConsole }, new OwnSetupStore(() => false), null);
+    const part = s.session.parts.extensions;
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.closeConsole(s.session);
+    expect([part.signIn, part.signInConsole, close.mock.calls.length]).toEqual([null, null, 1]);
+    // Closed after a 0: the reconnect's word could only come through the console.
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 0 });
+    s.store.closeConsole(s.session);
+    expect([part.signIn, part.signInConsole, close.mock.calls.length]).toEqual([null, null, 2]);
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 1 });
+    s.store.closeConsole(s.session);
+    expect(part.signIn).toMatchObject({ phase: 'failed', exitCode: 1 });
+    expect([part.signInConsole, close.mock.calls.length]).toEqual([null, 3]);
   });
 
   it('on the adopted default login the question comes first, once per account and run', async () => {
-    const ownSetup = new OwnSetupStore();
+    const ownSetup = new OwnSetupStore(() => false);
     const signIn = vi.fn(
       async (_s: string, _server: string, confirmed: boolean): Promise<Result<SignInHandle>> =>
         confirmed ? ok({ cancel: () => {} }) : refused('ownSetupConfirm'),
@@ -200,10 +238,23 @@ describe('sign-in in place (2.2)', () => {
 
 describe('the own-setup question (2.8)', () => {
   it('passes other answers and other refusals as they are; no account, no question', async () => {
-    const own = new OwnSetupStore();
+    const own = new OwnSetupStore(() => false);
     expect(await own.run('default', async () => ok(1))).toEqual(ok(1));
     expect(await own.run('default', async () => refused('trustRequired'))).toEqual(refused('trustRequired'));
     expect(await own.run(null, async () => refused('ownSetupConfirm'))).toEqual(refused('ownSetupConfirm'));
+    expect(own.asking).toBeNull();
+  });
+
+  it('one answer per account and run, whichever asked: Settings’ question or a chat’s call', async () => {
+    const own = new OwnSetupStore((id) => id === 'default');
+    const asked = own.allows('default');
+    expect(own.asking).toBe('default');
+    own.answer(true);
+    expect(await asked).toBe(true);
+    // The chat's call goes out confirmed at once: nothing is asked again.
+    const call = vi.fn(async (confirmed: boolean) => (confirmed ? ok('done') : refused('ownSetupConfirm')));
+    expect(await own.run('default', call)).toEqual(ok('done'));
+    expect(call.mock.calls).toEqual([[true]]);
     expect(own.asking).toBeNull();
   });
 });
@@ -320,5 +371,49 @@ describe('Usage figures (2.5)', () => {
       ['Haiku 5.5', '10k', 7],
     ]);
     expect(rows[0]?.title).toBe('input 1k, output 4k, cache read 90k, cache write 120k');
+  });
+});
+
+describe('the panel’s reads that Claude Code did not answer (2.5)', () => {
+  const refusedRead = {
+    subtype: 'get_context_usage',
+    error: { kind: 'refused' as const, code: 'controlRequestRefused', message: 'not available' },
+  };
+
+  it('a breakdown it refused is the Usage tab’s error; Try again asks once more, and clears it', async () => {
+    const answers = [
+      ok({ asked: ['get_context_usage', 'get_settings'], failed: [refusedRead] }),
+      ok({ asked: ['get_context_usage'], failed: [] }),
+    ];
+    const view = vi.fn(
+      async (): Promise<Result<unknown>> => answers.shift() ?? ok({ asked: [], failed: [] }),
+    );
+    const ctx = { rt: () => ({ usage: { view } }), hooks: {} } as unknown as SessionsContext;
+    const usage = new UsageStore(ctx);
+    const read = usage.viewReads('s1');
+    expect(usage.viewing.has('s1')).toBe(true);
+    await read;
+    expect(usage.viewing.has('s1')).toBe(false);
+    expect(usage.viewErrors.get('s1')?.code).toBe('controlRequestRefused');
+    await usage.viewReads('s1', true);
+    expect(view.mock.calls).toEqual([
+      ['s1', false],
+      ['s1', true],
+    ]);
+    expect(usage.viewErrors.has('s1')).toBe(false);
+  });
+
+  it('an MCP read it did not answer is Loaded’s error while nothing else is on its way', async () => {
+    let answer: (r: Result<{ asked: boolean; nextInMs: number | null }>) => void = () => {};
+    const view = vi.fn(
+      () => new Promise<Result<{ asked: boolean; nextInMs: number | null }>>((done) => (answer = done)),
+    );
+    const { session, store } = setup({ view });
+    const read = store.viewRead('s1', true);
+    expect(session.parts.extensions.viewing).toBe(true);
+    answer(refused('controlFailed'));
+    expect(await read).toBeNull();
+    expect(session.parts.extensions.viewing).toBe(false);
+    expect(session.parts.extensions.viewError?.code).toBe('controlFailed');
   });
 });
