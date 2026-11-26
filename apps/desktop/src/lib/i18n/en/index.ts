@@ -32,7 +32,6 @@ import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
-import { review } from './review';
 import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
@@ -79,7 +78,6 @@ export const EN_AREAS = {
   documents,
   permissions,
   lifetime,
-  review,
   git,
   search,
   viewers,

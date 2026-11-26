@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '$lib/i18n/en';
 import type { ArchiveEntry, PreviewNoteCode } from '$lib/ipc/bindings';
-import { hasSource, hasTree, openAs, viewerOf } from './preview';
+import { hasSource, hasTree, viewerOf } from './preview';
 import {
   archiveRows,
   characters,
@@ -70,7 +70,6 @@ describe('which view opens a W5-05 file', () => {
     expect(hasSource('notebook')).toBe(true);
     expect(hasSource('tree')).toBe(true);
     expect(hasSource('document')).toBe(false);
-    expect(openAs('a.ipynb', null, true)).toEqual({ kind: 'file' });
   });
 });
 

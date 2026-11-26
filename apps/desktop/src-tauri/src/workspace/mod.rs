@@ -12,7 +12,9 @@
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
 //! - **Reads** (`fs_*`, `fs.rs`) take a root id and a relative path; the protocol
 //!   (`fsproto.rs`) serves the same files by URL. **`open_external`** (also `fs.rs`) hands a
-//!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`).
+//!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`);
+//!   `external_apps` says which of the editors this computer has, `default_app_allowed` which
+//!   names the default app may open.
 //! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
 //!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
 //! - **Previews** (`preview.rs`, W5-05): tables, documents, notebooks, archives and fonts as
@@ -40,7 +42,6 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 pub mod fs;
 pub mod ops;
 pub mod preview;
-pub mod review;
 pub mod search;
 
 /// What of an account's config folder in the data root is the user's own text.

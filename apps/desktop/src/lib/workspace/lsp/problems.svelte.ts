@@ -6,7 +6,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { TabTarget } from '$lib/layout/strip';
 import type { Diagnostic } from './protocol';
-import { uriKey, uriPath, within } from './uri';
+import { fileUri, uriKey, uriPath, within } from './uri';
 
 export type Severity = 1 | 2 | 3 | 4;
 
@@ -109,6 +109,22 @@ export class ProblemsStore {
     return [...this.files.values()]
       .filter((f) => f.source.projectId === projectId)
       .sort((a, b) => worst(a) - worst(b) || a.display.localeCompare(b.display));
+  }
+
+  /** What the servers say of one file, by its absolute path. */
+  inFile(path: string): { errors: number; warnings: number } {
+    let errors = 0;
+    let warnings = 0;
+    if (this.files.size === 0) return { errors, warnings };
+    const key = uriKey(fileUri(path));
+    for (const f of this.files.values()) {
+      if (uriKey(f.uri) !== key) continue;
+      for (const i of f.items) {
+        if (i.severity === 1) errors++;
+        else if (i.severity === 2) warnings++;
+      }
+    }
+    return { errors, warnings };
   }
 
   counts(projectId: string): { errors: number; warnings: number; others: number } {

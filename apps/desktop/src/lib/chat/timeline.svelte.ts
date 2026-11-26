@@ -150,7 +150,7 @@ export class ToolItem {
   readonly list: ChatItem[] = [];
   /** Tool calls inside it, nested ones included. */
   toolCount = $state(0);
-  /** The chat's turn it was called in, 0 for the first (W4-03's review queue). */
+  /** The chat's turn it was called in, 0 for the first. */
   turn = 0;
   #diffs: EditDiff[] | null | undefined;
 
@@ -252,7 +252,7 @@ export class CardItem {
 export class TurnItem {
   readonly kind = 'turn';
   readonly key: string;
-  /** Which turn of its timeline it ends, 0 for the first (W4-03's review queue). */
+  /** Which turn of its timeline it ends, 0 for the first. */
   turn = 0;
   /** The timeline it belongs to: a branch also shows its parents' turns. */
   owner: ChatTimeline | null = null;

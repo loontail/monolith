@@ -27,7 +27,7 @@
   let { root, target, stat } = $derived(props);
   const t = i18n.t;
 
-  let owner = $derived(targetId('preview', target));
+  let owner = $derived(targetId('file', target));
   let book = $state.raw<EpubPreview | null>(null);
   let problem = $state<string | null>(null);
   let chapter = $state(0);

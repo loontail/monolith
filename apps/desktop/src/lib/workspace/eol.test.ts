@@ -1,7 +1,8 @@
 import { history, redo, undo } from '@codemirror/commands';
-import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state';
+import { EditorSelection, EditorState, Transaction, type TransactionSpec } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import {
+  convertEols,
   countBreaks,
   eolExtension,
   eolField,
@@ -11,7 +12,6 @@ import {
   serialize,
   setEols,
   summarize,
-  summaryLabel,
 } from './eol';
 
 /** A state over `text` with the EOL map and the history, as the editor builds it. */
@@ -163,9 +163,32 @@ describe('the EOL map (W3-14 line endings)', () => {
     expect(serialize(state)).toBe(fresh);
   });
 
-  it('summarizes the kinds for the footer', () => {
-    expect(summaryLabel(summarize(eolMapOf(MIXED)))).toBe('Mixed: CRLF 4, LF 1, CR 1');
-    expect(summaryLabel(summarize(eolMapOf('a\nb\n')))).toBe('LF');
-    expect(summaryLabel(summarize(eolMapOf('a')))).toBe('CRLF');
+  it('says which kind a file has, or that it has several', () => {
+    expect(summarize(eolMapOf(MIXED))).toBe('mixed');
+    expect(summarize(eolMapOf('a\nb\n'))).toBe('lf');
+    expect(summarize(eolMapOf('a'))).toBe('crlf');
+  });
+
+  it('converts every break as one edit that undo takes back', () => {
+    const mixed = open(MIXED);
+    const lf = mixed.update(convertEols(mixed, 'lf')).state;
+    expect(serialize(lf)).toBe(MIXED.replace(/\r\n?/gu, '\n'));
+    expect(summarize(lf.field(eolField))).toBe('lf');
+    // What is typed from then on has the new kind.
+    const typed = run(lf, { changes: { from: lf.doc.length, insert: '\nx' } });
+    expect(serialize(typed).endsWith('\nx')).toBe(true);
+    expect(serialize(undone(undone(typed)))).toBe(MIXED);
+    expect(serialize(redone(undone(lf)))).toBe(serialize(lf));
+  });
+
+  it('leaves out an undo that brings the breaks of another text', () => {
+    const state = open('a\nb\nc');
+    const crlf = state.update(convertEols(state, 'crlf')).state;
+    const reloaded = crlf.update({
+      changes: { from: 0, to: crlf.doc.length, insert: 'one\ntwo' },
+      effects: setEols.of(eolMapOf('one\r\ntwo')),
+      annotations: Transaction.addToHistory.of(false),
+    }).state;
+    expect(serialize(undone(reloaded))).toBe('one\r\ntwo');
   });
 });
