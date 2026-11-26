@@ -93,14 +93,20 @@
     if (input && visible && browser.question(page) !== null) untrack(() => input?.focus());
   });
 
+  // A view that goes while the field has the focus hears no blur.
+  $effect(() => {
+    const field = page.field;
+    return () => (field.editing = false);
+  });
+
   function onfocus(): void {
-    editing = true;
+    editing = page.field.editing = true;
     page.field.closed = false;
     if (page.draft === null) input?.select();
   }
 
   function onblur(): void {
-    editing = false;
+    editing = page.field.editing = false;
     page.field.closed = false;
   }
 

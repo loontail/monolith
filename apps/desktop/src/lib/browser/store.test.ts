@@ -1579,12 +1579,14 @@ describe('local pages', () => {
     await tick();
     expect(tabs()).toHaveLength(1);
     expect(e.calls).toHaveLength(1);
-    // An address typed there opens beside it: the page stays a local page.
-    await store.go(id, 'example.org');
+    // An address typed there opens beside it: the page stays a local page, its field shows its path.
+    const page = store.page(id) as Page;
+    page.draft = 'example.org';
+    await store.go(id, page.draft);
     await tick();
     expect(e.calls.at(-1)).toBe('open private example.org');
     expect(tabs()).toHaveLength(2);
-    expect(store.page(id)?.tab).toBe(1);
+    expect(page).toMatchObject({ tab: 1, draft: null });
   });
 
   it('open nothing when their tab was closed before their folder was found', async () => {
@@ -2051,6 +2053,37 @@ describe("the pane's face (BR-3)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('shows the page’s address again where what was typed went nowhere else', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    const tab = page.tab ?? 0;
+    // An empty Enter.
+    page.draft = '  ';
+    await store.go(id, page.draft);
+    expect(page.draft).toBeNull();
+    // The address it is at: it loads again, and does not move.
+    page.draft = 'a.example';
+    await store.go(id, page.draft);
+    expect(page.draft, 'while it loads').toBe('a.example');
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', document: 2 }) });
+    expect(page.draft).toBeNull();
+    // A refused address stays in the field, with the note that says why.
+    engine({ navigate: async () => failed('blockedVendor') });
+    page.draft = 'vendor.example';
+    await store.go(id, page.draft);
+    expect(page).toMatchObject({ draft: 'vendor.example', note: { code: 'blockedVendor' } });
+    // Typed while the page moves: it stays, as the user is still at it.
+    page.field.editing = true;
+    page.draft = 'b.exa';
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://moved.example/', document: 3 }) });
+    expect(page.draft).toBe('b.exa');
+    page.field.editing = false;
   });
 
   it('reads what a profile allowed a site, again after a rule is forgotten', async () => {

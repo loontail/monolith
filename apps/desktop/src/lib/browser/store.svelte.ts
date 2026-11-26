@@ -482,15 +482,21 @@ export class BrowserStore {
    */
   async go(id: string, text: string, options: { focus?: boolean } = {}): Promise<void> {
     const page = this.pages.get(id);
-    if (!page || !text.trim()) return;
+    if (!page) return;
+    if (!text.trim()) {
+      // Nothing was entered: the field shows where the page is.
+      page.draft = null;
+      return;
+    }
     page.pending = text;
     page.focusOnReady = options.focus === true;
     // Whose sign-ins it uses and where words go are known first.
     await this.ensure();
     if (!this.#has(page) || page.pending !== text) return;
     if (page.target || page.info?.local) {
-      // A local page stays a local page: an address opens beside it.
+      // A local page stays a local page: an address opens beside it, and its field shows it again.
       page.pending = null;
+      page.draft = null;
       this.newTab(text);
       return;
     }
@@ -699,9 +705,14 @@ export class BrowserStore {
     this.#endFind(page);
   }
 
-  /** `page` goes nowhere any more. Where nothing has been yet, the address stands as it is. */
+  /**
+   * `page` goes nowhere any more. Where nothing has been yet, the address stands as it is. What was
+   * entered went where the page already is, or nowhere: the field shows the page's address again,
+   * unless the user is typing in it.
+   */
   #stays(page: Page): void {
     if (page.fresh) page.last = page.going ?? page.last;
+    if (page.going !== null && !page.field.editing) page.draft = null;
     page.going = null;
   }
 
@@ -719,7 +730,8 @@ export class BrowserStore {
     if (another) this.#endFind(page);
     if (moved) {
       page.going = null;
-      page.draft = null;
+      // What is being typed is the user's, whatever the page does.
+      if (!page.field.editing) page.draft = null;
     } else if (before?.loading && !info.loading) this.#stays(page);
     page.info = info;
     page.identity = info.identity;
