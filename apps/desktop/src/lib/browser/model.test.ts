@@ -156,6 +156,22 @@ describe('what was blocked', () => {
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
   });
+
+  it('says an error in one sentence without a full stop: it can be the heading of a page (5.4)', () => {
+    // The two that say what happens next, and the lines under a profile's name field, are sentences.
+    const SENTENCES = new Set([
+      'notCleared',
+      'notStored',
+      'profileLabel',
+      'profileLabelHidden',
+      'profileLabelTaken',
+    ]);
+    const headings = Object.entries(en).filter(
+      ([key]) => key.startsWith('browser.error.') && !SENTENCES.has(key.slice('browser.error.'.length)),
+    );
+    expect(headings.length).toBeGreaterThan(10);
+    for (const [key, text] of headings) expect(text, key).not.toMatch(/\.$/u);
+  });
 });
 
 describe('keys in a page', () => {
