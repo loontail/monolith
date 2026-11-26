@@ -14,6 +14,7 @@ import GitHookDialog from '../git/HookDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
+import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
 import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
@@ -28,6 +29,7 @@ export interface AppDialog {
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: CommandPalette },
   { id: 'settings', component: SettingsWindow },
+  { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'untitled', component: UntitledDialog },
