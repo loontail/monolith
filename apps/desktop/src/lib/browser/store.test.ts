@@ -1535,8 +1535,6 @@ describe('searching', () => {
     await store.go(over.id, 'rust');
     over.draft = 'other words';
     expect(store.question(over)).toBe('rust');
-    store.dropQuestion(over.id);
-    expect(over).toMatchObject({ search: null, draft: 'other words' });
     // Entered again over the page's own address, the words wait in the address field.
     over.draft = null;
     await store.go(over.id, 'rust');
@@ -1546,11 +1544,6 @@ describe('searching', () => {
     expect(over.draft).toBe('rust');
     e.emit({ kind: 'tab', tab: info(over.tab ?? 0, { url: 'https://www.google.com/search?q=rust' }) });
     expect(over.draft, 'the page moved').toBeNull();
-    // The question is put away: so are the words of a blank tab.
-    const away = await open('two words');
-    away.draft = 'three words';
-    store.dropQuestion(away.id);
-    expect(away).toMatchObject({ search: null, draft: null });
     // Typed while the entered words waited for the settings.
     await store.setSettings({ search: 'ask' });
     const early = make().store;

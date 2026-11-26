@@ -573,14 +573,6 @@ export class BrowserStore {
     page.draft = null;
   }
 
-  /** The question which engine to use is put away, with the words it was about. */
-  dropQuestion(id: string): void {
-    const page = this.pages.get(id);
-    if (!page) return;
-    page.search = null;
-    if (!page.address) page.draft = null;
-  }
-
   async history(id: string, action: 'back' | 'forward' | 'reload' | 'stop'): Promise<void> {
     const page = this.pages.get(id);
     if (!page) return;
