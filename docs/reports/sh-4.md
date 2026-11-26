@@ -57,13 +57,13 @@ Date: 2026-11-25. Branch `task/sh-4`; `task/sh-2` (e09d11a6) and `main` 9fe8eedc
 
 Found on the way: an opening of the panel waited for the start of the tab it added; a start that never answered, closed by the user, left every later opening without a shell. The openings now share the tab, not its start (store test).
 
-Checks of this round, after the merge of `main` f259f9fe (BR-3; `ui-debt.json` 173):
+Checks of this round, after the merges of `main` f259f9fe (BR-3) and 42ddb5e2 (AS-2; `ui-debt.json` 162):
 
 | What | Result |
 |---|---|
-| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
-| `cargo test -p monolith-desktop` (before the last merge, which touched no Rust) | 575 passed, 1 ignored; `bindings_are_up_to_date` and `look::` again after it: pass |
-| vitest: `terminal`, `components/terminal` (new DOM test), `components/shell`, `components/settings`, `i18n`, `stores`, `dev`, `theme`, `startLook` (new), `rules`, `palette` | 39 files, 464 passed |
+| `check.ps1 -Fast`, after each merge | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop --lib`, after the last merge | 591 passed, 1 ignored, 1 failed: `git::tests::writes::a_write_acts_as_the_repositorys_identity_and_a_refusal_starts_nothing` (its count of git runs, `runs <= 1`, while the run took 477 s beside vitest), which passes alone; nothing of this package is in it. Before: 575 passed, 1 ignored |
+| vitest: `terminal`, `components/terminal` (new DOM test), `components/shell`, `components/settings`, `i18n`, `stores`, `dev`, `theme`, `startLook` (new), `rules`, `palette`, after the last merge | 42 files, 486 passed (a run beside the cargo build had 3 failures, the next two runs none) |
 | `node --test "scripts/*.test.mjs"` | 78 passed, 1 skipped |
 | Checked scenes over the dev mocks (Vite on 1520): `terminal-keys`, `-pointer`, `-restart` (now with the keyboard), `-look`, `-none-settings` (now with +), `ref:term`, `ref-light:term` (sizes), and the shell's `window-loading`, `side-keys`, `tabs-many`, `tabs-all`, `tabs-keys`, `tabs-drag`, `layout-reload`, `start-failed`, `settings-row` | pass; `tabs-drag` failed once while the gate ran beside it and passed three times after |
 | Live, debug app with fake-claude (1520, 9302, `MONOLITH_HOME` of its own), built in Black | Fog chosen, then a reload: the root has `light` and the Fog ground when it first appears (a probe added over CDP); the page's process ended (`Page.crash`): the app loaded it again (`page_process`), with the look still in the session storage and Fog on the root. Real Windows PowerShell: `exit 2` puts the keys on Restart, Tab Close, Shift+Tab Restart; Ctrl+\` hides (composer) and opens on Restart; Enter starts a shell in the tab, which has the keys ("PowerShell, `<user>`") |
