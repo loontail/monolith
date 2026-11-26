@@ -380,16 +380,26 @@ export const scenes = {
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
     await ready(page);
+    // A row without a name, and the first commit's, whose name stands before the message where it is
+    // narrow: the room for the words of both.
     const widths = {};
     for (const width of [1440, 1280, 1180, 1100, 1000, 900]) {
       await page.setViewportSize({ width, height: 820 });
       await pause(page, 300);
-      widths[width] = await page.evaluate(() =>
-        Math.round(document.querySelector('[data-git-row] [data-git-subject]')?.getBoundingClientRect().width ?? 0),
-      );
+      widths[width] = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('[data-git-rows] [data-git-row]')];
+        const room = (row) => {
+          const subject = row?.querySelector('[data-git-subject]')?.getBoundingClientRect().width ?? 0;
+          const pill = row?.querySelector('[data-ref]');
+          const lanes = row?.querySelector('[data-git-lanes]')?.getBoundingClientRect().left ?? 0;
+          const inline = pill && pill.getBoundingClientRect().left > lanes;
+          return Math.round(subject + (inline ? pill.getBoundingClientRect().width : 0));
+        };
+        return [room(rows.find((r) => r.querySelector('[data-git-subject]') && !r.querySelector('[data-ref]'))), room(rows[1])];
+      });
     }
     console.log(`ui-snapshot: git-widths: ${JSON.stringify(widths)}`);
-    const narrow = Object.entries(widths).filter(([, w]) => w < 180);
+    const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
   'git-partial': tab('git-repos,git-partial', async (page) => {
@@ -580,7 +590,7 @@ export const scenes = {
     await pause(page, 600);
   }),
   'git-dialog-remove-worktree': tab('', async (page) => {
-    await menuOf(page, page.locator('[data-ref-row$="portability"]'));
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
     await choose(page, 'Remove');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
@@ -589,7 +599,7 @@ export const scenes = {
   'git-remove-worktree': tab('', async (page) => {
     const rows = page.locator('[data-ref-row^="worktree"]');
     same('two worktrees', await rows.count(), 2);
-    await menuOf(page, page.locator('[data-ref-row$="git-hunks"]'));
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
     await choose(page, 'Remove');
     await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
     await page.locator('[data-worktree-remove]').waitFor();
