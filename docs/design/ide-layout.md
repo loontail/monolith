@@ -350,7 +350,7 @@ The strip is now 28 px (§3.2). W3-15 has landed the real panel: `components/lay
 
 ## 9. Agent edits
 
-As in A:
+Superseded by docs/design/redesign/files-editor.md 3.1 and 3.2 (FE-1): the bot glyphs, change bars, the toolbar's "Review N" and the review queue are gone. As it was in A:
 - the bot glyph on tabs, tree rows and git rows, with the chat named in the tooltip and `aria-label`;
 - a 3 px change bar in the editor gutter;
 - "chat title · 2 min ago · Review N" in the editor toolbar;

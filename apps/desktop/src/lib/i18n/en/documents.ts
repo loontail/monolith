@@ -23,11 +23,9 @@ export const documents = area(
     'preview.data.none': 'This file has no tables.',
     'preview.data.hidden': 'hidden',
     'preview.data.view': 'view',
-    'preview.data.schema': 'Columns and types',
     'preview.data.null': 'null',
     'preview.data.writtenBy': 'Written by {name}',
     'preview.data.pageFailed': 'These rows could not be read.',
-    'preview.data.readOnly': 'Read-only',
 
     'preview.archive.filter': 'Filter by name',
     'preview.archive.entries': '{count} entries',
@@ -65,7 +63,6 @@ export const documents = area(
     'preview.epub.note': 'Scripts and remote addresses are left out',
 
     'preview.notebook.in': 'In [{n}]',
-    'preview.notebook.out': 'Out [{n}]',
     'preview.notebook.notRun': 'Nothing runs here: these are the outputs the notebook kept.',
     'preview.notebook.cells': '{count} cells',
     'preview.notebook.cell': '{count} cell',
@@ -74,7 +71,6 @@ export const documents = area(
     'preview.notebook.htmlTitleNoCount': 'HTML output, without scripts',
     'preview.notebook.htmlClose': 'Close the HTML output',
     'preview.notebook.blocked': 'Not run: {types}',
-    'preview.notebook.raw': 'Raw',
     'preview.notebook.empty': 'This notebook has no cells.',
     'preview.notebook.more': 'Show more cells',
 

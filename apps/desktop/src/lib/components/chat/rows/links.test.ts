@@ -154,13 +154,27 @@ describe('opening a path (W3-06b)', () => {
 
   it('a link with a line opens the source there; images and data open their viewers', () => {
     openResolved(known['src/main.rs'] as Resolved, 3);
-    expect(layout.active).toMatchObject({ kind: 'file', line: 3, preview: true, title: 'main.rs' });
+    expect(layout.active).toMatchObject({
+      kind: 'file',
+      mode: 'edit',
+      reveal: { line: 3 },
+      preview: true,
+      title: 'main.rs',
+    });
     openResolved(known['docs/chart.png'] as Resolved, null, { keep: true });
-    expect(layout.active).toMatchObject({ kind: 'preview', title: 'chart.png', preview: false });
+    expect(layout.active).toMatchObject({
+      kind: 'file',
+      mode: 'preview',
+      title: 'chart.png',
+      preview: false,
+    });
     openResolved(known['README.md'] as Resolved, null);
-    expect(layout.active).toMatchObject({ kind: 'preview', title: 'README.md' });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'preview', title: 'README.md' });
+    const tabs = layout.tabs.length;
+    // The same file is the same tab.
     openResolved(known['README.md'] as Resolved, 12);
-    expect(layout.active).toMatchObject({ kind: 'file', title: 'README.md', line: 12 });
+    expect(layout.active).toMatchObject({ mode: 'edit', title: 'README.md', reveal: { line: 12 } });
+    expect(layout.tabs.length).toBe(tabs);
     // A folder opens nothing here.
     const before = layout.tabs.length;
     openResolved({ ...(known['README.md'] as Resolved), isDir: true }, null);

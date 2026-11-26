@@ -4,15 +4,20 @@
   // turn the CLI started itself says why, from its `origin` (W3-01a, G13): "After Agent
   // Explore finished", "Started by a wakeup", "Started by a scheduled job" (the runtime takes
   // these two from the turn's lifecycle frame, V1), "From another session". A turn that
-  // changed files says how many, with "Review N" for the ones that wait (W4-03).
+  // changed files has "Changed files" (chat.md 2.6): one opens its tab in Diff, several are a menu
+  // of them; a file git shows no change of (no repository, committed since) opens in Edit at the
+  // first line the turn changed.
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import { formatDuration, formatTokens } from '$lib/chat/format';
   import type { TurnItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { baseName } from '$lib/chat/tools';
+  import { buildTurns, firstAdded, firstLine, type TurnFile } from '$lib/chat/turnFiles';
+  import { Button, Menu, StatusLetter } from '$lib/components/ui';
   import { sessions } from '$lib/stores';
-  import { review } from '$lib/workspace/files';
-  import { openReview } from '$lib/workspace/open';
+  import { hasDiff } from '$lib/workspace/gitFile.svelte';
+  import type { Resolved } from '$lib/workspace/links';
   import { KIND_LABEL } from '../../activity/kinds';
   import { chatPaths } from '../paths';
 
@@ -24,14 +29,48 @@
   let duration = $derived(formatDuration(item.durationMs));
 
   // What the turn changed, of this chat's own turns (a branch also shows its parents').
-  const chatId = chatPaths()?.chatId ?? null;
+  const paths = chatPaths();
   let changed = $derived.by(() => {
-    if (!chatId || !item.owner || sessions.get(chatId)?.timeline !== item.owner) return null;
-    return review.turns(chatId).find((x) => x.turn === item.turn) ?? null;
+    const own = paths ? sessions.get(paths.chatId)?.timeline : undefined;
+    if (!own || !item.owner || own !== item.owner) return null;
+    return buildTurns(own.edits.filter((edit) => (edit.turn ?? 0) === item.turn))[0] ?? null;
   });
-  let waiting = $derived(
-    changed && chatId ? changed.files.reduce((n, f) => n + review.pendingOf(chatId, f.changes).length, 0) : 0,
-  );
+
+  /** Where the chat's folders find each file the turn changed; null: it is gone. */
+  let found = $state.raw<ReadonlyMap<string, Resolved | null>>(new Map());
+  $effect(() => {
+    const list = changed?.files ?? [];
+    if (!paths || list.length === 0) return;
+    let alive = true;
+    void Promise.all(list.map(async (f) => [f.key, await paths.resolve(f.path)] as const)).then((pairs) => {
+      if (alive) found = new Map(pairs);
+    });
+    return () => {
+      alive = false;
+    };
+  });
+
+  /**
+   * Its tab in Diff against the last commit, or in Edit at the first line the turn changed where git
+   * shows no change of it (the line its patch numbers, else the one that holds what it wrote).
+   */
+  async function openChange(file: TurnFile): Promise<void> {
+    const resolved = found.get(file.key) ?? (await paths?.resolve(file.path));
+    if (!resolved || !paths) return;
+    if (await hasDiff(resolved.root, resolved.target.path)) {
+      paths.open(resolved, null, { mode: 'diff', keep: true });
+      return;
+    }
+    const line = firstLine(file);
+    paths.open(resolved, line, { mode: 'edit', keep: true, find: line === null ? firstAdded(file) : null });
+  }
+
+  /** Its folder, as the chat's roots name it (as the tool named it when it is gone). */
+  function folderOf(file: TurnFile): string {
+    const at = found.get(file.key);
+    const path = at ? at.target.path : file.path.replaceAll('\\', '/');
+    return path.split('/').slice(0, -1).join('/');
+  }
 
   /** The task whose end started the turn (by its run), in whichever chat knows it. */
   function taskName(runId: string | null): string | null {
@@ -117,30 +156,53 @@
       {/if}
     {/if}
   </span>
-  {#if changed && chatId}
-    <span
-      class="ml-2 flex shrink-0 items-center gap-1.5 tabular-nums"
-      data-turn-changes={changed.files.length}
-    >
-      <span aria-hidden="true">·</span>
-      <span class="text-muted">
-        {t(changed.files.length === 1 ? 'review.turnSummary.one' : 'review.turnSummary', {
-          count: changed.files.length,
-        })}
-      </span>
-      <span class="font-mono text-caption">
-        <span class="text-ok">+{changed.added}</span>
-        <span class="text-error">−{changed.removed}</span>
-      </span>
-      <button
-        type="button"
-        class="h-6 rounded-sm px-1.5 text-muted transition-colors hover:bg-hover hover:text-fg"
-        title={t('review.openTitle')}
-        data-turn-review={waiting}
-        onclick={() => openReview(chatId, t('review.title'), { turn: item.turn })}
-      >
-        {waiting > 0 ? t('review.open', { count: waiting }) : t('review.done')}
-      </button>
+  {#if changed}
+    {@const [only] = changed.files}
+    <span class="ml-3 flex shrink-0 items-center" data-turn-changes={changed.files.length}>
+      {#if changed.files.length === 1 && only}
+        <Button
+          size="sm"
+          variant="quiet"
+          why={found.get(only.key) === null ? t('file.strip.deleted') : undefined}
+          onclick={() => void openChange(only)}
+        >
+          {t('turn.changed')}
+        </Button>
+      {:else}
+        <Menu.Root kind="action">
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <Button {...props} size="sm" variant="quiet">{t('turn.changed')}</Button>
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content width={330} label={t('turn.changed')}>
+            {#each changed.files as file (file.key)}
+              {@const gone = found.get(file.key) === null}
+              {#snippet letter()}
+                <StatusLetter status={gone ? 'D' : file.created ? 'A' : 'M'} />
+              {/snippet}
+              <Menu.Item leading={letter} disabled={gone} onselect={() => void openChange(file)}>
+                <span class="flex min-w-0 items-baseline gap-[7px]" data-turn-file={baseName(file.path)}>
+                  <span class="min-w-0 truncate">{baseName(file.path)}</span>
+                  <span
+                    class="min-w-0 flex-1 shrink-[999] truncate text-label {gone
+                      ? 'text-muted'
+                      : 'text-faint'}"
+                  >
+                    {gone ? t('turn.changed.deleted') : folderOf(file)}
+                  </span>
+                  {#if !gone && (file.added || file.removed)}
+                    <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
+                      {#if file.added}<span class="text-ok">+{file.added}</span>{/if}
+                      {#if file.removed}<span class="text-error">−{file.removed}</span>{/if}
+                    </span>
+                  {/if}
+                </span>
+              </Menu.Item>
+            {/each}
+          </Menu.Content>
+        </Menu.Root>
+      {/if}
     </span>
   {/if}
 </div>

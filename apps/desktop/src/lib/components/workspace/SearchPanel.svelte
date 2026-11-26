@@ -35,7 +35,8 @@
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
-  import { defaultRoot, openAt } from '$lib/workspace/goto';
+  import { defaultRoot } from '$lib/workspace/goto';
+  import { openFile } from '$lib/workspace/open';
   import { splitPath } from '$lib/workspace/quickOpen';
   import { refusals } from '$lib/workspace/refused.svelte';
   import {
@@ -169,7 +170,7 @@
 
   function openLine(file: SearchFile, line: SearchLine, keep: boolean): void {
     const target = targetOf(file.path);
-    if (target) void openAt(target, line.line, keep);
+    if (target) openFile(target, null, { line: line.line, keep });
   }
 
   function toggle(path: string): void {

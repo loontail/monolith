@@ -16,6 +16,7 @@ import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
+import { fileGit } from './fileGit';
 import { git } from './git';
 import { gitProfilesMocks } from './gitProfiles';
 import { library } from './library';
@@ -79,6 +80,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // The Git profiles of the pictures (their own port, $lib/git-profiles/port); after git: a pick
   // changes its repositories.
   gitProfiles: gitProfilesMocks,
+  // After git: where a file is in those repositories, and one file's changes and authors.
+  fileGit,
   // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
   previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.

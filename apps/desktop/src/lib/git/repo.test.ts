@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, ok, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import { change, fakeGitApi, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -310,5 +310,72 @@ describe('a chat in a worktree (G9)', () => {
     expect(projects.view('p1', 'panel', chat)?.id).toBe(REPO_ID);
     projects.pick('p1', 'wt', chat);
     expect(projects.view('p1', 'panel', chat)?.id).toBe('wt');
+  });
+});
+
+describe('the checkout of a file (its tab, files-editor.md 2.5)', () => {
+  const nested = repoView({
+    id: 'b',
+    key: 'c:\\src\\atlas\\b\\.git',
+    name: 'b',
+    rel: 'b',
+    path: 'C:\\src\\atlas\\b',
+  });
+  const conflict = (path: string) =>
+    change(path, { group: 'conflict', conflict: 'bothChanged', letter: '!' });
+  const projectsWith = (api: Partial<GitApi>) =>
+    new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({ gitRepos: () => ok(repoList({ repos: [repoView(), nested] })), ...api }),
+    });
+
+  it('is the deepest listed one, in any case and with either separator', async () => {
+    const projects = projectsWith({});
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\b\\lib.rs')).toBeNull();
+    await projects.ensure('p1');
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\b\\lib.rs')?.id).toBe('b');
+    expect(projects.checkoutOf('p1', 'c:/SRC/Atlas/B/lib.rs')?.id).toBe('b');
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas\\bin\\x.rs')?.id).toBe(REPO_ID);
+    expect(projects.checkoutOf('p1', 'C:\\src\\atlas')).toBeNull();
+    expect(projects.checkoutOf('p1', 'C:\\elsewhere\\lib.rs')).toBeNull();
+    expect(projects.checkoutOf(null, 'C:\\src\\atlas\\b\\lib.rs')).toBeNull();
+  });
+
+  it('says a file is in conflict once the checkout that holds it is read', async () => {
+    const files = (id: string) =>
+      id === 'b' ? [conflict('src/lib.rs'), change('README.md')] : [conflict('b/src/lib.rs')];
+    const projects = projectsWith({ gitRepo: (id) => ok(repoDetail({ files: files(id) })) });
+    await projects.ensure('p1');
+    const file = 'C:\\src\\atlas\\b\\src\\lib.rs';
+    expect(projects.conflicted('p1', file)).toBe(false);
+    const done = projects.checkoutOf('p1', file)?.look('panel');
+    await settle();
+    expect(projects.conflicted('p1', file)).toBe(true);
+    expect(projects.conflicted('p1', 'c:\\SRC\\ATLAS\\B\\SRC\\LIB.RS')).toBe(true);
+    expect(projects.conflicted('p1', 'C:\\src\\atlas\\b\\README.md')).toBe(false);
+    expect(projects.conflicted('p1', 'C:\\src\\atlas\\b\\src\\main.rs')).toBe(false);
+    expect(projects.conflicted(null, file)).toBe(false);
+    done?.();
+  });
+
+  it('makes the folder a repository on the click, and keeps why it was refused', async () => {
+    let made = false;
+    const projects = projectsWith({
+      gitRepos: () => ok(made ? repoList() : repoList({ folder: { state: 'none' }, repos: [] })),
+      gitInit: () => {
+        made = true;
+        return ok(repoList());
+      },
+    });
+    await projects.ensure('p1');
+    expect(projects.project('p1').repos).toEqual([]);
+    expect(await projects.createRepository('p1')).toBe(true);
+    expect(projects.project('p1').repos.map((r) => r.id)).toEqual([REPO_ID]);
+    const refusing = projectsWith({
+      gitInit: () => refused('invalid', 'this folder is in a repository already'),
+    });
+    expect(await refusing.createRepository('p1')).toBe(false);
+    expect(refusing.project('p1').error?.message).toBe('this folder is in a repository already');
   });
 });

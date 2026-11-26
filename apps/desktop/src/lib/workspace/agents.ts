@@ -1,7 +1,5 @@
-// What the chats do to files (W3-14, L11; ide §4.5-§4.6): the paths an agent is writing
-// right now (autosave waits for them) and the files a chat has edited (the "edited by
-// Claude" marks on tabs and tree rows). Read from the sessions store; nothing here writes
-// or sends anything. The review queue is `review.ts` (W4-03).
+// What the chats do to files (ide §4.5): the paths an agent is writing right now (autosave waits
+// for them). Read from the sessions store; nothing here writes or sends anything.
 
 /** The tools that write a file (ide §4.5). */
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -47,9 +45,6 @@ export interface ChatLike {
   readonly working: boolean;
   readonly items: readonly ItemLike[];
   readonly openCards: readonly CardLike[];
-  /** Finished edits and writes (the Changes panel), oldest first. */
-  readonly edits: readonly { readonly input?: unknown; readonly startedAt?: number }[];
-  readonly title: string;
 }
 
 function walk(items: readonly ItemLike[], out: Set<string>, depth = 0): void {
@@ -79,36 +74,6 @@ export function writesInFlight(chats: Iterable<ChatLike>): Set<string> {
       }
     }
     if (chat.working) walk(chat.items, out);
-  }
-  return out;
-}
-
-export interface EditedBy {
-  chatId: string;
-  title: string;
-  /** When its last edit of the file started (ms). */
-  at: number;
-}
-
-/**
- * The files the chats edited (normalized absolute path → the chat that edited it last).
- * `waits` leaves out a chat's edits the user reviewed (W4-03: reviewing clears the marks).
- */
-export function editedFiles(
-  chats: Iterable<ChatLike>,
-  waits: (chatId: string, key: string) => boolean = () => true,
-): Map<string, EditedBy> {
-  const out = new Map<string, EditedBy>();
-  for (const chat of chats) {
-    for (const edit of chat.edits) {
-      const path = editTarget(edit.input);
-      if (!path) continue;
-      const key = normPath(path);
-      if (!waits(chat.id, key)) continue;
-      const at = edit.startedAt ?? 0;
-      const known = out.get(key);
-      if (!known || known.at <= at) out.set(key, { chatId: chat.id, title: chat.title, at });
-    }
   }
   return out;
 }

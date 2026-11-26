@@ -132,7 +132,8 @@
     )
       return;
     const modal = modalOpen() && (ui.search.open ? 'search' : true);
-    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false });
+    const file = layout.active.kind === 'file';
+    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false, file });
     if (action && runAction(action)) event.preventDefault();
   }
 </script>

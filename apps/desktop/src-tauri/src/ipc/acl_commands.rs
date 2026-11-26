@@ -167,6 +167,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    "external_apps",
+    "default_app_allowed",
     "cad_status",
     "fs_access",
     "fs_write_text",
@@ -196,9 +198,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "office_status",
     "office_convert",
     "office_discard",
-    // ---- Review (workspace/review.rs; W4-03) ----
-    "review_write",
-    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",

@@ -11,6 +11,7 @@ import CompactDialog from '../chat/CompactDialog.svelte';
 import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
+import UnsavedDialog from '../file/UnsavedDialog.svelte';
 import GitDialogs from '../git/dialogs/GitDialogs.svelte';
 import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
@@ -18,7 +19,6 @@ import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
-import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
 import UntitledDialog from '../workspace/UntitledDialog.svelte';
 
 export interface AppDialog {

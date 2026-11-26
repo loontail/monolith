@@ -1,4 +1,4 @@
-// English UI strings for the chat's side panel: its tabs, Changes and Todos.
+// English UI strings for the chat's side panel: its tabs and Todos.
 
 import { area } from './area';
 
