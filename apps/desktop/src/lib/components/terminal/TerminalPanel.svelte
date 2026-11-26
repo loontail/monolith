@@ -12,6 +12,7 @@
   import { tabName, tabShellKey } from '$lib/terminal/names';
   import type { ShellTab } from '$lib/terminal/panel.svelte';
   import { PANEL_INSET, sizeFor } from '$lib/terminal/theme';
+  import { cn } from '$lib/utils';
   import ShellView from './ShellView.svelte';
   import TerminalTab from './TerminalTab.svelte';
 
@@ -70,7 +71,22 @@
     return target.closest<HTMLElement>('[data-terminal-tab]')?.dataset.terminalTab;
   }
 
-  // The tab on screen stays in view, also when the row gets narrower.
+  /** How wide an edge fades that has tabs beyond it, px (as the window's strip). */
+  const FADE_PX = 24;
+  /** Tabs are out of view beyond the left or the right edge: that edge fades. */
+  let beyond = $state({ left: false, right: false });
+
+  /** What is beyond the edges now; the tab on screen does not follow it. */
+  function edges(): void {
+    if (!list) return;
+    const left = list.scrollLeft > 0;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    untrack(() => {
+      if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
+    });
+  }
+
+  // The tab on screen stays in view, clear of a fade, also when the row gets narrower.
   $effect(() => {
     const row = list;
     const id = panel.activeTab;
@@ -81,16 +97,23 @@
       if (!tab) return;
       const left = tab.offsetLeft - row.offsetLeft;
       const right = left + tab.offsetWidth;
-      if (left < row.scrollLeft) row.scrollLeft = left;
-      else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+      const before = left <= 0 ? 0 : FADE_PX;
+      const after = right >= row.scrollWidth ? 0 : FADE_PX;
+      if (left - before < row.scrollLeft) row.scrollLeft = left - before;
+      else if (right + after > row.scrollLeft + row.clientWidth)
+        row.scrollLeft = right + after - row.clientWidth;
+      edges();
     };
     const sizes = new ResizeObserver(reveal);
     sizes.observe(row);
+    for (const child of row.children) sizes.observe(child);
     return () => sizes.disconnect();
   });
 
+  /** The row has no scroll bar: the wheel and a sideways swipe move it. */
   function onwheel(event: WheelEvent): void {
-    if (list && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) list.scrollLeft += event.deltaY;
+    if (!list) return;
+    list.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   }
 
   function onclick(event: MouseEvent): void {
@@ -132,17 +155,23 @@
 
 <div bind:this={root} data-terminal-panel class="flex h-full min-h-0 flex-col surface-side">
   <div class="flex h-[42px] shrink-0 items-center gap-2 px-4" data-measure="terminal-head">
-    <h2 class="shrink-0 font-semibold">{t('shell.window.terminal')}</h2>
+    <h2 class="shrink-0 text-row font-semibold">{t('shell.window.terminal')}</h2>
     {#if panel.tabs.length > 0}
       <div
         bind:this={list}
         role="tablist"
         tabindex="-1"
         aria-label={t('shell.terminal.tabs')}
-        class="flex min-w-0 items-center gap-2 overflow-hidden"
+        class={cn(
+          'flex min-w-0 items-center gap-2 overflow-hidden',
+          beyond.left && 'mask-l-from-[calc(100%-24px)]',
+          beyond.right && 'mask-r-from-[calc(100%-24px)]',
+        )}
+        onscroll={edges}
         {onclick}
         {onkeydown}
         {onwheel}
+        data-terminal-tabs
       >
         {#each panel.tabs as tab (tab.id)}
           <TerminalTab
@@ -155,7 +184,15 @@
         {/each}
       </div>
     {/if}
-    <IconButton label={t('shell.terminal.new')} icon={Plus} iconSize={15} onclick={newTerminal} />
+    <!-- With no shell found it would start nothing: the panel says so below, and Settings is where to pick one. -->
+    <IconButton
+      label={t('shell.terminal.new')}
+      icon={Plus}
+      iconSize={15}
+      why={panel.noShell ? t('shell.terminal.noShell') : undefined}
+      onclick={newTerminal}
+      data-terminal-new
+    />
     <div class="flex-1"></div>
     <IconButton
       label={t('shell.terminal.close')}

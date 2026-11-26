@@ -75,6 +75,12 @@ export const scenes = {
   // Its one action: Settings, at the row of the shell.
   'terminal-none-settings': checked('terminal-none-settings', `${OPEN},terminal-none`, async (page) => {
     await pause(page, 700);
+    const plus = page.locator('[data-terminal-new]');
+    same(
+      '+ says why it starts nothing',
+      [await plus.getAttribute('aria-disabled'), await plus.getAttribute('data-tip')],
+      ['true', 'No shell was found'],
+    );
     await page.locator('[data-terminal-place]').getByRole('button', { name: 'Editor and terminal' }).click();
     await page.locator('[data-setting-row="shell"]').waitFor();
     await pause(page, 300);
