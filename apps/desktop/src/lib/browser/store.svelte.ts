@@ -675,9 +675,14 @@ export class BrowserStore {
     return this.pages.get(page.id) === page;
   }
 
-  /** The page takes the keys, once, if it is on screen. */
+  /**
+   * The page takes the keys, once, if it is on screen and they are still where the go left them:
+   * nowhere. Put into the address field again, or into the chat beside it, they stay there.
+   */
   #focusPage(page: Page): void {
     page.focusOnReady = false;
+    const at = typeof document === 'undefined' ? null : document.activeElement;
+    if (at && at !== at.ownerDocument.body) return;
     if (page.tab !== null && page.tab === this.#onScreen) void browserPort().focus(page.tab);
   }
 

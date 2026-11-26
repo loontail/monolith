@@ -2006,6 +2006,53 @@ describe("the pane's face (BR-3)", () => {
     expect(focus).toHaveLength(1);
   });
 
+  it('leaves the keys where the user put them while the page was on its way', async () => {
+    const focus: (number | null)[] = [];
+    let next = 1;
+    // A slow server: the tab stays blank until the test says the page came.
+    const e = engine({
+      open: async (identity) => ({
+        status: 'ok',
+        data: info(next++, { identity, url: 'about:blank', ready: false, loading: true, document: 0 }),
+      }),
+      focus: async (tab) => (focus.push(tab), { status: 'ok', data: null }),
+    });
+    const { store } = make();
+    const body = { ownerDocument: null } as unknown as Element;
+    Object.assign(body, { ownerDocument: { body } });
+    const field = { ownerDocument: { body } } as unknown as Element;
+    const focused = (el: Element) => vi.stubGlobal('document', { activeElement: el, body });
+    /** A new tab goes to `host` from its address; it is on screen. */
+    const going = async (host: string) => {
+      const id = store.newTab();
+      await store.go(id, host, { focus: true });
+      const page = store.page(id) as Page;
+      store.shown(page.tab);
+      return page.tab ?? 0;
+    };
+    const came = (tab: number, host: string) =>
+      e.emit({ kind: 'tab', tab: info(tab, { url: `https://${host}/`, loading: true }) });
+    try {
+      // The field let the keys go, and nothing has them: the page takes them when it comes.
+      focused(body);
+      const a = await going('a.example');
+      expect(focus).toEqual([]);
+      came(a, 'a.example');
+      expect(focus).toEqual([a]);
+      // Put back into the address field, or into the chat beside it, before it came: they stay there.
+      const b = await going('b.example');
+      focused(field);
+      came(b, 'b.example');
+      expect(focus).toEqual([a]);
+      // Asked once: what comes next does not take them either.
+      focused(body);
+      e.emit({ kind: 'tab', tab: info(b, { url: 'https://b.example/', document: 2 }) });
+      expect(focus).toEqual([a]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reads what a profile allowed a site, again after a rule is forgotten', async () => {
     const rules = [
       { origin: 'https://meet.example', feature: 'camera' as const, allow: true },
