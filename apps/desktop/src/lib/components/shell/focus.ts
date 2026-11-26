@@ -11,9 +11,9 @@ const KEYS: Partial<Record<TabKind, string>> = {
   new: '[data-composer] textarea',
   file: '.cm-content',
 };
-/** How often it looks, and how often at most: a view may still load. */
-const LOOK_MS = 25;
-const LOOKS = 120;
+/** How often it looks, and how often at most: a view may still load its editor (10 s). */
+const LOOK_MS = 50;
+const LOOKS = 200;
 
 /** Nothing has the focus: the page has it, or what is gone, closing or behind another view. */
 function lost(): boolean {
