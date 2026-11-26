@@ -253,6 +253,20 @@ describe('rows with images (W2-09)', () => {
     expect(html).toContain(`data-attachment="${HASH_B}"`);
   });
 
+  it('pages of a PDF are named by their number; how many the document has is not known', () => {
+    const page = (hash: string) => ({
+      sessionId: 's',
+      hash,
+      mediaType: 'image/png',
+      width: 600,
+      height: 800,
+    });
+    const html = render(ImageStrip, { props: { images: [page(HASH_A), page(HASH_B)], page: 3 } }).body;
+    expect(html).toContain('aria-label="Page 3"');
+    expect(html).toContain('aria-label="Page 4"');
+    expect(html).not.toMatch(/Page \d+ of/u);
+  });
+
   it('an image with neither a preview nor a stored copy says it is not kept', () => {
     const html = render(AttachmentImage, { props: { image: null, alt: 'x' } }).body;
     expect(html).toContain('Image not kept');

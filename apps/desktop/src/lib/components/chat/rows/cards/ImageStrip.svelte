@@ -12,10 +12,9 @@
   const t = i18n.t;
 
   let at = $state<number | null>(null);
+  // A read's facts hold the pages it took, not how many the document has: "Page 4", never "of".
   const label = (i: number): string =>
-    page === null
-      ? t('attachment.toolImage', { index: i + 1 })
-      : t('work.pdf.pageOf', { page: page + i, total: page + images.length - 1 });
+    page === null ? t('attachment.toolImage', { index: i + 1 }) : t('work.pdf.pageImage', { page: page + i });
   let pictures = $derived(images.map((image, i) => storedPicture(image, label(i))));
 </script>
 
