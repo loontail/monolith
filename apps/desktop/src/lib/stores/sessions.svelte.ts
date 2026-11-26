@@ -217,9 +217,9 @@ export interface SessionHooks {
   profileOf?(id: SessionId): ProfileId | null;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
-  /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   /** A new chat started and its first message went out. */
   started?(): void;
+  /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
 }
 
