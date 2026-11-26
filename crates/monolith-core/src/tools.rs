@@ -201,8 +201,6 @@ pub struct ToolsView {
     pub problems: Vec<FileProblem>,
     /// The account's servers were seen once (by a chat or by "Check"); `None`: never.
     pub servers_checked_at: Option<crate::ids::Timestamp>,
-    /// The account or the organization turns every hook off.
-    pub hooks_off: Option<ToolScope>,
     /// There are more rows or projects than are read.
     pub truncated: bool,
 }

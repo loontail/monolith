@@ -1170,6 +1170,8 @@ export const events = {
 };
 
 /* Constants */
+export const HOOK_EVENTS = [["PreToolUse",true],["PostToolUse",true],["PostToolUseFailure",true],["PermissionRequest",true],["PermissionDenied",true],["UserPromptSubmit",false],["Notification",true],["Stop",false],["StopFailure",true],["SubagentStart",true],["SubagentStop",true],["PreCompact",true],["PostCompact",true],["SessionStart",true],["SessionEnd",true]] as const;
+
 export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#4a7193","#b4552d","#6b7230"] as const;
 
 /* Types */
@@ -8717,8 +8719,6 @@ export type ToolsView_Deserialize = {
 	problems: FileProblem_Deserialize[],
 	/**  The account's servers were seen once (by a chat or by "Check"); `None`: never. */
 	serversCheckedAt?: Timestamp | null,
-	/**  The account or the organization turns every hook off. */
-	hooksOff?: ToolScope_Deserialize | null,
 	/**  There are more rows or projects than are read. */
 	truncated: boolean,
 };
@@ -8730,8 +8730,6 @@ export type ToolsView_Serialize = {
 	problems: FileProblem_Serialize[],
 	/**  The account's servers were seen once (by a chat or by "Check"); `None`: never. */
 	serversCheckedAt: Timestamp | null,
-	/**  The account or the organization turns every hook off. */
-	hooksOff: ToolScope_Serialize | null,
 	/**  There are more rows or projects than are read. */
 	truncated: boolean,
 };

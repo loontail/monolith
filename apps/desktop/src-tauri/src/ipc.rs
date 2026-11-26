@@ -496,6 +496,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)
+        // The hook events Settings, Tools offers, and whether a matcher selects within them.
+        .constant("HOOK_EVENTS", monolith_core::tools::HOOK_EVENTS)
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
