@@ -118,7 +118,9 @@ impl Git {
     }
 
     /// Brings the upstream into HEAD's branch; changes are put aside meanwhile. Stopping on
-    /// conflicts is a state.
+    /// conflicts is a state. It runs once: another process's index is waited for before it
+    /// starts, and one taken while it fetched fails it (`indexLocked`), as a second run would
+    /// reach the remote, and ask its questions, again.
     pub fn pull(&self, roots: &RepoRoots, mode: PullMode, run: &WriteRun<'_>) -> Result<Ended, GitError> {
         let dir = &roots.top_level;
         // Submodules move on a click of their own.
@@ -136,16 +138,8 @@ impl Git {
             PullMode::Merge => args.extend(["--no-rebase", "--ff"]),
             PullMode::Branch => {}
         }
-        let head = self.commit_of(dir, "HEAD")?;
-        let began = self.in_progress(roots)?;
-        let out = locks::retry(run.cancel, || {
-            let out = self.reach(dir, &args, run)?;
-            if out.success() || !locks::is_locked(&out.refusal()) {
-                return Ok(out);
-            }
-            let untouched = self.commit_of(dir, "HEAD")? == head && self.in_progress(roots)? == began;
-            if untouched { Err(out.refusal()) } else { Ok(out) }
-        })?;
+        locks::wait_for_index(&roots.git_dir, run.cancel);
+        let out = self.reach(dir, &args, run)?;
         self.ended(dir, out)
     }
 
@@ -364,6 +358,28 @@ mod tests {
 
     fn git_roots(r: &Remote) -> RepoRoots {
         r.git.checkout(&r.repo).unwrap().roots.clone()
+    }
+
+    #[test]
+    fn a_pull_that_meets_a_held_index_runs_once() {
+        let Some(r) = remote() else { return };
+        let Some((git, runs)) = crate::testing::counting() else { return };
+        let theirs = {
+            their_commit(&r, "t.txt", "t\n");
+            head(&r.git, &r.other)
+        };
+        // Another process's, the whole time.
+        std::fs::write(r.repo.join(".git").join("index.lock"), "").unwrap();
+        let roots = git_roots(&r);
+        runs.take();
+        let held = git.pull(&roots, PullMode::Merge, &go().run()).unwrap_err();
+        assert!(locks::is_locked(&held), "{held}");
+        let pulls = runs.take().iter().filter(|c| c.split(' ').any(|a| a == "pull")).count();
+        assert_eq!(pulls, 1, "it reached the remote once");
+        assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "origin/main"]), theirs, "what it fetched stays");
+        std::fs::remove_file(r.repo.join(".git").join("index.lock")).unwrap();
+        assert_eq!(git.pull(&roots, PullMode::Merge, &go().run()).unwrap(), Ended::default());
+        assert_eq!(head(&r.git, &r.repo), theirs);
     }
 
     #[test]
