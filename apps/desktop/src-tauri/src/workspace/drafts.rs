@@ -10,9 +10,9 @@
 //!   a temp name in the same folder, flushed and renamed over the old one.
 //! - **Limits.** 20 MiB of text a draft (`tooLarge`), 200 drafts and 256 MiB in all (`full`),
 //!   30 days: an older draft goes at the next list. A file that does not read as a draft is
-//!   moved aside (`<name>.bad`), skipped, and goes after 30 days too. Drafts of a project that
-//!   is gone go at the next list. Ids are 16 hex digits made here; an unknown one is
-//!   `notFound`.
+//!   moved aside (`<name>.bad`), skipped, and goes after 30 days too. Drafts of a project go
+//!   when it is removed (`project_remove`), and at the next list when that missed one. Ids are
+//!   16 hex digits made here; an unknown one is `notFound`.
 //! - **Nothing of a draft is logged**: not its text, its name or its place; failures are codes.
 
 use std::fs::{self, File};
@@ -262,14 +262,30 @@ impl Drafts {
         if ids.iter().any(|id| !is_id(id)) {
             return Err(FsErrorCode::Invalid);
         }
-        for id in ids {
-            match fs::remove_file(self.file(id)) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(io_code(&e)),
+        ids.iter().try_for_each(|id| self.remove(id))
+    }
+
+    /// Deletes every draft of a project that was removed; returns how many went.
+    pub fn forget_project(&self, project: &ProjectId) -> Kept<usize> {
+        let _held = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut gone = 0;
+        for (id, _) in self.on_disk()? {
+            let Ok(draft) = self.load(&id) else { continue };
+            if draft.info.of.project == *project {
+                self.remove(&id)?;
+                gone += 1;
             }
         }
-        Ok(())
+        Ok(gone)
+    }
+
+    /// Deletes one draft's file; one that is gone already is no error.
+    fn remove(&self, id: &str) -> Kept<()> {
+        match fs::remove_file(self.file(id)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io_code(&e)),
+        }
     }
 
     /// The folder (tests).
@@ -393,6 +409,23 @@ mod tests {
         assert_eq!(d.put(new.clone(), 1).map(|_| ()), Err(FsErrorCode::Invalid));
         new.of = DraftOf { untitled: None, base: None, path: None, ..new.of };
         assert_eq!(d.put(new, 1).map(|_| ()), Err(FsErrorCode::Invalid));
+    }
+
+    #[test]
+    fn the_drafts_of_a_removed_project_go_with_it() {
+        let (_tmp, d) = drafts();
+        let first = d.put(put("one", None), 1).unwrap();
+        let second = d.put(put("two", None), 1).unwrap();
+        let mut other = put("other", None);
+        other.of = of("p2", "b.rs");
+        let kept = d.put(other, 1).unwrap();
+        assert_eq!(d.forget_project(&ProjectId::new("p1")).unwrap(), 2);
+        for gone in [&first.id, &second.id] {
+            assert_eq!(d.read(gone).map(|_| ()), Err(FsErrorCode::NotFound));
+        }
+        assert_eq!(d.list(1, |_| true).unwrap().iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), [kept.id.as_str()]);
+        // Again, or of a project that has none: nothing goes.
+        assert_eq!(d.forget_project(&ProjectId::new("p1")).unwrap(), 0);
     }
 
     #[test]

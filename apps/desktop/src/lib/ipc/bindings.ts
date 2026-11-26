@@ -65,7 +65,7 @@ export const commands = {
 	/**
 	 *  Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 	 *  dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
-	 *  removed (`chatsRunning`).
+	 *  removed (`chatsRunning`). Its drafts of unsaved text go with it (files-editor.md 6.2).
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
 	/**
