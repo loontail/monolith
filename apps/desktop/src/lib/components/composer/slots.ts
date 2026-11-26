@@ -8,7 +8,6 @@ import ExtensionsChip from '../extensions/ExtensionsChip.svelte';
 import ContextRing from '../usage/ContextRing.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
 import GoalChip from '../chat/lifecycle/GoalChip.svelte';
-import AccountChip from './AccountChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
 export interface ChatChipProps {
@@ -26,14 +25,12 @@ export interface HomeChipProps {
 
 /**
  * The context ring right after the option chips (W3-05: the last turn's usage, no request);
- * the Extensions chip (W3-02a: a problem count from what the chat received, no request);
- * the chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…").
+ * the Extensions chip (W3-02a: a problem count from what the chat received, no request).
  */
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
   { id: 'context', component: ContextRing },
   // W3-02a: only when an extension failed or needs sign-in; it sends nothing.
   { id: 'extensions', component: ExtensionsChip },
-  { id: 'account', component: AccountChip },
   // W3-08: the goal a typed `/goal` set, with Clear.
   { id: 'goal', component: GoalChip },
 ];

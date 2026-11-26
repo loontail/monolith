@@ -3,14 +3,11 @@
 // local additions are marked and disappear when the generator emits them.
 
 import type {
-  AccountMeta_Serialize,
-  AccountSettings_Serialize,
   AutostartView_Serialize,
-  FolderRule_Serialize,
+  LinkEnd,
   TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
-  DefaultLoginView_Serialize,
   Event_Serialize,
   InstallCandidate_Serialize,
   InteractionAnswer_Serialize,
@@ -18,6 +15,7 @@ import type {
   InteractionRequest_Serialize,
   LimitReset_Serialize,
   LineagePage_Serialize,
+  PendingLinkView_Serialize,
   PolicyView_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
@@ -36,8 +34,9 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
-  AccountKind,
-  ProjectDefault,
+  AccountPlan,
+  LinkEnd,
+  LinkPhase,
   Shell,
   ShellCommand,
   BackgroundResult,
@@ -101,7 +100,8 @@ export type InteractionOption = InteractionOption_Serialize;
 export type InteractionRequest = InteractionRequest_Serialize;
 export type InteractionAnswer = InteractionAnswer_Serialize;
 export type ProfileView = ProfileView_Serialize;
-export type DefaultLoginView = DefaultLoginView_Serialize;
+/** The account being linked, for a window that was loaded again. */
+export type PendingLinkView = PendingLinkView_Serialize;
 export type TerminalEvent = TerminalEvent_Serialize;
 /** A core event of one session (the timeline channel delivers them in batches). */
 export type SessionEvent = Event_Serialize;
@@ -142,18 +142,6 @@ export type AutostartView = AutostartView_Serialize;
 /** A limit of an account has reset; it names that account only (C5). */
 export type LimitReset = LimitReset_Serialize;
 
-/**
- * Per-chat accounts (docs/design/accounts.md, W3-04). What Monolith knows about an account
- * besides its sign-in: the plan its CLI reported and the kind the user confirmed. Never an
- * e-mail, an organization name or usage.
- */
-export type AccountMeta = AccountMeta_Serialize;
-export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
-/** A folder rule: new chats in a matching folder start with its account. */
-export type FolderRule = FolderRule_Serialize;
-/** The folder rules and the project defaults the user set. */
-export type AccountSettings = AccountSettings_Serialize;
-export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
 /** "Continue in a terminal…": the command lines and whether Monolith holds the chat. */
 export type TerminalCommand = TerminalCommand_Serialize;
 
@@ -245,6 +233,13 @@ export interface PlanWindow {
   status: string | null;
   /** When it was reported (ms). */
   at: number;
+}
+
+/** An account's plan limits as its chats, or a check, last reported them. */
+export interface AccountLimits {
+  windows: PlanWindow[];
+  /** The CLI goes on with extra usage: a window that is used up stops nothing. */
+  usingExtra: boolean;
 }
 
 /** The effort settings the user picked for a chat: always both (the CLI wants both). */
@@ -360,9 +355,13 @@ export interface TrustStatus {
   folder: string | null;
 }
 
-/** What the browser sign-in (`claude auth login` without a console) reports. */
+/** What a sign-in of the CLI reports, in the browser or in a console. */
 export type SignInEvent =
-  /** The login process ended. */
+  /** The login process ended; its check runs. */
   | { type: 'exited'; exitCode: number | null }
-  /** The sign-in check that runs after the login ended. */
-  | { type: 'signIn'; profile: ProfileView };
+  /** An account's check after its sign-in. */
+  | { type: 'signIn'; profile: ProfileView }
+  /** A link's sign-in worked: the account is stored. */
+  | { type: 'linked'; profile: ProfileView }
+  /** A link's sign-in ended without an account, or a check could not run. */
+  | { type: 'linkEnded'; code: LinkEnd; message: string | null };

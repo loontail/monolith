@@ -27,7 +27,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_LOG", "<file>", "no log", "debug log (JSON Lines) appended to this file; names only, never secret values"),
     knob("FAKE_CLAUDE_SEED", "<number|string>", "random", "seed for session, message and tool ids and for reply text"),
     knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.331", "version for --version, init and initialize"),
-    knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>", "claude.ai", "signed-in state (never read from credential files)"),
+    knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>|folder", "claude.ai", "signed-in state (never read from credential files); folder: what `auth login` and `auth logout` left in the account's folder"),
     knob("FAKE_CLAUDE_MODEL", "<model>", "fake-model", "model when --model is absent"),
     knob("FAKE_CLAUDE_BYPASS_DISABLED", "1", "off", "bypass is turned off as by a policy the host cannot read (server-managed, --restricted): starting in bypassPermissions exits 1, set_permission_mode bypassPermissions is refused"),
     knob("FAKE_CLAUDE_FORK_KEEPS_ID", "1", "off", "--resume <id> --fork-session ignores --fork-session: the conversation keeps the resumed id (a CLI that did not fork)"),
@@ -39,6 +39,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_LOGIN", "tty", "off", "`auth login` exits 1 when stdin is not a console"),
     knob("FAKE_CLAUDE_LOGIN_MS", "<ms> (at most 120000)", "200", "`auth login` waits this long before it succeeds"),
     knob("FAKE_CLAUDE_LOGIN_EXIT", "<exit code>", "0", "exit code of `auth login`"),
+    knob("FAKE_CLAUDE_LOGIN_AS", "<authMethod>", "claude.ai", "with FAKE_CLAUDE_AUTH=folder: what `auth login` signs in with"),
     knob("FAKE_CLAUDE_PLUGIN_LIST", "refuse|garbage", "answers", "`plugin list` exits 1 with an error on stderr (refuse) or prints text that is not JSON (garbage)"),
     // --fake-hook-sink (sink.rs).
     knob("FAKE_HOOK_SINK_STDOUT", "<text>", "prints nothing", "what --fake-hook-sink prints"),

@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use monolith_core::Profile;
 use monolith_store::SessionFilter;
 use serde_json::Value;
 use tauri::{AppHandle, State};
@@ -105,14 +104,6 @@ pub async fn settings_set(
     }
     tracing::info!(key = key.as_str(), "setting saved");
     Ok(())
-}
-
-/// Profiles known to Monolith (empty until profiles arrive in Phase 2).
-#[tauri::command]
-#[specta::specta]
-pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, IpcError> {
-    let store = Arc::clone(&state.store);
-    Ok(tauri::async_runtime::spawn_blocking(move || store.list_profiles()).await.map_err(join_error)??)
 }
 
 /// Sidebar rows (empty until sessions arrive in Phase 2).

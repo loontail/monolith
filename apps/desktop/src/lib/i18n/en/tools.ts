@@ -6,7 +6,6 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const tools = area(['tools.'], {
-  'tools.account': 'Account',
   'tools.scope.all': 'All projects',
   'tools.locked': 'Set by your organization',
 

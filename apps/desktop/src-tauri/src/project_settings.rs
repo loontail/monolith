@@ -699,7 +699,7 @@ mod tests {
         w.trust();
         w.add(&folder(w.tmp.path().join("docs"))).unwrap();
         save_options(&w.rt, &a.id, &ChatOptions::default());
-        for key in ["project.anything.p1", "project.trust.xp1", "project.worktree.xp1"] {
+        for key in ["project.anything.p1", "project.account.p1", "project.trust.xp1", "project.worktree.xp1"] {
             w.rt.store.setting_set(key, &serde_json::json!({})).unwrap();
         }
 

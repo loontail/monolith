@@ -706,7 +706,6 @@ describe('a start that could not read', () => {
   };
   const good: AppApi = {
     appInfo: refused,
-    listProfiles: async () => ({ status: 'ok', data: [] }),
     listSessions: async () => ({ status: 'ok', data: CHATS as SessionListItem_Serialize[] }),
     projectsList: async () => ({ status: 'ok', data: PROJECTS }),
   };
@@ -714,7 +713,7 @@ describe('a start that could not read', () => {
   it.each<[string, Partial<AppApi>]>([
     ['projects answer with an error', { projectsList: refused }],
     ['chats answer with an error', { listSessions: refused }],
-    ['core does not answer', { listSessions: lost, projectsList: lost, listProfiles: lost, appInfo: lost }],
+    ['core does not answer', { listSessions: lost, projectsList: lost, appInfo: lost }],
   ])('keeps the stored tabs while the %s, and brings them back with a retry', async (_, broken) => {
     const storage = stored();
     const before = storage.map.get(LAYOUT_KEY);
