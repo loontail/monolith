@@ -506,8 +506,8 @@ class MockGit {
       main.content.tags = [];
       main.content.worktrees = [];
     }
-    // The reference draws Undo and Redo as ready.
-    if (on('git-undo') || on('ref')) {
+    // The reference draws Undo and Redo as ready; before the first commit there is nothing to undo.
+    if ((on('git-undo') || on('ref')) && !on('git-unborn')) {
       main.undo.push({ kind: 'commit', label: 'Add a resize test', before: structuredClone(main.content) });
       main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
     }
