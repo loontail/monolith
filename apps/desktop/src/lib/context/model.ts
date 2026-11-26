@@ -34,6 +34,8 @@ export interface KeyValue {
   value: string;
   tone?: Tone;
   mono?: boolean;
+  /** Free text (why something failed): it wraps and is never cut; names, paths and commands are. */
+  wrap?: boolean;
   /** Opens what it names (a file). */
   open?: string;
 }
@@ -278,7 +280,7 @@ export function serverDetail(item: ServerItem, t: Translate): KeyValue[] {
       tone: 'error',
     });
     const why = view?.failure?.reason ?? null;
-    out.push({ key: t('ctx.key.why'), value: why ?? t('ctx.server.noReason', { program }) });
+    out.push({ key: t('ctx.key.why'), value: why ?? t('ctx.server.noReason', { program }), wrap: true });
   } else {
     const value = item.state === 'other' ? item.status_ : t(SERVER_STATE[item.state]);
     const tone: Tone = item.state === 'connected' ? 'ok' : item.state === 'needsAuth' ? 'attention' : 'fg';
@@ -750,7 +752,7 @@ export function hookDetail(item: HookItem, why: string | null, t: Translate): Ke
     }
   })();
   const out: KeyValue[] = [state];
-  if (why) out.push({ key: t('ctx.key.why'), value: why });
+  if (why) out.push({ key: t('ctx.key.why'), value: why, wrap: true });
   if (run)
     out.push({
       key: t('ctx.key.lastRun'),
@@ -898,7 +900,7 @@ export function pluginDetail(item: PluginItem, t: Translate): KeyValue[] {
   const out: KeyValue[] = [
     { key: t('ctx.key.state'), value: t(STATE[item.state]), tone: item.state === 'failed' ? 'error' : 'fg' },
   ];
-  if (item.why) out.push({ key: t('ctx.key.why'), value: item.why });
+  if (item.why) out.push({ key: t('ctx.key.why'), value: item.why, wrap: true });
   if (item.version) out.push({ key: t('ctx.key.version'), value: item.version });
   if (item.from) out.push({ key: t('ctx.key.from'), value: item.from });
   return out;
