@@ -1,17 +1,19 @@
 // The root a tab's target is in (W3-06b): asked again from the core each time a view loads,
 // since root ids last one run. A file the user picked in the open dialog ("Open read-only…")
-// is a root of its own for this run only; after a restart its tab says the file is gone.
+// is a root of its own for this run only; after a restart its tab says the file is gone. So is the
+// folder of an account's skill that Settings, Tools opens.
 
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { workspace } from './index';
 
-/** Picked files by their path (this run only). */
+/** Picked files, and the folders of an account's own text, by their path (this run only). */
 const picked = new Map<string, RootInfo>();
 
-/** The root a picked file is; null for any other target. */
+/** The root a picked file is, or the account folder a target lies in; null for any other target. */
 export function pickedRoot(target: TabTarget): RootInfo | null {
-  return target.path === '' ? (picked.get(target.base.toLowerCase()) ?? null) : null;
+  const root = picked.get(target.base.toLowerCase()) ?? null;
+  return target.path === '' || root?.kind === 'account' ? root : null;
 }
 
 /** The root that holds `target`, or null when it is no longer one of its scope's roots. */
@@ -31,6 +33,12 @@ export async function rootOf(target: TabTarget): Promise<RootInfo | null> {
 export function pickedFile(scope: WsScope, root: RootInfo): TabTarget {
   picked.set(root.path.toLowerCase(), root);
   return { scope, base: root.path, path: '' };
+}
+
+/** A file of a folder of an account's own text (Settings, Tools: a skill), a root of its own. */
+export function accountFile(scope: WsScope, root: RootInfo, path: string): TabTarget {
+  picked.set(root.path.toLowerCase(), root);
+  return { scope, base: root.path, path };
 }
 
 /**

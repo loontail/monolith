@@ -123,7 +123,10 @@
     providerOverride: 'trust.warning.providerOverride',
     credentials: 'trust.warning.credentials',
   };
-  const then: Record<'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp', MessageKey> = {
+  const then: Record<
+    'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp' | 'tools',
+    MessageKey
+  > = {
     start: 'trust.then.start',
     send: 'trust.then.send',
     retry: 'trust.then.retry',
@@ -131,6 +134,7 @@
     branch: 'trust.then.branch',
     git: 'trust.then.git',
     lsp: 'trust.then.lsp',
+    tools: 'trust.then.tools',
   };
 </script>
 

@@ -62,48 +62,8 @@ export const openLink = async (page) => {
   await pause(page, 400);
 };
 
-// ---- The extension library of an account ----
+// ---- The question before the user's own setup ----
 
-/** Settings › Tools, for an account (W4-06). */
-export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'Tools');
-  await page.locator('[data-account-select]').click();
-  await page.getByRole('menuitemradio', { name: account }).click();
-  await pause(page, 500);
-};
-export const loadLibrary = async (page, account) => {
-  await openLibrary(page, account);
-  await page.locator('[data-library-load]').click();
-  await pause(page, 600);
-};
-/** MCP servers of an account's library, its registries, a search, an entry (W4-07). */
-export const openServers = async (page, account) => {
-  await openLibrary(page, account);
-  await page.locator('[data-library-tab="servers"]').click();
-  await pause(page, 300);
-};
-export const openRegistries = async (page, account) => {
-  await openServers(page, account);
-  await page.locator('[data-mcp-browse-open]').click();
-  await pause(page, 300);
-};
-export const searchRegistry = async (page, account) => {
-  await openRegistries(page, account);
-  await page.locator('[data-mcp-search]').click();
-  await pause(page, 600);
-};
-export const fillEntry = async (page, account) => {
-  await searchRegistry(page, account);
-  await page.locator('[data-mcp-entry-add="io.example/weather"]').click();
-  await page.locator('[data-mcp-input="env:WEATHER_API_KEY"] input').fill('not-a-real-value');
-  await pause(page, 300);
-};
-export const reviewEntry = async (page, account) => {
-  await fillEntry(page, account);
-  await page.locator('[data-mcp-review]').click();
-  // Longer than the store's READ_MS: a click sooner runs nothing.
-  await pause(page, 800);
-};
 /**
  * A double-click on a button that leads to "Change your own setup?" must stop at that question,
  * as one gesture, with a slower click in the same place and with Enter held afterwards (D5).

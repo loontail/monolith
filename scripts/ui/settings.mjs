@@ -458,7 +458,7 @@ export const scenes = {
 
   // The pages of other areas, as they were, in the window.
   "settings-projects": mock("demo", (page) => openSettings(page, "Projects")),
-  "settings-tools": mock("demo,library", (page) => openSettings(page, "Tools")),
+  "settings-tools": mock("demo", (page) => openSettings(page, "Tools")),
   "settings-editor": mock("demo,lsp", (page) =>
     openSettings(page, "Editor and terminal"),
   ),

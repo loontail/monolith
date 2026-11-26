@@ -44,6 +44,10 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'appearance', row: 'theme', label: 'settings.look.theme', words: 'black fog dark light' },
   { section: 'appearance', row: 'text-size', label: 'settings.look.size', words: 'text font' },
   { section: 'appearance', row: 'code-font', label: 'settings.look.font', words: 'mono' },
+  { section: 'tools', row: 'tools-server', label: 'tools.group.server', words: 'mcp' },
+  { section: 'tools', row: 'tools-skill', label: 'tools.group.skill', words: 'commands' },
+  { section: 'tools', row: 'tools-plugin', label: 'tools.group.plugin', words: 'marketplaces' },
+  { section: 'tools', row: 'tools-hook', label: 'tools.group.hook' },
   { section: 'about', row: 'folder-data', label: 'settings.about.folder.data', words: 'folder' },
   { section: 'about', row: 'folder-logs', label: 'settings.about.folder.logs', words: 'folder' },
 ];

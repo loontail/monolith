@@ -13,6 +13,7 @@ import {
   Inbox,
   LogOut,
   Moon,
+  Plug,
   Plus,
   ScrollText,
   Shield,
@@ -141,6 +142,13 @@ export const COMMANDS: readonly Command[] = [
     icon: Sliders,
     action: 'settings',
     run: () => ui.openSettings(),
+  },
+  {
+    id: 'settings-tools',
+    label: 'tools.command',
+    icon: Plug,
+    words: 'mcp servers skills plugins hooks extensions',
+    run: () => ui.openSettings('tools'),
   },
   {
     id: 'settings-permissions',

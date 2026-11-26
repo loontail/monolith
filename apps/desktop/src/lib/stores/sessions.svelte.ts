@@ -191,8 +191,9 @@ export interface TrustPrompt {
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
+   * `tools`: a change of Settings, Tools that runs Claude Code's command in the project.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp' | 'tools';
 }
 
 export interface SessionHooks {

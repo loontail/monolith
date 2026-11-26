@@ -47,7 +47,7 @@ const onOwnSetup = async (page) => {
   await openSettings(page, 'Permissions');
   await page.locator(PUSH).waitFor();
   await page.locator('[data-settings-account]').click();
-  await page.getByRole('menuitemradio', { name: 'Claude Code (existing)' }).click();
+  await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
   await page.locator(PUSH).waitFor();
 };
 
@@ -154,7 +154,7 @@ export const scenes = {
   'sperm-own-setup': mock('demo,accounts,open:m1,settings:permissions', async (page) => {
     await page.locator(PUSH).waitFor();
     await page.locator('[data-settings-account]').click();
-    await page.getByRole('menuitemradio', { name: 'Claude Code (existing)' }).click();
+    await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
     await page.locator(PUSH).waitFor();
     await take(page, PUSH);
     await page.getByRole('alertdialog').waitFor();
@@ -163,7 +163,7 @@ export const scenes = {
   'sperm-own-setup-answers': mock('demo,accounts,open:m1,settings:permissions', async (page) => {
     await page.locator(PUSH).waitFor();
     await page.locator('[data-settings-account]').click();
-    await page.getByRole('menuitemradio', { name: 'Claude Code (existing)' }).click();
+    await page.getByRole('menuitemradio', { name: 'Terminal' }).click();
     await page.locator(PUSH).waitFor();
     await take(page, PUSH);
     await page.getByRole('alertdialog').waitFor();

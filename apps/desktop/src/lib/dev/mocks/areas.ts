@@ -17,9 +17,7 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { context } from './context';
 import { git } from './git';
-import { library } from './library';
 import { lsp } from './lsp';
-import { mcpLibrary } from './mcpLibrary';
 import { notices } from './notices';
 import { policy } from './policy';
 import { previews } from './previews';
@@ -27,6 +25,7 @@ import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
 import { rules } from './rules';
+import { tools } from './tools';
 import { running } from './running';
 import { session } from './session';
 import { settings } from './settings';
@@ -79,10 +78,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
-  // W4-06: the extension library of an account (its own port, $lib/library/port).
-  library,
-  // W4-07: its MCP servers and registries (their own port, $lib/library/mcpPort).
-  mcpLibrary,
+  // Settings, Tools: an account's servers, skills, plugins and hooks (its own port, $lib/tools/port).
+  tools,
   // W4-08b: the browser pane (its own port, $lib/browser/port).
   browser: browserMocks,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).

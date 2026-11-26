@@ -8,11 +8,11 @@ import { BrowserStore } from '$lib/browser/store.svelte';
 import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
-import { libraryPort } from '$lib/library/port';
-import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
+import { toolsPort } from '$lib/tools/port';
+import { ToolsStore } from '$lib/tools/store.svelte';
 import type { ProfileId } from '$lib/runtime/types';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
@@ -203,11 +203,25 @@ links.pane = {
 };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController((tab) => browser.shown(tab));
-/** The extension library of one account (W4-06): Settings › Tools. */
-export const library = new LibraryStore({
-  port: libraryPort,
-  chatRuns: (profileId) =>
-    [...sessions.live].some(([id, live]) => live.running && app.chat(id)?.session.profileId === profileId),
+/** Settings, Tools: the MCP servers, skills, plugins and hooks of one account. */
+export const tools = new ToolsStore({
+  port: toolsPort,
+  ownSetup,
+  openFile: (file, projectId) => {
+    void Promise.all([import('$lib/workspace/open'), import('$lib/workspace/roots')]).then(
+      ([{ openFile }, { accountFile }]) => {
+        const scope = { kind: 'project' as const, id: projectId ?? '' };
+        const target =
+          file.root.kind === 'account'
+            ? accountFile(scope, file.root, file.path)
+            : { scope, base: file.root.path, path: file.path };
+        openFile(target, null, { mode: 'edit', keep: true });
+        ui.closeSettings();
+      },
+    );
+  },
+  openLink: (url) => void links.request(url),
+  askTrust: (projectId, resume) => sessions.askTrust(projectId, 'tools', resume),
 });
 export const worktrees = new WorktreesStore(runtime, {
   start: (request) => sessions.start(request),

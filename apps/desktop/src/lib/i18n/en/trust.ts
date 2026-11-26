@@ -86,6 +86,7 @@ export const trust = area(['trust.'], {
   'trust.then.branch': 'The new chat starts right after.',
   'trust.then.git': 'Nothing runs yet: you go back to the git hooks dialog.',
   'trust.then.lsp': 'The language server of the open file can start then. It runs code of this project.',
+  'trust.then.tools': 'Your change in Settings, Tools runs right after.',
   'trust.worktreeNote':
     'This is a Monolith worktree’s own folder: it is trusted on its own, apart from the project.',
 });

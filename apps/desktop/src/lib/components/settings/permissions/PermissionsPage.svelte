@@ -14,7 +14,7 @@
   import type { FileProblem } from '$lib/runtime/types';
   import { accounts, rules, settingsAccount, ui } from '$lib/stores';
   import { fileName, problemText, refusalText } from '$lib/tools/file';
-  import AccountPick from '../AccountPick.svelte';
+  import AccountSelect from '../../accounts/AccountSelect.svelte';
   import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
@@ -83,7 +83,11 @@
 </script>
 
 <SettingsPage title={t('settings.nav.permissions')}>
-  {#snippet actions()}<AccountPick />{/snippet}
+  {#snippet actions()}
+    {#if id !== null}
+      <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} data-settings-account />
+    {/if}
+  {/snippet}
   {#if id === null}
     {#if !accounts.ready}
       <Late><LoadingState scale="page" /></Late>
