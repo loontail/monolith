@@ -1,5 +1,6 @@
 //! `tool`: a Bash call (`echo fake-claude`, no approval, unless an ask rule of `--settings`
-//! matches it). `perm`: the same call needs approval (the permission card). `hidden`: it
+//! matches it). With `FAKE_CLAUDE_SETTINGS_RULES` the rules of the settings files decide first
+//! (`rules.rs`). `perm`: the same call needs approval (the permission card). `hidden`: it
 //! needs approval and its input carries a bidi control. `interact`: it needs approval with
 //! `requires_user_interaction: true` (no mode answers it). `touchfile`: a command that changes
 //! a file of the project, `touchbeside` one in the folder beside it; both ask with the real
@@ -26,7 +27,14 @@ impl Chat {
             "tool_use",
             2,
         )?;
-        let asks = if lower.contains("perm") || lower.contains("hidden") || lower.contains("interact") {
+        let settings = self.settings_rule("Bash", command);
+        let asks = if settings == Some("allow") {
+            None
+        } else if settings == Some("ask")
+            || lower.contains("perm")
+            || lower.contains("hidden")
+            || lower.contains("interact")
+        {
             Some(Ask {
                 decision_reason: Some("This command requires approval".into()),
                 decision_reason_type: Some("other"),
@@ -37,6 +45,7 @@ impl Chat {
             self.rule_ask("Bash", command)
         };
         let decision = match asks {
+            _ if settings == Some("deny") => Decision::Deny("Permission to use Bash has been denied.".into()),
             Some(mut ask) => {
                 // V1 (b3-background:20): a command without file changes suggests its rule only.
                 ask.description = Some(description.into());

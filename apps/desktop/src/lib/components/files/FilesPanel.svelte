@@ -2,7 +2,7 @@
   // The Files panel (files-editor.md 2.1-2.3): the field "Find in files" over the tree of the folder
   // the tab on screen belongs to, the results in place of the tree while the field has text, and the
   // Problems and References lists. Each folder keeps its tree and its search for the run; an open
-  // panel watches its folder and counts as a view of the project's Git (its marks stay fresh).
+  // panel watches its folder and looks at the checkouts in it (its marks stay fresh).
   import { tick, untrack } from 'svelte';
   import { EmptyState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -14,7 +14,7 @@
   import { findOf, filesPanel, rootFor, sameWant, trees, wantOf } from '$lib/workspace/filesPanel.svelte';
   import type { ReplacePlan } from '$lib/workspace/find/plan';
   import { escapeRegex } from '$lib/workspace/find/preview';
-  import { marksOf } from '$lib/workspace/gitMarks';
+  import { checkoutsAt, lookAt, marksOf } from '$lib/workspace/gitMarks';
   import { refusals } from '$lib/workspace/refused.svelte';
   import { addProject } from '../shell/actions';
   import type { PanelContext } from '../shell/registry';
@@ -104,14 +104,22 @@
     });
   });
 
-  // Git's marks, fresh while the panel shows.
+  // Git's marks, fresh while the panel shows: the project is watched, and the checkouts that meet the
+  // folder are read.
   $effect(() => {
     const id = project;
     if (!id) return;
     void git.ensure(id);
     return git.attach(id);
   });
-  let marks = $derived(marksOf(project ? git.list(project) : null));
+  // One string, so that a new list with the same checkouts keeps their reads.
+  let checkouts = $derived(project && place ? checkoutsAt(git, project, place.root.path).join('\n') : '');
+  let marked = $derived(checkouts ? checkouts.split('\n') : []);
+  $effect(() => {
+    const ids = marked;
+    return untrack(() => lookAt(git, ids));
+  });
+  let marks = $derived(marksOf(git, marked));
 
   // ---- What a command asked for ----
 

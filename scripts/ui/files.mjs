@@ -1,5 +1,5 @@
 // Scenes of files: the Files panel (its tree, find in files, Problems and References;
-// files-editor.md 2.1-2.3), the viewers opened from the chat, and the language servers' question.
+// files-editor.md 2.1-2.3) and the viewers opened from the chat.
 
 import { findInChat, mock, pause, ref } from './lib.mjs';
 
@@ -316,22 +316,20 @@ export const scenes = {
   }),
 
   // Problems and References in the Files panel, from the mock's Rust server.
-  problems: mock(FILE, async (page) => {
+  'files-problems': mock(FILE, async (page) => {
     await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
     await pause(page, 800);
     await page.keyboard.press('Control+Shift+KeyM');
     await page.locator(`${PANEL} [data-problems] [data-problem]`).first().waitFor({ timeout: 10_000 });
     await pause(page, 500);
   }),
-  references: mock(FILE, async (page) => {
+  'files-references': mock(FILE, async (page) => {
     await pause(page, 800);
     await caretOn(page, 'pub fn size_for', 'size_for');
     await page.keyboard.press('Shift+F12');
     await page.locator(`${PANEL} [data-references] [data-reference]`).first().waitFor({ timeout: 10_000 });
     await pause(page, 600);
   }),
-
-  'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
 
   // W3-06b: chat previews on the dev mocks (`previews` adds m1's turn with rich cards, path
   // links, a local image and formulas). Each viewer opens from a code span in the answer.

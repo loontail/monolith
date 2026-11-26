@@ -193,14 +193,13 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'agent.background.stopped': 'Stopped',
 
   'turn.copy': 'Copy the answer',
-  'turn.changed.one': '1 file changed',
-  'turn.changed': '{count} files changed',
+  'turn.changed': 'Changed files',
+  'turn.changed.deleted': 'deleted',
   'turn.tokens': '{input} in · {output} out',
   'turn.tokensTitle':
     'Input {input}, cache read {cacheRead}, cache write {cacheWrite}, output {output} tokens',
   'turn.thinking': '{tokens} thinking',
   'turn.thinkingTitle': 'Of the output, {tokens} tokens were thinking',
-  'turn.costTitle': 'API-equivalent estimate, not billed on a subscription',
   'turn.failed': 'The turn stopped.',
   'turn.failed.maxTurns': 'It reached the turn limit.',
   'turn.failed.execution': 'An error occurred while it ran.',

@@ -112,11 +112,4 @@ export const shell = area(['shell.'], {
   'shell.command.reopenTab': 'Reopen closed tab',
   'shell.command.openLogs': 'Open logs',
   'shell.command.quit': 'Quit Monolith',
-
-  // Git, until its area draws the tab (GT-2).
-  'shell.git.loading': 'Looking for a repository…',
-  'shell.git.failed': 'Git could not read the project: {reason}',
-  'shell.git.none': 'No repository in this folder',
-  'shell.git.again': 'Try again',
-  'shell.git.repositories': 'Repository',
 });

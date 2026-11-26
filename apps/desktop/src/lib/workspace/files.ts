@@ -1,8 +1,9 @@
 // The app's open-files store, wired to the sessions store and the tab strip.
 
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import { layout, sessions } from '$lib/stores';
+import { layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
+import { followAutosave } from './saving.svelte';
 import { type FileDoc, FilesStore } from './store.svelte';
 import { UntitledTexts } from './untitled.svelte';
 
@@ -40,6 +41,7 @@ layout.closeHooks = {
   dirty: (id) => files.isDirty(id) || untitled.isDirty(id),
 };
 files.closeNow = (ids) => layout.forceClose(ids);
+followAutosave(files, () => settings.get('editor.autosave'));
 
 // The window lost focus: what may autosave, saves (L11).
 if (typeof window !== 'undefined') {

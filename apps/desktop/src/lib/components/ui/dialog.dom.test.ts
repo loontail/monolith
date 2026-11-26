@@ -1,7 +1,7 @@
 // Dialogs (design-system.md 2.10): the parent closes them, and an action that settles takes one
 // click of the user.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Settling from './fixtures/Settling.svelte';
 
@@ -48,6 +48,50 @@ describe('the focus of a dialog', () => {
     await click(button('Cancel'));
     expect(all('[role="dialog"]')).toEqual([]);
     expect(focused()).toBe('opener');
+  });
+});
+
+describe('a steady dialog', () => {
+  it('opens centred, then keeps its top; a new size centres it again', async () => {
+    // happy-dom places nothing: the panel says where it is.
+    let at = { top: 300, height: 200 };
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          ...at,
+          left: 0,
+          width: 440,
+          right: 440,
+          bottom: at.top + at.height,
+          x: 0,
+          y: at.top,
+        }) as DOMRect,
+    );
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => at.height);
+    try {
+      show(Settling, { log, kind: 'steady' });
+      await click('#opener');
+      const overlay = () => $('[data-overlay="dialog"]');
+      expect(overlay().style.paddingTop).toBe('300px');
+      expect(overlay().className).toContain('items-start');
+      expect($('[role="dialog"]').hasAttribute('data-steady')).toBe(true);
+      // Its content grows: the top stays.
+      at = { top: 290, height: 220 };
+      await settle();
+      expect(overlay().style.paddingTop).toBe('300px');
+      // Another size: centred, and kept from there.
+      at = { top: 150, height: 500 };
+      await click('#wider');
+      expect(overlay().style.paddingTop).toBe('150px');
+    } finally {
+      box.mockRestore();
+      tall.mockRestore();
+    }
+    await cleanup();
+    show(Settling, { log, kind: 'form' });
+    await click('#opener');
+    expect($('[data-overlay="dialog"]').style.paddingTop).toBe('');
+    expect($('[role="dialog"]').hasAttribute('data-steady')).toBe(false);
   });
 });
 

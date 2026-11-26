@@ -1,220 +1,200 @@
-// Accounts (profiles) with their sign-in state, and the actions of Settings › Accounts
-// (docs/design/ui-sessions.md 1, brief 5.4). Accounts are identities, never capacity: no
-// action here is ever offered because of a limit or an error (hard constraint 5).
+// The AI accounts (docs/design/redesign/accounts-settings.md 2.5-2.14): the core's views of them, read
+// again whenever it says one changed, what the user does with them, and the account a new chat starts
+// under. Accounts are identities, never capacity: nothing here reads a limit, and no action is offered
+// because of one or of an error (hard constraint 5).
 
-import { AddAccountFlow } from '$lib/accounts/flow.svelte';
-import { viewFromProfile } from '$lib/accounts/model';
-import {
-  accountContradiction,
-  defaultProfile,
-  resolveAccount,
-  type AccountInputs,
-  type AccountReason,
-} from '$lib/chats';
-import type { MessageKey, Params } from '$lib/i18n/index.svelte';
-import type { Profile, SessionListItem } from '$lib/ipc/client';
+import { resolveAccount } from '$lib/accounts/resolve';
+import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
-import {
-  NO_ACCOUNT_SETTINGS,
-  type AccountKind,
-  type AccountSettings,
-  type CliInfo,
-  type CommandError,
-  type FolderRule,
-  type ProfileFeature,
-  type ProfileId,
-  type ProfileView,
-  type ProjectId,
-  type Result,
-  type RuntimeStatus,
-  type SessionId,
-  type TerminalCommand,
+import type {
+  CliInfo,
+  CommandError,
+  ProfileId,
+  ProfileView,
+  Result,
+  RuntimeStatus,
+  SessionId,
+  TerminalCommand,
 } from '$lib/runtime/types';
-import type { NoticeStore } from './notices.svelte';
+import type { LinkStore } from './link.svelte';
 
-export interface ProfileList {
-  readonly profiles: readonly Profile[];
-  reloadProfiles(): Promise<void>;
+/** What a dialog asks about an account. */
+export type AccountQuestion = 'signOut' | 'remove' | 'useIt' | 'signInAgain';
+
+export interface AccountDialog {
+  kind: AccountQuestion;
+  id: ProfileId;
+  /** Where the sign-in shows that follows `signInAgain`. */
+  place: 'dialog' | 'card';
 }
 
-type Translate = (key: MessageKey, params?: Params) => string;
-
-export type AccountAction = 'update' | 'logout' | 'remove';
+export interface AccountsDeps {
+  rt(): Runtime;
+  link(): LinkStore;
+  /** The chats carry their account's name and colour. */
+  reloadSessions(): Promise<void>;
+}
 
 export class AccountsStore {
-  /** Views from the runtime (`profiles_list`); empty without it. */
+  /** The core's views (`profiles_list`), in the order they were linked. */
   views = $state.raw<ProfileView[]>([]);
-  /** The account an action runs for, and which action. */
-  busy = $state.raw<{ id: ProfileId; action: AccountAction } | null>(null);
-  /** A re-sign-in that replaces the login the user's own terminal uses, waiting for "yes". */
-  reloginConfirm = $state.raw<ProfileView | null>(null);
-  /** The folder rules and the project defaults (W3-04): what new chats start with. */
-  settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
+  /** Why they could not be read. */
+  failed = $state.raw<CommandError | null>(null);
+  /** The account the last chat of each project started under. */
+  memory = $state.raw<Readonly<Partial<Record<ProjectId, ProfileId>>>>({});
+  /** The question that is open. */
+  dialog = $state.raw<AccountDialog | null>(null);
+  /** Its answer is on its way. */
+  busy = $state(false);
+  /** Why it was not done. */
+  refused = $state.raw<CommandError | null>(null);
   /** The chat whose "Continue in a terminal…" dialog is open. */
   terminalFor = $state<SessionId | null>(null);
-  /** The views were asked for once (`load`), whatever the answer. */
+  /** They were asked for once, whatever the answer. */
   #settled = $state(false);
-  readonly flow: AddAccountFlow;
+  #listening = false;
 
-  readonly #rt: () => Runtime;
-  readonly #list: ProfileList;
-  readonly #notices: NoticeStore;
-  readonly #t: Translate;
+  readonly #deps: AccountsDeps;
 
-  constructor(rt: () => Runtime, list: ProfileList, notices: NoticeStore, t: Translate) {
-    this.#rt = rt;
-    this.#list = list;
-    this.#notices = notices;
-    this.#t = t;
-    this.flow = new AddAccountFlow(() => this.#rt().profiles, { changed: () => this.reload() });
-  }
-
-  /** Adding and signing in need the session runtime. */
-  get canAdd(): boolean {
-    return this.#rt().available;
+  constructor(deps: AccountsDeps) {
+    this.#deps = deps;
   }
 
   /** Every account, removed ones last. */
   get list(): ProfileView[] {
-    const views = this.#rt().available ? this.views : this.#list.profiles.map(viewFromProfile);
-    return [...views].sort((a, b) => Number(a.removed) - Number(b.removed));
+    return [...this.views].sort((a, b) => Number(a.removed) - Number(b.removed));
   }
 
-  /**
-   * The accounts the composer and the home steps list (profiles.md T2-T4): every
-   * account that was not removed, with its live sign-in state (`profiles_list`), never the
-   * pin's.
-   */
+  /** The accounts that were not removed, in the order they were linked. */
   get live(): ProfileView[] {
-    return this.list.filter((v) => !v.removed);
+    return this.views.filter((v) => !v.removed);
   }
 
-  /** The live list is known: the runtime answered once (or there is no runtime to ask). */
+  /** The list is known: the runtime answered once, or there is none to ask. */
   get ready(): boolean {
-    return !this.#rt().available || this.#settled;
+    return !this.#deps.rt().available || this.#settled;
   }
 
-  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
-  defaultView(saved: string | null): ProfileView | null {
-    return defaultProfile(this.live, saved);
+  view(id: ProfileId | null | undefined): ProfileView | undefined {
+    return id ? this.views.find((v) => v.profile.id === id) : undefined;
   }
 
-  view(id: ProfileId): ProfileView | undefined {
-    return this.list.find((v) => v.profile.id === id);
-  }
+  // ---- Reading ----
 
-  /** The project's own default account, if it has one (it may have been removed since). */
-  projectDefault(projectId: ProjectId | null): ProfileId | null {
-    if (!projectId) return null;
-    return this.settings.projectDefaults.find((d) => d.projectId === projectId)?.profileId ?? null;
-  }
-
-  /** What `resolveAccount` reads, for a new chat in `project` (the home composer). */
-  inputs(
-    pick: ProfileId | null,
-    project: { id: ProjectId; path: string } | null,
-    chats: readonly SessionListItem[],
-    saved: string | null,
-  ): AccountInputs<ProfileView> {
-    return {
-      views: this.list,
-      pick,
-      project,
-      projectDefaults: this.settings.projectDefaults,
-      rules: this.settings.rules,
-      chats,
-      saved,
-    };
-  }
-
-  /** A new chat's account and why (profiles.md 3.2): never from usage, limits or errors. */
-  resolve(inputs: AccountInputs<ProfileView>): { view: ProfileView; reason: AccountReason } | null {
-    return resolveAccount(inputs);
-  }
-
-  contradiction(inputs: AccountInputs<ProfileView>) {
-    return accountContradiction(inputs);
-  }
-
+  /** The accounts and the projects' memory, read again whenever the core says one changed. */
   async load(): Promise<void> {
-    if (!this.#rt().available) return;
-    try {
-      const [result] = await Promise.all([call(() => this.#rt().profiles.list()), this.loadSettings()]);
-      if (result.status === 'ok') this.views = result.data;
-    } finally {
-      this.#settled = true;
+    if (!this.#deps.rt().available) return;
+    if (!this.#listening) {
+      this.#listening = true;
+      this.#deps.rt().profiles.onChanged(() => void this.reload());
     }
+    await this.reload();
   }
 
-  /** The views only (Settings › Accounts reads them again when it opens). */
-  async loadViews(): Promise<void> {
-    if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.list());
-    if (result.status === 'ok') this.views = result.data;
+  async reload(): Promise<void> {
+    if (!this.#deps.rt().available) return;
+    const [views, memory] = await Promise.all([
+      call(() => this.#deps.rt().profiles.list()),
+      call(() => this.#deps.rt().profiles.projectAccounts()),
+    ]);
+    if (views.status === 'ok') {
+      this.views = views.data;
+      this.failed = null;
+    } else this.failed = views.error;
+    if (memory.status === 'ok') this.memory = memory.data;
+    this.#settled = true;
   }
 
-  async loadSettings(): Promise<void> {
-    if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.accountSettings());
-    if (result.status === 'ok') this.settings = result.data;
+  /** The account a new chat in `project` starts under (A9); `pick`: the draft's own. */
+  resolve(
+    pick: ProfileId | null,
+    project: ProjectId | null,
+    chats: readonly SessionListItem[],
+  ): ProfileView | null {
+    return resolveAccount({ views: this.views, pick, project, memory: this.memory, chats });
   }
 
-  /**
-   * "Use <account> for every new chat in <project>" (the user's click; null clears it). It
-   * never changes the global default.
-   */
-  async setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<boolean> {
-    const result = await call(() => this.#rt().profiles.setProjectDefault(projectId, profileId));
-    if (result.status === 'error') {
-      this.#notices.push(
-        'error',
-        this.#t('account.error.projectDefault', { message: errorText(result.error) }),
-      );
-      return false;
+  // ---- What the user does ----
+
+  /** Links a new account; `then`: what asked for it wants it. */
+  openLink(then: ((id: ProfileId) => void) | null = null): void {
+    this.#deps.link().open(then);
+  }
+
+  /** The account's sign-in; with running chats after a question. */
+  async signInAgain(id: ProfileId, place: 'dialog' | 'card' = 'dialog'): Promise<void> {
+    const link = this.#deps.link();
+    if (!link.busy(id)) {
+      // Whether its chats run now.
+      await this.reload();
+      const view = this.view(id);
+      if (!view || view.removed) return;
+      if (view.runningSessions > 0) {
+        this.ask('signInAgain', id, place);
+        return;
+      }
     }
-    this.settings = result.data;
-    return true;
+    link.again(id, place);
   }
 
-  /** Saves the folder rules; returns the refusal (shown in the editor) or null. */
-  async setRules(rules: FolderRule[]): Promise<CommandError | null> {
-    const result = await call(() => this.#rt().profiles.setRules(rules));
+  /** Renames; what the core said when it did not. */
+  async rename(id: ProfileId, label: string): Promise<CommandError | null> {
+    const result = await call(() => this.#deps.rt().profiles.rename(id, label.trim()));
     if (result.status === 'error') return result.error;
-    this.settings = result.data;
+    this.#take(result.data);
+    await this.#deps.reloadSessions();
     return null;
   }
 
-  /** The kind the user confirms, with the organization answers. */
-  async setKind(id: ProfileId, kind: AccountKind, zdr: boolean | null, hipaa: boolean | null) {
-    const result = await call(() => this.#rt().profiles.setKind(id, kind, zdr, hipaa));
-    if (result.status === 'error') {
-      this.#notices.push('error', this.#t('account.error.kind', { message: errorText(result.error) }));
-      return false;
-    }
-    const view = result.data;
-    this.views = this.views.map((v) => (v.profile.id === id ? view : v));
-    return true;
+  ask(kind: AccountQuestion, id: ProfileId, place: 'dialog' | 'card' = 'dialog'): void {
+    this.refused = null;
+    this.dialog = { kind, id, place };
+    // Whether its chats run now.
+    void this.reload();
   }
 
-  /**
-   * A switch the user set for an account ("Show Claude's checklist", W3-01c): from each of
-   * its chats' next start. False when it was refused (a notice says why).
-   */
-  async setFeature(id: ProfileId, feature: ProfileFeature, on: boolean): Promise<boolean> {
-    const result = await call(() => this.#rt().profiles.setFeature(id, feature, on));
-    if (result.status === 'error') {
-      this.#notices.push('error', this.#t('account.error.feature', { message: errorText(result.error) }));
-      return false;
-    }
-    const view = result.data;
-    this.views = this.views.map((v) => (v.profile.id === id ? view : v));
-    return true;
+  dismiss(): void {
+    if (this.busy) return;
+    this.dialog = null;
+    this.refused = null;
   }
 
-  /** "Continue in a terminal…": the command lines for the chat (a read). */
+  /** "Yes" in the open question; a failure stays in it. */
+  async confirm(): Promise<void> {
+    const asked = this.dialog;
+    const view = this.view(asked?.id);
+    if (!asked || !view || this.busy) return;
+    const stop = view.runningSessions > 0;
+    const { profiles } = this.#deps.rt();
+    if (asked.kind === 'signInAgain') {
+      this.dialog = null;
+      this.#deps.link().again(asked.id, asked.place, stop);
+      return;
+    }
+    this.busy = true;
+    this.refused = null;
+    const result: Result<ProfileView | null> = await call<ProfileView | null>(() => {
+      if (asked.kind === 'signOut') return profiles.logout(asked.id, stop);
+      if (asked.kind === 'remove') return profiles.remove(asked.id, stop);
+      return profiles.checkSignIn(asked.id, { view });
+    });
+    await this.reload();
+    if (result.status === 'ok' && asked.kind === 'remove') await this.#deps.reloadSessions();
+    this.busy = false;
+    if (result.status === 'ok') this.dialog = null;
+    else this.refused = result.error;
+  }
+
+  #take(view: ProfileView): void {
+    this.views = this.views.map((v) => (v.profile.id === view.profile.id ? view : v));
+  }
+
+  // ---- Continue in a terminal (the chat's) ----
+
+  /** The command lines for the chat (a read). */
   terminalCommand(id: SessionId): Promise<Result<TerminalCommand>> {
-    return call(() => this.#rt().sessions.terminalCommand(id));
+    return call(() => this.#deps.rt().sessions.terminalCommand(id));
   }
 
   openTerminal(id: SessionId): void {
@@ -224,76 +204,11 @@ export class AccountsStore {
   closeTerminal(): void {
     this.terminalFor = null;
   }
-
-  /** Both lists: the views here and the raw profiles of the sidebar and composer. */
-  async reload(): Promise<void> {
-    await Promise.all([this.load(), this.#list.reloadProfiles()]);
-  }
-
-  openAdd(): void {
-    this.flow.start(this.list.map((v) => ({ label: v.profile.label, color: v.profile.color })));
-  }
-
-  /** Signing in again; for the adopted default login only after the user confirmed. */
-  signInAgain(view: ProfileView): void {
-    if (view.reloginReplacesSystemLogin) {
-      this.reloginConfirm = view;
-      return;
-    }
-    this.flow.startSignIn(view);
-  }
-
-  confirmSignInAgain(): void {
-    const view = this.reloginConfirm;
-    this.reloginConfirm = null;
-    if (view) this.flow.startSignIn(view);
-  }
-
-  cancelSignInAgain(): void {
-    this.reloginConfirm = null;
-  }
-
-  async update(id: ProfileId, label: string, color: string): Promise<boolean> {
-    return this.#act(
-      id,
-      'update',
-      () => this.#rt().profiles.update(id, label.trim(), color),
-      'account.error.update',
-    );
-  }
-
-  async logout(id: ProfileId): Promise<boolean> {
-    return this.#act(id, 'logout', () => this.#rt().profiles.logout(id), 'account.error.logout');
-  }
-
-  async remove(id: ProfileId): Promise<boolean> {
-    return this.#act(id, 'remove', () => this.#rt().profiles.remove(id), 'account.error.remove');
-  }
-
-  async #act<T>(id: ProfileId, action: AccountAction, run: () => Promise<Result<T>>, errorKey: MessageKey) {
-    if (this.busy) return false;
-    this.busy = { id, action };
-    try {
-      const result = await call(run);
-      if (result.status === 'error') {
-        this.#notices.push('error', this.#t(errorKey, { message: errorText(result.error) }));
-        return false;
-      }
-      await this.reload();
-      return true;
-    } finally {
-      this.busy = null;
-    }
-  }
-}
-
-function errorText(error: CommandError): string {
-  return error.message || error.code || error.kind;
 }
 
 /**
- * The installed CLI as `cli_status` reports it (Settings › Command line, the DEV tag), and
- * the runtime's own state (`runtime_status`: its warnings join the title bar's).
+ * The installed CLI as `cli_status` reports it (Settings › About, linking an account), and the
+ * runtime's own state (`runtime_status`).
  */
 export class CliStore {
   info = $state.raw<CliInfo | null>(null);

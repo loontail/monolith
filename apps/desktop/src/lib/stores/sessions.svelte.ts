@@ -187,9 +187,10 @@ export interface TrustPrompt {
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
-   * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
+   * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
+   * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git' | 'lsp';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'lsp' | 'settings';
 }
 
 export interface SessionHooks {
@@ -215,6 +216,8 @@ export interface SessionHooks {
   profileOf?(id: SessionId): ProfileId | null;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
+  /** A new chat started and its first message went out. */
+  started?(): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
 }
@@ -285,15 +288,7 @@ export class SessionsStore {
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
-    this.#parts = [
-      this.cards,
-      this.bypass,
-      this.options,
-      this.activity,
-      this.extensions,
-      this.alerts,
-      this.usage,
-    ];
+    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
   }
 
   get available(): boolean {
@@ -897,6 +892,26 @@ export class SessionsStore {
         busy: false,
         error: result.error,
       };
+      return false;
+    }
+    const resume = this.#afterTrust;
+    this.#afterTrust = null;
+    this.trust = null;
+    await resume?.();
+    return true;
+  }
+
+  /**
+   * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
+   * mods goes. What runs goes on; the next start asks.
+   */
+  async revokeTrust(): Promise<boolean> {
+    const prompt = this.trust;
+    if (!prompt || prompt.then !== 'settings' || prompt.busy) return false;
+    this.trust = { ...prompt, busy: true, error: null };
+    const result = await call(() => this.#rt().trust.revoke(prompt.projectId));
+    if (result.status === 'error') {
+      this.trust = { ...prompt, busy: false, error: result.error };
       return false;
     }
     const resume = this.#afterTrust;

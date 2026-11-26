@@ -63,6 +63,9 @@
   <Menu.Pick value="personal" mark="needsYou" onselect={() => log('personal')}>Claude Personal</Menu.Pick>
   <Menu.Pick value="off" why="Off for Claude Work chats">Claude Client</Menu.Pick>
   <Menu.Pick value="busy" busy>Claude Shared</Menu.Pick>
+  <Menu.Pick value="side" detail="Signing in" tone="attention" working onselect={() => log('side')}>
+    Claude Side
+  </Menu.Pick>
 {/snippet}
 
 <Menu.Root kind="pick">
@@ -99,6 +102,13 @@
     />
     <Menu.Toggle bind:checked={on}>Word wrap</Menu.Toggle>
     <Menu.Item disabled onselect={() => log('never')}>Disabled</Menu.Item>
+    <Menu.Sub>
+      <Menu.SubTrigger>Ignore</Menu.SubTrigger>
+      <Menu.SubContent label="Ignore">
+        <Menu.Item onselect={() => log('ignore file')}>This file</Menu.Item>
+        <Menu.Item onselect={() => log('ignore folder')}>This folder</Menu.Item>
+      </Menu.SubContent>
+    </Menu.Sub>
     <Menu.Item danger onselect={() => log('delete')}>Delete…</Menu.Item>
   </Menu.Content>
 </Menu.Root>

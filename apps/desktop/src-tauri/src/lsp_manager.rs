@@ -1,11 +1,9 @@
-//! The language-server manager's IPC (W4-12; ADR 0014; docs/design/lsp.md): Settings ›
-//! Language servers, the first-open prompt, and the stdio host W4-10's editor client uses.
+//! The language-server manager's IPC (ADR 0014; docs/design/lsp.md): the languages of Settings ›
+//! Editor and terminal, and the stdio host the editor's client uses.
 //!
-//! What may reach the network: `lsp_install`, `lsp_install_update` and `lsp_check_updates`,
-//! each a click (a `UserClick` made here and nowhere else; the source scan in the tests below
-//! checks it), and the opt-in daily update check at startup, off by default. Every other
-//! command is local. The downloads run in Rust; the webview never fetches and never supplies a
-//! hash.
+//! What may reach the network: `lsp_install`, on a click (a `UserClick` made here and nowhere
+//! else; the source scan in the tests below checks it). Every other command is local. The
+//! downloads run in Rust; the webview never fetches and never supplies a hash or a path.
 //!
 //! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate) and the user's
 //! first-start confirmation for exactly that server, command line and folder (L16), recorded
@@ -25,13 +23,11 @@ use std::time::Duration;
 
 use monolith_core::{Paths, Project, ProjectId, Timestamp, Worktree, WorktreeId};
 use monolith_lsp_manager::catalog::Catalog;
-use monolith_lsp_manager::grant::{CheckGrant, UserClick};
+use monolith_lsp_manager::grant::UserClick;
 use monolith_lsp_manager::host::{Host, HostEvent, HostKey, HostRegistry, HostSink};
 use monolith_lsp_manager::install::Progress;
 use monolith_lsp_manager::launch::{ServerLaunch, server_env};
-use monolith_lsp_manager::state::{Choice, PromptAnswer, RuntimeChoice};
-use monolith_lsp_manager::updates::UpdateStatus;
-use monolith_lsp_manager::{Fetcher, InstalledView, Manager, ManagerError, Overview, PromptView};
+use monolith_lsp_manager::{Fetcher, Manager, ManagerError, Overview};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
@@ -45,6 +41,8 @@ const STOP_GRACE: Duration = Duration::from_secs(2);
 pub struct LspState {
     pub manager: Arc<Manager>,
     pub hosts: HostRegistry,
+    /// The environment servers and detection see.
+    env: fn() -> Vec<(String, String)>,
     /// Servers started in this run (the gates' tests count them).
     pub spawns: AtomicU64,
     /// Held while a start checks for a running server and spawns one, so two starts at once
@@ -66,22 +64,19 @@ impl LspState {
         LspState {
             manager: Arc::new(manager),
             hosts: HostRegistry::default(),
+            env: base_env,
             spawns: AtomicU64::new(0),
             starting: std::sync::Mutex::new(()),
         }
     }
 
-    /// At startup: the opt-in daily update check, when the user turned it on (off by
-    /// default). It only checks; installing stays a click.
-    pub fn startup(&self) {
-        let now = monolith_lsp_manager::store::now_ms();
-        if let Some(due) = self.manager.startup(now) {
-            let manager = Arc::clone(&self.manager);
-            let spawned = std::thread::Builder::new().name("lsp-update-check".into()).spawn(move || {
-                manager.check_updates(&CheckGrant::Scheduled(&due), None);
-            });
-            if let Err(e) = spawned {
-                tracing::warn!(error = %e, "language servers: cannot start the update check");
+    /// Ends the servers that run in `folders` (a project's and its worktrees'): the user took their
+    /// trust back, or the project left.
+    pub fn stop_in(&self, folders: &[PathBuf]) {
+        for host in self.hosts.all() {
+            if folders.iter().any(|f| crate::projects::is_within(&host.key.root, f)) {
+                host.stop(STOP_GRACE);
+                self.hosts.remove(&host.id);
             }
         }
     }
@@ -94,8 +89,7 @@ impl LspState {
 
 fn error(e: ManagerError) -> CommandError {
     let kind = match &e {
-        ManagerError::UnknownServer(_) | ManagerError::UnknownLanguage(_) => CommandErrorKind::NotFound,
-        ManagerError::InvalidChoice(_) => CommandErrorKind::InvalidValue,
+        ManagerError::UnknownLanguage(_) => CommandErrorKind::NotFound,
         ManagerError::Io(_) => CommandErrorKind::Platform,
         _ => CommandErrorKind::Refused,
     };
@@ -132,192 +126,84 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(f).await.map_err(CommandError::join)?
 }
 
-// ---- Settings › Language servers ----
+// ---- Settings › Editor and terminal ----
 
-/// Everything Settings › Language servers shows: the catalog, installs, disk use, what
-/// detection found, the choices. Local only: opening Settings makes no request.
+/// The languages: each one's server, where it is and whether it runs. Local only: opening
+/// Settings makes no request.
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_overview(lsp: State<'_, Arc<LspState>>) -> Result<Overview, CommandError> {
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || Ok(manager.overview(&base_env()))).await
+    let state = Arc::clone(&lsp);
+    blocking(move || Ok(state.manager.overview(&(state.env)()))).await
 }
 
-/// "Download" / "Reinstall" (a click): downloads the catalog's version from its official
-/// source, verifies it and installs it. Progress arrives on `on_progress`.
+/// A language's switch (a click). For a server found on this PC the click is the consent to run
+/// exactly the program found now.
+#[tauri::command]
+#[specta::specta]
+pub async fn lsp_language_set(
+    lsp: State<'_, Arc<LspState>>,
+    language: String,
+    on: bool,
+) -> Result<Overview, CommandError> {
+    let click = UserClick::clicked("lsp_language_set");
+    let state = Arc::clone(&lsp);
+    blocking(move || {
+        let env = (state.env)();
+        state.manager.set_on(&click, &language, on, &env).map_err(error)?;
+        Ok(state.manager.overview(&env))
+    })
+    .await
+}
+
+/// Install, Update or repair (a click): downloads the catalog's version of the language's server
+/// with what it needs from their official sources, verifies and installs them (Go's server is
+/// built by the user's own Go), and switches the language on. Progress arrives on `on_progress`.
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_install(
     lsp: State<'_, Arc<LspState>>,
-    server_id: String,
+    language: String,
     on_progress: Channel<Progress>,
-) -> Result<InstalledView, CommandError> {
+) -> Result<Overview, CommandError> {
     let click = UserClick::clicked("lsp_install");
-    let manager = Arc::clone(&lsp.manager);
+    let state = Arc::clone(&lsp);
     blocking(move || {
         let progress = move |p: Progress| {
             let _ = on_progress.send(p);
         };
-        manager.install(&click, &server_id, &progress, &base_env()).map_err(error)
+        let env = (state.env)();
+        state.manager.install(&click, &language, &progress, &env).map_err(error)?;
+        Ok(state.manager.overview(&env))
     })
     .await
 }
 
-/// "Install <version>" after a check found a newer version with its publisher's digest (a
-/// click). The digests come from that check, never from the webview.
+/// "Cancel" during an install (a click). Returns whether one was running.
 #[tauri::command]
 #[specta::specta]
-pub async fn lsp_install_update(
-    lsp: State<'_, Arc<LspState>>,
-    server_id: String,
-    on_progress: Channel<Progress>,
-) -> Result<InstalledView, CommandError> {
-    let click = UserClick::clicked("lsp_install_update");
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || {
-        let progress = move |p: Progress| {
-            let _ = on_progress.send(p);
-        };
-        manager.install_update(&click, &server_id, &progress, &base_env()).map_err(error)
-    })
-    .await
-}
-
-/// "Cancel" during a download (a click). Returns whether an install was running.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_cancel_install(lsp: State<'_, Arc<LspState>>, server_id: String) -> Result<bool, CommandError> {
+pub async fn lsp_cancel_install(lsp: State<'_, Arc<LspState>>, language: String) -> Result<bool, CommandError> {
     let click = UserClick::clicked("lsp_cancel_install");
-    Ok(lsp.manager.cancel(&click, &server_id))
+    lsp.manager.cancel(&click, &language).map_err(error)
 }
 
-/// "Remove" (a click): stops the server's running instances, then deletes every installed
-/// version. Returns the bytes freed.
+/// "Remove" (a click): stops the running instances of the language's server, then deletes it, and
+/// Monolith's Node.js when nothing else needs it.
 #[tauri::command]
 #[specta::specta]
-pub async fn lsp_remove(lsp: State<'_, Arc<LspState>>, server_id: String) -> Result<u64, CommandError> {
+pub async fn lsp_remove(lsp: State<'_, Arc<LspState>>, language: String) -> Result<Overview, CommandError> {
     let click = UserClick::clicked("lsp_remove");
     let state = Arc::clone(&lsp);
     blocking(move || {
+        let server = state.manager.catalog().for_language(&language).map(|s| s.id.clone());
         for host in state.hosts.all() {
-            if host.launch.server == server_id
-                || (server_id == "node" && host.launch.program.to_string_lossy().contains("\\lsp\\node\\"))
-            {
+            if Some(&host.launch.server) == server.as_ref() {
                 host.stop(STOP_GRACE);
                 state.hosts.remove(&host.id);
             }
         }
-        state.manager.remove(&click, &server_id).map_err(error)
-    })
-    .await
-}
-
-/// One server's answer from "Check for updates".
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateItem {
-    pub server: String,
-    pub status: UpdateStatus,
-}
-
-/// "Check for updates" (a click): asks each entry's update source (all entries, or
-/// `server_ids`). Installing a newer version is a separate click.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_check_updates(
-    lsp: State<'_, Arc<LspState>>,
-    server_ids: Option<Vec<String>>,
-) -> Result<Vec<UpdateItem>, CommandError> {
-    let click = UserClick::clicked("lsp_check_updates");
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || {
-        let grant = CheckGrant::Click(&click);
-        Ok(manager
-            .check_updates(&grant, server_ids.as_deref())
-            .into_iter()
-            .map(|(server, status)| UpdateItem { server, status })
-            .collect())
-    })
-    .await
-}
-
-/// "Check for language-server updates when Monolith starts" (a click; off by default).
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_set_check_on_start(lsp: State<'_, Arc<LspState>>, enabled: bool) -> Result<(), CommandError> {
-    let click = UserClick::clicked("lsp_set_check_on_start");
-    lsp.manager.set_check_on_start(&click, enabled).map_err(error)
-}
-
-/// Which server runs for a language (a click): Managed, an Installed path detection found, a
-/// Custom `.exe` with arguments, or none.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_set_choice(
-    lsp: State<'_, Arc<LspState>>,
-    language: String,
-    choice: Option<Choice>,
-) -> Result<(), CommandError> {
-    let click = UserClick::clicked("lsp_set_choice");
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || manager.set_choice(&click, &language, choice, &base_env()).map_err(error)).await
-}
-
-/// "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
-/// the version it printed; `None` returns to Monolith's own Node.js.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_use_installed_node(
-    lsp: State<'_, Arc<LspState>>,
-    path: Option<String>,
-) -> Result<Option<String>, CommandError> {
-    let click = UserClick::clicked("lsp_use_installed_node");
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || {
-        let Some(path) = path else {
-            manager.set_runtime(&click, "node", None).map_err(error)?;
-            return Ok(None);
-        };
-        let env = base_env();
-        let found =
-            monolith_lsp_manager::detect::detect_runtime("node", &env, &monolith_lsp_manager::detect::RealFiles);
-        if !found.iter().any(|p| p.as_os_str().eq_ignore_ascii_case(&path)) {
-            return Err(CommandError::invalid("that node.exe was not found"));
-        }
-        let version = monolith_lsp_manager::probe_node(std::path::Path::new(&path), &env).map_err(error)?;
-        manager
-            .set_runtime(&click, "node", Some(RuntimeChoice::Installed { path, version: version.clone() }))
-            .map_err(error)?;
-        Ok(Some(version))
-    })
-    .await
-}
-
-// ---- The first-open prompt (W3-14 asks when a file of a language opens) ----
-
-/// Whether to ask "Install the <language> language server …?" now, with what it would
-/// install. Local only.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_prompt(lsp: State<'_, Arc<LspState>>, language: String) -> Result<PromptView, CommandError> {
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || manager.prompt(&language, &base_env()).map_err(error)).await
-}
-
-/// The user's answer (a click). "Download and use" records the choice; the UI's next call,
-/// from the same click, is `lsp_install`. "Never" sticks across restarts.
-#[tauri::command]
-#[specta::specta]
-pub async fn lsp_prompt_answer(
-    lsp: State<'_, Arc<LspState>>,
-    language: String,
-    answer: PromptAnswer,
-    installed_path: Option<String>,
-) -> Result<(), CommandError> {
-    let click = UserClick::clicked("lsp_prompt_answer");
-    let manager = Arc::clone(&lsp.manager);
-    blocking(move || {
-        manager.answer_prompt(&click, &language, answer, installed_path.as_deref(), &base_env()).map_err(error)
+        state.manager.remove(&click, &language).map_err(error)?;
+        Ok(state.manager.overview(&(state.env)()))
     })
     .await
 }
@@ -439,13 +325,13 @@ pub(crate) fn project_local(launch: &ServerLaunch, root: &Path) -> bool {
 
 fn preview(
     rt: &Runtime,
-    manager: &Manager,
+    state: &LspState,
     language: &str,
     project_id: &ProjectId,
     worktree_id: Option<&WorktreeId>,
 ) -> Result<(LaunchPreview, String, Project, Option<Worktree>, PathBuf), CommandError> {
     let (project, worktree, root) = place(rt, project_id, worktree_id)?;
-    let launch = manager.resolve(language, &root, &base_env()).map_err(error)?;
+    let launch = state.manager.resolve(language, &root, &(state.env)()).map_err(error)?;
     let fingerprint = launch.fingerprint();
     let key = confirm_key(&project, worktree.as_ref(), &launch.server);
     let trusted = crate::trust::require_trusted_in(rt, &project, worktree.as_ref()).is_ok();
@@ -472,8 +358,8 @@ pub async fn lsp_launch_preview(
     project_id: ProjectId,
     worktree_id: Option<WorktreeId>,
 ) -> Result<LaunchPreview, CommandError> {
-    let (rt, manager) = (Arc::clone(&rt), Arc::clone(&lsp.manager));
-    blocking(move || preview(&rt, &manager, &language, &project_id, worktree_id.as_ref()).map(|p| p.0)).await
+    let (rt, state) = (Arc::clone(&rt), Arc::clone(&lsp));
+    blocking(move || preview(&rt, &state, &language, &project_id, worktree_id.as_ref()).map(|p| p.0)).await
 }
 
 /// The user's first-start confirmation (a click, L16) for exactly the launch the dialog
@@ -490,8 +376,8 @@ pub async fn lsp_confirm_start(
     fingerprint: String,
 ) -> Result<LaunchPreview, CommandError> {
     let click = UserClick::clicked("lsp_confirm_start");
-    let (rt, manager) = (Arc::clone(&rt), Arc::clone(&lsp.manager));
-    blocking(move || confirm_start(&rt, &manager, &click, &language, &project_id, worktree_id.as_ref(), fingerprint))
+    let (rt, state) = (Arc::clone(&rt), Arc::clone(&lsp));
+    blocking(move || confirm_start(&rt, &state, &click, &language, &project_id, worktree_id.as_ref(), fingerprint))
         .await
 }
 
@@ -499,14 +385,14 @@ pub async fn lsp_confirm_start(
 /// from `lsp_confirm_start`).
 pub(crate) fn confirm_start(
     rt: &Runtime,
-    manager: &Manager,
+    state: &LspState,
     click: &UserClick,
     language: &str,
     project_id: &ProjectId,
     worktree_id: Option<&WorktreeId>,
     fingerprint: String,
 ) -> Result<LaunchPreview, CommandError> {
-    let (mut p, key, project, worktree, _) = preview(rt, manager, language, project_id, worktree_id)?;
+    let (mut p, key, project, worktree, _) = preview(rt, state, language, project_id, worktree_id)?;
     crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
     if p.fingerprint != fingerprint {
         return Err(CommandError::refused("launchChanged", "the server's command line changed; review it again"));
@@ -540,7 +426,7 @@ pub(crate) fn start_host(
     worktree_id: Option<&WorktreeId>,
     sink: Arc<dyn HostSink>,
 ) -> Result<HostInfo, CommandError> {
-    let (p, _, project, worktree, root) = preview(rt, &state.manager, language, project_id, worktree_id)?;
+    let (p, _, project, worktree, root) = preview(rt, state, language, project_id, worktree_id)?;
     crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
     if !p.confirmed {
         return Err(CommandError::refused(
@@ -554,7 +440,7 @@ pub(crate) fn start_host(
         host.attach(sink);
         return Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: true });
     }
-    let env = server_env(&base_env(), &p.launch.env_additions);
+    let env = server_env(&(state.env)(), &p.launch.env_additions);
     state.spawns.fetch_add(1, Ordering::SeqCst);
     let host = Host::start(key, p.launch, env, root, sink).map_err(host_error)?;
     state.hosts.insert(Arc::clone(&host));
@@ -642,7 +528,7 @@ mod tests {
             assert!(line.contains(&format!("\"{name}\"")), "the click names its command: {name}");
             seen += 1;
         }
-        assert_eq!(seen, 10, "every state-changing or network command makes its click");
+        assert_eq!(seen, 5, "every state-changing or network command makes its click");
         // Nothing else in the desktop creates one.
         for entry in walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {
             if entry.ends_with("lsp_manager.rs") {
@@ -650,7 +536,6 @@ mod tests {
             }
             let other = std::fs::read_to_string(&entry).unwrap();
             assert!(!other.contains("UserClick::clicked("), "{}", entry.display());
-            assert!(!other.contains("ScheduledCheck"), "{}", entry.display());
         }
     }
 
@@ -693,10 +578,23 @@ mod tests {
     }
 
     struct World {
-        _tmp: tempfile::TempDir,
+        tmp: tempfile::TempDir,
         rt: Arc<Runtime>,
         lsp: LspState,
         project: Project,
+    }
+
+    thread_local! {
+        /// The folder on PATH of the test that runs on this thread.
+        static PATH: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
+    }
+
+    fn test_env() -> Vec<(String, String)> {
+        let path = PATH.with_borrow(|p| p.display().to_string());
+        let mut env: Vec<(String, String)> =
+            base_env().into_iter().filter(|(k, _)| !k.eq_ignore_ascii_case("PATH")).collect();
+        env.push(("PATH".into(), path));
+        env
     }
 
     fn world() -> World {
@@ -707,8 +605,9 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
         rt.db().unwrap().upsert_project(&project).unwrap();
-        let lsp = LspState::open(&paths);
-        World { _tmp: tmp, rt, lsp, project }
+        let mut lsp = LspState::open(&paths);
+        lsp.env = test_env;
+        World { tmp, rt, lsp, project }
     }
 
     fn trust(w: &World) {
@@ -716,24 +615,27 @@ mod tests {
         crate::trust::accept(&w.rt, &w.project.id, &st.fingerprint, None, None).unwrap();
     }
 
-    /// A Custom server for Rust: `program` with `args`.
-    fn custom(w: &World, program: &Path, args: &[&str]) {
-        let choice = Choice::Custom {
-            program: program.display().to_string(),
-            args: args.iter().map(|a| (*a).to_string()).collect(),
-        };
-        w.lsp.manager.set_choice(&UserClick::clicked("test"), "rust", Some(choice), &base_env()).unwrap();
-    }
-
-    /// A program that stays up until its input closes (it reads stdin for a pattern).
-    fn waiting_program() -> PathBuf {
-        PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()))
-            .join("System32")
-            .join("findstr.exe")
+    /// A Marksman on this PC, in `dir`, switched on. It stays up until its input closes: it is
+    /// `findstr server`, which reads stdin for a pattern.
+    fn marksman_in(w: &World, dir: &Path) {
+        std::fs::create_dir_all(dir).unwrap();
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        std::fs::copy(Path::new(&windows).join("System32").join("findstr.exe"), dir.join("marksman.exe")).unwrap();
+        PATH.set(dir.to_path_buf());
+        w.lsp.manager.set_on(&UserClick::clicked("test"), "markdown", true, &test_env()).unwrap();
     }
 
     fn start(w: &World) -> Result<HostInfo, CommandError> {
-        start_host(&w.rt, &w.lsp, "rust", &w.project.id, None, Arc::new(NoSink))
+        start_host(&w.rt, &w.lsp, "markdown", &w.project.id, None, Arc::new(NoSink))
+    }
+
+    fn seen(w: &World) -> LaunchPreview {
+        preview(&w.rt, &w.lsp, "markdown", &w.project.id, None).unwrap().0
+    }
+
+    fn confirm(w: &World, fingerprint: String) -> Result<LaunchPreview, CommandError> {
+        let click = UserClick::clicked("test");
+        confirm_start(&w.rt, &w.lsp, &click, "markdown", &w.project.id, None, fingerprint)
     }
 
     fn code<T>(r: Result<T, CommandError>) -> Option<String> {
@@ -743,16 +645,14 @@ mod tests {
     #[test]
     fn nothing_starts_before_trust_and_confirmation() {
         let w = world();
-        custom(&w, &waiting_program(), &["x"]);
+        marksman_in(&w, &w.tmp.path().join("bin"));
         let spawns = || w.lsp.spawns.load(Ordering::SeqCst);
 
         // An untrusted folder: refused, nothing spawned, and no confirmation can be recorded.
         assert_eq!(code(start(&w)).as_deref(), Some("trustRequired"));
-        let p = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        let p = seen(&w);
         assert!(!p.trusted && !p.confirmed && !p.project_local);
-        let click = UserClick::clicked("test");
-        let refused = confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint.clone());
-        assert_eq!(code(refused).as_deref(), Some("trustRequired"));
+        assert_eq!(code(confirm(&w, p.fingerprint.clone())).as_deref(), Some("trustRequired"));
         assert_eq!(spawns(), 0);
 
         // Trusted, not confirmed: still nothing.
@@ -761,13 +661,12 @@ mod tests {
         assert_eq!(spawns(), 0);
 
         // A confirmation of another command line does not count.
-        let stale = confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, "0".repeat(64));
-        assert_eq!(code(stale).as_deref(), Some("launchChanged"));
+        assert_eq!(code(confirm(&w, "0".repeat(64))).as_deref(), Some("launchChanged"));
         assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
         assert_eq!(spawns(), 0);
 
         // Confirmed: one spawn; a second start attaches to it.
-        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint).unwrap();
+        confirm(&w, p.fingerprint).unwrap();
         let first = start(&w).unwrap();
         assert!(!first.attached);
         assert_eq!(spawns(), 1);
@@ -776,9 +675,14 @@ mod tests {
         assert_eq!(again.host_id, first.host_id);
         assert_eq!(spawns(), 1);
 
-        // A changed command line asks again before anything starts.
-        custom(&w, &waiting_program(), &["y"]);
+        // Another program asks again before anything starts.
+        marksman_in(&w, &w.tmp.path().join("other"));
         assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 1);
+        // Switched off it does not start at all, whatever was confirmed.
+        confirm(&w, seen(&w).fingerprint).unwrap();
+        w.lsp.manager.set_on(&UserClick::clicked("test"), "markdown", false, &test_env()).unwrap();
+        assert_eq!(code(start(&w)).as_deref(), Some("switchedOff"));
         assert_eq!(spawns(), 1);
         w.lsp.shutdown();
     }
@@ -787,12 +691,18 @@ mod tests {
     fn two_starts_at_once_make_one_server() {
         let w = world();
         trust(&w);
-        custom(&w, &waiting_program(), &["x"]);
-        let click = UserClick::clicked("test");
-        let p = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
-        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint).unwrap();
+        let bin = w.tmp.path().join("bin");
+        marksman_in(&w, &bin);
+        confirm(&w, seen(&w).fingerprint).unwrap();
         let ids: Vec<String> = std::thread::scope(|scope| {
-            let threads: Vec<_> = (0..8).map(|_| scope.spawn(|| start(&w).unwrap().host_id)).collect();
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        PATH.set(bin.clone());
+                        start(&w).unwrap().host_id
+                    })
+                })
+                .collect();
             threads.into_iter().map(|t| t.join().unwrap()).collect()
         });
         assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 1, "{ids:?}");
@@ -804,18 +714,14 @@ mod tests {
     fn a_project_local_server_asks_on_its_own() {
         let w = world();
         trust(&w);
-        let click = UserClick::clicked("test");
         // The user confirmed an outside server for this folder...
-        custom(&w, &waiting_program(), &["x"]);
-        let outside = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        marksman_in(&w, &w.tmp.path().join("bin"));
+        let outside = seen(&w);
         assert!(!outside.project_local);
-        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, outside.fingerprint).unwrap();
-        // ...then picked a program from the folder itself: repository code, its own question.
-        let tools = w.project.path.join("tools");
-        std::fs::create_dir_all(&tools).unwrap();
-        std::fs::write(tools.join("server.exe"), b"MZ").unwrap();
-        custom(&w, &tools.join("server.exe"), &[]);
-        let local = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        confirm(&w, outside.fingerprint).unwrap();
+        // ...then PATH leads into the folder itself: repository code, its own question.
+        marksman_in(&w, &w.project.path.join("tools"));
+        let local = seen(&w);
         assert!(local.project_local && !local.confirmed);
         assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
         assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 0);
@@ -825,13 +731,13 @@ mod tests {
     fn project_local_compares_by_components() {
         let root = Path::new(r"C:\work\proj");
         let mut l = ServerLaunch {
-            server: "custom".into(),
+            server: "x".into(),
             name: "x".into(),
             program: PathBuf::from(r"C:\tools\server.exe"),
             args: vec!["--stdio".into()],
             env_additions: vec![],
             version: None,
-            source: monolith_lsp_manager::launch::LaunchSource::Custom,
+            source: monolith_lsp_manager::launch::LaunchSource::Found,
         };
         assert!(!project_local(&l, root));
         l.program = PathBuf::from(r"c:\WORK\Proj\node_modules\.bin\x.exe");
@@ -847,19 +753,20 @@ mod tests {
         assert!(project_local(&l, root));
     }
 
-    /// Opening the manager, reading Settings and the prompt make no request (the fetcher's
-    /// counter; the crate's fixture tests count on the server side as well).
+    /// Opening the manager, reading Settings and switching a language make no request (the
+    /// fetcher's counter; the crate's fixture tests count on the server side as well).
     #[test]
     fn opening_the_manager_and_settings_fetch_nothing() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths { root: tmp.path().join("home") };
         let state = LspState::open(&paths);
         assert!(state.manager.catalog().servers.len() >= 15, "the embedded catalog loads");
-        state.startup();
         let overview = state.manager.overview(&base_env());
-        assert!(!overview.check_on_start, "the startup check is off by default");
-        assert!(overview.servers.iter().all(|s| s.installed.is_none() && s.update.is_none()));
-        state.manager.prompt("rust", &base_env()).unwrap();
+        assert!(overview.languages.iter().all(|l| l.version.is_none() && !l.on), "nothing runs on its own");
+        for id in ["rust", "typescript", "svelte", "python", "go"] {
+            assert!(overview.languages.iter().any(|l| l.id == id), "{id} is listed");
+        }
+        let _ = state.manager.set_on(&UserClick::clicked("test"), "rust", true, &base_env());
         assert!(state.manager.resolve("python", tmp.path(), &base_env()).is_err());
         assert_eq!(state.manager.fetcher().requests(), 0);
     }

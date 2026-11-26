@@ -41,6 +41,7 @@
   // unsaved new file has its own pane until it is a file (FE-3).
   import { untrack } from 'svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import type { TabRef } from '$lib/layout/strip';
@@ -103,6 +104,26 @@
     if (visible && doc && isPage(doc.name)) void browser.ensure();
   });
 
+  // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
+  // read, and the checkout that holds the file is kept up to date while the tab shows.
+  $effect(() => {
+    const project = tab.projectId;
+    if (!visible || !project || !modes.includes('diff')) return;
+    void git.ensure(project);
+    return git.attach(project);
+  });
+  $effect(() => {
+    if (!visible || !doc || !modes.includes('diff')) return;
+    return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
+  });
+  let merge = $derived(doc !== null && modes.includes('diff') && git.conflicted(tab.projectId, doc.path));
+  let labels = $derived<Readonly<Record<FileMode, string>>>({
+    preview: t('file.mode.preview'),
+    edit: t('file.mode.edit'),
+    diff: t(merge ? 'file.mode.merge' : 'file.mode.diff'),
+    blame: t('file.mode.blame'),
+  });
+
   const MODE: Readonly<Record<string, FileMode>> = {
     modePreview: 'preview',
     modeEdit: 'edit',
@@ -121,7 +142,7 @@
         show(next);
         editorFocus.request(tab.id);
       }
-    } else if (action === 'save') void doc.buffer?.save({ explicit: true });
+    } else if (action === 'save') void doc.buffer?.save({ format: true });
     else if (action === 'jumpBack') jumps.back();
     else if (action === 'jumpForward') jumps.forward();
     else return;
@@ -135,7 +156,7 @@
   <UntitledPane {tab} {visible} />
 {:else if doc}
   <div class="flex h-full min-h-0 flex-col surface-ground" data-file-tab data-file-mode={mode}>
-    <FileHeader {tab} {doc} {modes} {mode} controls="{id}-body" onmode={show} />
+    <FileHeader {tab} {doc} {modes} {mode} {labels} controls="{id}-body" onmode={show} />
     <FileStrip {tab} {doc} {mode} />
     <div
       bind:this={frame}
@@ -143,7 +164,7 @@
       class="relative flex min-h-0 flex-1 flex-col focus-inset"
       tabindex="-1"
       role={modes.length > 1 ? 'tabpanel' : undefined}
-      aria-label={modes.length > 1 ? t(`file.mode.${mode}`) : undefined}
+      aria-label={modes.length > 1 ? labels[mode] : undefined}
       data-file-body
     >
       {#key `${mode}:${attempt}`}

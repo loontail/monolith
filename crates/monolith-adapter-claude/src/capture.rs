@@ -167,7 +167,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn captures_cut_the_account_settings_and_attachment_data() {
+    fn captures_cut_what_the_account_sets_and_attachment_data() {
         let init = json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "init-1",
             "response": { "commands": [], "account": { "email": "someone@example.invalid", "apiKeySource": "none" } } } });
         let cut = sanitize(&init, &[]);

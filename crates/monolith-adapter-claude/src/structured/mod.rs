@@ -22,12 +22,11 @@
 //! for the effort the CLI applies) and a view the user opened (decision D1:
 //! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
 //! finished turn, [`ChatSession::view_reads`]; `mcp_status` on open and at 2, 5 and 15 s
-//! while a server is pending, [`ChatSession::mcp_view`]; `list_permission_rules` on open,
-//! [`ChatSession::permission_rules`]). A model, mode or effort change made while a launch runs waits inside
-//! the same call until the process is ready and then goes out (BT-04); the launch also
-//! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
-//! time ran out and an error reply to a control request Monolith does not serve. The idle
-//! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
+//! while a server is pending, [`ChatSession::mcp_view`]). A model, mode or effort change made
+//! while a launch runs waits inside the same call until the process is ready and then goes out
+//! (BT-04); the launch also re-reads the mode and model just before it builds its arguments. The
+//! only other writes are refusals: the denial of a card whose time ran out and an error reply to a
+//! control request Monolith does not serve. The idle ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
 
 use std::collections::HashMap;
@@ -67,7 +66,6 @@ mod extensions;
 mod init;
 mod interactions;
 mod lifecycle;
-mod permissions;
 mod tasks;
 
 pub use bypass::BypassOptIn;
@@ -79,7 +77,7 @@ pub use control::{
 pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
 use interactions::Card;
 use lifecycle::Tail;
-pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all, stop_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
@@ -752,6 +750,18 @@ impl ChatSession {
     /// The PID of the running process (tests).
     pub fn pid(&self) -> Option<u32> {
         self.shared.current().map(|p| p.pid)
+    }
+
+    /// What the chat's CLI started, and what that started, as far as it still runs (without the
+    /// CLI itself).
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Some(proc) = self.shared.current() else { return Vec::new() };
+        let mut pids = proc.child.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(session = %self.id, error = %e, "the processes of a chat cannot be listed");
+            Vec::new()
+        });
+        pids.retain(|pid| *pid != proc.pid);
+        pids
     }
 }
 

@@ -1,79 +1,28 @@
-//! The user's choices, kept in `lsp\state.json` (written atomically; an unreadable file is
-//! moved aside and the defaults apply):
-//!
-//! - per language: the answer to the first-open prompt and which server runs (Managed,
-//!   Installed or Custom);
-//! - per runtime: Managed (Monolith's pinned Node.js) or an installed one the user picked;
-//! - the update setting ("Check for language-server updates when Monolith starts", off by
-//!   default) and when the last check ran.
+//! The user's switches, kept in `lsp\state.json` (written atomically; an unreadable file is
+//! moved aside and the defaults apply): per language on or off, and for a server found on this
+//! PC the path the user switched on. A server Monolith installed is on until it is switched off,
+//! one found on this PC is off until it is switched on.
 //!
 //! Every change comes from a click (the desktop passes a `UserClick`), so a file the user
-//! never touched keeps the defaults: nothing is downloaded, nothing is checked.
+//! never touched keeps the defaults: nothing is downloaded, nothing that was found runs.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub const STATE_SCHEMA: u32 = 1;
+pub const STATE_SCHEMA: u32 = 2;
 
-/// The answer to "Install the <language> language server …?".
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub enum PromptAnswer {
-    /// "Download and use": the managed server is chosen (the download is its own click).
-    Download,
-    /// "Use installed …": an installed server is chosen.
-    UseInstalled,
-    /// "Not now": no prompt again; Settings and the editor's passive offer stay.
-    NotNow,
-    /// "Never for <language>": no prompt and no offer again.
-    Never,
-}
-
-/// Which server runs for a language.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Choice {
-    /// The catalog server Monolith downloaded.
-    Managed { server: String },
-    /// A catalog server installed outside Monolith, at a path detection found.
-    Installed { server: String, path: String },
-    /// A program and arguments the user entered.
-    Custom { program: String, args: Vec<String> },
-}
-
+/// What the user said about one language.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LanguageState {
+pub struct Switch {
+    /// Not said: what the state of its server makes of it.
     #[serde(default)]
-    pub prompt: Option<PromptAnswer>,
+    pub on: Option<bool>,
+    /// The server found on this PC that was switched on. Another one asks for its own click.
     #[serde(default)]
-    pub choice: Option<Choice>,
-}
-
-/// Which Node.js runs npm-based servers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum RuntimeChoice {
-    /// Monolith's pinned download (`lsp\node\<version>\`).
-    Managed,
-    /// An installed `node.exe` the user picked, with the version it reported then.
-    Installed { path: String, version: String },
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdatePrefs {
-    /// "Check for language-server updates when Monolith starts" (at most once a day).
-    #[serde(default)]
-    pub check_on_start: bool,
-    /// When the last check ran (ms since 1970), by click or schedule.
-    #[serde(default)]
-    pub last_check: Option<u64>,
+    pub found: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,11 +31,7 @@ pub struct State {
     #[serde(default)]
     pub schema: u32,
     #[serde(default)]
-    pub languages: BTreeMap<String, LanguageState>,
-    #[serde(default)]
-    pub runtimes: BTreeMap<String, RuntimeChoice>,
-    #[serde(default)]
-    pub updates: UpdatePrefs,
+    pub switches: BTreeMap<String, Switch>,
 }
 
 impl State {
@@ -119,11 +64,7 @@ impl State {
         std::fs::rename(&tmp, path)
     }
 
-    pub fn language(&self, language: &str) -> LanguageState {
-        self.languages.get(language).cloned().unwrap_or_default()
-    }
-
-    pub fn language_mut(&mut self, language: &str) -> &mut LanguageState {
-        self.languages.entry(language.to_string()).or_default()
+    pub fn switch(&self, language: &str) -> Switch {
+        self.switches.get(language).cloned().unwrap_or_default()
     }
 }

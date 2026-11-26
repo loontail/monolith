@@ -40,8 +40,9 @@ export type WorkspaceApi = Pick<
   | 'wsUnwatch'
   | 'wsPickFile'
   | 'openExternal'
-  // Which of the editors this computer has.
+  // Which of the editors this computer has, and which files its default app may open.
   | 'externalApps'
+  | 'defaultAppAllowed'
   | 'fsOpenText'
   | 'fsAccess'
   | 'fsWriteText'

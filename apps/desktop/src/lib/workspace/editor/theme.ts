@@ -1,15 +1,16 @@
 // How the editor looks (files-editor.md 2.8): one theme for both of the app's, every colour a token.
 // The syntax colours are the chat's `syn-*` classes (styles/prose.css).
 
-import { HighlightStyle } from '@codemirror/language';
-import type { Extension } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { HighlightStyle, syntaxTree } from '@codemirror/language';
+import { type Extension, RangeSetBuilder } from '@codemirror/state';
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { lookNow } from '$lib/theme.svelte';
 
 /**
  * Keywords with `self`, primitive types and tag names, strings, numbers, comments; names of
- * functions, types and fields are plain text.
+ * functions, types and fields are plain text. Rust's grammar names its primitive types as any
+ * other type: `rustPrimitives` gives them the keyword colour.
  */
 export const appHighlight = HighlightStyle.define([
   {
@@ -38,6 +39,61 @@ export const appHighlight = HighlightStyle.define([
   { tag: tags.link, textDecoration: 'underline' },
 ]);
 
+/** The primitive types of Rust, as `@lezer/rust` reads them: a `TypeIdentifier` like `Session`. */
+const RUST_PRIMITIVES: ReadonlySet<string> = new Set([
+  'bool',
+  'char',
+  'str',
+  'u8',
+  'u16',
+  'u32',
+  'u64',
+  'u128',
+  'usize',
+  'i8',
+  'i16',
+  'i32',
+  'i64',
+  'i128',
+  'isize',
+  'f32',
+  'f64',
+]);
+const primitiveMark = Decoration.mark({ class: 'syn-keyword' });
+
+function primitivesOnScreen(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const tree = syntaxTree(view.state);
+  for (const { from, to } of view.visibleRanges)
+    tree.iterate({
+      from,
+      to,
+      enter: (node) => {
+        if (node.name !== 'TypeIdentifier') return;
+        if (RUST_PRIMITIVES.has(view.state.sliceDoc(node.from, node.to)))
+          builder.add(node.from, node.to, primitiveMark);
+      },
+    });
+  return builder.finish();
+}
+
+/** Part of the Rust language's support (languages.ts): `u16`, `str`, `bool` in the keyword colour. */
+export const rustPrimitives: Extension = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+
+    constructor(view: EditorView) {
+      this.decorations = primitivesOnScreen(view);
+    }
+
+    update(u: ViewUpdate): void {
+      if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state))
+        this.decorations = primitivesOnScreen(u.view);
+    }
+  },
+  { decorations: (p) => p.decorations },
+);
+
 /** CodeMirror sizes its own controls in percent; nothing in the app is under 12 px. */
 const SMALL = 'var(--fs-caption)';
 /** From the edge of the text area to its numbers, and what lint marks stand in. */
@@ -58,7 +114,14 @@ export const textTheme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--lh-code)' },
   '.cm-content': { caretColor: 'var(--fg)', padding: '10px 0', fontVariantLigatures: 'none' },
   '.cm-line': { padding: `0 ${EDGE_PX}px 0 0` },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fg)', borderLeftWidth: '1.5px' },
+  // A border's width snaps to whole device pixels (a 1.5 px one draws 1 px at 100 %): the caret is
+  // a box of its own width instead.
+  '.cm-cursor, .cm-dropCursor': {
+    borderLeft: 'none',
+    width: '1.5px',
+    marginLeft: '-0.75px',
+    backgroundColor: 'var(--fg)',
+  },
   // Selected code keeps its colours (the app's own selection is plain text).
   '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)', color: 'currentcolor' },
   '.cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },

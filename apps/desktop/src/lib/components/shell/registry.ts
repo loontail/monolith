@@ -30,15 +30,15 @@ import {
 import BrowserTab from '../browser/BrowserTab.svelte';
 import FileTab from '../file/FileTab.svelte';
 import FilesPanel from '../files/FilesPanel.svelte';
+import GitTab from '../git/GitTab.svelte';
+import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import AgentsPanel from './panels/AgentsPanel.svelte';
-import ChangesPanel from './panels/ChangesPanel.svelte';
 import ContextPanel from './panels/ContextPanel.svelte';
 import { agentsMark, contextMark } from './panels/marks';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
-import GitTab from './views/GitTab.svelte';
 import NewTab from './views/NewTab.svelte';
 
 // ---- Tabs ----
@@ -131,7 +131,6 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     tip: (tab) => chatTitle(chatOf(tab)) || null,
   },
   git: {
-    // GT-2 replaces the view.
     view: GitTab,
     icon: () => Git,
     panels: hasPanels('git'),
@@ -193,7 +192,7 @@ export interface PanelEntry {
   tip?(): string | null;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, GT-2, FE-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (AI-2, CT-1). */
 export const PANELS: readonly PanelEntry[] = [
   { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },

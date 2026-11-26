@@ -26,6 +26,7 @@
   import { files } from '$lib/workspace/files';
   import { filesPanel, type ReferenceItem } from '$lib/workspace/filesPanel.svelte';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
+  import { servedLanguage } from '$lib/workspace/lsp/languages';
   import {
     type ProblemFile,
     type ProblemItem,
@@ -70,6 +71,13 @@
       if (state.kind === 'server' && state.server.folder.projectId === projectId) return true;
     return false;
   });
+
+  /** Settings, Editor and terminal: at the row of the active file's language when it has one. */
+  function openLanguages(): void {
+    const tab = layout.active;
+    const row = tab.kind === 'file' && tab.target ? servedLanguage(tab.target.path)?.language : undefined;
+    ui.openSettings('editor', row ? { row } : null);
+  }
 
   async function openProblem(file: ProblemFile, item: ProblemItem, quickFix = false): Promise<void> {
     const target = await file.source.resolve(file.uri);
@@ -225,7 +233,7 @@
       {:else}
         <EmptyState
           text={t('list.noServers')}
-          actions={[{ label: t('list.languages'), onclick: () => ui.openSettings('languageServers') }]}
+          actions={[{ label: t('list.languages'), onclick: openLanguages }]}
         />
       {/if}
     {:else}

@@ -43,6 +43,10 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let answers = h.log_events("permission_answer");
     assert_eq!(answers[0]["behavior"], "allow");
     assert_eq!(answers[0]["has_updated_input"], true);
+    // The queued text is a turn of its own: it ends before the next card is looked for, or that
+    // card's turn would seem to end with it.
+    let queued = rec.mark();
+    rec.next_kind(queued, EventKind::TurnCompleted).await;
     chat_idle(&mut rec).await;
 
     // "Always" sends the offered suggestion back.
@@ -481,4 +485,62 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     let argv = start["argv"].as_array().unwrap();
     assert_eq!(argv.iter().filter(|a| *a == "--add-dir").count(), 1, "a missing folder is left out");
     stop_and_check(&h, &other, &mut rec).await;
+}
+
+/// A project's folders (Settings, Projects) reach every launch of its chats as `--add-dir`, beside
+/// the chat's own, and leave with the next start once they are removed; a process that runs keeps
+/// what it was started with.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_project_s_folders_reach_every_launch_and_leave_it_when_removed() {
+    let h = Harness::new(Options::default()).await;
+    let side = |name: &str| {
+        let path = h.project.path.parent().unwrap().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (docs, shared, own) = (side("docs"), side("shared"), side("own"));
+    let given = std::sync::Arc::new(std::sync::Mutex::new(vec![docs.clone()]));
+    let (read, project) = (std::sync::Arc::clone(&given), h.project.id.clone());
+    h.adapter.set_project_folders(std::sync::Arc::new(move |id| {
+        if *id == project { read.lock().unwrap().clone() } else { Vec::new() }
+    }));
+    let passed = |h: &Harness| -> Vec<String> {
+        let start = h.chat_starts().last().unwrap().clone();
+        let argv: Vec<String> = serde_json::from_value(start["argv"].clone()).unwrap();
+        argv.windows(2).filter(|w| w[0] == "--add-dir").map(|w| w[1].to_lowercase()).collect()
+    };
+    let lower = |all: &[&String]| all.iter().map(|f| f.to_lowercase()).collect::<Vec<_>>();
+
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    assert_eq!(passed(&h), lower(&[&docs]), "a new chat");
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+
+    // Added while it runs: from the next start, with the chat's own folder after them.
+    given.lock().unwrap().push(shared.clone());
+    chat.set_folders(vec![own.clone(), docs.clone()]);
+    let from = rec.mark();
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    let from = rec.mark();
+    chat.send(text("hello again")).await.unwrap();
+    let started = rec.next_kind(from, EventKind::ProcessStarted).await;
+    assert_eq!(started.payload["resumed"], true);
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(passed(&h), lower(&[&docs, &shared, &own]), "each folder once");
+    assert_eq!(chat.folders(), [own.clone(), docs.clone()], "the chat's own list is its own");
+
+    // Removed from the project: gone with the next start.
+    given.lock().unwrap().clear();
+    chat.set_folders(vec![]);
+    let from = rec.mark();
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    let from = rec.mark();
+    chat.send(text("and now")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(passed(&h).is_empty());
+    stop_and_check(&h, &chat, &mut rec).await;
 }

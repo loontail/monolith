@@ -1,31 +1,10 @@
-// DEV ONLY. What git says of the reference project (flag `ref`): its changed files, for the Files
-// tree's marks (files.png); and of one file (flag `file-git`): its changes and who wrote its lines,
-// for the Diff and Blame of a file's tab. Until the Git area's own mocks stand behind them.
+// DEV ONLY. Git of one file, on top of the Git area's mocks (./git.ts; after it in the order): where a
+// file of a project is, in the repositories that area lists for the project, and with flag `file-git`
+// the changes and the authors of session.rs, for the Diff and Blame of a file's tab.
 
-import { type GitApi, useGitApi, type DiffLine, type DiffLineKind } from '$lib/git/api';
-import { change, fakeGitApi, fileDiff, ok, refused, repoDetail, repoList, repoView } from '$lib/git/fake';
-import { ATLAS } from './reference';
+import { gitApi, useGitApi, type DiffLine, type DiffLineKind, type GitApi } from '$lib/git/api';
+import { fakeGitApi, fileDiff, ok, refused } from '$lib/git/fake';
 import type { MockArea } from './registry';
-
-/** The drawn marks of files.png: two files changed, one added, the readme changed. */
-const ATLAS_REPO = repoView({
-  id: 'atlasrepo0000001',
-  key: 'c:\\src\\atlas\\.git',
-  path: 'C:\\src\\atlas',
-  name: 'atlas',
-});
-const ATLAS_CHANGES = [
-  change('crates/pty/src/lib.rs'),
-  change('crates/runtime/src/session.rs'),
-  change('crates/runtime/tests/resize.rs', { untracked: true, letter: 'A', added: 12, removed: 0 }),
-  change('README.md'),
-];
-
-/** The reference project's repository and its status. */
-const referenceRepos: Partial<GitApi> = {
-  gitRepos: (projectId) => ok(repoList({ repos: projectId === ATLAS ? [ATLAS_REPO] : [] })),
-  gitRepo: (id) => ok(repoDetail(id === ATLAS_REPO.id ? { files: ATLAS_CHANGES } : {})),
-};
 
 const DAY = 86_400_000;
 
@@ -75,36 +54,63 @@ const RUNS: readonly [last: number, commit: number][] = [
   [400, 2],
 ];
 
+/** What the Git area's mocks answer now: each command as it is installed. */
+function installed(): GitApi {
+  const keys = Object.keys(fakeGitApi()) as (keyof GitApi)[];
+  return Object.fromEntries(keys.map((key) => [key, gitApi[key]])) as unknown as GitApi;
+}
+
 export const fileGit: MockArea = {
   flags: { 'file-git': 'git has the changes and the authors of crates/runtime/src/session.rs' },
   init: (world) => {
-    const reference = world.flags.has('ref') ? referenceRepos : {};
-    if (!world.flags.has('file-git')) {
-      if (world.flags.has('ref')) useGitApi(fakeGitApi(reference));
-      return;
-    }
+    const below = installed();
     const drawn = (path: string) => path.endsWith('session.rs');
-    useGitApi(
-      fakeGitApi({
-        ...reference,
-        gitDiff: (_repo, source) =>
-          drawn(source.path)
-            ? ok(
-                fileDiff({
-                  path: source.path,
-                  hunks: [{ oldStart: 88, newStart: 88, section: '', lines: lines() }],
-                }),
-              )
-            : ok(fileDiff({ path: source.path, what: 'empty', hunks: [] })),
-        gitBlame: (_repo, path) =>
-          drawn(path)
-            ? ok({
-                commits: COMMITS,
-                lines: Array.from({ length: 400 }, (_, i) => RUNS.find(([last]) => i + 1 <= last)?.[1] ?? 2),
-                truncated: false,
-              })
-            : refused('notTracked'),
-      }),
-    );
+    // A project's root is `root-<project>` (./workspace.ts); a file is in the deepest repository the
+    // project lists that holds it, by its folder in the project.
+    const gitLocate: GitApi['gitLocate'] = async (root, path) => {
+      const listed = await below.gitRepos(root.replace(/^root-/u, ''), false);
+      if (listed.status === 'error') return listed;
+      const { folder, repos } = listed.data;
+      const holder = repos
+        .filter((r) => r.problem === null && r.kind !== 'worktree')
+        .filter((r) => r.rel === '' || path.startsWith(`${r.rel}/`))
+        .sort((a, b) => b.rel.length - a.rel.length)[0];
+      if (!holder) {
+        return ok({
+          kind: 'state' as const,
+          folder: folder.state === 'ok' ? { state: 'none' as const } : folder,
+        });
+      }
+      const inside = holder.rel === '' ? path : path.slice(holder.rel.length + 1);
+      return ok({ kind: 'found' as const, repo: holder.id, path: inside });
+    };
+    useGitApi({
+      ...below,
+      gitLocate,
+      ...(world.flags.has('file-git')
+        ? {
+            gitDiff: (repo, source, context) =>
+              drawn(source.path)
+                ? ok(
+                    fileDiff({
+                      path: source.path,
+                      hunks: [{ oldStart: 88, newStart: 88, section: '', lines: lines() }],
+                    }),
+                  )
+                : below.gitDiff(repo, source, context),
+            gitBlame: (repo, path) =>
+              drawn(path)
+                ? ok({
+                    commits: COMMITS,
+                    lines: Array.from(
+                      { length: 400 },
+                      (_, i) => RUNS.find(([last]) => i + 1 <= last)?.[1] ?? 2,
+                    ),
+                    truncated: false,
+                  })
+                : refused('notTracked'),
+          }
+        : {}),
+    });
   },
 };

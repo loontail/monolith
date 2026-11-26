@@ -1,10 +1,8 @@
-// Context and plan usage as the UI shows it (W3-05): the context ring's fill, the effort
-// cap, plan windows (latest per window, greyed after their reset), and the rule an open
-// Usage view follows when it asks the runtime for data (decision D1 (a), ADR 0009).
+// Context usage as the UI shows it (W3-05): the context ring's fill, the effort cap, and the rule
+// an open Usage view follows when it asks the runtime for data (decision D1 (a), ADR 0009).
 
-import type { ContextReport, RateLimit } from './events';
+import type { ContextReport } from './events';
 import type { UsageTotals } from './timeline.svelte';
-import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import { EFFORTS, type EffectiveSettings, type Effort } from '$lib/runtime/types';
 
 /** The ring turns amber at this share of the window (ux-audit P2-6). */
@@ -59,29 +57,6 @@ export function effortGap(
   return { kind: rank(applied) < rank(picked) ? 'capped' : 'differs', level: applied };
 }
 
-/** `old` with `fresh` merged in: per window (and label) the later report wins. */
-export function mergeWindows(old: readonly RateLimit[], fresh: readonly RateLimit[]): RateLimit[] {
-  const out = [...old];
-  for (const w of fresh) {
-    const i = out.findIndex((o) => o.window === w.window && o.label === w.label);
-    if (i < 0) out.push(w);
-    else if ((out[i] as RateLimit).at <= w.at) out[i] = w;
-  }
-  return out;
-}
-
-/** The window reset since it was reported: its figure is stale (shown greyed). */
-export const isPast = (w: RateLimit, now: number): boolean => w.resetsAt !== null && w.resetsAt <= now;
-
-/** The order windows show in: five-hour, weekly, the scoped weeklies, the rest. */
-const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', 'model_scoped'];
-export const sortWindows = (windows: readonly RateLimit[]): RateLimit[] =>
-  [...windows].sort((a, b) => {
-    const ra = ORDER.indexOf(a.window);
-    const rb = ORDER.indexOf(b.window);
-    return (ra < 0 ? ORDER.length : ra) - (rb < 0 ? ORDER.length : rb);
-  });
-
 /**
  * When an open Usage view asks the runtime for the context breakdown and the applied
  * effort (D1 (a)): once when it opens on a running chat, and at most once after each
@@ -123,26 +98,6 @@ export class UsageReads {
     this.ask(id);
     return true;
   }
-}
-
-/** The label key of a known window; others show as the CLI names them. */
-export const WINDOW_LABEL: Readonly<Record<string, MessageKey>> = {
-  five_hour: 'usage.window.fiveHour',
-  seven_day: 'usage.window.sevenDay',
-  seven_day_opus: 'usage.window.sevenDayOpus',
-  seven_day_sonnet: 'usage.window.sevenDaySonnet',
-  seven_day_oauth_apps: 'usage.window.sevenDayApps',
-  overage: 'usage.window.overage',
-};
-
-/** A window's label: its known name, "Weekly, <label>" for a model-scoped one, else as named. */
-export function windowLabel(
-  w: Pick<RateLimit, 'window' | 'label'>,
-  t: (key: MessageKey, params?: Params) => string,
-): string {
-  if (w.window === 'model_scoped') return t('usage.window.scoped', { label: w.label ?? '?' });
-  const key = WINDOW_LABEL[w.window];
-  return key ? t(key) : w.window;
 }
 
 /** A time within a day as its clock time, a later one with its weekday. */

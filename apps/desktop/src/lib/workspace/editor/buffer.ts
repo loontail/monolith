@@ -37,6 +37,7 @@ import {
   serialize,
   summarize,
 } from '../eol';
+import { chosenEncoding } from '../fileFacts';
 import { convertedIndent, DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
 import { languageFor, languageNamed, loadLanguage } from './languages';
 import { planReload } from '../reload';
@@ -256,6 +257,8 @@ export class Buffer implements BufferHandle {
       const tab = layout.tabs.find((t) => t.id === this.doc.key);
       if (tab?.preview) layout.keep(tab.id);
       if (this.doc.saveError) this.doc.saveError = null;
+      // A failed Save with is not tried again by what saves next; the read-only one still asks.
+      if (this.doc.triedEncoding && !this.doc.askOverwrite) this.doc.triedEncoding = null;
       if (this.doc.isDirty) this.store.autosave.edited(this.doc);
     }
   }
@@ -291,16 +294,21 @@ export class Buffer implements BufferHandle {
 
   // ---- Saving ----
 
-  async save(options: SaveOptions = {}): Promise<SaveOutcome> {
+  /** Saves in the file's own encoding: a Save with that waited to be tried again is not any more. */
+  save(options: SaveOptions = {}): Promise<SaveOutcome> {
+    this.doc.triedEncoding = null;
+    return this.#write(options);
+  }
+
+  async #write(options: SaveOptions): Promise<SaveOutcome> {
     const doc = this.doc;
     if (this.#disposed || !doc.root || !this.#canWrite(this.disk.meta)) return 'skipped';
     if (doc.saving) {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // A save the user asked for (not autosave): format on save, where it is on. What fails there
-    // costs the formatting, never the save.
-    if (options.explicit)
+    // Format on save, where it is on (W4-10). What fails there costs the formatting, never the save.
+    if (options.format)
       for (const service of BUFFER_SERVICES)
         try {
           await service.beforeSave?.(this);
@@ -426,8 +434,12 @@ export class Buffer implements BufferHandle {
         return;
       }
       if (!afterConflict && !doc.deleted && item.stat.version.tag === this.disk.version.tag) return;
-      const encoding = this.disk.meta.source === 'requested' ? this.disk.meta.encoding : null;
-      const opened = await workspace.fsOpenText(root.id, doc.target.path, encoding, null);
+      const opened = await workspace.fsOpenText(
+        root.id,
+        doc.target.path,
+        chosenEncoding(this.disk.meta),
+        null,
+      );
       if (opened.status !== 'ok' || this.#disposed) return;
       const file = { data: parseOpenedText(opened.data) };
       doc.deleted = false;
@@ -522,15 +534,26 @@ export class Buffer implements BufferHandle {
     return this.#useLanguage(name === null ? null : languageNamed(name));
   }
 
-  /** Saves the file in another encoding (a pick of the user's); what it cannot hold is refused. */
-  async saveWith(encoding: SaveEncoding): Promise<SaveOutcome> {
+  /**
+   * Saves the file in another encoding (a pick of the user's); what it cannot hold is refused. One
+   * that is not written leaves the file in its own encoding, and its strip names the one tried and
+   * tries it again (`retrySave`).
+   */
+  async saveWith(encoding: SaveEncoding, options: SaveOptions = {}): Promise<SaveOutcome> {
     const before = this.disk.meta;
     const meta: TextMeta = { ...before, ...encoding, source: 'requested' };
     this.disk = { ...this.disk, meta };
-    const outcome = await this.save({ explicit: true });
+    const outcome = await this.#write({ format: true, ...options });
     if (outcome !== 'saved') this.disk = { ...this.disk, meta: before };
+    this.doc.triedEncoding = outcome === 'failed' || outcome === 'readOnly' ? encoding : null;
     this.doc.meta = this.disk.meta;
     return outcome;
+  }
+
+  /** The strips' Try again and Overwrite: the save that was not written, in the encoding it tried. */
+  retrySave(options: SaveOptions = {}): Promise<SaveOutcome> {
+    const tried = this.doc.triedEncoding;
+    return tried ? this.saveWith(tried, options) : this.save(options);
   }
 
   /** Its file has another name or place: its language follows, and what serves it. */

@@ -18,7 +18,7 @@
 //! - code actions: "Replace `bad` with `good`" (an edit) and "Insert a header comment" (a
 //!   command that answers with a `workspace/applyEdit` request, i.e. a solicited edit).
 //!
-//! Flags (Custom servers can pass them as arguments):
+//! Flags (a launch passes them as arguments):
 //!
 //! - `--stderr <text>`: writes `<text>` to stderr at start (the Output panel; never logged);
 //! - `--apply-edit-on-open`: sends an unsolicited `workspace/applyEdit` after the first

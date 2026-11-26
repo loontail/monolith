@@ -4,6 +4,7 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const panel = area(['panel.', 'todos.'], {
+  'panel.label': 'Side panel',
   'panel.usage': 'Usage',
   'panel.folders': 'Folders',
   'panel.extensions': 'Extensions',

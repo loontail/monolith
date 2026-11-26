@@ -276,13 +276,11 @@ describe('the focus', () => {
     // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'CommandPalette.svelte',
-      'browser/BrowserBar.svelte',
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
       'files/FileTree.svelte',
       'files/FindResults.svelte',
-      'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',

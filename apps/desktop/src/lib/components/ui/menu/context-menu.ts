@@ -1,6 +1,4 @@
 export { default as Content } from './ContextMenuContent.svelte';
-export { default as Root } from './ContextMenuRoot.svelte';
-export { default as Trigger } from './ContextMenuTrigger.svelte';
 export { default as Divider } from './MenuDivider.svelte';
 export { default as Failed } from './MenuFailed.svelte';
 export { default as Item } from './MenuItem.svelte';
@@ -8,4 +6,9 @@ export { default as Label } from './MenuLabel.svelte';
 export { default as Loading } from './MenuLoading.svelte';
 export { default as Pick } from './MenuPick.svelte';
 export { default as Picks } from './MenuPicks.svelte';
+export { default as Root } from './ContextMenuRoot.svelte';
+export { default as Sub } from './MenuSub.svelte';
+export { default as SubContent } from './MenuSubContent.svelte';
+export { default as SubTrigger } from './MenuSubTrigger.svelte';
 export { default as Toggle } from './MenuToggle.svelte';
+export { default as Trigger } from './ContextMenuTrigger.svelte';

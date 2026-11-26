@@ -1,358 +1,298 @@
-// DEV ONLY. The language-server manager in the dev mocks (W4-12): an excerpt of the real
-// catalog (crates/monolith-lsp-manager/catalog/servers.toml), a store in memory, downloads that
-// advance on a timer (the simulated network), detection with one installed Ruff on PATH, and
-// update checks. Nothing here fetches. Paths use placeholders. With `ref` Rust and TypeScript have
-// their servers, as the picture's list of languages has it, and a host in memory runs them.
-//
-// Flags: `lsp` (rust-analyzer, basedpyright and Node.js installed; Marksman has an update),
-// `lsp-prompt` (the first-open prompt for Rust appears after load), `lsp-fail` (downloads fail
-// their hash check).
+// DEV ONLY. The languages of Settings, Editor and terminal in the dev mocks: the languages of the real
+// catalog (crates/monolith-lsp-manager/catalog/servers.toml) with a store in memory and installs that
+// advance on a timer (the simulated network). Nothing here fetches. Paths use placeholders. With
+// `ref` there are the languages the picture lists, Rust, TypeScript and Svelte have their servers,
+// and a host in memory runs them.
 
-import type { LspOverview, LspPort, LspPrompt, LspServer, LspUpdate } from '$lib/lsp/port';
+import type { LspLanguage, LspOverview, LspPort, LspProgress } from '$lib/lsp/port';
 import { useLspPort } from '$lib/lsp/port';
-import { lspPrompts } from '$lib/stores';
+import type { Result } from '$lib/runtime/types';
 import { useHostPort, type LaunchPreview, type LspFolder, type LspHostPort } from '$lib/workspace/lsp/port';
 import { fail, later, ok, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\lsp';
-const GH = [
-  'github.com',
-  'api.github.com',
-  'release-assets.githubusercontent.com',
-  'objects.githubusercontent.com',
+const TOOLCHAIN = 'C:\\Users\\<user>\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin';
+
+interface Server {
+  id: string;
+  name: string;
+  languages: readonly string[];
+  version: string;
+  licence: string;
+  source: string;
+  size: number;
+  offList?: readonly string[];
+  node?: boolean;
+  needs?: LspLanguage['needs'];
+  command?: string;
+}
+
+const GITHUB = (repository: string) => `GitHub releases of ${repository}`;
+const NPM = (packages: string) => `the npm registry (${packages})`;
+
+const SERVERS: readonly Server[] = [
+  {
+    id: 'rust-analyzer',
+    name: 'rust-analyzer',
+    languages: ['rust'],
+    version: '2026-11-23',
+    licence: 'MIT OR Apache-2.0',
+    source: GITHUB('rust-lang/rust-analyzer'),
+    size: 18147240,
+  },
+  {
+    id: 'typescript-language-server',
+    name: 'TypeScript Language Server',
+    languages: ['typescript', 'javascript'],
+    version: '6.1.0',
+    licence: 'Apache-2.0',
+    source: NPM('typescript-language-server, typescript'),
+    size: 5038913,
+    node: true,
+  },
+  {
+    id: 'svelte-language-server',
+    name: 'Svelte Language Server',
+    languages: ['svelte'],
+    version: '0.18.6',
+    licence: 'MIT',
+    source: NPM('svelte-language-server and its dependencies'),
+    size: 10011292,
+    node: true,
+  },
+  {
+    id: 'basedpyright',
+    name: 'basedpyright',
+    languages: ['python'],
+    version: '1.40.2',
+    licence: 'MIT',
+    source: NPM('basedpyright'),
+    size: 6210925,
+    node: true,
+  },
+  {
+    id: 'gopls',
+    name: 'gopls',
+    languages: ['go'],
+    version: '0.24.0',
+    licence: 'BSD-3-Clause',
+    source: 'the Go module proxy (golang.org/x/tools/gopls)',
+    size: 0,
+    command: 'go install golang.org/x/tools/gopls@v0.24.0',
+  },
+  {
+    id: 'clangd',
+    name: 'clangd',
+    languages: ['c', 'cpp'],
+    version: '23.1.0',
+    licence: 'Apache-2.0 WITH LLVM-exception',
+    source: GITHUB('clangd/clangd'),
+    size: 29690805,
+  },
+  {
+    id: 'vscode-langservers-extracted',
+    name: 'HTML, CSS, JSON and ESLint servers',
+    languages: ['html', 'css', 'scss', 'less', 'json', 'jsonc'],
+    version: '4.10.0',
+    licence: 'MIT',
+    source: NPM('vscode-langservers-extracted and its dependencies'),
+    size: 13771887,
+    node: true,
+  },
+  {
+    id: 'bash-language-server',
+    name: 'Bash Language Server',
+    languages: ['shell'],
+    version: '5.8.1',
+    licence: 'MIT',
+    offList: ['BlueOak-1.0.0'],
+    source: NPM('bash-language-server and its dependencies'),
+    size: 3828299,
+    node: true,
+  },
+  {
+    id: 'marksman',
+    name: 'Marksman',
+    languages: ['markdown'],
+    version: '2026-02-08',
+    licence: 'MIT',
+    source: GITHUB('artempyanykh/marksman'),
+    size: 20502938,
+  },
+  {
+    id: 'texlab',
+    name: 'TexLab',
+    languages: ['latex', 'bibtex'],
+    version: '5.26.0',
+    licence: 'GPL-3.0-only',
+    offList: ['GPL-3.0-only'],
+    source: GITHUB('latex-lsp/texlab'),
+    size: 9997967,
+  },
+  {
+    id: 'jdtls',
+    name: 'Eclipse JDT Language Server',
+    languages: ['java'],
+    version: '1.63.0',
+    licence: 'EPL-2.0',
+    offList: ['EPL-2.0'],
+    source: 'download.eclipse.org (JDT LS milestones)',
+    size: 51143565,
+    needs: { program: 'java', min: '21', page: 'https://adoptium.net/temurin/releases/' },
+  },
 ];
 
-type Base = Pick<
-  LspServer,
-  'id' | 'name' | 'languages' | 'version' | 'licence' | 'sourceLabel' | 'downloadSize' | 'verification'
-> &
-  Partial<LspServer>;
+/** The picture's list. */
+const DRAWN = ['rust', 'typescript', 'svelte', 'python', 'go'];
+const NODE = { version: '26.13.1', size: 41166246 };
 
-function entry(b: Base): LspServer {
+function view(server: Server, id: string): LspLanguage {
   return {
-    kind: 'server',
-    released: null,
-    licenceUrl: `https://example.invalid/${b.id}/LICENSE`,
-    licenceNote: null,
-    licenceOnList: true,
-    dependencyLicences: [],
-    homepage: `https://example.invalid/${b.id}`,
-    sourceKind: 'github',
-    sourcePage: `https://example.invalid/${b.id}/releases`,
-    hosts: GH,
-    note: null,
-    available: true,
-    runtime: null,
-    installed: null,
+    id,
+    server: server.id,
+    name: server.name,
+    state: 'notInstalled',
     installing: false,
-    found: [],
-    update: null,
-    ...b,
+    on: false,
+    version: null,
+    available: null,
+    found: null,
+    sizeOnDisk: 0,
+    needs: server.needs ?? null,
+    offer: {
+      version: server.version,
+      licence: server.licence,
+      offList: [...(server.offList ?? [])],
+      source: server.source,
+      size: server.size + (server.node ? NODE.size : 0),
+      node: server.node ? NODE.version : null,
+      command: server.command ?? null,
+    },
   };
 }
 
-const node = { id: 'node', min: '22.22.2', downloadable: true, ready: null };
+/** A world's languages: one store for the manager and the host. */
+class Languages {
+  all: LspLanguage[];
 
-function catalog(): LspServer[] {
-  return [
-    entry({
-      id: 'rust-analyzer',
-      name: 'rust-analyzer',
-      languages: ['rust'],
-      version: '2026-11-23',
-      licence: 'MIT OR Apache-2.0',
-      sourceLabel: 'GitHub releases of rust-lang/rust-analyzer',
-      downloadSize: 18147240,
-      verification: ['githubDigest'],
-      note: 'Needs a Rust toolchain (cargo) for most features.',
-    }),
-    entry({
-      id: 'clangd',
-      name: 'clangd',
-      languages: ['c', 'cpp'],
-      version: '23.1.0',
-      licence: 'Apache-2.0 WITH LLVM-exception',
-      sourceLabel: 'GitHub releases of clangd/clangd',
-      downloadSize: 29690805,
-      verification: ['githubDigest'],
-    }),
-    entry({
-      id: 'basedpyright',
-      name: 'basedpyright',
-      languages: ['python'],
-      version: '1.40.2',
-      licence: 'MIT',
-      sourceLabel: 'the npm registry (basedpyright)',
-      sourceKind: 'npm',
-      hosts: ['registry.npmjs.org'],
-      downloadSize: 6210925,
-      verification: ['npmRegistry'],
-      runtime: { ...node, min: '14.0.0' },
-    }),
-    entry({
-      id: 'ruff',
-      name: 'Ruff',
-      languages: ['python'],
-      version: '0.17.6',
-      licence: 'MIT',
-      sourceLabel: 'GitHub releases of astral-sh/ruff',
-      downloadSize: 10307801,
-      verification: ['githubDigest', 'sha256File'],
-      note: 'Linting and formatting; pair it with a type-checking server.',
-    }),
-    entry({
-      id: 'typescript-language-server',
-      name: 'TypeScript Language Server',
-      languages: ['typescript', 'javascript'],
-      version: '6.1.0',
-      licence: 'Apache-2.0',
-      sourceLabel: 'the npm registry (typescript-language-server, typescript)',
-      sourceKind: 'npm',
-      hosts: ['registry.npmjs.org'],
-      downloadSize: 5038913,
-      verification: ['npmRegistry'],
-      runtime: node,
-    }),
-    entry({
-      id: 'vscode-langservers-extracted',
-      name: 'HTML, CSS, JSON and ESLint servers',
-      languages: ['html', 'css', 'scss', 'less', 'json', 'jsonc'],
-      version: '4.10.0',
-      licence: 'MIT',
-      sourceLabel: 'the npm registry (vscode-langservers-extracted and its dependencies)',
-      sourceKind: 'npm',
-      hosts: ['registry.npmjs.org'],
-      downloadSize: 13771887,
-      verification: ['npmLockfile'],
-      runtime: { ...node, min: '18.0.0' },
-      note: 'Installed with npm from Monolith’s reviewed lockfile (33 packages); no install script runs.',
-    }),
-    entry({
-      id: 'bash-language-server',
-      name: 'Bash Language Server',
-      languages: ['shell'],
-      version: '5.8.1',
-      licence: 'MIT',
-      licenceOnList: false,
-      dependencyLicences: ['BlueOak-1.0.0'],
-      sourceLabel: 'the npm registry (bash-language-server and its dependencies)',
-      sourceKind: 'npm',
-      hosts: ['registry.npmjs.org'],
-      downloadSize: 3828299,
-      verification: ['npmLockfile'],
-      runtime: { ...node, min: '20.0.0' },
-    }),
-    entry({
-      id: 'marksman',
-      name: 'Marksman',
-      languages: ['markdown'],
-      version: '2026-02-08',
-      licence: 'MIT',
-      sourceLabel: 'GitHub releases of artempyanykh/marksman',
-      downloadSize: 20502938,
-      verification: ['githubDigest'],
-    }),
-    entry({
-      id: 'zls',
-      name: 'ZLS',
-      languages: ['zig'],
-      version: '0.17.0',
-      licence: 'MIT',
-      sourceLabel: 'GitHub releases of zigtools/zls',
-      downloadSize: 4872862,
-      verification: ['githubDigest', 'minisign'],
-      note: 'Some features use an installed Zig.',
-    }),
-    entry({
-      id: 'texlab',
-      name: 'TexLab',
-      languages: ['latex', 'bibtex'],
-      version: '5.26.0',
-      licence: 'GPL-3.0-only',
-      licenceOnList: false,
-      sourceLabel: 'GitHub releases of latex-lsp/texlab',
-      downloadSize: 9997967,
-      verification: ['githubDigest'],
-      note: 'Building and previewing need an installed TeX distribution.',
-    }),
-    entry({
-      id: 'jdtls',
-      name: 'Eclipse JDT Language Server',
-      languages: ['java'],
-      version: '1.63.0',
-      licence: 'EPL-2.0',
-      licenceOnList: false,
-      sourceLabel: 'download.eclipse.org (JDT LS milestones)',
-      sourceKind: 'eclipse',
-      hosts: ['download.eclipse.org'],
-      downloadSize: 51143565,
-      verification: ['sha256File'],
-      runtime: { id: 'java', min: '21', downloadable: false, ready: null },
-      note: 'Needs an installed Java 21 or later (JAVA_HOME or PATH).',
-    }),
-    entry({
-      id: 'node',
-      name: 'Node.js',
-      kind: 'runtime',
-      languages: [],
-      version: '26.13.1',
-      licence: 'MIT',
-      licenceNote: 'Node.js’s LICENSE file also lists the licences of the third-party code it bundles.',
-      sourceLabel: 'nodejs.org/dist',
-      sourceKind: 'nodejs',
-      hosts: ['nodejs.org'],
-      downloadSize: 41166246,
-      verification: ['sha256File'],
-      note: 'Used only to run language servers published on npm.',
-    }),
-  ];
-}
-
-interface State {
-  servers: LspServer[];
-  checkOnStart: boolean;
-  lastCheck: number | null;
-  choices: Map<string, LspServer['languages']>;
-  cancelled: Set<string>;
-}
-
-function installed(s: LspServer, world: MockWorld, version = s.version): NonNullable<LspServer['installed']> {
-  return {
-    version,
-    origin: 'catalog',
-    installedAt: world.now - 86_400_000,
-    diskSize: Math.round(s.downloadSize * 2.6),
-    path: `${HOME}\\${s.id}\\${version}`,
-    checks: s.verification,
-  };
-}
-
-function setup(world: MockWorld): State {
-  const servers = catalog();
-  const byId = (id: string) => servers.find((s) => s.id === id);
-  const ruff = byId('ruff');
-  if (ruff) ruff.found = [{ server: 'ruff', path: 'C:\\Users\\<user>\\.local\\bin\\ruff.exe', via: 'path' }];
-  const ra = byId('rust-analyzer');
-  if (ra && world.flags.has('lsp-prompt'))
-    ra.found = [
-      {
-        server: 'rust-analyzer',
-        path: 'C:\\Users\\<user>\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\rust-analyzer.exe',
-        via: 'rustup',
-      },
-    ];
-  const present = world.flags.has('ref') ? ['rust-analyzer', 'typescript-language-server', 'node'] : [];
-  if (world.flags.has('lsp')) {
-    present.push('rust-analyzer', 'basedpyright', 'node', 'marksman');
-    const m = byId('marksman');
-    if (m) m.update = { kind: 'available', version: '2026-11-20', verifiable: true, reason: null };
+  constructor(world: MockWorld) {
+    const has = (flag: string) => world.flags.has(flag);
+    const listed = SERVERS.flatMap((s) => s.languages.map((id) => view(s, id)));
+    this.all = has('ref') ? listed.filter((l) => DRAWN.includes(l.id)) : listed;
+    const there = has('ref')
+      ? ['rust', 'typescript', 'svelte']
+      : has('lsp')
+        ? ['rust', 'python', 'html']
+        : [];
+    for (const id of there) this.install(id);
+    if (has('lang-found'))
+      this.change('rust', {
+        state: 'found',
+        on: false,
+        version: null,
+        sizeOnDisk: 0,
+        found: { server: 'rust-analyzer', path: `${TOOLCHAIN}\\rust-analyzer.exe`, via: 'rustup' },
+      });
+    if (has('lang-update')) this.change('rust', { version: '2026-10-05', available: '2026-11-23' });
+    if (has('lang-off')) this.change('svelte', { on: false });
+    if (has('lang-needs'))
+      this.change('go', { needs: { program: 'go', min: '1.27.0', page: 'https://go.dev/doc/install' } });
   }
-  for (const id of present) {
-    const s = byId(id);
-    if (s) s.installed = installed(s, world);
+
+  get(id: string): LspLanguage | undefined {
+    return this.all.find((l) => l.id === id);
   }
-  const nodeReady = servers.some((s) => s.id === 'node' && s.installed);
-  for (const s of servers)
-    if (s.runtime?.id === 'node' && nodeReady) s.runtime = { ...s.runtime, ready: 'managed' };
-  return {
-    servers,
-    checkOnStart: false,
-    lastCheck: world.flags.has('lsp') ? world.now - 3 * 86_400_000 : null,
-    choices: new Map(),
-    cancelled: new Set(),
-  };
+
+  change(id: string, patch: Partial<LspLanguage>): void {
+    this.all = this.all.map((l) => (l.id === id ? { ...l, ...patch } : l));
+  }
+
+  install(id: string): void {
+    const server = this.get(id)?.server;
+    this.all = this.all.map((l) =>
+      l.server === server
+        ? {
+            ...l,
+            state: 'installed',
+            // A first install switches on; an update keeps the switch (the manager's install_with).
+            on: l.state !== 'installed' || l.on,
+            version: l.offer.version,
+            available: null,
+            found: null,
+            sizeOnDisk: Math.round((l.offer.size - (l.offer.node ? NODE.size : 0)) * 2.6) || 24_000_000,
+          }
+        : // Node.js came with it.
+          { ...l, offer: { ...l.offer, node: null, size: l.offer.size - (l.offer.node ? NODE.size : 0) } },
+    );
+  }
+
+  remove(id: string): void {
+    const server = this.get(id)?.server;
+    this.all = this.all.map((l) =>
+      l.server === server ? { ...l, state: 'notInstalled', on: false, version: null, sizeOnDisk: 0 } : l,
+    );
+  }
+
+  overview(): LspOverview {
+    return { languages: this.all.map((l) => ({ ...l })) };
+  }
 }
 
-function port(world: MockWorld): LspPort {
-  const st = setup(world);
-  const find = (id: string) => st.servers.find((s) => s.id === id);
-  const overview = (): LspOverview => ({
-    platform: 'windows-x64',
-    catalogReviewed: '2026-11-24',
-    servers: st.servers.map((s) => ({ ...s })),
-    languages: [],
-    checkOnStart: st.checkOnStart,
-    lastCheck: st.lastCheck,
-    diskUse: st.servers.reduce((n, s) => n + (s.installed?.diskSize ?? 0), 0),
-  });
-  const install = (id: string, onProgress: Parameters<LspPort['install']>[1], update: boolean) =>
-    new Promise<Awaited<ReturnType<LspPort['install']>>>((resolve) => {
-      const s = find(id);
-      if (!s) return resolve(fail('unknownServer', `no server ${id}`, 'notFound'));
-      const total = s.downloadSize;
-      st.cancelled.delete(id);
+function port(world: MockWorld, languages: Languages): LspPort {
+  const cancelled = new Set<string>();
+  const slow = world.flags.has('lang-slow');
+  let unread = world.flags.has('lang-unread');
+  const install = (id: string, onProgress: (p: LspProgress) => void) =>
+    new Promise<Result<LspOverview>>((resolve) => {
+      const l = languages.get(id);
+      if (!l) return resolve(fail('unknownLanguage', `no server for ${id}`, 'notFound'));
+      const total = l.offer.size;
+      cancelled.delete(l.server);
       let received = 0;
       const step = () => {
-        if (st.cancelled.has(id)) return resolve(fail('cancelled', 'cancelled'));
+        if (cancelled.has(l.server)) return resolve(fail('cancelled', 'cancelled'));
+        // Held where the picture of an install is taken.
+        if (world.flags.has('lang-installing') && received > total / 5) return void later(100, step);
         received = Math.min(total, received + Math.ceil(total / 12));
-        onProgress({ phase: 'downloading', received, total });
+        if (total > 0) onProgress({ phase: 'downloading', received, total });
         if (received < total) return void later(160, step);
         onProgress({ phase: 'verifying', received, total });
         later(250, () => {
-          if (world.flags.has('lsp-fail'))
-            return resolve(fail('hashMismatch', 'the file does not match the catalog’s hash'));
-          onProgress({ phase: 'extracting', received, total });
+          if (world.flags.has('lang-failed'))
+            return resolve(fail('hashMismatch', 'the file does not match its pinned hash'));
+          onProgress({ phase: 'installing', received, total });
           later(250, () => {
-            const version = update && s.update?.kind === 'available' ? s.update.version : s.version;
-            s.installed = installed(s, world, version);
-            if (update) s.update = { kind: 'upToDate', version };
-            if (s.id === 'node')
-              for (const x of st.servers)
-                if (x.runtime?.id === 'node') x.runtime = { ...x.runtime, ready: 'managed' };
-            resolve(ok(s.installed));
+            languages.install(id);
+            resolve(ok(languages.overview()));
           });
         });
       };
       later(120, step);
     });
   return {
-    available: true,
-    overview: async () => ok(overview()),
-    install: (id, onProgress) => install(id, onProgress, false),
-    installUpdate: (id, onProgress) => install(id, onProgress, true),
+    overview: async () => {
+      if (slow) return new Promise(() => {});
+      if (unread) {
+        unread = false;
+        return fail('io', 'the catalog cannot be read', 'platform');
+      }
+      return ok(languages.overview());
+    },
+    install,
     cancel: async (id) => {
-      st.cancelled.add(id);
+      cancelled.add(languages.get(id)?.server ?? '');
       return ok(true);
     },
     remove: async (id) => {
-      const s = find(id);
-      const freed = s?.installed?.diskSize ?? 0;
-      if (s) s.installed = null;
-      return ok(freed);
+      languages.remove(id);
+      return ok(languages.overview());
     },
-    checkUpdates: async () => {
-      await new Promise((r) => setTimeout(r, 400));
-      st.lastCheck = Date.now();
-      const out: LspUpdate[] = [];
-      for (const s of st.servers) {
-        if (s.id === 'jdtls' || s.id.startsWith('vscode') || s.id.startsWith('bash')) continue;
-        s.update =
-          s.id === 'marksman' && s.installed?.version === s.version
-            ? { kind: 'available', version: '2026-11-20', verifiable: true, reason: null }
-            : { kind: 'upToDate', version: s.installed?.version ?? s.version };
-        out.push({ server: s.id, status: s.update });
-      }
-      return ok(out);
+    set: async (id, on) => {
+      if (world.flags.has('settings-refused')) return fail('io', 'disk full', 'platform');
+      languages.change(id, { on });
+      return ok(languages.overview());
     },
-    setCheckOnStart: async (enabled) => {
-      st.checkOnStart = enabled;
-      return ok(null);
-    },
-    setChoice: async () => ok(null),
-    useInstalledNode: async () => ok('24.16.0'),
-    prompt: async (language) => {
-      const s = st.servers.find((x) => x.languages.includes(language));
-      const view: LspPrompt = {
-        language,
-        ask: !!s && !s.installed,
-        server: s ? { ...s } : null,
-        found: st.servers.filter((x) => x.languages.includes(language)).flatMap((x) => x.found),
-        answer: null,
-      };
-      return ok(view);
-    },
-    answerPrompt: async () => ok(null),
   };
 }
 
@@ -410,46 +350,46 @@ function referencesOf(params: Record<string, unknown>): unknown[] {
 
 /** A host in memory: the installed server of a language starts and finds nothing to say, or with
  * `lsp-problems` some problems and the references of a word. */
-function host(world: MockWorld): LspHostPort {
-  const servers = setup(world).servers;
+function host(world: MockWorld, languages: Languages): LspHostPort {
   const receivers = new Map<string, (body: ArrayBuffer) => void>();
   const pathOf = ({ projectId, worktreeId }: LspFolder): string =>
     world.folders.get(worktreeId ?? '') ?? world.projects.find((p) => p.id === projectId)?.path ?? '';
   const preview = (language: string, folder: LspFolder): LaunchPreview | null => {
-    const s = servers.find((x) => x.installed && x.languages.includes(language));
-    if (!s?.installed) return null;
+    const l = languages.get(language);
+    if (!l?.version || !l.on) return null;
     const launch = {
-      server: s.id,
-      name: s.name,
-      program: `${s.installed.path}\\${s.id}.exe`,
+      server: l.server,
+      name: l.name,
+      program: `${HOME}\\${l.server}\\${l.version}\\${l.server}.exe`,
       args: [],
       envAdditions: [],
-      version: s.installed.version,
+      version: l.version,
       source: 'managed' as const,
     };
     return {
       launch,
-      fingerprint: s.id,
+      fingerprint: l.server,
       folder: pathOf(folder),
-      trusted: true,
+      trusted: world.trusted.has(folder.worktreeId ?? folder.projectId),
       confirmed: true,
       projectLocal: false,
     };
   };
   const none = (language: string) => fail('notInstalled', `no language server for ${language}`);
   const previewed = async (language: string, folder: LspFolder) => {
-    const view = preview(language, folder);
-    return view ? ok(view) : none(language);
+    const found = preview(language, folder);
+    return found ? ok(found) : none(language);
   };
   return {
     preview: previewed,
     confirm: previewed,
-    start: async (language, folder, onMessage) => {
-      const view = preview(language, folder);
-      if (!view) return none(language);
+    start: async (language, folder, onMessage, onEvent) => {
+      const found = preview(language, folder);
+      if (!found) return none(language);
       const hostId = `lsp-${world.nextId()}`;
       receivers.set(hostId, onMessage);
-      return ok({ hostId, launch: view.launch, attached: false });
+      if (world.flags.has('lang-crashed')) later(50, () => onEvent({ kind: 'exited', code: 101 }));
+      return ok({ hostId, launch: found.launch, attached: false });
     },
     send: async (hostId, message) => {
       const { id, method, params } = JSON.parse(message) as {
@@ -490,14 +430,21 @@ function host(world: MockWorld): LspHostPort {
 
 export const lsp: MockArea = {
   flags: {
-    lsp: 'language servers: rust-analyzer, basedpyright and Node.js installed; an update for Marksman',
-    'lsp-prompt': 'the first-open prompt for Rust appears (as when the first .rs file opens)',
-    'lsp-fail': 'language-server downloads fail their hash check',
+    lsp: 'language servers: rust-analyzer, basedpyright and the HTML, CSS and JSON servers are installed',
+    'lang-found': 'rust-analyzer is the one rustup installed, switched off',
+    'lang-update': 'the catalog has a newer rust-analyzer than the installed one',
+    'lang-off': 'the installed Svelte server is switched off',
+    'lang-needs': 'there is no Go on this PC',
+    'lang-installing': 'an install stays on its way',
+    'lang-failed': 'installs fail their hash check',
+    'lang-crashed': 'every language server ends as it starts',
+    'lang-slow': 'the languages are never read',
+    'lang-unread': 'the languages cannot be read the first time',
     'lsp-problems': 'with ref, the Rust server reports problems and answers references',
   },
-  reference: (world) => useHostPort(host(world)),
   init: (world) => {
-    useLspPort(port(world));
-    if (world.flags.has('lsp-prompt')) later(300, () => void lspPrompts.fileOpened('rust'));
+    const languages = new Languages(world);
+    useLspPort(port(world, languages));
+    if (world.flags.has('ref')) useHostPort(host(world, languages));
   },
 };

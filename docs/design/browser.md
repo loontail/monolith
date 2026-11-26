@@ -1,6 +1,6 @@
 # Browser: the pane, its identities and tools for agents
 
-Date: 2026-11-24; browser profiles 2026-11-25 (BR-1 and BP-1 of the redesign, [redesign/browser.md](redesign/browser.md) 0.1). Status: the engine (W4-08a) and the pane (W4-08b) are built; the redesign's engine functions and face are BR-2 to BR-4, agent tools W5-01 and W5-02, cookies W5-03. Decision record: ADR 0023. Threats: ADR 0003 T19-T21, T23, T33-T45. Measurements: `docs/research/discovery-2026-11-22/spike-s8.md`. Research: `browser.md` beside it.
+Date: 2026-11-24; browser profiles, the engine's functions and the pane's face 2026-11-25 (BR-1, BP-1, BR-2 and BR-3 of the redesign, [redesign/browser.md](redesign/browser.md) 0.1). Status: the engine (W4-08a, BR-2) and the pane (W4-08b, BR-3) are built; beside the chat, Settings and the link dialog are BR-4, agent tools W5-01 and W5-02, cookies W5-03. Decision record: ADR 0023. Threats: ADR 0003 T19-T21, T23, T33-T45. Measurements: `docs/research/discovery-2026-11-22/spike-s8.md`. Research: `browser.md` beside it.
 
 New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -9,19 +9,21 @@ New events of this area are documented here, not in `chat-structured.md` §2.
 | Piece | Where | What |
 |---|---|---|
 | Engine trait, capability flags, errors, events | `crates/monolith-browser/src/engine.rs` | `BrowserEngine`; nothing platform-specific |
-| Windows engine | `src/windows/` (`mod`, `tab`, `ask`, `process`, `args`, `com`) | own WebView2 controllers; every WebView2 and Win32 call of the pane |
+| Windows engine | `src/windows/` (`mod`, `tab`, `ask`, `find`, `zoom`, `menu`, `listen`, `process`, `args`, `com`) | own WebView2 controllers; every WebView2 and Win32 call of the pane |
 | Other platforms | `src/unsupported.rs` | refuses (`Unsupported`), all capabilities off |
 | URL policy | `src/policy.rs` | what loads at all |
 | Request guard | `src/guard.rs` | filter patterns and resolver rules made from the policy |
 | Site approvals | `src/approvals.rs` | the data model for agents |
 | Questions, downloads | `src/prompts.rs` | what a page asks the user, the answers, safe file names |
 | Site answers | `src/sites.rs` | what the user allowed a site to use, per identity |
+| Zoom | `src/zoom.rs` | how large the pages of a site are shown, per identity |
+| Listeners | `src/listen.rs` | who listens on this machine |
 | Local pages | `src/local.rs` | host, CSP, reports, start script, web hosts |
 | Identities, data | `src/identity.rs`, `src/data.rs` | folders, wiping |
 | Proofs | `src/grant.rs` | `EnvironmentCleared`, `BrowserClick` |
 | Profiles | `crates/monolith-core/src/browser_profile.rs`, `crates/monolith-store/src/browser_profiles.rs` | the rules of a name and a colour; the list and the projects' choices in the database |
-| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `profiles`, `identities`, `folders`, `choices`, `pane`, `files`, `events`) | guard, ports, managed policy, the profiles, retention, who uses a folder, settings, IPC, local files, events |
-| UI | `apps/desktop/src/lib/browser/` (`port`, `model`, `order`, `store`, `pane`), `components/browser/` | the pane; the UI talks to the port and the capability flags only |
+| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `profiles`, `identities`, `folders`, `choices`, `zoom`, `pane`, `servers`, `files`, `events`) | guard, ports, managed policy, the profiles, retention, who uses a folder, settings, IPC, local servers, local files, events |
+| UI | `apps/desktop/src/lib/browser/` (`port`, `model`, `address`, `servers`, `order`, `store`, `pane`, `split`), `components/browser/` | the pane; the UI talks to the port and the capability flags only |
 
 ## Start
 
@@ -53,6 +55,7 @@ Whose sign-ins a tab uses: a browser profile's, or none (Private). AI accounts a
 - Each identity has its own folder, environment and process tree. With one tab: 6 processes, 177-188 MB private, about 21 MB of components on disk (local pages: none).
 - "Stay signed in" is the profile's `keepData`, off by default; changing it takes a `BrowserClick`, and nothing asks about it. A removed profile keeps nothing. Without the database, or while the profiles cannot be listed, the choice is unknown and the profiles' folders are left alone.
 - **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. Private's are gone with its last tab, like its cookies (the engine does it where the tab closes). Nothing of a page is in the database. A file that cannot be read now (another program holds it) is read the next time and never written over: an answer given meanwhile counts for this run, and that it is not stored is said (`browserNotStored`).
+- **Zoom** is `zoom.json` beside them, with the same rules: read when the identity's first tab opens, gone with its data, never written for an InPrivate identity (Private's sizes end with its last page). What changed is written half a second later, all of it at once, and at the exit for what is kept.
 - **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. The click is noted before anything is waited for (`browser.clear.<folder>`, and in this run also without the database): what is still held, what the app's end cuts off, and what a browser writes that does not end, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. Whichever of them finds nothing left drops the note (the start leaves that to the next open); until then the cleared site answers are not read either. A clear that deleted everything is done, whatever the database says.
 - **What a start could not delete** (a folder that is not kept, with something in it that is held) is noted the same way: no page opens on it, whatever is kept from then on. What a start left alone because it did not know (the profiles could not be listed) gets what is right by then before its first page opens.
 - The pane's settings are `browser.settings`: SmartScreen (off), component downloads (on), the search engine (`ask`). The first two apply when an identity's environment starts; SmartScreen also goes off in open pages, from their next navigation on (`set_choices`), and in what is being opened: the engine keeps the choices as last given and reads them when a tab is there, a window a page opens included. While an open page keeps another choice, `browser_status.stale` says so. For local pages both are always off.
@@ -112,7 +115,7 @@ The engine holds a question open and reports a `Prompt`; the pane's strip shows 
 
 - At most four questions of a tab wait; more are refused. The navigation of a page refuses its questions except downloads; closing the tab refuses all.
 - The strip takes no "yes" in its first 500 ms, so a page cannot put it under a click of its own.
-- Refused without a question: every other permission, saving, certificate errors, client certificates, basic authentication, external programs, notifications, screen capture. They are in the bar's "blocked" list, by kind and host, never with an address.
+- Refused without a question: every other permission, saving, certificate errors, client certificates, basic authentication, external programs, notifications, screen capture. They are in the bar's "blocked" list, by kind and host, never with an address. A permission has its own kind: `notification`, `sensors`, `fileAccess`, `localFonts`, `midi`, `windowPlacement`, `autoplay`; `permission` is one Monolith does not know, and a feature the user said "never" to.
 - A new window opens as a tab of the same identity (with its opener) only when the user caused it. From a local page, a window onto its own folder loads in the same tab.
 - W5-01 must record agent actions before it clicks in a page: a CDP click looks like the user's (S8 3.11). The answer itself cannot be an agent's: it is a command of the app's own window.
 
@@ -148,16 +151,37 @@ The permission mode is not an input (D4). Scope: `read` or `act`. Lifetime: `onc
 
 ## Placing
 
-`browser_place(rect, active)` in CSS pixels, cut to the window. Each tab is a child window of the main window above the main webview. A hidden tab hides only its window and keeps rendering (S8 5.3); the UI pauses it after 60 s (`browser_suspend`) and showing it starts it again; the tab on screen is never paused. On minimize every controller is turned off and back on.
+`browser_place(rect, active, holes)` in CSS pixels, cut to the window. Each tab is a child window of the main window above the main webview; nothing of the window itself is drawn (no class brush), and it shows once something of its page has arrived (`TabInfo.ready`: the first content, the end of a navigation that brought none, or a blank window its opener writes on), so no white ground flashes. A hidden tab hides only its window and keeps rendering (S8 5.3); the UI pauses it after 60 s (`browser_suspend`) and showing it starts it again; the tab on screen is never paused. While the main window is minimized or in the tray every controller is off.
 
-The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte.ts`):
+**Holes** (`EngineCapabilities.cutouts`, S8 5.14). What the app draws over a live page is seen, and gets the mouse, where the pane's window has a hole: `SetWindowRgn` with the window's rectangle without them. At most eight rectangles with a corner radius, in the main window's coordinates, rounded outwards so that no page pixel stands at the edge of what is drawn; one past the pane's edge keeps its own corners. The region is made anew when the rectangle or a hole changes, and belongs to the tab on screen. A page cannot make, move or see one.
+
+The pane covers whatever the UI draws in its rectangle. `lib/browser/pane.svelte.ts` decides what the window shows from one list, the overlay registry (`lib/overlays.svelte.ts`): every menu, context menu, popover, pick list, dialog, the settings window, tooltip and notice of the design system is in it while it is mounted, and so are the dialogs, menus and notices drawn before the redesign. Nothing watches the document, so a chat that streams beside the page costs the pane nothing.
 
 - it is placed exactly over its slot and hidden the moment the slot is gone (another tab, another project, a page that failed);
-- while a dialog, menu or popover touches the slot, a picture (`browser_capture`) stands in and the engine's window is hidden;
-- what stays longer takes its part of the slot: the floating context panel (a column), notices (rows);
-- tooltips of the pane's own bar open upwards.
+- a menu, popover or notice over a live page is a hole in it; menus and popovers neither move nor throw a shadow there (`html[data-pane-live]`);
+- a dialog or the settings window dims the page: a picture (`browser_capture`) is taken, decoded and drawn, and the window hides in the next frame; without a picture after 150 ms it hides anyway and the slot shows its ground. While covered the tab counts as shown, so it is not paused; a new size takes a new picture. The picture stays under the page for 700 ms after. Over a page that has not arrived there is nothing to picture, and the pane is hidden all the same, since the engine shows the tab on screen the moment something arrives;
+- an engine without holes shows the picture under menus and popovers too, and a notice takes its rows of the slot;
+- tooltips are nothing to it; those of the pane's own bar open upwards;
+- the app window's `blur` (a click in the page, another program) and a page's `focused` close menus and popovers, as native ones close; dialogs stay.
 
-Chords the app keeps while a page has the focus are the UI's (`keymap.engineChords()`, sent with `browser_set_chords` at the start and on every change; `app_chords()` until then), never the chat's (ADR 0023 "Keys a page hands over"); the engine's own accelerators are off.
+**Keys.** Chords the app keeps while a page has the focus are the UI's (`keymap.engineChords()`, sent with `browser_set_chords` at the start and on every change; `app_chords()` until then), never the chat's (ADR 0023 "Keys a page hands over"); the engine's own accelerators are off. The pane's own stay whatever is sent (`pane_chords()`): Ctrl+L, T, R, F, F3, Shift+F3, F5, F12, Alt+Left and Right, and Ctrl with `=` (also shifted), `-`, `0` and their numeric twins. In the UI `paneKey` says what each does; those that act on the page leave the focus in it.
+
+## What the pane does with a page
+
+- **Find** (`browser_find(tab, start | next | previous | stop)`): the engine's own search (`ICoreWebView2Find`), case-insensitive, inside words too, every match marked, without a window of the engine's and without anything put into the page. `find` events say how many there are and which one is marked, and name the text they are of as it was asked for; nothing is said of a search before it has begun, so nothing of the text before is said of the next one. The same text again goes on; an empty one ends it; it ends with its document, not with a move within one. At most 256 characters. PDFs and other documents the engine shows find nothing. A runtime without it (before 139) refuses the call as `browserUnsupported`.
+- **Zoom** (`browser_zoom(tab, percent)`, 25 to 500): per identity and site (`ZoomBook`, at most 500 sites, only sizes other than 100 %). A size the host sets lasts through navigations, one of the wheel only for the page, so the host sets that one too; every document gets its site's size when it begins to load, and the site's other open tabs follow a change. A blank page has no site.
+- **Context menu** (`windows/menu.rs`): the engine's, from which every item is removed that is not on a fixed list (back, forward, reload, the editing commands, spelling, copy link, copy image and its address, inspect) with the separators that would be left alone; "Open link in new tab" is added on an http or https link the policy lets open, as a tab of the same identity with its opener. A menu that could not be looked through does not show. A page may have its own.
+- **Colours** (`browser_set_theme(auto | light | dark)`): pages are asked for the app's colours (Black is dark, Fog is light, System is the system's), and the engine's menus follow. An InPrivate profile takes the value and asks for the system's all the same (runtime 158), so there the tab itself is told (`Emulation.setEmulatedMedia`, the one DevTools method the engine uses; frames of another site keep the system's).
+- **Check** (`browser_check(address)`): whether a link may open here, by the policy as it is now; nothing opens.
+
+## Local servers
+
+`browser_local_servers(project?)` lists at most eight servers of the user's projects, as `{port, project}`: the project in view first, then as the projects are listed, then by port. Nothing is contacted to find them, because a server may answer its first visitor only (a sign-in's callback); no name or path of a process crosses IPC, and none is logged.
+
+1. **Who listens:** the system's TCP table, listeners on this machine's own address or on all of them.
+2. **What Monolith started:** the processes of each chat's job (without the CLI itself) belong to its project, those of a shell to the project whose folder or worktree holds the folder it started in (`process_ids`).
+3. **Other programs of the same user** that name a project: the program's file, or an absolute path in its command line (a word, an option's value, a `file:///` address), lies inside a project's folder or worktree; the longest folder of all wins, and paths compare as the projects do (`path_key`). Read with the limited query right only, once per process.
+4. **Left out:** Monolith, its ports and the engine's processes; ports below 1024 but 80; databases, queues and inspectors (1433, 2375, 2376, 3306, 5432, 5672, 6379, 9092, 9229-9239, 11211, 24678, 27017); what belongs to no project. Servers behind Docker or WSL relays belong to none.
 
 ## Events
 
@@ -165,12 +189,13 @@ Chords the app keeps while a page has the focus are the UI's (`keymap.engineChor
 
 | `kind` | Payload |
 |---|---|
-| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url (where it is, not where it is going: `about:blank` until its first page answers), title, loading, canGoBack, canGoForward, error (none for what the user stopped, or replaced by another address), crashed |
+| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url (where it is, not where it is going: `about:blank` until its first page answers), title, loading, canGoBack, canGoForward, error (none for what the user stopped, or replaced by another address), crashed, zoom (percent), ready, document (another number is another document: states between are joined, so a `loading` may never be seen) |
 | `closed` | `tab`, `reason`: `host`, `page`, `browserEnded` |
 | `refused` | `tab`, `what`, `reason` (a code above, or null), `host` (never a path or query) |
 | `accelerator` | `tab`, `chord` |
 | `focusLeaves` | `tab`, `forward`: Tab left the page; the UI moves its focus |
-| `focused` | `tab` |
+| `focused`, `blurred` | `tab`: its page got, or lost, the keyboard focus |
+| `find` | `tab`, `text` (as asked; empty: none), `active` (1 is the first, 0 none), `count` |
 | `prompt` | `prompt: {id, tab, ask}`; `ask` is `feature`, `dialog` or `download` |
 | `promptGone` | `tab`, `prompt`: answered, or its page was left |
 | `download` | `download: {id, tab, fileName, received, total, state}` |
@@ -180,7 +205,7 @@ Chords the app keeps while a page has the focus are the UI's (`keymap.engineChor
 
 ## IPC
 
-`browser_status`, `browser_open(identity, address?)`, `browser_open_file(root, path)`, `browser_close(tab)`, `browser_navigate(tab, address)`, `browser_history(tab, back|forward|reload|stop)`, `browser_place(rect?, active?)`, `browser_focus(tab?)` (null: the app's own UI), `browser_capture(tab)`, `browser_suspend(tab, suspended)`, `browser_dev_tools(tab)`, `browser_download_cancel(id)`, `browser_download_show(id)` (shows it in its folder, never opens it), `browser_sites(identity)`, `browser_project_profiles()` (`{project, profile}` for each project with a profile of its own).
+`browser_status`, `browser_open(identity, address?)`, `browser_open_file(root, path)`, `browser_close(tab)`, `browser_navigate(tab, address)`, `browser_history(tab, back|forward|reload|stop)`, `browser_place(rect?, active?, holes)`, `browser_focus(tab?)` (null: the app's own UI), `browser_set_chords(chords)`, `browser_set_theme(scheme)`, `browser_check(address)`, `browser_find(tab, request)`, `browser_zoom(tab, percent)`, `browser_capture(tab)`, `browser_suspend(tab, suspended)`, `browser_dev_tools(tab)`, `browser_download_cancel(id)`, `browser_download_show(id)` (shows it in its folder, never opens it), `browser_sites(identity)`, `browser_local_servers(project?)`, `browser_project_profiles()` (`{project, profile}` for each project with a profile of its own).
 
 With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_site_forget`, `browser_clear_data`, `browser_profile_create(label, color)`, `browser_profile_update(id, {label?, color?, keepData?})`, `browser_profile_reorder(ids)`, `browser_profile_remove(id)`, `browser_set_project_profile(project, profile?)`.
 
@@ -194,18 +219,24 @@ W5-01 (ADR 0023 "The agent route").
 
 A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Monolith" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
 
-- **Bar (32 px):** back, forward, reload or stop; the address with the site as the engine spells it (punycode) and the connection (encrypted, not secure, this computer, a file, an invalid certificate); what was blocked; a local page's "Offline" / "Web: n"; the identity; the menu (new tab, copy address, open in the system browser through the link dialog, developer tools, settings). While a page has the focus Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's; the app's chords stay the app's.
-- **Identity:** chosen per tab from the profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). The chip always has its menu, with "Manage profiles" at its end, and is the same in every state (C5). A profile's mark is a filled circle with its first letter (an AI account's a square, a Git profile's a ring). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
+- **Bar (46 px,** `BrowserBar.svelte`, docs/design/redesign/browser.md 2.1): back, forward, reload or stop; the address; the page beside the chat (on, off, or why not: the window too narrow, no chat open); whose sign-ins (not for a file); More. Its tooltips open upwards.
+- **Address** (`AddressField.svelte`): at rest the mark of the page that is there (encrypted, not encrypted, a certificate that is not valid, this computer, a file; nothing for a page on its way, nor beside typed or refused words, which name another site), which opens the site popover; the site as the engine spells it (punycode) apart from the rest, `http://` only before another site without encryption, a file as its folder and name; at its right end a file's Offline or Web chip, or the mark of what was blocked. Editing: the whole address, selected. Under it a pick list without a first highlight: on a blank tab the projects' servers (read every 2 s while it is on screen, `servers.svelte.ts`), for words the engines while none is set or the one search, for an address on a blank tab the servers that match. Enter goes, or for words that wait for an engine highlights the first one; the first Esc closes the list, the next puts the address back. The rules are `address.svelte.ts`. After going the page takes the keys once it is there, unless the user has put them somewhere in the app meanwhile. A press in the field closes the site popover and goes into it, as Ctrl+L does.
+- **Site popover** (`SitePopover.svelte`): the site and how it is connected; what this profile allowed it and blocked for it, with Forget; what the page was refused, by kind, another site's host after it, the reason as the tooltip; for a file what it loads from and wants to load from, "Allow these sites" and "Go offline" (none under a managed policy that keeps files offline).
+- **More** (`MoreMenu.svelte`): Find in page, the zoom, which changes the page while the menu stays open, Copy address (a file: Copy path), Open in system browser through the link dialog, Developer tools. On a blank tab every row is off.
+- **Find in page** (Ctrl+F, the menu): a strip under the bar, 120 ms after the last key; the count shows once the engine has said it for the text in the strip (nothing before, "No results" only then); Enter and Shift+Enter, F3 and Shift+F3 go on; Esc closes it and gives the page the focus. It opens with what was looked for last, and closes with the document. **Zoom:** Ctrl with plus, minus and 0, and the wheel; plus and minus wherever the layout has them, never on a digit's or a letter's key; the last of several quick steps counts.
+- **Identity** (`IdentityMenu.svelte`): chosen per tab from the profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). The chip always has its menu, with "Manage profiles" at its end, and is the same in every state (C5). A profile's mark is a filled circle with its first letter (an AI account's a square, a Git profile's a ring). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
 - **What is entered** waits while the settings and the profiles are read, and while a page opens; the last entry counts, and Esc drops it. A blank tab shows it in the bar meanwhile.
 - **Until its first page answers** a tab is `about:blank` for the engine. The bar, the tab's title and "Copy address" then have the address it opens at (`Page.address`), without a mark of the connection; a pick of another identity, "Reload" and the tab opened again go there (`Page.goal`). Only a tab the user opened that has shown nothing yet lends its blank page an address: a page could write on the blank one it leads to, and on a window it opens. Over a page that is there the bar keeps that page's address until it moves; a pick opens what was entered.
-- **What is typed** and not entered belongs to the tab and stays until the page moves, or Esc.
-- **Words** that are no address: while the search engine is `ask`, a strip asks which one ("Search with"); nothing is sent before. On a blank tab the words are what the bar shows, edited or not (when it shows none there is no strip). Over a page the bar keeps the page's own address, and the strip shows the words. They go when the page moves, with Esc, and when an engine is set elsewhere (on a blank tab they stay in the bar).
-- **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another identity or account.
+- **What is typed** and not entered belongs to the tab and stays until the page moves, or Esc; while the field has the focus it stays whatever the page does. Entered, it goes when it went nowhere else: nothing, the address the page is at, or an address that opens beside a file. A refused address stays, with its note.
+- **Words** that are no address: while the search engine is `ask`, the address list asks which one ("Search with"); nothing is sent before. Words entered elsewhere wait in the address field with the same list. They go when the page moves, with Esc, and when an engine is set elsewhere (on a blank tab they stay in the field).
+- **Strips** under the bar take their own height and never lie over the page: Find; one question of the page at a time, the oldest first (`AskStrip.svelte`: a feature with Remember, Block and Allow, which map to the four answers; the page's own dialogs with "Mute this page"; a download, which says when it can run a program); or a refused address or call (`NoteStrip.svelte`, with the system browser for an AI vendor's site); and at most three downloads, the newest first, in whichever browser tab is on screen (`DownloadStrip.svelte`). A yes counts after the strip was on screen for 500 ms and only from the user's own click or key; Esc and Enter outside its buttons do nothing.
+- **States** (`PageState.svelte`): Monolith's own words for starting (after 300 ms), a load error with the site's host, a crash, an ended browser, a closed page, a refused first address (an AI vendor's with the system browser), a refused start (every reason of the guard on its own line), twelve pages, a file that is gone, a browser that did not answer. A blank tab shows nothing. The engine's error page is off. No state offers another identity or account.
+- **Keys beside a chat:** the pane's own keys act when they came from the page or are typed in its column (`data-browser-view`), or when the page stands alone; the chat's column keeps its own. Esc stops a loading page only from its own view, or when nothing has the focus.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first.
 - **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/strip.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
 - **Settings › Browser:** the search engine, SmartScreen, component downloads, the profiles (`BrowserProfiles.svelte`), and what sites were given over all profiles (`SiteAnswers.svelte`), with Forget. A profile's row: a handle to move it (also with the arrows), the mark, the name ("Default" beside the first), "Stay signed in", and Edit, "Clear data…", "Remove…" in its menu. Edit opens the row in its place: name, colour, Cancel, Save; "Add profile" the same at the foot. Clear and Remove ask first; while they run the row waits.
 
-The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
+The dev mocks (`?devMocks=browser…`, and in the reference's world `ref` the pages of the pictures) put a box over the app where the engine's window would be, with the holes as a clip path, so the holes and the freeze show in `ui-snapshot` (`scripts/ui/browser.mjs`: every browser screen of the reference in both themes, measured). The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
 
 ## fake-claude
 
@@ -216,4 +247,4 @@ W5-01 (SDK MCP scenario).
 - One environment per identity, or one with profiles (memory against separation); refusing vendor requests from pages the user builds: docs/reports/w4-08a.md "Decisions".
 - The occasional 5 s first start (the pane says "Starting the browser…").
 - Not tried: DPI changes between monitors, IME, screen readers, real Ctrl chords by hand, drag and drop.
-- Not built: pop-out, a context menu in pages, find in page, "Proceed" for a self-signed certificate on this machine, basic authentication, ranges for local pages.
+- Not built: pop-out, "Proceed" for a self-signed certificate on this machine, basic authentication, ranges for local pages.

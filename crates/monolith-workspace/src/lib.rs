@@ -15,6 +15,8 @@
 //! - **Writes** (W3-14): saving text with its encoding and a version check (`write.rs`), and
 //!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`). Writes never
 //!   follow a link, the root's own folders included.
+//! - **Held files** (`held.rs`): the same held folders for one file outside the roots, for the
+//!   settings writer of the adapter.
 //! - **Quick open and find in files** (W4-05): a file index per folder kept current by the
 //!   watcher and ranked by frizbee (`index.rs`), and search and replace with ripgrep's crates
 //!   over the same parallel walk (`walk.rs`, `search.rs`).
@@ -29,6 +31,7 @@
 pub mod deny;
 mod gitignore;
 pub mod guard;
+pub mod held;
 #[cfg(windows)]
 mod index;
 pub mod kinds;
@@ -100,6 +103,10 @@ pub fn reading_a_preview() -> bool {
 
 /// Results of this crate.
 pub type FsResult<T> = Result<T, FsErrorCode>;
+
+/// What takes deleted files in place of the Recycle Bin.
+#[cfg(windows)]
+type Bin = Box<dyn Fn(&[String]) -> FsResult<()> + Send + Sync>;
 
 /// Entries one listing returns at most.
 pub const LIST_CAP: usize = 20_000;
@@ -189,6 +196,9 @@ pub struct Workspace {
     next_search: AtomicU64,
     /// The user's locale as a hint for the encoding guess.
     tld: Option<Vec<u8>>,
+    /// Takes deleted files in place of the Recycle Bin.
+    #[cfg(windows)]
+    bin: std::sync::OnceLock<Bin>,
 }
 
 impl Workspace {
@@ -212,6 +222,8 @@ impl Workspace {
             undos: Mutex::new(search::Undos::default()),
             next_search: AtomicU64::new(0),
             tld,
+            #[cfg(windows)]
+            bin: std::sync::OnceLock::new(),
         }
     }
 

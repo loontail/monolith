@@ -1,8 +1,8 @@
-// Facts from the core: app info, startup warnings, profiles, projects and chats.
+// Facts from the core: app info, startup warnings, projects and chats.
 
-import type { Api, AppInfo, AppWarning, Profile, ProjectItem, SessionListItem } from '$lib/ipc/client';
+import type { Api, AppInfo, AppWarning, ProjectItem, SessionListItem } from '$lib/ipc/client';
 
-export type AppApi = Pick<Api, 'appInfo' | 'listProfiles' | 'listSessions' | 'projectsList'>;
+export type AppApi = Pick<Api, 'appInfo' | 'listSessions' | 'projectsList'>;
 
 /** The chats and the projects, as the core has them. */
 export interface Lists {
@@ -19,12 +19,12 @@ async function ask<T>(call: () => Promise<T>): Promise<T | null> {
   }
 }
 
-type Answer<T> = { status: 'ok'; data: T } | { status: 'error' } | null;
+type Answer<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message: string } } | null;
 
 export class AppStore {
   info = $state<AppInfo | null>(null);
   // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
-  profiles = $state.raw<Profile[]>([]);
+  /** In the core's order: by folder, so the projects of one parent folder stand together. */
   projects = $state.raw<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
   sessions = $state.raw<SessionListItem[]>([]);
@@ -37,6 +37,8 @@ export class AppStore {
   /** The chats were read once; until then their list is empty only because it is not known. */
   chatsRead = $state(false);
   projectsRead = $state(false);
+  /** Why the projects could not be read the last time; empty: the core was not reached. */
+  projectsFailed = $state<string | null>(null);
   /** Null until both were read: nothing is concluded from what is not in them. */
   readonly lists: Lists | null = $derived(
     this.chatsRead && this.projectsRead ? { sessions: this.sessions, projects: this.projects } : null,
@@ -58,17 +60,15 @@ export class AppStore {
 
   async load(): Promise<void> {
     this.loading = true;
-    const [info, profiles, sessions, projects] = await Promise.all([
+    const [info, sessions, projects] = await Promise.all([
       ask(() => this.#api.appInfo()),
-      ask(() => this.#api.listProfiles()),
       ask(() => this.#api.listSessions(true)),
       ask(() => this.#api.projectsList()),
     ]);
     if (info?.status === 'ok') this.info = info.data;
-    if (profiles?.status === 'ok') this.profiles = profiles.data;
     this.#takeSessions(sessions);
     this.#takeProjects(projects);
-    this.unreachable = [info, profiles, sessions, projects].includes(null);
+    this.unreachable = [info, sessions, projects].includes(null);
     this.loading = false;
     this.loaded = true;
   }
@@ -85,12 +85,6 @@ export class AppStore {
     this.unreachable = sessions === null;
   }
 
-  async reloadProfiles(): Promise<void> {
-    const profiles = await ask(() => this.#api.listProfiles());
-    if (profiles?.status === 'ok') this.profiles = profiles.data;
-    this.unreachable = profiles === null;
-  }
-
   /** A read that failed keeps the list there was. */
   #takeSessions(answer: Answer<SessionListItem[]>): void {
     if (answer?.status !== 'ok') return;
@@ -100,8 +94,12 @@ export class AppStore {
   }
 
   #takeProjects(answer: Answer<ProjectItem[]>): void {
-    if (answer?.status !== 'ok') return;
-    this.projects = sortProjects(answer.data);
+    if (answer?.status !== 'ok') {
+      this.projectsFailed = answer?.error.message ?? '';
+      return;
+    }
+    this.projectsFailed = null;
+    this.projects = answer.data;
     this.projectsRead = true;
     if (this.chatsRead) this.#tellKnown();
   }
@@ -148,20 +146,7 @@ export class AppStore {
     return this.projects.find((p) => p.id === id);
   }
 
-  profile(id: string): Profile | undefined {
-    return this.profiles.find((p) => p.id === id);
-  }
-
   chat(id: string): SessionListItem | undefined {
     return this.sessions.find((s) => s.session.id === id);
   }
-}
-
-/** Projects by name (the sidebar order), then by folder. */
-export function sortProjects(projects: readonly ProjectItem[]): ProjectItem[] {
-  return [...projects].sort(
-    (a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
-      a.path.localeCompare(b.path),
-  );
 }

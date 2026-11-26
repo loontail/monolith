@@ -25,20 +25,25 @@ mod folders;
 mod identities;
 pub mod pane;
 pub mod profiles;
+pub mod servers;
 #[cfg(test)]
 mod tests;
+mod zoom;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::policy::{self, PolicyInputs};
 use monolith_browser::data::{self, Retention};
+use monolith_browser::engine::MAX_HOLES;
+use monolith_browser::policy::{RequestKind, TabScope};
 use monolith_browser::{
-    BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError, EnvironmentCleared, GuardProof,
-    HistoryAction, Identity, ManagedBrowser, OpenTab, PixelRect, Prompt, SharedChords, SharedPolicy, SiteBook,
-    TabContent, TabId, TabInfo, UrlPolicy, WindowHandle,
+    BrowserEngine, Chord, ColorScheme, DownloadInfo, EngineCapabilities, EngineConfig, EngineError, EngineEvent,
+    EnvironmentCleared, GuardProof, HistoryAction, Identity, ManagedBrowser, OpenTab, PixelHole, PixelRect, Prompt,
+    SharedChords, SharedPolicy, SiteBook, TabContent, TabId, TabInfo, UrlPolicy, WindowHandle, ZoomBook,
 };
 use monolith_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
 use monolith_workspace::Workspace;
@@ -131,15 +136,25 @@ fn app_chords() -> Vec<Chord> {
 }
 
 /// The pane's own chords, whatever the app's are bound to: the address, a new tab, reload, the
-/// developer tools, back and forward.
+/// developer tools, back and forward, find and its next and previous match, and zoom (with the main
+/// keys, where a plus may be a shifted one, and the numeric ones).
 fn pane_chords() -> Vec<Chord> {
+    const VK_F3: u16 = 0x72;
     const VK_F5: u16 = 0x74;
     const VK_F12: u16 = 0x7B;
     const VK_LEFT: u16 = 0x25;
     const VK_RIGHT: u16 = 0x27;
+    const VK_OEM_PLUS: u16 = 0xBB;
+    const VK_OEM_MINUS: u16 = 0xBD;
+    const VK_NUMPAD0: u16 = 0x60;
+    const VK_ADD: u16 = 0x6B;
+    const VK_SUBTRACT: u16 = 0x6D;
     let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
     let alt = |key: u16| Chord { alt: true, ..plain(key) };
-    let mut out: Vec<Chord> = ['L', 'T', 'R'].map(|c| ctrl(letter(c))).to_vec();
+    let shift = |chord: Chord| Chord { shift: true, ..chord };
+    let mut out: Vec<Chord> = ['L', 'T', 'R', 'F', '0'].map(|c| ctrl(letter(c))).to_vec();
+    out.extend([VK_OEM_PLUS, VK_OEM_MINUS, VK_NUMPAD0, VK_ADD, VK_SUBTRACT].map(ctrl));
+    out.extend([plain(VK_F3), shift(plain(VK_F3)), shift(ctrl(VK_OEM_PLUS))]);
     out.extend([plain(VK_F5), plain(VK_F12), alt(VK_LEFT), alt(VK_RIGHT)]);
     out
 }
@@ -179,6 +194,15 @@ pub struct BrowserState {
     /// What the sites of each identity may use.
     sites: SiteBook,
     sites_loaded: Mutex<BTreeSet<Identity>>,
+    /// How large their pages are shown.
+    zooms: ZoomBook,
+    zooms_loaded: Mutex<BTreeSet<Identity>>,
+    /// A change of them is about to be written.
+    zooms_wait: AtomicBool,
+    /// The colours pages are asked for.
+    scheme: Mutex<ColorScheme>,
+    /// The processes that listen on this machine, as far as they were looked at.
+    processes: servers::Processes,
     /// Who uses the identities' folders now.
     folders: folders::Folders,
     /// Whose data has to go and has not yet, as far as this run knows (the database knows more).
@@ -235,6 +259,11 @@ impl BrowserState {
             local_sites: files::LocalSites::default(),
             sites: SiteBook::default(),
             sites_loaded: Mutex::default(),
+            zooms: ZoomBook::default(),
+            zooms_loaded: Mutex::default(),
+            zooms_wait: AtomicBool::new(false),
+            scheme: Mutex::default(),
+            processes: servers::Processes::default(),
             folders: folders::Folders::default(),
             unfinished: Mutex::default(),
             unknown: Mutex::default(),
@@ -308,6 +337,12 @@ impl BrowserState {
         let engine = self.engine.get_or_init(|| {
             let (ui, emitter, queue) = (app.clone(), app.clone(), Arc::clone(&self.events));
             let started = self.events.start(move |changed| {
+                // A tab says when its size changes.
+                if changed.events.iter().any(|e| matches!(e, EngineEvent::Tab { .. }))
+                    && let Some(state) = emitter.try_state::<Arc<BrowserState>>()
+                {
+                    state.inner().zooms_changed();
+                }
                 if let Err(e) = changed.emit_to(&emitter, MAIN_LABEL) {
                     tracing::warn!(error = %e, "browser: cannot send events to the window");
                 }
@@ -315,7 +350,7 @@ impl BrowserState {
             if let Err(e) = started {
                 tracing::warn!(error = %e, "browser: no event thread; the pane's state will not update");
             }
-            monolith_browser::create_engine(EngineConfig {
+            let engine = monolith_browser::create_engine(EngineConfig {
                 data_root: self.root.clone(),
                 parent,
                 ui: Arc::new(move |task| ui.run_on_main_thread(task).is_ok()),
@@ -324,10 +359,27 @@ impl BrowserState {
                 language: LANGUAGE.to_string(),
                 chords: self.chords.clone(),
                 sites: self.sites.clone(),
+                zooms: self.zooms.clone(),
                 downloads: app.path().download_dir().ok(),
-            })
+            });
+            engine.set_color_scheme(*lock(&self.scheme));
+            engine
         });
         Ok(Arc::clone(engine))
+    }
+
+    /// The colours pages are asked for, now and in an engine that starts later.
+    fn set_scheme(&self, scheme: ColorScheme) {
+        *lock(&self.scheme) = scheme;
+        if let Some(engine) = self.running() {
+            engine.set_color_scheme(scheme);
+        }
+    }
+
+    /// Whether an address of a link may open here at all, as a page of its own.
+    fn may_open(&self, address: &str) -> Result<(), CommandError> {
+        let refused = |reason| engine_error(EngineError::Blocked(reason));
+        self.policy.get().check(address, RequestKind::Page, TabScope::Web).map(drop).map_err(refused)
     }
 
     /// The chords pages hand over from now on: the app's as the user bound them, and the pane's
@@ -363,6 +415,10 @@ impl BrowserState {
         if let Err(e) = self.read_sites(&identity) {
             // Its sites are asked about; the next answer reads them again before it is stored.
             tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sites' answers");
+        }
+        if let Err(e) = self.read_zooms(&identity) {
+            // Its sites are shown as they are; the next change reads them again before it is stored.
+            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sizes of sites");
         }
         let choices = self.settings().engine();
         engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
@@ -406,12 +462,23 @@ impl BrowserState {
     fn leave(&self, identity: &Identity, dir: &Path, within: Duration) -> bool {
         match (self.retention())(identity) {
             Retention::Keep | Retention::Unknown => {
-                // What is kept keeps no more than its share of crash reports.
+                // What is kept keeps no more than its share of crash reports, and the sizes that
+                // were about to be written.
                 data::prune_crash_reports(dir, SystemTime::now());
+                if self.zooms.take_changed_of(identity) {
+                    self.write_zooms(identity);
+                }
                 true
             }
-            Retention::Wipe => data::wipe_within(dir, within) && self.has_gone(identity).is_ok(),
-            Retention::Remove => data::delete_within(dir, within),
+            retention => {
+                // Nothing of it is written after this.
+                self.zooms.clear(identity);
+                if retention == Retention::Remove {
+                    data::delete_within(dir, within)
+                } else {
+                    data::wipe_within(dir, within) && self.has_gone(identity).is_ok()
+                }
+            }
         }
     }
 
@@ -495,11 +562,16 @@ fn read_managed(rt: &Runtime) -> PolicyView {
     )
 }
 
-/// Brings the policy up to date before a tab opens or navigates (blocking).
-fn refresh_policy(app: &AppHandle, rt: &Runtime, browser: &BrowserState) {
+/// The ports the app listens on now.
+fn own_ports(app: &AppHandle, rt: &Runtime) -> BTreeSet<u16> {
     let dev =
         if cfg!(dev) { app.config().build.dev_url.as_ref().and_then(tauri::Url::port_or_known_default) } else { None };
-    browser.policy.set_app_ports(app_ports(rt.adapter.hub().map(|h| h.port()), dev));
+    app_ports(rt.adapter.hub().map(|h| h.port()), dev)
+}
+
+/// Brings the policy up to date before a tab opens or navigates (blocking).
+fn refresh_policy(app: &AppHandle, rt: &Runtime, browser: &BrowserState) {
+    browser.policy.set_app_ports(own_ports(app, rt));
     browser.policy.set_managed(managed_browser(&read_managed(rt)));
 }
 
@@ -560,14 +632,58 @@ pub struct BrowserStatus {
     pub managed_unknown: bool,
 }
 
-/// The pane's rectangle in the window, in CSS pixels.
+/// The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+/// place: the pane hides.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PaneRect {
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub x: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub y: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub width: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub height: f64,
+}
+
+/// What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+/// a measure that is no number is left out of the holes, not the pane out of its place.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PaneHole {
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
+    pub x: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
+    pub y: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
+    pub width: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
+    pub height: f64,
+    /// Of its corners.
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
+    pub radius: f64,
+}
+
+/// A measure of the UI's. JSON has no NaN and no infinity, so the UI sends those (a size divided by
+/// zero, say) as `null`: NaN here, which the cut to pixels leaves out.
+fn css_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.unwrap_or(f64::NAN))
+}
+
+/// The holes as the engine cuts them: the first few that touch the pane.
+fn pixel_holes(holes: &[PaneHole], scale: f64, pane: PixelRect) -> Vec<PixelHole> {
+    let cut = |h: &PaneHole| PixelHole::from_css([h.x, h.y, h.width, h.height], h.radius, scale, pane);
+    holes.iter().filter_map(cut).take(MAX_HOLES).collect()
 }
 
 /// What the pane can do here, why it would not start, its profiles and its open tabs.
@@ -689,8 +805,8 @@ pub async fn browser_history(
     blocking(move || browser.require()?.history(tab, action).map_err(engine_error)).await
 }
 
-/// Puts the pane at `rect` (CSS pixels in the window) and shows `active` there; null for
-/// either hides it. The rectangle is cut to the window.
+/// Puts the pane at `rect` (CSS pixels in the window), without `holes`, and shows `active` there;
+/// null for either hides it. The rectangle is cut to the window.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_place(
@@ -698,20 +814,18 @@ pub async fn browser_place(
     browser: State<'_, Arc<BrowserState>>,
     rect: Option<PaneRect>,
     active: Option<TabId>,
+    holes: Vec<PaneHole>,
 ) -> Result<(), CommandError> {
     let browser = Arc::clone(&browser);
     blocking(move || {
         let Some(engine) = browser.running() else { return Ok(()) };
         let window_error = |e: tauri::Error| CommandError::new(CommandErrorKind::Platform, None, e.to_string());
-        let rect = match rect {
-            None => None,
-            Some(r) => {
-                let size = window.inner_size().map_err(window_error)?;
-                let scale = window.scale_factor().map_err(window_error)?;
-                PixelRect::from_css([r.x, r.y, r.width, r.height], scale, (size.width, size.height))
-            }
-        };
-        engine.place(rect, active).map_err(engine_error)
+        let Some(r) = rect else { return engine.place(None, active, &[]).map_err(engine_error) };
+        let size = window.inner_size().map_err(window_error)?;
+        let scale = window.scale_factor().map_err(window_error)?;
+        let rect = PixelRect::from_css([r.x, r.y, r.width, r.height], scale, (size.width, size.height));
+        let holes = rect.map(|pane| pixel_holes(&holes, scale, pane)).unwrap_or_default();
+        engine.place(rect, active, &holes).map_err(engine_error)
     })
     .await
 }
@@ -740,4 +854,30 @@ pub async fn browser_focus(
 #[specta::specta]
 pub fn browser_set_chords(browser: State<'_, Arc<BrowserState>>, chords: Vec<Chord>) -> Result<(), CommandError> {
     browser.set_chords(chords)
+}
+
+/// The colours pages are asked for: the app's theme, or the system's.
+#[tauri::command]
+#[specta::specta]
+pub fn browser_set_theme(browser: State<'_, Arc<BrowserState>>, scheme: ColorScheme) -> Result<(), CommandError> {
+    browser.set_scheme(scheme);
+    Ok(())
+}
+
+/// Whether a link's address may open in the pane; a refused one comes back as a `blocked…` code.
+/// Nothing opens.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_check(
+    app: AppHandle,
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+    address: String,
+) -> Result<(), CommandError> {
+    let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
+    blocking(move || {
+        refresh_policy(&app, &rt, &browser);
+        browser.may_open(&address)
+    })
+    .await
 }

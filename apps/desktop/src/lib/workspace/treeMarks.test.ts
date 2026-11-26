@@ -1,33 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { buildMarks, letterOf, markOf, NO_MARKS } from './treeMarks';
+import { buildMarks, letterOf, markOf, NO_MARKS, type MarkedFile } from './treeMarks';
+
+/** A changed file as Git's status lists it. */
+const entry = (path: string, letter: string, over: Partial<MarkedFile> = {}): MarkedFile => ({
+  path,
+  letter,
+  untracked: false,
+  folder: path.endsWith('/'),
+  ...over,
+});
+const untracked = (path: string) => entry(path, 'A', { untracked: true });
 
 describe('git’s marks in the tree (files-editor.md 2.1)', () => {
-  it('reads git’s two letters as the Changes panel does', () => {
-    const cases: [string, ReturnType<typeof letterOf>][] = [
-      ['??', 'A'],
-      ['A.', 'A'],
-      ['.A', 'A'],
-      ['AM', 'A'],
-      ['M.', 'M'],
-      ['.M', 'M'],
-      ['MM', 'M'],
-      ['.T', 'M'],
-      ['R.', 'R'],
-      ['RM', 'R'],
-      ['C.', 'R'],
-      ['D.', 'D'],
-      ['.D', 'D'],
-      ['MD', 'D'],
-      ['UU', '!'],
-      ['AA', '!'],
-      ['DD', '!'],
-      ['AU', '!'],
-      ['UD', '!'],
-      ['UA', '!'],
-      ['DU', '!'],
-      ['..', null],
+  it('reads git’s letters as the Changes panel shows them', () => {
+    const cases: [Pick<MarkedFile, 'letter' | 'untracked'>, ReturnType<typeof letterOf>][] = [
+      [{ letter: 'A', untracked: true }, 'A'],
+      [{ letter: 'A', untracked: false }, 'A'],
+      [{ letter: 'M', untracked: false }, 'M'],
+      [{ letter: 'T', untracked: false }, 'M'],
+      [{ letter: 'R', untracked: false }, 'R'],
+      [{ letter: 'C', untracked: false }, 'R'],
+      [{ letter: 'D', untracked: false }, 'D'],
+      [{ letter: '!', untracked: false }, '!'],
+      [{ letter: '?', untracked: false }, null],
     ];
-    for (const [code, want] of cases) expect(letterOf(code), code).toBe(want);
+    for (const [file, want] of cases) expect(letterOf(file), JSON.stringify(file)).toBe(want);
+  });
+
+  it('shows the letter that says more for a file changed on both sides', () => {
+    const marks = buildMarks([
+      {
+        path: 'C:\\p',
+        files: [
+          entry('added.rs', 'A'),
+          entry('added.rs', 'M'),
+          entry('gone.rs', 'M'),
+          entry('gone.rs', 'D'),
+          entry('moved.rs', 'R'),
+          entry('moved.rs', 'M'),
+          entry('both.rs', '!'),
+        ],
+      },
+    ]);
+    expect(marks.letter('C:\\p\\added.rs')).toBe('A');
+    expect(marks.letter('C:\\p\\gone.rs')).toBe('D');
+    expect(marks.letter('C:\\p\\moved.rs')).toBe('R');
+    expect(marks.letter('C:\\p\\both.rs')).toBe('!');
+    // One ghost, however many entries say so.
+    expect(marks.ghosts('C:\\p')).toEqual(['gone.rs']);
   });
 
   it('marks files, the folders above them, untracked folders and ghosts', () => {
@@ -35,11 +55,11 @@ describe('git’s marks in the tree (files-editor.md 2.1)', () => {
       {
         path: 'C:\\src\\atlas',
         files: [
-          { path: 'crates/pty/src/lib.rs', code: '.M' },
-          { path: 'crates/runtime/tests/resize.rs', code: '??' },
-          { path: 'README.md', code: 'M.' },
-          { path: 'docs/new/', code: '??' },
-          { path: 'crates/old.rs', code: '.D' },
+          entry('crates/pty/src/lib.rs', 'M'),
+          untracked('crates/runtime/tests/resize.rs'),
+          entry('README.md', 'M'),
+          untracked('docs/new/'),
+          entry('crates/Old.rs', 'D'),
         ],
       },
     ]);
@@ -56,25 +76,36 @@ describe('git’s marks in the tree (files-editor.md 2.1)', () => {
     expect(marks.folder(at('docs/new'))).toBe('added');
     expect(marks.folder(at('docs/new/deep'))).toBe('added');
     expect(marks.folder(at('apps'))).toBeNull();
-    expect(marks.ghosts(at('crates'))).toEqual(['old.rs']);
+    // The ghost keeps git's spelling of its name.
+    expect(marks.ghosts(at('CRATES'))).toEqual(['Old.rs']);
     expect(marks.ghosts(at(''))).toEqual([]);
     expect(marks.empty).toBe(false);
     expect(NO_MARKS.letter('x')).toBeNull();
+    expect(buildMarks([{ path: 'C:\\src\\atlas', files: [] }]).empty).toBe(true);
   });
 
-  it('lets the deepest repository speak for its own files', () => {
+  it('lets the deepest checkout speak for its own files', () => {
     const marks = buildMarks([
-      { path: 'C:\\p\\vendor\\lib', files: [{ path: 'a.rs', code: '.M' }] },
+      { path: 'C:\\p\\vendor\\lib', files: [entry('a.rs', 'M')] },
       {
         path: 'C:\\p',
         files: [
-          { path: 'vendor/lib/a.rs', code: '??' },
-          { path: 'b.rs', code: 'UU' },
+          untracked('vendor/lib/a.rs'),
+          entry('b.rs', '!'),
+          untracked('vendor/lib/'),
+          untracked('tools/'),
         ],
       },
+      { path: 'C:\\p\\tools\\gen', files: [] },
     ]);
     expect(marks.letter('C:\\p\\vendor\\lib\\a.rs')).toBe('M');
     expect(marks.folder('C:\\p\\vendor')).toBe('changed');
     expect(marks.letter('C:\\p\\b.rs')).toBe('!');
+    // The outer checkout sees the nested one as an untracked folder: its files are not "added".
+    expect(marks.letter('C:\\p\\vendor\\lib\\c.rs')).toBeNull();
+    expect(marks.folder('C:\\p\\vendor\\lib')).toBe('changed');
+    // Inside an untracked folder, a nested checkout's files are its own.
+    expect(marks.letter('C:\\p\\tools\\x.rs')).toBe('A');
+    expect(marks.letter('C:\\p\\tools\\gen\\y.rs')).toBeNull();
   });
 });
