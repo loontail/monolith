@@ -10,6 +10,13 @@ const both = (name, flags, run) => ({
   [name]: mock(flags, run),
   [`${name}-light`]: mock(`${flags},theme:light`, run),
 });
+/** A checked scene in both themes; `run(page, light, tools)`. */
+const bothChecked = (name, flags, run) => ({
+  [name]: checked(name, flags, (page, tools) => run(page, false, tools)),
+  [`${name}-light`]: checked(`${name}-light`, `${flags},theme:light`, (page, tools) =>
+    run(page, true, tools),
+  ),
+});
 
 /** Search as the user opens it, with what is typed. */
 const search = async (page, text = '') => {
@@ -36,6 +43,21 @@ const fromMenu = async (page, item) => {
   await page.getByRole('menuitem', { name: item }).click();
   await pause(page, 600);
 };
+
+/** All of `inner` shows in `outer`, which scrolls. */
+async function within(page, inner, outer) {
+  const [a, b] = [await box(page, inner), await box(page, outer)];
+  if (a.y < b.y - 1 || a.y + a.height > b.y + b.height + 1) throw new Error(`${inner} is out of view`);
+}
+
+/** What has the keys: the composer of the tab on screen, its editor, or what else. */
+const keysIn = (page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (el?.closest('[data-tab-view]:not([inert]) [data-composer]')) return 'composer';
+    if (el?.closest('[data-tab-view]:not([inert]) .cm-content')) return 'editor';
+    return el?.tagName ?? '';
+  });
 
 /** No two boxes overlap. */
 async function apart(page, a, b) {
@@ -103,6 +125,46 @@ export const scenes = {
     await press(page, 'Enter');
     same('the Inbox', await activeTab(page), 'inbox');
   }),
+  // What a row opens has the keys: a chat's composer, a file's editor.
+  'search-focus': checked('search-focus', 'ref,open:done', async (page) => {
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await page.locator('[data-tab-view]:not([inert]) [data-composer] textarea').click();
+    await search(page, 'invoice');
+    await press(page, 'Enter');
+    await pause(page, 900);
+    same('a chat', await keysIn(page), 'composer');
+    await page.keyboard.type('hello');
+    same(
+      'what is typed',
+      await page.locator('[data-tab-view]:not([inert]) [data-composer] textarea').inputValue(),
+      'hello',
+    );
+    await search(page, 'pseudo console');
+    await press(page, 'ArrowDown', 'Enter');
+    await pause(page, 900);
+    same('a message', await keysIn(page), 'composer');
+    await search(page, 'resize.rs');
+    await press(page, 'Enter');
+    // The editor may still load.
+    await page.locator('[data-tab-view]:not([inert]) .cm-content').waitFor({ timeout: 9_000 });
+    await pause(page, 300);
+    same('a file', await keysIn(page), 'editor');
+  }),
+  // Without a file that matches, Find in files stands in a Files group of its own, last.
+  'search-find-row': checked('search-find-row', 'ref,open:done', async (page) => {
+    await search(page, 'tray');
+    const groups = await page
+      .locator('[data-search] [role="group"]')
+      .evaluateAll((all) =>
+        all.map((g) => [
+          g.firstElementChild?.textContent?.trim(),
+          g.querySelector('[data-value="find"]') !== null,
+        ]),
+      );
+    same('the last group', groups.at(-1), ['Files', true]);
+    same('the row is last', (await rows(page)).at(-1), 'find');
+  }),
   // Acceptance: an archived chat, and a sentence of an old answer, scrolled to.
   'search-archived': checked('search-archived', 'ref,open:done', async (page) => {
     await pause(page, 900);
@@ -165,18 +227,71 @@ export const scenes = {
     await apart(page, '[data-notice]', '[data-terminal-place]');
     await apart(page, '[data-notice]', '[data-composer]');
   }),
+  // Errors stay until they are closed: many of them scroll in their place, the newest in view.
+  'notices-many': checked('notices-many', 'ref,open:done,narrow,errors:8', async (page) => {
+    await pause(page, 1200);
+    for (const row of ['new', 'search', 'inbox'])
+      near(`the row ${row}`, (await box(page, `[data-side-row="${row}"]`)).height, 30);
+    const middle = await box(page, '[data-measure="side-middle"]');
+    const stack = await box(page, '[data-notices="side"]');
+    if (stack.height > middle.height * 0.6 + 1)
+      throw new Error(`the notices take ${stack.height} of ${middle.height}`);
+    const list = await box(page, '[data-side-bar] [data-side-row^="project:"]');
+    if (list.y + list.height > stack.y) throw new Error('the notices cover the projects');
+    await within(page, '[data-notices="side"] > :last-child', '[data-notices="side"]');
+  }),
+  'notices-many-bare': checked('notices-many-bare', 'ref,open:done,bare,narrow,errors:10', async (page) => {
+    await pause(page, 1200);
+    const stack = await box(page, '[data-notices="floating"]');
+    const bar = await box(page, '[data-measure="title-bar"]');
+    if (stack.y < bar.y + bar.height) throw new Error(`the notices reach ${stack.y}, over the title bar`);
+    await apart(page, '[data-notices="floating"]', '[data-composer]');
+    await within(page, '[data-notices="floating"] > :last-child', '[data-notices="floating"]');
+  }),
+  // In the Settings window at the foot of its page; over a dialog clear of it, or not yet.
+  'notices-settings': checked('notices-settings', 'ref,open:done,narrow,errors:2', async (page) => {
+    await pause(page, 900);
+    await press(page, 'Control+Comma');
+    await pause(page, 700);
+    same('in the window', await page.locator('[data-notices="window"] [data-notice]').count(), 2);
+    same('nowhere else', await page.locator('[data-notices="side"] [data-notice]').count(), 0);
+    await apart(page, '[data-notices="window"]', '#settings-page');
+    for (const row of await page.locator('[data-measure="settings-nav-row"]').all()) {
+      const [a, b] = [await row.boundingBox(), await box(page, '[data-notices="window"]')];
+      if (a && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)
+        throw new Error('the notices cover the menu of Settings');
+    }
+  }),
+  ...bothChecked('notices-dialog', 'ref,open:done,errors:2', async (page) => {
+    await search(page, 'resize');
+    same('they float', await page.locator('[data-notices="floating"] [data-notice]').count(), 2);
+    await apart(page, '[data-notices="floating"]', '[data-search]');
+  }),
+  'notices-dialog-narrow': checked('notices-dialog-narrow', 'ref,open:done,narrow,errors:2', async (page) => {
+    await search(page, 'resize');
+    const hidden = await page
+      .locator('[data-notices="floating"]')
+      .evaluate((el) => getComputedStyle(el).visibility === 'hidden');
+    if (!hidden) await apart(page, '[data-notices="floating"]', '[data-search]');
+    await press(page, 'Escape');
+    await pause(page, 500);
+    same('back in the side bar', await page.locator('[data-notices="side"] [data-notice]').count(), 2);
+  }),
 
   // ---- Problems ----
   ...both('problem-storage', 'ref,open:done,storage-failed', (page) => pause(page, 900)),
-  ...both('problem-setting', 'ref,open:done,settings-refused', async (page) => {
-    await search(page, 'theme fog');
+  // A theme that is not the one shown, so that something is saved, and refused.
+  ...bothChecked('problem-setting', 'ref,open:done,settings-refused', async (page, light) => {
+    await search(page, light ? 'theme black' : 'theme fog');
     await press(page, 'Enter');
     await pause(page, 700);
+    same('the strip', await page.locator('[data-problem]').count(), 1);
   }),
   ...both('problem-core', 'ref,core-down', (page) => pause(page, 1200)),
   'problem-core-again': checked('problem-core-again', 'ref,open:done,core-down', async (page) => {
     await pause(page, 1200);
     same('the centre says so', await page.locator('[data-no-core]').count(), 1);
+    same('and the side bar does not', await page.locator('[data-side-failed]').count(), 0);
     await page.locator('[data-no-core]').getByRole('button', { name: 'Try again' }).click();
     await pause(page, 900);
     same('and goes', await page.locator('[data-no-core]').count(), 0);
