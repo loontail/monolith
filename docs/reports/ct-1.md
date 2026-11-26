@@ -77,6 +77,7 @@ Fifteen findings of the independent review (two of them twice), each checked aga
 - CT-3 and this branch both built the own-setup question: one store stays (CT-3's `OwnSetupStore`, with this branch's `run` for the core's `ownSetupConfirm`; one answer per account and run, whichever asked; test), one dialog (CT-3's words `tools.ownSetup.*`; this branch's `ownSetup.*` words gone), one entry in `APP_DIALOGS`. The session store takes it through its hooks.
 - Both built `ToolScope`: CT-3's (`monolith-core/tools.rs`) stays, with a `plugin` kind and `ToolScope::of` and `::plugin` for the Context panel's layers. The panel's unreadable file is `ContextFileProblem` (it names the file as shown, with no `SettingsPlace`: the chat's folder may be a worktree's), beside CT-3's addressable `FileProblem`.
 - W3-07's permissions view, its reads and `structured_permissions.rs` go as CT-3 removed them; `ui-debt.json` 169. Bindings regenerated.
+- Then BR-3 landed and was merged too (`ui-debt.json` 164): `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped; vitest 183 files, 2,362 tests; `cargo test -p monolith-desktop` 564 passed; script tests 79.
 
 ### Checks of the round
 
