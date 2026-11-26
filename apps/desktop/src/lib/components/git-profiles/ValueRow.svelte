@@ -28,7 +28,6 @@
   /** The value on its way. */
   let saving = $state<string | null>(null);
   let field = $state<HTMLInputElement | null>(null);
-  let button = $state<HTMLElement | null>(null);
 
   async function edit(start = value): Promise<void> {
     text = start;
@@ -72,47 +71,47 @@
     }
   }
 
+  /** The row's button again: it is the one of this row (the card's line needs the row as its child). */
   async function focusRow(): Promise<void> {
     await tick();
-    button?.querySelector<HTMLElement>('button')?.focus();
+    document.querySelector<HTMLElement>(`[data-value-row="${id}"]`)?.focus();
   }
 </script>
 
-<div bind:this={button} class="contents">
-  {#if editing}
-    <!-- The row keeps its height: the field stands where the value was. -->
-    <div class="flex min-w-0 items-center gap-[13px] px-3.5 py-1.5" data-setting-row={row} data-editing>
-      <span class="grid min-w-0 flex-1">
-        <span id="{id}-label" class="truncate">{label}</span>
-        {#if problem !== null}
-          <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
-        {/if}
-      </span>
-      <Input
-        bind:ref={field}
-        bind:value={text}
-        {type}
-        size="sm"
-        {maxlength}
-        spellcheck={false}
-        invalid={problem !== null}
-        aria-labelledby="{id}-label"
-        aria-describedby={problem === null ? undefined : `${id}-problem`}
-        class="w-[250px] shrink"
-        onkeydown={(event) => void onkeydown(event)}
-        oninput={() => (problem = null)}
-        onblur={() => void commit()}
-      />
-    </div>
-  {:else}
-    <SettingRow
-      {label}
-      value={saving ?? value}
-      data-setting-row={row}
-      aria-busy={saving !== null ? 'true' : undefined}
-      onclick={() => void edit()}
-    >
-      {#if saving !== null}<Spinner />{/if}
-    </SettingRow>
-  {/if}
-</div>
+{#if editing}
+  <!-- The row keeps its height: the field stands where the value was. -->
+  <div class="flex min-w-0 items-center gap-[13px] px-3.5 py-1.5" data-setting-row={row} data-editing>
+    <span class="grid min-w-0 flex-1">
+      <span id="{id}-label" class="truncate">{label}</span>
+      {#if problem !== null}
+        <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
+      {/if}
+    </span>
+    <Input
+      bind:ref={field}
+      bind:value={text}
+      {type}
+      size="sm"
+      {maxlength}
+      spellcheck={false}
+      invalid={problem !== null}
+      aria-labelledby="{id}-label"
+      aria-describedby={problem === null ? undefined : `${id}-problem`}
+      class="w-[250px] shrink"
+      onkeydown={(event) => void onkeydown(event)}
+      oninput={() => (problem = null)}
+      onblur={() => void commit()}
+    />
+  </div>
+{:else}
+  <SettingRow
+    {label}
+    value={saving ?? value}
+    data-setting-row={row}
+    data-value-row={id}
+    aria-busy={saving !== null ? 'true' : undefined}
+    onclick={() => void edit()}
+  >
+    {#if saving !== null}<Spinner />{/if}
+  </SettingRow>
+{/if}

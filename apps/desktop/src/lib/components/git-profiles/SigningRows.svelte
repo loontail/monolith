@@ -22,6 +22,7 @@
   let failed = $state<string | null>(null);
   let making = $state(false);
   let copied = $state(false);
+  let switcher = $state<HTMLButtonElement | null>(null);
 
   let on = $derived(profile.signing.on || choosing);
   /**
@@ -52,7 +53,8 @@
   async function readKeys(): Promise<readonly SigningKeyView[] | null> {
     const read = await gitProfiles.signingKeys(profile.id);
     if (read.status === 'error') {
-      keysFailed = t('gitProfiles.keys.failed');
+      const line = firstLine(read.error.message);
+      keysFailed = `${t('gitProfiles.keys.failed')}${line ? `: ${line}` : ''}`;
       return null;
     }
     keysFailed = null;
@@ -76,7 +78,11 @@
     busy = true;
     const all = await readKeys();
     busy = false;
-    if (!all) return;
+    // The switch stays off; why stands where the key would be chosen.
+    if (!all) {
+      failed = keysFailed;
+      return;
+    }
     // The key it signed with before, else the one key that fits: no question.
     const obvious = all.filter((k) => k.obvious);
     const known = all.find((k) => k.current) ?? (obvious.length === 1 ? obvious[0] : undefined);
@@ -103,10 +109,24 @@
     return refusalText(t, error);
   }
 
-  // Closing the menu without a choice turns the switch back off.
+  // Closing the menu without a choice turns the switch back off. The menu's button goes with the
+  // row, so the focus goes back to the switch.
   $effect(() => {
-    if (!open && choosing && !making && !busy) choosing = false;
+    if (open || !choosing || making || busy) return;
+    choosing = false;
+    if (!profile.signing.on) backToSwitch();
   });
+
+  /** Once what had the focus is gone (the menu, its row, the New SSH key dialog), the switch has it. */
+  function backToSwitch(): void {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const at = document.activeElement;
+        if (at !== null && at !== document.body && at.isConnected) return;
+        switcher?.focus({ preventScroll: true });
+      }),
+    );
+  }
 
   async function copy(): Promise<void> {
     if (!current || !copyable) return;
@@ -126,7 +146,7 @@
 </script>
 
 <SettingRow label={t('gitProfiles.signCommits')} data-setting-row="git-profile-signing">
-  <Switch checked={on} {busy} {disabled} onchange={(next) => void set(next)} />
+  <Switch bind:ref={switcher} checked={on} {busy} {disabled} onchange={(next) => void set(next)} />
 </SettingRow>
 {#if keyShown}
   <SettingRow
@@ -148,6 +168,7 @@
       placeholder={t('gitProfiles.keys.none')}
       {disabled}
       busy={busy && choosing}
+      menuWidth={322}
       class="max-w-[220px]"
       add={{
         label: t('gitProfiles.keys.new'),
@@ -169,6 +190,8 @@
   }}
   onclose={() => {
     making = false;
+    if (!choosing) return;
     choosing = false;
+    if (!profile.signing.on) backToSwitch();
   }}
 />

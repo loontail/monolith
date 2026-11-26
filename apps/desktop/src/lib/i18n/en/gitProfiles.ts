@@ -87,7 +87,6 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.connect.browser': 'Finish the sign-in in your browser',
   'gitProfiles.connect.window': 'Finish the sign-in in the window that opened',
   'gitProfiles.connect.checking': 'Checking the sign-in',
-  'gitProfiles.connect.code': 'The code to enter',
   'gitProfiles.connect.copy': 'Copy',
   'gitProfiles.connect.openPage': 'Open the page',
   'gitProfiles.connect.whichAccount': 'Which account',

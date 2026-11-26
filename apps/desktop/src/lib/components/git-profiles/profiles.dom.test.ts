@@ -28,7 +28,7 @@ async function world(flags = ''): Promise<void> {
 
 afterEach(cleanup);
 
-describe('Settings â€º Git profiles', () => {
+describe('Settings › Git profiles', () => {
   beforeEach(() => world());
 
   it('lists the profiles as they were made and shows the first', async () => {
@@ -131,6 +131,41 @@ describe('Settings â€º Git profiles', () => {
     expect(await asked('work', 0)).toBe('s.reed is signed out of gitlab.work.example on this computer.');
   });
 
+  it('changes how a host signs in through the dialog, which keeps the sign-in until the new one is made', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-host-row]');
+    await click(all('[data-host-row]')[1] as HTMLElement);
+    await there('[data-host-open]');
+    const before = gitProfiles.view('personal')?.hosts[1];
+    await click(await there('[data-host-open] button[aria-label^="Sign in with"]'));
+    await there('[role="menuitemradio"]');
+    const token = all('[role="menuitemradio"]').find((el) => el.textContent?.includes('Access token'));
+    await click(token as HTMLElement);
+    for (let i = 0; i < 20 && !gitProfiles.flow.open; i++) await settle();
+    expect(gitProfiles.flow.open).toBe(true);
+    expect([gitProfiles.flow.againHost?.id, gitProfiles.flow.chosenMethod]).toEqual([before?.id, 'token']);
+    // Nothing of the host changed yet.
+    expect(gitProfiles.view('personal')?.hosts[1]).toEqual(before);
+    await gitProfiles.flow.cancel();
+  });
+
+  it('offers a commit e-mail for a host that signs in with an SSH key, and its key', async () => {
+    const forgejo = gitProfiles.view('personal')?.hosts[2];
+    if (!forgejo) throw new Error('no third host');
+    // The core's way to make a host one that signs in with a key, as a sign-in would.
+    expect(await gitProfiles.updateHost(forgejo, { method: 'sshKey' })).toBeNull();
+    show(GitProfilesPage, {});
+    await there('[data-host-row]');
+    await click(`[data-host-row="${forgejo.id}"]`);
+    await there('[data-host-open]');
+    for (let i = 0; i < 20 && all('[data-host-open] button[aria-label^="Key"]').length === 0; i++)
+      await settle();
+    const labels = all('[data-host-open] button[aria-label]').map(
+      (b) => b.getAttribute('aria-label')?.split(':')[0],
+    );
+    expect(labels.filter((l) => l === 'Commit email' || l === 'Key')).toEqual(['Commit email', 'Key']);
+  });
+
   it('offers to sign out of the sign-ins a removed profile keeps on its own', async () => {
     gitProfiles.selected = 'work';
     show(GitProfilesPage, {});
@@ -138,6 +173,21 @@ describe('Settings â€º Git profiles', () => {
     await gitProfiles.askRemove('work');
     await there('[data-remove-sign-out]');
     expect(texts('[data-remove-sign-out]')[0]).toBe('Sign out of gitlab.work.example, github.work.example');
+  });
+});
+
+describe('Settings › Git profiles without Git', () => {
+  beforeEach(() => world('git-profiles-nogit'));
+
+  it('says so in the error colour and keeps the hosts shut', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-git-missing]');
+    expect($('[data-git-missing] span.text-error').textContent).toBe('Git is not installed');
+    const row = $('[data-host-row]');
+    await click(row);
+    await settle();
+    expect(all('[data-host-open]')).toHaveLength(0);
+    expect(row.getAttribute('aria-expanded')).toBe('false');
   });
 });
 
@@ -182,6 +232,22 @@ describe('the profile of a commit', () => {
     expect($('[data-identity-picker]').textContent).toContain('Choose a Git profile');
   });
 
+  it('waits, without asking for a profile, while who commits is not read yet', async () => {
+    await world();
+    const unread = {
+      id: 'atlas',
+      running: [],
+      view: { identity: null },
+      detail: null,
+    } as unknown as RepoState;
+    show(IdentityPicker, { repo: unread });
+    await settle();
+    const chip = $('[data-identity-picker]');
+    expect(chip.dataset.identityPicker).toBe('unknown');
+    expect(chip.textContent).not.toContain('Choose a Git profile');
+    expect(chip.hasAttribute('disabled') || chip.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+
   it('marks a profile something else changed', async () => {
     await world();
     show(IdentityPicker, { repo: repo({ ...personal, drift: 'changed' }) });
@@ -200,6 +266,6 @@ describe('the profile of a commit', () => {
     await pick;
     await settle();
     expect($('[data-identity-picker]').getAttribute('aria-label')).toBe('Commit and push as Personal');
-    expect(gitProfiles.pickFailed.get('atlas')?.message).toContain('repository');
+    expect(gitProfiles.pickFailed.get('atlas')?.error.message).toContain('repository');
   });
 });

@@ -95,7 +95,7 @@
     action={{ label: t('gitProfiles.getGit'), onclick: () => links.request(GET_GIT) }}
     data-git-missing
   >
-    {t('gitProfiles.gitMissing')}
+    <span class="text-error">{t('gitProfiles.gitMissing')}</span>
   </Notice>
 {/if}
 
