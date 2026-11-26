@@ -20,7 +20,8 @@ export const commands = {
 	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-	 *  from their next start on, the tray and the taskbar count at once.
+	 *  from their next start on; the tray, the window's own theme and ground, and the taskbar count
+	 *  at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Sidebar rows (empty until sessions arrive in Phase 2). */

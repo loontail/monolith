@@ -279,7 +279,6 @@ describe('the focus', () => {
       'extensions/library/mcp/RegistryBrowser.svelte',
       'files/FileTree.svelte',
       'files/FindResults.svelte',
-      'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',

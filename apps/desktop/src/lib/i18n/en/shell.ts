@@ -53,6 +53,25 @@ export const shell = area(['shell.'], {
   'shell.panel.noChat': 'No chat is open.',
   'shell.panel.noProject': 'No project is open.',
 
+  // The terminal panel (2.8).
+  'shell.terminal.tabs': 'Terminals',
+  'shell.terminal.new': 'New terminal',
+  'shell.terminal.close': 'Close',
+  'shell.terminal.closeNamed': 'Close {name}',
+  'shell.terminal.starting': 'Starting {shell}…',
+  'shell.terminal.ended': '{shell} ended with code {code}.',
+  'shell.terminal.endedNoCode': '{shell} ended.',
+  'shell.terminal.failed': '{shell} did not start: {message}',
+  'shell.terminal.restart': 'Restart',
+  'shell.terminal.folderGone': 'The folder is gone, so this terminal is in your home folder.',
+  'shell.terminal.noShell': 'No shell was found',
+  'shell.terminal.settings': 'Editor and terminal',
+  'shell.terminal.powershell': 'PowerShell',
+  'shell.terminal.cmd': 'Command Prompt',
+  'shell.terminal.gitBash': 'Git Bash',
+  'shell.terminal.wsl': 'WSL',
+  'shell.terminal.unknown': 'Shell',
+
   // The + menu (2.4).
   'shell.plus.open': 'Open',
   'shell.plus.file': 'File',

@@ -11,6 +11,7 @@ import { SETTINGS_INDEX } from '$lib/settings';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
 import { accounts, app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
+import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
 import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
@@ -157,6 +158,30 @@ describe('the window', () => {
       expect(row('checklist').hasAttribute('data-lit')).toBe(false);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('opens at a row whose control comes later: the control gets the focus when it is drawn', async () => {
+    const port = shellPort();
+    let answer: (view: ShellsView) => void = () => undefined;
+    useShellPort({
+      ...port,
+      detect: () => new Promise((resolve) => (answer = (data) => resolve({ status: 'ok', data }))),
+    });
+    try {
+      await page('editor', 'shell');
+      await there('[data-setting-row="shell"]');
+      await settle();
+      expect(row('shell').hasAttribute('data-lit')).toBe(true);
+      expect(row('shell').contains(document.activeElement)).toBe(false);
+      answer({
+        shells: [{ kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' }],
+        default: 'pwsh',
+      });
+      await settle();
+      expect(row('shell').contains(document.activeElement)).toBe(true);
+    } finally {
+      useShellPort(port);
     }
   });
 

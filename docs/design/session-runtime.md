@@ -142,7 +142,7 @@ The main webview turns WebView2's browser accelerator keys off (Ctrl+F, Ctrl+P, 
 
 ## Startup order
 
-The WebView2 environment (`webview_env.rs`); the single-instance lock `<MONOLITH_HOME>\instance.lock` (a second instance asks the first one to show its window and exits before it touches anything, or, when the first one is ending, waits for the end and is the instance then; finding 3) and the event it asks with (`instance.rs`, ADR 0027); folders and logging, the protected DACL, the stale-runtime sweep (`lib.rs`); then (`runtime.rs`) cards left open are expired, sessions stored as running are marked exited, the archive pass (TODO), the identity salt, the bridge. Sessions can start only after that.
+The WebView2 environment (`webview_env.rs`); the single-instance lock `<MONOLITH_HOME>\instance.lock` (a second instance asks the first one to show its window and exits before it touches anything, or, when the first one is ending, waits for the end and is the instance then; finding 3) and the event it asks with (`instance.rs`, ADR 0027); folders and logging, the protected DACL, the stale-runtime sweep (`lib.rs`); then (`runtime.rs`) cards left open are expired, sessions stored as running are marked exited, the archive pass (TODO), the identity salt, the bridge. Sessions can start only after that. The window comes last: it is built hidden, put where it was (`window_state.rs`, setting `window.bounds`), given the ground and the look of the user's theme (`look.rs`) and then shown (redesign/shell.md 2.17).
 
 ## Deferred and stubbed
 
