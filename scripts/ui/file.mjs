@@ -135,7 +135,11 @@ export const scenes = {
     await page.mouse.down();
     await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
-    await page.locator('[data-file-modes]').click();
+    // One chip as the others are: 22 high and round, with `down`.
+    const chip = page.locator('[data-file-tab] [data-chips-one]');
+    const box = await chip.boundingBox();
+    if (!box || Math.round(box.height) !== 22) throw new Error(`the one chip is ${box?.height} px high`);
+    await chip.click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 300);
   }),

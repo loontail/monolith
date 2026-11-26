@@ -2,7 +2,7 @@
   // The header of a file's tab (files-editor.md 2.5): the name, which opens what there is to know of
   // the file, its folder, what its saving waits for, its problems, and the chips of what the tab
   // shows. A narrow header leaves out the folder, then all chips but the one that is on.
-  import { Button, Chips, Menu, Pressable, Tip } from '$lib/components/ui';
+  import { Chips, Pressable, Tip } from '$lib/components/ui';
   import { CircleX, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
@@ -95,33 +95,17 @@
           {/snippet}
         </Tip>
       {/if}
-      {#if items.length > 0 && width >= ONE_CHIP}
+      {#if items.length > 0 && (width >= ONE_CHIP || items.length > 1)}
         <Chips
           role="tabs"
           label={t('file.mode.label')}
           value={mode}
           {items}
           {controls}
+          one={width < ONE_CHIP}
           onchange={onmode}
           data-measure="chips"
         />
-      {:else if items.length > 1}
-        <Menu.Root kind="pick">
-          <Menu.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} size="sm" variant="quiet" chevron data-file-modes>
-                {t(`file.mode.${mode}`)}
-              </Button>
-            {/snippet}
-          </Menu.Trigger>
-          <Menu.Content align="end" label={t('file.mode.label')}>
-            <Menu.Picks value={mode} onchange={(next) => onmode(next as FileMode)}>
-              {#each items as item (item.value)}
-                <Menu.Pick value={item.value}>{item.label}</Menu.Pick>
-              {/each}
-            </Menu.Picks>
-          </Menu.Content>
-        </Menu.Root>
       {/if}
     {/snippet}
   </HeaderBar>
