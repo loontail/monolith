@@ -92,3 +92,26 @@ A note on the history: the first five commits of the review were staged by zero-
 | `node --test scripts/*.test.mjs` | 79 pass |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | scenes over Vite: `ref:file`, `ref-light:file`, `ref:chd`, `file-narrow`, `file-diff-norepo` (new, mock flag `git-none`), `file-popover`, `file-conflict` (with `--focus`), `file-not-saved`, `file-readonly`, `file-deleted`, `file-findbar`, `file-blame`, `file-leave-edit`, `file-menu`, `ref:changes` | all get there, no console error; looked at; the caret measures 1.5 px |
+
+### Integration on main 6f3a5dce (GT-2 landed)
+
+GT-2 replaced the Git store (`git/store`, `compat`, `model`, `graph`, `diff`) with `GitProjects` and `RepoState`. The merge (ac52e3fb) takes GT-2's side of every Git file, and the file tab moves onto it:
+
+- `GitProjects.checkoutOf(project, path)`: the deepest listed checkout whose folder holds the file. Case and separators do not count, as on Windows. While a file's tab shows, it calls `look('panel')` on that checkout, so Diff, Blame and the Merge chip follow HEAD and the index. This replaces the removed `git.revision`.
+- `GitProjects.conflicted(project, path)` reads the checkout's status (git.md 2.10). Create repository returns a boolean, and the strip takes the refusal from the project's `error`.
+- The retry of a read the core cancelled (`readAgain`) moved from the removed `compat.ts` into `gitFile.svelte.ts`. It is the only user of that retry.
+- The Changes panel opens a changed file's tab in Diff (`openFile(target, true, 'diff')`, git.md 2.4). GT-2 had left this for the file tab's Diff mode.
+- New cases in `git/repo.test.ts`: the holding checkout (depth, case, separators, outside), conflict once read, Create repository and its refusal. `file.dom.test.ts` follows the boolean.
+- `bindings.ts` was regenerated and equals the merge. No migration or ADR number is shared, `git grep -i` for the old name is empty, and `ui-debt.json` is GT-2's union with this branch.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on aacf9b8c | 11 passed, 1 failed (`cargo-test`, the load flake below), 0 skipped |
+| the two failed tests alone, three times | 3 of 3 pass |
+| `check.ps1 -Only cargo-test` again | PASS: 2170 tests pass, 8 ignored, in every crate (the first run stopped at `monolith-browser`) |
+| vitest in the gate | 2420 pass in 191 files; viewers 92 |
+| `node --test scripts/*.test.mjs` | 79 pass |
+
+A load flake, recorded and not changed: in the full gate, `monolith-browser`'s `windows::live::tabs_navigate_hide_and_stop` and `the_browser_ends_with_a_crashed_app` saw WebView2 processes still alive after `wait_ended`'s 15 s, on a machine shared with other builds. This branch changes nothing under `crates/`. Both tests passed alone three times out of three, and in the cargo-test rerun.
+
+Not verified after this merge: the `file-*` and `ref:changes` scenes over Vite (only the gate ran).
