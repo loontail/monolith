@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A field that finds (design-system.md 2.10): panels (30 px) and popovers (34 px). The clear button
-  // stands there while there is something to clear and it may be; `FieldToggle`s after it.
+  // A field that finds (design-system.md 2.10): panels (30 px), popovers (34 px) and the first row of
+  // Search (48 px, with a line under it and no border). The clear button stands there while there is
+  // something to clear and it may be; `FieldToggle`s after it.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -22,6 +23,8 @@
     ...rest
   }: SearchFieldProps = $props();
 
+  let bar = $derived(size === 'bar');
+
   function clear(): void {
     value = '';
     ref?.focus();
@@ -38,11 +41,19 @@
   {invalid}
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
-  class={cn('pr-1', size === 'pop' && 'h-[34px]', className)}
+  class={cn(
+    'pr-1',
+    size === 'pop' && 'h-[34px]',
+    bar &&
+      'h-12 gap-[11px] rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line',
+    className,
+  )}
 >
   {#snippet leading()}
-    <span class="grid size-3.5 shrink-0 place-items-center text-faint">
-      {#if busy}<Spinner />{:else}<Search size={14} />{/if}
+    <span
+      class={cn('grid shrink-0 place-items-center', bar ? 'size-[17px] text-muted' : 'size-3.5 text-faint')}
+    >
+      {#if busy}<Spinner />{:else}<Search size={bar ? 17 : 14} />{/if}
     </span>
   {/snippet}
   {#snippet trailing()}

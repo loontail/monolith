@@ -4,8 +4,7 @@
   // line; `:42` and `@name` go to a line and to a definition of the file on screen.
   import { PickList } from '$lib/components/ui';
   import { File, Hash } from '$lib/components/ui/icons';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { RootRefusal } from '$lib/ipc/bindings';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
   import { FileFinder } from '$lib/search/finder.svelte';
@@ -34,11 +33,6 @@
   /** Eight rows, and the last one under its line. */
   const LIST_PX = 8 * 36 + 47;
   const MAX_SYMBOLS = 300;
-  const REFUSED: Readonly<Record<RootRefusal, MessageKey>> = {
-    dataRoot: 'files.refused.dataRoot',
-    denied: 'files.refused.denied',
-    unavailable: 'files.refused.unavailable',
-  };
 
   /** What is typed; asked again while it is open, what it is asked with. */
   let text = $derived(query);
@@ -94,10 +88,8 @@
     data-measure="plus-field"
   />
   <PickList.List max={LIST_PX}>
-    {#if finder.refusal}
-      <PickList.Failed text={t(REFUSED[finder.refusal])} onretry={() => finder.retry()} />
-    {:else if finder.failed}
-      <PickList.Failed text={t('shell.plus.failed')} onretry={() => finder.retry()} />
+    {#if finder.trouble}
+      <PickList.Failed text={t(finder.trouble)} onretry={() => finder.retry()} />
     {:else}
       {#if asked.kind === 'line'}
         {@const line = asked.line}

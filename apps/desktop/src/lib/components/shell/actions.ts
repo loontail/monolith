@@ -4,7 +4,7 @@
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
-import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
 import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import { filesPanel, stepResult } from '$lib/workspace/filesPanel.svelte';
@@ -43,6 +43,13 @@ function toggleRightSide(): void {
   const follows = focusIn('[data-panel], [data-panel-button]');
   layout.toggleLastPanel();
   if (follows) void focusPanelButton(layout.lastPanel);
+}
+
+/** The folder of the open chat's worktree, when the chat runs in one of this project's. */
+export function worktreeOf(projectId: string | null): string | null {
+  const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
+  if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
+  return worktrees.get(chat.session.worktreeId)?.path ?? null;
 }
 
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
@@ -89,8 +96,8 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   },
   search: () => ui.toggleSearch(),
   commands: () => {
-    if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
-    else ui.openSearch('>', 'commands');
+    if (ui.search.open && ui.searchScope === 'commands') ui.closeSearch();
+    else ui.openSearch('>');
   },
   leftSide: toggleSideBar,
   rightSide: toggleRightSide,

@@ -25,19 +25,26 @@ interface Entry extends Overlay {
 const WRAPPER = 'data-bits-floating-content-wrapper';
 
 export class Overlays {
+  /**
+   * What is mounted, as it is now. The list is made from it, never from the list: an attachment adds
+   * and removes in the middle of a flush, where the list may still read as it was when the flush began,
+   * and a list made from that would lose what came meanwhile.
+   */
+  #mounted: readonly Entry[] = [];
   #entries = $state.raw<readonly Entry[]>([]);
   #listeners: readonly (() => void)[] = [];
 
   /** In the order they opened: the last one is on top of those of its layer. */
   get list(): readonly Overlay[] {
-    return this.#entries;
+    // Read for its changes; what is mounted now is the answer, also to a listener told in a flush.
+    void this.#entries;
+    return this.#mounted;
   }
 
   /** Until the returned function is called, `el` floats over the app. */
   add(el: HTMLElement, o: { kind: OverlayKind; radius: number; close?: () => void }): () => void {
     const entry: Entry = { el, kind: o.kind, radius: o.radius, close: o.close };
-    // An attachment runs in an effect, which must not depend on the list it adds to.
-    this.#entries = [...untrack(() => this.#entries), entry];
+    this.#set([...this.#mounted, entry]);
     const told = () => this.#tell();
     const sizes = new ResizeObserver(told);
     sizes.observe(el);
@@ -50,9 +57,8 @@ export class Overlays {
     return () => {
       sizes.disconnect();
       moves.disconnect();
-      const entries = untrack(() => this.#entries);
-      if (!entries.includes(entry)) return;
-      this.#entries = entries.filter((e) => e !== entry);
+      if (!this.#mounted.includes(entry)) return;
+      this.#set(this.#mounted.filter((e) => e !== entry));
       this.#tell();
     };
   }
@@ -65,9 +71,14 @@ export class Overlays {
 
   /** Closes the menus and popovers, the newest first. Dialogs, the settings window and notices stay. */
   closeFloating(): void {
-    for (const e of untrack(() => this.#entries).toReversed()) {
+    for (const e of this.#mounted.toReversed()) {
       if (e.kind === 'menu' || e.kind === 'popover') e.close?.();
     }
+  }
+
+  #set(entries: readonly Entry[]): void {
+    this.#mounted = entries;
+    this.#entries = entries;
   }
 
   #tell(): void {

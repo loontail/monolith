@@ -18,6 +18,7 @@ import {
   type ChatState,
   type ScheduledJob,
 } from '$lib/chat/events';
+import type { RevealTarget } from '$lib/chat/reveal';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
 import type { Value } from '$lib/ipc/client';
@@ -401,6 +402,13 @@ export class SessionsStore {
 
   requestFocus(requestId: string): void {
     this.cards.requestFocus(requestId);
+  }
+
+  /** What a chat is asked to show (Search found it there); its view takes it once it has the row. */
+  revealing = $state.raw<{ id: SessionId; target: RevealTarget } | null>(null);
+
+  reveal(id: SessionId, target: RevealTarget): void {
+    this.revealing = { id, target };
   }
 
   refreshCards(sessionId: SessionId | null): Promise<void> {

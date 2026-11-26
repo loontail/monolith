@@ -39,7 +39,7 @@ export const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
 // ---- Search, Settings ----
 
-export const openPalette = async (page, text = '') => {
+export const openSearch = async (page, text = '') => {
   await page.keyboard.press('Control+KeyK');
   await pause(page);
   if (text) await page.keyboard.type(text);
@@ -56,7 +56,7 @@ export const openSettings = async (page, section) => {
 };
 /** Link an AI account, from Search. */
 export const openLink = async (page) => {
-  await openPalette(page, 'link an ai account');
+  await openSearch(page, 'link an ai account');
   await page.keyboard.press('Enter');
   await page.locator('[data-link-account]').waitFor();
   await pause(page, 400);

@@ -8,6 +8,7 @@ import Anchored from './fixtures/Anchored.svelte';
 import Layers from './fixtures/Layers.svelte';
 import Nested from './fixtures/Nested.svelte';
 import OldFloating from './fixtures/OldFloating.svelte';
+import Swapping from './fixtures/Swapping.svelte';
 
 let seen: string[] = [];
 
@@ -265,6 +266,21 @@ describe('a popover that hangs from a field it does not belong to', () => {
     await click('#box');
     expect(kinds()).toEqual([]);
     expect(focused()).toBe('opener');
+  });
+});
+
+describe('the registry', () => {
+  it('keeps a dialog that comes in the flush where another overlay leaves and one comes', async () => {
+    show(Swapping, {});
+    await settle();
+    expect(kinds()).toEqual(['notice']);
+    await click('#open-dialog');
+    await settle();
+    expect(all('#over')).toHaveLength(1);
+    expect(kinds()).toEqual(['dialog', 'notice']);
+    await press('Escape');
+    await settle();
+    expect([all('#side'), kinds()]).toEqual([[$('#side')], ['notice']]);
   });
 });
 
