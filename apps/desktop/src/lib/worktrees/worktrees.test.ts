@@ -20,7 +20,16 @@ import type {
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { WorktreesStore } from '$lib/stores/worktrees.svelte';
-import { baseOf, canRemove, folderFor, orderedChecks, sameRemoval, toggled } from './model';
+import {
+  baseOf,
+  canRemove,
+  firstChoice,
+  folderFor,
+  keptChoice,
+  orderedChecks,
+  sameRemoval,
+  toggled,
+} from './model';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string, message = code): Result<never> => ({
@@ -124,6 +133,31 @@ describe('worktree model (W2-11)', () => {
       sameRemoval(shown, removal([check('changes', 'warns'), check('outsideSessions', 'unknown')])),
     ).toBe(false);
     expect(sameRemoval(shown, { ...shown, needsConfirm: [] })).toBe(false);
+  });
+
+  it('keeps what the user chose when the same request is read again', () => {
+    const first = planOf();
+    const again = planOf({ branch: 'monolith/birch-9a1', name: 'birch-9a1' });
+    expect(firstChoice(first, null)).toEqual({
+      mode: 'new',
+      name: 'monolith/cedar-3f2',
+      base: 'main',
+      existing: null,
+    });
+    // Typed and picked: they stay, though the plan names another branch.
+    const typed = { mode: 'new' as const, name: 'fix/rounding', base: 'feature', existing: null };
+    expect(keptChoice(typed, first.branch, again, null)).toEqual(typed);
+    const picked = { mode: 'existing' as const, name: first.branch, base: 'main', existing: 'feature' };
+    expect(keptChoice(picked, first.branch, again, null)).toEqual({ ...picked, name: again.branch });
+    // What the plan no longer offers goes back to its default; the commit a request started from stays.
+    const gone = planOf({ ...again, bases: [{ name: 'main', current: true, upstream: null }] });
+    expect(keptChoice(typed, first.branch, gone, null)).toEqual({ ...typed, base: 'main' });
+    expect(keptChoice({ ...picked, base: 'a1b2c3d' }, first.branch, gone, 'a1b2c3d')).toEqual({
+      ...picked,
+      name: again.branch,
+      base: 'a1b2c3d',
+      existing: null,
+    });
   });
 
   it('lists blocking checks first, then those to confirm, warnings, then passes', () => {

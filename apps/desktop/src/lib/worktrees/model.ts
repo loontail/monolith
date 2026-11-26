@@ -12,6 +12,40 @@ export function baseOf(plan: WorktreePlan | null, picked: string | null): string
   return plan.defaultBase ?? plan.bases[0]?.name ?? null;
 }
 
+/** What the dialog of a new worktree holds: a new branch with its base, or an existing one. */
+export interface WorktreeChoice {
+  mode: 'new' | 'existing';
+  name: string;
+  base: string | null;
+  existing: string | null;
+}
+
+/** A request's first plan: its name, and the base the request asked for or the plan's default. */
+export function firstChoice(plan: WorktreePlan, start: string | null): WorktreeChoice {
+  return { mode: 'new', name: plan.branch, base: start ?? baseOf(plan, null), existing: null };
+}
+
+/**
+ * The same request's plan read again (after the trust gate, or a refused Create; each plan names a new
+ * branch): what the user chose stays while the plan offers it. A name nobody typed, `was` the last
+ * plan's, is the new plan's.
+ */
+export function keptChoice(
+  choice: WorktreeChoice,
+  was: string,
+  plan: WorktreePlan,
+  start: string | null,
+): WorktreeChoice {
+  const offered = plan.bases.map((b) => b.name);
+  const { base, existing } = choice;
+  return {
+    mode: choice.mode,
+    name: choice.name === was ? plan.branch : choice.name,
+    base: base !== null && base !== start && !offered.includes(base) ? baseOf(plan, null) : base,
+    existing: existing !== null && !offered.includes(existing) ? null : existing,
+  };
+}
+
 /**
  * Remove may be clicked (BG-56): the checks ran, none blocks, and the user ticked every
  * check that could not run.
