@@ -258,6 +258,8 @@ describe('Usage (2.5)', () => {
     expect(text).toContain('Agents 0.4k');
     expect(text).not.toContain('Free space');
     expect(text).toContain('No answers yet');
+    // Messages hold almost all of it: a share, not a warning (only Used has the attention tone).
+    expect(html).not.toContain('bg-attention-fill');
     // Nothing to compact yet: the button says why.
     expect(html).toMatch(
       /data-compact-now[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-compact-now/u,

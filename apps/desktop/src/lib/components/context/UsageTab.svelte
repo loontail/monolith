@@ -85,9 +85,10 @@
   {/if}
 </CardList>
 
+<!-- Shares of a whole, not how full something is: no attention tone (2.5). -->
 <CardList label={t('ctx.usage.where')} data-group="where">
   {#each where as line (line.key)}
-    <BarRow name={line.name} percent={line.percent} value={line.value} data-where={line.key} />
+    <BarRow name={line.name} percent={line.percent} value={line.value} tone="muted" data-where={line.key} />
   {/each}
   {#if where.length === 0}
     {#if error}
@@ -108,7 +109,14 @@
   {#each models as line (line.key)}
     <Tip text={line.title ?? ''}>
       {#snippet children({ props })}
-        <BarRow {...props} name={line.name} percent={line.percent} value={line.value} data-model={line.key} />
+        <BarRow
+          {...props}
+          name={line.name}
+          percent={line.percent}
+          value={line.value}
+          tone="muted"
+          data-model={line.key}
+        />
       {/snippet}
     </Tip>
   {/each}
