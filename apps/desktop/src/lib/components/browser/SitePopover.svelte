@@ -114,6 +114,7 @@
   <Popover.Content
     label={t('browser.bar.site')}
     {anchor}
+    tip="top"
     width={330}
     pad="info"
     offset={6}
@@ -171,7 +172,8 @@
               </ItemRow>
             {/each}
             {#each refused as b (`${b.what}|${b.reason}|${b.host}`)}
-              <Tip text={b.reason ? t(REASON_LABEL[b.reason]) : ''} side="right">
+              <!-- The reason opens over the row, inside the popover: beside it a live page would cover it. -->
+              <Tip text={b.reason ? t(REASON_LABEL[b.reason]) : ''} side="top">
                 {#snippet children({ props })}
                   <ItemRow
                     {...props}
