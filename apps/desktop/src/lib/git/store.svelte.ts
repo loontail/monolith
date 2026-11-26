@@ -296,6 +296,21 @@ export class GitStore {
     }
   }
 
+  /**
+   * "Create repository" (the user's click, git.md 2.3): `git init` in the project's own folder, then
+   * its repositories as they are now. The error when it was refused.
+   */
+  async createRepository(projectId: string): Promise<GitError | null> {
+    try {
+      const r = await this.#deps.api.gitInit(projectId as ProjectId);
+      if (r.status !== 'ok') return r.error;
+      await this.#take(projectId, r.data);
+      return null;
+    } catch (e) {
+      return errorOf(e);
+    }
+  }
+
   /** A look through the folder that nobody asked for here: a repository came or went. */
   async #take(projectId: string, listed: Listed): Promise<void> {
     try {

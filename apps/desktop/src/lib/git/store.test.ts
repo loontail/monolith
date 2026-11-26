@@ -238,4 +238,21 @@ describe('GitStore (W4-04)', () => {
     expect(git.repo('p', 'C:\\P\\A')?.id).toBe('a');
     expect(git.changeCount('p')).toBe(0);
   });
+
+  it('makes a repository on the click, and lists what is there then', async () => {
+    const f = fake([]);
+    const git = store(f);
+    await git.refresh('p');
+    const at = git.revision('p');
+    f.api.gitInit = (project) => {
+      f.calls.push(`init ${project}`);
+      return ok(repoList({ repos: [repo('a')] }));
+    };
+    expect(await git.createRepository('p')).toBeNull();
+    expect(f.calls).toContain('init p');
+    expect(git.list('p')?.repos.map((r) => r.id)).toEqual(['a']);
+    expect(git.revision('p')).toBeGreaterThan(at);
+    f.api.gitInit = () => refused('invalid', 'this folder is in a repository already');
+    expect((await git.createRepository('p'))?.message).toBe('this folder is in a repository already');
+  });
 });

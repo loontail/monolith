@@ -172,6 +172,8 @@
     view={found.view}
     reading={t('file.blame.reading')}
     failures={{ notTracked: 'file.blame.notTracked', binary: 'file.git.binary', tooLarge: 'file.blame.long' }}
+    projectId={tab.projectId}
+    root={doc.root}
     onretry={() => void found.read()}
   />
 {/if}

@@ -113,6 +113,12 @@ describe('what only a click starts', () => {
     }
   });
 
+  it('a repository is made only on a click, wherever it is offered', () => {
+    const offered = sources.filter(([, code]) => callsOf(code, 'createRepository').length > 0);
+    expect(offered.length, 'the store and a file tab').toBeGreaterThan(1);
+    for (const [file, code] of offered) expect(strayCalls(code, ['createRepository']), file).toEqual([]);
+  });
+
   it('the scan finds what it looks for', () => {
     const names = ['gitOp'];
     for (const bad of [

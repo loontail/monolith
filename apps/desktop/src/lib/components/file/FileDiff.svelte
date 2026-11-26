@@ -115,5 +115,11 @@
     {/if}
   </div>
 {:else}
-  <GitState view={found.view} reading={t('file.diff.reading')} onretry={() => void found.read()} />
+  <GitState
+    view={found.view}
+    reading={t('file.diff.reading')}
+    projectId={tab.projectId}
+    root={doc.root}
+    onretry={() => void found.read()}
+  />
 {/if}
