@@ -51,3 +51,40 @@ Main merged in with SH-2, AS-1, GT-1b, BR-2, GP-1 and BP-1 (merge `a727ce5e`).
 
 - "In a console" and Cancel of the sign-in live (mocks and store tests only); Compact live (store test: exactly `/compact <focus>`).
 - The real CLI's `hook_name` order for several handlers of one matcher (spike S1) and whether servers are still pending right after `initialize` (S2).
+
+## Review round
+
+Fifteen findings of the independent review (two of them twice), each checked against the code, the scenes and the pictures; all fixed, none rejected.
+
+| Finding | What was done |
+|---|---|
+| The Log never drew lines that arrived while it showed; Problems, Copy and the follow at the bottom used the list of the moment it opened (2 findings) | `SessionContext.log` gives a new array per added line (the projector's list stays one); the follow runs on every change of the lines, also at the 2,000 cap. DOM test pushes events into a mounted Log: rows, Problems, Copy, the follow and a user who scrolled up. Scene `ctx-log-live`. |
+| A sign-in that ended in "reconnected" hid the detail's left button for good | The sign-in is over with the reconnect (the phase is gone): the detail shows the server as the reconnect's `mcp_status` reported it, with Reconnect or Sign in. While the reconnect runs the left button is busy. `mcpReconnected` carries the reconnect's `nextInMs`; the open panel follows a server still pending (`onSignInReconnected` in `trackContextReads`). Store and DOM tests of the whole sequence. |
+| After Start (no init before the first message) every group spun "Reading", Plugins never listed | A group reads while the process starts or the panel's own read for it is on its way (`viewing` in the extensions and usage stores); then its empty words where its sources told something (init, `mcp_status`, the context report, the catalog), else "Not reported yet". Render test for running, ready, no init; mock flag `ctx-no-init`, scene `ctx-woken`. |
+| "Claude Code did not answer" + Try again unreachable: view reads dropped the CLI's refusal | `view_reads` returns the kinds asked and those not answered with why (`session_usage_view`'s `failed`), `mcp_view` returns the error. A refused read still counts for the turn; Try again (`again: true`, an `opened` MCP read) asks once more (`ViewLedger::again`). Runtime tests `a_refused_context_read_is_reported_and_only_try_again_asks_once_more`, `a_refused_view_read_is_the_views_error`; store and render tests; mock flag `usage-refuse`, scene `ctx-usage-refused`. |
+| A plugin that only failed by its name offered a choice the core refuses; a loaded plugin with an error by name was listed twice (2 findings) | Rows match by id, or by name where one has none; an id is kept only when the core takes it (`isPluginId`); without one the detail offers no choice (Reload stays). The mocks' init plugins carry the adapter's `id` and `marketplace`. Model tests for both shapes. |
+| `wake` had no runtime test | `wake_starts_the_chat_without_a_message` and `a_refused_wake_says_why` (`launch.rs`): no user line, the launch's reads follow, a second Start starts nothing, the idle exit still ends it, a later Start is a new process, signed out says why and holds nothing. |
+| Keyboard trap in the sign-in console | Cancel while its CLI runs, Close once it ended (then focused); Esc is the dialog's (`windowKey` of the terminal controller) and ends the sign-in. A 0 closes the console with the reconnect; closing after a 0 ends the sign-in. Controller test for the key, DOM tests for Cancel, Esc from the console, Close and the reconnect. |
+| The share bars of Usage turned amber from 80 % | `tone="muted"` for "Where it goes" and "Tokens by model"; render test. |
+| The Compact focus grew past the dialog | `maxHeight` 180 px: it scrolls in itself. |
+| Hooks showed no error when the files were not read and runs were shown | Its error row and Try again stand under the runs (`stateRow`, as Skills and Plugins). Render test. |
+| The Log card stood 2 px low | The sticky band takes no room (`-mb-0.5`); checked on `ref:ctxl` in both themes: the card's top line at the picture's row. |
+| The focus fell to the body after Turn off here (Server, Skill, Plugin) | The pressed button is busy (keeps the focus), the other disabled; then the focus goes to what took its place, else the row (`refocus.ts`). DOM test of Turn off here with the row moving last. |
+| A failure's Why was cut to one line | `KeyValue.wrap` for the Why rows of servers, hooks and plugins. |
+
+### Main merged again (CT-3, GP-2)
+
+- CT-3 and this branch both built the own-setup question: one store stays (CT-3's `OwnSetupStore`, with this branch's `run` for the core's `ownSetupConfirm`; one answer per account and run, whichever asked; test), one dialog (CT-3's words `tools.ownSetup.*`; this branch's `ownSetup.*` words gone), one entry in `APP_DIALOGS`. The session store takes it through its hooks.
+- Both built `ToolScope`: CT-3's (`monolith-core/tools.rs`) stays, with a `plugin` kind and `ToolScope::of` and `::plugin` for the Context panel's layers. The panel's unreadable file is `ContextFileProblem` (it names the file as shown, with no `SettingsPlace`: the chat's folder may be a worktree's), beside CT-3's addressable `FileProblem`.
+- W3-07's permissions view, its reads and `structured_permissions.rs` go as CT-3 removed them; `ui-debt.json` 169. Bindings regenerated.
+
+### Checks of the round
+
+- On the merge: `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped; `pnpm -C apps/desktop exec vitest run` 180 files, 2,305 tests; `node --test scripts/*.test.mjs` 79; `cargo test -p monolith-core -p monolith-adapter-claude -p monolith-desktop` 996 passed; `cargo clippy -D warnings` of those, runtime-tests and fake-claude.
+- Runtime tests `launch`, `structured_usage`, `structured_extensions` before the merge; after it `cargo test -p runtime-tests -p fake-claude --no-fail-fast`: 32 binaries, 320 passed. CT-3's `settings_rules` counted a launch as `initialize` and `get_settings`; it now takes CT-1's launch reads as the launch's own (commit 5e495cea).
+- Scenes over a dev build (`--launch=build`): `ctx-log-live`, `ctx-woken`, `ctx-usage-refused`, `ctx-usage-high`, `ctx-files-fail`, `ctx-signin-done`, `ctx-signin-console`, `ctx-turn-off`, `ctx-plugin`, `ctx-compact`, `ctx-demo`, `ref:ctx`, `ref:ctxu`, `ref:ctxe`, `ref:ctxl`, `ref-light:ctxl`; after the merge `ctx-own-setup`, `ctx-problem`, `ctx-files-fail`, `ctx-plugin`, `ctx-woken`, `ctx-log-live`, `ctx-usage-refused`, `ref:ctx`, `ref-light:ctxm`, `ref:ctxl`, `ref:sperm`; all passed their checks and sizes, looked at.
+
+### Deviations of the round
+
+- A plugin known only by its name offers no "Turn off here": its marketplace id is not reported anywhere but in a path of the CLI's cache, which is not read for it.
+- After a sign-in in the console whose dialog was closed before the reconnect answered, the follow-up read of a server still pending is not scheduled (the reconnect's word reaches only the console's view); the next open, focus or turn reads again.
