@@ -244,3 +244,22 @@ describe('without a side bar or over a dialog', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('what they never cover', () => {
+  it('is marked where it is drawn: the composer, the terminal, a commit’s message and button', () => {
+    const sources = import.meta.glob<string>('/src/lib/components/**/*.svelte', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const marked = Object.entries(sources)
+      .filter(([, text]) => /\sdata-keep-clear(?![\w-])/u.test(text))
+      .map(([path]) => path.replace('/src/lib/components/', ''))
+      .sort();
+    expect(marked).toEqual([
+      'composer/PromptBox.svelte',
+      'git/CommitBlock.svelte',
+      'shell/TerminalPlace.svelte',
+    ]);
+  });
+});
