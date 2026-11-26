@@ -35,3 +35,20 @@ Date: 2026-11-25. Branch `task/as-3` with `main` (32815627, SH-2 landed), `task/
 
 - The real CLI across two accounts' folders (S4 steps 2-6): on the user's list, `docs/research/spikes.md`.
 - No dev app run with fake-claude and two accounts; the same paths run in `runtime-tests` against fake-claude, and the UI in the dev mocks.
+
+## Early review, round 1 (2026-11-27)
+
+`task/ch-1` (0ea6fddc, with `main` 5314e26a; AS-2 has landed on `main`) and `main` merged. The merge of CH-1 was left half done by a stopped run and is finished here.
+
+- **Merge**: the conflicts keep both sides: CH-1's chat (`forget` in `sessions/manage.rs`, the failed line's actions, the dock and notices as CH-1 has them, `workspace/review.rs` gone) with AS-3's commands and ACL entries, `recover` at start, `Store::move_session`, the divider's Undo and the menu's `dim`. The bindings test passes on the merged tree as it is.
+- **Adapted**: CH-1 opens the menu of a removed account's chip; its Continue in rows now say "New chat with a summary" and open the hand-off (the folder went with the account; `profileRemoved` is not offered, 6.6.6). The c5 source scan follows where sign-in starts now (`ChatView`).
+- **Waited for AS-3, now wired**: the line "Claude no longer has this conversation" offers "New chat with a summary" in the chat's own account (chat.md 2.7; CH-1 had a plain New chat). A chat that goes on in its own account meets no organization gate (`continue_allowed`, the dev mocks too).
+- **Fixed on the way**: two comments in `ipc.rs` (and so `bindings.ts`) that a merge on `main` had decoded twice; the scene `cont-removed` clicked the removed account itself.
+
+| What | Result |
+|---|---|
+| `cargo test` of core, store, adapter, desktop after the merge; `continue_in` after the change | all pass (desktop 604, 1 ignored); 10 pass |
+| `runtime-tests` `continue_in_account.rs` and `secrets.rs` with fake-claude | 9 and 1 pass |
+| `check.ps1` fmt, clippy, lint, svelte-check, js-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate; script-test | 9 passed (2579 vitest tests and 92 of the viewers); 1 passed |
+| 46 scenes over the dev mocks: every `cont-*`, `handoff*`, `moved-pending`, `accounts-continue-in`, `chip-removed` in both themes, `chat-failed-start` and its new `-act`, `ref:cont`, `ref:moved` | all reach their state |
+| `git grep -i` of the old product name | empty |
