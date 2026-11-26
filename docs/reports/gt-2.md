@@ -131,3 +131,13 @@ Checks of this round, on the branch with main f259f9f:
 
 Not run in this round: the live scenes with fake-claude (`live-git-change` was changed to the new panel click and is not run).
 
+
+## Landing (2026-11-26)
+
+Main 42ddb5e (as-2) merged in 0c5010c. The one conflict was `ui-debt.json`: the union of both sides' removals, `max` 151. `bindings.ts` regenerated from the merged Rust code and unchanged against git's merge. Store migrations (0001, 0003-0007) and ADR numbers stay unique; `git grep -i` for the old name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on 0c5010c | 12 passed, 0 failed, 0 skipped (1467 s) |
+
+A load flake, recorded and not changed: the full gate before the merge (main f259f9f) failed `git::tests::undo::what_was_done_outside_is_taken_back_and_done_again` once (gt-1b's test) with `stale` "this commit is already pushed". `Git::pushed` gives its `for-each-ref --contains` 2 s (`PUSHED_LIMIT`), and a timeout counts as pushed, so under the shared machine's load Undo of the outside commit is refused. The test passed alone 3 of 3 times and in the full gate after the merge. For gt-1b's owner if it recurs: a limit the tests can widen would keep the safe answer and the test steady.
