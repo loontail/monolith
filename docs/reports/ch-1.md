@@ -80,3 +80,11 @@ Sixteen findings, all checked against the code and fixed (none rejected); main `
 - The checklist line in the live app: fake-claude's turn that makes the list ends, and the CLI's next turn (after the workflow) does not touch it, so the line is gone before a capture (2.11; the mocks and unit tests show it).
 - The card's wait for a typing pause (no test), and reveal from Search and from the Agents panel in a browser (unit tests of `rowOf`, `topKey`, the folds).
 - A 360 px chat column: the window's minimum is 900 px; the narrow scene is 900 x 560 with a panel.
+
+## Landing (2026-11-26)
+
+Main 6f3a5dc (gt-2 landed; the branch already held 5ef6fc0 through f0a9b90) merged in 515b418: only `docs/STATUS.md`, no conflict. `bindings.ts` equals main's; store migrations (0001, 0003-0007) and ADR numbers stay unique (the branch adds none, it edits T36 in 0003); `git grep -i` for the old name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on 515b418 | 12 passed, 0 failed, 0 skipped (1865 s) |
