@@ -693,6 +693,28 @@ export const scenes = {
     same('the last tool', await focus(), 'pop');
   }),
 
+  // The focus stays in the pane when its row or its group goes (2.13).
+  'git-focus-moves': tab('', async (page) => {
+    const focused = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        const pane = el?.closest('[data-git-pane]');
+        return pane ? (el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? '') : 'nowhere';
+      });
+    await ready(page);
+    await fileRow(page, 'tab', 'session.rs').getByRole('button', { name: 'Stage', exact: true }).focus();
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('the next file’s Stage', await focused(), 'Stage');
+    await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).focus();
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('the other group', await focused(), 'Unstage all');
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('and back', await focused(), 'Stage all');
+  }),
+
   // ---- How long it takes (6.18) ----
   'git-perf': tab('git-big', async (page, { out }) => {
     const { writeFileSync } = await import('node:fs');

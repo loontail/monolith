@@ -76,18 +76,47 @@
     else repo.stage(paths);
   }
 
-  const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: () => act(e) });
-  const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: () => act(e) });
-  const resolve = (e: ChangeEntry) => ({
-    label: t('git.files.resolved'),
-    icon: Check,
-    onclick: () => act(e),
-  });
+  const press = (e: ChangeEntry) => () => void moving(() => act(e));
+  const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: press(e) });
+  const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: press(e) });
+  const resolve = (e: ChangeEntry) => ({ label: t('git.files.resolved'), icon: Check, onclick: press(e) });
 
-  // ---- The keys ----
+  // ---- The focus, where its row or its group went ----
 
   const rows = () => [...(lists?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
   const button = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>('button');
+
+  /**
+   * Runs a move of rows. The focus on a row, or on its button, goes to the row that takes its place in
+   * the pane, on the same button; it never falls out of the pane.
+   */
+  async function moving(run: () => void) {
+    const on = document.activeElement;
+    const row = on instanceof HTMLElement ? on.closest<HTMLElement>('[data-file-row]') : null;
+    const at = row ? rows().indexOf(row) : -1;
+    const which = row && on instanceof HTMLElement ? [...row.querySelectorAll('button')].indexOf(on) : -1;
+    run();
+    if (at < 0) return;
+    await tick();
+    if (on instanceof HTMLElement && on.isConnected && lists?.contains(on)) return;
+    const left = rows();
+    const next = left[Math.min(at, left.length - 1)];
+    const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
+    (buttons[which] ?? buttons[0])?.focus();
+  }
+
+  /** Stage all, Unstage all: when their group goes, the focus goes to the other one. */
+  async function moveAll(run: () => void, other: string) {
+    const on = document.activeElement;
+    run();
+    await tick();
+    if (!(on instanceof HTMLElement) || on.isConnected) return;
+    const group = lists?.querySelector(`[data-git-files="${CSS.escape(other)}"]`);
+    (group?.querySelector<HTMLElement>('[data-git-head]') ?? button(rows()[0]))?.focus();
+  }
+
+  // ---- The keys ----
+
   const entryOf = (row: Element | null | undefined) => {
     const key = row instanceof HTMLElement ? row.dataset.fileRow : undefined;
     return key === undefined ? undefined : order.find((e) => entryKey(e) === key);
@@ -114,11 +143,8 @@
     else if (event.key === 'End' && !ctrl) go(all.length - 1);
     else if (event.key === ' ' && !ctrl) {
       event.preventDefault();
-      act(entry);
       // The row went to another list: the focus stays in its place.
-      await tick();
-      const left = rows();
-      button(left[Math.min(at, left.length - 1)])?.focus();
+      await moving(() => act(entry));
       return;
     } else if (event.key === 'Delete' && entry.group !== 'conflict') {
       const files = picked.with(entry, order);
@@ -203,7 +229,12 @@
                 first={groups.conflicts.length === 0}
               >
                 {#snippet head()}
-                  <Button variant="ghost" size="sm" onclick={() => repo.stageAll()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => void moveAll(() => repo.stageAll(), t('git.files.staged'))}
+                    data-git-head
+                  >
                     {t('git.files.stageAll')}
                   </Button>
                 {/snippet}
@@ -222,7 +253,12 @@
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
               >
                 {#snippet head()}
-                  <Button variant="ghost" size="sm" onclick={() => repo.unstageAll()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => void moveAll(() => repo.unstageAll(), t('git.files.changes'))}
+                    data-git-head
+                  >
                     {t('git.files.unstageAll')}
                   </Button>
                 {/snippet}
