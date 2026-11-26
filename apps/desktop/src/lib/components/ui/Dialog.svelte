@@ -29,6 +29,7 @@
     actions,
     aside,
     onclose,
+    focusBack,
     class: className,
     ...rest
   }: DialogProps = $props();
@@ -112,7 +113,7 @@
 
   function leave(e: Event) {
     e.preventDefault();
-    giveBack(content, back);
+    if (focusBack?.() ?? true) giveBack(content, back);
   }
 
   function esc(e: KeyboardEvent) {

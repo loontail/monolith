@@ -293,8 +293,8 @@ describe('UiStore', () => {
     ui.closeSettings();
     expect(ui.settings.focus).toBeNull();
 
-    ui.openSearch('is:archived ', 'chats');
-    expect(ui.search).toEqual({ open: true, query: 'is:archived ', scope: 'chats' });
+    ui.openSearch('resize', 'chats');
+    expect(ui.search).toEqual({ open: true, query: 'resize', scope: 'chats' });
     ui.openPlus('file', 'p1', 'main');
     expect(ui.search.open).toBe(false);
     expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p1', query: 'main' });
@@ -303,6 +303,21 @@ describe('UiStore', () => {
     expect(ui.search).toEqual({ open: true, query: '', scope: 'all' });
     ui.toggleSearch();
     expect(ui.search.open).toBe(false);
+  });
+
+  it('looks in the commands while a > stands in front', () => {
+    const ui = new UiStore();
+    ui.openSearch('>');
+    expect(ui.searchScope).toBe('commands');
+    ui.search.query = 'git';
+    expect(ui.searchScope).toBe('all');
+    ui.openSearch('', 'files');
+    expect(ui.searchScope).toBe('files');
+    ui.search.query = '> git';
+    expect(ui.searchScope).toBe('commands');
+    // Another scope is picked: the > goes, what is typed stays.
+    ui.setSearchScope('settings');
+    expect([ui.searchScope, ui.search.query]).toEqual(['settings', 'git']);
   });
 
   it('remembers the section of Settings for the next start', () => {

@@ -6,7 +6,8 @@
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
-  import { Tooltip } from '$lib/components/ui';
+  import { ErrorState, Tooltip } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
   import {
@@ -23,16 +24,18 @@
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { files, untitled } from '$lib/workspace/files';
-  import Notices from '../Notices.svelte';
-  import { runAction } from './actions';
+  import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
   import { APP_DIALOGS } from './dialogs';
+  import Notices from './Notices.svelte';
   import ProblemStrip from './ProblemStrip.svelte';
   import RightPanel from './RightPanel.svelte';
   import SideBar from './SideBar.svelte';
-  import { start } from './start';
+  import { noCore, readAgain, start } from './start';
   import TerminalPlace from './TerminalPlace.svelte';
   import TitleBar from './TitleBar.svelte';
+
+  const t = i18n.t;
 
   let prefersDark = $state(true);
   /** Under 1100 px the right panel floats. */
@@ -153,7 +156,20 @@
         <ProblemStrip />
         <div class="relative flex min-h-0 flex-1">
           <div class="flex min-w-0 flex-1 flex-col" bind:clientHeight={mainHeight} data-measure="main">
-            <CenterArea />
+            {#if noCore()}
+              <ErrorState
+                scale="page"
+                title={t('shell.problem.start')}
+                text={t('shell.problem.unreachable')}
+                actions={[
+                  { label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() },
+                  { label: t('shell.command.openLogs'), onclick: () => void openLogs() },
+                ]}
+                data-no-core
+              />
+            {:else}
+              <CenterArea />
+            {/if}
             <TerminalPlace centre={mainHeight} />
           </div>
           {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
@@ -165,7 +181,8 @@
   {#each APP_DIALOGS as dialog (dialog.id)}
     <dialog.component />
   {/each}
-  <Notices />
+  <!-- Without the side bar, and over a dialog. -->
+  <Notices place="floating" />
 </Tooltip.Provider>
 
 <style>

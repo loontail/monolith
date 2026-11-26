@@ -11,6 +11,7 @@ mod accounts;
 mod attachments;
 mod autostart;
 mod browser;
+mod chats_search;
 mod context;
 mod extensions;
 mod external;
