@@ -190,16 +190,17 @@ export const scenes = {
     await pause(page, 1400);
   }),
   ...moves('cont-after-answer', 'ref,open:working,tabs:git=atlas+chat', openChip),
-  // A removed account's folder went with it: its chat's rows offer a new chat with a summary.
+  // A removed account's folder went with it (acc-removed removes Claude Personal, the open chat's):
+  // the rows of the others offer a new chat with a summary.
   ...moves('cont-removed', 'ref,open:done,tabs:git=atlas+chat,acc-removed', async (page) => {
     await openChip(page);
     await expectThat(page, 'the row offers a new chat with a summary', () => {
       const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
-      const personal = rows.find((r) => r.textContent?.includes('Claude Personal'));
-      return personal?.textContent?.includes('New chat with a summary') || `it says ${personal?.textContent}`;
+      const client = rows.find((r) => r.textContent?.includes('Claude Client'));
+      return client?.textContent?.includes('New chat with a summary') || `it says ${client?.textContent}`;
     });
-    await row(page, 'Claude Personal').click();
-    await page.locator('[data-handoff-dialog]').waitFor();
+    await row(page, 'Claude Client').click();
+    await page.locator('[data-handoff-dialog="refclient"]').waitFor();
     await pause(page, 700);
   }),
   ...moves('handoff', `${LIMITED},cont-notranscript`, handOff),
