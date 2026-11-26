@@ -4,7 +4,7 @@ import { clear, forget, recent, remember, RECENT_MAX, type RecentSearch } from '
 import { comparePaths, type FoundFile, merge, replaceFiles } from './merge';
 import { lineKey, replacePlan } from './plan';
 import { fitOverlays, OVERLAY_BYTES, OVERLAYS, utf8Length } from './overlays';
-import { buildRows, offsets, results, type Row, rowAt, type RowsInput } from './rows';
+import { buildRows, numberWidth, offsets, results, type Row, rowAt, type RowsInput } from './rows';
 import { escapeGlob, folderGlob, splitGlobs } from './session.svelte';
 
 const version = { size: 1, mtimeMs: 0, tag: 't', sha256: 'abc' };
@@ -218,6 +218,12 @@ describe('the rows of the results', () => {
     expect(rowAt(tops, 28 + 24 * 10)).toBe(11);
     expect(rowAt(tops, 1e9)).toBe(rows.length - 1);
     expect(rowAt(offsets([]), 10)).toBe(0);
+  });
+
+  it('gives the line numbers one width, wider from five digits', () => {
+    expect(numberWidth(9_999)).toBe('max(34px, 4ch)');
+    expect(numberWidth(19_994)).toBe('max(34px, 5ch)');
+    expect(numberWidth(100_000)).toBe('max(34px, 6ch)');
   });
 });
 

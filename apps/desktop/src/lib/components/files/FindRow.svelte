@@ -16,6 +16,8 @@
     row: Row;
     /** It is the current row. */
     current: boolean;
+    /** The width of the line numbers, the list's (`numberWidth`). */
+    numbers: string;
     /** Replace is on: matches show what replaces them. */
     replacing: ((matched: string) => string) | null;
     /** Why its file is not replaced here. */
@@ -28,7 +30,8 @@
     ondismiss: () => void;
   }
 
-  let { row, current, replacing, blocked, letter, note, busy, onreplace, ondismiss }: Props = $props();
+  let { row, current, numbers, replacing, blocked, letter, note, busy, onreplace, ondismiss }: Props =
+    $props();
   const t = i18n.t;
 
   const LOCK: Readonly<Record<Blocked, MessageKey>> = {
@@ -156,9 +159,7 @@
     data-find-line={context ? undefined : row.line.line}
     data-find-context={context ? row.line.line : undefined}
   >
-    <span class="w-[var(--find-number,34px)] shrink-0 text-right text-faint tabular-nums">
-      {row.line.line}
-    </span>
+    <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>{row.line.line}</span>
     <!-- Nothing between the parts: the line is drawn as it is (`whitespace-pre`). -->
     <span class="min-w-0 flex-1 truncate">
       {#if row.kind === 'context'}

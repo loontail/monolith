@@ -25,6 +25,7 @@
   import { copyText } from '$lib/workspace/external';
   import { files } from '$lib/workspace/files';
   import { filesPanel, type ReferenceItem } from '$lib/workspace/filesPanel.svelte';
+  import { numberWidth } from '$lib/workspace/find/rows';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { servedLanguage } from '$lib/workspace/lsp/languages';
   import {
@@ -141,8 +142,7 @@
     return out;
   });
 
-  /** Line numbers are as wide as the widest of the list: 34 px, more for five digits and up. */
-  let digits = $derived(String((refs?.items ?? []).reduce((n, item) => Math.max(n, item.line), 0)).length);
+  let numbers = $derived(numberWidth((refs?.items ?? []).reduce((n, item) => Math.max(n, item.line), 0)));
 
   /** The lines of the files read so far, by group key; null: could not be read. */
   let texts = $state<Record<string, string[] | null>>({});
@@ -315,12 +315,7 @@
     {:else if refGroups.length === 0}
       <EmptyState text={t('list.noReferences')} />
     {:else}
-      <div
-        class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
-        style:--find-number="max(34px, {digits}ch)"
-        role="list"
-        data-references
-      >
+      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5" role="list" data-references>
         {#each refGroups as group (group.key)}
           {@const open = !folded[group.key]}
           <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>
@@ -335,7 +330,7 @@
                   ondblclick={() => openReference(item, true)}
                   data-reference={item.line}
                 >
-                  <span class="w-[var(--find-number,34px)] shrink-0 text-right text-faint tabular-nums">
+                  <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>
                     {item.line}
                   </span>
                   <span class="min-w-0 flex-1 truncate">

@@ -16,6 +16,7 @@
     buildRows,
     isStop,
     type NoteKind,
+    numberWidth,
     offsets,
     type Row,
     rowAt,
@@ -72,11 +73,10 @@
   let tops = $derived(offsets(rows));
   let height = $derived(tops[rows.length] ?? 0);
   let stops = $derived(rows.filter(isStop));
-  /** Line numbers are as wide as the widest of the list: 34 px, more for five digits and up. */
-  let digits = $derived(
-    String(
+  let numbers = $derived(
+    numberWidth(
       rows.reduce((n, r) => (r.kind === 'line' || r.kind === 'context' ? Math.max(n, r.line.line) : n), 0),
-    ).length,
+    ),
   );
   let preview = $derived(
     s.showReplace && s.ran ? replacer(s.ran.options, s.replacement, s.preserveCase) : null,
@@ -394,7 +394,6 @@
             bind:this={scroller}
             bind:clientHeight={viewHeight}
             class="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5 outline-none focus-inset"
-            style:--find-number="max(34px, {digits}ch)"
             role="tree"
             tabindex={s.current && stops.some((r) => r.key === s.current) ? -1 : 0}
             aria-label={t('find.results')}
@@ -456,6 +455,7 @@
                   <FindRow
                     {row}
                     {current}
+                    {numbers}
                     replacing={preview}
                     blocked={file ? blocked(file) : null}
                     letter={letterOf(row)}

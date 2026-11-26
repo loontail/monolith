@@ -36,6 +36,12 @@ export const ROW_HEIGHT: Readonly<Record<RowKind, number>> = {
 
 export const rowHeight = (row: Row): number => ROW_HEIGHT[row.kind];
 
+/**
+ * The width of a list's line number column (CSS), the same on every row so the lines stay aligned:
+ * 34 px, more once the list's largest number has five digits.
+ */
+export const numberWidth = (largest: number): string => `max(34px, ${String(largest).length}ch)`;
+
 /** Rows that can be the current one (the keys and the focus walk them). */
 export const isStop = (row: Row): boolean =>
   row.kind === 'name' ||
