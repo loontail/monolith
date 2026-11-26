@@ -69,6 +69,8 @@
   let error = $state.raw<GitError | null>(null);
   let late = $state(false);
   let busy = $state(false);
+  /** Marked resolved: what the view holds was written, nothing of it is kept. */
+  let resolved = false;
   let turn = 0;
 
   async function load(): Promise<void> {
@@ -96,6 +98,7 @@
     untrack(() => {
       read = null;
       error = null;
+      resolved = false;
       void load();
     });
     return () => void turn++;
@@ -192,8 +195,8 @@
   });
 
   onMount(() => () => {
-    if (view && read?.text !== null && read) {
-      const text = view.state.doc.toString();
+    if (view && read?.text !== null && read && !resolved) {
+      const text = view.state.sliceDoc();
       if (text !== read.text) unsaved.set(key, { text, version: versionOf(read.version) });
       else unsaved.delete(key);
     }
@@ -204,7 +207,8 @@
 
   async function resolveText(): Promise<void> {
     if (!repo || !view || !read?.version || left > 0 || busy) return;
-    const text = view.state.doc.toString();
+    // In the file's own line breaks: the document alone joins its lines with LF.
+    const text = view.state.sliceDoc();
     busy = true;
     try {
       const result = await repo.act({
@@ -213,6 +217,7 @@
         how: { kind: 'text', text, version: read.version },
       });
       if (result?.kind === 'done') {
+        resolved = true;
         unsaved.delete(key);
         onresolved?.();
       } else if (result?.kind === 'failed' && result.failure.code === 'stale') {
@@ -230,7 +235,11 @@
     busy = true;
     try {
       const result = await repo.act({ op: 'resolve', path, how: { kind: how } });
-      if (result?.kind === 'done') onresolved?.();
+      if (result?.kind === 'done') {
+        resolved = true;
+        unsaved.delete(key);
+        onresolved?.();
+      }
     } finally {
       busy = false;
     }

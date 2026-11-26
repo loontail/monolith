@@ -301,6 +301,27 @@ describe('a conflict (2.10)', () => {
     ]);
   });
 
+  it('writes the resolved text in the line breaks of the file', async () => {
+    const crlf = TEXT.replaceAll('\n', '\r\n');
+    await withApi({
+      gitConflict: () => ok(conflictView({ path: 'a.rs', text: crlf, version, markers: true })),
+    });
+    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
+    await settle();
+    const take = (name: string) =>
+      all('[data-git-conflict-block="0"] button').filter((b) => b.textContent?.trim() === name);
+    await click(take('Take')[1] as HTMLElement);
+    await click(take('Take both')[0] as HTMLElement);
+    await click($('[data-git-resolve]'));
+    expect(ops).toEqual([
+      {
+        op: 'resolve',
+        path: 'a.rs',
+        how: { kind: 'text', text: 'top\r\ntheirs\r\nmiddle\r\none\r\ntwo\r\nend\r\n', version },
+      },
+    ]);
+  });
+
   it('offers the two ways out of a file without markers', async () => {
     await withApi({
       gitConflict: () => ok(conflictView({ path: 'docs/a.md', kind: 'deletedByThem', text: null })),
