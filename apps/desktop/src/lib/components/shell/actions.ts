@@ -1,14 +1,11 @@
 // What the actions of keys/actions.ts do (docs/design/redesign/shell.md 2.14). The chat's own
-// (Send, New line, Allow once, Deny, Stop) are the chat area's, Save is the editor's.
+// (Send, New line, Allow once, Deny, Stop) are the chat area's; Save, the modes and the jumps are a
+// file tab's.
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
-import type { TabTarget } from '$lib/layout/strip';
 import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
-import { openAt } from '$lib/workspace/goto';
-import { nameOf, openTarget } from '$lib/workspace/open';
-import { viewerOf } from '$lib/workspace/preview';
-import { rememberFile } from '$lib/workspace/quickOpen';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { focusPanelButton } from './panel';
 
 /**
@@ -53,32 +50,6 @@ export function worktreeOf(projectId: string | null): string | null {
   return worktrees.get(chat.session.worktreeId)?.path ?? null;
 }
 
-/**
- * A file that was found and picked: text opens as a kept tab, at `line` when it is given, other
- * kinds in their viewer, an HTML file as a page, offline. Returns the tab that shows it now; null
- * for a page, which the browser opens later, and for a tab in the background.
- */
-export function openFound(
-  projectId: string,
-  target: TabTarget,
-  line: number | null,
-  background = false,
-): string | null {
-  rememberFile(projectId, { base: target.base, path: target.path });
-  const name = nameOf(target);
-  if (line === null && viewerOf(name, null) === 'html') {
-    browser.openFile(target, name);
-    return null;
-  }
-  if (background) {
-    openTarget(target, null, { keep: true, background: true, line });
-    return null;
-  }
-  // It activates the tab before it waits for anything.
-  void openAt(target, line, true);
-  return layout.active.id;
-}
-
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
 export async function addProject(): Promise<ProjectItem | null> {
   const added = await projects.addFromPicker();
@@ -96,6 +67,18 @@ export async function openLogs(): Promise<void> {
   } catch (e) {
     notices.push('error', e instanceof Error ? e.message : String(e));
   }
+}
+
+/** The user went to another tab by key: a file's text takes the focus. */
+function go(move: () => void): void {
+  const before = layout.active.id;
+  move();
+  if (layout.active.id !== before && layout.active.kind === 'file') editorFocus.request(layout.active.id);
+}
+
+/** Finds a place in the file on screen: `:` a line, `@` a symbol. */
+function findInFile(query: ':' | '@'): void {
+  if (layout.active.kind === 'file' && layout.active.target) findFile(query);
 }
 
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
@@ -118,22 +101,25 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   settings: () => ui.openSettings(),
   findInFiles: () => layout.openPanel('files', { find: '' }),
   filesPanel: () => layout.openPanel('files', { list: 'tree' }),
-  closeTab: () => {
-    if (layout.closable(layout.active.id)) layout.close(layout.active.id);
-  },
-  reopenTab: () => layout.reopen(),
-  nextRecent: () => layout.cycle(1, 'recent'),
-  prevRecent: () => layout.cycle(-1, 'recent'),
-  nextTab: () => layout.cycle(1, 'strip'),
-  prevTab: () => layout.cycle(-1, 'strip'),
+  closeTab: () =>
+    go(() => {
+      if (layout.closable(layout.active.id)) layout.close(layout.active.id);
+    }),
+  reopenTab: () => go(() => layout.reopen()),
+  nextRecent: () => go(() => layout.cycle(1, 'recent')),
+  prevRecent: () => go(() => layout.cycle(-1, 'recent')),
+  nextTab: () => go(() => layout.cycle(1, 'strip')),
+  prevTab: () => go(() => layout.cycle(-1, 'strip')),
   chatTab: () => layout.goTo(1),
+  goToLine: () => findInFile(':'),
+  goToSymbol: () => findInFile('@'),
 };
 
 /** Runs an action of the window; false for one that another area handles. */
 export function runAction(id: ActionId): boolean {
   const n = tabNumber(id);
   if (n !== null) {
-    layout.goTo(n);
+    go(() => layout.goTo(n));
     return true;
   }
   const run = RUN[id];

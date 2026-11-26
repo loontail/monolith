@@ -188,9 +188,10 @@ export interface TrustPrompt {
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
+   * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
    * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'settings';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'lsp' | 'settings';
 }
 
 export interface SessionHooks {
@@ -216,9 +217,9 @@ export interface SessionHooks {
   profileOf?(id: SessionId): ProfileId | null;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
-  /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   /** A new chat started and its first message went out. */
   started?(): void;
+  /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
 }
 

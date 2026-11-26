@@ -23,7 +23,7 @@ vi.mock('$lib/stores', () => ({
 }));
 vi.mock('$lib/workspace', () => ({ parseOpenedText: () => null, workspace: {} }));
 vi.mock('$lib/workspace/files', () => ({ files: { docs: new Map(), roots: async () => [] } }));
-vi.mock('$lib/workspace/open', () => ({ openTarget: () => undefined }));
+vi.mock('$lib/workspace/open', () => ({ openFile: () => null, jumps: { mark: () => undefined } }));
 vi.mock('./settings.svelte', () => ({
   languageSettings: {
     load: async () => undefined,

@@ -49,10 +49,10 @@
     else {
       picked.only(entry);
       if (entry.folder) return;
-      // In the panel the file opens in the centre beside the chat, which stays with its panel; what is
-      // not there as a file (deleted, a submodule) only the Git tab can show.
+      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel
+      // (2.4); what is not there as a file (deleted, a submodule) only the Git tab can show.
       const target = where === 'panel' ? fileOf(entry) : null;
-      if (target) openFile(target, true);
+      if (target) openFile(target, true, 'diff');
       else openDiff(projectId, repo, entry);
     }
   }

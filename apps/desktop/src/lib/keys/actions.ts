@@ -35,7 +35,19 @@ export type FixedId =
   | 'prevTab'
   | 'chatTab'
   | `tab${TabDigit}`
-  | 'save';
+  | FileActionId;
+
+/** What a file's tab answers to (files-editor.md 2.5). */
+export type FileActionId =
+  | 'save'
+  | 'modePreview'
+  | 'modeEdit'
+  | 'modeDiff'
+  | 'modeBlame'
+  | 'jumpBack'
+  | 'jumpForward'
+  | 'goToLine'
+  | 'goToSymbol';
 
 export type ActionId = BindableId | FixedId;
 
@@ -60,8 +72,8 @@ export interface FixedAction {
   readonly group: null;
   readonly chord: string;
   readonly aliases?: readonly string[];
-  /** A page in the browser keeps the chord: the action has nothing to do while one shows. */
-  readonly pageKeeps?: boolean;
+  /** Only while a file's tab is on screen; everything else, a page in the browser too, keeps the chord. */
+  readonly file?: boolean;
 }
 
 export const BINDABLE_ACTIONS: readonly BindableAction[] = [
@@ -103,8 +115,16 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   { id: 'prevTab', group: null, chord: 'Ctrl+PageUp' },
   { id: 'chatTab', group: null, chord: 'Ctrl+Digit1' },
   ...DIGITS.map((n): FixedAction => ({ id: `tab${n}`, group: null, chord: `Ctrl+Digit${n}` })),
-  // The editor's; a page may save with it.
-  { id: 'save', group: null, chord: 'Ctrl+KeyS', pageKeeps: true },
+  // A file's tab (files-editor.md 2.16).
+  { id: 'save', group: null, chord: 'Ctrl+KeyS', file: true },
+  { id: 'modePreview', group: null, chord: 'Alt+Digit1', file: true },
+  { id: 'modeEdit', group: null, chord: 'Alt+Digit2', file: true },
+  { id: 'modeDiff', group: null, chord: 'Alt+Digit3', file: true },
+  { id: 'modeBlame', group: null, chord: 'Alt+Digit4', file: true },
+  { id: 'jumpBack', group: null, chord: 'Alt+ArrowLeft', file: true },
+  { id: 'jumpForward', group: null, chord: 'Alt+ArrowRight', file: true },
+  { id: 'goToLine', group: null, chord: 'Ctrl+KeyG', file: true },
+  { id: 'goToSymbol', group: null, chord: 'Ctrl+Shift+KeyO', file: true },
 ];
 
 /**

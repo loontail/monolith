@@ -18,6 +18,7 @@
   import { chatMark, markName } from '$lib/attention/marks';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { ChatHit, ProjectId, SessionListItem } from '$lib/ipc/client';
+  import type { TabTarget } from '$lib/layout/strip';
   import { plainPlace, plainTitle } from '$lib/layout/title';
   import {
     ALL_ROWS,
@@ -36,8 +37,9 @@
   import { SETTINGS_INDEX, type SettingsHit } from '$lib/settings/index';
   import { app, keymap, layout, sessions, ui } from '$lib/stores';
   import { SEARCH_SCOPES, type SearchScope } from '$lib/stores/ui.svelte';
+  import { openFile } from '$lib/workspace/open';
   import { entryOf, SETTINGS_ICONS } from '../settings/sections';
-  import { openFound, worktreeOf } from './actions';
+  import { worktreeOf } from './actions';
   import { shownCommands, type Command } from './commands';
   import { chatTitle } from './registry';
   import { readAgain } from './start';
@@ -203,13 +205,11 @@
     sessions.reveal(item.session.id, hit);
   }
 
-  function openFile({ projectId, row, line }: FoundFile): void {
+  /** A kept tab, at the line asked for; an HTML file without one is a page, offline. */
+  function openFoundFile({ projectId, row, line }: FoundFile): void {
     ui.closeSearch();
-    const tab = openFound(
-      projectId,
-      { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path },
-      line,
-    );
+    const target: TabTarget = { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path };
+    const tab = openFile(target, null, { keep: true, line });
     if (tab !== null) onopened(tab);
   }
 
@@ -401,7 +401,7 @@
         label={file.row.name}
         match={file.row.match}
         path={file.place || undefined}
-        onselect={() => openFile(file)}
+        onselect={() => openFoundFile(file)}
       />
     {/each}
     {#if scope === 'all' && files.length > shownFiles.length}{@render more('files')}{/if}

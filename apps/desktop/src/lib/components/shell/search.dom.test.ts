@@ -311,7 +311,11 @@ describe('files', () => {
       base: 'C:\\src\\p1',
       path: 'src/resize.rs',
     };
-    expect(layout.active).toMatchObject({ id: targetId('file', target), line: 42, projectId: 'p1' });
+    expect(layout.active).toMatchObject({
+      id: targetId('file', target),
+      reveal: { line: 42 },
+      projectId: 'p1',
+    });
     expect(layout.active.preview).toBeFalsy();
   });
 

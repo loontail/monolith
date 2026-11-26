@@ -171,11 +171,9 @@ export const rules = new RulesStore({
   rt: runtime,
   ownSetup: (id) => ownSetup.allows(id),
   openFile: ({ root, path }, id) => {
-    void import('$lib/workspace/open').then(({ openTarget }) => {
-      openTarget({ scope: { kind: 'project', id }, base: root.path, path }, null, {
-        asText: true,
-        keep: true,
-      });
+    void import('$lib/workspace/open').then(({ openFile }) => {
+      // The settings file's text (files-editor.md 2.13: it opens in Edit).
+      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit', keep: true });
       ui.closeSettings();
     });
   },
@@ -225,7 +223,7 @@ export const browserPane = new PaneController({
   shown: (tab) => browser.shown(tab),
   cutouts: () => browser.status?.capabilities.cutouts === true,
 });
-/** The extension library of one account (W4-06): Settings â€º Tools. */
+/** The extension library of one account (W4-06): Settings › Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>

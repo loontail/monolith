@@ -8,7 +8,8 @@
   import type { TabTarget } from '$lib/layout/strip';
   import { app, browser, layout, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
-  import { addProject, openFound, worktreeOf } from './actions';
+  import { openFile } from '$lib/workspace/open';
+  import { addProject, worktreeOf } from './actions';
   import FilePicker from './FilePicker.svelte';
   import { readAgain } from './start';
 
@@ -47,9 +48,10 @@
     browser.newTab();
   }
 
+  /** A kept tab; an HTML file is a page, offline (files-editor.md 2.4). */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
-    if (projectId !== null) openFound(projectId, target, line, background);
+    openFile(target, null, { keep: true, line, background });
   }
 
   function newFile(name: string): void {
