@@ -14,7 +14,7 @@
     Clipboard,
     File,
     Globe,
-    Laptop,
+    LaptopMinimal,
     Lock,
     MapPin,
     Mic,
@@ -83,7 +83,7 @@
     https: { icon: Lock, text: 'browser.state.encrypted' },
     http: { icon: TriangleAlert, text: 'browser.state.plain' },
     certificate: { icon: TriangleAlert, text: 'browser.state.certificate' },
-    loopback: { icon: Laptop, text: 'browser.state.computer' },
+    loopback: { icon: LaptopMinimal, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
     none: { icon: Globe, text: null },
   };

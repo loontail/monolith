@@ -18,7 +18,16 @@
   import type { Page } from '$lib/browser/store.svelte';
   import { Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
   import type { IconComponent } from '$lib/components/ui';
-  import { Ban, File, Laptop, Lock, Search, TriangleAlert, Wifi, WifiOff } from '$lib/components/ui/icons';
+  import {
+    Ban,
+    File,
+    LaptopMinimal,
+    Lock,
+    Search,
+    TriangleAlert,
+    Wifi,
+    WifiOff,
+  } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, browser, layout, win } from '$lib/stores';
   import { cn } from '$lib/utils';
@@ -70,7 +79,7 @@
     https: { icon: Lock, text: 'browser.state.encrypted' },
     http: { icon: TriangleAlert, text: 'browser.state.plain' },
     certificate: { icon: TriangleAlert, text: 'browser.state.certificate' },
-    loopback: { icon: Laptop, text: 'browser.state.computer' },
+    loopback: { icon: LaptopMinimal, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
   };
   /**
@@ -308,7 +317,7 @@
         value={row.value}
         label={row.host}
         hint={row.project}
-        icon={Laptop}
+        icon={LaptopMinimal}
         onselect={() => pick(row)}
       />
     {:else if row.kind === 'engine'}

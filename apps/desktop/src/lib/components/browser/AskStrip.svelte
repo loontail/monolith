@@ -10,9 +10,9 @@
   import { Button, Input, QuestionStrip } from '$lib/components/ui';
   import type { IconComponent } from '$lib/components/ui';
   import {
+    ArrowDownToLine,
     CircleQuestionMark,
     Clipboard,
-    Download,
     MapPin,
     Mic,
     Shield,
@@ -147,7 +147,7 @@
 {:else}
   {@const download = ask}
   <QuestionStrip
-    icon={download.runs ? Shield : Download}
+    icon={download.runs ? Shield : ArrowDownToLine}
     tone={download.runs ? 'attention' : 'fg'}
     data-browser-prompt="download"
     data-measure="browser-strip"
