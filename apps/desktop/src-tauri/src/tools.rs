@@ -884,13 +884,19 @@ mod tests {
         // A plugin's switch: the CLI writes `enabledPlugins` into the project's shared settings.
         let shared = s.project_file("settings.json");
         let file = SettingsFile::shared(s.project.path.clone());
-        let plugin = async { Ok(std::fs::write(&shared, r#"{ "enabledPlugins": { "kit@acme": false } }"#).unwrap()) };
+        let plugin = async {
+            std::fs::write(&shared, r#"{ "enabledPlugins": { "kit@acme": false } }"#).unwrap();
+            Ok(())
+        };
         own_change(&s.rt, project.as_ref(), Expected::Settings(file), plugin).await.unwrap();
         assert!(s.trusted(), "a plugin's switch");
 
         // A server the CLI added to `.mcp.json`.
         let both = r#"{ "mcpServers": { "tracker": { "command": "npx" }, "notes": { "command": "uvx" } } }"#;
-        let server = async { Ok(std::fs::write(&mcp, both).unwrap()) };
+        let server = async {
+            std::fs::write(&mcp, both).unwrap();
+            Ok(())
+        };
         own_change(&s.rt, project.as_ref(), Expected::Parts(vec![layer_part(".mcp.json", "notes")]), server)
             .await
             .unwrap();
@@ -911,7 +917,8 @@ mod tests {
         let local = s.project_file("settings.local.json");
         let foreign = async {
             std::fs::write(&mcp, three).unwrap();
-            Ok(std::fs::write(&local, hook).unwrap())
+            std::fs::write(&local, hook).unwrap();
+            Ok(())
         };
         own_change(&s.rt, project.as_ref(), Expected::Parts(vec![layer_part(".mcp.json", "db")]), foreign)
             .await
