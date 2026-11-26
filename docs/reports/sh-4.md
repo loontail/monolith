@@ -83,6 +83,17 @@ Load flakes, none of this package's crates; each passed alone three of three tim
 - `monolith-browser` live tests, the family BP-1, BR-2 and CT-3 list: `the_browser_ends_with_a_crashed_app` (the sweep wiped 0, the folder still held), `a_clear_has_the_folder_alone` and `stopping_an_identity_ends_what_is_being_opened` (files not free), `choices_reach_what_is_being_opened` (`0x800700AA` busy), `tabs_navigate_hide_and_stop`.
 - New: `monolith-workspace` `tests/watch.rs` `batches_are_throttled_and_bursts_collapse_to_folders` ("no collapsed batch": under load the watcher's batches stayed below the burst that collapses to folders), once, in a `cargo test --workspace --no-fail-fast` run in which every other target passed. For the workspace crate's owner if it recurs.
 
+Then `main` 93e93169 (FE-1) and 67c3dfa7 (SH-3) merged:
+
+- FE-1: `ui-debt.json` the removals of both sides (140, then 137 with SH-3); `ShellView` keeps FE-1's `file:` context of the terminal's bound keys beside this package's options; `bindings.ts` regenerated, again only the doc of `settings_set` apart from main.
+- SH-3: the composer's group carries both markers (`data-composer`, `data-keep-clear`); the side bar imports `noCore` and `ready` (its loading rows and SH-3's notices beside them); `scripts/ui/shell.mjs` keeps the shared `checked`, `same` and `press` in `lib.mjs`, where this package moved them, and exports `box`; SH-3's `search.mjs` takes them from there.
+- The full gate with FE-1 failed cargo-test once on `monolith-desktop` `git::tests::ops::a_rebase_stops_goes_on_skips_and_ends` (`stale`, "this commit is already pushed": the 2 s `PUSHED_LIMIT` GT-2's report names, the lib's run took 557 s); it passed alone three of three times, and the step then passed.
+
+| What, after the last merge (27e0d18d) | Result |
+|---|---|
+| Full `check.ps1` | 12 passed, 0 failed, 0 skipped: cargo-test 2187 passed, 9 ignored; js-test 2515 and 92; script-test 79 |
+| Checked scenes over the dev mocks (Vite on 1520): `terminal-keys`, `-pointer`, `-restart`, `-look`, `-none-settings`, `window-loading`, `side-keys`, `tabs-keys`, `layout-reload`, and SH-3's `search-keys`, `search-focus`, `notices-apart`, `notices-settings`, `first-steps-row`, `problem-core-again` | pass, no message but Vite's own |
+
 ## Deviations
 
 1. The setup tab's core call (`shell_open_setup`) is GP-4's (shell.md 6.1 "Not here"); the panel side is `openStarted(label, command)` instead of `openSetup(worktreeId)`, so the panel names no worktree API and runs no command the webview names: `command` is the caller's core call.
