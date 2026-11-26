@@ -72,7 +72,8 @@
 
 <section class="overflow-hidden rounded-md border border-line surface-ground" data-diff-block={rows.length}>
   <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
-    <span class="min-w-0 flex-1 truncate font-mono text-caption">
+    <!-- The cut name keeps room for the link's focus ring (2 px and its 1 px offset). -->
+    <span class="-m-[3px] min-w-0 flex-1 truncate p-[3px] font-mono text-caption">
       <PathLink {path} {line} text={relativePath(path, cwd) || t('work.noFile')} />
     </span>
     {#if diff?.replaceAll}<span class="shrink-0 text-attention">{t('work.replaceAll')}</span>{/if}
@@ -81,7 +82,8 @@
       {#if counts.removed}<span class="text-error">−{counts.removed}</span>{/if}
     </span>
     {#if finished && paths}
-      <Button variant="ghost" size="sm" onclick={() => void showDiff()} data-diff-open>
+      <!-- The head is 30 px and the block clips: the ring is drawn inside. -->
+      <Button variant="ghost" size="sm" class="focus-inset" onclick={() => void showDiff()} data-diff-open>
         {t('work.diff')}
       </Button>
     {:else}
