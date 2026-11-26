@@ -23,6 +23,7 @@
     disabled = false,
     why,
     busy = false,
+    mark,
     add,
     onchange,
     class: className,
@@ -45,10 +46,11 @@
 
 {#snippet rows(of: readonly Choice<V>[])}
   {#each of as item (item.value)}
+    {#snippet own()}{@render mark?.(item)}{/snippet}
     <Menu.Pick
       value={item.value}
       icon={item.icon}
-      leading={item.leading}
+      leading={mark ? own : item.leading}
       detail={item.detail}
       disabled={item.disabled}
       why={item.why}
@@ -57,6 +59,8 @@
     </Menu.Pick>
   {/each}
 {/snippet}
+
+{#snippet chosen()}{#if current}{@render mark?.(current)}{/if}{/snippet}
 
 <Menu.Root kind="pick" bind:open>
   <Menu.Trigger id={id ?? undefined} disabled={disabled === true && !why}>
@@ -67,7 +71,7 @@
         variant="outline"
         size="sm"
         icon={current?.icon}
-        leading={current?.leading}
+        leading={mark && current ? chosen : current?.leading}
         chevron
         {why}
         {busy}

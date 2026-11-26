@@ -302,8 +302,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::registry::registry_add,
             crate::registry::registry_remove,
             crate::registry::registry_search,
-            // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
-            crate::sessions::permissions::session_permission_rules,
+            // ---- Settings files and permission rules (permission_rules.rs, settings_files.rs) ----
+            crate::permission_rules::permission_rules_list,
+            crate::permission_rules::permission_rule_remove,
+            crate::permission_rules::permission_rule_restore,
+            crate::settings_files::tools_show_file,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -431,11 +434,25 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git_profiles::repos::git_identity,
             crate::git_profiles::repos::git_project_identities,
             crate::git_profiles::profiles::git_profile_remove_plan,
+            crate::git_profiles::hosts::git_host_options,
+            crate::git_profiles::hosts::git_host_check,
+            crate::git_profiles::hosts::git_host_disconnect_plan,
+            crate::git_profiles::keys::git_signing_keys,
+            crate::git_profiles::keys::git_ssh_keys,
+            crate::git_profiles::keys::git_ssh_public_key,
             crate::git_profiles::profiles::git_profile_create,
             crate::git_profiles::profiles::git_profile_update,
             crate::git_profiles::profiles::git_profile_retry,
             crate::git_profiles::profiles::git_profile_remove,
             crate::git_profiles::repos::git_identity_set,
+            crate::git_profiles::signin::git_host_connect,
+            crate::git_profiles::signin::git_host_again,
+            crate::git_profiles::signin::git_host_flow_answer,
+            crate::git_profiles::signin::git_host_flow_cancel,
+            crate::git_profiles::hosts::git_host_update,
+            crate::git_profiles::hosts::git_host_disconnect,
+            crate::git_profiles::keys::git_signing_set,
+            crate::git_profiles::keys::git_ssh_key_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
             // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -479,7 +496,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
-            crate::tray::OpenInbox
+            crate::tray::OpenInbox,
+            crate::settings_files::ToolsChanged
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)

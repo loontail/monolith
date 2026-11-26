@@ -72,7 +72,8 @@ Once, from the user's own setup only, the user's name and e-mail become the mach
 * `crates/fake-git-tools`: two profiles' sign-ins on one host against the stand-in of Git Credential Manager, in the app's runs and for git the app did not start.
 * `apps/desktop/src-tauri/src/git_profiles/tests.rs`: pick and undo with worktrees and submodules, edit, removal, retry, import, drift, refusals, tool variables, and a scan that a profile is given on clicks only.
 * `crates/runtime-tests/tests/structured_tool_env.rs`: the exact environment of a chat, and how it ends when it changes. `shells/tests.rs`: that of a terminal.
-* Report: [gp-1](../reports/gp-1.md).
+* `crates/fake-git-tools/tests/signin.rs` (GP-2): every sign-in method against the stand-ins of Git Credential Manager, gh, glab, SSH and GPG and the hosts' HTTPS fixture; two profiles apart on one host; sign-outs that leave the user's own and a shared gh token; a cancelled "Sign in again" that keeps the old one and the browser; another account named and undone unless taken on every way; a first sign-in that leaves nothing; a host of unknown kind read with git; a Bitbucket API token with its e-mail; an SSH key's passphrase and an SSH program that is not OpenSSH; keys and signing. `crates/monolith-hosts/tests/hosts.rs`: every kind of host, refusals, redirects, caps, no token in errors or logs. `apps/desktop/src-tauri/src/git_profiles/host_tests.rs`: the Connect dialog's flow, one host per kind and address and another way in place, a host row's changes reaching the repositories and ending the sign-in before, looks that keep a change made meanwhile, the machine's account, disconnecting and what it says before, a GitLab token beside the machine's own, the debug build's guard, removal, the interface for one call, signing, a source scan of secrets. pps/desktop/src-tauri/src/git/launcher.rs: a cancelled sign-in leaves its browser running and nothing in its job.
+* Report: [gp-1](../reports/gp-1.md), [gp-2](../reports/gp-2.md).
 
 ## Pros and Cons of the Options
 
@@ -89,4 +90,4 @@ Once, from the user's own setup only, the user's name and e-mail become the mach
 ## More Information
 
 * Amends: brief §3 constraints 2 and 12, §6.4, §9.4, Appendix B.3; ADR 0003 (T48 to T53); ADR 0013 (what a terminal gets); ADR 0028 (`process` is implemented here).
-* Sign-ins, host calls and keys follow with gp-2 (spec 6.9 to 6.13), the pages with gp-3 and gp-4.
+* Sign-ins, host calls and keys: gp-2 (spec 6.9 to 6.13; `monolith-hosts`, `monolith-git` `credential`, `clis`, `ssh`, `signing`, `signin`; threats T54 to T57). The pages follow with gp-3 and gp-4.

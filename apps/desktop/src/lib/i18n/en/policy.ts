@@ -16,7 +16,7 @@ export const policy = area(['policy.'], {
   'policy.intro.account': 'Settings for {label} turn these features off. Monolith follows them.',
   'policy.managed': 'Managed by your organization',
   'policy.own': 'Your settings',
-  'policy.change': 'Change a key where it is set; Monolith never edits these settings.',
+  'policy.change': 'Change a key where it is set; Monolith does not change these keys.',
   'policy.unknown':
     'Managed settings may apply that Monolith cannot read (a policy helper, a server-managed policy, or a source it could not read). Claude Code applies them and says so when it refuses something.',
   'policy.unreadable': 'Could not be read',
