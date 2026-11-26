@@ -2,7 +2,6 @@
 // values, not CSS variables, and the tests check contrast on them. `palette.test.ts` compares
 // this copy with the stylesheet, so neither can change alone. Also the arithmetic of contrast.
 
-import type { ISearchDecorationOptions } from '@xterm/addon-search';
 import type { ITheme } from '@xterm/xterm';
 import type { TextSize, Theme } from './theme.svelte';
 
@@ -177,7 +176,6 @@ export function terminalTheme(theme: Theme): ITheme {
     scrollbarSliderBackground: veil(white ? 0.18 : 0.2),
     scrollbarSliderHoverBackground: veil(white ? 0.3 : 0.34),
     scrollbarSliderActiveBackground: veil(white ? 0.3 : 0.34),
-    overviewRulerBorder: t.side,
     black: a[0],
     red: a[1],
     green: a[2],
@@ -194,38 +192,6 @@ export function terminalTheme(theme: Theme): ITheme {
     brightMagenta: a[13],
     brightCyan: a[14],
     brightWhite: a[15],
-  };
-}
-
-/** Find in a terminal: grounds only, xterm's minimum contrast keeps the text readable. */
-export function terminalSearch(theme: Theme): ISearchDecorationOptions {
-  const ruler = TOKENS[theme]['attention-fill'];
-  return theme === 'dark'
-    ? {
-        matchBackground: '#4a3a14',
-        matchOverviewRuler: ruler,
-        activeMatchBackground: '#c98f22',
-        activeMatchColorOverviewRuler: ruler,
-      }
-    : {
-        matchBackground: '#f0dcae',
-        matchOverviewRuler: ruler,
-        activeMatchBackground: '#e3bd62',
-        activeMatchColorOverviewRuler: ruler,
-      };
-}
-
-/**
- * The terminal's colours while find is open. The current match is the terminal's selection, which
- * xterm draws over every match: it gets the current match's ground, and text that reads on it.
- */
-export function terminalFindTheme(theme: Theme): ITheme {
-  const current = terminalSearch(theme).activeMatchBackground;
-  return {
-    ...terminalTheme(theme),
-    selectionBackground: current,
-    selectionInactiveBackground: current,
-    selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
   };
 }
 
