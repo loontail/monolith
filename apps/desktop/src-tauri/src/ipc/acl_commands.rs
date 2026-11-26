@@ -147,7 +147,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_list",
     "worktree_removal_check",
     "worktree_remove",
-    "worktree_open_folder",
     // ---- Accounts (accounts.rs) ----
     "project_accounts",
     "profile_rename",

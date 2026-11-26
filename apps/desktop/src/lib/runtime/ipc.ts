@@ -472,7 +472,6 @@ export const ipcRuntime: Runtime = {
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
-    openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
   },
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),

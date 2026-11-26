@@ -400,8 +400,6 @@ export interface WorktreePort {
    * `worktreeNotClean` or `confirmationNeeded`. The branch stays.
    */
   remove(worktreeId: WorktreeId, confirmed: string[]): Promise<Result<RemovalDone>>;
-  /** -> `worktree_open_folder(worktreeId)`: Explorer on the worktree. */
-  openFolder(worktreeId: WorktreeId): Promise<Result<null>>;
 }
 
 export interface InteractionPort {

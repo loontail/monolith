@@ -317,7 +317,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_list,
             crate::worktrees::worktree_removal_check,
             crate::worktrees::worktree_remove,
-            crate::worktrees::worktree_open_folder,
             // ---- Accounts (accounts.rs) ----
             crate::accounts::project_accounts,
             crate::accounts::profile_rename,
@@ -625,7 +624,6 @@ mod tests {
             "worktreeList",
             "worktreeRemovalCheck",
             "worktreeRemove",
-            "worktreeOpenFolder",
             "projectAccounts",
             "wsRoots",
             "wsRefusedRoots",

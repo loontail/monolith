@@ -43,12 +43,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.new.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',
 
-  'worktree.openFolder': 'Open folder',
-  'worktree.openFolderHint': 'The worktree in Explorer',
-  'worktree.openFailed': 'The worktree folder could not be opened: {message}',
-  'worktree.remove': 'Remove worktree…',
   'worktree.chat.removed': 'This chat’s worktree was removed',
-  'worktree.removeHint': 'Checks for unsaved work first',
 
   'worktree.remove.title': 'Remove the worktree {name}?',
   'worktree.remove.refused': 'It cannot be removed yet. Commit, move or delete the work listed below first.',

@@ -16,7 +16,6 @@
 //!   could not run. Links inside are removed as links first (`monolith_git::links`): git
 //!   2.51 for Windows follows a junction under `worktree remove --force`. `git_worktree_check`
 //!   runs the same checks, those about chats aside, for a worktree Monolith did not make.
-//! - `worktree_open_folder` opens Explorer on it.
 //!
 //! git is the user's own `git.exe` (`git/state.rs`); what changes a repository runs as an operation
 //! of this run, which can be cancelled, as whom the repository's identity says. Nothing here reaches
@@ -987,17 +986,6 @@ pub async fn worktree_remove(
     confirmed: Vec<String>,
 ) -> Result<RemovalDone, CommandError> {
     blocking(&rt, move |rt| remove_blocking(rt, &worktree_id, &confirmed)).await
-}
-
-/// Opens Explorer on the worktree's folder.
-#[tauri::command]
-#[specta::specta]
-pub async fn worktree_open_folder(rt: State<'_, Arc<Runtime>>, worktree_id: WorktreeId) -> Result<(), CommandError> {
-    blocking(&rt, move |rt| {
-        let w = worktree_row(rt, &worktree_id)?;
-        crate::platform::open_folder(&w.chat_dir()).map_err(|e| CommandError::refused("worktreeMissing", e.to_string()))
-    })
-    .await
 }
 
 #[cfg(test)]

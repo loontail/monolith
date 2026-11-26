@@ -365,10 +365,4 @@ export class WorktreesStore {
   cancelRemoval(): void {
     this.removal = null;
   }
-
-  async openFolder(worktreeId: WorktreeId): Promise<void> {
-    const result = await call(() => this.#rt().worktrees.openFolder(worktreeId));
-    if (result.status === 'error')
-      this.#deps.notify('error', this.#deps.t('worktree.openFailed', { message: result.error.message }));
-  }
 }

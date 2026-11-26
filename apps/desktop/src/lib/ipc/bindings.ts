@@ -658,8 +658,6 @@ export const commands = {
 	 *  not run is not in `confirmed`. The branch stays.
 	 */
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
-	/**  Opens Explorer on the worktree's folder. */
-	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
 	/**
 	 *  The account the last chat of each project started under (a read; a project without one is not
 	 *  in it). A removed account stays until its projects are used again; the UI skips it.

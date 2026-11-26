@@ -263,7 +263,6 @@ export const worktrees: MockArea = {
         s.worktrees = s.worktrees.map((x) => (x.id === worktreeId ? { ...x, removedAt: Date.now() } : x));
         return ok({ linksRemoved: 1 });
       },
-      openFolder: async () => ok(null),
     },
   }),
 };
