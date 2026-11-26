@@ -433,16 +433,15 @@ describe('many steps', () => {
     return timeline(list);
   };
 
-  it('a turn of 300 steps is one line, and opens to its rows within a frame', () => {
+  // Its frames are measured where frames are: the scene `chat-long` (scripts/ui/chat.mjs) opens a
+  // turn of 2,000 steps in the browser.
+  it('a turn of 300 steps is one line, and opens to a row per step', () => {
     const t = big(300);
     expect(shape(rows(t))).toEqual(['user', 'work:worked', 'text', 'foot']);
     const open = new OpenKeys();
     open.toggle(['b0']);
-    const started = performance.now();
     const opened = rows(t, { open });
-    const took = performance.now() - started;
     expect(opened.filter((r) => r.kind === 'step')).toHaveLength(300);
-    expect(took).toBeLessThan(16);
     // Keys are unique: each step is a row of the list.
     expect(new Set(opened.map((r) => r.key)).size).toBe(opened.length);
   });
