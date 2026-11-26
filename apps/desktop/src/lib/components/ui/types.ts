@@ -688,7 +688,7 @@ export interface SettingRowProps extends Plain {
 }
 
 export interface ItemRowProps extends Plain {
-  size?: 'two' | 'one' | 'compact';
+  size?: 'two' | 'one' | 'compact' | 'popover';
   mark?: MarkState;
   icon?: IconComponent;
   iconSize?: number;

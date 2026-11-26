@@ -114,6 +114,7 @@
     icon={X}
     size="sm"
     iconSize={14}
+    class="-mr-1.5"
     tip="top"
     onclick={() => void browser.forgetSite(page.identity, rule)}
   />
@@ -157,7 +158,7 @@
         <CardList>
           {#each allowed as rule (rule.feature)}
             <ItemRow
-              size="compact"
+              size="popover"
               icon={FEATURE[rule.feature].icon}
               title={t(FEATURE[rule.feature].text)}
               data-browser-site-row
@@ -175,7 +176,7 @@
         <CardList>
           <div class="max-h-[240px] overflow-y-auto [&>*+*]:border-t" data-measure="browser-site-blocked">
             {#each never as rule (rule.feature)}
-              <ItemRow size="compact" icon={Ban} title={t(FEATURE[rule.feature].text)} data-browser-site-row>
+              <ItemRow size="popover" icon={Ban} title={t(FEATURE[rule.feature].text)} data-browser-site-row>
                 {#snippet trailing()}{@render forget(rule)}{/snippet}
               </ItemRow>
             {/each}
@@ -185,7 +186,7 @@
                 {#snippet children({ props })}
                   <ItemRow
                     {...props}
-                    size="compact"
+                    size="popover"
                     icon={Ban}
                     title={t(REFUSED_LABEL[b.what])}
                     source={b.host && b.host !== host ? b.host : undefined}
@@ -205,7 +206,7 @@
         <p class="pt-3.5 pb-1.5 text-row font-semibold" aria-hidden="true">{t('browser.site.loads')}</p>
         <CardList>
           {#each web as name (name)}
-            <ItemRow size="compact" icon={Globe} title={name} data-browser-site-row />
+            <ItemRow size="popover" icon={Globe} title={name} data-browser-site-row />
           {/each}
         </CardList>
       </section>
@@ -216,7 +217,7 @@
         <p class="pt-3.5 pb-1.5 text-row font-semibold" aria-hidden="true">{t('browser.site.wants')}</p>
         <CardList>
           {#each wanted as name (name)}
-            <ItemRow size="compact" icon={Globe} title={name} data-browser-site-row />
+            <ItemRow size="popover" icon={Globe} title={name} data-browser-site-row />
           {/each}
         </CardList>
       </section>
