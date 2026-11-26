@@ -397,7 +397,7 @@
   {:else}
     <div class="flex items-center gap-2 px-3.5 py-2 text-base text-muted" role="status" data-browser-unread>
       {t('browser.setting.unread')}
-      <Button size="sm" variant="ghost" onclick={() => void read()}>{t('browser.state.tryAgain')}</Button>
+      <Button size="sm" variant="ghost" onclick={() => void read()}>{t('browser.page.tryAgain')}</Button>
     </div>
   {/if}
 </div>
