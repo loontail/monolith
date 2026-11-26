@@ -33,7 +33,7 @@ const SIZES = {
     h: 20,
     lines: true,
   },
-  'the account': { at: '[data-settings-account]', h: 26, radius: 8 },
+  'the account': { at: '[data-account-select]', h: 26, radius: 8 },
   'a remove button': {
     at: `${page_} [data-rule] button`,
     w: 30,
@@ -46,7 +46,7 @@ const SIZES = {
 const OWN_SETUP = 'demo,accounts,acc-own-setup,open:m1,settings:permissions';
 const onOwnSetup = async (page) => {
   await page.locator(PUSH).waitFor();
-  await page.locator('[data-settings-account]').click();
+  await page.locator('[data-account-select]').click();
   await page.getByRole('menuitemradio').first().click();
   await page.locator(PUSH).waitFor();
 };
@@ -129,7 +129,7 @@ export const scenes = {
 
   // The account: the open chat's, another one, and the menu.
   'sperm-account': both('x', '', async (page) => {
-    const pick = page.locator('[data-settings-account]');
+    const pick = page.locator('[data-account-select]');
     if ((await pick.textContent()).trim() !== 'Claude Personal')
       throw new Error("not the open chat's account");
     await take(page, PNPM);
@@ -139,14 +139,14 @@ export const scenes = {
   }).x,
   'sperm-account-other': both('x', '', async (page) => {
     await take(page, PNPM);
-    await page.locator('[data-settings-account]').click();
+    await page.locator('[data-account-select]').click();
     await page.getByRole('menuitemradio', { name: 'Claude Work' }).click();
     await page.locator(PNPM).waitFor();
     await expectState(page, PNPM, 'set');
     // The next time Settings opens it is the open chat's again.
     await page.keyboard.press('Escape');
     await openSettings(page, 'Permissions');
-    const now = (await page.locator('[data-settings-account]').textContent()).trim();
+    const now = (await page.locator('[data-account-select]').textContent()).trim();
     if (now !== 'Claude Personal') throw new Error(`Settings opened on ${now}`);
   }).x,
 

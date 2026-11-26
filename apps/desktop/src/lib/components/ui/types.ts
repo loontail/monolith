@@ -194,8 +194,6 @@ export interface SelectProps<V extends string> extends RootButton {
   width?: number;
   why?: string;
   busy?: boolean;
-  /** What stands before each name, where every choice has its own: an account's letter. */
-  mark?: Snippet<[Choice<V>]>;
   /** The last row: "Link an AI account". */
   add?: { label: string; onselect: () => void };
   onchange?: (value: V) => void;
