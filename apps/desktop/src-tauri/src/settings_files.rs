@@ -47,7 +47,9 @@ pub struct ToolsChanged {
 impl ToolsChanged {
     pub(crate) fn send(app: &AppHandle, profile_id: &ProfileId, place: &SettingsPlace) {
         let project_id = match place {
-            SettingsPlace::Project { project_id } | SettingsPlace::Local { project_id } => Some(project_id.clone()),
+            SettingsPlace::Project { project_id }
+            | SettingsPlace::Local { project_id }
+            | SettingsPlace::McpJson { project_id } => Some(project_id.clone()),
             SettingsPlace::User | SettingsPlace::Managed { .. } => None,
         };
         if let Err(e) = (ToolsChanged { profile_id: profile_id.clone(), project_id }).emit(app) {
@@ -93,6 +95,7 @@ fn target(rt: &Runtime, profile: &Profile, place: &SettingsPlace) -> Result<Targ
             Target { file: SettingsFile::local(folder.clone()), project: Some((project, folder)) }
         }
         SettingsPlace::Managed { .. } => return Err(refused(SettingsError::Managed)),
+        SettingsPlace::McpJson { .. } => return Err(refused(SettingsError::Denied)),
     })
 }
 
@@ -185,6 +188,66 @@ pub(crate) async fn edit(
     Ok(applied)
 }
 
+/// What one of Monolith's own changes of a project's files may change of its trust report.
+pub(crate) enum Expected {
+    /// One of its settings files (a plugin's switch, install, update or removal by the CLI): read
+    /// before and after.
+    Settings(SettingsFile),
+    /// The places of the report that the change is ([`OwnEdit::Parts`]).
+    Parts(Vec<monolith_adapter_claude::trust::PartPath>),
+}
+
+/// The report's places of one of the project folder's own skills or commands, and of `.mcp.json`'s
+/// server `name` (the folder's layer is the first).
+pub(crate) fn layer_part(kind: &str, name: &str) -> Vec<String> {
+    vec!["layers".into(), "0".into(), kind.into(), name.into()]
+}
+
+/// Runs one of Monolith's own changes of a project's files, on the user's click (a CLI command of
+/// Tools, a skill made, copied or removed): when the folder was trusted exactly as it was and the
+/// change is all that differs after it, the trust record follows ([`rebase_after_own_edit`]).
+/// Without a project, or when the change failed, only `run` runs.
+pub(crate) async fn own_change<T>(
+    rt: &Arc<Runtime>,
+    project: Option<&ProjectId>,
+    expected: Expected,
+    run: impl std::future::Future<Output = Result<T, CommandError>>,
+) -> Result<T, CommandError> {
+    let Some(id) = project else { return run.await };
+    let text = |file: &SettingsFile| file.read().ok().filter(|t| t.etag != NO_FILE).map(|t| t.text);
+    let before = {
+        let (rt, id) = (Arc::clone(rt), id.clone());
+        let file = match &expected {
+            Expected::Settings(file) => Some(file.clone()),
+            Expected::Parts(_) => None,
+        };
+        blocking(move || {
+            let project =
+                rt.db()?.get_project(&id)?.ok_or_else(|| CommandError::not_found(format!("no project {id}")))?;
+            let report = inspect_project(&project)?;
+            Ok((project, report, file.as_ref().and_then(text)))
+        })
+        .await
+    };
+    let done = run.await?;
+    let Ok((project, report, was)) = before else { return Ok(done) };
+    let rt = Arc::clone(rt);
+    let rebased = blocking(move || match &expected {
+        Expected::Settings(file) => {
+            let Some(source) = file.trust_source() else { return Ok(false) };
+            let Some(now) = text(file) else { return Ok(false) };
+            let own = OwnEdit::Settings { source, before: was.as_deref(), after: &now };
+            rebase_after_own_edit(&rt, &project, &report, &own)
+        }
+        Expected::Parts(paths) => rebase_after_own_edit(&rt, &project, &report, &OwnEdit::Parts(paths)),
+    })
+    .await;
+    if let Err(e) = rebased {
+        tracing::info!(code = e.code.as_deref().unwrap_or(""), "the trust record did not follow a change");
+    }
+    Ok(done)
+}
+
 /// The settings file of a project's own user is not one for the repository (blocking).
 fn keep_out_of_git(rt: &Runtime, folder: &std::path::Path) {
     let done = rt.git.git(rt).and_then(|git| {
@@ -216,18 +279,36 @@ pub async fn tools_show_file(
     profile_id: ProfileId,
     file: SettingsPlace,
 ) -> Result<Option<ShownFile>, CommandError> {
-    let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
+    show(&rt, &ws, &state.paths, &profile_id, file).await
+}
+
+/// Where a settings file is shown (`tools_show_file`): a project's (its `.mcp.json` too) where the
+/// editor opens it, the account's in Explorer.
+pub(crate) async fn show(
+    rt: &Arc<Runtime>,
+    ws: &Arc<Workspace>,
+    paths: &monolith_core::Paths,
+    profile_id: &ProfileId,
+    file: SettingsPlace,
+) -> Result<Option<ShownFile>, CommandError> {
+    let (rt, ws, paths, profile_id) = (Arc::clone(rt), Arc::clone(ws), paths.clone(), profile_id.clone());
     blocking(move || {
         let profile = account(&rt, &profile_id)?;
-        let Target { file, project } = target(&rt, &profile, &file)?;
-        let Some((project, _)) = project else {
-            reveal(&file)?;
-            return Ok(None);
+        let (project_id, rel) = match &file {
+            SettingsPlace::McpJson { project_id } => (project_id.clone(), ".mcp.json".to_string()),
+            _ => {
+                let Target { file, project } = target(&rt, &profile, &file)?;
+                let Some((project, _)) = project else {
+                    reveal(&file)?;
+                    return Ok(None);
+                };
+                (project.id, file.rel_path())
+            }
         };
-        let roots = build_roots(&rt, &ws, &paths, &WsScope::Project(project.id))?;
+        let roots = build_roots(&rt, &ws, &paths, &WsScope::Project(project_id))?;
         let root =
             roots.into_iter().find(|r| r.kind == RootKind::Project).ok_or_else(|| refused(SettingsError::Denied))?;
-        Ok(Some(ShownFile { root, path: file.rel_path() }))
+        Ok(Some(ShownFile { root, path: rel }))
     })
     .await
 }
@@ -292,12 +373,12 @@ pub(crate) mod tests {
             edit(&self.rt, &by, &self.profile.id, &place, Known::Etag(&etag), op, false).await
         }
 
-        fn trust(&self) {
+        pub(crate) fn trust(&self) {
             let status = trust::status_of(&self.rt, &self.project.id, None, None).unwrap();
             trust::accept(&self.rt, &self.project.id, &status.fingerprint, None, None).unwrap();
         }
 
-        fn trusted(&self) -> bool {
+        pub(crate) fn trusted(&self) -> bool {
             trust::require_trusted(&self.rt, &self.project).is_ok()
         }
     }

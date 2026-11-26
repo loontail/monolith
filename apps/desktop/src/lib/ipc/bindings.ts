@@ -465,10 +465,59 @@ export const commands = {
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, ownSetupConfirmed, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
-	 *  Opening the library for an account (and a project): its extension folders and settings
-	 *  keys, read from disk. No process starts and nothing is fetched.
+	 *  The rows of an account: its settings files', its projects' and what its chats reported. Reads
+	 *  files only: no process starts and nothing is fetched.
 	 */
-	libraryOpen: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<LibraryOpenView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_open", { profileId, projectId }, options)),
+	toolsOpen: (profileId: ProfileId, options?: InvokeOptions) => typedError<ToolsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_open", { profileId }, options)),
+	/**
+	 *  A row's switch, the user's click: the key of its settings file (a server, a skill), the hook out
+	 *  of its file or back in, or the CLI's `plugin enable|disable`. Answers with the rows read again.
+	 *  Refused: `unknownRow`, `managed`, `policyLocked`, `settingsChanged` and the writer's other codes,
+	 *  `hookHoldsKey`, `trustRequired` (a plugin of a project), `cli` (the CLI's own refusal).
+	 */
+	toolsSet: (profileId: ProfileId, rowId: string, on: boolean, etag: string | null, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ToolsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_set", { profileId, rowId, on, etag, ownSetupConfirmed }, options)),
+	/**
+	 *  Remove of a skill (its folder or command to the Recycle Bin) or a hook (its entry out of its file;
+	 *  a parked one is forgotten), the user's click after the question. Servers and plugins are removed
+	 *  through their plans (`library_mcp_remove`, `library_run`). Answers with the rows read again.
+	 */
+	toolsRemove: (profileId: ProfileId, rowId: string, etag: string | null, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ToolsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_remove", { profileId, rowId, etag, ownSetupConfirmed }, options)),
+	/**
+	 *  A command hook as its form shows it. Refused: `hookForm` (another kind of hook, a command with
+	 *  its arguments apart, one that holds a key: they are edited in their file), `unknownRow`.
+	 */
+	toolsHookRead: (profileId: ProfileId, rowId: string, options?: InvokeOptions) => typedError<HookDraft_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_hook_read", { profileId, rowId }, options)),
+	/**
+	 *  Saves a command hook from its form: a new one (`rowId` none) goes last into its event and matcher
+	 *  in the account's file or the project's `settings.local.json`; an edited one is replaced where it
+	 *  is, or moves when its event, matcher or project changed. Answers with the rows read again.
+	 *  Refused: `hookEvent`, `hookMatcher`, `hookCommand`, `hookForm`, `unknownRow` and the writer's.
+	 */
+	toolsHookSave: (profileId: ProfileId, rowId: string | null, etag: string | null, draft: HookDraft_Deserialize, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ToolsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_hook_save", { profileId, rowId, etag, draft, ownSetupConfirmed }, options)),
+	/**
+	 *  Makes a skill, the user's click: `skills\<name>\SKILL.md` with its frontmatter and a heading, in
+	 *  the account's folder (`projectId` none) or the project's `.claude`; the page opens it. Refused:
+	 *  `skillName`, `skillExists`, `ownSetup`.
+	 */
+	toolsSkillCreate: (profileId: ProfileId, projectId: ProjectId | null, name: string, description: string, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<SkillMade_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_skill_create", { profileId, projectId, name, description, ownSetupConfirmed }, options)),
+	/**
+	 *  "From a folder", the user's click: the system's folder picker, then the picked folder (one that
+	 *  holds a `SKILL.md`, at most 200 files and 10 MB, no links) is copied as a skill. `None`: the user
+	 *  cancelled. Refused: `skillName`, `skillExists`, `noSkill`, `skillTooMany`, `skillTooLarge`,
+	 *  `skillLink`, `ownSetup`.
+	 */
+	toolsSkillImport: (profileId: ProfileId, projectId: ProjectId | null, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ToolsView_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("tools_skill_import", { profileId, projectId, ownSetupConfirmed }, options)),
+	/**
+	 *  Where a row's file opens, on the user's click: a skill's `SKILL.md` (or command) in the editor, a
+	 *  hook's settings file in the editor (a project's) or in Explorer (the account's; nothing is
+	 *  returned).
+	 */
+	toolsOpenFile: (profileId: ProfileId, rowId: string, options?: InvokeOptions) => typedError<ShownFile | null, CommandError_Serialize>(__TAURI_INVOKE("tools_open_file", { profileId, rowId }, options)),
+	/**
+	 *  What Monolith knows of a server, for its Edit: a project's `.mcp.json` entry (its safe parts), or
+	 *  what a running chat of the account reported of it; else its name.
+	 */
+	toolsServerRead: (profileId: ProfileId, rowId: string, options?: InvokeOptions) => typedError<ServerDraft_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tools_server_read", { profileId, rowId }, options)),
 	/**
 	 *  What the CLI lists for the account (and project): its plugins, what its marketplaces
 	 *  offer and the marketplaces, on the user's click. Refused: `trustRequired`.
@@ -491,13 +540,6 @@ export const commands = {
 	 *  The guards of [`library_run`] apply.
 	 */
 	libraryOptionsSave: (profileId: ProfileId, projectId: ProjectId | null, pluginId: string, values: { [key in string]: string }, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<OptionsSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_options_save", { profileId, projectId, pluginId, values, ownSetupConfirmed }, options)),
-	/**  "Not now" on the official-marketplace offer: it is not offered to this account again. */
-	libraryOfficialDismiss: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("library_official_dismiss", { profileId }, options)),
-	/**
-	 *  `claude mcp list` on the user's click (it health-checks, so the account's stdio servers
-	 *  start). Refused: `trustRequired`.
-	 */
-	libraryMcpList: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<McpListView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_list", { profileId, projectId }, options)),
 	/**
 	 *  "Check now", the user's click: starts Claude Code without a message, asks for its MCP
 	 *  servers and ends it ([`monolith_adapter_claude::extprobe`]). Hooks run and servers start, so a
@@ -532,11 +574,6 @@ export const commands = {
 	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
 	 */
 	libraryMcpSignIn: (profileId: ProfileId, request: McpSignInRequest_Deserialize, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_sign_in", { profileId, request, onOutput, onEvents }, options)),
-	/**
-	 *  "Reconnect in open chats", the user's click: `mcp_reconnect` in every running chat of the
-	 *  account that reported the server. A chat that did not gets it at its next start.
-	 */
-	libraryMcpReconnect: (profileId: ProfileId, server: string, options?: InvokeOptions) => typedError<McpReconnectView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_reconnect", { profileId, server }, options)),
 	/**  Every registry and whether it is on. Nothing is contacted. */
 	registriesList: (options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registries_list", undefined, options)),
 	/**
@@ -2982,49 +3019,6 @@ export type ExtensionChoices_Serialize = {
 	serversOff: { [key in string]: boolean },
 };
 
-/**  One extension file of the account or the project (read on open; no CLI process). */
-export type ExtensionFile = ExtensionFile_Serialize | ExtensionFile_Deserialize;
-
-/**  One extension file of the account or the project (read on open; no CLI process). */
-export type ExtensionFile_Deserialize = {
-	/**  `skill`, `agent`, `command`, `outputStyle` or `workflow`. */
-	kind: string,
-	name: string,
-	/**
-	 *  `personal` (the account's folder), `synced` (from the account, `skills\synced`),
-	 *  `project` (the project folder) or `parent` (a folder above it, up to the repository).
-	 */
-	source: string,
-	description?: string | null,
-	/**
-	 *  From its frontmatter: `allowedTools`, `hooks`, `injected`, `contextFork`,
-	 *  `mcpServers`, `permissionMode`, `modelInvocationOff`, `badHeader`, `tooLarge`, `link`.
-	 */
-	flags: string[],
-	/**  Relative to its root (`skills\triage\SKILL.md`, `..\.claude\agents\a.md`). */
-	path: string,
-};
-
-/**  One extension file of the account or the project (read on open; no CLI process). */
-export type ExtensionFile_Serialize = {
-	/**  `skill`, `agent`, `command`, `outputStyle` or `workflow`. */
-	kind: string,
-	name: string,
-	/**
-	 *  `personal` (the account's folder), `synced` (from the account, `skills\synced`),
-	 *  `project` (the project folder) or `parent` (a folder above it, up to the repository).
-	 */
-	source: string,
-	description: string | null,
-	/**
-	 *  From its frontmatter: `allowedTools`, `hooks`, `injected`, `contextFork`,
-	 *  `mcpServers`, `permissionMode`, `modelInvocationOff`, `badHeader`, `tooLarge`, `link`.
-	 */
-	flags: string[],
-	/**  Relative to its root (`skills\triage\SKILL.md`, `..\.claude\agents\a.md`). */
-	path: string,
-};
-
 /**  An editor a file can be handed to, and whether this computer has it. */
 export type ExternalApp = {
 	target: ExternalTarget,
@@ -3894,29 +3888,63 @@ export type HistoryRow = {
 	letter: string,
 };
 
-/**  Hooks a settings file declares, per event. */
-export type HookGroup = HookGroup_Serialize | HookGroup_Deserialize;
+/**
+ *  A command hook as the form shows and saves it. Its command may hold what the user typed and
+ *  is never logged.
+ */
+export type HookDraft = HookDraft_Serialize | HookDraft_Deserialize;
 
-/**  Hooks a settings file declares, per event. */
-export type HookGroup_Deserialize = {
-	/**  `user`, `project` or `local`. */
-	scope: string,
+/**
+ *  A command hook as the form shows and saves it. Its command may hold what the user typed and
+ *  is never logged.
+ */
+export type HookDraft_Deserialize = {
 	event: string,
-	/**  How many hook commands it runs. */
-	count: number,
-	/**  The first command's program name (no arguments). */
-	program?: string | null,
+	matcher?: string | null,
+	command: string,
+	/**  The project it is for (its `settings.local.json`); `None`: every project (the account's). */
+	projectId?: ProjectId | null,
 };
 
-/**  Hooks a settings file declares, per event. */
-export type HookGroup_Serialize = {
-	/**  `user`, `project` or `local`. */
-	scope: string,
+/**
+ *  A command hook as the form shows and saves it. Its command may hold what the user typed and
+ *  is never logged.
+ */
+export type HookDraft_Serialize = {
 	event: string,
-	/**  How many hook commands it runs. */
-	count: number,
-	/**  The first command's program name (no arguments). */
-	program: string | null,
+	matcher: string | null,
+	command: string,
+	/**  The project it is for (its `settings.local.json`); `None`: every project (the account's). */
+	projectId: ProjectId | null,
+};
+
+/**  What Tools shows of a hook handler; never its arguments. */
+export type HookFacts = HookFacts_Serialize | HookFacts_Deserialize;
+
+/**  What Tools shows of a hook handler; never its arguments. */
+export type HookFacts_Deserialize = {
+	event: string,
+	/**  What of the event it is for; `None`: all of it. */
+	matcher?: string | null,
+	kind: HookKind,
+	/**
+	 *  A command hook the form can edit (shell form, nothing in it that looks like a key); the others
+	 *  are edited in their file.
+	 */
+	editable: boolean,
+};
+
+/**  What Tools shows of a hook handler; never its arguments. */
+export type HookFacts_Serialize = {
+	event: string,
+	/**  What of the event it is for; `None`: all of it. */
+	matcher: string | null,
+	kind: HookKind,
+	/**
+	 *  A command hook the form can edit (shell form, nothing in it that looks like a key); the others
+	 *  are edited in their file.
+	 */
+	editable: boolean,
 };
 
 /**  What a hook handler is. */
@@ -4407,6 +4435,11 @@ export type LibraryAction_Deserialize =
  *  after the user's second click on the command the CLI showed.
  */
 { kind: "install"; id: string; scope: LibraryScope; acceptSha256?: string | null } | 
+/**
+ *  `plugin update <id> --scope <s> --json [--accept-command <sha256>]`: as an install, the hash
+ *  only after the user's second click on the command the CLI showed.
+ */
+{ kind: "update"; id: string; scope: LibraryScope; acceptSha256?: string | null } | 
 /**  `plugin uninstall <id> --scope <s> --json [--keep-data]`. */
 { kind: "uninstall"; id: string; scope: LibraryScope; keepData: boolean } | 
 /**  `plugin enable <id> --scope <s> --json`. */
@@ -4427,6 +4460,11 @@ export type LibraryAction_Serialize =
  *  after the user's second click on the command the CLI showed.
  */
 { kind: "install"; id: string; scope: LibraryScope; acceptSha256: string | null } | 
+/**
+ *  `plugin update <id> --scope <s> --json [--accept-command <sha256>]`: as an install, the hash
+ *  only after the user's second click on the command the CLI showed.
+ */
+{ kind: "update"; id: string; scope: LibraryScope; acceptSha256: string | null } | 
 /**  `plugin uninstall <id> --scope <s> --json [--keep-data]`. */
 { kind: "uninstall"; id: string; scope: LibraryScope; keepData: boolean } | 
 /**  `plugin enable <id> --scope <s> --json`. */
@@ -4439,33 +4477,6 @@ export type LibraryAction_Serialize =
 { kind: "marketplaceRemove"; name: string } | 
 /**  `plugin marketplace update <name> --json`. */
 { kind: "marketplaceUpdate"; name: string };
-
-/**  What the account's (and project's) folders and settings files say, read on open. */
-export type LibraryFiles = LibraryFiles_Serialize | LibraryFiles_Deserialize;
-
-/**  What the account's (and project's) folders and settings files say, read on open. */
-export type LibraryFiles_Deserialize = {
-	at: Timestamp,
-	files: ExtensionFile_Deserialize[],
-	hooks: HookGroup_Deserialize[],
-	switches: SettingSwitch_Deserialize[],
-	/**  Settings files or folders that could not be read (names only). */
-	unreadable: string[],
-	/**  A list was cut at its cap. */
-	truncated: boolean,
-};
-
-/**  What the account's (and project's) folders and settings files say, read on open. */
-export type LibraryFiles_Serialize = {
-	at: Timestamp,
-	files: ExtensionFile_Serialize[],
-	hooks: HookGroup_Serialize[],
-	switches: SettingSwitch_Serialize[],
-	/**  Settings files or folders that could not be read (names only). */
-	unreadable: string[],
-	/**  A list was cut at its cap. */
-	truncated: boolean,
-};
 
 /**  What the CLI lists for an account (and project), at one time. */
 export type LibraryLists = LibraryLists_Serialize | LibraryLists_Deserialize;
@@ -4527,37 +4538,6 @@ export type LibraryMarketplace_Serialize = {
 	autoUpdate: boolean,
 	/**  `settings` (a settings file says) or `default`. */
 	autoUpdateFrom: string,
-};
-
-/**  What opening the library shows. */
-export type LibraryOpenView = LibraryOpenView_Serialize | LibraryOpenView_Deserialize;
-
-/**  What opening the library shows. */
-export type LibraryOpenView_Deserialize = {
-	files: LibraryFiles_Deserialize,
-	/**  The adopted default login: every change asks once more (D5). */
-	ownSetup: boolean,
-	/**  Offer the official marketplace (once per account; nothing happens until a click). */
-	officialOffer: boolean,
-	/**
-	 *  The CLI's lists may be read when the view opens (false until V2 shows they stay
-	 *  offline): the view lists on a click.
-	 */
-	listsOnOpen: boolean,
-};
-
-/**  What opening the library shows. */
-export type LibraryOpenView_Serialize = {
-	files: LibraryFiles_Serialize,
-	/**  The adopted default login: every change asks once more (D5). */
-	ownSetup: boolean,
-	/**  Offer the official marketplace (once per account; nothing happens until a click). */
-	officialOffer: boolean,
-	/**
-	 *  The CLI's lists may be read when the view opens (false until V2 shows they stay
-	 *  offline): the view lists on a click.
-	 */
-	listsOnOpen: boolean,
 };
 
 /**  What one library command did (its `--json` result line, cleaned). */
@@ -5005,13 +4985,6 @@ export type McpField = {
 /**  Values typed for a registry entry's inputs, by input id. `Debug` shows ids only. */
 export type McpInputs = { [key in string]: string };
 
-/**  `claude mcp list` as the CLI printed it. */
-export type McpListView = {
-	/**  Cleaned text, shown verbatim; it can hold secrets, so it is never logged or kept. */
-	text: string,
-	asOf: Timestamp,
-};
-
 /**
  *  A pre-registered OAuth client of a remote server. The secret goes to the CLI in one
  *  child's environment (`MCP_CLIENT_SECRET`), never on its command line. `Debug` shows none.
@@ -5153,16 +5126,6 @@ export type McpProbeView = {
 	/**  Some servers were still connecting when the probe ended. */
 	pending: boolean,
 	asOf: Timestamp,
-};
-
-/**  What "Reconnect in open chats" did. */
-export type McpReconnectView = {
-	/**  Chats whose server was reconnected. */
-	reconnected: number,
-	/**  Running chats that do not know the server yet: they get it at their next start. */
-	nextStart: number,
-	/**  Chats that refused or failed. */
-	failed: number,
 };
 
 /**  One registry the library knows. Off until the user turns it on (D5). */
@@ -7155,7 +7118,12 @@ export type RootKind =
 /**  One chat's stored attachments (read-only). */
 "attachments" | 
 /**  One file the user chose in the open dialog (read-only). */
-"pick";
+"pick" | 
+/**
+ *  A folder of an AI account's own text (a skill, a command, an agent, a rule) in its settings
+ *  folder, which Settings, Tools opens in the editor.
+ */
+"account";
 
 /**  A path inside a root (what `fs_resolve` maps an absolute or cwd-relative path to). */
 export type RootPath = {
@@ -7598,6 +7566,61 @@ export type SendResult_Serialize = {
 	itemId: string | null,
 };
 
+/**
+ *  What Monolith knows of a server, for its Edit (the Add form, prefilled): names, the program and
+ *  the arguments that are safe to show, the address's origin. Values it never read are not here.
+ */
+export type ServerDraft = ServerDraft_Serialize | ServerDraft_Deserialize;
+
+/**
+ *  What Monolith knows of a server, for its Edit (the Add form, prefilled): names, the program and
+ *  the arguments that are safe to show, the address's origin. Values it never read are not here.
+ */
+export type ServerDraft_Deserialize = {
+	name: string,
+	/**  `stdio`, `http` or `sse`, when known. */
+	transport?: string | null,
+	program?: string | null,
+	/**  Every argument, when all of them are safe to show; `None`: they are typed again. */
+	args?: string[] | null,
+	/**  How many arguments there are. */
+	argCount: number,
+	/**  Scheme, host and port of a remote server; the rest of its address is typed again. */
+	origin?: string | null,
+	envNames: string[],
+	headerNames: string[],
+};
+
+/**
+ *  What Monolith knows of a server, for its Edit (the Add form, prefilled): names, the program and
+ *  the arguments that are safe to show, the address's origin. Values it never read are not here.
+ */
+export type ServerDraft_Serialize = {
+	name: string,
+	/**  `stdio`, `http` or `sse`, when known. */
+	transport: string | null,
+	program: string | null,
+	/**  Every argument, when all of them are safe to show; `None`: they are typed again. */
+	args: string[] | null,
+	/**  How many arguments there are. */
+	argCount: number,
+	/**  Scheme, host and port of a remote server; the rest of its address is typed again. */
+	origin: string | null,
+	envNames: string[],
+	headerNames: string[],
+};
+
+/**  What kind of MCP server a row is: where it is set up. */
+export type ServerKind = 
+/**  The account's own (`claude mcp add --scope user`): every project. */
+"account" | 
+/**  The account's, for one project (`--scope local`). */
+"local" | 
+/**  A project's `.mcp.json`, shared with whoever has the repository. */
+"shared" | 
+/**  A connector of the account on its website. */
+"connector";
+
 /**  What the host starts (W4-10's contract). */
 export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
 
@@ -7896,43 +7919,6 @@ export type SettingKey =
  */
 "window.keepInTray";
 
-/**  One extension switch a settings file sets (never `.claude.json`). */
-export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
-
-/**  One extension switch a settings file sets (never `.claude.json`). */
-export type SettingSwitch_Deserialize = {
-	/**  `user`, `project` or `local`. */
-	scope: string,
-	/**
-	 *  `enabledPlugins`, `skillOverrides`, `outputStyle`, `extraKnownMarketplaces`,
-	 *  `deniedMcpServers`, `disabledMcpjsonServers`, `enabledMcpjsonServers`, or a flag
-	 *  (`syncClaudeAiSkills`, `syncClaudeAiPlugins`, `disableBundledSkills`,
-	 *  `disableClaudeAiConnectors`, `enableAllProjectMcpServers`).
-	 */
-	key: string,
-	/**  The plugin id, skill, server or marketplace name it is about (none for a flag). */
-	name?: string | null,
-	/**  `true`, `false`, a skill state, a style name, or `autoUpdate:true|false|unset`. */
-	value: string,
-};
-
-/**  One extension switch a settings file sets (never `.claude.json`). */
-export type SettingSwitch_Serialize = {
-	/**  `user`, `project` or `local`. */
-	scope: string,
-	/**
-	 *  `enabledPlugins`, `skillOverrides`, `outputStyle`, `extraKnownMarketplaces`,
-	 *  `deniedMcpServers`, `disabledMcpjsonServers`, `enabledMcpjsonServers`, or a flag
-	 *  (`syncClaudeAiSkills`, `syncClaudeAiPlugins`, `disableBundledSkills`,
-	 *  `disableClaudeAiConnectors`, `enableAllProjectMcpServers`).
-	 */
-	key: string,
-	/**  The plugin id, skill, server or marketplace name it is about (none for a flag). */
-	name: string | null,
-	/**  `true`, `false`, a skill state, a style name, or `autoUpdate:true|false|unset`. */
-	value: string,
-};
-
 /**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
 export type SettingsPage = "notifications" | "startupApps";
 
@@ -7945,7 +7931,12 @@ export type SettingsPlace =
 /**  A project's `.claude\settings.local.json`, this user's own. */
 { kind: "local"; projectId: ProjectId } | 
 /**  The organization's, by its order; never written. */
-{ kind: "managed"; index: number };
+{ kind: "managed"; index: number } | 
+/**
+ *  A project's `.mcp.json`, its shared MCP servers: Claude Code's `mcp add` and `mcp remove`
+ *  write it, Monolith never does.
+ */
+{ kind: "mcpJson"; projectId: ProjectId };
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -8178,6 +8169,21 @@ export type SiteRule = {
 	origin: SiteOrigin,
 	feature: SiteFeature,
 	allow: boolean,
+};
+
+/**  What making a skill did: where its file opens, and the rows read again. */
+export type SkillMade = SkillMade_Serialize | SkillMade_Deserialize;
+
+/**  What making a skill did: where its file opens, and the rows read again. */
+export type SkillMade_Deserialize = {
+	file: ShownFile,
+	view: ToolsView_Deserialize,
+};
+
+/**  What making a skill did: where its file opens, and the rows read again. */
+export type SkillMade_Serialize = {
+	file: ShownFile,
+	view: ToolsView_Serialize,
 };
 
 /**  How a host is reached over SSH. */
@@ -8572,6 +8578,82 @@ export type TipKind =
 /**  A local branch checked out in another worktree. */
 "worktree" | "remote" | "tag";
 
+/**  The groups of Settings, Tools, in their order. */
+export type ToolGroup = "server" | "skill" | "plugin" | "hook";
+
+/**  Why a row's switch stays where it is. */
+export type ToolLock = 
+/**  The organization's settings set it. */
+"managed" | 
+/**  The organization's policy keeps this kind as it is (`extensionsReadOnly`, `mcpRestricted`). */
+"policy" | 
+/**  It comes from the account's website: no settings file reaches it. */
+"synced";
+
+/**  What a row's menu offers, in its order. */
+export type ToolMenu = "signIn" | "options" | "update" | "edit" | "remove" | 
+/**  The account's page of its website (connectors, synced skills). */
+"accountSettings";
+
+/**  One row of Settings, Tools. */
+export type ToolRow = ToolRow_Serialize | ToolRow_Deserialize;
+
+/**  One row of Settings, Tools. */
+export type ToolRow_Deserialize = {
+	/**  The same for the same thing in the same place, read after read. */
+	id: string,
+	group: ToolGroup,
+	/**  What it is called: a server, a skill, a plugin (without its marketplace), a hook's script. */
+	name: string,
+	scope: ToolScope_Deserialize,
+	/**  What its switch says. */
+	on: boolean,
+	/**  It has a switch. */
+	switchable: boolean,
+	locked?: ToolLock | null,
+	menu: ToolMenu[],
+	/**  A server that asks for a sign-in, as its chats said. */
+	needsSignIn: boolean,
+	server?: ServerKind | null,
+	/**  A plugin's `name@marketplace`. */
+	pluginId?: string | null,
+	hook?: HookFacts_Deserialize | null,
+	/**  The hook is out of its file (its switch is off): Monolith keeps it until it goes back. */
+	parked: boolean,
+	/**  The settings file its switch writes, as the user reads it. */
+	place?: string | null,
+	/**  What that file was when the row was read. */
+	etag?: string | null,
+};
+
+/**  One row of Settings, Tools. */
+export type ToolRow_Serialize = {
+	/**  The same for the same thing in the same place, read after read. */
+	id: string,
+	group: ToolGroup,
+	/**  What it is called: a server, a skill, a plugin (without its marketplace), a hook's script. */
+	name: string,
+	scope: ToolScope_Serialize,
+	/**  What its switch says. */
+	on: boolean,
+	/**  It has a switch. */
+	switchable: boolean,
+	locked: ToolLock | null,
+	menu: ToolMenu[],
+	/**  A server that asks for a sign-in, as its chats said. */
+	needsSignIn: boolean,
+	server: ServerKind | null,
+	/**  A plugin's `name@marketplace`. */
+	pluginId: string | null,
+	hook: HookFacts_Serialize | null,
+	/**  The hook is out of its file (its switch is off): Monolith keeps it until it goes back. */
+	parked: boolean,
+	/**  The settings file its switch writes, as the user reads it. */
+	place: string | null,
+	/**  What that file was when the row was read. */
+	etag: string | null,
+};
+
 export type ToolScope = ToolScope_Serialize | ToolScope_Deserialize;
 
 /**  Whose a row is: where a hook, a skill, a server, a plugin or a rule is set up. */
@@ -8623,6 +8705,35 @@ export type ToolsChanged_Deserialize = {
 export type ToolsChanged_Serialize = {
 	profileId: ProfileId,
 	projectId: ProjectId | null,
+};
+
+/**  What Settings, Tools shows of an account. */
+export type ToolsView = ToolsView_Serialize | ToolsView_Deserialize;
+
+/**  What Settings, Tools shows of an account. */
+export type ToolsView_Deserialize = {
+	/**  By group, then name, then whose. */
+	rows: ToolRow_Deserialize[],
+	problems: FileProblem_Deserialize[],
+	/**  The account's servers were seen once (by a chat or by "Check"); `None`: never. */
+	serversCheckedAt?: Timestamp | null,
+	/**  The account or the organization turns every hook off. */
+	hooksOff?: ToolScope_Deserialize | null,
+	/**  There are more rows or projects than are read. */
+	truncated: boolean,
+};
+
+/**  What Settings, Tools shows of an account. */
+export type ToolsView_Serialize = {
+	/**  By group, then name, then whose. */
+	rows: ToolRow_Serialize[],
+	problems: FileProblem_Serialize[],
+	/**  The account's servers were seen once (by a chat or by "Check"); `None`: never. */
+	serversCheckedAt: Timestamp | null,
+	/**  The account or the organization turns every hook off. */
+	hooksOff: ToolScope_Serialize | null,
+	/**  There are more rows or projects than are read. */
+	truncated: boolean,
 };
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */

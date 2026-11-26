@@ -44,7 +44,7 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
 pub(crate) mod options;
-mod servers;
+pub(crate) mod servers;
 pub(crate) mod tasks;
 pub(crate) mod usage;
 

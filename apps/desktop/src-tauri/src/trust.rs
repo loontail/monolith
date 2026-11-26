@@ -286,6 +286,9 @@ pub(crate) enum OwnEdit<'a> {
     /// A settings file, by the name the report has for it; its text before (`None`: there was no
     /// file) and after.
     Settings { source: &'static str, before: Option<&'a str>, after: &'a str },
+    /// What the report has of the folder's own files at these places and nothing else: a skill's
+    /// (`layers`, `0`, `skills`, its name), a command's, a server of `.mcp.json`.
+    Parts(&'a [PartPath]),
 }
 
 impl OwnEdit<'_> {
@@ -299,6 +302,7 @@ impl OwnEdit<'_> {
                     && parts(*was).is_some_and(|p| before.source_is(source, &p))
                     && parts(Some(now)).is_some_and(|p| after.source_is(source, &p))
             }
+            OwnEdit::Parts(expected) => before.differs_only_in(after, expected),
         }
     }
 }

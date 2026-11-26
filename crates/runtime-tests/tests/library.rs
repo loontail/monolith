@@ -306,8 +306,15 @@ async fn project_scopes_need_the_projects_trust() {
     assert_eq!(library_argvs(&h).len(), before, "an untrusted folder starts nothing");
     let trusted = project(Some(h.trusted()));
     assert!(h.adapter.ext_change(&click(), &p, &trusted, &local, false).await.unwrap().ok);
+    // The install wrote the project's `settings.local.json`, which the folder is trusted for: the
+    // desktop lets its trust follow Monolith's own change (settings_files::own_change).
+    let l = lists(&h.adapter, &p, &trusted).await;
+    assert!(l.problems.iter().all(|x| x.code == "trustRequired") && !l.problems.is_empty(), "{l:?}");
+    let trusted = project(Some(h.trusted()));
     let l = lists(&h.adapter, &p, &trusted).await;
     assert_eq!(l.installed[0].scope.as_deref(), Some("local"));
+    let local_file = std::fs::read_to_string(h.project.path.join(".claude").join("settings.local.json")).unwrap();
+    assert!(local_file.contains("\"lint-rules@acme-tools\": true"), "{local_file}");
     let cwd = h.log_events("start").last().unwrap()["cwd"].as_str().unwrap().to_lowercase();
     assert!(cwd.ends_with("project"), "{cwd}");
     // The account-level list runs in the account's own folder and does not see it.
@@ -329,14 +336,25 @@ async fn the_whole_life_of_a_plugin() {
     assert!(change(a, &p, LibraryAction::MarketplaceAdd { source: "acme/tools".into() }).await.ok);
     let id = "lint-rules@acme-tools".to_string();
     assert!(change(a, &p, install(&id, None)).await.ok);
+    // The CLI writes the switch of the scope's settings file, which Settings, Tools reads.
+    let file = p.home_dir.clone().unwrap().join("settings.json");
+    let settings = |_: &Harness| std::fs::read_to_string(&file).unwrap();
+    assert!(settings(&h).contains("\"lint-rules@acme-tools\": true"), "{}", settings(&h));
+    let update = LibraryAction::Update { id: id.clone(), scope: user, accept_sha256: None };
+    let updated = change(a, &p, update.clone()).await;
+    assert!(updated.ok && updated.already_in_goal_state, "the catalog has no newer version: {updated:?}");
     let off = change(a, &p, LibraryAction::Disable { id: id.clone(), scope: user }).await;
     assert!(off.ok && !off.already_in_goal_state, "{off:?}");
     let again = change(a, &p, LibraryAction::Disable { id: id.clone(), scope: user }).await;
     assert!(again.ok && again.already_in_goal_state, "already there counts as done: {again:?}");
     assert!(!lists(a, &p, &ExtFolder::Account).await.installed[0].enabled);
+    assert!(settings(&h).contains("\"lint-rules@acme-tools\": false"), "{}", settings(&h));
     assert!(change(a, &p, LibraryAction::Enable { id: id.clone(), scope: user }).await.ok);
     let gone = change(a, &p, LibraryAction::Uninstall { id: id.clone(), scope: user, keep_data: true }).await;
     assert!(gone.ok && gone.kept_data == Some(true), "{gone:?}");
+    assert!(!settings(&h).contains("lint-rules"), "{}", settings(&h));
+    let missing_update = change(a, &p, update).await;
+    assert!(!missing_update.ok && missing_update.failure_code.as_deref() == Some("not_installed"));
     let missing = change(a, &p, LibraryAction::Uninstall { id: id.clone(), scope: user, keep_data: false }).await;
     assert!(!missing.ok && missing.failure_code.as_deref() == Some("not_installed"));
     assert!(change(a, &p, install(&id, None)).await.ok);
@@ -374,23 +392,6 @@ async fn commands_of_one_account_never_overlap() {
     let answers: Vec<String> = h.log_events("library").iter().filter(|l| l["command"] == "install").map(ts).collect();
     assert_eq!((starts.len(), answers.len()), (2, 2));
     assert!(starts[1] >= answers[0], "overlapped: starts {starts:?}, answers {answers:?}");
-}
-
-/// `mcp list` runs only when asked for, and its text (which can hold secrets) is neither
-/// logged nor kept by Monolith.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_mcp_list_text_is_shown_and_never_logged() {
-    let logs = common_log_capture();
-    let h = Harness::new(Options::default()).await;
-    let p = h.signed_in_profile().await;
-    h.adapter.ext_files(&p, Some(&h.project.path));
-    lists(&h.adapter, &p, &ExtFolder::Account).await;
-    assert!(h.log_events("mcp_health_check").is_empty(), "opening and listing start no server");
-    let text = h.adapter.ext_mcp_list(&p, &ExtFolder::Account).await.unwrap();
-    assert!(text.contains("fake-mcp-list-secret-91c2"), "shown as the CLI printed it: {text}");
-    assert_eq!(h.log_events("mcp_health_check").len(), 1);
-    assert!(!logs.text().contains("fake-mcp-list-secret-91c2"));
-    assert!(!all_files_under(&h).contains("fake-mcp-list-secret-91c2"));
 }
 
 fn code(e: &CoreError) -> Option<&str> {

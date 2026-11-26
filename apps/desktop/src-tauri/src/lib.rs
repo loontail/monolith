@@ -47,6 +47,7 @@ mod shells;
 mod store;
 mod terminals;
 mod termio;
+mod tools;
 mod tray;
 mod trust;
 mod updates;

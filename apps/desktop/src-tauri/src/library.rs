@@ -1,29 +1,29 @@
-//! The extension library of an account (W4-06; docs/design/extensions.md "Library"; D5).
+//! The CLI's own commands behind Settings, Tools (docs/design/redesign/context-tools.md 2.7, 2.8,
+//! 6.10; D5): the plugin lists of Add, Plugin, a change's plan and its run, a plugin's options, and
+//! "Check" of the MCP servers. The rows and switches are `tools.rs`.
 //!
-//! - `library_open` is what opening the view reads: the account's and the project's extension
-//!   folders and settings keys. It starts no process and reaches nothing (C12).
-//! - `library_preview` says exactly what a click would run (no process either).
-//! - Everything that runs the CLI is a click: `library_lists` (the CLI's own lists, on a click
-//!   until V2 shows they stay offline), `library_run` (one change, one command),
-//!   `library_options` and `library_options_save`, `library_mcp_list` and
-//!   `library_mcp_probe`. A change on the adopted default login needs `ownSetupConfirmed`,
-//!   a project-scope install needs `share`, a declared command needs the hash the CLI
-//!   showed (the adapter keeps it), and a managed policy refuses them all
-//!   ([`monolith_adapter_claude::extcli`]).
-//! - A project's folder is used only while Monolith's trust for it matches (`trustRequired`).
-//!   Account-level commands run in the account's own empty folder.
+//! - `library_preview` says exactly what a click would run (no process).
+//! - Everything that runs the CLI is a click: `library_lists` (when Add, Plugin opens),
+//!   `library_run` (one change, one command), `library_options` and `library_options_save`, and
+//!   `library_mcp_probe`. A change on the adopted default login needs `ownSetupConfirmed`, a
+//!   project-scope install needs `share`, a declared command needs the hash the CLI showed (the
+//!   adapter keeps it), and a managed policy refuses them all ([`monolith_adapter_claude::extcli`]).
+//! - A project's folder is used only while Monolith's trust for it matches (`trustRequired`), and
+//!   the trust follows a change of its settings that the CLI made on the user's click
+//!   ([`crate::settings_files::own_change`]). Account-level commands run in the account's own empty
+//!   folder.
 //! - Option values reach the CLI on stdin only. They are never logged, stored or put on a
 //!   command line, and they are dropped with the call.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use monolith_adapter_claude::extcli::{self, ExtFolder, LISTS_OFFLINE_VERIFIED};
+use monolith_adapter_claude::extcli::{self, ExtFolder};
 use monolith_adapter_claude::extfiles;
+use monolith_adapter_claude::settings_edit::SettingsFile;
 use monolith_adapter_claude::structured::{UserAction, ViewOpen};
 use monolith_core::library::{
-    LibraryAction, LibraryFiles, LibraryLists, LibraryOutcome, LibraryPreview, LibraryScope, OFFICIAL_SOURCE,
-    OptionsSaved, PluginOptions,
+    LibraryAction, LibraryLists, LibraryOutcome, LibraryPreview, LibraryScope, OptionsSaved, PluginOptions,
 };
 use monolith_core::{Profile, ProfileId, Project, ProjectId, Timestamp};
 use serde::Serialize;
@@ -33,22 +33,6 @@ use tauri::State;
 use crate::ops::ProfileOp;
 use crate::profiles::{get_profile, is_removed};
 use crate::runtime::{CommandError, Runtime};
-
-/// The settings key that says the official marketplace was offered to an account (and
-/// dismissed or added): it is offered once.
-fn offered_key(id: &ProfileId) -> String {
-    format!("library.officialOffered.{id}")
-}
-
-/// Whether the official marketplace is still to be offered to `id`.
-fn official_offer(rt: &Runtime, id: &ProfileId) -> bool {
-    !matches!(rt.store.setting_get(&offered_key(id)), Ok(Some(Value::Bool(true))))
-}
-
-fn set_offered(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
-    rt.store.setting_set(&offered_key(id), &Value::Bool(true))?;
-    Ok(())
-}
 
 /// The account, refused once it was removed.
 pub(crate) fn account(rt: &Runtime, id: &ProfileId) -> Result<Profile, CommandError> {
@@ -109,43 +93,6 @@ async fn plan(
     rt.check_cdp()?;
     let (rt, id) = (Arc::clone(rt), profile_id.clone());
     blocking(move || Ok((account(&rt, &id)?, folder(&rt, project_id.as_ref())?))).await
-}
-
-/// What opening the library shows.
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryOpenView {
-    pub files: LibraryFiles,
-    /// The adopted default login: every change asks once more (D5).
-    pub own_setup: bool,
-    /// Offer the official marketplace (once per account; nothing happens until a click).
-    pub official_offer: bool,
-    /// The CLI's lists may be read when the view opens (false until V2 shows they stay
-    /// offline): the view lists on a click.
-    pub lists_on_open: bool,
-}
-
-/// Opening the library for an account (and a project): its extension folders and settings
-/// keys, read from disk. No process starts and nothing is fetched.
-#[tauri::command]
-#[specta::specta]
-pub async fn library_open(
-    rt: State<'_, Arc<Runtime>>,
-    profile_id: ProfileId,
-    project_id: Option<ProjectId>,
-) -> Result<LibraryOpenView, CommandError> {
-    let rt = Arc::clone(&rt);
-    blocking(move || {
-        let profile = account(&rt, &profile_id)?;
-        let path = project_id.map(|id| project(&rt, &id)).transpose()?.map(|p| p.path);
-        Ok(LibraryOpenView {
-            files: rt.adapter.ext_files(&profile, path.as_deref()),
-            own_setup: extcli::is_own_setup(&profile),
-            official_offer: official_offer(&rt, &profile_id),
-            lists_on_open: LISTS_OFFLINE_VERIFIED,
-        })
-    })
-    .await
 }
 
 /// What the CLI lists for the account (and project): its plugins, what its marketplaces
@@ -211,15 +158,39 @@ pub async fn library_run(
     check_share(&action, share)?;
     let (profile, folder) = plan(&rt, &profile_id, change_project(&action, project_id)).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    let done = rt.adapter.ext_change(&by, &profile, &folder, &action, own_setup_confirmed).await?;
+    let done = run_change(&rt, &by, &profile, &folder, &action, own_setup_confirmed).await?;
     if done.ok && !matches!(&action, LibraryAction::MarketplaceAdd { .. }) {
         // The account's chats restart with it, each at its next message.
         rt.adapter.tools_changed(&profile_id);
     }
-    if done.ok && matches!(&action, LibraryAction::MarketplaceAdd { source } if source == OFFICIAL_SOURCE) {
-        set_offered(&rt, &profile_id)?;
-    }
     Ok(done)
+}
+
+/// One change in its folder; a project's trust follows the settings file the CLI changed in it.
+pub(crate) async fn run_change(
+    rt: &Arc<Runtime>,
+    by: &UserAction,
+    profile: &Profile,
+    folder: &ExtFolder,
+    action: &LibraryAction,
+    own_setup_confirmed: bool,
+) -> Result<LibraryOutcome, CommandError> {
+    let change = async { Ok(rt.adapter.ext_change(by, profile, folder, action, own_setup_confirmed).await?) };
+    let (ExtFolder::Project { folder: path, .. }, Some(scope)) = (folder, action.scope()) else { return change.await };
+    let file = match scope {
+        LibraryScope::Project => SettingsFile::shared(path.clone()),
+        LibraryScope::Local => SettingsFile::local(path.clone()),
+        LibraryScope::User => return change.await,
+    };
+    let project = project_at(rt, path)?;
+    crate::settings_files::own_change(rt, project.as_ref(), crate::settings_files::Expected::Settings(file), change)
+        .await
+}
+
+/// The stored project whose folder `path` is.
+fn project_at(rt: &Runtime, path: &std::path::Path) -> Result<Option<ProjectId>, CommandError> {
+    let key = monolith_store::path_key(path);
+    Ok(rt.db()?.list_projects()?.into_iter().find(|p| monolith_store::path_key(&p.path) == key).map(|p| p.id))
 }
 
 /// A plugin's options, when the user opens its form. Sensitive values are never read.
@@ -258,49 +229,6 @@ pub async fn library_options_save(
     Ok(done)
 }
 
-/// "Not now" on the official-marketplace offer: it is not offered to this account again.
-#[tauri::command]
-#[specta::specta]
-pub async fn library_official_dismiss(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<(), CommandError> {
-    let rt = Arc::clone(&rt);
-    blocking(move || {
-        account(&rt, &profile_id)?;
-        set_offered(&rt, &profile_id)
-    })
-    .await
-}
-
-/// `claude mcp list` as the CLI printed it.
-#[derive(Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct McpListView {
-    /// Cleaned text, shown verbatim; it can hold secrets, so it is never logged or kept.
-    pub text: String,
-    pub as_of: Timestamp,
-}
-
-impl std::fmt::Debug for McpListView {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("McpListView").field("bytes", &self.text.len()).finish()
-    }
-}
-
-/// `claude mcp list` on the user's click (it health-checks, so the account's stdio servers
-/// start). Refused: `trustRequired`.
-#[tauri::command]
-#[specta::specta]
-pub async fn library_mcp_list(
-    rt: State<'_, Arc<Runtime>>,
-    profile_id: ProfileId,
-    project_id: Option<ProjectId>,
-) -> Result<McpListView, CommandError> {
-    let rt = Arc::clone(&rt);
-    let (profile, folder) = plan(&rt, &profile_id, project_id).await?;
-    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    let text = rt.adapter.ext_mcp_list(&profile, &folder).await?;
-    Ok(McpListView { text, as_of: monolith_adapter_claude::session::now() })
-}
-
 /// What the MCP probe found.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -325,11 +253,13 @@ pub async fn library_mcp_probe(
     let by = UserAction::clicked("library_mcp_probe");
     let view = ViewOpen::visible("library_mcp_probe");
     let rt = Arc::clone(&rt);
-    let (profile, folder) = plan(&rt, &profile_id, project_id).await?;
+    let (profile, folder) = plan(&rt, &profile_id, project_id.clone()).await?;
     crate::sessions::lifecycle::check_launchable_profile(&rt, &profile_id)?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     let probe = rt.adapter.ext_probe(&by, &view, &profile, &folder).await.map_err(CommandError::from_core)?;
-    Ok(McpProbeView { servers: probe.servers, pending: probe.pending, as_of: monolith_adapter_claude::session::now() })
+    let as_of = monolith_adapter_claude::session::now();
+    crate::sessions::servers::checked(&rt, &profile_id, project_id.as_ref(), &probe.servers, as_of);
+    Ok(McpProbeView { servers: probe.servers, pending: probe.pending, as_of })
 }
 
 #[cfg(test)]
@@ -362,21 +292,5 @@ mod tests {
         assert_eq!(change_project(&install(LibraryScope::Project), p()), p());
         assert_eq!(change_project(&LibraryAction::MarketplaceUpdate { name: "m".into() }, p()), None);
         assert_eq!(change_project(&install(LibraryScope::Local), None), None);
-    }
-
-    /// The lists wait for a click until V2: the UI's switch mirrors the runtime's.
-    #[test]
-    fn the_ui_mirrors_the_lists_switch() {
-        let model = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/library/model.ts"),
-        )
-        .unwrap();
-        assert!(
-            model.contains(&format!("export const LISTS_OFFLINE_VERIFIED = {LISTS_OFFLINE_VERIFIED};")),
-            "model.ts disagrees"
-        );
-        assert!(
-            !format!("{:?}", McpListView { text: "fake-secret".into(), as_of: Timestamp(1) }).contains("fake-secret")
-        );
     }
 }
