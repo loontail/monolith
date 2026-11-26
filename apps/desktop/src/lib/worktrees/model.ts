@@ -22,6 +22,17 @@ export function canRemove(check: RemovalCheck | null, confirmed: readonly string
   return check.needsConfirm.every((id) => confirmed.includes(id));
 }
 
+/** Two runs of the checks found the same: what one showed is what the other would ask. */
+export function sameRemoval(a: RemovalCheck, b: RemovalCheck): boolean {
+  const key = (c: RemovalCheck) =>
+    JSON.stringify([
+      c.canRemove,
+      [...c.needsConfirm].sort(),
+      c.checks.map((i) => [i.id, i.state, i.count, i.items]).sort(),
+    ]);
+  return key(a) === key(b);
+}
+
 const ORDER: Record<RemovalItem['state'], number> = { blocks: 0, unknown: 1, warns: 2, ok: 3 };
 
 /** The checks as the dialog lists them: what blocks first, then what to confirm, then

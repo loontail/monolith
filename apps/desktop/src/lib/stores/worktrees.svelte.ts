@@ -74,8 +74,13 @@ export interface RemovalPrompt {
 /** Git's side of worktrees Monolith did not make; it joins in itself (`$lib/git`). */
 export interface ListedWorktrees {
   check(repoId: string, path: string): Promise<Result<RemovalCheck>>;
-  /** The checks again when they are others than those that were shown. */
-  remove(repoId: string, path: string, confirmed: readonly string[]): Promise<Result<RemovalCheck | null>>;
+  /** The checks again when they are others than those `shown`. */
+  remove(
+    repoId: string,
+    path: string,
+    confirmed: readonly string[],
+    shown: RemovalCheck,
+  ): Promise<Result<RemovalCheck | null>>;
 }
 
 export interface WorktreeDeps {
@@ -330,7 +335,7 @@ export class WorktreesStore {
     const result: Result<unknown> =
       'worktreeId' in target
         ? await call(() => this.#rt().worktrees.remove(target.worktreeId, [...confirmed]))
-        : await this.#removeListed(target, confirmed);
+        : await this.#removeListed(target, confirmed, prompt.check);
     if (this.removal?.target !== target) return false;
     if (result.status === 'error') {
       // What the dialog showed was stale: show the fresh checks with the refusal.
@@ -351,9 +356,10 @@ export class WorktreesStore {
   #removeListed(
     { repoId, path }: { repoId: string; path: string },
     confirmed: readonly string[],
+    shown: RemovalCheck,
   ): Promise<Result<RemovalCheck | null>> {
     const gone: Result<never> = { status: 'error', error: { kind: 'notFound', code: 'gone', message: path } };
-    return this.listed?.remove(repoId, path, confirmed) ?? Promise.resolve(gone);
+    return this.listed?.remove(repoId, path, confirmed, shown) ?? Promise.resolve(gone);
   }
 
   cancelRemoval(): void {

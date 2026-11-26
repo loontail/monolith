@@ -29,6 +29,7 @@ import type {
   OpResult,
   PrList,
   RefsView,
+  RemovalCheck,
   RemoteView,
   RepoDetail,
   RepoIdentity,
@@ -894,9 +895,33 @@ class MockGit {
     return head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null;
   }
 
+  /** The checks before a worktree Monolith did not make goes: what it holds that nothing else has. */
+  #removal(repo: Repo, path: string): RemovalCheck {
+    const tree = repo.content.worktrees.find((w) => w.path === path);
+    const dirty = tree?.branch === 'task/portability';
+    return {
+      path,
+      branch: tree?.branch ?? null,
+      worktree: null,
+      checks: [
+        { id: 'changes', state: 'ok', count: 0, items: [], detail: null },
+        dirty
+          ? { id: 'untracked', state: 'blocks', count: 1, items: ['notes/plan.md'], detail: null }
+          : { id: 'untracked', state: 'ok', count: 0, items: [], detail: null },
+        { id: 'unpushed', state: dirty ? 'warns' : 'ok', count: dirty ? 2 : 0, items: [], detail: null },
+        { id: 'outsideSessions', state: 'unknown', count: 0, items: [], detail: null },
+      ],
+      canRemove: !dirty,
+      needsConfirm: ['outsideSessions'],
+      cliWorktrees: [],
+    };
+  }
+
   /** What the core asks before it loses something. */
   #ask(repo: Repo, op: GitOp, answer: OpAnswer | null): OpNeed | null {
     if (answer !== null) return null;
+    // As the core does, every time: the checks, which the click of Remove answers.
+    if (op.op === 'worktreeRemove') return { kind: 'worktreeChecks', ...this.#removal(repo, op.path) };
     if (op.op === 'discard' || op.op === 'discardAll') {
       const files = op.op === 'discard' ? op.files : repo.content.files;
       return {
@@ -1362,22 +1387,9 @@ class MockGit {
         this.#channels.delete(id);
         return ok(null);
       },
-      gitWorktreeCheck: async (_repo, path) => {
+      gitWorktreeCheck: async (repo, path) => {
         await wait(120);
-        return ok({
-          path,
-          branch: 'task/portability',
-          worktree: null,
-          checks: [
-            { id: 'changes', state: 'ok' as const, count: 0, items: [], detail: null },
-            { id: 'untracked', state: 'blocks' as const, count: 1, items: ['notes/plan.md'], detail: null },
-            { id: 'unpushed', state: 'warns' as const, count: 2, items: [], detail: null },
-            { id: 'outsideSessions', state: 'unknown' as const, count: 0, items: [], detail: null },
-          ],
-          canRemove: false,
-          needsConfirm: ['outsideSessions'],
-          cliWorktrees: [],
-        });
+        return at(repo, (r) => this.#removal(r, path));
       },
     });
   }

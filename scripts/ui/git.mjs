@@ -487,10 +487,23 @@ export const scenes = {
     await pause(page, 600);
   }),
   'git-dialog-remove-worktree': tab('', async (page) => {
-    await menuOf(page, page.locator('[data-ref-row^="worktree"]').first());
+    await menuOf(page, page.locator('[data-ref-row$="portability"]'));
     await choose(page, 'Remove');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
+  }),
+  // A worktree Monolith did not make: the core asks with its checks, and the click answers them.
+  'git-remove-worktree': tab('', async (page) => {
+    const rows = page.locator('[data-ref-row^="worktree"]');
+    same('two worktrees', await rows.count(), 2);
+    await menuOf(page, page.locator('[data-ref-row$="git-hunks"]'));
+    await choose(page, 'Remove');
+    await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
+    await page.locator('[data-worktree-remove]').waitFor();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator('[data-worktree-remove]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 500);
+    same('one worktree left', await rows.count(), 1);
   }),
 
   // ---- What the controls do ----

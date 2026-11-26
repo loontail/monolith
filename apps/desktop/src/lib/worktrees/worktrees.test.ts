@@ -20,7 +20,7 @@ import type {
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { WorktreesStore } from '$lib/stores/worktrees.svelte';
-import { baseOf, canRemove, folderFor, orderedChecks, toggled } from './model';
+import { baseOf, canRemove, folderFor, orderedChecks, sameRemoval, toggled } from './model';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string, message = code): Result<never> => ({
@@ -113,6 +113,17 @@ describe('worktree model (W2-11)', () => {
     expect(toggled([], 'outsideSessions', ['outsideSessions'])).toEqual(['outsideSessions']);
     expect(toggled(['outsideSessions'], 'outsideSessions', ['outsideSessions'])).toEqual([]);
     expect(toggled([], 'locked', ['outsideSessions'])).toEqual([]);
+  });
+
+  it('knows two runs of the checks that found the same, in any order', () => {
+    const shown = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
+    const again = removal([check('outsideSessions', 'unknown'), check('changes', 'ok')]);
+    expect(sameRemoval(shown, again)).toBe(true);
+    expect(sameRemoval(shown, removal([check('changes', 'blocks', 1, ['a.rs'])]))).toBe(false);
+    expect(sameRemoval(shown, removal([check('changes', 'warns'), check('outsideSessions', 'unknown')]))).toBe(
+      false,
+    );
+    expect(sameRemoval(shown, { ...shown, needsConfirm: [] })).toBe(false);
   });
 
   it('lists blocking checks first, then those to confirm, warnings, then passes', () => {
@@ -370,8 +381,9 @@ describe('WorktreesStore (W2-11)', () => {
     const rt = worktreeRuntime();
     const store = new WorktreesStore(() => rt, deps());
     const fresh = removal([check('changes', 'blocks', 1, ['a.rs']), check('outsideSessions', 'unknown')]);
+    const first = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
     const listed = {
-      check: vi.fn(async () => ok(removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]))),
+      check: vi.fn(async () => ok(first)),
       remove: vi
         .fn<NonNullable<WorktreesStore['listed']>['remove']>()
         .mockResolvedValueOnce(ok(fresh))
@@ -387,7 +399,7 @@ describe('WorktreesStore (W2-11)', () => {
     store.toggleConfirm('outsideSessions');
     // Git found other checks: they show, and nothing more happens until the next click.
     expect(await store.confirmRemove()).toBe(false);
-    expect(listed.remove).toHaveBeenCalledWith('r1', target.path, ['outsideSessions']);
+    expect(listed.remove).toHaveBeenCalledWith('r1', target.path, ['outsideSessions'], first);
     expect(store.removal?.check).toBe(fresh);
     expect(store.canRemove()).toBe(false);
     const shown = store.removal;
