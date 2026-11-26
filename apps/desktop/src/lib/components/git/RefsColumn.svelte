@@ -72,7 +72,7 @@
     if (row.kind === 'prsLoading') return;
     if (!acts(row)) return select(row);
     cursor = row.key;
-    if (row.kind === 'pr') openPr(row.pr);
+    if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
     // The sign-in is made in Settings, Git profiles.

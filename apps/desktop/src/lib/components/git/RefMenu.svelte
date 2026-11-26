@@ -122,13 +122,17 @@
   </ContextMenu.Item>
 {:else if row.kind === 'pr'}
   {@const pr = row.pr}
-  <ContextMenu.Item keys="Enter" onselect={() => openPr(pr)}>{t('git.menu.open')}</ContextMenu.Item>
+  <ContextMenu.Item keys="Enter" onselect={() => openPr(projectId, remotes, pr)}>
+    {t('git.menu.open')}
+  </ContextMenu.Item>
   {#if pr.canCheckOut}
     <ContextMenu.Item onselect={() => repo.switchTo({ kind: 'pr', remote: pr.remote, number: pr.number })}>
       {t('git.menu.checkOut')}
     </ContextMenu.Item>
   {/if}
-  <ContextMenu.Item onselect={() => links.request(pr.url)}>{t('git.menu.openOutside')}</ContextMenu.Item>
+  <ContextMenu.Item onselect={() => links.request(pr.url, { pane: false })}>
+    {t('git.menu.openOutside')}
+  </ContextMenu.Item>
   <ContextMenu.Item onselect={() => void copyText(pr.url)}>{t('git.menu.copyLink')}</ContextMenu.Item>
 {:else if row.kind === 'worktree'}
   {@const w = row.worktree}
