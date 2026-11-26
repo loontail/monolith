@@ -276,10 +276,11 @@
         ui.newChat(chat.session.projectId);
         break;
       case 'handOff': {
-        // The move the CLI refused was taken back: its summary goes to that account (plan R11).
+        // A move the CLI refused was taken back: its summary goes to that account (plan R11). A
+        // conversation the CLI no longer has goes on as a summary in the chat's own account.
         const failed = items.findLast((i) => i.kind === 'failed');
-        const target = failed?.kind === 'failed' ? failed.failure.account?.id : undefined;
-        if (target) void continuing.openHandOff(id, target);
+        if (failed?.kind !== 'failed') break;
+        void continuing.openHandOff(id, failed.failure.account?.id ?? chat.session.profileId);
         break;
       }
     }

@@ -86,8 +86,9 @@ export const continueIn: MockArea = {
   },
   runtime: (world: MockWorld) => {
     let stale = world.flags.has('cont-stale');
+    // A summary in the chat's own account stays in it: no gate.
     const gateOf = (from: ProfileView, to: string) =>
-      from.plan?.kind === 'organization' && !from.continueTo.includes(to);
+      from.profile.id !== to && from.plan?.kind === 'organization' && !from.continueTo.includes(to);
     return {
       sessions: {
         continuePreview: async (sessionId, target) => {

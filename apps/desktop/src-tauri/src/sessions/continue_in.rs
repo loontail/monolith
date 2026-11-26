@@ -69,9 +69,10 @@ pub(crate) fn continue_to(rt: &Runtime, from: &ProfileId) -> Vec<ProfileId> {
 }
 
 /// Whether chats of `from` may go on in `to` (A5: an organization's account only where the user
-/// switched it on; an unknown plan counts as personal for the gate).
+/// switched it on; an unknown plan counts as personal for the gate). A chat that goes on in its
+/// own account (the summary of a conversation the CLI no longer has) stays in it: no gate.
 pub(crate) fn continue_allowed(rt: &Runtime, from: &ProfileId, to: &ProfileId) -> bool {
-    plan_kind(rt, from) != PlanKind::Organization || continue_to(rt, from).contains(to)
+    from == to || plan_kind(rt, from) != PlanKind::Organization || continue_to(rt, from).contains(to)
 }
 
 pub(crate) fn not_allowed(from_label: &str) -> CommandError {
@@ -1343,6 +1344,7 @@ mod tests {
         let rt = &w.rt;
         assert!(continue_allowed(rt, &w.personal.id, &w.work.id), "a personal account's chats continue anywhere");
         assert!(!continue_allowed(rt, &w.work.id, &w.personal.id), "off for every target of an organization's");
+        assert!(continue_allowed(rt, &w.work.id, &w.work.id), "an organization's chats stay in its own account");
         let refused = set_rule(rt, &w.personal.id, &w.work.id, true).unwrap_err();
         assert_eq!(refused.code.as_deref(), Some("notOrganization"));
         assert_eq!(set_rule(rt, &w.work.id, &w.personal.id, true).unwrap(), vec![w.personal.id.clone()]);
@@ -1717,6 +1719,9 @@ mod tests {
         let s1 = w.chat("s1", &w.work, V1, true);
         let refused = super::super::handoff::origin_of(&w.rt, &s1.id, &w.personal, &w.project.id, None).unwrap_err();
         assert_eq!(refused.code.as_deref(), Some("continueNotAllowed"), "the gate covers hand-offs");
+        // A conversation the CLI no longer has goes on as a summary in its own account, switch or not.
+        let own = super::super::handoff::origin_of(&w.rt, &s1.id, &w.work, &w.project.id, None).unwrap();
+        assert_eq!((own.kind, own.parent_profile.as_str()), (ForkKind::HandOff, w.work.id.as_str()));
         set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
         let other = ProjectId::new("p2");
         assert!(super::super::handoff::origin_of(&w.rt, &s1.id, &w.personal, &other, None).is_err());

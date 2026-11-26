@@ -53,11 +53,11 @@ Read: the names in `<source>\projects\*`, then exactly `<folder>\<id>.jsonl`, `<
 
 ### The organization gate
 
-`accounts.continueTo` maps an organization's account to the accounts its chats may continue in, all off at first, switched in Settings › AI accounts (`account_continue_set`). An unknown plan counts as personal for the gate (A6). A row that is off is dimmed in the account menu and opens the switch. Removing an account removes its switches both ways.
+`accounts.continueTo` maps an organization's account to the accounts its chats may continue in, all off at first, switched in Settings › AI accounts (`account_continue_set`). An unknown plan counts as personal for the gate (A6). A row that is off is dimmed in the account menu and opens the switch. Removing an account removes its switches both ways. A chat that goes on in its own account (the summary of a conversation the CLI no longer has) meets no gate.
 
 ### The hand-off
 
-`session_handoff_draft(sessionId, target)` builds "Goal: … Done: … Next: …" deterministically from the stored events (title, user messages, checklist, files written, the last answer's first paragraph), cleaned and cut, no tool output, thinking, attachment or path outside the project. `session_start(…, handoffFrom)` starts a new chat under the gate, stores `fork: { kind: HandOff, … }` and `handedOff` on the source; the UI sends the text the user saw and could edit, on the same click. Lineage stops at a hand-off: the new chat shows "Handed off from <title>" and none of the source's events.
+`session_handoff_draft(sessionId, target)` builds "Goal: … Done: … Next: …" deterministically from the stored events (title, user messages, checklist, files written, the last answer's first paragraph), cleaned and cut, no tool output, thinking, attachment or path outside the project. `session_start(…, handoffFrom)` starts a new chat under the gate, stores `fork: { kind: HandOff, … }` and `handedOff` on the source; the UI sends the text the user saw and could edit, on the same click. Lineage stops at a hand-off: the new chat shows "Handed off from <title>" and none of the source's events. It is offered where nothing can be carried: in the Continue dialog when the CLI no longer has the conversation, in the menu of a removed account's chat (its folder went with it), on the line of a move the CLI refused (to that account), and on the line "Claude no longer has this conversation" (to the chat's own account).
 
 ### What comes along
 

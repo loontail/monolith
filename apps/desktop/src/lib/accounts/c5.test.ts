@@ -215,8 +215,8 @@ describe('R1-R5: where an account can change (source scan)', () => {
     ]);
     // A move and a hand-off happen only in their dialogs, on their buttons; the account menu opens
     // the move's, and the summary is offered where the CLI no longer has the conversation (a removed
-    // account's chat, the dialog's refusal) or did not take the move (plan R11). Undo is the
-    // divider's.
+    // account's chat, the dialog's refusal, the chat's line) or did not take the move (plan R11).
+    // Undo is the divider's.
     expect(uses(/continuing\.confirm\(/u)).toEqual(['components/accounts/ContinueDialog.svelte']);
     expect(uses(/continuing\.startHandOff\(/u)).toEqual(['components/accounts/HandOffDialog.svelte']);
     expect(uses(/continuing\.ask\(/u)).toEqual([

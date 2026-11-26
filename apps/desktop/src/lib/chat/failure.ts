@@ -68,7 +68,8 @@ export function lineOf(failure: Failure, ctx: LineContext): TurnLine {
     case 'limit':
       return { icon: 'clock', text: limitText(failure, ctx), says: '', details: '', action: null };
     case 'start':
-      if (failure.reason === 'conversationNotFound') return line(t('line.start.gone', { agent }), 'newChat');
+      // What the CLI no longer has goes on as a summary, in the chat's own account (chat.md 2.7).
+      if (failure.reason === 'conversationNotFound') return line(t('line.start.gone', { agent }), 'handOff');
       // A move the CLI refused was taken back (plan R11): what is left is a summary to that account.
       if (failure.subtype === 'continueFailed')
         return line(

@@ -90,9 +90,10 @@ describe('the line of a failed turn', () => {
   });
 
   it('says how a start failed: the conversation is gone, a move did not continue, a branch was not made', () => {
+    // What the CLI lost goes on as a summary, in the chat's own account.
     expect(lineOf(failure('start', { reason: 'conversationNotFound' }), ctx)).toMatchObject({
       text: 'Claude no longer has this conversation',
-      action: 'newChat',
+      action: 'handOff',
     });
     expect(
       lineOf(failure('start', { subtype: 'continueFailed' }), { ...ctx, movedTo: 'Personal' }),

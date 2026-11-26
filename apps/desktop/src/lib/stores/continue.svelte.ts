@@ -187,7 +187,9 @@ export class ContinueStore {
 
   /**
    * "New chat with a summary": from the Continue dialog's refusal (the CLI no longer has the
-   * conversation), or from the line of a move the CLI refused. The core builds the summary.
+   * conversation), from the account menu of a removed account's chat, from the line of a move the
+   * CLI refused, or from the line of a conversation the CLI no longer has (then in the chat's own
+   * account). The core builds the summary.
    */
   async openHandOff(chat: SessionId, target: ProfileId): Promise<void> {
     this.asked = null;
