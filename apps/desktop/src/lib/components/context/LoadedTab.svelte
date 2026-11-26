@@ -42,7 +42,7 @@
   import { accounts, app, layout, sessions, ui } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { openTarget } from '$lib/workspace/open';
+  import { openFile as openTab } from '$lib/workspace/open';
   import { pickedFile } from '$lib/workspace/roots';
   import HookDetail from './HookDetail.svelte';
   import PluginDetail from './PluginDetail.svelte';
@@ -125,7 +125,7 @@
     const file = await sessions.context.openFile(session, path);
     if (!file) return;
     const scope: WsScope = { kind: 'chat', id: session.id };
-    openTarget(
+    openTab(
       file.path === '' ? pickedFile(scope, file.root) : { scope, base: file.root.path, path: file.path },
       null,
     );
