@@ -204,14 +204,11 @@ describe('Blame (2.7)', () => {
       summary: `By ${name}`,
       uncommitted: false,
     });
+    // Made before the view reads the clock: their age is 3 days and some milliseconds, never under.
+    const commits = [commit('a', 'Sam Reed'), commit('b', 'Kim'), { ...commit('0', ''), uncommitted: true }];
     await withApi({
       gitBlob: () => ok(new TextEncoder().encode('a\nb\nc\nd\n').buffer as ArrayBuffer),
-      gitBlame: () =>
-        ok({
-          commits: [commit('a', 'Sam Reed'), commit('b', 'Kim'), { ...commit('0', ''), uncommitted: true }],
-          lines: [0, 0, 1, 2],
-          truncated: false,
-        }),
+      gitBlame: () => ok({ commits, lines: [0, 0, 1, 2], truncated: false }),
     });
     show(BlameView, { repoId: REPO_ID, path: 'a.rs', rev: OID });
     await settle();
