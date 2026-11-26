@@ -36,8 +36,33 @@ Branch `task/gt-3`, with `task/gt-1b`, `task/sh-2`, main 3281562 (both landed), 
 - Merging gt-1b: `worktree_create` takes both gt-2's `WorktreeBranch` and gt-1b's hook hashes. Network questions carry the earlier answers (`Answers`).
 - `scripts/ui/git.mjs` measures follow the DS FileRow change of main.
 
+## Sync with main (2026-11-26)
+
+All dependencies (gt-1b, gp-2, gt-2) are on main. The branch already held main 5ef6fc0 (the gt-2 merge); main 6f3a5dc (STATUS only) is merged on top. The uncommitted work of the stopped agent was taken back from its stash and finished:
+
+- ADR 0003: CT-3 and this branch both named their new threat T58. The settings files keep T58; the SSH prompt is T59 in a section of its own, with its verification line.
+- `live-git-remote` (`scripts/ui/live.mjs`), the live scene GT-2 left to this package: it had a line break inside a string and did not parse; fixed. The hooks question of `live-git` became `allowPrograms`, shared by both scenes.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped (459 s) |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | `bindings.ts` unchanged |
+| `cargo test` monolith-relay, -hosts, fake-git-tools, monolith-git, monolith-desktop | 9; 17; 19; 286; 600 passed, 1 ignored (BR-2's helper) |
+| `pnpm -C apps/desktop test` | 184 files, 2342 tests; the viewers' 92 |
+| Scenes over a development build (`--launch=build`): `git-prompt-*`, `git-dialog-publish*`, `git-dialog-clone`, `git-prs-*`, `git-need-{forcePush,pushTarget,pushHost,chooseRemote,publish,remoteDelete}` in Black, six of them in Fog | looked at; as before the merges |
+| Live: dev app with fake-claude (ports 1550, 9305, data root `Monolith-dev\gt-3`), a project whose `origin` is a bare repository on disk and another clone of it; signed in and the folder trusted by hand, then `live-git-remote` | passed: main pushed, the other clone's commit fetched (↓) and pulled (fast-forward), `feature/remote-check` pushed with its upstream set, deleted from origin after the question, back on main; git confirmed each step on the remote; processes stopped, data root and repositories deleted |
+
+`live-signin-done` and `live-start` no longer reach their controls (the Link dialog and the home composer changed on main); they are not this package's scenes, so the live run did those two steps by hand.
+
+## Waits for GP-3
+
+GP-3 makes Settings › Git profiles, the Connect flow and `IdentityPicker`; until it lands:
+
+- the Clone dialog has no profile button (`git-profiles.md` 6.6: the profile `for_new_repo` picks is used and written after the clone);
+- "Sign in to {host}" in Pull requests and "Connect a host" in Publish open Settings without a section. With GP-3 they open the repository profile's Connect flow (`gitProfiles.flow.connect(profileId, prefill)`).
+
 ## Not verified
 
-- A real `ssh` asking through the relay, and a real host's API: tested only with the relay protocol, the stand-ins and fixtures.
+- A real `ssh` asking through the relay, and a real host's API: tested only with the relay protocol, the stand-ins and fixtures. The spec's live check on GitHub (push, pull, pull request list, publish of a private repository) is the user's.
 - A release bundle with the relay staged by `prepare-native.ps1` (x64 and arm64).
-- A live dev app with the fakes: the scenes ran over Vite with the dev mocks, not over IPC.
