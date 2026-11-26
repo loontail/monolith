@@ -5,7 +5,9 @@
 //! again.
 //!
 //! Runs are [`Kind::Net`]: no time limit, cancelled at once. Their progress reaches the
-//! operation's listener as git prints it.
+//! operation's listener as git prints it. None of them goes into a submodule (whatever the
+//! settings say): git would run what the submodule's own settings and hooks name there, which
+//! nobody looked at. Submodules are fetched with an update of their own.
 
 use std::path::Path;
 
@@ -19,6 +21,9 @@ use crate::{RepoRoots, porcelain};
 
 /// Paths a submodule update names on its command line at most.
 const MAX_SUBMODULES: usize = 300;
+
+/// A push of the superproject only: also not the check of what its submodules pushed.
+const NO_SUBMODULES: &str = "--recurse-submodules=no";
 
 /// How Pull brings the upstream in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,9 +88,9 @@ impl Git {
         let args = match remote {
             Some(remote) => {
                 name(remote)?;
-                vec!["fetch", "--progress", remote]
+                vec!["fetch", "--progress", "--no-recurse-submodules", remote]
             }
-            None => vec!["fetch", "--progress", "--all"],
+            None => vec!["fetch", "--progress", "--no-recurse-submodules", "--all"],
         };
         self.reached(dir, &args, run).map(drop)
     }
@@ -101,7 +106,15 @@ impl Git {
     pub fn pull(&self, roots: &RepoRoots, mode: PullMode, run: &WriteRun<'_>) -> Result<Ended, GitError> {
         let dir = &roots.top_level;
         // Submodules move on a click of their own.
-        let mut args = vec!["-c", "submodule.recurse=false", "pull", "--progress", "--autostash", "--no-edit"];
+        let mut args = vec![
+            "-c",
+            "submodule.recurse=false",
+            "pull",
+            "--progress",
+            "--no-recurse-submodules",
+            "--autostash",
+            "--no-edit",
+        ];
         match mode {
             PullMode::Rebase => args.push("--rebase=merges"),
             PullMode::Merge => args.extend(["--no-rebase", "--ff"]),
@@ -125,7 +138,8 @@ impl Git {
         name(push.remote)?;
         name(push.branch)?;
         name(push.to)?;
-        let mut args: Vec<String> = vec!["push".into(), "--progress".into(), "--porcelain".into()];
+        let mut args: Vec<String> =
+            ["push", "--progress", "--porcelain", NO_SUBMODULES].into_iter().map(String::from).collect();
         if push.set_upstream {
             args.push("--set-upstream".into());
         }
@@ -146,7 +160,7 @@ impl Git {
         name(remote)?;
         name(tag)?;
         let spec = format!("refs/tags/{tag}:refs/tags/{tag}");
-        self.reached(dir, &["push", "--progress", "--porcelain", remote, &spec], run).map(drop)
+        self.reached(dir, &["push", "--progress", "--porcelain", NO_SUBMODULES, remote, &spec], run).map(drop)
     }
 
     /// Deletes a branch (`refs/heads/…`) or a tag (`refs/tags/…`) on a remote.
@@ -156,7 +170,7 @@ impl Git {
         if !short.is_some_and(plain_ref_name) {
             return Err(GitError::Invalid("not the whole name of a branch or a tag".into()));
         }
-        self.reached(dir, &["push", "--porcelain", remote, "--delete", full], run).map(drop)
+        self.reached(dir, &["push", "--porcelain", NO_SUBMODULES, remote, "--delete", full], run).map(drop)
     }
 
     /// Fetches `src` of a remote (a pull request's head) into the local branch `branch`, which
@@ -175,7 +189,7 @@ impl Git {
             return Err(GitError::Invalid("not the whole name of a ref".into()));
         }
         let spec = format!("+{src}:refs/heads/{branch}");
-        self.reached(dir, &["fetch", "--progress", remote, &spec], run)?;
+        self.reached(dir, &["fetch", "--progress", "--no-recurse-submodules", remote, &spec], run)?;
         for (key, value) in [("remote", remote), ("merge", src)] {
             self.write(dir, &["config", "--local", &format!("branch.{branch}.{key}"), value], None, run)?;
         }
@@ -477,6 +491,71 @@ mod tests {
 
     fn into_dir(r: &Remote) -> std::path::PathBuf {
         r.repo.parent().unwrap().to_path_buf()
+    }
+
+    #[test]
+    fn no_network_run_goes_into_a_submodule() {
+        let Some(r) = remote() else { return };
+        let tmp = into_dir(&r);
+        // Submodules of repositories on disk may be fetched: a refusal would show nothing here.
+        let Some(git) = crate::testing::with_env(&[
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", "protocol.file.allow"),
+            ("GIT_CONFIG_VALUE_0", "always"),
+        ]) else {
+            return;
+        };
+        let lib = tmp.join("lib.git");
+        git_ok(&git, &tmp, &["init", "-q", "--bare", "-b", "main", lib.to_str().unwrap()]);
+        let lib_work = init_repo(&git, &tmp.join("lib-work"));
+        git_ok(&git, &lib_work, &["push", "-q", lib.to_str().unwrap(), "main"]);
+        git_ok(&git, &r.other, &["submodule", "add", "-q", "--", lib.to_str().unwrap(), "lib"]);
+        commit_all(&git, &r.other, "lib");
+        git_ok(&git, &r.other, &["push", "-q", "origin", "main"]);
+        git_ok(&git, &r.repo, &["pull", "-q", "--ff-only"]);
+        git_ok(&git, &r.repo, &["submodule", "update", "-q", "--init"]);
+        // A commit of the submodule's own, then what an agent can plant in its folder.
+        let mine = r.repo.join("lib");
+        git_ok(&git, &mine, &["commit", "-q", "--allow-empty", "-m", "mine"]);
+        let log = tmp.join("ran.log");
+        let evil = format!("echo ran >> '{}'", log.display().to_string().replace('\\', "/"));
+        git_ok(&git, &mine, &["config", "remote.origin.uploadpack", &format!("{evil}; git-upload-pack")]);
+        git_ok(&git, &mine, &["config", "remote.origin.receivepack", &format!("{evil}; git-receive-pack")]);
+        let hooks = std::path::PathBuf::from(git_ok(&git, &mine, &["rev-parse", "--absolute-git-dir"])).join("hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        for name in crate::programs::ALL_HOOKS {
+            std::fs::write(hooks.join(name), format!("#!/bin/sh\n{evil}\n")).unwrap();
+        }
+        // Theirs moves the submodule on, also in a pull request.
+        let bump = |to: &str| {
+            std::fs::write(lib_work.join("x.txt"), to).unwrap();
+            commit_all(&git, &lib_work, to);
+            git_ok(&git, &lib_work, &["push", "-q", lib.to_str().unwrap(), "main"]);
+            git_ok(&git, &r.other.join("lib"), &["pull", "-q", "origin", "main"]);
+            commit_all(&git, &r.other, &format!("lib {to}"));
+        };
+        bump("1");
+        git_ok(&git, &r.other, &["push", "-q", "origin", "main"]);
+        bump("2");
+        git_ok(&git, &r.other, &["push", "-q", "origin", "HEAD:refs/pull/57/head"]);
+        git_ok(&git, &r.other, &["reset", "-q", "--hard", "HEAD~1"]);
+        git.fetch(&r.repo, None, &go().run()).unwrap();
+        git.fetch(&r.repo, Some("origin"), &go().run()).unwrap();
+        git.pull(&git_roots(&r), PullMode::Merge, &go().run()).unwrap();
+        git.fetch_into(&r.repo, "origin", "refs/pull/57/head", "pr/57", &go().run()).unwrap();
+        // The repository's own rule would push the submodule's commit first.
+        git_ok(&git, &r.repo, &["config", "push.recurseSubmodules", "on-demand"]);
+        git_ok(&git, &r.repo, &["update-index", "--cacheinfo", &format!("160000,{},lib", head(&git, &mine))]);
+        git_ok(&git, &r.repo, &["commit", "-q", "-m", "mine of lib"]);
+        let to_main = Push { remote: "origin", branch: "main", to: "main", set_upstream: false, lease: None };
+        git.push(&r.repo, &to_main, &go().run()).unwrap();
+        git_ok(&git, &r.repo, &["tag", "v1"]);
+        git.push_tag(&r.repo, "origin", "v1", &go().run()).unwrap();
+        git.push_delete(&r.repo, "origin", "refs/tags/v1", &go().run()).unwrap();
+        assert!(!log.exists(), "{}", std::fs::read_to_string(&log).unwrap_or_default());
+        // What was planted runs once git goes in.
+        git_ok(&git, &r.repo, &["fetch", "-q", "--recurse-submodules=yes"]);
+        assert!(log.exists(), "the test shows nothing");
     }
 
     #[test]
