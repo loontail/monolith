@@ -1,6 +1,7 @@
 // A stand-in for the core's git (docs/design/redesign/git.md 6.15): every command of the contract
 // with a small, valid answer, for `useGitApi` in tests and dev mocks. One repository, `r1`, on
-// `main` with one commit and no changes. What an operation does is the caller's to say.
+// `main` with one commit and no changes. An operation and a clone are done and change nothing; what
+// else they do is the caller's to say.
 
 import type {
   ChangeEntry,
@@ -9,6 +10,7 @@ import type {
   FileDiff,
   GitApi,
   GitError,
+  OpResult,
   RefsView,
   RepoBrief,
   RepoDetail,
@@ -211,12 +213,12 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitLocate: (_root, path) => ok({ kind: 'found', repo: REPO_ID, path }),
     gitPrs: () => ok({ state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] }),
     gitPublishOptions: () => ok({ hosts: [], name: 'atlas' }),
-    gitOp: () => refused('notBuilt'),
+    gitOp: () => ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null }),
     gitOpCancel: () => ok(null),
     gitOutput: () => refused('gone'),
     gitPromptAnswer: () => ok(null),
     gitInit: () => ok(repoList()),
-    gitClone: () => refused('notBuilt'),
+    gitClone: () => ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: true, note: null }),
     gitTrustFolder: () => ok(repoList()),
     gitUntrustFolder: () => ok(repoList()),
     gitTrustedFolders: () => ok([]),
