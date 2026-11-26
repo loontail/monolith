@@ -8,9 +8,9 @@
   import { layout } from '$lib/stores';
   import { parseOpenedText, workspace } from '$lib/workspace';
   import { blameRows, type BlameRow } from '$lib/workspace/diffLines';
+  import { chosenEncoding } from '$lib/workspace/fileFacts';
   import { GitFile } from '$lib/workspace/gitFile.svelte';
   import { openFile } from '$lib/workspace/open';
-  import { chosenEncoding } from '$lib/workspace/fileFacts';
   import type { FileBodyProps } from './FileTab.svelte';
   import GitState from './GitState.svelte';
 

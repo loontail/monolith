@@ -86,11 +86,11 @@ describe('the strip', () => {
       params: { encoding: 'windows-1251' },
     });
     expect(strip({ saveError: 'somethingElse' })?.reason).toBe('file.reason.other');
+    // A Save with that failed names the encoding it tried, not the one the file is still in.
+    expect(strip({ saveError: 'lossy', tried: 'Shift_JIS' })?.params).toEqual({ encoding: 'Shift_JIS' });
   });
 
   it('of the other views is about what they do not show', () => {
-    // A Save with that failed names the encoding it tried, not the one the file is still in.
-    expect(strip({ saveError: 'lossy', tried: 'Shift_JIS' })?.params).toEqual({ encoding: 'Shift_JIS' });
     const others: FileMode[] = ['preview', 'diff', 'blame'];
     for (const mode of others) {
       expect(strip({ mode, isDirty: true }), mode).toMatchObject({ id: 'unsaved', actions: ['save'] });

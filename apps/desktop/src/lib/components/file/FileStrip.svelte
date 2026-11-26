@@ -29,6 +29,7 @@
       comparing: doc.comparing && mode === 'edit',
       name: doc.name,
       encoding: doc.meta?.encoding ?? '',
+      tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
       fileRoot: doc.root?.isFile ?? false,
       mode,
@@ -43,13 +44,13 @@
 
   /** Leaves Compare; its right side becomes the text unless the disk's does. */
   function leaveCompare(keep: boolean): void {
-      tried: doc.triedEncoding?.encoding ?? null,
     if (!doc.comparing) return;
     const mine = doc.compared?.();
     doc.comparing = false;
     if (keep && mine !== undefined) buffer?.applyText(mine);
   }
 
+  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
   async function overwrite(): Promise<void> {
     if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
   }
@@ -65,7 +66,6 @@
 
   const DO: Readonly<Record<StripAction, () => void>> = {
     compare: () => {
-  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
       // Both texts show where the file is edited.
       if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
       doc.comparing = true;

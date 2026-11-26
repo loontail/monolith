@@ -376,12 +376,12 @@
             <FactRow
               name={t('file.pop.position')}
               value={positionText(doc.cursor)}
+              choice={false}
               onclick={() => void typeLine()}
               data-fact="position"
             />
           {/if}
           <FactRow
-              choice={false}
             name={t('file.pop.language')}
             value={languageText(doc.language, doc.band === 'plain')}
             onclick={() => void goTo('language')}
