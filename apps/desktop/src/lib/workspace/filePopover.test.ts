@@ -85,7 +85,7 @@ describe('line breaks', () => {
     expect([doc.eolKind, doc.isDirty]).toEqual(['mixed', false]);
     buffer.setEol('lf');
     expect([doc.eolKind, doc.isDirty]).toEqual(['lf', true]);
-    expect(await buffer.save({ explicit: true })).toBe('saved');
+    expect(await buffer.save({ format: true })).toBe('saved');
     expect([state.writes[0]?.text, doc.isDirty]).toEqual(['a\nb\nc\n', false]);
   });
 
@@ -129,7 +129,7 @@ describe('encoding', () => {
     expect(await buffer.saveWith({ encoding: 'windows-1251', bom: false })).toBe('saved');
     expect(doc.meta).toMatchObject({ encoding: 'windows-1251', bom: false });
     buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
-    await buffer.save({ explicit: true });
+    await buffer.save({ format: true });
     expect(state.writes.map((w) => w.encoding.encoding)).toEqual(['windows-1251', 'windows-1251']);
   });
 
@@ -141,12 +141,12 @@ describe('encoding', () => {
     expect(doc.meta?.encoding).toBe('UTF-8');
     expect([doc.saveError, doc.triedEncoding]).toEqual(['lossy', tried]);
     // Try again repeats the Save with, not a save in the file's own encoding.
-    expect(await buffer.retrySave({ explicit: true })).toBe('failed');
+    expect(await buffer.retrySave({ format: true })).toBe('failed');
     expect(state.asked).toEqual([tried, tried]);
     // An edit takes the strip away, and what saves next is in the file's own encoding again.
     buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
     expect([doc.saveError, doc.triedEncoding]).toEqual([null, null]);
-    await buffer.retrySave({ explicit: true });
+    await buffer.retrySave({ format: true });
     expect(state.asked.at(-1)).toMatchObject({ encoding: 'UTF-8' });
   });
 

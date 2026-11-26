@@ -71,6 +71,7 @@ impl Launcher for JobLauncher {
         let mut config = PipeConfig::new(spec.program.clone(), args, env, spec.cwd.clone());
         config.below_normal = spec.background;
         config.job = !spec.background;
+        config.silent_breakaway = spec.breakaway;
         config.quiet = true;
         let child = PipeChild::spawn(&config).map_err(|e| io::Error::other(e.to_string()))?;
         let _own = Own::new(child.pid());
@@ -207,6 +208,39 @@ mod tests {
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");
     }
 
+    /// A sign-in's run lets what it starts leave its job: the browser outlives a Cancel, which
+    /// ends the run's own process and nothing is left in the job. Without that the job ends the
+    /// browser with it.
+    #[test]
+    fn a_cancelled_sign_in_leaves_only_its_browser_running() {
+        use monolith_git::{GitError, Kind, RunSpec, Tools};
+        let Some((tmp, git, _repo)) = fixture() else { return };
+        let Some(sh) = Tools::find(&git, None).sh else { return };
+        for breakaway in [true, false] {
+            let opened = tmp.path().join(format!("opened-{breakaway}.txt"));
+            let ran = tmp.path().join(format!("ran-{breakaway}.txt"));
+            // Git's shell finds its own programs by their place; its PATH is the user's.
+            let browser =
+                format!("(echo there > '{}'; /usr/bin/sleep 2; echo on > '{}')", slashed(&opened), slashed(&ran));
+            let script = format!("{browser} > /dev/null 2>&1 &\n/usr/bin/sleep 60");
+            let invocation = git.tool_invocation(&sh, tmp.path(), &["-c", &script], &[], &[]);
+            let token = CancelToken::new();
+            let mut spec = RunSpec::new(invocation, Kind::Net).cancel(&token).limit(Duration::from_secs(90));
+            if breakaway {
+                spec = spec.breakaway();
+            }
+            let (other, seen) = (token.clone(), opened.clone());
+            let stopper = std::thread::spawn(move || {
+                assert!(appears(&seen, Duration::from_secs(20)), "the browser did not start");
+                other.cancel();
+            });
+            let err = git.execute(spec).unwrap_err();
+            stopper.join().unwrap();
+            assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err:?}");
+            assert_eq!(appears(&ran, Duration::from_secs(10)), breakaway, "breakaway: {breakaway}");
+        }
+    }
+
     #[test]
     fn a_git_somebody_else_started_is_told_from_our_own() {
         let p = |pid: u32, parent: u32, name: &str| RunningProcess { pid, parent, name: name.into() };
@@ -281,6 +315,7 @@ mod tests {
                 env: std::env::vars().collect(),
                 cwd: tmp.path().to_path_buf(),
                 background,
+                breakaway: false,
             };
             let proc = JobLauncher.spawn(&spec).unwrap();
             assert_eq!(proc.left_running(), if background { None } else { Some(true) });
@@ -296,6 +331,7 @@ mod tests {
             env: Vec::new(),
             cwd: PathBuf::from(r"C:\Windows"),
             background: false,
+            breakaway: false,
         };
         let err = JobLauncher.spawn(&spec).err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);

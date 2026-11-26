@@ -143,7 +143,9 @@ fn root_specs(rt: &Runtime, ws: &Workspace, paths: &Paths, scope: &WsScope) -> R
                 None => {}
             }
             let options = crate::sessions::options::load_options(rt, id);
-            for dir in options.add_dirs.unwrap_or_default() {
+            let mut added = crate::project_settings::folders(&rt.store, &project.id);
+            added.extend(options.add_dirs.unwrap_or_default());
+            for dir in added {
                 specs.push((RootKind::AddedDir, PathBuf::from(dir), false));
             }
             let attachments = paths.session_attachments(&session.profile_id, &session.id);

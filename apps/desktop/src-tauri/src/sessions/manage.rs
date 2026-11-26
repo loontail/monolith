@@ -60,30 +60,39 @@ pub async fn session_delete(rt: State<'_, Arc<Runtime>>, session_id: SessionId) 
         .await
         .map_err(CommandError::join)??
     };
-    if let Some(live) = rt.sessions.find(&session_id) {
-        if live.chat.is_running() {
-            // A Stop already under way is fine: the wait below covers it.
-            if let Err(e) = live.handle.stop().await {
-                tracing::debug!(error = %e, "stop before delete");
-            }
-        }
-        live.chat.close().await;
-        rt.sessions.remove(&session_id);
+    if let Some(live) = rt.sessions.find(&session_id)
+        && live.chat.is_running()
+        // A Stop already under way is fine: closing waits for it.
+        && let Err(e) = live.handle.stop().await
+    {
+        tracing::debug!(error = %e, "stop before delete");
     }
-    lock(&rt.sessions.waiting).remove(&session_id);
+    end(&rt, &session_id).await;
     let rt2 = Arc::clone(&rt);
     let id = session_id.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
-        let db = rt2.db()?;
-        crate::attachments::delete_chat(&rt2.adapter.config().paths, db, &profile, &id)?;
-        if let Err(e) = rt2.store.setting_delete(&options_key(&id)) {
-            tracing::warn!(error = %e, "cannot delete a chat's options");
-        }
-        Ok(())
-    })
-    .await
-    .map_err(CommandError::join)??;
+    tauri::async_runtime::spawn_blocking(move || forget(&rt2, &profile, &id)).await.map_err(CommandError::join)??;
     tracing::info!(session = %session_id, "chat deleted");
+    Ok(())
+}
+
+/// A chat that is about to be forgotten is no longer open, and no view waits for it.
+pub(crate) async fn end(rt: &Runtime, id: &SessionId) {
+    if let Some(live) = rt.sessions.find(id) {
+        live.chat.close().await;
+        rt.sessions.remove(id);
+    }
+    lock(&rt.sessions.waiting).remove(id);
+}
+
+/// Removes a chat from the store with everything kept about it: its events, cards, search text and
+/// attachments, its options, its bypass opt-in and the trust of its mods.
+pub(crate) fn forget(rt: &Runtime, profile: &ProfileId, id: &SessionId) -> Result<(), CommandError> {
+    crate::attachments::delete_chat(&rt.adapter.config().paths, rt.db()?, profile, id)?;
+    for key in [options_key(id), super::bypass::bypass_key(id), crate::trust::mods_key(id)] {
+        if let Err(e) = rt.store.setting_delete(&key) {
+            tracing::warn!(error = %e, "cannot delete what is kept about a chat");
+        }
+    }
     Ok(())
 }
 
@@ -221,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn the_delete_hook_removes_the_row_its_attachments_and_its_options() {
+    fn a_forgotten_chat_leaves_neither_a_row_nor_attachments_nor_settings() {
         let tmp = tempfile::tempdir().unwrap();
         let rt = runtime(tmp.path());
         let s = seed(&rt);
@@ -244,13 +253,18 @@ mod tests {
         })
         .unwrap();
         save_options(&rt, &s.id, &ChatOptions::default());
-        assert!(rt.store.setting_get(&options_key(&s.id)).unwrap().is_some());
+        let kept = [options_key(&s.id), super::super::bypass::bypass_key(&s.id), crate::trust::mods_key(&s.id)];
+        for key in &kept[1..] {
+            rt.store.setting_set(key, &serde_json::json!({})).unwrap();
+        }
+        assert!(kept.iter().all(|key| rt.store.setting_get(key).unwrap().is_some()));
 
-        crate::attachments::delete_chat(paths, db, &s.profile_id, &s.id).unwrap();
-        rt.store.setting_delete(&options_key(&s.id)).unwrap();
+        forget(&rt, &s.profile_id, &s.id).unwrap();
         assert!(db.get_session(&s.id).unwrap().is_none());
         assert!(!folder.exists(), "its attachments are gone");
-        assert!(rt.store.setting_get(&options_key(&s.id)).unwrap().is_none());
+        for key in &kept {
+            assert!(rt.store.setting_get(key).unwrap().is_none(), "{key} is gone");
+        }
     }
 
     #[test]
