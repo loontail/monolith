@@ -1,35 +1,84 @@
-// How the panel names a shell and a tab (W3-15).
+// How the panel names a shell and a tab (docs/design/redesign/shell.md 2.8).
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { ShellKind } from './shells';
+import { pathKey } from '$lib/layout/strip';
+import { plainTitle } from '$lib/layout/title';
 import type { ShellTab } from './panel.svelte';
+import type { ShellKind } from './shells';
 
-export const SHELL_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
-  pwsh: 'terminal.shell.pwsh',
-  windowsPowerShell: 'terminal.shell.windowsPowerShell',
-  cmd: 'terminal.shell.cmd',
-  gitBash: 'terminal.shell.gitBash',
-  wsl: 'terminal.shell.wsl',
+/** In the panel a PowerShell is a PowerShell, whichever runs (Settings keeps the two apart). */
+export const TAB_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
+  pwsh: 'shell.terminal.powershell',
+  windowsPowerShell: 'shell.terminal.powershell',
+  cmd: 'shell.terminal.cmd',
+  gitBash: 'shell.terminal.gitBash',
+  wsl: 'shell.terminal.wsl',
 };
 
-export function shellNameKey(kind: ShellKind | null): MessageKey {
-  return kind ? SHELL_NAMES[kind] : 'terminal.shell.unknown';
+export function tabShellKey(kind: ShellKind | null): MessageKey {
+  return kind ? TAB_NAMES[kind] : 'shell.terminal.unknown';
+}
+
+/** The longest title of a program in a tab. */
+const MAX_PROGRAM = 40;
+
+/**
+ * The titles a shell gives itself while it waits for a command, which say only where it is: Git
+ * Bash's `MINGW64:/c/src/app` (`$MSYSTEM:$PWD`), and bash's `user@host: ~/src` (Debian and Ubuntu;
+ * `user@host:~/src` elsewhere, a chroot's name in brackets before it).
+ */
+const PROMPT_TITLES = [
+  /^(?:MSYS|MINGW(?:32|64)|UCRT64|CLANG(?:32|64|ARM64)):\//u,
+  /^(?:\([^)]*\))?[^\s@:()]+@[^\s@:]+: ?[~/]/u,
+];
+
+/**
+ * A program's title worth showing in a tab: not the shell's own executable path (what PowerShell and
+ * cmd set at start; cmd keeps it in front of what it runs) nor the title of its prompt, 40
+ * characters at most; null shows the shell's name.
+ */
+export function shownTitle(title: string): string | null {
+  const clean = plainTitle(title).replace(/^[a-z]:\\[^<>"|?*]*?\.exe - /iu, '');
+  if (clean === '' || /\.exe$/iu.test(clean)) return null;
+  if (PROMPT_TITLES.some((prompt) => prompt.test(clean))) return null;
+  const characters = [...clean];
+  return characters.length > MAX_PROGRAM ? `${characters.slice(0, MAX_PROGRAM - 1).join('')}…` : clean;
+}
+
+/** A project, as far as a folder's name needs it. */
+export interface NamedFolder {
+  readonly name: string;
+  readonly path: string;
+}
+
+/** A folder's parts, for comparing. */
+const parts = (path: string): string[] => pathKey(path).split(/[\\/]/u).filter(Boolean);
+
+/**
+ * What a folder is called: the project whose folder holds it (the innermost one), else its own name.
+ */
+export function placeName(folder: string, projects: readonly NamedFolder[]): string {
+  const own = parts(folder);
+  let found: { name: string; depth: number } | null = null;
+  for (const project of projects) {
+    const root = parts(project.path);
+    const inside = root.length > 0 && root.every((part, i) => part === own[i]);
+    if (inside && root.length > (found?.depth ?? 0)) found = { name: project.name, depth: root.length };
+  }
+  return plainTitle(found?.name ?? folder.split(/[\\/]/u).findLast(Boolean) ?? folder);
 }
 
 /**
- * A program's title worth showing in a tab: not the shell's own executable path (what
- * PowerShell and cmd set at start), at most 40 characters; null shows the shell's name.
+ * A tab's name: its own, else what runs in it (the program's title, the shell's name) and where: the
+ * folder it started in, until the core says so the one it was asked to start in.
  */
-export function shownTitle(title: string): string | null {
-  // eslint-disable-next-line no-control-regex
-  const clean = title.replace(/[\x00-\x1f\x7f]/gu, '').trim();
-  if (clean === '' || /\.exe$/iu.test(clean)) return null;
-  return clean.length > 40 ? `${clean.slice(0, 39)}…` : clean;
-}
-
-/** The tab's label: the user's name, else its active pane's title, else the shell's name. */
-export function tabLabel(tab: ShellTab, nameOf: (kind: ShellKind | null) => string): string {
-  if (tab.name) return tab.name;
-  const pane = tab.panes.find((p) => p.id === tab.activePane) ?? tab.panes[0];
-  return shownTitle(pane?.title ?? '') ?? nameOf(pane?.kind ?? null);
+export function tabName(
+  tab: Pick<ShellTab, 'label' | 'title' | 'kind' | 'asked' | 'cwd'>,
+  nameOf: (kind: ShellKind | null) => string,
+  projects: readonly NamedFolder[],
+): string {
+  if (tab.label !== null) return plainTitle(tab.label);
+  const what = shownTitle(tab.title) ?? nameOf(tab.kind);
+  const folder = tab.cwd ?? tab.asked;
+  return folder === null ? what : `${what}, ${placeName(folder, projects)}`;
 }

@@ -137,8 +137,7 @@ export class LayoutStore {
   #lastProject = $state<ProjectId | null>(null);
   #chatProject: { id: SessionId; project: ProjectId } | null = null;
   #focus = $state.raw<{ panel: PanelId; focus: PanelFocus } | null>(null);
-  /** The stored tabs are in the strip: from here on it may be written. */
-  #restored = false;
+  #restored = $state(false);
   /** Removed projects with tabs that were asked about and are still there. */
   #held: readonly ProjectId[] = [];
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -164,6 +163,11 @@ export class LayoutStore {
   }
 
   // ---- The strip ----
+
+  /** The stored tabs are in the strip: from here on it may be written. */
+  get restored(): boolean {
+    return this.#restored;
+  }
 
   readonly tabs: readonly TabRef[] = $derived.by(() =>
     tabsOf(this.#strip, {
@@ -484,8 +488,12 @@ export class LayoutStore {
     this.#save();
   }
 
+  setTerminal(shown: boolean): void {
+    this.terminalOpen = shown;
+  }
+
   toggleTerminal(): void {
-    this.terminalOpen = !this.terminalOpen;
+    this.setTerminal(!this.terminalOpen);
   }
 
   setTerminalHeight(height: number, save = true): void {

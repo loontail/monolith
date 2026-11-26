@@ -10,7 +10,7 @@
   import Notices from './Notices.svelte';
   import { projectRow, sideGroups, sideRows } from './side';
   import SideList from './SideList.svelte';
-  import { noCore, readAgain } from './start';
+  import { noCore, readAgain, ready } from './start';
 
   const t = i18n.t;
 
@@ -99,7 +99,7 @@
   <NavRow
     icon={Plus}
     label={t('shell.tab.new')}
-    selected={layout.active.kind === 'new'}
+    selected={ready() && layout.active.kind === 'new'}
     onclick={() => ui.newChat()}
     class="shrink-0"
     data-side-row="new"
@@ -119,7 +119,7 @@
     label={t('shell.side.inbox')}
     aria-label={inboxName}
     count={waiting}
-    selected={layout.active.kind === 'inbox'}
+    selected={ready() && layout.active.kind === 'inbox'}
     onclick={() => ui.openInbox()}
     class="shrink-0"
     data-side-row="inbox"
