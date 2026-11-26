@@ -8,6 +8,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   chatBox,
+  chatMenuItem,
   clickAfterWord,
   findInChat,
   hoverWord,
@@ -403,20 +404,6 @@ export const scenes = {
     await page.getByRole('button', { name: 'Trust this folder' }).click();
     await pause(page, 5000);
   },
-  'live-worktree-remove': async (page) => {
-    await openLatestChat(page);
-    // A running chat blocks the removal: stop it first (the user's click).
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 2500);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
-    await pause(page, 1500);
-    await page.getByRole('checkbox', { name: /Checked/ }).click();
-    await pause(page);
-    await page.getByRole('button', { name: 'Remove worktree' }).click();
-    await pause(page, 2500);
-  },
 
   // W3-08 live (chat-structured.md 15), after live-start: a rename while the CLI runs
   // (rename_session; the sidebar row follows), a queued message taken back
@@ -519,8 +506,10 @@ export const scenes = {
   },
   'live-mode-launch': async (page) => {
     await openLatestChat(page);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    // Archive ends the idle process, and Undo brings the chat back without one.
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 1500);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await pause(page, 2500);
     // The send resumes the chat; the mode is picked while that launch runs.
     await typeInComposer(page, 'hello again');

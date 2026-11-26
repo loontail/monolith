@@ -5,7 +5,6 @@ import {
   attachImage,
   chatBox,
   mock,
-  openChatMenu,
   openModeMenu,
   openWork,
   pause,
@@ -200,12 +199,6 @@ export const scenes = {
   'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
   'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
-  'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
-    await pause(page, 500);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
-    await pause(page, 800);
-  }),
 
   // W2-07a: honest chips, the Fable confirmation, the Session popover, the account chip,
   // the BT-05 banner, the `/` menu and the home chips' labels.

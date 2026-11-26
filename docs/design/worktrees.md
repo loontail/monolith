@@ -120,7 +120,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
   - `worktree`: a repository project with branches, a post-checkout hook through `core.hooksPath`, `.worktreeinclude` files, a CLI worktree and the seeded worktree chat `mw1`;
   - `worktree-untrusted`: the project folder not trusted yet, so creation is refused;
   - `worktree-dirty`: changed and untracked files, so removal refuses.
-- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`, `worktree-remove-refused`.
+- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`; the removal's are Git's (`git-dialog-remove-worktree`, `git-remove-worktree`).
 
 ## fake-claude and tests
 
