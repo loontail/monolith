@@ -121,7 +121,8 @@ export const scenes = {
     await page.getByRole('tab', { name: 'Diff' }).click();
     await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Create repository' }).click();
-    await page.getByText('No changes').waitFor({ timeout: 10_000 });
+    // The file is looked up again: the new repository's diff of it shows.
+    await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
