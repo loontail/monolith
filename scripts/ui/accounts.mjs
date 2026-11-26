@@ -229,6 +229,25 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await pause(page, 200);
   }),
+  // A name that is taken: said under the field, in its column; the dialog does not move.
+  ...accounts('link-name-taken', '', async (page) => {
+    await openLink(page);
+    const dialog = page.locator('[data-link-account]');
+    const before = await dialog.boundingBox();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Claude Work');
+    await page.locator('[data-link-error]').waitFor();
+    await pause(page, 200);
+    const after = await dialog.boundingBox();
+    if (Math.abs((after?.y ?? 0) - (before?.y ?? 0)) > 0.5) throw new Error(`the dialog moved ${before?.y} → ${after?.y}`);
+    await expectThat(page, 'the error stands under the field', () => {
+      const field = document.querySelector('[data-measure="link-name"]')?.getBoundingClientRect();
+      const error = document.querySelector('[data-link-error]')?.getBoundingClientRect();
+      if (!field || !error) return 'one is missing';
+      if (Math.abs(error.left - field.left) > 0.5 || error.top < field.bottom) return `it is at ${error.left}, ${error.top}`;
+      return error.height < 20 || `it takes ${error.height} px`;
+    });
+  }),
   ...accounts('link-cli-missing', ',cli-missing', openLink),
   ...accounts('link-console', ',link-notfinished', async (page) => {
     await signIn(page, 2000);

@@ -607,6 +607,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
   /**
+   * Centred when it opens, then its top stays where it is while its content grows or shrinks (an
+   * error under a field comes and goes); a new `size` centres it again.
+   */
+  steady?: boolean;
+  /**
    * The first control of the content; the safe button (`data-safe`, else the footer's first), also
    * where the content has no control; or the footer's last.
    */
