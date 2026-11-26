@@ -709,7 +709,7 @@ class MockGit {
       folder: this.#folder,
       repos: this.repos.map((r) => ({ ...r.view, brief: this.detail(r).brief })),
       scanning: this.#world.flags.has('git-load'),
-      partial: false,
+      partial: this.#world.flags.has('git-partial'),
     };
   }
 
@@ -1405,6 +1405,7 @@ class MockGit {
 export const git: MockArea = {
   flags: {
     'git-repos': 'six repositories in the first project of the picture',
+    'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
     'git-foreign': 'the folder belongs to another Windows user',
     'git-load': 'the folder is being looked through',

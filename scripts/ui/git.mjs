@@ -364,6 +364,11 @@ export const scenes = {
     await pause(page, 300);
   }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
+  'git-partial': tab('git-repos,git-partial', async (page) => {
+    await page.locator('[data-git-tab] [data-git-repository]').click();
+    await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
+    await pause(page, 300);
+  }),
 
   // ---- Failures, questions, dialogs ----
   ...each('git-fail', FAILURES, (code) =>
