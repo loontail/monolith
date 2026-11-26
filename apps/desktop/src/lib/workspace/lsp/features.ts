@@ -29,11 +29,12 @@ import {
   serverDiagnostics,
   signatureHelp,
 } from '@codemirror/lsp-client';
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, Facet } from '@codemirror/state';
 import { type Command, EditorView, hoverTooltip, keymap, showDialog, type Tooltip } from '@codemirror/view';
 import { mount, unmount } from 'svelte';
 import HoverCard from '$lib/components/workspace/lsp/HoverCard.svelte';
 import { docOffset } from './edits';
+import { problemCard, stepProblem } from './problemCard';
 import type {
   ApplyWorkspaceEditResult,
   CodeAction,
@@ -80,6 +81,8 @@ export interface FeatureHost {
   pickAction(view: EditorView, actions: CodeAction[]): Promise<CodeAction | null>;
   /** The view's file may be edited. */
   writable(view: EditorView): boolean;
+  /** The user is about to jump to another place (back leads here). */
+  mark(): void;
   notify(kind: 'info' | 'error', text: string): void;
 }
 
@@ -329,6 +332,43 @@ function formatCommand(host: FeatureHost): Command {
   return (view) => (host.writable(view) ? formatDocument(view) : false);
 }
 
+/** A jump: the way back is kept. */
+const jump =
+  (host: FeatureHost, command: Command): Command =>
+  (view) => {
+    host.mark();
+    return command(view);
+  };
+
+// ---- What the editor's menu offers ----
+
+type EditorCommand = 'definition' | 'references' | 'rename' | 'quickFix' | 'format';
+
+/** The language server's commands for a text, and which of them it serves. */
+export interface EditorCommands extends Readonly<Record<EditorCommand, () => boolean>> {
+  readonly run: Readonly<Record<EditorCommand, Command>>;
+}
+
+export const editorCommands = Facet.define<EditorCommands>();
+
+function commandsOf(host: FeatureHost): EditorCommands {
+  const has = (provider: string) => () => serves(host.client, provider);
+  return {
+    definition: has('definitionProvider'),
+    references: has('referencesProvider'),
+    rename: has('renameProvider'),
+    quickFix: has('codeActionProvider'),
+    format: has('documentFormattingProvider'),
+    run: {
+      definition: jump(host, jumpToDefinition),
+      references: jump(host, findReferences),
+      rename: renameCommand(host),
+      quickFix: codeActionCommand(host),
+      format: formatCommand(host),
+    },
+  };
+}
+
 /** Nothing in the app is under 12 px; CodeMirror's own panels are in percent. */
 const SMALL = 'var(--fs-caption)';
 
@@ -346,12 +386,13 @@ const theme = EditorView.theme({
   '.cm-lintRange-error': { textDecorationColor: 'var(--error-text)' },
   '.cm-lintRange-warning': { textDecorationColor: 'var(--attention-text)' },
   '.cm-lintRange-info, .cm-lintRange-hint': { textDecorationColor: 'var(--fg-faint)' },
+  // In the edge left of the numbers (editor/theme.ts), beside the middle of its line.
   '.cm-lint-marker': {
     width: '8px',
     height: '8px',
     borderRadius: '50%',
     content: 'none',
-    margin: '6px 0 0 4px',
+    margin: 'calc((var(--lh-code) - 8px) / 2) auto 0',
   },
   '.cm-lint-marker-error': { backgroundColor: 'var(--error-fill)' },
   '.cm-lint-marker-warning': {
@@ -397,19 +438,23 @@ const theme = EditorView.theme({
 
 /** Everything a server's client adds to the buffers it serves (LSPClient `extensions`). */
 export function clientExtensions(host: FeatureHost): (Extension | LSPClientExtension)[] {
+  const commands = commandsOf(host);
   return [
     capabilities,
+    editorCommands.of(commands),
     serverDiagnostics(),
     lintGutter(),
+    problemCard(),
     hoverTooltip(hoverSource, { hideOn: (tr) => tr.docChanged, hoverTime: 350 }),
     signatureHelp(),
     keymap.of([
-      { key: 'F12', run: jumpToDefinition, preventDefault: true },
-      { key: 'Mod-F12', run: jumpToImplementation, preventDefault: true },
-      { key: 'Shift-F12', run: findReferences, preventDefault: true },
-      { key: 'F2', run: renameCommand(host), preventDefault: true },
-      { key: 'Shift-Alt-f', run: formatCommand(host), preventDefault: true },
-      { key: 'Mod-.', run: codeActionCommand(host), preventDefault: true },
+      { key: 'F12', run: commands.run.definition, preventDefault: true },
+      { key: 'Mod-F12', run: jump(host, jumpToImplementation), preventDefault: true },
+      { key: 'Shift-F12', run: commands.run.references, preventDefault: true },
+      { key: 'F2', run: commands.run.rename, preventDefault: true },
+      { key: 'Shift-Alt-f', run: commands.run.format, preventDefault: true },
+      { key: 'Mod-.', run: commands.run.quickFix, preventDefault: true },
+      { key: 'F8', run: stepProblem(1), shift: stepProblem(-1), preventDefault: true },
     ]),
     theme,
     // Language servers never edit a read-only view through lsp-client's own paths either.
