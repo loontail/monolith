@@ -3,11 +3,12 @@
   // chat's process runs and something in the list can be stopped. It asks first with the list of what
   // stops; on the click every running row of Working and Background gets its own Stop, children
   // before parents, and reads "Stopping…" until its end. The chat's own turn and its schedules stay.
+  // The view of one agent, command or schedule has no "Stop all" (2.2): it has its own Stop.
   import { agentsView, firstLine, stoppables, type AgentNode, type CommandNode } from '$lib/agents/model';
   import { agentTitle } from '$lib/agents/words';
   import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions } from '$lib/stores';
+  import { sessions, ui } from '$lib/stores';
   import type { PanelContext } from '../shell/registry';
   import StopAllDialog, { type StopRow } from './StopAllDialog.svelte';
 
@@ -15,7 +16,13 @@
   const t = i18n.t;
 
   let session = $derived(context.session);
-  let stoppable = $derived(session?.running ? stoppables(agentsView(session)) : []);
+  let view = $derived(session?.running ? agentsView(session) : null);
+  /** The panel shows one item's view: what the body opens, a key of this chat that is still there. */
+  let viewing = $derived.by(() => {
+    const key = ui.agentKey;
+    return !!view && !!key && key.chatId === session?.id && view.find(key.key) !== undefined;
+  });
+  let stoppable = $derived(view && !viewing ? stoppables(view) : []);
   let open = $state(false);
   /** What the dialog lists: the rows as they were when it opened. */
   let asked = $state.raw<(AgentNode | CommandNode)[]>([]);

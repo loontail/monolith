@@ -294,4 +294,25 @@ describe('"Stop all"', () => {
       expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
     expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
   });
+
+  it('stands in the list’s header only, not over one agent, command or schedule', async () => {
+    const { id, item } = await panel();
+    show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    for (const key of ['a1', 'b1', 'cron:x']) {
+      ui.showAgent(id, key);
+      await settle();
+      expect(document.querySelector('[data-agents-stop-all]'), key).toBeNull();
+    }
+    // An item that is gone is no view: the list and its "Stop all" are back.
+    ui.showAgent(id, 'gone');
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    ui.showAgent(id, null);
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    // The command's view read its output; nothing stopped.
+    expect(calls).toEqual(['taskOutput:b1:click']);
+  });
 });
