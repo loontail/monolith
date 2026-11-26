@@ -407,6 +407,7 @@ interface ButtonProps extends HTMLButtonAttributes {
   chevron?: boolean;                         // opens a menu
   hint?: string;                             // "Ctrl Enter" after the label, 12/500, opacity .65
   full?: boolean; busy?: boolean; pressed?: boolean;
+  steady?: boolean;                          // ghost: keeps its look at rest while its menu is open
   why?: string;                              // disabled with a reason: aria-disabled, tooltip, click does nothing
 }
 ```
@@ -645,7 +646,7 @@ interface MenuRootProps { $open?: boolean; kind: 'pick' | 'action'; children: Sn
 interface MenuContentProps { width?: number; side?: Side; align?: Align; offset?: number; label?: string; children: Snippet }
 interface MenuItemProps { icon?: IconComponent; leading?: Snippet; children: Snippet; detail?: string; tone?: Tone | 'faint'; keys?: string; more?: boolean; danger?: boolean; disabled?: boolean; why?: string; busy?: boolean; onselect: (e: Event) => void }
 interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> { value: string; mark?: MarkState; onselect?: () => void }
-interface PopoverContentProps { width?: number; pad?: 'list' | 'info'; side?: Side; align?: Align; offset?: number; label: string; initialFocus?: 'first' | 'none'; children: Snippet }
+interface PopoverContentProps { width?: number; pad?: 'list' | 'info'; side?: Side; align?: Align; offset?: number; label: string; initialFocus?: 'first' | 'none'; anchor?: HTMLElement | null; keep?: HTMLElement | null; children: Snippet }   // `keep`: what a press does not close it from (default: the anchor with `initialFocus: 'none'`, the field its rows belong to); a press in an anchor that only places it closes it and the focus goes where it pressed
 interface PickItemProps { value: string; label: string; match?: [number, number][]; hint?: string; detail?: string; path?: string; icon?: IconComponent; leading?: Snippet; right?: Snippet; disabled?: boolean; onselect: () => void }
 interface TipProps { text: string; keys?: readonly string[]; side?: Side; off?: boolean; children: Snippet<[{ props: Record<string, unknown> }]> }
 interface ConfirmDialogProps { $open: boolean; title: string; text?: string; confirm: { label: string; danger?: boolean; busy?: boolean }; cancelLabel?: string; settleMs?: number; onconfirm: (e: UserEvent) => void; oncancel: () => void; children?: Snippet }
