@@ -161,7 +161,8 @@
   {#each APP_DIALOGS as dialog (dialog.id)}
     <dialog.component />
   {/each}
-  {#if !layout.sideBar}<Notices floating />{/if}
+  <!-- Without the side bar, and over a dialog. -->
+  <Notices place="floating" />
 </Tooltip.Provider>
 
 <style>

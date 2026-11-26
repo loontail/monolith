@@ -101,6 +101,7 @@
     label={t('shell.tab.new')}
     selected={layout.active.kind === 'new'}
     onclick={() => ui.newChat()}
+    class="shrink-0"
     data-side-row="new"
     data-measure="side-row"
   />
@@ -109,6 +110,7 @@
     label={t('shell.key.search')}
     keys={keymap.caps('search').join(' ') || undefined}
     onclick={() => ui.openSearch()}
+    class="shrink-0"
     data-side-row="search"
     data-measure="side-row"
   />
@@ -119,6 +121,7 @@
     count={waiting}
     selected={layout.active.kind === 'inbox'}
     onclick={() => ui.openInbox()}
+    class="shrink-0"
     data-side-row="inbox"
     data-measure="side-row"
   />
@@ -134,42 +137,45 @@
     />
   </div>
 
-  {#if !app.loaded}
-    <div class="flex h-[30px] shrink-0 items-center px-2.5"><LoadingState scale="row" /></div>
-  {:else if noCore()}
-    <!-- The core never answered: the centre says so, with the one Try again. -->
-  {:else if app.lists === null}
-    <!-- What the core did not say is not "none". -->
-    <div class="shrink-0 px-2.5 py-1" data-side-failed>
-      <ErrorState
-        scale="row"
-        class="flex-wrap"
-        text={t('shell.side.failed')}
-        actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
-      />
-    </div>
-  {:else if app.projects.length === 0}
-    <NavRow
-      icon={Plus}
-      label={t('shell.side.addProject')}
-      onclick={() => void addProject()}
-      data-side-row="add"
-    />
-  {:else}
-    <SideList bind:this={list} {rows} />
-  {/if}
-
-  <div class="mt-auto flex min-h-0 shrink-0 flex-col">
-    <Notices />
-    <div class="border-t border-line pt-2">
+  <!-- The list, and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
+       the rest. -->
+  <div class="flex min-h-0 flex-1 flex-col gap-px" data-measure="side-middle">
+    {#if !app.loaded}
+      <div class="flex h-[30px] shrink-0 items-center px-2.5"><LoadingState scale="row" /></div>
+    {:else if noCore()}
+      <!-- The core never answered: the centre says so, with the one Try again. -->
+    {:else if app.lists === null}
+      <!-- What the core did not say is not "none". -->
+      <div class="shrink-0 px-2.5 py-1" data-side-failed>
+        <ErrorState
+          scale="row"
+          class="flex-wrap"
+          text={t('shell.side.failed')}
+          actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
+        />
+      </div>
+    {:else if app.projects.length === 0}
       <NavRow
-        icon={Sliders}
-        label={t('shell.side.settings')}
-        selected={ui.settings.open}
-        onclick={() => ui.openSettings()}
-        data-side-row="settings"
-        data-measure="side-row"
+        icon={Plus}
+        label={t('shell.side.addProject')}
+        onclick={() => void addProject()}
+        class="shrink-0"
+        data-side-row="add"
       />
-    </div>
+    {:else}
+      <SideList bind:this={list} {rows} />
+    {/if}
+    <Notices place="side" />
+  </div>
+
+  <div class="shrink-0 border-t border-line pt-2">
+    <NavRow
+      icon={Sliders}
+      label={t('shell.side.settings')}
+      selected={ui.settings.open}
+      onclick={() => ui.openSettings()}
+      data-side-row="settings"
+      data-measure="side-row"
+    />
   </div>
 </aside>
