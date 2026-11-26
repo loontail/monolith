@@ -16,6 +16,8 @@
     removed,
     binary = false,
     selected = false,
+    label,
+    tab,
     action,
     onclick,
     class: className,
@@ -34,6 +36,8 @@
 >
   <Pressable
     inset
+    tabindex={tab}
+    aria-label={label}
     aria-current={selected ? 'true' : undefined}
     class={[
       'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
@@ -61,6 +65,7 @@
       label={action.label}
       icon={action.icon}
       iconSize={15}
+      tabindex={tab}
       busy={action.busy}
       why={action.why}
       onclick={action.onclick}

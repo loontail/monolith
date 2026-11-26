@@ -231,19 +231,6 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
         needsConfirm: [],
         cliWorktrees: [],
       }),
-    gitHooks: () =>
-      ok({
-        hooksDir: 'C:\\src\\atlas\\.git\\hooks',
-        trustScope: 'project',
-        trusted: true,
-        worktreeId: null,
-        writes: [],
-      }),
-    gitStage: () => ok(repoDetail()),
-    gitUnstage: () => ok(repoDetail()),
-    gitCommit: () => ok({ commit: OID, detail: repoDetail() }),
-    gitSwitch: () => ok(repoDetail()),
-    gitBranchCreate: () => ok(repoDetail()),
     ...over,
   };
 }

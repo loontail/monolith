@@ -6,7 +6,6 @@ import { area } from './area';
 export const layout = area(['layout.'], {
   'layout.tab.unsaved': 'Unsaved changes',
   'layout.files': 'Files',
-  'layout.git': 'Git',
   'layout.search': 'Search',
   'layout.files.root': 'Folder',
   'layout.files.refresh': 'Look again',

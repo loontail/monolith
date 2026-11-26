@@ -361,9 +361,19 @@ export const openGitPanel = async (page) => {
   await page.keyboard.press('Enter');
   await pause(page, 1200);
   await openPanel(page, 'changes');
-  // The first ask lists the repositories.
-  await page.locator('[data-git-panel] [data-git-repo]').first().waitFor({ timeout: 30_000 });
+  // The first ask lists the repositories: the panel shows one, or why there is none.
+  await page
+    .locator('[data-git-pane="panel"], [data-panel="changes"] [data-git-state]:not([data-git-state="looking"])')
+    .first()
+    .waitFor({ timeout: 30_000 });
   await pause(page, 800);
+};
+/** The Git tab of the project of the chat in view (Ctrl+Shift+G), with its first rows. */
+export const openGitTab = async (page) => {
+  await openGitPanel(page);
+  await page.keyboard.press('Control+Shift+KeyG');
+  await page.locator('[data-git-tab]:visible [data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
 };
 /** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
 export const redactUser = async (page) => {

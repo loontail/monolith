@@ -1,0 +1,59 @@
+<script lang="ts">
+  // A tag at a commit (docs/design/redesign/git.md 2.9): with a message it is an annotated one.
+  import { Button, Dialog, Field, Input, Textarea } from '$lib/components/ui';
+  import { validName } from '$lib/git/names';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+
+  interface Props {
+    open: boolean;
+    repo: RepoState;
+    commit: string;
+    onclose: () => void;
+  }
+
+  let { open, repo, commit, onclose }: Props = $props();
+  const t = i18n.t;
+  const form = $props.id();
+
+  let name = $state('');
+  let message = $state('');
+  let error = $derived.by(() => {
+    const text = name.trim();
+    if (text === '') return null;
+    if (!validName(text)) return t('git.dialog.badName');
+    return repo.refs?.tags.some((tag) => tag.name === text) ? t('git.dialog.takenTag') : null;
+  });
+  let valid = $derived(name.trim() !== '' && error === null);
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!valid) return;
+    onclose();
+    void repo.act({
+      op: 'tagCreate',
+      name: name.trim(),
+      commit,
+      message: message.trim() === '' ? null : message.trim(),
+    });
+  }
+</script>
+
+<Dialog {open} title={t('git.dialog.tag')} size="sm" {onclose}>
+  <form id={form} class="grid gap-4" onsubmit={submit}>
+    <Field label={t('git.dialog.name')} {error}>
+      {#snippet children({ id, describedby, invalid })}
+        <Input bind:value={name} {id} {invalid} maxlength={255} aria-describedby={describedby} />
+      {/snippet}
+    </Field>
+    <Field label={t('git.dialog.tagMessage')}>
+      {#snippet children({ id })}
+        <Textarea bind:value={message} {id} maxHeight={160} placeholder={t('git.dialog.optional')} />
+      {/snippet}
+    </Field>
+  </form>
+  {#snippet actions()}
+    <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
+    <Button type="submit" {form} variant="primary" disabled={!valid}>{t('git.dialog.create')}</Button>
+  {/snippet}
+</Dialog>
