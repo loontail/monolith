@@ -63,6 +63,9 @@
   <Menu.Pick value="personal" mark="needsYou" onselect={() => log('personal')}>Claude Personal</Menu.Pick>
   <Menu.Pick value="off" why="Off for Claude Work chats">Claude Client</Menu.Pick>
   <Menu.Pick value="busy" busy>Claude Shared</Menu.Pick>
+  <Menu.Pick value="side" detail="Signing in" tone="attention" working onselect={() => log('side')}>
+    Claude Side
+  </Menu.Pick>
 {/snippet}
 
 <Menu.Root kind="pick">

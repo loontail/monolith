@@ -115,3 +115,24 @@ describe('session sub-stores (W2-00b)', () => {
     expect(session.retrying).toBeNull();
   });
 });
+
+describe('the draft’s account (accounts-settings.md 2.14)', () => {
+  it('is picked for its project only, and ends with it or with the chat’s start', () => {
+    const { store } = setup();
+    const home = store.home;
+    home.pickAccount('work1234', 'p1');
+    expect(home.pickFor('p1')).toBe('work1234');
+    // Another project's draft does not take it.
+    expect(home.pickFor('p2')).toBeNull();
+    home.inProject('p1');
+    expect(home.pickFor('p1')).toBe('work1234');
+    // The draft moved: the pick is over, also back in its project.
+    home.inProject('p2');
+    expect(home.accountPick).toBeNull();
+    expect(home.pickFor('p1')).toBeNull();
+
+    home.pickAccount('work1234', 'p1');
+    home.draftRequest('p1', 'work1234', 'default').onStarted?.('s9');
+    expect(home.accountPick).toBeNull();
+  });
+});

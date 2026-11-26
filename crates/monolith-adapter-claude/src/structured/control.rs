@@ -13,7 +13,8 @@
 //!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
 //!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
 //!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); a Context
-//!   view's `mcp_status` by its schedule (`McpWatch`).
+//!   view's `mcp_status` by its schedule (`McpWatch`); an account's limits (`get_usage`) at most
+//!   once a minute, for the account menu or the account's page the user opened.
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
@@ -126,10 +127,10 @@ impl ControlSubtype {
         }
     }
 
-    /// The class of every subtype, one row each (the ADR's table). `get_usage` makes the
-    /// CLI call the plan-usage endpoint, so it needs a click although it only reads;
-    /// `get_context_usage` is read-only in its `summary` detail (`full` makes token-count
-    /// API calls and is never built as a [`ReadRequest`]).
+    /// The class of every subtype, one row each (the ADR's table). `get_usage` only reads, but
+    /// the CLI calls the plan-usage endpoint for it: a view gets it at most once a minute
+    /// ([`ControlSubtype::min_interval`]); `get_context_usage` is read-only in its `summary`
+    /// detail (`full` makes token-count API calls and is never built as a [`ReadRequest`]).
     pub fn class(self) -> ControlClass {
         use ControlClass::{Launch, ReadOnly, UserAction};
         match self {
@@ -145,7 +146,7 @@ impl ControlSubtype {
             ControlSubtype::McpReconnect => UserAction,
             ControlSubtype::McpReadResource => ReadOnly,
             ControlSubtype::GetContextUsage => ReadOnly,
-            ControlSubtype::GetUsage => UserAction,
+            ControlSubtype::GetUsage => ReadOnly,
             ControlSubtype::ReloadPlugins => UserAction,
             ControlSubtype::ReloadSkills => UserAction,
             ControlSubtype::ReloadOutputStyles => UserAction,
@@ -452,9 +453,6 @@ pub enum UserRequest {
     CancelAsyncMessage {
         message_uuid: String,
     },
-    /// "Check plan usage" (W3-05): the CLI calls the plan-usage endpoint for it, so only on
-    /// that click; `skip_behaviors` leaves out what Monolith does not show.
-    GetUsage,
     /// Turns on one MCP server that the CLI keeps off for the project (`mcp_toggle`). There is
     /// no request that turns one off: the CLI records it per project, for every chat of it.
     McpEnable {
@@ -482,7 +480,6 @@ impl UserRequest {
             UserRequest::StopTask { .. } => ControlSubtype::StopTask,
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
-            UserRequest::GetUsage => ControlSubtype::GetUsage,
             UserRequest::McpEnable { .. } => ControlSubtype::McpToggle,
             UserRequest::McpReconnect { .. } => ControlSubtype::McpReconnect,
             UserRequest::ReloadPlugins { .. } => ControlSubtype::ReloadPlugins,
@@ -514,7 +511,6 @@ impl UserRequest {
             UserRequest::CancelAsyncMessage { message_uuid } => {
                 json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
-            UserRequest::GetUsage => json!({ "subtype": "get_usage", "skip_behaviors": true }),
             // shape: the Python SDK's `mcp_toggle` / `mcp_reconnect` (extensions.md §1.5).
             UserRequest::McpEnable { server } => {
                 json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": true })
@@ -539,6 +535,8 @@ pub enum ReadRequest {
     /// response's usage and local estimates. `full` makes token-count API calls; it has no
     /// variant, so it cannot be built (ADR 0009).
     GetContextUsage,
+    /// The account's plan windows ([`ChatSession::plan_usage`]).
+    GetUsage,
     /// An MCP App resource (`ui://` URIs; MCP Apps widgets, untrusted content).
     McpReadResource {
         server: String,
@@ -559,6 +557,7 @@ impl ReadRequest {
         match self {
             ReadRequest::GetSettings => ControlSubtype::GetSettings,
             ReadRequest::GetContextUsage => ControlSubtype::GetContextUsage,
+            ReadRequest::GetUsage => ControlSubtype::GetUsage,
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
@@ -578,6 +577,8 @@ impl ReadRequest {
         match self {
             ReadRequest::GetSettings => json!({ "subtype": "get_settings" }),
             ReadRequest::GetContextUsage => json!({ "subtype": "get_context_usage", "detail": "summary" }),
+            // What Monolith does not show is left out.
+            ReadRequest::GetUsage => json!({ "subtype": "get_usage", "skip_behaviors": true }),
             ReadRequest::McpReadResource { server, uri } => {
                 json!({ "subtype": "mcp_read_resource", "serverName": server, "uri": uri })
             }
@@ -598,6 +599,7 @@ impl ControlSubtype {
             ControlSubtype::GetTaskOutput => Some(Duration::from_secs(2)),
             ControlSubtype::GetSettings | ControlSubtype::GetContextUsage => Some(Duration::from_secs(1)),
             ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
+            ControlSubtype::GetUsage => Some(Duration::from_secs(60)),
             _ => None,
         }
     }
@@ -1229,17 +1231,20 @@ impl ChatSession {
         reads
     }
 
-    /// "Check plan usage" (W3-05): `get_usage`, only on that click, because the CLI calls
-    /// the plan-usage endpoint for it (class [`ControlClass::UserAction`]; hard constraint
-    /// 12: Monolith itself calls nothing). The reply's windows are published as
-    /// `planUsageReported` ([`stream::usage::plan_usage`]) and returned; everything else in
-    /// it is dropped unread.
-    pub async fn check_plan_usage(&self) -> Result<Value, CoreError> {
-        let by = UserAction::clicked("session_check_plan_usage");
+    /// The account's plan usage (`get_usage`): on the user's click, or for an account view the
+    /// user opened and sees, then at most once a minute ([`ControlSubtype::min_interval`]; sooner
+    /// it is `tooSoon` and nothing is written). The CLI calls the plan-usage endpoint for it (hard
+    /// constraint 12: Monolith itself calls nothing). The reply's windows are published as
+    /// `planUsageReported` ([`stream::usage::plan_usage`]) and returned; everything else in it is
+    /// dropped unread.
+    pub async fn plan_usage(&self, by: ReadGrant) -> Result<Value, CoreError> {
         let proc = self.ready_proc().ok_or_else(|| policy("notRunning", "no process runs"))?;
-        let r =
-            self.shared.client(&proc).user(&by, UserRequest::GetUsage, self.shared.options.chat_control_timeout).await;
-        let reply = r.map_err(|e| self.refusal(ControlSubtype::GetUsage, e))?;
+        let timeout = self.shared.options.chat_control_timeout;
+        let reply = match self.shared.client(&proc).read(by, ReadRequest::GetUsage, timeout).await {
+            Ok(reply) => reply,
+            Err(ControlError::TooSoon) => return Err(policy("tooSoon", "the plan usage was asked for just now")),
+            Err(e) => return Err(self.refusal(ControlSubtype::GetUsage, e)),
+        };
         let usage = stream::usage::plan_usage(&reply);
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("planUsageReported".into()), usage.clone())]);
         Ok(usage)
@@ -1318,7 +1323,7 @@ mod tests {
             (ControlSubtype::McpReconnect, "mcp_reconnect", User),
             (ControlSubtype::McpReadResource, "mcp_read_resource", ReadOnly),
             (ControlSubtype::GetContextUsage, "get_context_usage", ReadOnly),
-            (ControlSubtype::GetUsage, "get_usage", User),
+            (ControlSubtype::GetUsage, "get_usage", ReadOnly),
             (ControlSubtype::ReloadPlugins, "reload_plugins", User),
             (ControlSubtype::ReloadSkills, "reload_skills", User),
             (ControlSubtype::ReloadOutputStyles, "reload_output_styles", User),
@@ -1356,7 +1361,6 @@ mod tests {
             UserRequest::BackgroundTasks { tool_use_id: None },
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
             UserRequest::CancelAsyncMessage { message_uuid: "u1".into() },
-            UserRequest::GetUsage,
             UserRequest::McpEnable { server: "docs".into() },
             UserRequest::McpReconnect { server: "docs".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::skills(serde_json::Map::new())),
@@ -1369,6 +1373,7 @@ mod tests {
         let read = [
             ReadRequest::GetSettings,
             ReadRequest::GetContextUsage,
+            ReadRequest::GetUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
@@ -1542,7 +1547,7 @@ mod tests {
             "{\"request\":{\"detail\":\"summary\",\"subtype\":\"get_context_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         assert_eq!(
-            wire("r1", UserRequest::GetUsage.body()),
+            wire("r1", ReadRequest::GetUsage.body()),
             "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         // The MCP status, and a server on again (the Python SDK's names).
@@ -1623,6 +1628,7 @@ mod tests {
         let reads = [
             ReadRequest::GetSettings,
             ReadRequest::GetContextUsage,
+            ReadRequest::GetUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
@@ -1636,7 +1642,6 @@ mod tests {
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
             UserRequest::RenameSession { title: "t".into() },
             UserRequest::CancelAsyncMessage { message_uuid: "u".into() },
-            UserRequest::GetUsage,
         ];
         assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         // A `UserRequest` goes out only through `ControlClient::user`, which takes the proof.
@@ -1701,7 +1706,6 @@ mod tests {
                     "stop_process",
                     "rename",
                     "send_now",
-                    "check_plan_usage",
                 ],
             ),
             (".send_initialize(", &["spawn"]),

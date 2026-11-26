@@ -1,18 +1,20 @@
-// Hard constraint 5 (accounts are identities, not capacity), W3-04 "Accept": every refusal,
-// rate-limit and `creditsRequired` notice renders no account action and names no other
-// account; "Continue in another account…" exists only in the composer's account chip and
-// the chat menu; nothing a limit, an error or a refusal shows can pick an account or change
-// the default. Renders on the server (the markup), and scans the UI sources.
+// Hard constraint 5 (accounts are identities, not capacity; accounts-settings.md 5.6 R1-R5): the
+// limit line, refusals, notices, toasts and the Inbox name no account but their own and offer no
+// account action (R1); nothing outside the account menu and Settings acts on an account (R2); the
+// menu's order and what it offers do not follow limits (R3); only a chat that started writes the
+// project's memory (R4); nothing picks an account by usage, limits, errors or free slots (R5).
+// Renders on the server (the markup), and scans the UI and core sources.
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import { resolveAccount } from '$lib/accounts/resolve';
 import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, NoticeItem } from '$lib/chat/timeline.svelte';
 import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
 import UsageTab from '$lib/components/context/UsageTab.svelte';
 import RefusalCard from '$lib/components/session/RefusalCard.svelte';
-import type { Value } from '$lib/ipc/client';
-import type { CommandError, SessionEvent } from '$lib/runtime/types';
+import type { SessionListItem, Value } from '$lib/ipc/client';
+import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
 import { REFUSAL_CODES } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
@@ -22,7 +24,7 @@ const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
   render(SlotHarness, { props: { component, props } }).body;
 /** Words that offer another account, a switch or a move (sign-in of the same account is not). */
 const ACCOUNT_ACTIONS =
-  /another account|other account|switch account|move to|continue in|use account|new chats use|add an account|add account|default for new chats/iu;
+  /another account|other account|switch account|move to|continue in|use account|new chats use|link an ai account|link account|add account|default for new chats/iu;
 /** Labels of accounts other than the chat's own ("Work"). */
 const OTHER_ACCOUNTS = /Personal|Client project|Old laptop/u;
 const buttons = (markup: string): string[] =>
@@ -51,7 +53,7 @@ function ev(kind: string, payload: Record<string, Value>): SessionEvent {
   };
 }
 
-describe('C5: refusals and limit notices offer no account', () => {
+describe('R1: refusals and limit notices offer no account', () => {
   it('every refusal code renders no account action and no other account', () => {
     expect(REFUSAL_CODES.length).toBeGreaterThan(15);
     for (const code of [...REFUSAL_CODES, 'somethingNew']) {
@@ -85,7 +87,7 @@ describe('C5: refusals and limit notices offer no account', () => {
     }
   });
 
-  it('the plan limits and a creditsRequired notice offer no account', () => {
+  it('a limit, the Usage tab and a creditsRequired notice in the chat offer no account', () => {
     const session = new LiveSession('s1');
     const events = [
       ev('usageUpdated', { input: 10, output: 20, contextTokens: 1200 }),
@@ -104,6 +106,7 @@ describe('C5: refusals and limit notices offer no account', () => {
     const usage = show(UsageTab, { session });
     expect(usage).toContain('Tokens by model');
     expect(usage).not.toMatch(ACCOUNT_ACTIONS);
+    expect(usage).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
     // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
     expect(usage.split('<button').length - 1).toBe(1);
     expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
@@ -124,45 +127,41 @@ describe('C5: refusals and limit notices offer no account', () => {
 const SOURCES = Object.fromEntries(
   Object.entries(
     import.meta.glob<string>(
-      ['/src/lib/**/*.{ts,svelte}', '!/src/lib/**/*.test.ts', '!/src/lib/ipc/bindings.ts'],
-      {
-        query: '?raw',
-        import: 'default',
-        eager: true,
-      },
+      [
+        '/src/lib/**/*.{ts,svelte}',
+        '!/src/lib/**/*.test.ts',
+        '!/src/lib/ipc/bindings.ts',
+        '!/src/lib/dev/**',
+      ],
+      { query: '?raw', import: 'default', eager: true },
     ),
   ).map(([path, text]) => [path.replace('/src/lib/', ''), text]),
 );
+/** The core's sources, before their tests. */
+const CORE = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('/src-tauri/src/**/*.rs', { query: '?raw', import: 'default', eager: true }),
+  ).map(([path, text]) => [path.replace('/src-tauri/src/', ''), text.split('#[cfg(test)]')[0] ?? '']),
+);
+const uses = (pattern: RegExp) =>
+  Object.keys(SOURCES)
+    .filter((p) => !p.startsWith('i18n/') && pattern.test(SOURCES[p] ?? ''))
+    .sort();
 
-describe('C5: where an account can change (source scan)', () => {
+describe('R1-R5: where an account can change (source scan)', () => {
   it('scans the sources', () => {
     expect(Object.keys(SOURCES).length).toBeGreaterThan(200);
-    expect(SOURCES['components/composer/AccountChip.svelte']).toBeDefined();
+    expect(SOURCES['components/accounts/AccountMenu.svelte']).toBeDefined();
+    expect(Object.keys(CORE).length).toBeGreaterThan(40);
   });
 
-  it('"Continue in another account…" exists only in the chip and the chat menu', () => {
-    const offering = Object.keys(SOURCES).filter(
-      (p) => !p.startsWith('i18n/') && SOURCES[p]?.includes("'account.chat.continueElsewhere'"),
-    );
-    expect(offering.sort()).toEqual([
-      'components/accounts/ContinueAccountItem.svelte',
-      'components/composer/AccountChip.svelte',
-    ]);
-    const registering = Object.keys(SOURCES).filter((p) =>
-      /import ContinueAccountItem\b/u.test(SOURCES[p] ?? ''),
-    );
-    expect(registering).toEqual(['components/chat/header/slots.ts']);
-    const chips = Object.keys(SOURCES).filter((p) => /import AccountChip\b/u.test(SOURCES[p] ?? ''));
-    expect(chips).toEqual(['components/composer/slots.ts']);
-  });
-
-  it('refusal, limit, notice and warning UI never picks an account or the default', () => {
-    const switching =
-      /ui\.defaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|accounts\.live|accounts\.list|HomeAccountChip/u;
+  it('R1: what a limit, a refusal, a notice or a toast shows never names or offers an account', () => {
+    const acting =
+      /accounts\.(live|list|resolve|openLink|signInAgain|ask)|linkAccount|pickAccount|AccountMenu/u;
     const limitUi = Object.keys(SOURCES).filter(
       (p) =>
         p.startsWith('components/') &&
-        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert/u.test(p.split('/').pop() ?? '') &&
+        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|Inbox/u.test(p.split('/').pop() ?? '') &&
         p.endsWith('.svelte'),
     );
     expect(limitUi).toEqual(
@@ -172,29 +171,110 @@ describe('C5: where an account can change (source scan)', () => {
         'components/chat/rows/NoteRow.svelte',
         'components/context/UsageTab.svelte',
         'components/composer/WarningBanner.svelte',
+        'components/inbox/InboxView.svelte',
       ]),
     );
-    for (const path of limitUi) expect(SOURCES[path], path).not.toMatch(switching);
-    // Every file that reads limits or credits leaves accounts alone.
-    for (const [path, text] of Object.entries(SOURCES))
-      if (/rateLimit|creditsRequired|credits_required/u.test(text) && !path.startsWith('dev/'))
-        expect(text, path).not.toMatch(/ui\.defaultProfile|pickAccount|setProjectDefault/u);
+    for (const path of limitUi) expect(SOURCES[path], path).not.toMatch(acting);
+    // The toast of a reset names its own account only.
+    const notify = CORE['notifications.rs'] ?? '';
+    expect(notify).toContain('fn limit_text(');
+    expect(
+      notify.slice(notify.indexOf('fn limit_text('), notify.indexOf('fn limit_text(') + 600),
+    ).not.toMatch(/list_profiles|other/u);
   });
 
-  it('no account is the default of every new chat: nothing reads or writes one', () => {
-    const users = Object.keys(SOURCES).filter((p) =>
-      /\bdefaultProfile\b|\bsetDefaultProfile\b|\bdefaultView\b/u.test(SOURCES[p] ?? ''),
-    );
-    expect(users).toEqual([]);
+  it('R2: only the account menu and Settings act on accounts', () => {
+    expect(uses(/accounts\.openLink\(|linkAccount\(/u)).toEqual([
+      'components/Home.svelte',
+      'components/accounts/AccountMenu.svelte',
+      'components/settings/accounts/AccountsPage.svelte',
+      'components/shell/commands.ts',
+      'stores/index.ts',
+    ]);
+    expect(uses(/accounts\.ask\(/u)).toEqual([
+      'components/accounts/SignInCard.svelte',
+      'components/settings/accounts/AccountsPage.svelte',
+    ]);
+    expect(uses(/import AccountMenu\b/u)).toEqual([
+      'components/accounts/AccountChip.svelte',
+      'components/accounts/DraftAccountChip.svelte',
+    ]);
+    expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
+    expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/Composer.svelte']);
+    // Signing in again is that account's own, from where it says so.
+    expect(uses(/accounts\.signInAgain\(/u)).toEqual([
+      'components/ChatView.svelte',
+      'components/Composer.svelte',
+      'components/Home.svelte',
+      'components/accounts/AccountMenu.svelte',
+      'components/accounts/SignInCard.svelte',
+    ]);
   });
 
-  it('nothing chooses an account by usage, limits or errors', () => {
-    const chooser = SOURCES['chats.ts'] ?? '';
-    const body = chooser.slice(
-      chooser.indexOf('export function resolveAccount'),
-      chooser.indexOf('export function accountContradiction'),
+  it('R3: the menu lists the accounts as they were linked, whatever their limits', () => {
+    const menu = (SOURCES['components/accounts/AccountMenu.svelte'] ?? '')
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    expect(menu).toContain("mode === 'new' ? accounts.live : [current]");
+    expect(menu).not.toMatch(/\.sort\(|\.filter\(|disabled|why=/u);
+    expect(menu).not.toMatch(/limits\.(state|of)\(/u);
+  });
+
+  it('R4: only a chat that started writes the project memory', () => {
+    const writers = Object.entries(CORE)
+      .filter(([, text]) => /remember_project\(/u.test(text))
+      .map(([path]) => path)
+      .sort();
+    expect(writers).toEqual(['accounts.rs', 'sessions/lifecycle.rs']);
+    const start = CORE['sessions/lifecycle.rs'] ?? '';
+    const fn = start.slice(
+      start.indexOf('pub async fn session_start('),
+      start.indexOf('pub(crate) async fn open_or_reopen('),
     );
-    expect(body.length).toBeGreaterThan(200);
-    expect(body).not.toMatch(/rate|usage|limit|running|openInteractions|status|error|credit/iu);
+    expect(fn).toContain('remember_project(');
+    expect(start.split('remember_project(').length).toBe(2);
+  });
+
+  it('R4: no account is the default of every new chat: nothing reads or writes one', () => {
+    expect(uses(/\bdefaultProfile\b|\bsetDefaultProfile\b|\bdefaultView\b/u)).toEqual([]);
+    expect(
+      Object.keys(CORE).filter((p) => /ui\.defaultProfile|UiDefaultProfile/u.test(CORE[p] ?? '')),
+    ).toEqual([]);
+  });
+
+  it('R5: nothing picks an account by usage, limits, errors or free slots', () => {
+    const chooser = SOURCES['accounts/resolve.ts'] ?? '';
+    expect(chooser.length).toBeGreaterThan(400);
+    const code = chooser
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    expect(code).not.toMatch(/rate|usage|limit|running|openInteractions|status|error|credit|signedOut/iu);
+    // The same answer for any figure, sign-in, error or running chat.
+    const view = (id: string, over: Partial<ProfileView> = {}) =>
+      ({ profile: { id }, removed: false, signIn: 'signedIn', runningSessions: 0, ...over }) as ProfileView;
+    const chat = (id: string, project: string, profile: string, at: number) =>
+      ({
+        session: {
+          id,
+          projectId: project,
+          profileId: profile,
+          archived: false,
+          createdAt: at,
+          status: { state: 'idle' },
+        },
+        lastEventAt: at,
+      }) as unknown as SessionListItem;
+    const input = { pick: null, project: 'p1', memory: { p1: 'b' }, chats: [chat('c1', 'p1', 'a', 5)] };
+    const plain = [view('a'), view('b')];
+    expect(resolveAccount({ ...input, views: plain })?.profile.id).toBe('b');
+    for (const over of [
+      { signIn: 'signedOut' as const },
+      { runningSessions: 4 },
+      { message: 'usage limit reached' },
+      { signIn: 'mismatch' as const, wrongKind: true },
+    ])
+      expect(resolveAccount({ ...input, views: [view('a'), view('b', over)] })?.profile.id).toBe('b');
   });
 });

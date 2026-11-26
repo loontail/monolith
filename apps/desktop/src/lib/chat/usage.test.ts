@@ -1,7 +1,7 @@
 // W3-05: context, usage and effective settings. How much context is left (one function for the
-// chat and the Context panel); the effort cap; plan windows per account, greyed after a reset;
-// the parsers of the new events; no cost in a turn's footer; the `/context` and
-// `/usage` answers as tables; C5 (limits inform). The Context panel's own: context/*.test.ts.
+// chat and the Context panel); the effort cap; plan limits are the account's (a chat's limit
+// events make no item of it, "Check" is Settings'); no cost in a turn's footer; the `/context`
+// and `/usage` answers as tables. The Context panel's own: context/*.test.ts.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -10,18 +10,9 @@ import type { SessionEvent } from '$lib/runtime/types';
 import TurnFooter from '$lib/components/chat/rows/TurnFooter.svelte';
 import AssistantText from '$lib/components/chat/rows/AssistantText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
-import { chatEvent, type ChatEvent, type RateLimit } from './events';
+import { chatEvent, type ChatEvent } from './events';
 import { ChatTimeline, TextItem, TurnItem } from './timeline.svelte';
-import {
-  CONTEXT_LEFT,
-  contextLeft,
-  effortGap,
-  isPast,
-  mergeWindows,
-  sortWindows,
-  windowLabel,
-} from './usage';
-import { i18n } from '$lib/i18n/index.svelte';
+import { CONTEXT_LEFT, contextLeft, effortGap } from './usage';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): SessionEvent {
@@ -86,87 +77,23 @@ describe('context left (CH 2.12, the Usage bar)', () => {
   });
 });
 
-describe('plan limits', () => {
-  const w = (window: string, at: number, extra: Partial<RateLimit> = {}): RateLimit => ({
-    window,
-    label: null,
-    usedPercent: 10,
-    resetsAt: null,
-    status: null,
-    at,
-    ...extra,
+describe('plan limits are the account’s', () => {
+  it('a chat’s rate limit events make no item of the chat', () => {
+    for (const kind of ['rateLimitUpdated', 'planUsageReported'])
+      expect(chatEvent(ev(kind, { rateLimitType: 'five_hour', windows: [] }))).toBeNull();
   });
 
-  it('keep the latest report per window, grey a window after its reset, sort five-hour first', () => {
-    const merged = mergeWindows(
-      [w('seven_day', 10), w('five_hour', 10)],
-      [w('seven_day', 20, { usedPercent: 91 })],
-    );
-    expect(merged.find((x) => x.window === 'seven_day')?.usedPercent).toBe(91);
-    expect(mergeWindows(merged, [w('seven_day', 5, { usedPercent: 1 })])).toEqual(merged);
-    const scoped = mergeWindows(merged, [w('model_scoped', 30, { label: 'Fable' })]);
-    expect(sortWindows(scoped).map((x) => x.window)).toEqual(['five_hour', 'seven_day', 'model_scoped']);
-    expect(isPast(w('five_hour', 1, { resetsAt: 1_000 }), 2_000)).toBe(true);
-    expect(isPast(w('five_hour', 1, { resetsAt: 3_000 }), 2_000)).toBe(false);
-    expect(isPast(w('five_hour', 1), 2_000)).toBe(false);
-    expect(windowLabel(w('model_scoped', 1, { label: 'Fable' }), i18n.t)).toBe('Weekly, Fable');
-    expect(windowLabel(w('five_hour', 1), i18n.t)).toBe('5-hour window');
-    expect(windowLabel(w('something_new', 1), i18n.t)).toBe('something_new');
-  });
-
-  it('parse rate_limit_event (a fraction) and Check plan usage (0-100) into windows', () => {
-    const limit = parse(
-      ev('rateLimitUpdated', {
-        status: 'allowed_warning',
-        resetsAt: 1_800_000_000_000,
-        utilization: 0.91,
-        rateLimitType: 'seven_day',
-      }),
-    );
-    expect(limit).toMatchObject({
-      type: 'rateLimits',
-      limits: [
-        { window: 'seven_day', usedPercent: 91, resetsAt: 1_800_000_000_000, status: 'allowed_warning' },
-      ],
-    });
-    const allowed = parse(
-      ev('rateLimitUpdated', { status: 'allowed', resetsAt: 1_800_000_000, rateLimitType: 'five_hour' }),
-    );
-    expect(allowed).toMatchObject({ limits: [{ usedPercent: null, resetsAt: 1_800_000_000_000 }] });
-    // F4: 2.1.331 reports every window, each with its use.
-    const all = parse(
-      ev('rateLimitUpdated', {
-        status: 'allowed',
-        resetsAt: 1_800_000_000_000,
-        utilization: 0.1,
-        rateLimitType: 'seven_day',
-        windows: [
-          { window: 'seven_day', utilization: 0.1, resetsAt: 1_800_000_000_000, status: 'allowed' },
-          { window: 'five_hour', utilization: 0.34, resetsAt: 1_700_000_000_000, status: 'allowed' },
-        ],
-      }),
-    );
-    expect(all).toMatchObject({
-      limits: [
-        { window: 'seven_day', usedPercent: 10, status: 'allowed' },
-        { window: 'five_hour', usedPercent: 34, resetsAt: 1_700_000_000_000 },
-      ],
-    });
-    expect(
-      parse(ev('rateLimitUpdated', { windows: [{ window: 'five_hour', utilization: 1.04 }] })),
-    ).toMatchObject({
-      limits: [{ window: 'five_hour', usedPercent: 104 }],
-    });
-    const plan = parse(
-      ev('planUsageReported', {
-        available: true,
-        windows: [{ window: 'model_scoped', label: 'Fable', utilization: 12, resetsAt: null }],
-      }),
-    );
-    expect(plan).toMatchObject({
-      type: 'planUsage',
-      limits: [{ window: 'model_scoped', label: 'Fable', usedPercent: 12 }],
-    });
+  it('“Check” of an account’s limits runs only from its button in Settings', () => {
+    const sources = import.meta.glob('../**/*.{svelte,ts}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const calls = (needle: string) =>
+      Object.entries(sources)
+        .filter(([f, code]) => !f.endsWith('.test.ts') && !f.includes('/dev/') && code.includes(needle))
+        .map(([f]) => f);
+    expect(calls('limits.check(')).toEqual(['../components/accounts/LimitsCard.svelte']);
   });
 });
 

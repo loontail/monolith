@@ -1,7 +1,8 @@
 //! W3-05 end to end against fake-claude: the context's figures come from the turns
 //! (no request); an open view's reads (decision D1 (a), ADR 0009) are bounded, counted on
-//! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out only on the
-//! "Check plan usage" click; the plan's rate limits; the `/context` and `/usage` reports.
+//! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out on the user's
+//! click, and for an account view at most once a minute (AS-2); the plan's rate limits; the
+//! `/context` and `/usage` reports.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,7 +11,7 @@ mod common;
 use common::chat::*;
 use common::*;
 use monolith_adapter_claude::adapter::error_code;
-use monolith_adapter_claude::structured::{ControlSubtype, ViewOpen};
+use monolith_adapter_claude::structured::{ControlSubtype, ReadGrant, UserAction, ViewOpen};
 use monolith_core::{EventKind, SessionHandle};
 use serde_json::{Value, json};
 
@@ -36,6 +37,10 @@ fn count(list: &[String], subtype: &str) -> usize {
 /// `ControlSubtype::min_interval`); the fake's turns end within milliseconds.
 async fn past_the_floor() {
     tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+}
+
+fn click() -> UserAction {
+    UserAction::clicked("profile_limits_check")
 }
 
 fn view() -> ViewOpen {
@@ -227,7 +232,7 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
     let profile = h.signed_in_profile().await;
     // No process: refused, nothing written.
     let (idle, _idle_rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
-    let err = idle.check_plan_usage().await.unwrap_err();
+    let err = idle.plan_usage(ReadGrant::from(&click())).await.unwrap_err();
     assert_eq!(error_code(&err), Some("notRunning"));
     let (chat, mut rec) = h.started_chat(&profile).await;
     // The plan's windows near a limit (`rate_limit_event`, passive).
@@ -251,7 +256,7 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
 
     // The click: one `get_usage`, its windows only.
     let from = rec.mark();
-    let usage = chat.check_plan_usage().await.unwrap();
+    let usage = chat.plan_usage(ReadGrant::from(&click())).await.unwrap();
     assert_eq!(count(&control_subtypes(&h), "get_usage"), 1);
     assert_eq!(h.log_events("get_usage")[0]["skip_behaviors"], true);
     assert_eq!(usage["available"], true);
@@ -264,6 +269,16 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
     for dropped in ["subscription", "behaviors", "credits", "session"] {
         assert!(!usage.to_string().contains(dropped), "{dropped}");
     }
+
+    // An account view the user opened: once, then not before a minute has passed; a click is never
+    // held back here.
+    let accounts = || ViewOpen::visible("profiles_limits_refresh");
+    assert!(chat.plan_usage(ReadGrant::from(&accounts())).await.is_ok());
+    let soon = chat.plan_usage(ReadGrant::from(&accounts())).await.unwrap_err();
+    assert_eq!(error_code(&soon), Some("tooSoon"));
+    assert_eq!(count(&control_subtypes(&h), "get_usage"), 2, "nothing was written");
+    assert!(chat.plan_usage(ReadGrant::from(&click())).await.is_ok());
+    assert_eq!(count(&control_subtypes(&h), "get_usage"), 3);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -327,4 +342,28 @@ async fn a_refused_context_read_is_reported_and_only_try_again_asks_once_more() 
     assert_eq!(count(&all, "get_context_usage"), 3, "the launch's, the view's and Try again's");
     assert_eq!(count(&all, "get_settings"), 2, "the launch's and the view's");
     stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// "Check" at an account none of whose chats runs (accounts-settings.md 6.5): a process of its own
+/// in the account's folder asks `get_usage` once and ends; no message is written and nothing of a
+/// project runs. Signed out, it is refused before anything starts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_usage_probe_asks_once_and_ends() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let usage = h.adapter.usage_probe(&click(), &profile).await.unwrap();
+    assert_eq!(usage["available"], true);
+    assert_eq!(usage["windows"][0]["window"], "five_hour");
+    assert_eq!(count(&control_subtypes(&h), "get_usage"), 1);
+    assert_eq!(user_lines(&h), 0, "no message, no model call");
+    let start = h.chat_starts().pop().unwrap();
+    let cwd = start["cwd"].as_str().unwrap().to_lowercase();
+    let root = h.paths.profile_root(&profile.id).display().to_string().to_lowercase();
+    assert!(cwd.contains(&root), "{cwd} is the account's own folder");
+    assert_eq!(h.adapter.locks().running(&profile.id), 0, "it ended");
+
+    let out = h.with_options(Options::default().knob("FAKE_CLAUDE_AUTH", "none"));
+    let err = out.usage_probe(&click(), &profile).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("notSignedIn"));
+    assert_eq!(h.chat_starts().len(), 1, "nothing started");
 }

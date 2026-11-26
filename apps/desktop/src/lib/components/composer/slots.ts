@@ -6,7 +6,6 @@ import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
 import GoalChip from '../chat/lifecycle/GoalChip.svelte';
-import AccountChip from './AccountChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
 export interface ChatChipProps {
@@ -23,11 +22,10 @@ export interface HomeChipProps {
 }
 
 /**
- * The chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…"). What
- * the chat loaded and how full its context is are the Context panel's (context-tools.md 2.1, 2.5).
+ * What the chat loaded and how full its context is are the Context panel's (context-tools.md 2.1,
+ * 2.5); its account is the chat header's (accounts-settings.md 2.10).
  */
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
-  { id: 'account', component: AccountChip },
   // W3-08: the goal a typed `/goal` set, with Clear.
   { id: 'goal', component: GoalChip },
 ];

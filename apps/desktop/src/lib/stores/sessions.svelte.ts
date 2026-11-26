@@ -219,6 +219,8 @@ export interface SessionHooks {
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
+  /** A new chat started and its first message went out. */
+  started?(): void;
   resultArrived?(id: SessionId): void;
   /**
    * The question before a call changes the user's own setup (stores/ownSetup.svelte.ts `run`);
@@ -309,7 +311,6 @@ export class SessionsStore {
       this.extensions,
       this.context,
       this.alerts,
-      this.usage,
     ];
   }
 

@@ -37,7 +37,6 @@ const CALLS = [
   'settingsGet',
   'settingsGetAll',
   'settingsSet',
-  'listProfiles',
   'listSessions',
   'projectsList',
   'programsStatus',

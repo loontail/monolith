@@ -82,7 +82,7 @@ pub use extensions::{MCP_VIEW_EVERY, MCP_VIEW_WINDOW, McpViewRead};
 use interactions::Card;
 pub use launch_reads::{LAUNCH_MCP_READS, LAUNCH_WATCH};
 use lifecycle::Tail;
-pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all, stop_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
@@ -168,7 +168,8 @@ pub struct ChatRequest {
     /// generated settings ([`crate::choices`]); they change only on the user's click
     /// ([`ChatSession::choose`]).
     pub extensions: monolith_core::ExtensionChoices,
-    /// A probe ([`crate::extprobe`]): nothing is read at its launch but the settings.
+    /// A probe ([`crate::probe`], [`crate::extprobe`]): nothing is read at its launch but the
+    /// settings.
     pub probe: bool,
 }
 

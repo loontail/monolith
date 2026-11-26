@@ -17,7 +17,6 @@
     Tip,
   } from '$lib/components/ui';
   import { Bot, FileText } from '$lib/components/ui/icons';
-  import { planLabel } from '$lib/accounts/model';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { cliSessionId } from '$lib/chat/lifecycle';
   import { isEffort, modelLabel } from '$lib/chat/models';
@@ -149,7 +148,7 @@
     const rows: { key: string; name: string; value: string }[] = [];
     const account = accounts.view(chat.session.profileId);
     if (account) {
-      const plan = planLabel(account.account.plan);
+      const plan = account.plan?.label ?? null;
       const label = account.profile.label;
       rows.push({
         key: 'account',

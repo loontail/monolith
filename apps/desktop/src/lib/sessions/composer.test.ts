@@ -20,7 +20,6 @@ import {
 } from '$lib/runtime/types';
 import Composer from '$lib/components/Composer.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import AccountChip from '$lib/components/composer/AccountChip.svelte';
 import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
 import OptionChips from '$lib/components/composer/OptionChips.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
@@ -481,20 +480,6 @@ describe('the BT-05 banner', () => {
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     expect(store.get('s1')?.parts.alerts.banner).toBeNull();
-  });
-});
-
-describe('the account chip', () => {
-  it('the account chip names only this chat’s account and lists no other (W3-04)', () => {
-    const markup = render(AccountChip, {
-      props: { session: new LiveSession('s1'), account: { label: 'Work', color: '#4f9fd5' } },
-    }).body;
-    expect(markup).toContain('This chat runs under Work');
-    // One button: the chip, which opens its menu (the menu renders only when open).
-    expect(buttons(markup)).toEqual(['Work']);
-    expect(markup).toContain('data-letters="W"');
-    expect(markup).toContain('aria-haspopup="menu"');
-    expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
   });
 });
 

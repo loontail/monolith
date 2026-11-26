@@ -1,17 +1,13 @@
 // Usage reports (chat-structured.md 2, 14, 24): what each API response used (the main
-// conversation's and the subagents'), the CLI's running totals per model, the plan's rate
-// limits, the context breakdown an open Usage view asked for (D1), the plan usage of "Check
-// plan usage", and the structured copy of a typed `/context` or `/usage` answer. Data to show
-// only: limits inform, they never choose an account (C5).
+// conversation's and the subagents'), the CLI's running totals per model, the context breakdown an
+// open Usage view asked for (D1), and the structured copy of a typed `/context` or `/usage` answer.
+// Data to show only. The plan's limits are the account's (stores/limits.svelte.ts): the core keeps
+// what a chat reports of them.
 
 import type { Value } from '$lib/ipc/client';
-import type { PlanWindow } from '$lib/runtime/types';
 import type { ModelUsage, Usage } from '$lib/usage/tokens';
 import { list, num, obj, str, text } from './read';
 import type { EventParsers } from './registry';
-
-/** One plan window (a `rate_limit_event`, or "Check plan usage"). */
-export type RateLimit = PlanWindow;
 
 export interface ContextCategory {
   id: string | null;
@@ -101,9 +97,7 @@ export type UsageEvent =
       model: string | null;
       usage: Usage;
     }
-  | { type: 'rateLimits'; limits: RateLimit[] }
-  | { type: 'contextReport'; report: ContextReport }
-  | { type: 'planUsage'; available: boolean; limits: RateLimit[] };
+  | { type: 'contextReport'; report: ContextReport };
 
 const KINDS = ['used', 'free', 'buffer', 'deferred'] as const;
 const count = (v: Value | undefined): number => Math.max(0, num(v) ?? 0);
@@ -262,32 +256,6 @@ export function answerReportOf(p: Record<string, Value>): AnswerReport | null {
 }
 
 /** A utilization as 0-100 (a fraction is scaled; a little over 1 while usage credits cover the rest). */
-function percent(v: Value | undefined): number | null {
-  const n = num(v);
-  if (n === null || n < 0) return null;
-  return n <= 2 ? n * 100 : n;
-}
-
-/** The windows of a stored profile record or of `planUsageReported` (0-100 already). */
-export function planWindowsOf(v: Value | undefined, at: number): RateLimit[] {
-  return list(v).flatMap((raw) => {
-    const w = obj(raw);
-    const window = w ? str(w.window) : null;
-    if (!w || !window) return [];
-    const used = num(w.usedPercent) ?? num(w.utilization);
-    return [
-      {
-        window,
-        label: str(w.label),
-        usedPercent: used === null || used < 0 ? null : used,
-        resetsAt: ms(w.resetsAt),
-        status: str(w.status),
-        at: num(w.observedAt) ?? at,
-      },
-    ];
-  });
-}
-
 export const usageParsers: EventParsers<UsageEvent> = {
   usageUpdated: ({ p, base }) => ({
     ...base,
@@ -312,33 +280,8 @@ export const usageParsers: EventParsers<UsageEvent> = {
       usage,
     };
   },
-  rateLimitUpdated: ({ p, base }) => {
-    // The window that decided (`rateLimitType`, `utilization` a fraction, `resetsAt` in ms),
-    // then every other one the CLI reported (`windows`, 2.1.331).
-    const row = (window: string, w: Record<string, Value>): RateLimit => ({
-      window,
-      label: null,
-      usedPercent: percent(w.utilization),
-      resetsAt: ms(w.resetsAt),
-      status: str(w.status),
-      at: base.ts,
-    });
-    const own = str(p.rateLimitType);
-    const others = list(p.windows).flatMap((raw) => {
-      const w = obj(raw);
-      const window = w ? str(w.window) : null;
-      return w && window && window !== own ? [row(window, w)] : [];
-    });
-    return { ...base, type: 'rateLimits', limits: own ? [row(own, p), ...others] : others };
-  },
   contextUsageReported: ({ p, base }) => {
     const report = contextReportOf(p);
     return report ? { ...base, type: 'contextReport', report } : null;
   },
-  planUsageReported: ({ p, base }) => ({
-    ...base,
-    type: 'planUsage',
-    available: p.available !== false,
-    limits: planWindowsOf(p.windows, base.ts),
-  }),
 };
