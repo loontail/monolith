@@ -65,3 +65,38 @@ Seen and not this package's: in the reference world the finished chat (`open:don
 The live check with the real engine was not repeated: the pane's code did not change in the merge, and the Settings window reaches it through the same `sheet` the DOM test opens.
 
 Not taken up: BR-2's note that a page opened at once after its profile's browser stopped can fail under load with `0x800700AA` (ERROR_BUSY, which `creation_error` does not map). It is the engine's start in `monolith-browser` (Rust), outside this package's face; it stays a follow-up.
+
+## After the review
+
+2026-11-26. Sixteen findings, each checked against the code (and the reference where it is visual, over the mocks with Playwright); all confirmed and fixed, none rejected. `main` 05d46fc (AS-4) was merged first, `main` 283e8da (GP-2, CT-3) before the checks below.
+
+- **Site popover and the address field** (major): `Popover.Content` gets `keep`, what a press does not close it from (by default the anchor of a popover that leaves the focus where it is: the address list's field). A popover that only hangs from its anchor closes on a press in it, which bits-ui would ignore, and the focus goes to what was pressed where that takes it (`focusPressed`; the trap held it while the press closed the popover). The site's marks and the file's chip are the site popover's `keep`, so the one that opened it closes it. Ctrl+L closes a menu or popover that holds the focus first. `overlays.dom.test.ts` covers the field, the opener and a press on nothing.
+- **Tooltips over a live page**: a refused row's reason and Forget open upwards, inside the popover's hole; the design system's `Strip` opens its close button's tooltip upwards for every strip (it always sits under a header).
+- **Old menus and popovers in the registry**: the roots of `dropdown-menu/` and `popover/` hand their content a close (`ui/old-close.ts`), which the content gives to `overlay()`; `closeFloating` closes the chat header's menu, the account chip and the option chips beside a page (fixture `OldFloating.svelte`).
+- **Keys after a go**: the page takes them once it is there only while nothing in the app has them (`#focusPage`).
+- **What was typed**: an empty Enter, an address that opens beside a file and the address the page is at (its load ends without moving: `#stays`) put the page's address back; a refused address stays with its note. A page that moves no longer takes from the field what is being typed in it (`AddressState.editing`, which the field keeps and clears when its view goes).
+- **Esc**: it stops a loading page only from its own view, or while nothing has the focus, as after a go (`escInView`).
+- **State "none"**: the popover names only the site, without a connection line; `about:blank`'s origin "null" is none (the popover failed on `new URL('null')`, found with its test).
+- **`dropQuestion`** is deleted with its test steps (`git grep dropQuestion` is empty).
+- **`browser.error.profileGone`, `profileLast`** have no full stop; a test keeps every `browser.error.*` so but the two sentences that say what happens next and the lines under a profile's name field.
+- **The site's mark** stands only while the field shows the page's own address; beside typed or refused words the field has the search mark.
+- **Rows of the site popover**: `ItemRow size="popover"` (38, padding 0 12, 13 px, a 15 px icon column), the Forget button 6 px into the row's end, as `.wsr` draws it: labels at x 440 as in `webi`.
+- **Icons**: `arrow-down-to-line` for downloads and saving, `laptop-minimal` for this computer and the servers' rows (design-system.md 2.9, which owns the icons, over browser.md's names).
+- **Identity menu**: Private's eye in a 22 px column (its name 2 px before the profiles', as drawn), "Manage profiles" in the profiles' 24 px column (its words start with their names, row 40).
+- **Open triggers**: `Button` and `IconButton` get `steady`; More keeps only the text colour while open, the identity chip its look at rest.
+- **Sizes**: GB from 1024 MB on, in the "x of y" form too.
+- **Popover head**: the warning of `http` and `certificate` is in the attention tone.
+
+Deviations: (1) the design system gained `keep` on `Popover.Content`, `steady` on `Button`/`IconButton`, `size="popover"` on `ItemRow`, and its `Strip`'s close tooltip opens upwards; design-system.md says so. (2) browser.md names `download` and `laptop`; the pictures and design-system.md 2.9 use `save`→`arrow-down-to-line` and `laptop-minimal`, which the pane follows.
+
+The fixes were committed in pieces of one change each. A staging script with zero-context patches put four lines of c08d8c7 and 3db574b in the wrong place (`keep` after the end of `PopoverContentProps`, so those two commits do not type-check; `keep={opener}` and the Forget's `tip` on the wrong elements; the toggle between a comment and its declaration). 74a1127 and 714250b put them where they belong; history was not rewritten. Only the branch's tip was checked as a whole.
+
+| What (after the review) | Result |
+|---|---|
+| `check.ps1 -Fast` (after `main` 283e8da) | 8 passed, 0 failed, 0 skipped |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| `pnpm -C apps/desktop exec vitest run` | 2331 passed (once, under load, AS-4's `pages.dom.test.ts` "Install asks first" timed out at 6.3 s; alone 3.0 s, and the next full run passed) |
+| probes over Vite (port 1600) with Playwright | the address takes a press and Ctrl+L with the site popover open; a mark closes what it opened; the reason's tooltip lies inside the popover (x 433-669 in 386-716); rows 38, padding 12, 13 px, labels at 440; identity labels at 1221, Private 1219; More and the chip without a ground while open; a file's field shows its path after an address opened beside it |
+| `ref:web*` (15) and `ref-light:web*`, `browser-*` scenes over Vite | all ran, no size failed; webi, webp, webd looked at beside the reference |
+
+No Rust changed in this round.
