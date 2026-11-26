@@ -1379,13 +1379,13 @@ export type AppInfo_Serialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Deserialize = {
@@ -1394,7 +1394,7 @@ export type AppWarning_Deserialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Serialize = {

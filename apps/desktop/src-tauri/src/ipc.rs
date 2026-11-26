@@ -95,7 +95,7 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
 /// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
