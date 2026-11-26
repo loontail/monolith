@@ -2,6 +2,8 @@
   // An MCP server's detail (context-tools.md 2.2, 2.3): its state, how long it runs, what it runs
   // and the names of its variables, its tools with this conversation's calls, and the one or two
   // things a click can do. "Turn off here" is the chat's own choice: it applies at the next message.
+  // The pressed button keeps the focus while its click runs; when the click changed what the detail
+  // offers, the focus goes to what took its place.
   import { Button, Pressable } from '$lib/components/ui';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import type { ContextReads } from '$lib/context/reads';
@@ -11,6 +13,7 @@
   import { serverKey } from '$lib/stores/extensions.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import KeyValues from './KeyValues.svelte';
+  import { refocus } from './refocus';
   import SignInInline from './SignInInline.svelte';
 
   let {
@@ -32,7 +35,11 @@
 
   let part = $derived(session.parts.extensions);
   let key = $derived(serverKey(item.server));
-  let busy = $derived(part.busy.has(key));
+  let clicking = $derived(part.busy.has(key));
+  /** The button whose click runs: it is busy (and keeps the focus), the other one disabled. */
+  let pressed = $state<'left' | 'right' | null>(null);
+  let leftBusy = $derived(clicking && pressed !== 'right');
+  let rightBusy = $derived(clicking && pressed === 'right');
   let error = $derived(part.errors.get(key) ?? null);
   let buttons = $derived(serverButtons(item));
   let tools = $derived(item.connector ? [] : toolLines(item.view, calls, t));
@@ -62,8 +69,14 @@
   }
   type ServerItemButton = NonNullable<(typeof buttons)['left']> | 'turnOffHere';
 
+  const action = (name: string) => `[data-server-action="${name}"]`;
+  /** Where the focus goes once the left button changed. */
+  const AFTER_LEFT = ['[data-server-action]'];
+
   async function left(): Promise<void> {
-    switch (buttons.left) {
+    const button = buttons.left;
+    pressed = 'left';
+    switch (button) {
       case 'reconnect':
       case 'restart':
         reads.after(await sessions.extensions.reconnect(session, item.server));
@@ -81,10 +94,17 @@
       case null:
         break;
     }
+    pressed = null;
+    // On again: what turns it off; else the same button, or the other.
+    const on = button === 'turnOnHere' || button === 'turnOn';
+    void refocus(key, on ? [action('turnOffHere'), ...AFTER_LEFT] : [action(button ?? ''), ...AFTER_LEFT]);
   }
 
-  function turnOff(): void {
-    void sessions.extensions.choose(session, key, { kind: 'server', name: item.server, off: true });
+  async function turnOff(): Promise<void> {
+    pressed = 'right';
+    await sessions.extensions.choose(session, key, { kind: 'server', name: item.server, off: true });
+    pressed = null;
+    void refocus(key, [action('turnOnHere'), action('turnOffHere'), '[data-server-action]']);
   }
 </script>
 
@@ -119,8 +139,8 @@
       <Button
         variant="quiet"
         size="sm"
-        {busy}
-        disabled={busy}
+        busy={leftBusy}
+        disabled={rightBusy}
         why={why(buttons.left)}
         onclick={() => void left()}
         data-server-action={buttons.left}
@@ -133,9 +153,10 @@
       <Button
         variant="ghost"
         size="sm"
-        disabled={busy}
+        busy={rightBusy}
+        disabled={leftBusy}
         why={why('turnOffHere')}
-        onclick={turnOff}
+        onclick={() => void turnOff()}
         data-server-action="turnOffHere"
       >
         {t('ctx.turnOffHere')}

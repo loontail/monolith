@@ -8,6 +8,7 @@
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import KeyValues from './KeyValues.svelte';
+  import { refocus } from './refocus';
 
   let { session, item, running }: { session: LiveSession; item: PluginItem; running: boolean } = $props();
   const t = i18n.t;
@@ -17,8 +18,21 @@
   let error = $derived(part.errors.get(item.key) ?? null);
   let off = $derived(item.state === 'offHere' || item.state === 'offNext');
 
-  function choose(id: string, next: boolean): void {
-    void sessions.extensions.choose(session, item.key, { kind: 'plugin', id, off: next });
+  /** The button whose click runs: it is busy (and keeps the focus), the other one disabled. */
+  let pressed = $state<'reload' | 'choice' | null>(null);
+
+  async function choose(id: string, next: boolean): Promise<void> {
+    pressed = 'choice';
+    await sessions.extensions.choose(session, item.key, { kind: 'plugin', id, off: next });
+    pressed = null;
+    void refocus(item.key, [`[data-plugin-action="${next ? 'on' : 'off'}"]`, '[data-plugin-action]']);
+  }
+
+  async function reload(): Promise<void> {
+    pressed = 'reload';
+    await sessions.extensions.reload(session, item.key);
+    pressed = null;
+    void refocus(item.key, ['[data-plugin-action]']);
   }
 </script>
 
@@ -28,10 +42,11 @@
     <Button
       variant="quiet"
       size="sm"
-      {busy}
-      disabled={busy}
+      busy={busy && pressed !== 'choice'}
+      disabled={busy && pressed === 'choice'}
       why={running ? undefined : t('ctx.notRunning', { program: t('ctx.program') })}
-      onclick={() => void sessions.extensions.reload(session, item.key)}
+      onclick={() => void reload()}
+      data-plugin-action="reload"
     >
       {t('ctx.reload')}
     </Button>
@@ -41,12 +56,26 @@
     <!-- No id: no choice can name it. -->
   {:else if off}
     {@const id = item.plugin}
-    <Button variant="quiet" size="sm" disabled={busy} onclick={() => choose(id, false)}>
+    <Button
+      variant="quiet"
+      size="sm"
+      busy={busy && pressed === 'choice'}
+      disabled={busy && pressed !== 'choice'}
+      onclick={() => void choose(id, false)}
+      data-plugin-action="on"
+    >
       {t('ctx.turnOnHere')}
     </Button>
   {:else}
     {@const id = item.plugin}
-    <Button variant="ghost" size="sm" disabled={busy} onclick={() => choose(id, true)}>
+    <Button
+      variant="ghost"
+      size="sm"
+      busy={busy && pressed === 'choice'}
+      disabled={busy && pressed !== 'choice'}
+      onclick={() => void choose(id, true)}
+      data-plugin-action="off"
+    >
       {t('ctx.turnOffHere')}
     </Button>
   {/if}
