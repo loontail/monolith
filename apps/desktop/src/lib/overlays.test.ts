@@ -169,6 +169,7 @@ describe('the primitives', () => {
       'Window.svelte',
       'menu/ContextMenuContent.svelte',
       'menu/MenuContent.svelte',
+      'menu/MenuSubContent.svelte',
     ]);
   });
 

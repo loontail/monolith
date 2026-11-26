@@ -66,6 +66,7 @@ import type {
   Worktree,
   WorktreeCreated,
   WorktreeId,
+  WorktreeBranch,
   WorktreePlan,
 } from './types';
 
@@ -374,19 +375,21 @@ export interface TrustPort {
  * fetches, commits or pushes here.
  */
 export interface WorktreePort {
-  /** -> `worktree_plan(projectId, null)`: the branch, folder, hooks and copies a create would
-   * make, in the repository the project folder is in. */
-  plan(projectId: ProjectId): Promise<Result<WorktreePlan>>;
+  /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
+   * make, in a listed repository (null: the one the project folder is in). */
+  plan(projectId: ProjectId, repo: string | null): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, null, { new branch }, base, hooks)`, `hooks` the `sha` of each
-   * hook the plan showed: refused with `trustRequired` until the project folder is trusted (git
-   * runs the repository's hooks), `hooksChanged` when a hook is new or another one since the
-   * plan, `worktreeExists` when the branch is there already.
+   * -> `worktree_create(projectId, repo, branch, base, hooks)`, `hooks` the `sha` of each hook the
+   * plan showed: refused with `trustRequired` until the project folder is trusted (git runs the
+   * repository's hooks), `hooksChanged` when a hook is new or another one since the plan,
+   * `worktreeExists` when a new branch is there already, `branchInUse` when an existing one is
+   * checked out somewhere.
    */
   create(
     projectId: ProjectId,
+    repo: string | null,
+    branch: WorktreeBranch,
     base: string,
-    branch: string,
     hooks: string[],
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
