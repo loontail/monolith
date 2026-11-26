@@ -39,12 +39,14 @@
 <Menu.Root kind="action" bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}
+      <!-- Open, it is in the text colour and has no ground (webm, browser.md 2.1). -->
       <IconButton
         {...props}
         label={t('browser.bar.more')}
         icon={Ellipsis}
         tip="top"
         active={open}
+        steady
         data-browser-menu
       />
     {/snippet}

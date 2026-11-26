@@ -75,6 +75,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
+  steady?: boolean;
 }
 
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
@@ -88,6 +90,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   variant?: 'ghost' | 'outline' | 'primary';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
+  /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
+  steady?: boolean;
   tip?: Side | false;
 }
 

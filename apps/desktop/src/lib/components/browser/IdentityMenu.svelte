@@ -40,12 +40,14 @@
     {#snippet child({ props })}
       <Tip text={t('browser.bar.identity')} side="top">
         {#snippet children({ props: tip })}
+          <!-- Open, it keeps the look it has at rest (webp, browser.md 2.1). -->
           <Button
             {...props}
             {...tip}
             variant="ghost"
             size="strip"
             chevron
+            steady
             class="max-w-[170px] min-w-0"
             aria-label={name}
             onfocus={focusAddress}

@@ -422,7 +422,7 @@ interface ButtonProps extends HTMLButtonAttributes {
 |---|---|---|---|
 | `primary` | `primary`, `on-primary` | `primary-hover` | Commit, Send, Allow once, Continue |
 | `quiet` | `selected`, `fg` | + 6 % of `fg` | account chip, Always allow…, Push when there is something to push |
-| `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open | Stop all, Cancel, branch picker, composer chips |
+| `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open, unless `steady` (the browser's identity chip, `webp`) | Stop all, Cancel, branch picker, composer chips |
 | `outline` | inset 1 px `line-strong`, `fg` | `hover` | pickers (weight 400), Stop, project and account in New chat |
 | `danger` | inset 1 px `line-strong`, `error` | `error` 10 % | Deny, Stop this agent, Disconnect |
 | `link` | `fg`, no padding | underline, offset 3 | links inside cards |
@@ -434,12 +434,12 @@ interface IconButtonProps extends Omit<HTMLButtonAttributes, 'title'> {
   label: string; keys?: readonly string[];   // name, tooltip, key caps in the tooltip
   icon: IconComponent; iconSize?: number;    // 17 md, 15 sm, 13 xs, 16 lg
   size?: 'xs' | 'sm' | 'md' | 'lg';          // 20, 26, 30, 32
-  variant?: 'ghost' | 'outline' | 'primary'; active?: boolean; busy?: boolean; why?: string;
+  variant?: 'ghost' | 'outline' | 'primary'; active?: boolean; steady?: boolean; busy?: boolean; why?: string;
   tip?: 'top' | 'bottom' | 'left' | 'right' | false;
 }
 ```
 
-Radius 6 (`lg` 8). Ghost: `muted`, hover `hover` + `fg`, `active` `fg`. Disabled opacity .38. `lg outline` is the composer's Stop, `lg primary` its Send. Row buttons are `md` with `iconSize={15}`; buttons in a label row are `sm`.
+Radius 6 (`lg` 8). Ghost: `muted`, hover `hover` + `fg`, `active` `fg`; while its menu is open `hover` + `fg`, a `steady` one only `fg` (the browser's More, `webm`). Disabled opacity .38. `lg outline` is the composer's Stop, `lg primary` its Send. Row buttons are `md` with `iconSize={15}`; buttons in a label row are `sm`.
 
 `PanelButton { label; icon; on; mark?: 'working' | 'needsYou'; onclick }`: 34 x 30, radius 6, icon 18, `aria-pressed`; on: `selected` + `fg`. Mark at top 3, right 3: spinner 9 (border 1.5) or dot 7. The shell's `PanelButtons` places four of them, gap 2.
 
