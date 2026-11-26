@@ -67,7 +67,7 @@
       <span
         id="{id}-detail"
         role={detailTone === 'error' ? 'alert' : undefined}
-        class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}
+        class={cn('min-w-0 text-label wrap-anywhere', tight && 'leading-[1.4]', toneText[detailTone])}
       >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>

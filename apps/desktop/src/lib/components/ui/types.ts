@@ -198,6 +198,8 @@ export interface SelectProps<V extends string> extends RootButton {
   empty?: string;
   /** The button's width in px, where there is room. */
   width?: number;
+  /** The menu's width in px, where the design gives one; else it fits its rows. */
+  menuWidth?: number;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
