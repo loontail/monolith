@@ -36,7 +36,7 @@
   import { eolOf, splitLines } from '$lib/git/conflict/markers';
   import { errorOf } from '$lib/git/errors';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { numbers } from '$lib/workspace/editor/gutters';
+  import { gap, numbers } from '$lib/workspace/editor/gutters';
   import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
   import { pageNonce } from '$lib/workspace/editor/setup';
   import { appHighlight, darkExtension, editorTheme, textTheme } from '$lib/workspace/editor/theme';
@@ -135,6 +135,8 @@
         nonce ? EditorView.cspNonce.of(nonce) : [],
         EditorState.lineSeparator.of(eolOf(breaks)),
         numbers(),
+        // The numbers stand apart from the text as in the editor.
+        gap(),
         highlightSpecialChars(),
         history(),
         drawSelection(),
