@@ -87,7 +87,7 @@ export function waitingChats(): SessionListItem[] {
 }
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
-/** What keeps the app from working as it should: the strip over the content, Settings â€º About. */
+/** What keeps the app from working as it should: the strip over the content, Settings › About. */
 export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
