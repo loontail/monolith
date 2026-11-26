@@ -7,7 +7,7 @@
 //! | GitLab | `GET /projects/<path>/merge_requests` | draft; `detailed_merge_status` requested_changes, conflict, ci_must_pass (failed), mergeable (approved) |
 //! | Bitbucket | `GET /repositories/<w>/<r>/pullrequests` (Data Center: `/projects/<p>/repos/<r>/pull-requests`) | draft; a participant's changes requested, approved |
 //! | Gitea, Forgejo | `GET /repos/<o>/<r>/pulls`, the reviews of the first 10 | draft; REQUEST_CHANGES; APPROVED |
-//! | Azure DevOps | `GET /<project>/_apis/git/repositories/<r>/pullrequests` | draft; a vote of -10 (changes), conflicts, 10 or 5 (approved) |
+//! | Azure DevOps | `GET /<project>/_apis/git/repositories/<r>/pullrequests` (by when they were made: it says nothing of a later change) | draft; a vote of -10 (changes), conflicts, 10 or 5 (approved) |
 //!
 //! Everything a host says is text: the caller shows it as such. Nothing here is asked without a
 //! sign-in.
@@ -429,7 +429,9 @@ fn reviewed(state: PullState, reviews: &Value) -> PullState {
 
 fn azure(v: &Value, address: &str, repo: &Repo) -> Result<Vec<Pull>, HostError> {
     let list = items(v, "/value")?;
-    let org = address.split_once('/').map(|(_, o)| o.trim_matches('/')).unwrap_or_default();
+    // A connected host's address is always `dev.azure.com/<organization>`: the pages lie below
+    // the base its interface has.
+    let base = api_base(HostKind::AzureDevops, address);
     Ok(list
         .iter()
         .filter_map(|p| {
@@ -451,16 +453,9 @@ fn azure(v: &Value, address: &str, repo: &Repo) -> Result<Vec<Pull>, HostError> 
                 PullState::Review
             };
             let branch = text(p, "/sourceRefName");
-            let url = if org.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "https://dev.azure.com/{}/{}/_git/{}/pullrequest/{id}",
-                    segment(org),
-                    segment(&repo.owner),
-                    segment(&repo.name)
-                )
-            };
+            let url = base.as_ref().map_or_else(String::new, |base| {
+                format!("{base}/{}/_git/{}/pullrequest/{id}", segment(&repo.owner), segment(&repo.name))
+            });
             Some(Pull {
                 number: id,
                 title: text(p, "/title"),
@@ -469,6 +464,8 @@ fn azure(v: &Value, address: &str, repo: &Repo) -> Result<Vec<Pull>, HostError> 
                 state,
                 branch: branch.strip_prefix("refs/heads/").unwrap_or(&branch).to_string(),
                 same_repository: p.get("forkSource").is_none_or(Value::is_null),
+                // Its answer says when a request was made, not when it changed last: these
+                // stand in the order they were made.
                 updated: iso_ms(&text(p, "/creationDate")),
             })
         })
