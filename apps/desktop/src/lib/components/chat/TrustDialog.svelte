@@ -133,7 +133,6 @@
     retry: 'trust.then.retry',
     worktree: 'trust.then.worktree',
     branch: 'trust.then.branch',
-    git: 'trust.then.git',
   };
 </script>
 

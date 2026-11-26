@@ -1,0 +1,259 @@
+// A checkout's commits as the graph shows them (docs/design/redesign/git.md 2.5, 5.1): streamed while
+// git prints, laid out as they come, 20 000 at a time. A read that starts over replaces the rows once
+// it has as many as are on screen, so the view stays where it is; one that is not needed any more is
+// not heard.
+
+import { gitApi, gitChannel, type Author, type GitApi, type GitError, type GraphChunk } from '../api';
+import { errorOf } from '../errors';
+import { createLayout, type CellRow, type Layout } from './layout';
+
+/** Commits one read asks for. */
+export const PAGE = 20_000;
+/** Further commits are read this many rows before the end. */
+export const AHEAD = 400;
+
+export interface GraphCommit {
+  readonly id: string;
+  readonly parents: readonly string[];
+  readonly author: Author;
+  readonly at: number;
+  readonly subject: string;
+}
+
+export interface GraphDeps {
+  api: GitApi;
+  channel: () => ReturnType<typeof gitChannel<GraphChunk>>;
+}
+
+/** What one read from the top has brought. */
+class Rows {
+  readonly commits: GraphCommit[] = [];
+  readonly cells: CellRow[] = [];
+  readonly index = new Map<string, number>();
+  readonly authors: Author[] = [];
+  readonly layout: Layout;
+
+  constructor(head: string | null) {
+    this.layout = createLayout(head);
+  }
+
+  take(chunk: GraphChunk): void {
+    this.authors.push(...chunk.authors);
+    const nobody: Author = { name: '', email: '' };
+    const added = chunk.rows.map(({ id, parents, author, at, subject }) => ({
+      id,
+      parents,
+      author: this.authors[author] ?? nobody,
+      at,
+      subject,
+    }));
+    for (const commit of added) {
+      this.index.set(commit.id, this.commits.length);
+      this.commits.push(commit);
+    }
+    for (const cell of this.layout.push(added)) this.cells.push(cell);
+  }
+}
+
+export class GraphStore {
+  state = $state<'empty' | 'loading' | 'ready' | 'failed'>('empty');
+  /** A read is under way. */
+  busy = $state(false);
+  error = $state.raw<GitError | null>(null);
+  /** There are older commits. */
+  more = $state(false);
+  /** Lanes of the widest row. */
+  lanes = $state(1);
+  /** Changes with the rows. */
+  version = $state(0);
+
+  /** The last row that is on screen: a new read replaces the rows when it has that one. */
+  lastShown = 0;
+
+  #rows = new Rows(null);
+  #head: string | null = null;
+  #tips: readonly string[] = [];
+  /** Which read is heard. */
+  #read = 0;
+  #asked = '';
+  /** The read under way. */
+  #work: Promise<void> = Promise.resolve();
+  readonly #repo: string;
+  readonly #deps: GraphDeps;
+
+  constructor(repo: string, deps: Partial<GraphDeps> = {}) {
+    this.#repo = repo;
+    this.#deps = { api: deps.api ?? gitApi, channel: deps.channel ?? gitChannel<GraphChunk> };
+  }
+
+  get commits(): readonly GraphCommit[] {
+    void this.version;
+    return this.#rows.commits;
+  }
+
+  get cells(): readonly CellRow[] {
+    void this.version;
+    return this.#rows.cells;
+  }
+
+  /** The commit the uncommitted changes stand on. */
+  get head(): string | null {
+    void this.version;
+    return this.#head;
+  }
+
+  /** The row of a commit that was read; -1. */
+  indexOf(id: string): number {
+    void this.version;
+    return this.#rows.index.get(id) ?? -1;
+  }
+
+  /** Reads from the top when the tips or HEAD are others than last time, or when that read failed. */
+  async follow(tips: readonly string[], head: string | null): Promise<void> {
+    const asked = `${head ?? ''} ${[...tips].sort().join(' ')}`;
+    if (asked === this.#asked) return;
+    this.#asked = asked;
+    await this.reload(tips, head);
+  }
+
+  reload(tips: readonly string[], head: string | null): Promise<void> {
+    this.#work = this.#top(tips, head);
+    return this.#work;
+  }
+
+  async #top(tips: readonly string[], head: string | null): Promise<void> {
+    const read = ++this.#read;
+    this.#tips = tips;
+    this.error = null;
+    if (tips.length === 0) {
+      this.#show(new Rows(head), head);
+      this.more = false;
+      this.busy = false;
+      this.state = 'ready';
+      return;
+    }
+    const first = this.#rows.commits.length === 0;
+    if (first) this.state = 'loading';
+    this.busy = true;
+    const next = new Rows(head);
+    // As many as were there: a page that was scrolled to stays.
+    const limit = Math.max(PAGE, Math.min(this.#rows.commits.length, this.lastShown + AHEAD));
+    const channel = this.#deps.channel();
+    channel.onmessage = (chunk) => {
+      if (read !== this.#read) return;
+      next.take(chunk);
+      if (next === this.#rows) this.#changed();
+      else if (first || next.commits.length > this.lastShown) this.#show(next, head);
+    };
+    try {
+      const r = await this.#deps.api.gitGraph(this.#repo, [...tips], 0, limit, channel);
+      if (read !== this.#read) return;
+      if (r.status === 'ok') {
+        // Also when there is less than was there.
+        this.#show(next, head);
+        this.more = r.data.more;
+        this.state = 'ready';
+      } else this.#fail(r.error);
+    } catch (e) {
+      if (read === this.#read) this.#fail(errorOf(e));
+    } finally {
+      if (read === this.#read) this.busy = false;
+    }
+  }
+
+  /** Older commits after those that are here. */
+  loadMore(): Promise<void> {
+    if (this.more && !this.busy) this.#work = this.#page();
+    return this.#work;
+  }
+
+  async #page(): Promise<void> {
+    const read = this.#read;
+    const rows = this.#rows;
+    const before = rows.commits.length;
+    this.busy = true;
+    this.error = null;
+    // Authors are numbered per read.
+    rows.authors.length = 0;
+    const channel = this.#deps.channel();
+    channel.onmessage = (chunk) => {
+      if (read !== this.#read) return;
+      rows.take(chunk);
+      this.#changed();
+    };
+    try {
+      const r = await this.#deps.api.gitGraph(this.#repo, [...this.#tips], before, PAGE, channel);
+      if (read !== this.#read) return;
+      if (r.status === 'ok') this.more = r.data.more && rows.commits.length > before;
+      else this.#fail(r.error);
+    } catch (e) {
+      if (read === this.#read) this.#fail(errorOf(e));
+    } finally {
+      if (read === this.#read) this.busy = false;
+    }
+  }
+
+  /** The row of a commit, read as far as it stands; -1 when the history does not have it. */
+  async ensure(id: string): Promise<number> {
+    for (;;) {
+      const at = this.indexOf(id);
+      if (at >= 0 || this.state === 'failed' || !(this.busy || this.more)) return at;
+      await this.loadMore();
+    }
+  }
+
+  /** The rows whose subject, author or hash the text is in, in their order. */
+  find(text: string): number[] {
+    const wanted = text.trim().toLocaleLowerCase();
+    if (wanted === '') return [];
+    const hash = /^[0-9a-f]{4,64}$/u.test(wanted);
+    const hits: number[] = [];
+    this.commits.forEach((c, i) => {
+      if (
+        c.subject.toLocaleLowerCase().includes(wanted) ||
+        c.author.name.toLocaleLowerCase().includes(wanted) ||
+        (hash && c.id.startsWith(wanted))
+      )
+        hits.push(i);
+    });
+    return hits;
+  }
+
+  /** Commits that were not read yet and hold the text, as git finds them. */
+  async findFurther(text: string): Promise<string | null> {
+    try {
+      const r = await this.#deps.api.gitFind(this.#repo, text.trim());
+      return r.status === 'ok' ? (r.data.find((id) => this.indexOf(id) < 0) ?? null) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The rows are not those of the checkout any more (it was closed). */
+  stop(): void {
+    this.#read++;
+    this.#asked = '';
+    this.busy = false;
+  }
+
+  #show(rows: Rows, head: string | null): void {
+    this.#rows = rows;
+    this.#head = head;
+    if (this.state === 'loading' && rows.commits.length > 0) this.state = 'ready';
+    this.#changed();
+  }
+
+  #changed(): void {
+    this.lanes = this.#rows.layout.lanes;
+    this.version++;
+  }
+
+  #fail(error: GitError): void {
+    // It ended with the last view that looked: whoever looks next asks again.
+    const ended = error.code === 'cancelled';
+    this.error = ended ? null : error;
+    this.#asked = '';
+    if (this.#rows.commits.length > 0) this.state = ended ? 'ready' : 'failed';
+    else this.state = ended ? 'empty' : 'failed';
+  }
+}
