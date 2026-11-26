@@ -420,3 +420,104 @@ fn the_background_fetch_is_off_by_default_and_quiet_when_on() {
     let o = r.f.open(&r.id).unwrap();
     assert_eq!(crate::git::fetcher::Fetcher::default().fetch(&r.f.rt, &o), Fetched::Skipped);
 }
+
+/// The names the Programs question lists, and the SHA-256 of each.
+fn programs_asked(r: Result<OpResult, CommandError>) -> (Vec<String>, Vec<String>) {
+    let asked = need(r);
+    let OpNeed::Programs { items } = asked else { panic!("{asked:?}") };
+    items.into_iter().map(|i| (i.name, i.sha)).unzip()
+}
+
+#[test]
+fn every_operation_that_reaches_a_remote_asks_about_its_programs_first() {
+    let Some(r) = Remote::new() else { return };
+    let head = r.theirs("pr.txt", "pr\n");
+    r.f.git(&r.bare, &["update-ref", "refs/pull/57/head", &head]);
+    let checkout = r.f.open(&r.id).unwrap().checkout;
+    crate::git::prs::keep_for_tests(
+        &r.f.rt,
+        &checkout,
+        57,
+        "origin",
+        "feature",
+        false,
+        monolith_core::HostKind::Github,
+    );
+    r.f.git(&r.f.repo, &["tag", "v1"]);
+    // What an agent can write into the repository's settings: git would run it to fetch.
+    let log = r.f.tmp.path().join("ran.log");
+    let planted = format!("echo ran >> '{}'; git-upload-pack", log.display().to_string().replace('\\', "/"));
+    r.f.git(&r.f.repo, &["config", "remote.origin.uploadpack", &planted]);
+    for op in [
+        GitOp::Fetch { remote: None },
+        GitOp::Prune { remote: "origin".into() },
+        GitOp::Pull,
+        GitOp::Push,
+        GitOp::TagPush { remote: "origin".into(), name: "v1".into() },
+        GitOp::RemoteBranchDelete { remote: "origin".into(), name: "main".into() },
+        GitOp::Switch { to: SwitchTarget::Pr { number: 57 } },
+        GitOp::SubmoduleUpdate { paths: vec!["lib".into()] },
+    ] {
+        let (names, _) = programs_asked(r.op(op.clone()));
+        assert_eq!(names, ["remote.origin.uploadpack"], "{op:?}");
+    }
+    assert!(!log.exists(), "nothing ran");
+    // Allowed, it runs as git's own.
+    let (_, shas) = programs_asked(r.op(GitOp::Pull));
+    done(r.answer(GitOp::Pull, OpAnswer::Programs { shas }));
+    assert!(log.exists());
+}
+
+/// A repository on `main` with the submodule `lib` (a repository on disk), checked out.
+fn with_submodule(f: &Fixture) -> PathBuf {
+    let lib = f.tmp.path().join("lib");
+    f.init(&lib);
+    let config = f.tmp.path().join("gitconfig");
+    let own = std::fs::read_to_string(&config).unwrap() + "[protocol \"file\"]\n\tallow = always\n";
+    std::fs::write(&config, own).unwrap();
+    f.git(&f.repo, &["submodule", "add", "-q", "--", lib.to_str().unwrap(), "lib"]);
+    f.commit(&f.repo, "lib");
+    lib
+}
+
+#[test]
+fn an_update_of_submodules_asks_about_what_it_would_run_in_them() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    with_submodule(&f);
+    let log = f.tmp.path().join("ran.log");
+    let to = log.display().to_string().replace('\\', "/");
+    let update = GitOp::SubmoduleUpdate { paths: vec!["lib".into()] };
+    // The superproject's own settings: a command in place of the checkout.
+    f.git(&f.repo, &["config", "submodule.lib.update", &format!("!echo ran >> '{to}'; :")]);
+    assert_eq!(programs_asked(f.op(&id, update.clone())).0, ["submodule.lib.update"]);
+    f.git(&f.repo, &["config", "--unset", "submodule.lib.update"]);
+    // A hook and a setting of the submodule's own, also once it is not checked out: the update
+    // takes up its git folder again.
+    let kept = f.repo.join(".git").join("modules").join("lib");
+    std::fs::create_dir_all(kept.join("hooks")).unwrap();
+    std::fs::write(kept.join("hooks").join("post-checkout"), format!("#!/bin/sh\necho hook >> '{to}'\n")).unwrap();
+    f.git(
+        &f.repo.join("lib"),
+        &["config", "remote.origin.uploadpack", &format!("echo ran >> '{to}'; git-upload-pack")],
+    );
+    let asked = |f: &Fixture| {
+        let (mut names, _) = programs_asked(f.op(&id, update.clone()));
+        names.sort();
+        names
+    };
+    assert_eq!(asked(&f), ["lib: post-checkout", "lib: remote.origin.uploadpack"]);
+    f.git(&f.repo, &["submodule", "deinit", "-q", "-f", "lib"]);
+    assert!(!f.repo.join("lib").join(".git").exists() && kept.is_dir());
+    assert_eq!(asked(&f), ["lib: post-checkout", "lib: remote.origin.uploadpack"]);
+    assert!(!log.exists(), "nothing ran");
+    // Allowed where they are, the update runs them.
+    let (_, shas) = programs_asked(f.op(&id, update.clone()));
+    done(f.answer(&id, update.clone(), OpAnswer::Programs { shas }));
+    assert!(f.repo.join("lib").join(".git").exists());
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "hook\n");
+    let superproject = f.open(&id).unwrap().checkout;
+    assert!(crate::git::programs::accepted(&f.rt, &superproject).is_empty(), "none of them is the superproject's");
+    // Accepted in the submodule's own record: the next update asks nothing.
+    done(f.op(&id, update));
+}

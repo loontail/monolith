@@ -401,7 +401,14 @@ impl GitIdentities {
 
     /// What Monolith has in a checkout's settings itself.
     pub(crate) fn written(&self, c: &Checkout) -> Written {
-        written_in(self.row(&path_key(&c.roots.common_dir)).as_ref(), c)
+        self.written_at(&c.roots, &c.config)
+    }
+
+    /// The same of the repository at `roots` whose settings are `config`: also a git folder a
+    /// superproject keeps for a submodule that is not checked out.
+    pub(crate) fn written_at(&self, roots: &RepoRoots, config: &Config) -> Written {
+        let row = self.row(&path_key(&roots.common_dir));
+        row.map(|r| config.written_now(roots, &r.data.written, r.data.next.as_ref()).clone()).unwrap_or_default()
     }
 
     /// Who commits and pushes in a checkout.

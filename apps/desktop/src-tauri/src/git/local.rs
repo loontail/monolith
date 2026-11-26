@@ -1489,6 +1489,7 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::ResolveAll { .. }
         | GitOp::MarkResolved { .. } => Act::Files,
         GitOp::Commit { .. } => Act::Commit,
+        GitOp::Switch { to: SwitchTarget::Pr { .. } } => Act::PullRequest,
         GitOp::Switch { .. }
         | GitOp::BranchCreate { .. }
         | GitOp::BranchForward { .. }
@@ -1526,14 +1527,15 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::RemoveLock
         | GitOp::AllowLongPaths => return None,
         GitOp::Fetch { .. } | GitOp::Prune { .. } => Act::Fetch,
-        GitOp::Pull => Act::Sequence,
+        GitOp::Pull => Act::Pull,
         GitOp::Push
         | GitOp::Publish
         | GitOp::ForcePush
         | GitOp::RemoteBranchDelete { .. }
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. } => Act::Push,
-        GitOp::SubmoduleUpdate { .. } | GitOp::Download { .. } => Act::Fetch,
+        GitOp::SubmoduleUpdate { .. } => Act::Submodules,
+        GitOp::Download { .. } => Act::Fetch,
     })
 }
 

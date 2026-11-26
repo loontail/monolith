@@ -607,7 +607,7 @@ pub(crate) fn run_op(
         Ok(OpResult::Need { need })
     };
     if let Some(act) = local::act_of(op) {
-        let missing = programs::unaccepted(rt, &o, act, local::skips_hooks(op))?;
+        let missing = programs::Unaccepted::of(rt, &o, op, act, local::skips_hooks(op))?;
         // Allow accepts what its dialog showed: a program that is new or another one since is
         // asked about again, never run unseen.
         let shown = match (answer, &asked) {
@@ -617,11 +617,10 @@ pub(crate) fn run_op(
             _ => BTreeSet::new(),
         };
         if !missing.is_empty() {
-            if missing.iter().all(|p| shown.contains(&(p.name.as_str(), p.sha.as_str()))) {
-                programs::accept(rt, &o.checkout, &missing)?;
+            if missing.all_seen(rt, &o.checkout, &shown) {
+                missing.accept(rt, &o.checkout)?;
             } else {
-                let known = programs::accepted(rt, &o.checkout);
-                return ask(OpNeed::Programs { items: programs::shown(&missing, &known) });
+                return ask(OpNeed::Programs { items: missing.shown(rt, &o.checkout) });
             }
         }
     }

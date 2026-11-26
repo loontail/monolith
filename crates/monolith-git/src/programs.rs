@@ -12,8 +12,9 @@ use sha2::{Digest, Sha256};
 
 use crate::checkout::{Checkout, Probe};
 use crate::config::same_key;
-use crate::risky::RiskUse;
+use crate::risky::{RiskUse, RiskyKey};
 use crate::run::{Git, GitError};
+use crate::submodule::Inner;
 use crate::{folder_within, reach};
 
 /// Every hook git runs on this side.
@@ -57,6 +58,14 @@ pub enum Act {
     Worktree,
     Fetch,
     Push,
+    /// A fetch, then a merge or a rebase.
+    Pull,
+    /// A pull request's head fetched, then checked out.
+    PullRequest,
+    /// `submodule update`, in the superproject.
+    Submodules,
+    /// The same, in a submodule it goes into: a fetch, then a checkout, a merge or a rebase.
+    Submodule,
 }
 
 impl Act {
@@ -65,7 +74,9 @@ impl Act {
         match self {
             // `restore --staged` runs both.
             Act::Index | Act::Files => &["post-checkout", "post-index-change"],
-            Act::Move | Act::Worktree => &["reference-transaction", "post-checkout", "post-index-change"],
+            Act::Move | Act::Worktree | Act::PullRequest => {
+                &["reference-transaction", "post-checkout", "post-index-change"]
+            }
             Act::Commit => &[
                 "pre-commit",
                 "pre-merge-commit",
@@ -78,7 +89,7 @@ impl Act {
                 "post-merge",
                 "pre-auto-gc",
             ],
-            Act::Sequence => &[
+            Act::Sequence | Act::Pull | Act::Submodule => &[
                 "pre-rebase",
                 "pre-commit",
                 "pre-merge-commit",
@@ -97,6 +108,8 @@ impl Act {
             ],
             Act::Refs | Act::Tag | Act::Fetch => &["reference-transaction"],
             Act::Push => &["pre-push", "reference-transaction"],
+            // It changes nothing of the superproject's refs or index.
+            Act::Submodules => &[],
         }
     }
 
@@ -107,6 +120,10 @@ impl Act {
             Act::Sequence => &[RiskUse::Files, RiskUse::Commit],
             Act::Refs => &[],
             Act::Fetch | Act::Push => &[RiskUse::Network],
+            Act::Pull => &[RiskUse::Network, RiskUse::Files, RiskUse::Commit],
+            Act::PullRequest => &[RiskUse::Network, RiskUse::Files],
+            Act::Submodules => &[RiskUse::Network, RiskUse::Submodules],
+            Act::Submodule => &[RiskUse::Network, RiskUse::Files, RiskUse::Commit, RiskUse::Submodules],
         }
     }
 }
@@ -206,23 +223,7 @@ impl Git {
             of_the_repository = setting.is_none_or(|e| e.scope.is_repository())
                 || inside.into_iter().any(|root| folder_within(&folder, root));
         }
-        let mut present = Vec::new();
-        for name in names {
-            let mut candidates = vec![folder.join(name)];
-            if cfg!(windows) {
-                candidates.push(folder.join(format!("{name}.exe")));
-            }
-            for file in candidates {
-                if std::fs::symlink_metadata(&file).is_err() {
-                    continue;
-                }
-                let real = reach::follow(&file, &folder).ok_or_else(far)?;
-                if real.is_file() {
-                    present.push(((*name).to_string(), file));
-                    break;
-                }
-            }
-        }
+        let present = present(&folder, names)?;
         Ok(Hooks { folder, of_the_repository, present })
     }
 
@@ -232,17 +233,7 @@ impl Git {
         if !hooks.of_the_repository {
             return Ok(Vec::new());
         }
-        let program = |(name, file): (String, PathBuf)| {
-            Ok(Program {
-                kind: ProgramKind::Hook,
-                name,
-                detail: file.display().to_string(),
-                sha: hash_file(&file)?,
-                pinned: false,
-                exact: true,
-            })
-        };
-        hooks.present.into_iter().map(program).collect()
+        hooks.present.into_iter().map(hook_program).collect()
     }
 
     /// The repository's own programs `act` may run, accepted or not. `written` is what Monolith
@@ -258,16 +249,86 @@ impl Git {
         let names: Vec<&str> = act.hooks().iter().copied().filter(|n| !skipped(n)).collect();
         let mut out = self.own_hooks(&checkout.roots.top_level, &names)?;
         let keys = checkout.config.risky_programs(&checkout.roots, act.risks(), true, written);
-        out.extend(keys.into_iter().map(|key| Program {
-            kind: ProgramKind::Config,
-            sha: key.sha(),
-            detail: key.values.join(", "),
-            pinned: key.pinned,
-            exact: key.exact,
-            name: key.key,
-        }));
+        out.extend(keys.into_iter().map(of_settings));
         Ok(out)
     }
+
+    /// What an update of submodules may run in `inner`, a repository it goes into, accepted or
+    /// not: its hooks of a checkout, a merge and a rebase, and what its own settings name.
+    pub fn inner_programs(&self, inner: &Inner, written: &Written) -> Result<Vec<Program>, GitError> {
+        let names = Act::Submodule.hooks();
+        let mut out = if inner.kept {
+            // Without its files git cannot say where a folder its settings name is: such a
+            // setting is asked about itself.
+            let setting = inner.config.entries().iter().rev().find(|e| same_key(&e.key, "core.hookspath"));
+            match setting.filter(|e| e.scope.is_repository()) {
+                Some(e) => vec![of_settings(RiskyKey {
+                    key: e.key.clone(),
+                    values: vec![e.value.clone().unwrap_or_default()],
+                    pinned: false,
+                    exact: e.exact,
+                })],
+                None => {
+                    let folder = inner.roots.git_dir.join("hooks");
+                    present(&folder, names)?.into_iter().map(hook_program).collect::<Result<_, _>>()?
+                }
+            }
+        } else {
+            if inner.config.names_far_file("core.hookspath", &inner.roots.top_level, self.home().as_deref()) {
+                return Err(far());
+            }
+            self.own_hooks(&inner.dir, names)?
+        };
+        let keys = inner.config.risky_programs(&inner.roots, Act::Submodule.risks(), true, written);
+        out.extend(keys.into_iter().map(of_settings));
+        Ok(out)
+    }
+}
+
+/// A key of the settings as a program.
+fn of_settings(key: RiskyKey) -> Program {
+    Program {
+        kind: ProgramKind::Config,
+        sha: key.sha(),
+        detail: key.values.join(", "),
+        pinned: key.pinned,
+        exact: key.exact,
+        name: key.key,
+    }
+}
+
+/// Of `names`, the hooks in `folder`, with their files.
+fn present(folder: &Path, names: &[&str]) -> Result<Vec<(String, PathBuf)>, GitError> {
+    let mut out = Vec::new();
+    for name in names {
+        let mut candidates = vec![folder.join(name)];
+        if cfg!(windows) {
+            candidates.push(folder.join(format!("{name}.exe")));
+        }
+        for file in candidates {
+            if std::fs::symlink_metadata(&file).is_err() {
+                continue;
+            }
+            let real = reach::follow(&file, folder).ok_or_else(far)?;
+            if real.is_file() {
+                out.push(((*name).to_string(), file));
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A hook's file as a program.
+fn hook_program((name, file): (String, PathBuf)) -> Result<Program, GitError> {
+    Ok(Program {
+        kind: ProgramKind::Hook,
+        name,
+        detail: file.display().to_string(),
+        sha: hash_file(&file)?,
+        pinned: false,
+        exact: true,
+    })
 }
 
 fn far() -> GitError {
