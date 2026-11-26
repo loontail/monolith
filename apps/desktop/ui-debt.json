@@ -1,5 +1,5 @@
 {
-  "max": 128,
+  "max": 125,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/Composer.svelte",
@@ -91,9 +91,6 @@
     "src/lib/components/markdown/Inlines.svelte",
     "src/lib/components/session/CapRefusal.svelte",
     "src/lib/components/session/RefusalCard.svelte",
-    "src/lib/components/terminal/FindBar.svelte",
-    "src/lib/components/terminal/ShellView.svelte",
-    "src/lib/components/terminal/TerminalPanel.svelte",
     "src/lib/components/workspace/FileTree.svelte",
     "src/lib/components/workspace/ProblemsPanel.svelte",
     "src/lib/components/workspace/RefusedFolder.svelte",

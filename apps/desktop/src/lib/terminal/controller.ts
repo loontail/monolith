@@ -3,11 +3,10 @@
 // (W3-15). It uses the DOM renderer. Output is batched per frame, and parsed also while the
 // window is not shown (./batch.ts); input is only what the user typed or pasted into the
 // focused terminal. A shell terminal adds the input gate (every write names its user event,
-// ./input.ts), find, the web-links addon and OSC 52.
+// ./input.ts), the web-links addon and OSC 52.
 
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
-import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xterm/xterm';
@@ -20,7 +19,7 @@ import type { InputGate } from './input';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
 import { findLinks } from './links';
 import { osc52Text } from './osc52';
-import { findOptions, RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS, terminalLook } from './theme';
+import { RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS, terminalLook } from './theme';
 
 export interface ControllerHooks {
   /** A link the user activated; the caller shows the confirm dialog. */
@@ -35,8 +34,6 @@ export interface ControllerHooks {
 export interface ControllerOptions {
   /** Shell terminals: every write names its user event or is a terminal reply. */
   gate?: InputGate;
-  /** Find in the scrollback (the search addon). */
-  search?: boolean;
   /** Addresses through the web-links addon instead of the built-in provider. */
   webLinks?: boolean;
   /** OSC 52: the program may set the clipboard; it is never read back. */
@@ -56,9 +53,6 @@ export class TerminalController {
   #gate: InputGate | null;
   #unlisten: (() => void) | null = null;
   #unlook: () => void;
-  #search: SearchAddon | null = null;
-  /** What find looks for now, empty when it is closed. */
-  #query = '';
   #fit = new FitAddon();
   #opened = false;
   #mounted = false;
@@ -70,6 +64,8 @@ export class TerminalController {
   #disposed = false;
   /** Replayed scrollback still being parsed: xterm.js answers to queries in it are dropped. */
   #replaying = 0;
+  /** Its process ended: what is on screen stays to be read and copied; keys are the page's. */
+  #ended = false;
 
   constructor(source: TerminalSource, hooks: ControllerHooks, options: ControllerOptions = {}) {
     this.source = source;
@@ -88,10 +84,6 @@ export class TerminalController {
     const unicode = new Unicode11Addon();
     this.term.loadAddon(unicode);
     this.term.unicode.activeVersion = '11';
-    if (options.search) {
-      this.#search = new SearchAddon({ highlightLimit: 1000 });
-      this.term.loadAddon(this.#search);
-    }
     if (options.webLinks) this.term.loadAddon(new WebLinksAddon((_event, uri) => this.#hooks.onLink(uri)));
     if (options.osc52) {
       this.#disposables.push(
@@ -119,7 +111,8 @@ export class TerminalController {
         event.preventDefault();
         this.#copySelection();
       }
-      return xtermHandlesKey(action);
+      // Nothing takes keys any more: Tab and Shift+Tab move on to the page's controls.
+      return !this.#ended && xtermHandlesKey(action);
     });
 
     this.#disposables.push(
@@ -157,22 +150,11 @@ export class TerminalController {
   /** The app's theme, text size or code font changed: the open terminal follows. */
   #relook(): void {
     if (this.#disposed) return;
-    const next = terminalLook(this.#query !== '');
+    const next = terminalLook();
     const { fontFamily, fontSize } = this.term.options;
     Object.assign(this.term.options, next);
     if (next.fontFamily !== fontFamily || next.fontSize !== fontSize) this.#measureAgain();
-    if (this.#query) {
-      // The matches' marks carry their colours: they are made again, at the match find is at.
-      this.#search?.clearDecorations();
-      this.#search?.findNext(this.#query, findOptions());
-    }
     this.fit();
-  }
-
-  #setQuery(query: string): void {
-    const toggled = (query !== '') !== (this.#query !== '');
-    this.#query = query;
-    if (toggled) this.term.options.theme = terminalLook(query !== '').theme;
   }
 
   /**
@@ -250,6 +232,21 @@ export class TerminalController {
     this.term.focus();
   }
 
+  /**
+   * The process ended: the terminal takes no more input (no key, paste or pointer report reaches
+   * the source), its cursor goes, and its keys go to the page, so the keyboard is not caught in it.
+   * Its text stays to be selected and copied.
+   */
+  end(): void {
+    if (this.#ended || this.#disposed) return;
+    this.#ended = true;
+    this.term.options.disableStdin = true;
+    this.term.options.cursorBlink = false;
+    // DECTCEM off after what the program printed last, on the screen only: nothing goes to the source.
+    this.#batcher.drain();
+    this.term.write('\x1b[?25l');
+  }
+
   fit(): void {
     if (!this.#mounted || !this.#opened || this.#disposed) return;
     const dims = this.#fit.proposeDimensions();
@@ -257,35 +254,6 @@ export class TerminalController {
     const cols = Math.max(2, dims.cols);
     const rows = Math.max(1, dims.rows);
     if (cols !== this.term.cols || rows !== this.term.rows) this.term.resize(cols, rows);
-  }
-
-  /** Empties the scrollback and the screen of the view (nothing reaches the shell). */
-  clear(): void {
-    if (!this.#disposed) this.term.clear();
-  }
-
-  /**
-   * Finds `query` in the scrollback, forwards or backwards; false when it is not there. Nothing to
-   * look for is the same as a closed find.
-   */
-  find(query: string, backwards = false): boolean {
-    if (!this.#search || this.#disposed) return false;
-    if (query === '') {
-      this.clearFind();
-      return false;
-    }
-    this.#setQuery(query);
-    return backwards
-      ? this.#search.findPrevious(query, findOptions())
-      : this.#search.findNext(query, findOptions());
-  }
-
-  /** Find is over: the matches go, and selections have the terminal's own colours again. */
-  clearFind(): void {
-    if (this.#disposed || this.#query === '') return;
-    this.#setQuery('');
-    this.#search?.clearDecorations();
-    this.term.clearSelection();
   }
 
   dispose(): void {
@@ -343,6 +311,8 @@ export class TerminalController {
       this.#copySelection();
       return;
     }
+    // Nothing takes a paste any more: the clipboard is not read.
+    if (this.#ended) return;
     // The right click is the user's paste; term.paste() applies bracketed paste mode.
     void navigator.clipboard
       ?.readText()

@@ -37,7 +37,6 @@ import { session } from './session';
 import { settings } from './settings';
 import { shell } from './shell';
 import { sidebar } from './sidebar';
-import { terminal } from './terminal';
 import { tools } from './tools';
 import { trust } from './trust';
 import { ui } from './ui';
@@ -67,7 +66,6 @@ export const EN_AREAS = {
   context,
   lifecycle,
   branch,
-  terminal,
   tools,
   layout,
   editor,
