@@ -27,15 +27,20 @@ import type {
 import { emptyInit, type SessionPart, type SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
-/** One chat's MCP sign-in (the CLI's own, `claude mcp login`), as its server's row shows it. */
+/**
+ * One chat's MCP sign-in (the CLI's own, `claude mcp login`), as its server's detail shows it, from
+ * the click until the chat reconnected the server (then it is gone) or how it failed. `ended`: the
+ * CLI ended with 0 and the reconnect, part of the same click, runs.
+ */
 export interface McpSignIn {
   readonly server: string;
-  readonly phase: 'starting' | 'browser' | 'console' | 'ended' | 'reconnected' | 'failed';
+  readonly phase: 'starting' | 'browser' | 'console' | 'ended' | 'failed';
   readonly exitCode: number | null;
-  /** The server's status after the reconnect. */
-  readonly status: string | null;
   readonly error: CommandError | null;
 }
+
+/** A sign-in's reconnect finished: what an open Context view follows (`ContextReads.after`). */
+export type SignInReconnected = (id: SessionId, read: McpRead) => void;
 
 /** The thing a click is about, as `busy` and `errors` know it (and the panel: context/model.ts). */
 export const serverKey = (name: string): string => `server:${name}`;
@@ -78,6 +83,8 @@ export class ExtensionsStore implements SessionPart {
   /** Cancels the running browser sign-in per chat. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not shown
   readonly #cancel = new Map<SessionId, () => void>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, not shown
+  readonly #reconnected = new Set<SignInReconnected>();
 
   constructor(ctx: SessionsContext) {
     this.#ctx = ctx;
@@ -160,7 +167,7 @@ export class ExtensionsStore implements SessionPart {
   async signIn(session: LiveSession, server: string): Promise<boolean> {
     const part = session.parts.extensions;
     this.cancelSignIn(session);
-    const started: McpSignIn = { server, phase: 'starting', exitCode: null, status: null, error: null };
+    const started: McpSignIn = { server, phase: 'starting', exitCode: null, error: null };
     part.signIn = started;
     const result = await this.#ctx.ownSetup(session.id, (confirmed) =>
       call(() =>
@@ -187,7 +194,7 @@ export class ExtensionsStore implements SessionPart {
   async signInConsole(session: LiveSession, server: string, size: TerminalSize): Promise<boolean> {
     const part = session.parts.extensions;
     this.cancelSignIn(session);
-    const started: McpSignIn = { server, phase: 'console', exitCode: null, status: null, error: null };
+    const started: McpSignIn = { server, phase: 'console', exitCode: null, error: null };
     part.signIn = started;
     const result = await this.#ctx.ownSetup(session.id, (confirmed) =>
       call(() => this.#ctx.rt().extensions.signInConsole(session.id, server, confirmed, size)),
@@ -204,7 +211,11 @@ export class ExtensionsStore implements SessionPart {
     return false;
   }
 
-  /** The sign-in's events (the browser's, or the console's terminal events). */
+  /**
+   * The sign-in's events (the browser's, or the console's terminal events). After the reconnect it
+   * is over: the detail shows the server as the reconnect's `mcp_status` reported it, with its own
+   * buttons again, and an open Context view follows a server that is still pending.
+   */
   onSignInEvent(session: LiveSession, server: string, event: McpSignInEvent): void {
     const part = session.parts.extensions;
     const current = part.signIn;
@@ -213,7 +224,17 @@ export class ExtensionsStore implements SessionPart {
       this.#cancel.delete(session.id);
       const phase = event.exitCode === 0 ? 'ended' : 'failed';
       part.signIn = { ...current, phase, exitCode: event.exitCode };
-    } else part.signIn = { ...current, phase: 'reconnected', status: event.status };
+      return;
+    }
+    this.cancelSignIn(session);
+    const read: McpRead = { asked: true, nextInMs: event.nextInMs };
+    for (const listener of this.#reconnected) listener(session.id, read);
+  }
+
+  /** Calls `listener` after every sign-in's reconnect; the returned function stops that. */
+  onSignInReconnected(listener: SignInReconnected): () => void {
+    this.#reconnected.add(listener);
+    return () => this.#reconnected.delete(listener);
   }
 
   /** Cancel, or the console closed: the sign-in ends. */
@@ -226,10 +247,16 @@ export class ExtensionsStore implements SessionPart {
     part.signIn = null;
   }
 
-  /** The console was closed after the sign-in ended in it: what it said stays with the row. */
+  /**
+   * The console's Cancel, Close or Esc. While its CLI runs the sign-in ends. After a 0 the
+   * reconnect's word could only come through the console's view: the sign-in is over, and the row
+   * shows the server as the reconnect's `mcp_status` reports it. After a failure what it said
+   * stays with the row.
+   */
   closeConsole(session: LiveSession): void {
     const part = session.parts.extensions;
-    if (part.signIn?.phase === 'console') {
+    const phase = part.signIn?.phase;
+    if (phase === 'console' || phase === 'ended') {
       this.cancelSignIn(session);
       return;
     }

@@ -1,8 +1,10 @@
 <script lang="ts">
   // A server's sign-in, in its detail (context-tools.md 2.2): Claude Code's own `claude mcp login`,
   // started by the row's Sign in click. The CLI opens the browser and keeps what it gets; Monolith
-  // never sees it. "In a console" runs the same sign-in in a console the user drives. When it ends
-  // with 0 the chat reconnects the server, as part of the same click.
+  // never sees it. "In a console" runs the same sign-in in a console the user drives; Esc and its
+  // Cancel end it there, and once the CLI ended the focus goes to Close. When it ends with 0 the
+  // chat reconnects the server, as part of the same click, and the console closes.
+  import { tick } from 'svelte';
   import { Button, Dialog, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TerminalEvent } from '$lib/runtime/types';
@@ -19,6 +21,9 @@
   // While the own-setup question is open nothing has started yet.
   let signIn = $derived(part.signIn?.server === server && ownSetup.asking === null ? part.signIn : null);
   let source = $derived(signIn ? part.signInConsole : null);
+  /** The console's CLI still runs. */
+  let running = $derived(signIn?.phase === 'console');
+  let close: HTMLButtonElement | null = $state(null);
 
   let failure = $derived.by(() => {
     if (signIn?.phase !== 'failed') return null;
@@ -33,16 +38,23 @@
     void sessions.extensions.signInConsole(session, server, size);
   }
 
-  function onTerminalEvent(event: TerminalEvent): void {
-    if (event.type === 'exited')
+  /** Esc stays the dialog's: it ends the sign-in, as Cancel does. */
+  const windowKey = (event: KeyboardEvent): boolean => event.key === 'Escape';
+
+  async function onTerminalEvent(event: TerminalEvent): Promise<void> {
+    if (event.type === 'exited') {
       sessions.extensions.onSignInEvent(session, server, {
         type: 'exited',
         exitCode: event.exitCode ?? null,
       });
-    else if (event.type === 'mcpReconnected')
+      // Nothing listens in the console any more: the focus leaves it for Close.
+      await tick();
+      close?.focus();
+    } else if (event.type === 'mcpReconnected')
       sessions.extensions.onSignInEvent(session, server, {
         type: 'reconnected',
         status: event.status ?? null,
+        nextInMs: typeof event.nextInMs === 'number' && event.nextInMs >= 0 ? event.nextInMs : null,
       });
   }
 </script>
@@ -68,7 +80,12 @@
   <div class="grid gap-2" data-sign-in="failed">
     <p class="text-error wrap-anywhere" role="alert">{failure}</p>
     <div class="flex items-center gap-2">
-      <Button variant="quiet" size="sm" onclick={() => void sessions.extensions.signIn(session, server)}>
+      <Button
+        variant="quiet"
+        size="sm"
+        onclick={() => void sessions.extensions.signIn(session, server)}
+        data-sign-in-again
+      >
         {t('ctx.signIn')}
       </Button>
       <span class="flex-1"></span>
@@ -91,9 +108,21 @@
           {source}
           autofocus
           label={t('ctx.signIn.console', { server: name })}
-          onEvent={onTerminalEvent}
+          onEvent={(event) => void onTerminalEvent(event)}
+          {windowKey}
         />
       {/await}
     </div>
   {/if}
+  {#snippet actions()}
+    <Button
+      variant="ghost"
+      size="sm"
+      bind:ref={close}
+      onclick={() => sessions.extensions.closeConsole(session)}
+      data-sign-in-close
+    >
+      {running ? t('ctx.cancel') : t('common.close')}
+    </Button>
+  {/snippet}
 </Dialog>

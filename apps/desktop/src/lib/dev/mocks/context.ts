@@ -818,9 +818,13 @@ export const context: MockArea = {
           if (code !== 0) return;
           stateOf(world, sessionId).signedIn.add(server);
           later(500, () => {
-            answer(world, s, 'action');
+            const read = answer(world, s, 'action');
             const row = rowsOf(world, sessionId).find((r) => r.name === server);
-            onEvent({ type: 'reconnected', status: row ? String(row.status) : null });
+            onEvent({
+              type: 'reconnected',
+              status: row ? String(row.status) : null,
+              nextInMs: read.nextInMs,
+            });
           });
         });
         const handle: SignInHandle = { cancel: () => (live = false) };
@@ -836,8 +840,12 @@ export const context: MockArea = {
                 stateOf(world, sessionId).signedIn.add(server);
                 terminal.emit({ type: 'exited', exitCode: 0 });
                 const s = world.sessions.get(sessionId);
-                if (s) answer(world, s, 'action');
-                terminal.emit({ type: 'mcpReconnected', status: 'connected' });
+                const read = s ? answer(world, s, 'action') : null;
+                terminal.emit({
+                  type: 'mcpReconnected',
+                  status: 'connected',
+                  nextInMs: read?.nextInMs ?? null,
+                });
               } else terminal.push(encode(data));
             },
             resize: () => {},

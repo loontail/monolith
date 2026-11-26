@@ -4,6 +4,7 @@
   // things a click can do. "Turn off here" is the chat's own choice: it applies at the next message.
   // The pressed button keeps the focus while its click runs; when the click changed what the detail
   // offers, the focus goes to what took its place.
+  import { untrack } from 'svelte';
   import { Button, Pressable } from '$lib/components/ui';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import type { ContextReads } from '$lib/context/reads';
@@ -35,17 +36,21 @@
 
   let part = $derived(session.parts.extensions);
   let key = $derived(serverKey(item.server));
+  let signIn = $derived(part.signIn?.server === item.server ? part.signIn : null);
+  // The sign-in in its place: its own line and buttons stand where the left button was. Once the
+  // CLI ended with 0 the reconnect runs as part of the same click: the button is busy until then.
+  let signingIn = $derived(signIn !== null && signIn.phase !== 'ended');
+  let ending = $derived(signIn?.phase === 'ended');
   let clicking = $derived(part.busy.has(key));
   /** The button whose click runs: it is busy (and keeps the focus), the other one disabled. */
   let pressed = $state<'left' | 'right' | null>(null);
-  let leftBusy = $derived(clicking && pressed !== 'right');
+  let leftBusy = $derived(ending || (clicking && pressed !== 'right'));
   let rightBusy = $derived(clicking && pressed === 'right');
   let error = $derived(part.errors.get(key) ?? null);
   let buttons = $derived(serverButtons(item));
   let tools = $derived(item.connector ? [] : toolLines(item.view, calls, t));
   let allTools = $state(false);
   let shown = $derived(allTools ? tools : tools.slice(0, TOOLS_SHOWN));
-  let signingIn = $derived(part.signIn?.server === item.server && part.signIn.phase !== 'ended');
 
   const LEFT = {
     reconnect: 'ctx.reconnect',
@@ -70,8 +75,8 @@
   type ServerItemButton = NonNullable<(typeof buttons)['left']> | 'turnOffHere';
 
   const action = (name: string) => `[data-server-action="${name}"]`;
-  /** Where the focus goes once the left button changed. */
-  const AFTER_LEFT = ['[data-server-action]'];
+  /** Where the focus goes once the sign-in's line or the left button changed. */
+  const AFTER_LEFT = ['[data-sign-in-cancel]', '[data-sign-in-again]', '[data-server-action]'];
 
   async function left(): Promise<void> {
     const button = buttons.left;
@@ -95,7 +100,7 @@
         break;
     }
     pressed = null;
-    // On again: what turns it off; else the same button, or the other.
+    // On again: what turns it off; else the same button, the sign-in's, or the other.
     const on = button === 'turnOnHere' || button === 'turnOn';
     void refocus(key, on ? [action('turnOffHere'), ...AFTER_LEFT] : [action(button ?? ''), ...AFTER_LEFT]);
   }
@@ -106,6 +111,17 @@
     pressed = null;
     void refocus(key, [action('turnOnHere'), action('turnOffHere'), '[data-server-action]']);
   }
+
+  // The sign-in moves on (its Cancel comes or goes, the console closes, the row connects): the focus
+  // that was in what went goes to what is there now. While the browser opens there is nothing to
+  // take it yet.
+  let phase: string | null | undefined;
+  $effect(() => {
+    const now = signIn?.phase ?? null;
+    if (phase !== undefined && now !== phase && now !== 'starting')
+      untrack(() => void refocus(key, AFTER_LEFT));
+    phase = now;
+  });
 </script>
 
 <KeyValues rows={serverDetail(item, t)} />

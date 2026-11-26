@@ -468,7 +468,8 @@ export const commands = {
 	 *    `rows`, which the user drives.
 	 * 
 	 *  When it ends with 0, the chat reconnects the server and reads its status, as part of
-	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status and when an open
+	 *  Context view may read again. Refused:
 	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 	 *  `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
@@ -8245,9 +8246,10 @@ export type TerminalEvent_Deserialize =
 { type: "signIn"; profile: ProfileView_Deserialize } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
- *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
+ *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
-{ type: "mcpReconnected"; status?: string | null } | 
+{ type: "mcpReconnected"; status?: string | null; nextInMs?: number | null } | 
 /**
  *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
  *  chats that know the server reconnected it.
@@ -8264,9 +8266,10 @@ export type TerminalEvent_Serialize =
 { type: "signIn"; profile: ProfileView_Serialize } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
- *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
+ *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
-{ type: "mcpReconnected"; status: string | null } | 
+{ type: "mcpReconnected"; status: string | null; nextInMs: number | null } | 
 /**
  *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
  *  chats that know the server reconnected it.

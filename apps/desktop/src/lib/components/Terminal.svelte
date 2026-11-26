@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The sign-in console (docs/design/chat-structured.md 6): xterm.js, bound
-  // to a login TerminalSource, shown only inside the add-account dialog. Links open only
-  // through the confirm dialog.
+  // A sign-in console (docs/design/chat-structured.md 6): xterm.js, bound to a login
+  // TerminalSource, shown inside the dialog of the sign-in it runs. Links open only through the
+  // confirm dialog. `windowKey` names the keys that stay the dialog's (its Esc).
   import type { TerminalSource } from '$lib/runtime/ports';
   import type { TerminalEvent } from '$lib/runtime/types';
   import { TerminalController, type ControllerHooks } from '$lib/terminal/controller';
@@ -14,6 +14,7 @@
     autofocus = false,
     onEvent,
     onFocusChange,
+    windowKey,
     class: className,
   }: {
     source: TerminalSource;
@@ -21,6 +22,7 @@
     autofocus?: boolean;
     onEvent?: (event: TerminalEvent) => void;
     onFocusChange?: (focused: boolean) => void;
+    windowKey?: (event: KeyboardEvent) => boolean;
     class?: string;
   } = $props();
 
@@ -38,7 +40,7 @@
         onFocusChange?.(focused);
       },
     };
-    const view = new TerminalController(src, hooks);
+    const view = new TerminalController(src, hooks, windowKey ? { windowKey } : {});
     view.mount(el);
     if (autofocus) queueMicrotask(() => view.focus());
     return () => {

@@ -86,3 +86,30 @@ describe('find', () => {
     open.view.clearFind();
   });
 });
+
+describe('keys the window keeps', () => {
+  it('a window key reaches the window and not the program; every other key is the program’s', () => {
+    open.view.dispose();
+    open = openTerminal({ windowKey: (e) => e.key === 'Escape' });
+    const typed: string[] = [];
+    open.view.term.onData((d) => typed.push(d));
+    const heard: string[] = [];
+    const listen = (e: KeyboardEvent) => heard.push(e.key);
+    document.addEventListener('keydown', listen);
+    try {
+      const press = (key: string, code: string, keyCode: number) => {
+        const e = new KeyboardEvent('keydown', { key, code, keyCode, bubbles: true, cancelable: true });
+        open.view.term.textarea?.dispatchEvent(e);
+        return e;
+      };
+      const esc = press('Escape', 'Escape', 27);
+      expect(esc.defaultPrevented).toBe(false);
+      const tab = press('Tab', 'Tab', 9);
+      expect(tab.defaultPrevented).toBe(true);
+      expect(typed).toEqual(['\t']);
+      expect(heard).toContain('Escape');
+    } finally {
+      document.removeEventListener('keydown', listen);
+    }
+  });
+});

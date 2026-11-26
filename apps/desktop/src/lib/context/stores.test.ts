@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, EMPTY_CHOICES, type ContextReport } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
-import type { McpSignInEvent, SignInHandle } from '$lib/runtime/ports';
+import type { McpRead, McpSignInEvent, SignInHandle } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import { ContextStore, HOOK_RUNS_CAP, SessionContext } from '$lib/stores/context.svelte';
 import { ExtensionsStore, SessionExtensions } from '$lib/stores/extensions.svelte';
@@ -139,16 +139,27 @@ describe('sign-in in place (2.2)', () => {
     return { ...s, signIn, cancel, emit: (e: McpSignInEvent) => emit(e), code };
   }
 
-  it('opens the browser, waits there, and ends when the CLI reconnects the server', async () => {
+  it('opens the browser, waits there, and is over when the chat reconnected the server', async () => {
     const s = signInSetup();
+    const followed: [string, McpRead][] = [];
+    const stop = s.store.onSignInReconnected((id, read) => followed.push([id, read]));
     const started = s.store.signIn(s.session, 'database');
     expect(s.session.parts.extensions.signIn?.phase).toBe('starting');
     expect(await started).toBe(true);
     expect(s.session.parts.extensions.signIn?.phase).toBe('browser');
     s.emit({ type: 'exited', exitCode: 0 });
     expect(s.session.parts.extensions.signIn?.phase).toBe('ended');
-    s.emit({ type: 'reconnected', status: 'connected' });
-    expect(s.session.parts.extensions.signIn).toMatchObject({ phase: 'reconnected', status: 'connected' });
+    // Still pending after the reconnect: the open panel follows it, as after Reconnect.
+    s.emit({ type: 'reconnected', status: 'pending', nextInMs: 5_000 });
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(followed).toEqual([['s1', { asked: true, nextInMs: 5_000 }]]);
+    // A later sign-in's reconnect goes to no listener that stopped.
+    stop();
+    await s.store.signIn(s.session, 'database');
+    s.emit({ type: 'exited', exitCode: 0 });
+    s.emit({ type: 'reconnected', status: 'connected', nextInMs: null });
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(followed).toHaveLength(1);
   });
 
   it('Cancel ends it; a failure says how, and offers it again', async () => {
@@ -162,16 +173,42 @@ describe('sign-in in place (2.2)', () => {
     expect(s.session.parts.extensions.signIn).toMatchObject({ phase: 'failed', exitCode: 1 });
   });
 
-  it('in a console: the same sign-in, closed with the console', async () => {
+  it('in a console: the same sign-in; the reconnect closes the console', async () => {
     const close = vi.fn();
     const signInConsole = vi.fn(async () => ok({ close } as never));
     const s = setup({ signInConsole }, new OwnSetupStore(), null);
     expect(await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 })).toBe(true);
     expect(s.session.parts.extensions.signIn?.phase).toBe('console');
     s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 0 });
-    s.store.closeConsole(s.session);
-    expect(close).toHaveBeenCalledTimes(1);
     expect(s.session.parts.extensions.signIn?.phase).toBe('ended');
+    s.store.onSignInEvent(s.session, 'database', {
+      type: 'reconnected',
+      status: 'connected',
+      nextInMs: null,
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(s.session.parts.extensions.signIn).toBeNull();
+    expect(s.session.parts.extensions.signInConsole).toBeNull();
+  });
+
+  it('in a console: Cancel and Close end it while it runs or reconnects; a failure stays', async () => {
+    const close = vi.fn();
+    const signInConsole = vi.fn(async () => ok({ close } as never));
+    const s = setup({ signInConsole }, new OwnSetupStore(), null);
+    const part = s.session.parts.extensions;
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.closeConsole(s.session);
+    expect([part.signIn, part.signInConsole, close.mock.calls.length]).toEqual([null, null, 1]);
+    // Closed after a 0: the reconnect's word could only come through the console.
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 0 });
+    s.store.closeConsole(s.session);
+    expect([part.signIn, part.signInConsole, close.mock.calls.length]).toEqual([null, null, 2]);
+    await s.store.signInConsole(s.session, 'database', { cols: 80, rows: 24 });
+    s.store.onSignInEvent(s.session, 'database', { type: 'exited', exitCode: 1 });
+    s.store.closeConsole(s.session);
+    expect(part.signIn).toMatchObject({ phase: 'failed', exitCode: 1 });
+    expect([part.signInConsole, close.mock.calls.length]).toEqual([null, 3]);
   });
 
   it('on the adopted default login the question comes first, once per account and run', async () => {

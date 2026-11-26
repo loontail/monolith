@@ -234,7 +234,8 @@ fn sign_in_plan(
 ///   `rows`, which the user drives.
 ///
 /// When it ends with 0, the chat reconnects the server and reads its status, as part of
-/// this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+/// this click; `onEvents` then gets `mcpReconnected` with the server's status and when an open
+/// Context view may read again. Refused:
 /// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 /// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 /// `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
@@ -287,18 +288,21 @@ pub async fn session_mcp_sign_in(
         t.send_event(TerminalEvent::Exited { exit_code: code });
         if code == Some(0) {
             // The same click: the server connects with the CLI's new token.
-            let status = match rt2.sessions.find(&session_id) {
+            let (status, next_in_ms) = match rt2.sessions.find(&session_id) {
                 Some(live) => match live.chat.mcp_reconnect(&by, &server).await {
-                    Ok(_) => server_row(live.chat.mcp_servers(), &server)
-                        .and_then(|r| r.get("status").and_then(Value::as_str).map(str::to_string)),
+                    Ok(read) => (
+                        server_row(live.chat.mcp_servers(), &server)
+                            .and_then(|r| r.get("status").and_then(Value::as_str).map(str::to_string)),
+                        McpViewReadView::from(read).next_in_ms,
+                    ),
                     Err(e) => {
                         tracing::info!(session = %session_id, error = %e, "reconnect after the mcp sign-in failed");
-                        None
+                        (None, None)
                     }
                 },
-                None => None,
+                None => (None, None),
             };
-            t.send_event(TerminalEvent::McpReconnected { status });
+            t.send_event(TerminalEvent::McpReconnected { status, next_in_ms });
         }
         rt2.terminals.remove(&t.id);
     });

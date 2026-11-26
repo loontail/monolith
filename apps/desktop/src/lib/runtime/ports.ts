@@ -474,8 +474,11 @@ export interface ChoiceAnswer {
 export type McpSignInEvent =
   /** The login process ended. */
   | { type: 'exited'; exitCode: number | null }
-  /** It ended with 0 and the chat reconnected the server: its status now (null: failed). */
-  | { type: 'reconnected'; status: string | null };
+  /**
+   * It ended with 0 and the chat reconnected the server: its status now (null: failed), and when
+   * an open Context view may read again (a server is pending; null: not again).
+   */
+  | { type: 'reconnected'; status: string | null; nextInMs: number | null };
 
 /**
  * What a chat loaded, and MCP sign-in (docs/design/extensions.md). `view` is the call of a Context

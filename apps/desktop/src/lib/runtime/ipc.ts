@@ -263,7 +263,8 @@ const choiceOf = (r: ChoiceView): ChoiceAnswer => ({
 /** An MCP sign-in's terminal events (`started` is implied). */
 export function mcpSignInEventOf(event: TerminalEvent): McpSignInEvent | null {
   if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
-  if (event.type === 'mcpReconnected') return { type: 'reconnected', status: event.status ?? null };
+  if (event.type === 'mcpReconnected')
+    return { type: 'reconnected', status: event.status ?? null, nextInMs: msOf(event.nextInMs) };
   return null;
 }
 

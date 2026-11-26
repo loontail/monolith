@@ -2,6 +2,7 @@
 // `sessions.extensions.viewRead`, `sessions.context.readFiles` and `sessions.usage.viewReads`.
 // Nothing else asks: not a chip, not a hidden chat, not a timer of its own.
 
+import { untrack } from 'svelte';
 import { sessions, win } from '$lib/stores';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { ContextReads, type ContextView } from './reads';
@@ -40,6 +41,13 @@ export function trackContextReads(
       focus,
     });
   });
+  // A sign-in's reconnect is the end of a click, like Reconnect's answer: a server still pending
+  // is followed while the panel shows that chat.
+  $effect(() =>
+    sessions.extensions.onSignInReconnected((id, read) => {
+      if (id === untrack(view).session?.id) reads.after(read);
+    }),
+  );
   $effect(() => () => reads.dispose());
   return reads;
 }
