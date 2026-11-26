@@ -607,7 +607,8 @@ export class FilesStore {
     const close: string[] = [];
     await Promise.all(
       dirty.map(async (d) => {
-        const saves = this.autosave.enabled && d.doc.blocker() === null;
+        // Autosave off blocks it too ('off').
+        const saves = d.doc.blocker() === null;
         if (saves && (await d.doc.save(true)) === 'saved' && !d.doc.isDirty) close.push(d.tab.id);
         else ask.push(d);
       }),

@@ -181,8 +181,10 @@ const stripOf = (doc: FileDoc) =>
     access: doc.access,
     comparing: false,
     encoding: 'UTF-8',
+    tried: null,
     readOnlyRoot: false,
     fileRoot: false,
+    defaultApp: false,
     mode: 'edit',
   })?.id ?? null;
 

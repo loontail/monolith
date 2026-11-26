@@ -13,7 +13,6 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { files } from '$lib/workspace/files';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, notices, sessions, settings, ui } from '$lib/stores';
@@ -156,7 +155,6 @@ export async function installDevMocks(scenario: string): Promise<void> {
   // W3-06b: mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
   if (flags.has('bare')) layout.setSideBar(false);
-  files.autosave.enabled = !flags.has('autosave-off');
   if (flags.has('split')) layout.setSplit(true);
   for (const [name, apply] of Object.entries(VALUES))
     for (const flag of flags) if (flag.startsWith(`${name}:`)) apply(flag.slice(name.length + 1), world);
