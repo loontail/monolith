@@ -1,24 +1,35 @@
 // The dialogs of one field (docs/design/redesign/git.md 2.9): Rename opens on the name as it is, without
 // saying it is taken; another name that is taken says so, and Rename waits for a new one.
 
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, settle, show } from '../../ui/dom';
+import { $, all, cleanup, settle } from '../../ui/dom';
 import TextDialog from './TextDialog.svelte';
 
-afterEach(cleanup);
+let shown: ReturnType<typeof mount> | null = null;
+afterEach(async () => {
+  if (shown) await unmount(shown);
+  shown = null;
+  await cleanup();
+});
 
 const TAKEN = ['origin', 'upstream'];
-const rename = (value: string) =>
-  show(TextDialog, {
-    open: true,
-    title: 'Rename origin',
-    label: 'Name',
-    value,
-    problem: (text: string) => (TAKEN.includes(text) ? 'There is already a remote with this name' : null),
-    action: 'Rename',
-    onsubmit: () => {},
-    onclose: () => {},
+function rename(value: string) {
+  shown = mount(TextDialog, {
+    target: document.body,
+    props: {
+      open: true,
+      title: 'Rename origin',
+      label: 'Name',
+      value,
+      problem: (text: string) => (TAKEN.includes(text) ? 'There is already a remote with this name' : null),
+      action: 'Rename',
+      onsubmit: () => {},
+      onclose: () => {},
+    },
   });
+  flushSync();
+}
 
 const action = () => {
   const button = all('button').find((b) => b.textContent?.trim() === 'Rename');

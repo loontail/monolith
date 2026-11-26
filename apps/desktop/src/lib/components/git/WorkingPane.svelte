@@ -94,7 +94,8 @@
     const on = document.activeElement;
     const row = on instanceof HTMLElement ? on.closest<HTMLElement>('[data-file-row]') : null;
     const at = row ? rows().indexOf(row) : -1;
-    const which = row && on instanceof HTMLElement ? [...row.querySelectorAll('button')].indexOf(on) : -1;
+    const which =
+      row && on instanceof HTMLElement ? [...row.querySelectorAll<HTMLElement>('button')].indexOf(on) : -1;
     run();
     if (at < 0) return;
     await tick();

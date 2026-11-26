@@ -67,7 +67,7 @@ function locals(refs: RefsView, unborn: string | null): RefRow[] {
     ...head,
     ...[...refs.locals]
       .sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name))
-      .map((branch) => ({
+      .map((branch): RefRow => ({
         kind: 'local',
         key: localKey(branch.name),
         label: branch.name,
