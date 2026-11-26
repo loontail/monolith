@@ -274,7 +274,6 @@ describe('the focus', () => {
     // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
     // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
-      'browser/BrowserBar.svelte',
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',

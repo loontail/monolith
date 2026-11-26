@@ -3,7 +3,7 @@
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setFloating } from './around';
-  import { giveBack } from './focus';
+  import { focusPressed, giveBack } from './focus';
   import { menuPanel } from './menu/look';
   import { PANEL_RADIUS, WINDOW_GAP } from './menu/place';
   import { otherPress } from './other-press';
@@ -20,6 +20,7 @@
     label,
     initialFocus = 'first',
     anchor = null,
+    keep: kept,
     ref = $bindable(null),
     class: className,
     children,
@@ -31,9 +32,16 @@
 
   /** The focus stays where it is. */
   let stay = $derived(initialFocus === 'none');
+  /**
+   * What is not outside it: the field its rows belong to, which keeps the focus, or the button that
+   * opens it. Where the focus goes into it, what it hangs from only places it.
+   */
+  let keep = $derived(kept !== undefined ? kept : stay ? anchor : null);
   let box = $derived(
     width === 'anchor' ? 'width: var(--bits-popover-anchor-width)' : width ? `width: ${width}px` : undefined,
   );
+  /** A press outside that closes it: what it pressed gets the focus, where that takes it. */
+  let pressed: Node | null = null;
 
   function enter(e: Event) {
     if (stay) e.preventDefault();
@@ -41,12 +49,20 @@
 
   function leave(e: Event) {
     e.preventDefault();
-    if (!stay) giveBack(ref, popover.back);
+    const to = pressed;
+    pressed = null;
+    if (stay) return;
+    // The trap held the focus while the press closed it: it goes where the user pressed.
+    if (to && focusPressed(to)) return;
+    giveBack(ref, popover.back);
   }
 
   function outside(e: PointerEvent) {
-    // What it hangs from is not outside it: a field that the rows belong to.
-    if (anchor && e.target instanceof Node && anchor.contains(e.target)) e.preventDefault();
+    const at = e.target instanceof Node ? e.target : null;
+    if (keep && at && keep.contains(at)) return e.preventDefault();
+    pressed = at;
+    // bits-ui keeps it open for a press on what it hangs from; here only `keep` does.
+    if (anchor && at && anchor.contains(at)) popover.close();
   }
 </script>
 
@@ -81,7 +97,7 @@
           data-overlay="popover"
           data-own-esc
           {@attach overlay('popover', PANEL_RADIUS, popover.close)}
-          {@attach otherPress(popover.close, () => anchor)}
+          {@attach otherPress(popover.close, () => keep)}
         >
           {@render children()}
         </div>

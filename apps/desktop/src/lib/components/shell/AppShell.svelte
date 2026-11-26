@@ -4,13 +4,24 @@
   // and the right panel beside both, which floats over them under 1100 px.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
-  import { colorScheme, paneKey } from '$lib/browser/model';
+  import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
   import { ErrorState, Tooltip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
-  import { app, attention, keymap, layout, sessions, settings, ui, waitingChats, win } from '$lib/stores';
+  import {
+    app,
+    attention,
+    browser,
+    keymap,
+    layout,
+    sessions,
+    settings,
+    ui,
+    waitingChats,
+    win,
+  } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { files, untitled } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
@@ -113,8 +124,16 @@
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
-    // A page, its bar and its tab keep their own keys (shell.md 2.14).
-    if (layout.active.kind === 'browser' && !ui.terminalFocused && paneKey(event)) return;
+    // A page, its bar and its tab keep their own keys (shell.md 2.14); beside a chat only those that
+    // came from the page or are typed in its column (browser.md 2.12).
+    const fromPage = browser.pageKeys.has(event);
+    if (
+      layout.active.kind === 'browser' &&
+      !ui.terminalFocused &&
+      paneKey(event) &&
+      paneHasKeys(layout.beside, fromPage)
+    )
+      return;
     const modal = modalOpen() && (ui.search.open ? 'search' : true);
     const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false });
     if (action && runAction(action)) event.preventDefault();
