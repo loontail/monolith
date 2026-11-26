@@ -337,6 +337,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_capability_url,
             crate::workspace::fs::fs_capability_revoke,
             crate::workspace::fs::open_external,
+            crate::workspace::fs::external_apps,
+            crate::workspace::fs::default_app_allowed,
             crate::workspace::fs::cad_status,
             crate::workspace::ops::fs_access,
             crate::workspace::ops::fs_write_text,
@@ -363,9 +365,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::office::office_status,
             crate::office::office_convert,
             crate::office::office_discard,
-            // ---- Review (workspace/review.rs; W4-03) ----
-            crate::workspace::review::review_write,
-            crate::workspace::review::review_trash,
             // ---- Shells (shells/) ----
             crate::shells::shells_detect,
             crate::shells::shell_open,
