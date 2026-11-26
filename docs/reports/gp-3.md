@@ -47,6 +47,9 @@ Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838f
 | 46 state scenes `sgp-*`, `shost-*`, `gitm-*`, `git-profiles-search` | all captured, no console error; disconnect, remove, signing, keys and sign in again looked at |
 | vitest of the area (model, store, flow, DOM, settings sections) | pass |
 | `cargo test -p monolith-desktop --lib git_profiles` | 45 pass (host tests 17) |
+| `pnpm -C apps/desktop test` | 187 files, 2398 tests pass; viewers 6 files, 92 pass |
+| `cargo test -p monolith-desktop` | 579 pass, 1 ignored |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 
 ## Not verified
 
