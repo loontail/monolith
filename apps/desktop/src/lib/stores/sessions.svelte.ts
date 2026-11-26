@@ -530,12 +530,16 @@ export class SessionsStore {
     // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
       text,
-      attachments.map((a) => ({
-        kind: a.mediaType.startsWith('image/') ? 'image' : 'file',
-        name: a.name,
-        mediaType: a.mediaType,
-        url: a.url,
-      })),
+      attachments.map((a) => {
+        // Only an image has a picture; a PDF or a text file is a chip with its name (N1).
+        const image = a.mediaType.startsWith('image/');
+        return {
+          kind: image ? 'image' : 'file',
+          name: a.name,
+          mediaType: a.mediaType,
+          url: image ? a.url : null,
+        };
+      }),
       Date.now(),
       session.working,
     );

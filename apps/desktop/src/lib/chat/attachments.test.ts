@@ -223,6 +223,27 @@ describe('rows with images (W2-09)', () => {
     expect(render(UserBubble, { props: { item: file } }).body).not.toContain('data-attachment');
   });
 
+  it('a new message’s PDF is a chip with its name, never a picture of its data (N1)', () => {
+    const pdf = new UserItem(
+      'local:2',
+      1,
+      'see',
+      [
+        {
+          kind: 'file',
+          name: 'a.pdf',
+          mediaType: 'application/pdf',
+          url: 'data:application/pdf;base64,JVBE',
+        },
+      ],
+      true,
+    );
+    const html = render(UserBubble, { props: { item: pdf } }).body;
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('data:application/pdf');
+    expect(html).toContain('a.pdf');
+  });
+
   it('an opened step shows the images of its result, each a thumbnail (W3-06b)', () => {
     const timeline = new ChatTimeline(() => {});
     timeline.apply(events(...history()));

@@ -11,6 +11,7 @@ import {
 } from '$lib/chat/composer';
 import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+import type { UserItem } from '$lib/chat/timeline.svelte';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -470,12 +471,26 @@ describe('SessionsStore', () => {
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     store.editDraft('s1', 'hello');
-    store.addAttachments('s1', [attachment]);
+    const pdf: DraftAttachment = {
+      id: 'a2',
+      name: 'spec.pdf',
+      mediaType: 'application/pdf',
+      size: 4,
+      dataBase64: 'JVBE',
+      url: 'data:application/pdf;base64,JVBE',
+    };
+    store.addAttachments('s1', [attachment, pdf]);
     expect(await store.send('s1')).toBe(true);
     const live = store.get('s1');
     expect(live?.draft).toBe('');
     expect(live?.attachments).toEqual([]);
     expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
+    // Its bubble shows the image's preview and the PDF's name (N1).
+    const bubble = live?.timeline.items.at(-1) as UserItem;
+    expect(bubble.attachments.map((a) => [a.kind, a.url])).toEqual([
+      ['image', attachment.url],
+      ['file', null],
+    ]);
     // An empty draft sends nothing.
     expect(await store.send('s1')).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
