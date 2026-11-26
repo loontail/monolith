@@ -74,14 +74,51 @@
 
   // ---- A text over the editor's limit, line by line ----
 
-  let long = $state.raw<FsStat | null>(null);
+  /** Its facts as they are now, which the line viewer reads by; asked for each time it shows. */
+  let long = $state.raw<{ kind: 'reading' } | { kind: 'failed' } | { kind: 'ok'; stat: FsStat }>({
+    kind: 'reading',
+  });
+  let longLate = $state(false);
+  let longTurn = 0;
+  let linesAttempt = $state(0);
+
+  async function readLong(): Promise<void> {
+    const turn = ++longTurn;
+    // What is shown stays while it is asked for again.
+    if (long.kind !== 'ok') long = { kind: 'reading' };
+    const root = await files.place(doc);
+    if (turn !== longTurn) return;
+    if (!root) {
+      doc.status = 'gone';
+      return;
+    }
+    try {
+      const r = await workspace.fsStat(root.id, [doc.target.path]);
+      if (turn !== longTurn) return;
+      const item = r.status === 'ok' ? r.data[0] : null;
+      if (item?.stat && !item.stat.isDir) {
+        doc.stat = item.stat;
+        long = { kind: 'ok', stat: item.stat };
+      } else if (item?.error === 'notFound') doc.status = 'gone';
+      else long = { kind: 'failed' };
+    } catch {
+      if (turn === longTurn) long = { kind: 'failed' };
+    }
+  }
+
   $effect(() => {
-    const { root, status } = doc;
-    if (status !== 'tooLarge' || !root) return;
-    void workspace
-      .fsStat(root.id, [doc.target.path])
-      .then((r) => (long = r.status === 'ok' ? (r.data[0]?.stat ?? null) : null))
-      .catch(() => (long = null));
+    if (doc.status === 'tooLarge' && visible) untrack(() => void readLong());
+  });
+
+  // A spinner while its facts or the viewer's chunk take a moment.
+  $effect(() => {
+    if (doc.status !== 'tooLarge' || long.kind === 'failed') return;
+    void linesAttempt;
+    const timer = setTimeout(() => (longLate = true), WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      longLate = false;
+    };
   });
 
   const close = () => layout.close(tab.id);
@@ -96,15 +133,33 @@
   data-lsp={server?.kind === 'server' ? server.server.status : server?.kind}
 >
   {#if doc.status === 'tooLarge'}
-    {#if long && doc.root && tab.target}
-      {@const stat = long}
+    {#if long.kind === 'failed'}
+      <ErrorState
+        scale="page"
+        text={t('file.state.failed')}
+        actions={[{ label: t('file.do.retry'), onclick: () => void readLong() }]}
+      />
+    {:else if long.kind === 'ok' && doc.root && tab.target}
+      {@const stat = long.stat}
       {@const root = doc.root}
       {@const target = tab.target}
-      {#await import('../workspace/viewers/LinesViewer.svelte') then { default: Lines }}
-        <div class="min-h-0 flex-1">
-          <Lines {root} {target} {stat} viewer="lines" {visible} line={tab.reveal?.line ?? null} />
-        </div>
-      {/await}
+      {#key linesAttempt}
+        {#await import('../workspace/viewers/LinesViewer.svelte')}
+          {#if longLate}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+        {:then { default: Lines }}
+          <div class="min-h-0 flex-1">
+            <Lines {root} {target} {stat} viewer="lines" {visible} line={tab.reveal?.line ?? null} />
+          </div>
+        {:catch}
+          <ErrorState
+            scale="page"
+            text={t('file.state.viewFailed')}
+            actions={[{ label: t('file.do.retry'), onclick: () => (linesAttempt += 1) }]}
+          />
+        {/await}
+      {/key}
+    {:else if longLate}
+      <LoadingState scale="page" text={t('file.state.opening')} />
     {/if}
   {:else if doc.status === 'failed'}
     <ErrorState scale="page" text={t('file.state.failed')} actions={again} />
