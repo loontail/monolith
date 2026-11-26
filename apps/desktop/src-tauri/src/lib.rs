@@ -20,6 +20,7 @@ mod instance;
 mod ipc;
 mod library;
 mod limits;
+mod link;
 mod links;
 mod logging;
 mod look;
@@ -226,6 +227,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
                 tracing::warn!(error = %e, "a second start cannot show this window");
             }
             tray::follow_setting(app.handle(), &limit_watch);
+            limit_watch.account_events.connect(app.handle());
             limits::start(app.handle(), &limit_watch);
             Ok(())
         })

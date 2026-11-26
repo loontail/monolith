@@ -217,6 +217,8 @@ export interface SessionHooks {
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
+  /** A new chat started and its first message went out. */
+  started?(): void;
   resultArrived?(id: SessionId): void;
 }
 
@@ -286,15 +288,7 @@ export class SessionsStore {
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
-    this.#parts = [
-      this.cards,
-      this.bypass,
-      this.options,
-      this.activity,
-      this.extensions,
-      this.alerts,
-      this.usage,
-    ];
+    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
   }
 
   get available(): boolean {

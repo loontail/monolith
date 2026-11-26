@@ -128,7 +128,7 @@ describe('the page', () => {
     const again = $('[data-rules-error] button') as HTMLButtonElement;
     again.focus();
     await click(again);
-    const account = $('[data-settings-account]');
+    const account = $('[data-account-select]');
     account.focus();
     answer(ok(view([row('Bash(git push:*)')])));
     await settle();
@@ -184,7 +184,7 @@ describe('the page', () => {
     const personal = accounts.live.find((v) => v.profile.label === 'Claude Personal')?.profile.id ?? '';
     settingsAccount.pick(personal);
     await open();
-    expect($('[data-settings-account] [data-letters]').dataset.letters).toBe('P');
+    expect($('[data-account-select] [data-letters]').dataset.letters).toBe('P');
   });
 
   it('says that the accounts are on their way, why they could not be read, and has none only when read', async () => {
@@ -334,11 +334,11 @@ describe('X and Undo', () => {
   });
 
   it("the user's own setup is asked about first", async () => {
-    const allows = vi
-      .spyOn(accounts, 'view')
-      .mockImplementation(
-        (id) => ({ ...accounts.list.find((v) => v.profile.id === id), isDefault: true }) as never,
-      );
+    // An account without a folder of its own uses the user's own setup.
+    const allows = vi.spyOn(accounts, 'view').mockImplementation((id) => {
+      const view = accounts.list.find((v) => v.profile.id === id);
+      return (view && { ...view, profile: { ...view.profile, homeDir: null } }) as never;
+    });
     show(OwnSetup, {});
     await open();
     await trusted(button('Read(./.env)'));

@@ -1,7 +1,7 @@
 // What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
 // and the chats that still run after a reload. Reads only.
 
-import { accounts, app, attention, browser, cli, keymap, layout, sessions } from '$lib/stores';
+import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
 /**
@@ -13,7 +13,7 @@ export function ready(): boolean {
 }
 
 /** What is read beside the chats and projects. */
-const readAccounts = () => Promise.all([accounts.load(), cli.load(), cli.loadRuntime()]);
+const readAccounts = () => Promise.all([accounts.load(), limits.load(), cli.load(), cli.loadRuntime()]);
 
 /** Everything again that the core did not answer the first time. */
 export async function readAgain(): Promise<void> {
@@ -39,6 +39,10 @@ export async function start(): Promise<void> {
   // The chats may be read later, with "Try again": until then no card has a place.
   const cards = app.known.then(() => sessions.refreshCards(null));
   await readAccounts();
+  // A reloaded window: the sign-in that still runs is on screen again.
+  await link.resume();
+  const again = accounts.live.find((view) => view.loginTerminal !== null);
+  if (again) void link.resumeAccount(again);
   // A reloaded window ends the browser pages it cannot show any more.
   void browser.reclaim();
   await cards;

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
+use crate::link::LinkEnd;
 use crate::profiles::ProfileView;
 use crate::runtime::{CommandError, Runtime};
 
@@ -51,6 +52,13 @@ pub enum TerminalEvent {
     /// The sign-in check that runs after the process ended.
     #[serde(rename_all = "camelCase")]
     SignIn { profile: Box<ProfileView> },
+    /// A link's sign-in worked: the account is stored (link.rs).
+    #[serde(rename_all = "camelCase")]
+    Linked { profile: Box<ProfileView> },
+    /// A link's sign-in ended without an account, or the check of a sign-in could not run
+    /// (`failed`; `message` says why).
+    #[serde(rename_all = "camelCase")]
+    LinkEnded { code: LinkEnd, message: Option<String> },
     /// An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
     /// after the reconnect (`None` when the reconnect failed or the chat stopped).
     #[serde(rename_all = "camelCase")]

@@ -222,7 +222,8 @@ export const rules: MockArea = {
         },
         remove: async (profileId, rule, confirmed) => {
           await wait(60);
-          if (profileId === 'default' && !confirmed) return fail('ownSetup', 'confirm it first');
+          const own = world.viewOf(profileId)?.profile.homeDir === null;
+          if (own && !confirmed) return fail('ownSetup', 'confirm it first');
           const file = core.files(profileId).find((f) => placeKey(f.place) === placeKey(rule.file));
           if (!file || file.kind === 'managed') return fail('managed', 'your organization set it');
           if (world.flags.has('rules-read-only'))

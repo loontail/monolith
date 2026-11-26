@@ -15,6 +15,8 @@ import type {
   ChoiceView_Serialize,
   Event_Deserialize,
   ExtensionChange_Deserialize,
+  LinkStarted,
+  PlanLimits_Serialize,
   SendResult_Serialize,
   SettingsResult_Serialize,
   TerminalEvent_Deserialize,
@@ -22,7 +24,6 @@ import type {
 } from '$lib/ipc/bindings';
 import { choicesOf } from '$lib/chat/events/extensions';
 import { optionsOf } from '$lib/chat/events/lifecycle';
-import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type {
@@ -34,12 +35,17 @@ import type {
   McpRead,
   ReloadAnswer,
   McpSignInEvent,
+  LinkRun,
   Runtime,
   SignInHandle,
+  SignInHandler,
+  SignInMode,
+  SignInRun,
   TerminalSource,
 } from './ports';
 import { BufferedTerminal } from './terminal';
 import type {
+  AccountLimits,
   Applied,
   ApplyOutcome,
   ChatSendResult,
@@ -99,6 +105,8 @@ export class ChannelTerminal {
   readonly source: BufferedTerminal;
   readonly output = new Channel<ArrayBuffer>();
   readonly events = new Channel<TerminalEvent_Deserialize>();
+  /** What its sign-in reports, for whoever waits for it beside the view. */
+  onSignIn: SignInHandler | null = null;
   #id: string | null = null;
   #queued: ((id: string) => void)[] = [];
   #replay: boolean;
@@ -113,7 +121,11 @@ export class ChannelTerminal {
     this.output.onmessage = (chunk) => {
       if (chunk instanceof ArrayBuffer) this.source.push(chunk, this.#replay);
     };
-    this.events.onmessage = (event) => this.source.emit(event as TerminalEvent);
+    this.events.onmessage = (raw) => {
+      this.source.emit(raw as TerminalEvent);
+      const event = signInEventOf(raw as TerminalEvent);
+      if (event) this.onSignIn?.(event);
+    };
   }
 
   /** The runtime answered: the id is known and later output is live. */
@@ -228,26 +240,45 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
   };
 }
 
-/** A login's terminal events as the browser sign-in reports them (`started` is implied). */
+/** A login's terminal events as a sign-in reports them (`started` is implied). */
 export function signInEventOf(event: TerminalEvent): SignInEvent | null {
-  if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
-  if (event.type === 'signIn') return { type: 'signIn', profile: event.profile };
-  return null;
+  switch (event.type) {
+    case 'exited':
+      return { type: 'exited', exitCode: event.exitCode ?? null };
+    case 'signIn':
+    case 'linked':
+      return { type: event.type, profile: event.profile };
+    case 'linkEnded':
+      return { type: 'linkEnded', code: event.code, message: event.message ?? null };
+    default:
+      return null;
+  }
 }
 
-/** A browser login: no output is read (it is drained and dropped by the runtime). */
-function browserLogin(onEvent: (event: SignInEvent) => void): {
-  output: Channel<ArrayBuffer>;
-  events: Channel<TerminalEvent_Deserialize>;
-} {
-  const output = new Channel<ArrayBuffer>();
-  const events = new Channel<TerminalEvent_Deserialize>();
-  events.onmessage = (raw) => {
-    const event = signInEventOf(raw as TerminalEvent);
-    if (event) onEvent(event);
+/** The channels of a sign-in: a browser one has no output (the runtime drains and drops it). */
+function signInChannels(mode: SignInMode['mode'], onEvent: SignInHandler) {
+  const terminal = new ChannelTerminal(false);
+  terminal.onSignIn = onEvent;
+  return {
+    output: terminal.output,
+    events: terminal.events,
+    run: (terminalId: string): SignInRun => {
+      const source = terminal.ready(terminalId);
+      return {
+        terminal: mode === 'console' ? source : null,
+        cancel: () => void run(() => commands.terminalClose(terminalId)),
+      };
+    },
   };
-  return { output, events };
 }
+
+/** A sign-in without a console. */
+const handleOf = (terminalId: string): SignInHandle => ({
+  cancel: () => void run(() => commands.terminalClose(terminalId)),
+});
+
+/** The size a sign-in starts with; one in the browser has no console to size. */
+const sizeOf = (mode: SignInMode) => (mode.mode === 'console' ? mode : { cols: 80, rows: 24 });
 
 /** An Extensions view's read or an MCP click's answer. */
 const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => ({
@@ -282,74 +313,76 @@ export function mcpSignInEventOf(event: TerminalEvent): McpSignInEvent | null {
   return null;
 }
 
-const handleOf = (terminalId: string): SignInHandle => ({
-  cancel: () => void run(() => commands.terminalClose(terminalId)),
+/** An account's plan windows as the UI reads them. */
+const limitsOf = (l: PlanLimits_Serialize): AccountLimits => ({
+  windows: l.windows.map(({ observedAt, ...w }) => ({ ...w, at: observedAt })),
+  usingExtra: l.usingExtra,
 });
+
+/** A link's sign-in. */
+async function linkRun(
+  mode: SignInMode,
+  onEvent: SignInHandler,
+  start: (channels: ReturnType<typeof signInChannels>) => Promise<Result<LinkStarted>>,
+): Promise<Result<LinkRun>> {
+  const channels = signInChannels(mode.mode, onEvent);
+  return map(
+    () => start(channels),
+    ({ linkId, terminalId }) => ({ ...channels.run(terminalId), linkId }),
+  );
+}
 
 export const ipcRuntime: Runtime = {
   available: true,
   replayMarker: true,
   profiles: {
     list: () => run(() => commands.profilesList()),
-    create: (label, color) => run(() => commands.profileCreate(label, color)),
-    signIn: (profileId, onEvent) => {
-      const { output, events } = browserLogin(onEvent);
-      // The size is the console's; a browser login has none to show.
-      return map(() => commands.profileLoginStart(profileId, 'browser', 80, 24, output, events), handleOf);
+    linkStart: (label, mode, onEvent) => {
+      const { cols, rows } = sizeOf(mode);
+      return linkRun(mode, onEvent, ({ output, events }) =>
+        commands.profileLinkStart(label, mode.mode, cols, rows, output, events),
+      );
     },
-    signInAttach: (terminalId, onEvent) => {
-      const { output, events } = browserLogin(onEvent);
+    linkRetry: (linkId, mode, onEvent) => {
+      const { cols, rows } = sizeOf(mode);
+      return linkRun(mode, onEvent, ({ output, events }) =>
+        commands.profileLinkRetry(linkId, mode.mode, cols, rows, output, events),
+      );
+    },
+    linkCancel: (linkId) => run(() => commands.profileLinkCancel(linkId)),
+    linkStatus: () => run(() => commands.profileLinkStatus()),
+    signIn: (profileId, mode, stopChats, onEvent) => {
+      const { cols, rows } = sizeOf(mode);
+      const { output, events, run: started } = signInChannels(mode.mode, onEvent);
+      return map(
+        () => commands.profileLoginStart(profileId, mode.mode, stopChats, cols, rows, output, events),
+        started,
+      );
+    },
+    signInAttach: async (terminalId, onEvent) => {
+      const list = await run(() => commands.terminalsList());
+      if (list.status === 'error') return list;
+      const kind = list.data.find((t) => t.terminalId === terminalId)?.kind;
+      const mode = kind?.type === 'login' ? kind.mode : 'browser';
+      const { output, events, run: started } = signInChannels(mode, onEvent);
       return map(
         () => commands.terminalAttach(terminalId, output, events),
-        (info) => handleOf(info.terminalId),
+        (info) => started(info.terminalId),
       );
-    },
-    loginMode: (terminalId) =>
-      map(
-        () => commands.terminalsList(),
-        (list) => {
-          const kind = list.find((t) => t.terminalId === terminalId)?.kind;
-          return kind?.type === 'login' ? kind.mode : null;
-        },
-      ),
-    loginStart: async (profileId, size) => {
-      const terminal = new ChannelTerminal(false);
-      const result = await run(() =>
-        commands.profileLoginStart(
-          profileId,
-          'console',
-          size.cols,
-          size.rows,
-          terminal.output,
-          terminal.events,
-        ),
-      );
-      if (result.status === 'error') return result;
-      return { status: 'ok', data: terminal.ready(result.data) };
-    },
-    loginAttach: async (terminalId) => {
-      const terminal = new ChannelTerminal(false);
-      const result = await run(() => commands.terminalAttach(terminalId, terminal.output, terminal.events));
-      if (result.status === 'error') return result;
-      return { status: 'ok', data: terminal.ready(result.data.terminalId) };
     },
     checkSignIn: (profileId, confirm) =>
       run(() => commands.profileCheckSignIn(profileId, acceptFingerprint(confirm))),
-    adoptDefaultDetect: () => run(() => commands.profileAdoptDefaultDetect()),
-    adoptDefault: (label, color) => run(() => commands.profileAdoptDefault(label, color)),
-    update: (profileId, label, color) => run(() => commands.profileUpdate(profileId, label, color)),
-    logout: (profileId) => run(() => commands.profileLogout(profileId)),
-    remove: (profileId) => run(() => commands.profileRemove(profileId)),
+    rename: (profileId, label) => run(() => commands.profileRename(profileId, label)),
+    logout: (profileId, stopChats) => run(() => commands.profileLogout(profileId, stopChats)),
+    remove: (profileId, stopChats) => run(() => commands.profileRemove(profileId, stopChats)),
     models: (profileId) =>
       map(
         () => commands.profileModels(profileId),
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
-    accountSettings: () => run(() => commands.accountSettingsGet()),
-    setProjectDefault: (projectId, profileId) =>
-      run(() => commands.projectSetDefaultProfile(projectId, profileId)),
-    setRules: (rules) => run(() => commands.accountRulesSet(rules)),
-    setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
+    projectAccounts: () => run(() => commands.projectAccounts()),
+    onChanged: (handler) =>
+      follow(() => events.accountChanged.listen((event) => handler(event.payload.profileId))),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>
@@ -509,16 +542,15 @@ export const ipcRuntime: Runtime = {
         () => commands.sessionUsageView(sessionId),
         (r) => r.asked,
       ),
-    checkPlan: (sessionId) =>
+    limits: () =>
       map(
-        () => commands.sessionCheckPlanUsage(sessionId),
-        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
+        () => commands.profilesLimits(),
+        (all) => Object.fromEntries(Object.entries(all).map(([id, limits]) => [id, limitsOf(limits)])),
       ),
-    limits: (profileId) =>
-      map(
-        () => commands.profilePlanLimits(profileId),
-        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
-      ),
+    refresh: (profileIds) => run(() => commands.profilesLimitsRefresh([...profileIds])),
+    check: (profileId) => map(() => commands.profileLimitsCheck(profileId), limitsOf),
+    onChanged: (handler) =>
+      follow(() => events.limitsChanged.listen((event) => handler(event.payload.profileId))),
   },
   permissions: {
     list: (profileId) => run(() => commands.permissionRulesList(profileId)),
