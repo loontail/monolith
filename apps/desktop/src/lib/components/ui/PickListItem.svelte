@@ -19,6 +19,7 @@
     leading,
     right,
     more = false,
+    muted = false,
     disabled = false,
     onselect,
   }: PickItemProps = $props();
@@ -42,6 +43,7 @@
   class={cn(
     'flex min-h-9 items-center gap-[11px] rounded-sm px-2.5 py-1.5 outline-none select-none',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
+    muted && 'text-muted aria-selected:text-fg',
     disabled && 'opacity-45',
   )}
   onclick={() => {
@@ -58,7 +60,8 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <span class="grid min-w-0 flex-1 gap-0.5">
+  <!-- With a second line 54 high (Search). -->
+  <span class="grid min-w-0 flex-1 gap-[3px]">
     <span class="flex min-w-0 gap-1">
       <!-- What comes after the label gives way first. -->
       <span class="min-w-0 shrink truncate" use:fullText>

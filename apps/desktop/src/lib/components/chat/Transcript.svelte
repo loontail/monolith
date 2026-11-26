@@ -9,6 +9,7 @@
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { liveState, movable } from '$lib/chat/live';
   import { modelLabel } from '$lib/chat/models';
+  import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -163,8 +164,8 @@
     view.open.toggle(keys);
   }
 
-  // Search, or a panel, found something in this chat: its fold opens and it comes into view. The
-  // request is used once, so new rows never pull the view back to it.
+  // A panel found something in this chat: its fold opens and it comes into view. The request is used
+  // once, so new rows never pull the view back to it.
   $effect(() => {
     const asked = view.reveal;
     if (!asked || !list || !session.loaded) return;
@@ -172,7 +173,33 @@
     untrack(() => void show(asked.key));
   });
 
-  async function show(key: string): Promise<void> {
+  // Search found words in this chat (shell.md 6.1): the row of their stored event comes into view the
+  // same way, then the words in it are lit. It waits until the chat has that row.
+  $effect(() => {
+    const asked = sessions.revealing;
+    if (asked?.id !== session.id || !list || !session.loaded) return;
+    const key = revealKey(items, asked.target);
+    if (key === null) return;
+    sessions.revealing = null;
+    untrack(
+      () =>
+        void show(key).then((row) => {
+          if (row !== null) whenDrawn(row, (el) => showHit(el, asked.target));
+        }),
+    );
+  });
+
+  /** `then` with the row's box once it is in the page (the list draws it a frame or two later). */
+  function whenDrawn(key: string, then: (el: HTMLElement) => void, frames = 30): void {
+    requestAnimationFrame(() => {
+      const el = list?.element(key);
+      if (el) then(el);
+      else if (frames > 0) whenDrawn(key, then, frames - 1);
+    });
+  }
+
+  /** Brings what shows `key` into view, opening its fold; the row it scrolled to, null: none. */
+  async function show(key: string): Promise<string | null> {
     let row = rowOf(rows, key);
     if ((row?.kind === 'work' || row?.kind === 'live') && row.opens && !row.open) {
       view.open.toggle(row.members);
@@ -185,7 +212,9 @@
       await tick();
       row = rowOf(rows, key);
     }
-    if (row) list?.scrollToKey(row.key);
+    if (!row || !list) return null;
+    list.scrollToKey(row.key);
+    return row.key;
   }
 
   /** Alt+Up and Alt+Down go from message to message, the answers' texts among them. */

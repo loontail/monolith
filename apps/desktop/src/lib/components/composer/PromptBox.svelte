@@ -376,6 +376,8 @@
     )}
     role="group"
     aria-label={label}
+    data-composer
+    data-keep-clear
     {ondragover}
     ondragleave={() => (dragging = false)}
     {ondrop}

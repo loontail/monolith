@@ -121,6 +121,11 @@ export class SettingsStore {
   known = $state(false);
   /** Why the last change of a setting was not saved, until the next one. */
   readonly failed = new SvelteMap<SettingKey, string>();
+  /** How many changes were not saved so far. */
+  failures = $state(0);
+  /** The changes in `failed`. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #tried = new Map<SettingKey, SettingValues[SettingKey]>();
 
   #values = $state.raw<Partial<SettingValues>>({});
   /** What the core has: where a change goes back to that was not saved. */
@@ -197,9 +202,17 @@ export class SettingsStore {
       if (!saved.ok) {
         this.#values = { ...this.#values, [key]: this.#kept[key] };
         this.failed.set(key, saved.reason);
+        this.failures += 1;
+        this.#tried.set(key, value);
       }
     }
     return saved.ok;
+  }
+
+  /** The user's "Try again": saves the changes that were not saved; false when one was not again. */
+  async retry(): Promise<boolean> {
+    const again = [...this.failed.keys()].map((key) => this.set(key, this.#tried.get(key) as never));
+    return (await Promise.all(again)).every((saved) => saved);
   }
 
   async #save<K extends SettingKey>(key: K, value: SettingValue<K>): Promise<Saved> {

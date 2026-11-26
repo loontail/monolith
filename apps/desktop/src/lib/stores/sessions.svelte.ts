@@ -19,6 +19,7 @@ import {
   type ChatState,
   type ScheduledJob,
 } from '$lib/chat/events';
+import type { RevealTarget } from '$lib/chat/reveal';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
 import { topKey } from '$lib/chat/turns';
@@ -409,6 +410,12 @@ export class SessionsStore {
     this.cards.requestFocus(requestId);
   }
 
+  /**
+   * What Search found in a chat for its view to show (`reveal`): its transcript takes it once it has
+   * the row of the stored event.
+   */
+  revealing = $state.raw<{ id: SessionId; target: RevealTarget } | null>(null);
+
   refreshCards(sessionId: SessionId | null): Promise<void> {
     return this.cards.refresh(sessionId);
   }
@@ -755,19 +762,17 @@ export class SessionsStore {
   }
 
   /**
-   * The chat's view goes to what Search or a panel found: a message or an answer by its event
-   * (`seq`, `itemId`), or a call by its key. What folds it opens.
+   * The chat's view goes to what Search or a panel found: the words Search found in a message or an
+   * answer (by its stored event, `revealing` until the transcript has its row), or a call by its key.
+   * What folds it opens.
    */
-  reveal(
-    id: SessionId,
-    what: { seq: number; itemId: string | null; from: 'user' | 'answer' } | { key: string },
-  ): void {
-    const session = this.#ensure(id);
+  reveal(id: SessionId, what: RevealTarget | { key: string }): void {
     if ('key' in what) {
+      const session = this.#ensure(id);
       session.parts.view.show(topKey((key) => session.timeline.get(key), what.key));
       return;
     }
-    session.parts.view.show(what.from === 'user' ? `user:${what.itemId ?? what.seq}` : `turn:${what.seq}`);
+    this.revealing = { id, target: what };
   }
 
   /** The pending wakeup or cron a call scheduled (W3-01c: its row says when it fires next). */

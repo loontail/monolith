@@ -1,7 +1,7 @@
 //! Quitting (brief §6.6; review finding 13; ADR 0027; docs/design/session-runtime.md "Exit").
 //!
 //! Every quit goes through the UI: the window's close button without the tray (tray.rs), Quit in
-//! the tray menu and the palette's command ([`app_quit_request`]) all end in [`request`], which
+//! the tray menu and Search's command ([`app_quit_request`]) all end in [`request`], which
 //! sends [`QuitRequested`] with the chats that would lose work ([`busy_sessions`]). The UI first
 //! saves what saves itself; with nothing busy and nothing unsaved it answers at once, so a quiet
 //! quit asks nothing and shows nothing. Otherwise it asks, in a window that is brought forward. It
@@ -330,7 +330,7 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-/// "Quit Monolith" of the command palette: as Quit in the tray menu.
+/// "Quit Monolith" of Search's commands: as Quit in the tray menu.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_quit_request(app: AppHandle) -> Result<(), CommandError> {

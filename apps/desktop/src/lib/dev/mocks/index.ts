@@ -15,7 +15,7 @@ import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
-import { browser, layout, sessions, settings, ui } from '$lib/stores';
+import { browser, layout, notices, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
 import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
@@ -102,6 +102,15 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   plus: (step) => queueMicrotask(() => ui.openPlus(step as PlusStep)),
   /** `search:<text>`. */
   search: (text) => queueMicrotask(() => ui.openSearch(text)),
+  /** `errors:<n>`: n errors among the notices, as a language server that keeps failing leaves them. */
+  errors: (count) =>
+    queueMicrotask(() => {
+      for (let i = 1; i <= Number(count); i++)
+        notices.push(
+          'error',
+          `rust-analyzer: the workspace could not be loaded (${i}): cargo metadata failed`,
+        );
+    }),
   /** `git-error:behind`: every operation fails so; `git-need:publish`: it asks; `git-prs:error`. */
   'git-error': (code) => {
     gitMockValues.error = code;
