@@ -217,6 +217,8 @@ const pull = (number: number, title: string, state: PrList['items'][number]['sta
   branch: 'task/git-hunks',
   sameRepository: true,
   remote: 'origin',
+  second: false,
+  canCheckOut: true,
   updated: 0,
 });
 

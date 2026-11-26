@@ -122,12 +122,9 @@
   </ContextMenu.Item>
 {:else if row.kind === 'pr'}
   {@const pr = row.pr}
-  {@const host = repo.detail?.remotes.find((r) => r.name === pr.remote)?.kind ?? null}
-  <!-- Bitbucket and Azure DevOps keep no head of a request from another repository in this one. -->
-  {@const fetchable = pr.sameRepository || (host !== 'bitbucket' && host !== 'azureDevops')}
   <ContextMenu.Item keys="Enter" onselect={() => openPr(pr)}>{t('git.menu.open')}</ContextMenu.Item>
-  {#if fetchable}
-    <ContextMenu.Item onselect={() => repo.switchTo({ kind: 'pr', number: pr.number })}>
+  {#if pr.canCheckOut}
+    <ContextMenu.Item onselect={() => repo.switchTo({ kind: 'pr', remote: pr.remote, number: pr.number })}>
       {t('git.menu.checkOut')}
     </ContextMenu.Item>
   {/if}

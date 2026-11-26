@@ -754,6 +754,11 @@ pub struct PrItem {
     pub branch: String,
     pub same_repository: bool,
     pub remote: String,
+    /// Of the second remote of the list (`upstream`): its row says so.
+    pub second: bool,
+    /// Its head can be checked out here: a branch of this repository, or one the host keeps a
+    /// ref of in it (GitHub, GitLab, Gitea).
+    pub can_check_out: bool,
     pub updated: Timestamp,
 }
 
@@ -797,11 +802,24 @@ pub struct Picks {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SwitchTarget {
-    Local { name: String },
-    Remote { remote: String, name: String },
-    Commit { id: Oid },
-    Tag { name: String },
-    Pr { number: u32 },
+    Local {
+        name: String,
+    },
+    Remote {
+        remote: String,
+        name: String,
+    },
+    Commit {
+        id: Oid,
+    },
+    Tag {
+        name: String,
+    },
+    /// A listed pull request of a remote: each repository numbers its own.
+    Pr {
+        remote: String,
+        number: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
@@ -1524,8 +1542,8 @@ mod tests {
         }));
         assert!(matches!(lines.unwrap(), GitOp::StageLines { picks, .. } if picks.new == [2, 3]));
         assert_eq!(
-            op(json!({ "op": "switch", "to": { "kind": "pr", "number": 7 } })).unwrap(),
-            GitOp::Switch { to: SwitchTarget::Pr { number: 7 } }
+            op(json!({ "op": "switch", "to": { "kind": "pr", "remote": "upstream", "number": 7 } })).unwrap(),
+            GitOp::Switch { to: SwitchTarget::Pr { remote: "upstream".into(), number: 7 } }
         );
         assert!(op(json!({ "op": "format" })).is_err());
         let answer: OpAnswer =

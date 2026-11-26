@@ -26,7 +26,7 @@ export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'prsSignIn'; host: string; scope: boolean }
   /** "Show all" of a group. */
   | { kind: 'more'; group: GroupId }
-  | { kind: 'pr'; pr: PrItem; /** It is of the second remote. */ upstream: boolean }
+  | { kind: 'pr'; pr: PrItem; /** It is of the second remote, `upstream`. */ upstream: boolean }
   | { kind: 'worktree'; worktree: WorktreeRef }
   | { kind: 'stash'; stash: StashRef }
   | { kind: 'tag'; tag: TagRef }
@@ -116,7 +116,7 @@ function prs({ list, loading, connected }: Prs): RefRow[] {
     key: `pr ${pr.remote} ${pr.number}`,
     label: `${sign}${pr.number} ${pr.title}`,
     pr,
-    upstream: pr.remote === 'upstream',
+    upstream: pr.second,
   }));
 }
 

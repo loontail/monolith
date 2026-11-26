@@ -73,7 +73,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answers: Answers<'_>) -> Res {
             ctx.run(false, |r| git.download(dir, &objects, r))?;
             done()
         }
-        GitOp::Switch { to: SwitchTarget::Pr { number } } => switch_pr(ctx, *number, answers),
+        GitOp::Switch { to: SwitchTarget::Pr { remote, number } } => switch_pr(ctx, remote, *number, answers),
         _ => Err(invalid("not an operation that reaches a remote").into()),
     }
 }
@@ -432,8 +432,8 @@ fn delete_there(ctx: &Ctx<'_>, remote: &str, name: &str, kind: &str, answers: An
 
 // ---- Pull requests ----
 
-fn switch_pr(ctx: &Ctx<'_>, number: u32, answers: Answers<'_>) -> Res {
-    let Some((pr, kind)) = super::prs::cached(ctx.rt, &ctx.o.checkout, number) else {
+fn switch_pr(ctx: &Ctx<'_>, remote: &str, number: u32, answers: Answers<'_>) -> Res {
+    let Some((pr, kind)) = super::prs::cached(ctx.rt, &ctx.o.checkout, remote, number) else {
         return Err(CommandError::refused("gone", "this pull request is not listed any more").into());
     };
     known_remote(ctx, &pr.remote)?;
@@ -443,20 +443,18 @@ fn switch_pr(ctx: &Ctx<'_>, number: u32, answers: Answers<'_>) -> Res {
         let to = SwitchTarget::Remote { remote: pr.remote.clone(), name: pr.branch.clone() };
         return super::local::switch(ctx, &to, answers);
     }
-    let src = match kind {
-        HostKind::Github | HostKind::Gitea => format!("refs/pull/{number}/head"),
-        HostKind::Gitlab => format!("refs/merge-requests/{number}/head"),
-        // Their requests of another repository are nowhere in this one.
-        HostKind::Bitbucket | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => {
-            return Err(invalid("this pull request is of another repository").into());
-        }
+    // Their requests of another repository are nowhere in this one.
+    let Some(src) = super::prs::head_of(kind, number) else {
+        return Err(invalid("this pull request is of another repository").into());
     };
-    let local = format!("pr/{number}");
+    let local = super::prs::branch_for(&pr.remote, number);
     let before = ctx.head()?;
     if before.branch.as_deref() == Some(local.as_str()) {
         // Checked out already: what is new of it comes with a pull.
         return done();
     }
+    // A branch with commits of the user's own on it is checked out as it is: what is new of the
+    // request comes with a pull, as the branch follows its head.
     ctx.run(false, |r| git.fetch_into(dir, &pr.remote, &src, &local, r))?;
     let to = SwitchTarget::Local { name: local };
     super::local::switch(ctx, &to, answers)

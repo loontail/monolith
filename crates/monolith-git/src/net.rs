@@ -12,6 +12,7 @@
 use std::path::Path;
 
 use crate::checks::{is_commit_id, plain_path, plain_ref_name};
+use crate::errors::{FailureCode, Ran, Verdict, classify};
 use crate::invocation::Kind;
 use crate::locks;
 use crate::progress::Progress;
@@ -50,8 +51,23 @@ pub struct Push<'a> {
     pub lease: Option<&'a str>,
 }
 
+/// What a fetch into a local branch did with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeadFetch {
+    /// Made, moved on to the fetched commit, or there already.
+    Moved,
+    /// It has commits of its own that the fetched one has not: it stays as it is.
+    Kept,
+}
+
 fn name(text: &str) -> Result<(), GitError> {
     if plain_ref_name(text) { Ok(()) } else { Err(GitError::Invalid("not a valid name".into())) }
+}
+
+/// Git refused to move a branch to a commit that has not all of its own.
+fn not_forward(e: &GitError) -> bool {
+    let GitError::Failed { stderr, .. } = e else { return false };
+    matches!(classify(&Ran { stderr, ..Ran::default() }), Verdict::Failed(f) if f.code == FailureCode::Behind)
 }
 
 impl Git {
@@ -173,8 +189,9 @@ impl Git {
         self.reached(dir, &["push", "--porcelain", NO_SUBMODULES, remote, "--delete", full], run).map(drop)
     }
 
-    /// Fetches `src` of a remote (a pull request's head) into the local branch `branch`, which
-    /// follows it from then on.
+    /// Fetches `src` of a remote (a pull request's head) into the local branch `branch`. A branch
+    /// it makes follows `src` from then on; one that is there moves on only to a commit that
+    /// has all of its own, never forced.
     pub fn fetch_into(
         &self,
         dir: &Path,
@@ -182,18 +199,27 @@ impl Git {
         src: &str,
         branch: &str,
         run: &WriteRun<'_>,
-    ) -> Result<(), GitError> {
+    ) -> Result<HeadFetch, GitError> {
         name(remote)?;
         name(branch)?;
         if !src.starts_with("refs/") || !plain_ref_name(&src["refs/".len()..]) {
             return Err(GitError::Invalid("not the whole name of a ref".into()));
         }
-        let spec = format!("+{src}:refs/heads/{branch}");
-        self.reached(dir, &["fetch", "--progress", "--no-recurse-submodules", remote, &spec], run)?;
-        for (key, value) in [("remote", remote), ("merge", src)] {
-            self.write(dir, &["config", "--local", &format!("branch.{branch}.{key}"), value], None, run)?;
+        let full = format!("refs/heads/{branch}");
+        let before = self.ref_oid(dir, &full)?;
+        let spec = format!("{src}:{full}");
+        let out = self.reach(dir, &["fetch", "--progress", "--no-recurse-submodules", remote, &spec], run)?;
+        if !out.success() {
+            let refusal = out.refusal();
+            let kept = before.is_some() && not_forward(&refusal) && self.ref_oid(dir, &full)? == before;
+            return if kept { Ok(HeadFetch::Kept) } else { Err(refusal) };
         }
-        Ok(())
+        if before.is_none() {
+            for (key, value) in [("remote", remote), ("merge", src)] {
+                self.write(dir, &["config", "--local", &format!("branch.{branch}.{key}"), value], None, run)?;
+            }
+        }
+        Ok(HeadFetch::Moved)
     }
 
     /// Clones `url` into `into` of `parent` (`.` for `parent` itself, which is empty).
@@ -441,10 +467,33 @@ mod tests {
         git_ok(&r.git, &r.bare, &["update-ref", "refs/pull/57/head", &pr]);
         git_ok(&r.git, &r.other, &["reset", "-q", "--hard", "HEAD~1"]);
         git_ok(&r.git, &r.other, &["push", "-q", "-f", "origin", "main"]);
-        r.git.fetch_into(&r.repo, "origin", "refs/pull/57/head", "pr/57", &go().run()).unwrap();
+        let into = || r.git.fetch_into(&r.repo, "origin", "refs/pull/57/head", "pr/57", &go().run()).unwrap();
+        assert_eq!(into(), HeadFetch::Moved);
         assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "pr/57"]), pr);
         assert_eq!(git_ok(&r.git, &r.repo, &["config", "branch.pr/57.merge"]), "refs/pull/57/head");
         assert_eq!(git_ok(&r.git, &r.repo, &["config", "branch.pr/57.remote"]), "origin");
+        // Its author adds a commit: the branch moves on.
+        git_ok(&r.git, &r.other, &["fetch", "-q", "origin", "refs/pull/57/head"]);
+        git_ok(&r.git, &r.other, &["switch", "-q", "--detach", "FETCH_HEAD"]);
+        std::fs::write(r.other.join("pr.txt"), "pr, again\n").unwrap();
+        commit_all(&r.git, &r.other, "pr again");
+        git_ok(&r.git, &r.other, &["push", "-q", "origin", "HEAD:refs/pull/57/head"]);
+        assert_eq!(into(), HeadFetch::Moved);
+        assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "pr/57"]), head(&r.git, &r.other));
+        // A fix of the user's own on it stays, also when the author rewrote the request since.
+        git_ok(&r.git, &r.repo, &["switch", "-q", "pr/57"]);
+        std::fs::write(r.repo.join("fix.txt"), "fix\n").unwrap();
+        commit_all(&r.git, &r.repo, "my fix");
+        let mine = head(&r.git, &r.repo);
+        git_ok(&r.git, &r.repo, &["switch", "-q", "main"]);
+        assert_eq!(into(), HeadFetch::Kept);
+        git_ok(&r.git, &r.other, &["commit", "-q", "--amend", "-m", "pr rewritten"]);
+        git_ok(&r.git, &r.other, &["push", "-q", "-f", "origin", "HEAD:refs/pull/57/head"]);
+        assert_eq!(into(), HeadFetch::Kept);
+        assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "pr/57"]), mine);
+        // What cannot be reached is a failure, not a kept branch.
+        let gone = r.git.fetch_into(&r.repo, "origin", "refs/pull/58/head", "pr/57", &go().run()).unwrap_err();
+        assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
         for (src, branch) in [("pull/57/head", "pr/57"), ("refs/pull/57/head", "-x"), ("refs/../x", "pr/1")] {
             assert_eq!(r.git.fetch_into(&r.repo, "origin", src, branch, &go().run()).unwrap_err().code(), "invalid");
         }

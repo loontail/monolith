@@ -46,13 +46,30 @@ struct Listed {
 #[derive(Default)]
 pub struct PrCache(Mutex<HashMap<String, Listed>>);
 
-/// A listed pull request of a repository, with the kind of its host.
-pub fn cached(rt: &Runtime, checkout: &Checkout, number: u32) -> Option<(PrItem, HostKind)> {
+/// A listed pull request of a repository's `remote`, with the kind of its host: each repository
+/// numbers its own.
+pub fn cached(rt: &Runtime, checkout: &Checkout, remote: &str, number: u32) -> Option<(PrItem, HostKind)> {
     let lists = lock(&rt.git.prs().0);
     let listed = lists.get(&path_key(&checkout.roots.common_dir))?;
-    let item = listed.list.items.iter().find(|i| i.number == number)?.clone();
+    let item = listed.list.items.iter().find(|i| i.remote == remote && i.number == number)?.clone();
     let kind = *listed.kinds.get(&item.remote)?;
     Some((item, kind))
+}
+
+/// The ref a host of `kind` keeps of a pull request's head in the repository itself; Bitbucket
+/// and Azure DevOps keep none of a request from another repository.
+pub fn head_of(kind: HostKind, number: u32) -> Option<String> {
+    match kind {
+        HostKind::Github | HostKind::Gitea => Some(format!("refs/pull/{number}/head")),
+        HostKind::Gitlab => Some(format!("refs/merge-requests/{number}/head")),
+        HostKind::Bitbucket | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
+    }
+}
+
+/// The local branch a pull request of another repository is checked out as: `pr/<n>` of
+/// `origin`'s, `pr/<remote>/<n>` of another remote's, whose numbers are its own.
+pub fn branch_for(remote: &str, number: u32) -> String {
+    if remote == "origin" { format!("pr/{number}") } else { format!("pr/{remote}/{number}") }
 }
 
 fn state_of(state: PullState) -> PrItemState {
@@ -66,7 +83,8 @@ fn state_of(state: PullState) -> PrItemState {
     }
 }
 
-fn item(pull: Pull, remote: &str) -> PrItem {
+/// A pull request of `remote` (the list's second one: `second`) on a host of `kind`.
+fn item(pull: Pull, remote: &str, second: bool, kind: HostKind) -> PrItem {
     PrItem {
         number: pull.number,
         title: pull.title,
@@ -74,8 +92,10 @@ fn item(pull: Pull, remote: &str) -> PrItem {
         author: pull.author,
         state: state_of(pull.state),
         branch: pull.branch,
+        can_check_out: pull.same_repository || head_of(kind, pull.number).is_some(),
         same_repository: pull.same_repository,
         remote: remote.to_string(),
+        second,
         updated: Timestamp(pull.updated),
     }
 }
@@ -182,7 +202,7 @@ fn read(rt: &Runtime, git: &Git, c: &Checkout) -> (PrList, HashMap<String, HostK
         kinds.insert(source.name.clone(), kind);
         match ask(rt, git, &host, &repo) {
             Ok(found) => {
-                list.items.extend(found.into_iter().map(|p| item(p, &source.name)));
+                list.items.extend(found.into_iter().map(|p| item(p, &source.name, n > 0, kind)));
                 if n == 0 {
                     list.state = PrState::Ok;
                     list.host_id = Some(host.id.clone());
@@ -204,7 +224,7 @@ fn read(rt: &Runtime, git: &Git, c: &Checkout) -> (PrList, HashMap<String, HostK
     (list, kinds)
 }
 
-/// Tests: a list as if a host had said it.
+/// Tests: a pull request in the list as if a host had said it (another remote's comes second).
 #[cfg(test)]
 pub fn keep_for_tests(
     rt: &Runtime,
@@ -215,20 +235,26 @@ pub fn keep_for_tests(
     same_repository: bool,
     kind: HostKind,
 ) {
-    let item = PrItem {
+    let pull = Pull {
         number,
         title: format!("#{number}"),
         url: String::new(),
         author: String::new(),
-        state: PrItemState::Review,
+        state: PullState::Review,
         branch: branch.to_string(),
         same_repository,
-        remote: remote.to_string(),
-        updated: Timestamp(0),
+        updated: 0,
     };
-    let list = PrList { state: PrState::Ok, label: PrLabel::PullRequests, host_id: None, items: vec![item] };
-    let kinds = HashMap::from([(remote.to_string(), kind)]);
-    lock(&rt.git.prs().0).insert(path_key(&checkout.roots.common_dir), Listed { at: Instant::now(), list, kinds });
+    let key = path_key(&checkout.roots.common_dir);
+    let mut lists = lock(&rt.git.prs().0);
+    let listed = lists.entry(key).or_insert_with(|| Listed {
+        at: Instant::now(),
+        list: PrList { state: PrState::Ok, label: PrLabel::PullRequests, host_id: None, items: Vec::new() },
+        kinds: HashMap::new(),
+    });
+    let second = listed.kinds.keys().any(|k| k != remote);
+    listed.list.items.push(item(pull, remote, second, kind));
+    listed.kinds.insert(remote.to_string(), kind);
 }
 
 /// The list of a checkout: kept, or read again when it is older than two minutes or `refresh`.

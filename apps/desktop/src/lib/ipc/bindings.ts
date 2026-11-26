@@ -6077,6 +6077,13 @@ export type PrItem = {
 	branch: string,
 	sameRepository: boolean,
 	remote: string,
+	/**  Of the second remote of the list (`upstream`): its row says so. */
+	second: boolean,
+	/**
+	 *  Its head can be checked out here: a branch of this repository, or one the host keeps a
+	 *  ref of in it (GitHub, GitLab, Gitea).
+	 */
+	canCheckOut: boolean,
 	updated: Timestamp,
 };
 
@@ -8332,7 +8339,9 @@ export type SubState_Serialize = {
 	dirty: boolean,
 };
 
-export type SwitchTarget = { kind: "local"; name: string } | { kind: "remote"; remote: string; name: string } | { kind: "commit"; id: string } | { kind: "tag"; name: string } | { kind: "pr"; number: number };
+export type SwitchTarget = { kind: "local"; name: string } | { kind: "remote"; remote: string; name: string } | { kind: "commit"; id: string } | { kind: "tag"; name: string } | 
+/**  A listed pull request of a remote: each repository numbers its own. */
+{ kind: "pr"; remote: string; number: number };
 
 /**  A tab of this run. */
 export type TabId = number;

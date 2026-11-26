@@ -799,7 +799,7 @@ fn what_reaches_a_remote_refuses_without_one_and_changes_nothing() {
         (GitOp::RemoteBranchDelete { remote: "origin".into(), name: "x".into() }, "invalid"),
         (GitOp::TagPush { remote: "origin".into(), name: "x".into() }, "invalid"),
         (GitOp::RemoteTagDelete { remote: "origin".into(), name: "x".into() }, "invalid"),
-        (GitOp::Switch { to: SwitchTarget::Pr { number: 5 } }, "gone"),
+        (GitOp::Switch { to: SwitchTarget::Pr { remote: "origin".into(), number: 5 } }, "gone"),
     ] {
         assert_eq!(code(f.op(&id, op.clone())).as_deref(), Some(expected), "{op:?}");
     }

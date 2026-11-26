@@ -156,8 +156,8 @@ impl GitOp {
                     name(n)
                 }
                 SwitchTarget::Commit { id } => oid(id),
-                SwitchTarget::Pr { number } if *number == 0 => Err(invalid("not a pull request")),
-                SwitchTarget::Pr { .. } => Ok(()),
+                SwitchTarget::Pr { number, .. } if *number == 0 => Err(invalid("not a pull request")),
+                SwitchTarget::Pr { remote, .. } => name(remote),
             },
             GitOp::BranchCreate { name: n, start } => {
                 name(n)?;
@@ -893,7 +893,8 @@ mod tests {
             GitOp::Commit { message: "a\0b".into(), amend: false, skip_hooks: false },
             GitOp::Fetch { remote: Some("--upload-pack=x".into()) },
             GitOp::Switch { to: SwitchTarget::Commit { id: "main".into() } },
-            GitOp::Switch { to: SwitchTarget::Pr { number: 0 } },
+            GitOp::Switch { to: SwitchTarget::Pr { remote: "origin".into(), number: 0 } },
+            GitOp::Switch { to: SwitchTarget::Pr { remote: "-x".into(), number: 1 } },
             GitOp::BranchCreate { name: "a..b".into(), start: None },
             GitOp::BranchCreate { name: "x".into(), start: Some("main".into()) },
             GitOp::BranchRename { from: "a".into(), to: "-b".into() },
@@ -1005,7 +1006,10 @@ mod tests {
         for op in [GitOp::Fetch { remote: None }, GitOp::Pull, GitOp::Push, GitOp::Publish, GitOp::ForcePush] {
             assert_eq!(op.process_use(), ProcessUse::Network, "{op:?}");
         }
-        assert_eq!(GitOp::Switch { to: SwitchTarget::Pr { number: 1 } }.process_use(), ProcessUse::Network);
+        assert_eq!(
+            GitOp::Switch { to: SwitchTarget::Pr { remote: "origin".into(), number: 1 } }.process_use(),
+            ProcessUse::Network
+        );
         assert_eq!(
             GitOp::Commit { message: "x".into(), amend: false, skip_hooks: false }.process_use(),
             ProcessUse::Commit

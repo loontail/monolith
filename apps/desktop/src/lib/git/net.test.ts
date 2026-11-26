@@ -152,4 +152,35 @@ describe('the group of pull requests', () => {
     expect(prs({ kind: 'none' })).toEqual([]);
     expect(prs({ kind: 'ok' })).toEqual([]);
   });
+
+  it('says upstream on the rows of the second remote only, whatever the first is called', () => {
+    const pr = (remote: string, second: boolean): PrList['items'][number] => ({
+      number: 5,
+      title: 'Fix',
+      url: 'https://github.com/o/r/pull/5',
+      author: 'sam',
+      state: 'review',
+      branch: 'fix',
+      sameRepository: false,
+      remote,
+      second,
+      canCheckOut: true,
+      updated: 0,
+    });
+    const rows = (items: PrList['items']) =>
+      refGroups(
+        refs,
+        { list: { ...list({ kind: 'ok' }), items }, loading: false, connected: true },
+        '',
+        new Set(),
+      )
+        .find((g) => g.id === 'prs')
+        ?.rows.map((r) => (r.kind === 'pr' ? [r.key, r.upstream] : null));
+    // The branch follows `upstream`: its list is the first one.
+    expect(rows([pr('upstream', false)])).toEqual([['pr upstream 5', false]]);
+    expect(rows([pr('origin', false), pr('upstream', true)])).toEqual([
+      ['pr origin 5', false],
+      ['pr upstream 5', true],
+    ]);
+  });
 });

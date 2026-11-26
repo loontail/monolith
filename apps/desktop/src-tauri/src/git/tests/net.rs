@@ -367,21 +367,43 @@ fn a_pull_requests_head_is_checked_out_from_the_list() {
     r.f.git(&r.other, &["reset", "-q", "--hard", "HEAD~1"]);
     r.f.git(&r.other, &["push", "-q", "-f", "origin", "main"]);
     // Not listed: nothing to check out.
-    let pr = GitOp::Switch { to: SwitchTarget::Pr { number: 57 } };
-    assert_eq!(code(r.op(pr.clone())).as_deref(), Some("gone"));
+    let pr = |remote: &str| GitOp::Switch { to: SwitchTarget::Pr { remote: remote.into(), number: 57 } };
+    assert_eq!(code(r.op(pr("origin"))).as_deref(), Some("gone"));
+    // The original repository as `upstream`, whose own #57 is another request.
+    let upstream = r.f.tmp.path().join("upstream.git");
+    r.f.git(r.f.tmp.path(), &["clone", "-q", "--bare", r.bare.to_str().unwrap(), upstream.to_str().unwrap()]);
+    r.f.git(&r.other, &["commit", "-q", "--allow-empty", "-m", "upstream's 57"]);
+    let theirs = r.f.git(&r.other, &["rev-parse", "HEAD"]);
+    r.f.git(&r.other, &["push", "-q", upstream.to_str().unwrap(), "HEAD:refs/pull/57/head"]);
+    r.f.git(&r.f.repo, &["remote", "add", "upstream", upstream.to_str().unwrap()]);
     let checkout = r.f.open(&r.id).unwrap().checkout;
-    crate::git::prs::keep_for_tests(
-        &r.f.rt,
-        &checkout,
-        57,
-        "origin",
-        "feature",
-        false,
-        monolith_core::HostKind::Github,
+    for remote in ["origin", "upstream"] {
+        crate::git::prs::keep_for_tests(
+            &r.f.rt,
+            &checkout,
+            57,
+            remote,
+            "feature",
+            false,
+            monolith_core::HostKind::Github,
+        );
+    }
+    assert_eq!(
+        code(r.op(GitOp::Switch { to: SwitchTarget::Pr { remote: "fork".into(), number: 57 } })).as_deref(),
+        Some("gone")
     );
-    done(r.op(pr.clone()));
-    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), head));
+    done(r.op(pr("upstream")));
+    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/upstream/57".to_string(), theirs));
+    assert_eq!(r.f.git(&r.f.repo, &["config", "branch.pr/upstream/57.remote"]), "upstream");
+    done(r.op(pr("origin")));
+    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), head.clone()));
     assert_eq!(r.f.git(&r.f.repo, &["config", "branch.pr/57.merge"]), "refs/pull/57/head");
+    // A fix of the user's own on it: checked out again later, the branch keeps it.
+    r.f.write("fix.txt", "fix\n");
+    let fix = r.f.commit(&r.f.repo, "my fix");
+    r.f.git(&r.f.repo, &["switch", "-q", "main"]);
+    done(r.op(pr("origin")));
+    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), fix));
 }
 
 #[test]
@@ -455,7 +477,7 @@ fn every_operation_that_reaches_a_remote_asks_about_its_programs_first() {
         GitOp::Push,
         GitOp::TagPush { remote: "origin".into(), name: "v1".into() },
         GitOp::RemoteBranchDelete { remote: "origin".into(), name: "main".into() },
-        GitOp::Switch { to: SwitchTarget::Pr { number: 57 } },
+        GitOp::Switch { to: SwitchTarget::Pr { remote: "origin".into(), number: 57 } },
         GitOp::SubmoduleUpdate { paths: vec!["lib".into()] },
     ] {
         let (names, _) = programs_asked(r.op(op.clone()));
