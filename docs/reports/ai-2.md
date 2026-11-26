@@ -1,6 +1,6 @@
 # AI-2 Agents panel
 
-Branch `task/ai-2` (slot s12): `main` ccfbb606 (BR-2 landed) and `task/sh-2` 58d5c9d3, `task/ch-1` 175d9a42 merged (the last merges brought docs only). Spec: [agents-inbox.md](../design/redesign/agents-inbox.md) 2.0-2.2, 2.7.1, 5, 8 (AI-2). No Rust, IPC or dependency change.
+Branch `task/ai-2` (slot s9): `task/ch-1` 0ea6fddc and `main` 5314e26a merged (early review, step 1, below); built on `main` ccfbb606 with `task/sh-2` 58d5c9d3 and `task/ch-1` 175d9a42. Spec: [agents-inbox.md](../design/redesign/agents-inbox.md) 2.0-2.2, 2.7.1, 5, 8 (AI-2). No Rust, IPC or dependency change.
 
 ## Built
 
@@ -46,3 +46,17 @@ Found and fixed by these: a chat started in this run never counts as "loaded" an
 - AI-3: `askText`; the Inbox's "Stop all" can use `StopAllDialog` (`place` = project) and `stopMany` per chat.
 - Home start (`stores/home.svelte.ts`) never sets `loaded`: a new chat looks unread to anything that asks.
 - `live.mjs` `openLatestChat` misses the side bar right after a reload (needs `--wait`); the first `ref:` scene of a cold Vite run fails its sizes.
+
+## Early review, step 1
+
+Finished the stopped merge of `task/ch-1` (two test files had conflicts: `workflows.test.ts` keeps CH-1's Checklist-setting test beside the panel's, `c5.test.ts` scans `agents/*` and SH-3's shell files with at least 44 files), then merged `main` and the newer `task/ch-1` tip (both docs only). Nothing of this package waited for a dependency; CH-1's `StepDetails`, the primitives and the panel host fit as they are. No Rust, IPC or binding change.
+
+Fixed: one agent's, command's or schedule's view showed "Stop all" in the header; spec 2.2 and the `one` picture have none (the view has its own Stop). DOM test added.
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1 -Fast` (final tree) | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` | up to date |
+| `pnpm -C apps/desktop test` (after the merges) | 2579 and 92 passed |
+| `components/agents` after the fix | 7 passed |
+| `agents-*`, `ref:work`, `ref:one`, `ref-light:work`, `ref-light:one` (Vite dev mocks, 1590) | all pass; looked at beside the pictures: as before the merge, `one` now without "Stop all" |
