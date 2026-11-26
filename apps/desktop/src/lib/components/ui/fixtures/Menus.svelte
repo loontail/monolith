@@ -102,6 +102,13 @@
     />
     <Menu.Toggle bind:checked={on}>Word wrap</Menu.Toggle>
     <Menu.Item disabled onselect={() => log('never')}>Disabled</Menu.Item>
+    <Menu.Sub>
+      <Menu.SubTrigger>Ignore</Menu.SubTrigger>
+      <Menu.SubContent label="Ignore">
+        <Menu.Item onselect={() => log('ignore file')}>This file</Menu.Item>
+        <Menu.Item onselect={() => log('ignore folder')}>This folder</Menu.Item>
+      </Menu.SubContent>
+    </Menu.Sub>
     <Menu.Item danger onselect={() => log('delete')}>Delete…</Menu.Item>
   </Menu.Content>
 </Menu.Root>
