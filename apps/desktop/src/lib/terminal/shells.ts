@@ -20,9 +20,16 @@ import type { Result } from '$lib/runtime/types';
 export type { ShellKind };
 export type ShellInfo = ShellInfo_Serialize;
 export type ShellsView = ShellsView_Serialize;
+export type ShellEvent = ShellEvent_Deserialize;
 
-/** Every kind, in the order the menu lists them (as `ShellKind::ALL`). */
-export const SHELL_KINDS: readonly ShellKind[] = ['pwsh', 'windowsPowerShell', 'cmd', 'gitBash', 'wsl'];
+/**
+ * A core command that starts a shell (or attaches to one) and sends its bytes and its end down the
+ * two channels it is given: `shell_open`, `shell_attach`, a worktree's `shell_open_setup`.
+ */
+export type ShellCommand = (
+  output: Channel<ArrayBuffer>,
+  events: Channel<ShellEvent>,
+) => Promise<Result<ShellInfo>>;
 
 export interface TerminalSize {
   cols: number;
@@ -45,6 +52,11 @@ export interface ShellPort {
   attach(shellId: string): Promise<Result<ShellHandle>>;
   /** -> `shells_list`. */
   list(): Promise<Result<ShellInfo[]>>;
+  /**
+   * -> a command of the core's that starts a shell of its own choosing (a new worktree's setup:
+   * `shell_open_setup`), never one the webview names; only for a tab the panel opens.
+   */
+  start(command: ShellCommand): Promise<Result<ShellHandle>>;
 }
 
 const fail = (message: string): Result<never> => ({
@@ -63,7 +75,7 @@ async function run<T>(call: () => Promise<Result<T>>): Promise<Result<T>> {
 /** A shell fed by two channels; writes made before the id is known wait for it. */
 class ChannelShell {
   readonly output = new Channel<ArrayBuffer>();
-  readonly events = new Channel<ShellEvent_Deserialize>();
+  readonly events = new Channel<ShellEvent>();
   readonly source: BufferedTerminal;
   #id: string | null = null;
   #queued: ((id: string) => void)[] = [];
@@ -102,22 +114,21 @@ class ChannelShell {
   }
 }
 
+/** Runs a command that starts a shell with the channels of a new one. */
+async function started(command: ShellCommand): Promise<Result<ShellHandle>> {
+  const shell = new ChannelShell();
+  const result = await run(() => command(shell.output, shell.events));
+  return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
+}
+
 export const ipcShells: ShellPort = {
   available: true,
   detect: () => run(() => commands.shellsDetect()),
-  open: async (kind, cwd, size) => {
-    const shell = new ChannelShell();
-    const result = await run(() =>
-      commands.shellOpen(kind, cwd, size.cols, size.rows, shell.output, shell.events),
-    );
-    return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
-  },
-  attach: async (shellId) => {
-    const shell = new ChannelShell();
-    const result = await run(() => commands.shellAttach(shellId, shell.output, shell.events));
-    return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
-  },
+  open: (kind, cwd, size) =>
+    started((output, events) => commands.shellOpen(kind, cwd, size.cols, size.rows, output, events)),
+  attach: (shellId) => started((output, events) => commands.shellAttach(shellId, output, events)),
   list: () => run(() => commands.shellsList()),
+  start: started,
 };
 
 let current: ShellPort = ipcShells;
