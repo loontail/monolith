@@ -1,7 +1,7 @@
 //! `system/init` and the `initialize` response: the vendor session, the launch checks,
 //! the slash commands and the model catalog (docs/design/chat-structured.md §1-§2).
 
-use monolith_core::{EventKind, Timestamp};
+use monolith_core::{AccountPlan, EventKind, PlanKind, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::{Mapped, Signal, StreamMapper, clean_text, s, truncate};
@@ -173,14 +173,17 @@ pub fn models(v: Option<&Value>) -> Vec<Value> {
 }
 
 /// The plan of the signed-in account, from the `initialize` response's `account`
-/// (`subscriptionType`): the plain word (`max`, `team`, `team_premium`), or the display name
-/// 2.1.331 sends there (V1, spike-v1.md F3: "Claude" and the plan's words, capitalized), as
-/// that word. Nothing else is taken ([`plan_word`]), and nothing else of `account` is read
-/// here: it can carry the e-mail and the organization's name, which Monolith never keeps
-/// (profiles.md T12, C2). A hint only; the user confirms the account's kind (W3-04).
+/// (`subscriptionType`): the plain word, or the display name 2.1.331 sends there (V1,
+/// spike-v1.md F3), as that word ([`plan_of`]). Nothing else of `account` is read here: it can
+/// carry the e-mail and the organization's name, which Monolith never keeps (profiles.md T12, C2).
 pub fn account_plan(account: Option<&Value>) -> Option<String> {
-    let plan = account?.get("subscriptionType")?.as_str()?;
-    match plan.strip_prefix("Claude ") {
+    plan_of(account?.get("subscriptionType")?.as_str()?)
+}
+
+/// The plain word of a plan as the CLI names it: the word itself (`max`, `team_premium`), or its
+/// display name ("Claude" and the plan's words, capitalized). Nothing else is taken ([`plan_word`]).
+pub fn plan_of(name: &str) -> Option<String> {
+    match name.strip_prefix("Claude ") {
         // One to three words of letters and digits, one space between them.
         Some(name) => {
             let words: Vec<&str> = name.split(' ').collect();
@@ -188,8 +191,27 @@ pub fn account_plan(account: Option<&Value>) -> Option<String> {
             let word = words.join("_").to_ascii_lowercase();
             (words.len() <= 3 && words.iter().all(plain) && plan_word(&word)).then_some(word)
         }
-        None => plan_word(plan).then(|| plan.to_string()),
+        None => plan_word(name).then(|| name.to_string()),
     }
+}
+
+/// A plan word as Monolith shows it and whose it is: a size or a seat may follow the plan's name
+/// ("max_20x", "team_premium"). A word this build does not know reads as itself, of unknown kind.
+pub fn plan(word: &str) -> Option<AccountPlan> {
+    if !plan_word(word) {
+        return None;
+    }
+    let kind = match word.split('_').next() {
+        Some("free" | "pro" | "max") => PlanKind::Personal,
+        Some("team" | "enterprise") => PlanKind::Organization,
+        _ => PlanKind::Unknown,
+    };
+    let capital = |w: &str| {
+        let mut letters = w.chars();
+        letters.next().map(|first| first.to_ascii_uppercase().to_string() + letters.as_str())
+    };
+    let label = word.split('_').filter_map(capital).collect::<Vec<_>>().join(" ");
+    Some(AccountPlan { word: word.to_string(), label, kind })
 }
 
 /// A plan's plain name as Monolith keeps it: 1-32 characters from `[a-z0-9_]`, a letter first.
@@ -202,6 +224,8 @@ pub fn plan_word(plan: &str) -> bool {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use monolith_core::PlanKind;
 
     use crate::stream::tests::{kinds, mapper};
     use crate::stream::*;
@@ -296,6 +320,27 @@ mod tests {
         assert_eq!(account_plan(Some(&json!({ "email": "someone@example.invalid" }))), None);
         assert_eq!(account_plan(Some(&json!("max"))), None);
         assert_eq!(account_plan(None), None);
+    }
+
+    /// accounts-settings.md A6: the plan's own word says whose it is; an unknown one is shown as
+    /// it is and belongs to nobody in particular.
+    #[test]
+    fn a_plan_word_becomes_a_plan() {
+        let of = |word: &str| plan(word).map(|p| (p.label, p.kind));
+        assert_eq!(of("pro"), Some(("Pro".into(), PlanKind::Personal)));
+        assert_eq!(of("max"), Some(("Max".into(), PlanKind::Personal)));
+        assert_eq!(of("max_20x"), Some(("Max 20x".into(), PlanKind::Personal)));
+        assert_eq!(of("free"), Some(("Free".into(), PlanKind::Personal)));
+        assert_eq!(of("team"), Some(("Team".into(), PlanKind::Organization)));
+        assert_eq!(of("team_premium"), Some(("Team Premium".into(), PlanKind::Organization)));
+        assert_eq!(of("enterprise"), Some(("Enterprise".into(), PlanKind::Organization)));
+        assert_eq!(of("atlas_gold"), Some(("Atlas Gold".into(), PlanKind::Unknown)));
+        for no in ["", "Max", "someone@example.invalid", "max plan", "<b>", "20x", &"a".repeat(33)] {
+            assert_eq!(of(no), None, "{no}");
+        }
+        assert_eq!(plan_of("Claude Max"), Some("max".into()));
+        assert_eq!(plan_of("Claude Team Premium"), Some("team_premium".into()));
+        assert_eq!(plan_of("Someone's Organization"), None);
     }
 
     fn init_frame(servers: &str) -> Value {

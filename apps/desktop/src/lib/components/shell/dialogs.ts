@@ -2,7 +2,9 @@
 // itself when its store asks. An area adds its own with one line; AppShell only loops.
 
 import type { Component } from 'svelte';
-import AddAccountDialog from '../accounts/AddAccountDialog.svelte';
+import AccountDialogs from '../accounts/AccountDialogs.svelte';
+import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
+import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CommandPalette from '../CommandPalette.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
@@ -33,7 +35,9 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'untitled', component: UntitledDialog },
-  { id: 'add-account', component: AddAccountDialog },
+  { id: 'link-account', component: LinkAccountDialog },
+  { id: 'sign-in', component: SignInDialog },
+  { id: 'account-question', component: AccountDialogs },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'create-worktree', component: CreateWorktreeDialog },

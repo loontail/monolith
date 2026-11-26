@@ -302,6 +302,8 @@ pub enum Invocation {
     AuthLogin {
         parsed: Parsed,
     },
+    /// `auth logout`.
+    AuthLogout,
     /// `mcp login [--no-browser] <name>` (`name` is empty with `--help`).
     McpLogin {
         name: String,
@@ -383,7 +385,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
                 let (parsed, _) = parse_opts(&rest[1..], AUTH_LOGIN, false)?;
                 Ok(Invocation::AuthLogin { parsed })
             }
-            Some(action @ "logout") => Ok(Invocation::NotSimulated(format!("auth {action}"))),
+            Some("logout") => Ok(Invocation::AuthLogout),
             Some(other) if !other.starts_with('-') => Err(CliError(format!("error: unknown command '{other}'"))),
             _ => Ok(Invocation::NotSimulated("auth".into())),
         },

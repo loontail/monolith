@@ -174,10 +174,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.editor.shell.gone': 'Not found',
 
   // Pages of areas that have not been drawn anew yet.
-  'settings.accounts': 'Accounts',
-  'settings.accounts.empty': 'No accounts yet.',
-  'settings.accounts.addNote': 'Signing in from Monolith arrives with the session runtime.',
-  'settings.tools.account': 'Account',
   'settings.tools.none': 'No AI account yet',
 
   // The refusal of a chat's start without a usable CLI.
