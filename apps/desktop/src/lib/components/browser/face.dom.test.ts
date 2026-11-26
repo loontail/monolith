@@ -3,7 +3,7 @@
 // blank tab. No state, strip or menu offers another account (C5).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { paneHasKeys, type BrowserStatus, type Prompt } from '$lib/browser/model';
+import { escInView, paneHasKeys, type BrowserStatus, type Prompt } from '$lib/browser/model';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type BrowserProfile } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -392,5 +392,26 @@ describe('the keys of the pane beside a chat (2.12)', () => {
     expect(paneHasKeys(true, true)).toBe(true);
     own.focus();
     expect(paneHasKeys(true, false)).toBe(true);
+  });
+
+  it('stop a loading page with Esc only from its own view, or from nowhere', () => {
+    const view = document.body.appendChild(document.createElement('div'));
+    view.dataset.browserView = 'browser:1';
+    const field = view.appendChild(document.createElement('input'));
+    const other = document.body.appendChild(document.createElement('div'));
+    other.dataset.browserView = 'browser:2';
+    const there = other.appendChild(document.createElement('input'));
+    const side = document.body.appendChild(document.createElement('button'));
+    // After a go from the address nothing has the focus.
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(escInView('browser:1')).toBe(true);
+    field.focus();
+    expect(escInView('browser:1')).toBe(true);
+    there.focus();
+    expect(escInView('browser:1')).toBe(false);
+    // A row of the side bar, a tab: the Esc is theirs.
+    side.focus();
+    expect(escInView('browser:1')).toBe(false);
   });
 });

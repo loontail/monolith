@@ -5,7 +5,7 @@
   // While the app shows a dialog over the slot, a picture of the page stands in; menus and popovers are
   // seen through holes in the page (lib/browser/pane.svelte.ts).
   import { tick, untrack } from 'svelte';
-  import { paneHasKeys, paneKey } from '$lib/browser/model';
+  import { escInView, paneHasKeys, paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
   import { overlays } from '$lib/overlays.svelte';
   import { browser, browserPane, layout, ui } from '$lib/stores';
@@ -50,8 +50,8 @@
     // Beside a chat the keys belong to the column that has the focus (browser.md 2.12).
     if (!paneHasKeys(layout.beside, fromPage)) return;
     if (event.key === 'Escape') {
-      // Esc in the view stops a page that loads; it is never the chat's.
-      if (!fromPage && info?.loading) {
+      // Esc in the view stops a page that loads; it is never the chat's, nor a control's elsewhere.
+      if (!fromPage && info?.loading && escInView(tab.id)) {
         event.preventDefault();
         event.stopPropagation();
         void browser.history(page.id, 'stop');

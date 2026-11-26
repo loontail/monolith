@@ -497,3 +497,14 @@ export function paneHasKeys(beside: boolean, fromPage: boolean): boolean {
   const at = typeof document === 'undefined' ? null : document.activeElement;
   return at instanceof Element && at.closest('[data-browser-view]') !== null;
 }
+
+/**
+ * Whether an Esc of the app's own stops the loading page of the view `id` (browser.md 2.12): the
+ * focus is in that view, or nowhere, as after going from the address. An Esc on a control elsewhere,
+ * the side bar's or the tabs', is that control's.
+ */
+export function escInView(id: string): boolean {
+  const at = typeof document === 'undefined' ? null : document.activeElement;
+  if (!at || at === at.ownerDocument.body) return true;
+  return at.closest<HTMLElement>('[data-browser-view]')?.dataset.browserView === id;
+}
