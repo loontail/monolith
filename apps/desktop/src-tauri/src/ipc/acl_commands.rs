@@ -256,12 +256,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_clone",
     "git_trust_folder",
     "git_untrust_folder",
-    "git_hooks",
-    "git_stage",
-    "git_unstage",
-    "git_commit",
-    "git_switch",
-    "git_branch_create",
     // ---- Git profiles (git_profiles/) ----
     "git_profiles_list",
     "git_identity",

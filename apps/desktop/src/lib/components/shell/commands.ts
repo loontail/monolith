@@ -24,6 +24,7 @@ import {
   UserPlus,
   X,
 } from '$lib/components/ui/icons';
+import { GIT_COMMANDS } from '$lib/git/commands';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
@@ -100,6 +101,7 @@ export const COMMANDS: readonly Command[] = [
     shown: () => app.projects.length > 0,
     run: () => openGit(),
   },
+  ...GIT_COMMANDS,
   {
     id: 'browser',
     label: 'shell.key.browser',

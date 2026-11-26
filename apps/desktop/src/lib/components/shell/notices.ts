@@ -1,8 +1,9 @@
 // Where the notices stand (docs/design/redesign/shell.md 2.15) while the side bar is hidden or a
 // dialog is open: at the window's foot on the left, over the terminal panel and clear of what must
-// never be covered: the composer, a commit button (`data-keep-clear`), and over a dialog the dialog.
-// Their stack never grows past the window; what does not fit scrolls. Where not even a card has room
-// beside a dialog they wait for it to close; beside the rest they stand at the foot.
+// never be covered: the composer, a commit's message and button (`data-keep-clear`), and over a
+// dialog the dialog. Their stack never grows past the window; what does not fit scrolls. Where not
+// even a card has room beside a dialog they wait for it to close; beside the rest they stand at the
+// foot.
 
 export interface Box {
   readonly left: number;

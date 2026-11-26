@@ -985,24 +985,6 @@ export const commands = {
 	gitTrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_trust_folder", { project, path }, options)),
 	/**  Takes that back, on the user's click. */
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
-	/**
-	 *  The hooks each write may run here and the folder's trust (reads only). The write commands
-	 *  take back the SHA-256 of each hook the user confirmed, as this showed it.
-	 */
-	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
-	/**  Stages files (the user's click). */
-	gitStage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_stage", { repo, paths, hooks }, options)),
-	/**  Unstages files (the user's click); the work tree is never touched. */
-	gitUnstage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_unstage", { repo, paths, hooks }, options)),
-	/**
-	 *  Commits the staged changes with the user's message, or amends HEAD (the user's click). The
-	 *  repository's commit hooks run only as `git_hooks` named them and after the folder's trust.
-	 */
-	gitCommit: (repo: string, message: string, amend: boolean, hooks: string[], options?: InvokeOptions) => typedError<CommitDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit", { repo, message, amend, hooks }, options)),
-	/**  Switches to a local branch (the user's click, after a confirm when the tree is dirty). */
-	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
-	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
-	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
 	/**  The Git profiles, with what the page needs beside them. */
 	gitProfilesList: (options?: InvokeOptions) => typedError<GitProfilesView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profiles_list", undefined, options)),
 	/**  Who commits and pushes in a repository. */
@@ -2176,20 +2158,6 @@ export type CommandError_Serialize = {
 	kind: CommandErrorKind,
 	code: string | null,
 	message: string,
-};
-
-export type CommitDone = CommitDone_Serialize | CommitDone_Deserialize;
-
-export type CommitDone_Deserialize = {
-	/**  The new HEAD. */
-	commit: string,
-	detail: RepoDetail_Deserialize,
-};
-
-export type CommitDone_Serialize = {
-	/**  The new HEAD. */
-	commit: string,
-	detail: RepoDetail_Serialize,
 };
 
 export type CommitView = CommitView_Serialize | CommitView_Deserialize;
@@ -3605,14 +3573,6 @@ export type GitFailure_Serialize = {
 	op: number,
 };
 
-export type GitHookView = {
-	name: string,
-	/**  The file git runs (`core.hooksPath` resolved). */
-	path: string,
-	/**  SHA-256 of what it holds: the write confirms exactly this. */
-	sha: string,
-};
-
 /**  A host a profile signs in to. */
 export type GitHost = GitHost_Serialize | GitHost_Deserialize;
 
@@ -3897,8 +3857,6 @@ export type GitToolsView_Serialize = {
 	gpg: GitToolView_Serialize | null,
 };
 
-export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
-
 export type GraphChunk = {
 	/**  Authors this chunk adds. */
 	authors: Author[],
@@ -3994,28 +3952,6 @@ export type HookGroup_Serialize = {
 	count: number,
 	/**  The first command's program name (no arguments). */
 	program: string | null,
-};
-
-export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
-
-export type HookPlan_Deserialize = {
-	hooksDir: string,
-	trustScope: TrustScope,
-	/**  The folder's Monolith trust is recorded for what it runs now. */
-	trusted: boolean,
-	/**  The worktree whose trust applies (`trustScope` worktree). */
-	worktreeId?: WorktreeId | null,
-	writes: WriteHooks[],
-};
-
-export type HookPlan_Serialize = {
-	hooksDir: string,
-	trustScope: TrustScope,
-	/**  The folder's Monolith trust is recorded for what it runs now. */
-	trusted: boolean,
-	/**  The worktree whose trust applies (`trustScope` worktree). */
-	worktreeId: WorktreeId | null,
-	writes: WriteHooks[],
 };
 
 /**  A hook `git worktree add` will run. */
@@ -8834,14 +8770,6 @@ export type TrustItemView_Serialize = {
 	flags: string[],
 };
 
-export type TrustScope = 
-/**  The project folder's trust covers the repository. */
-"project" | 
-/**  A Monolith worktree's own trust. */
-"worktree" | 
-/**  Outside the project: no Monolith trust can cover its hooks. */
-"outside";
-
 /**  The trust of a project's folder in one word (Settings, Projects). */
 export type TrustState = "trusted" | 
 /**  What the folder runs is not what was trusted. */
@@ -9293,11 +9221,6 @@ export type Worktree_Serialize = {
 	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt: Timestamp | null,
-};
-
-export type WriteHooks = {
-	write: GitWrite,
-	hooks: GitHookView[],
 };
 
 /**  Whose roots: a chat's or a project's. */

@@ -12,16 +12,37 @@ const CLICK_ONLY = [
   'gitClone',
   'gitTrustFolder',
   'gitUntrustFolder',
-  // The W4-04 view's writes.
-  'gitStage',
-  'gitUnstage',
-  'gitCommit',
-  'gitSwitch',
-  'gitBranchCreate',
 ] as const;
 
-/** The stores' ways to them. */
-const STORE_WRITES = ['stage', 'unstage', 'commit', 'switchTo', 'createBranch', 'confirmPrompt'];
+/** The stores' ways to them (`git`, a repository's state, the operations). */
+const STORE_WRITES = [
+  'act',
+  'run',
+  'answer',
+  'stage',
+  'unstage',
+  'stageAll',
+  'unstageAll',
+  'commit',
+  'fetch',
+  'pull',
+  'push',
+  'publish',
+  'undo',
+  'redo',
+  'branch',
+  'switchTo',
+  'stash',
+  'pop',
+  'clone',
+  'createRepository',
+  'trust',
+  'newWorktree',
+  'removeWorktree',
+  'cherryPick',
+];
+/** A call on one of them, not on an array or the like that has a method of the same name. */
+const ON_STORE = /\b(?:git|gitOps|repo|this\.repo)\.\w+$|^cherryPick$/u;
 
 const sources = Object.entries(
   import.meta.glob<string>(['../**/*.{svelte,ts}', '../../routes/**/*.{svelte,ts}'], {
@@ -80,9 +101,16 @@ function strayCalls(code: string, names: readonly string[]): string[] {
       spans.push([open, closing(text, open)]);
       continue;
     }
-    // The handler's body.
-    const body = text.indexOf('{', m.index);
-    if (body >= 0) spans.push([body, closing(text, body)]);
+    // The handler's body: a block, or the expression of an arrow.
+    const arrow = text.indexOf('=>', m.index);
+    const block = text.indexOf('{', m.index);
+    if (arrow >= 0 && (block < 0 || arrow < block)) {
+      const start = arrow + 2 + (/^\s*/u.exec(text.slice(arrow + 2))?.[0].length ?? 0);
+      const end = text.slice(start).search(/[;\n]/u);
+      spans.push(
+        text[start] === '{' ? [start, closing(text, start)] : [start, end < 0 ? text.length : start + end],
+      );
+    } else if (block >= 0) spans.push([block, closing(text, block)]);
   }
   const out: string[] = [];
   for (const name of names)
@@ -99,8 +127,10 @@ describe('what only a click starts', () => {
     const callers = sources
       .filter(([, code]) => CLICK_ONLY.some((name) => callsOf(code, name).length > 0))
       .map(([file]) => file);
-    expect(callers, 'the writes of the W4-04 view').toContain('./store.svelte.ts');
     for (const file of callers) expect(file).toMatch(/^(\.\/|\.\.\/components\/git\/)/u);
+    // One way for every write to a repository: the operations, with their needs and their progress.
+    const ops = sources.filter(([, code]) => callsOf(code, 'gitOp').length > 0).map(([file]) => file);
+    expect(ops).toEqual(['./ops.svelte.ts']);
   });
 
   it('never starts from an effect, a timer or a watch', () => {
@@ -108,7 +138,7 @@ describe('what only a click starts', () => {
     expect(area.length).toBeGreaterThan(15);
     for (const [file, code] of area) {
       expect(strayCalls(code, [...CLICK_ONLY]), file).toEqual([]);
-      const writes = strayCalls(code, STORE_WRITES).filter((c) => /\bgit\./u.test(c));
+      const writes = strayCalls(code, STORE_WRITES).filter((c) => ON_STORE.test(c));
       expect(writes, file).toEqual([]);
     }
   });
@@ -121,6 +151,8 @@ describe('what only a click starts', () => {
       'setTimeout(() => api.gitOp(id, op, null, ch), 10);',
       'setInterval(function () { api.gitOp(id, op, null, ch); }, 10);',
       'channel.onmessage = (event) => { if (event) void api.gitOp(id, op, null, ch); };',
+      'channel.onmessage = (event) => api.gitOp(id, op, null, ch);',
+      'channel.onmessage = function (event) { api.gitOp(id, op, null, ch); };',
       'onMount(() => { void api.gitOp(id, op, null, ch); });',
     ])
       expect(strayCalls(bad, names), bad).toHaveLength(1);
@@ -128,6 +160,7 @@ describe('what only a click starts', () => {
       'function pull() { return api.gitOp(id, op, null, ch); }\n$effect(() => { read(); });',
       'const onclick = () => void api.gitOp(id, op, null, ch); setTimeout(() => refresh(), 10);',
       '// $effect(() => api.gitOp(x))',
+      'channel.onmessage = (event) => run.heard(event);\nasync function go() { await api.gitOp(id, op, null, ch); }',
     ])
       expect(strayCalls(good, names), good).toEqual([]);
     expect(callsOf('api.gitOpCancel(1); gitOps(2); x.gitOp (3)', 'gitOp')).toHaveLength(1);
