@@ -3,13 +3,12 @@
   // the project's folder or one of its worktrees (the chat's own worktree first), as a lazy,
   // windowed tree. Ignored entries are dimmed, junctions and symbolic links badged (never
   // followed), protected entries never listed (the core leaves them out). A click opens a
-  // preview tab, a double click (or Enter) keeps it. The bot mark shows files a chat edited.
+  // preview tab and leaves the focus here, a double click (or Enter) keeps it and goes to its text.
   //
   // File operations, each only on the user's click or key, each through the core's guard:
   // New file, New folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, after a
   // confirm), drag to move (after a confirm), Copy path, Copy relative path, Show in
   // Explorer. Ctrl+click and Shift+click select several. Open tabs follow a rename or move.
-  import Bot from '@lucide/svelte/icons/bot';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -27,13 +26,13 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsChangeBatch, RootInfo, WsScope } from '$lib/ipc/bindings';
   import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-  import { browser, layout, notices, worktrees } from '$lib/stores';
+  import { layout, notices, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
-  import { joinPath, normPath } from '$lib/workspace/agents';
+  import { joinPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
-  import { openTarget } from '$lib/workspace/open';
-  import { hasTree, isPage } from '$lib/workspace/preview';
+  import { modesOf, openFile as openTab } from '$lib/workspace/open';
+  import { defaultMode } from '$lib/workspace/modes';
   import { refusals } from '$lib/workspace/refused.svelte';
   import {
     canMoveInto,
@@ -194,8 +193,6 @@
 
   // ---- Marks ----
 
-  let edited = $derived(files.edited(projectId));
-  const editedOf = (path: string) => (root ? edited.get(normPath(joinPath(root.path, path))) : undefined);
   let dirtyPaths = $derived.by(() => {
     // A local set inside a derived value, not state.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -216,33 +213,26 @@
     return root ? { scope, base: root.path, path } : null;
   }
 
+  function statOf(path: string) {
+    const entry = entryAt(path);
+    return entry ? { kind: entry.kind, size: entry.size } : null;
+  }
+
   function openFile(path: string, keep: boolean): void {
     const target = targetOf(path);
-    if (!target) return;
-    // W3-06b: images, media, data and texts over the editor's limit open in their viewer.
-    const entry = entryAt(path);
-    openTarget(target, entry ? { kind: entry.kind, size: entry.size } : null, { keep });
-    // A kept file tab (a double click, Enter) takes the focus; a preview leaves it in the tree.
-    if (keep) focusEditor(targetId('file', target));
+    if (target) openTab(target, statOf(path), { keep });
   }
 
-  /** W4-08b: an HTML file in the browser pane, with its scripts, offline. */
-  function openInBrowser(path: string): void {
+  /** It has text, and opens in something else. */
+  function opensElse(path: string): boolean {
+    const name = nameOf(path);
+    const stat = statOf(path);
+    return modesOf(name, stat).includes('edit') && defaultMode(name, stat, false) !== 'edit';
+  }
+
+  function openText(path: string): void {
     const target = targetOf(path);
-    if (target) browser.openFile(target, nameOf(path));
-  }
-
-  /** The tree of a YAML, TOML or XML file (W5-05). */
-  function openTree(path: string): void {
-    const target = targetOf(path);
-    if (target) openTarget(target, null, { asTree: true, keep: true });
-  }
-
-  /** Focuses the editor of tab `id` once it is on screen (it may still be loading). */
-  function focusEditor(id: string, tries = 40): void {
-    const content = document.querySelector<HTMLElement>(`[data-tab-view="${CSS.escape(id)}"] .cm-content`);
-    if (content) content.focus();
-    else if (tries > 0) setTimeout(() => focusEditor(id, tries - 1), 25);
+    if (target) openTab(target, statOf(path), { mode: 'edit', keep: true });
   }
 
   function select(path: string, event: MouseEvent | KeyboardEvent | null): void {
@@ -473,7 +463,7 @@
       notices.push('error', errorText(res.error.code));
       return;
     }
-    // Clean tabs of what went close; a tab with unsaved edits stays (its banner says the
+    // Clean tabs of what went close; a tab with unsaved edits stays (its strip says the
     // file is gone, and a save writes it again).
     const close: string[] = [];
     for (const tab of layout.set.tabs) {
@@ -558,8 +548,6 @@
     menuPaths = path ? targets() : [];
     menuAnchor = event.currentTarget as HTMLElement;
     menuOpen = true;
-    // W4-08b: whether an HTML file can open in the browser pane (nothing starts).
-    if (path && isPage(path)) void browser.ensure();
   }
 
   let menuOne = $derived(menuPaths.length === 1 ? menuPaths[0] : undefined);
@@ -622,7 +610,6 @@
     {/if}
   {:else}
     {@const entry = row.entry}
-    {@const by = entry.isDir ? undefined : editedOf(row.path)}
     {@const dirty = dirtyPaths.has(row.path.toLowerCase())}
     <button
       type="button"
@@ -663,15 +650,10 @@
       {:else}
         <FileText class="ml-[18px] size-3.5 shrink-0 text-faint" />
       {/if}
-      <span class={cn('min-w-0 flex-1 truncate', by && 'text-fg')}>{entry.name}</span>
+      <span class="min-w-0 flex-1 truncate">{entry.name}</span>
       {#if entry.link}
         <span title={entry.link === 'junction' ? t('files.junction') : t('files.symlink')} data-link-badge>
           <Link2 class="size-3 text-faint" />
-        </span>
-      {/if}
-      {#if by}
-        <span title={t('editor.editedBy', { chat: by.title })} data-file-edited>
-          <Bot class="size-3 text-muted" />
         </span>
       {/if}
       {#if dirty}
@@ -775,17 +757,9 @@
   <DropdownMenu.Content customAnchor={menuAnchor} align="start" class="w-56">
     {#if menuOne && !menuIsDir}
       <DropdownMenu.Item onSelect={() => openFile(menuOne ?? '', false)}>{t('files.open')}</DropdownMenu.Item>
-      {#if hasTree(menuOne, entryAt(menuOne)?.size)}
-        <DropdownMenu.Item onSelect={() => openTree(menuOne ?? '')}>
-          {t('preview.tree.open')}
-        </DropdownMenu.Item>
-      {/if}
-      <DropdownMenu.Item onSelect={() => openFile(menuOne ?? '', true)}>
-        {t('files.openKeep')}
-      </DropdownMenu.Item>
-      {#if isPage(menuOne) && browser.available}
-        <DropdownMenu.Item onSelect={() => openInBrowser(menuOne ?? '')} data-file-browser>
-          {t('browser.openFile')}
+      {#if opensElse(menuOne)}
+        <DropdownMenu.Item onSelect={() => openText(menuOne ?? '')} data-file-as-text>
+          {t('files.openAsText')}
         </DropdownMenu.Item>
       {/if}
       <DropdownMenu.Separator />

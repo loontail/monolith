@@ -724,6 +724,14 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The editors `open_external` can hand a file to: those this computer has, known for the run. */
+	externalApps: (options?: InvokeOptions) => typedError<ExternalApp[], CommandError_Serialize>(__TAURI_INVOKE("external_apps", undefined, options)),
+	/**
+	 *  Whether `open_external` hands each of `names` to its default app: never programs and scripts,
+	 *  by the rule it refuses them with (`executable`), so the UI offers only what can work. By the
+	 *  names alone: nothing is read or opened.
+	 */
+	defaultAppAllowed: (names: string[], options?: InvokeOptions) => typedError<boolean[], CommandError_Serialize>(__TAURI_INVOKE("default_app_allowed", { names }, options)),
 	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
 	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
 	/**
@@ -810,19 +818,6 @@ export const commands = {
 	officeConvert: (root: RootId, path: string, options?: InvokeOptions) => typedError<RootInfo, CommandError_Serialize>(__TAURI_INVOKE("office_convert", { root, path }, options)),
 	/**  The tab with the PDF closed. */
 	officeDiscard: (root: RootId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("office_discard", { root }, options)),
-	/**
-	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
-	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
-	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
-	 *  review view. Returns the version now on disk.
-	 */
-	reviewWrite: (chat: SessionId, file: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("review_write", { chat, file, text, encoding, expected }, options)),
-	/**
-	 *  Reverts a file an agent created (W4-03): moves it to the Recycle Bin, only while the disk
-	 *  has `expected`, the version the review read, and only for a file the chat's own Write
-	 *  named. Only from the user's click in a review view.
-	 */
-	reviewTrash: (chat: SessionId, file: string, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("review_trash", { chat, file, expected }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -2998,6 +2993,12 @@ export type ExtensionFile_Serialize = {
 
 /**  What `session_extensions_reload` reloads. */
 export type ExtensionReload = "plugins" | "skills" | "outputStyles";
+
+/**  An editor a file can be handed to, and whether this computer has it. */
+export type ExternalApp = {
+	target: ExternalTarget,
+	installed: boolean,
+};
 
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 

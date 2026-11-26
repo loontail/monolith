@@ -133,6 +133,7 @@
     retry: 'trust.then.retry',
     worktree: 'trust.then.worktree',
     branch: 'trust.then.branch',
+    lsp: 'trust.then.lsp',
   };
 </script>
 

@@ -13,7 +13,6 @@
   import CircleX from '@lucide/svelte/icons/circle-x';
   import DiffView from '$lib/components/cards/DiffView.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
-  import { chatPaths } from '../paths';
   import { formatBytes } from '$lib/chat/composer';
   import { todosOf } from '$lib/chat/events';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
@@ -51,7 +50,6 @@
   let edit = $derived(editFacts(structured));
   let shell = $derived(tool.toolKind === 'bash' ? shellFacts(structured) : null);
   let resources = $derived(resourceLinks(structured));
-  const paths = chatPaths();
   let results = $derived(
     tool.toolKind === 'web' && tool.result && (tool.name === 'WebSearch' || tool.name === 'web_search')
       ? webLinks(tool.result.text)
@@ -155,13 +153,7 @@
   {#if hunks && edit && filePath}
     <!-- The CLI's own patch, with the file's real line numbers. -->
     {#await import('./cards/PatchView.svelte') then m}
-      <m.default
-        {hunks}
-        facts={edit}
-        path={filePath}
-        shownPath={relativePath(filePath, cwd)}
-        sessionId={paths?.chatId ?? null}
-      />
+      <m.default {hunks} facts={edit} path={filePath} shownPath={relativePath(filePath, cwd)} />
     {/await}
     {#if tool.error}
       <div class="overflow-hidden rounded-md border border-line surface-card">

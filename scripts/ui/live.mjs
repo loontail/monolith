@@ -117,8 +117,8 @@ export const scenes = {
       await page.locator('[data-file-row="src"]').click();
     await pause(page, 500);
     await page.locator('[data-file-row="src/main.rs"]').dblclick();
-    await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
-    await page.locator('[data-editor-pane] .cm-content').click();
+    await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
+    await page.locator('[data-file-edit] .cm-content').click();
     await page.keyboard.press('Control+End');
     await page.keyboard.type('// Edited in Monolith.');
     await pause(page, 200);
@@ -136,13 +136,13 @@ export const scenes = {
     await openEditorFile(page, 'src/main.rs');
     await page.locator('[data-lsp-start]').click();
     await waitForServer(page);
-    await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
     await pause(page, 600);
   },
   'live-lsp-diagnostics': async (page) => {
     await openEditorFile(page, 'src/main.rs');
     await waitForServer(page);
-    const squiggle = page.locator('[data-editor-pane] .cm-lintRange-error').first();
+    const squiggle = page.locator('[data-file-edit] .cm-lintRange-error').first();
     await squiggle.waitFor({ timeout: 90_000 });
     await squiggle.hover();
     await page.locator('.cm-tooltip-lint').waitFor({ timeout: 10_000 });
@@ -171,15 +171,15 @@ export const scenes = {
     await clickAfterWord(page, 'greeting(', -3);
     await page.keyboard.press('F12');
     await page
-      .locator('[data-editor-pane]:visible .cm-line', { hasText: 'pub fn greeting' })
+      .locator('[data-file-edit]:visible .cm-line', { hasText: 'pub fn greeting' })
       .waitFor({ timeout: 30_000 });
     await pause(page, 800);
   },
   'live-lsp-problems': async (page) => {
     await openEditorFile(page, 'src/main.rs');
     await waitForServer(page);
-    await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
-    await page.locator('[data-footer-problems]').click();
+    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+    await page.locator('[data-file-problems]').click();
     await page.locator('[data-problems-panel] [data-problem]').first().waitFor({ timeout: 10_000 });
     await pause(page, 400);
   },
@@ -1028,7 +1028,7 @@ export const scenes = {
     const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
     await span.click();
     await page
-      .locator('[data-preview-view]:not([data-preview-view="loading"])')
+      .locator('[data-file-preview]:not([data-file-preview="loading"])')
       .first()
       .waitFor({ timeout: 15000 });
     await pause(page, 2500);

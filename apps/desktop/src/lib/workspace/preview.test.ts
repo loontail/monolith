@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasSource, LARGE_TEXT, mayNotPlay, openAs, viewerOf } from './preview';
+import { hasSource, LARGE_TEXT, mayNotPlay, viewerOf } from './preview';
 import { encodePath, fileUrl, thumbUrl, useFileUrls } from './index';
 
 describe('which view opens a file (W3-06b)', () => {
@@ -46,16 +46,7 @@ describe('which view opens a file (W3-06b)', () => {
     expect(viewerOf('dump', { kind: 'image', size: 10 })).toBe('external');
   });
 
-  it('opens the source when a link names a line', () => {
-    expect(openAs('README.md', null, false)).toEqual({ kind: 'preview', viewer: 'markdown' });
-    expect(openAs('README.md', null, true)).toEqual({ kind: 'file' });
-    expect(openAs('data.json', null, true)).toEqual({ kind: 'file' });
-    // An image has no lines; a log keeps its viewer and scrolls to the line.
-    expect(openAs('shot.png', null, true)).toEqual({ kind: 'preview', viewer: 'image' });
-    expect(openAs('app.log', null, true)).toEqual({ kind: 'preview', viewer: 'lines' });
-    expect(openAs('main.rs', null, true)).toEqual({ kind: 'file' });
-    expect(openAs('part.obj', null, true)).toEqual({ kind: 'file' });
-    expect(openAs('part.stl', null, true)).toEqual({ kind: 'preview', viewer: 'model' });
+  it('knows what is also text, and what may not play', () => {
     expect(hasSource('svg')).toBe(true);
     expect(hasSource('image')).toBe(false);
     expect(mayNotPlay('movie.mkv')).toBe(true);

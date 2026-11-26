@@ -33,8 +33,8 @@ const dirtyFile = async (page) => {
   await pause(page, 600);
   await openFiles(page);
   await page.locator('[data-file-row="crates/monolith-pty/src/lib.rs"]').dblclick();
-  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
-  await page.locator('[data-editor-pane] .cm-content').click();
+  await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-file-edit] .cm-content').click();
   await page.keyboard.type('// edited');
   await pause(page, 1600);
 };
