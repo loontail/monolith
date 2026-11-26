@@ -252,11 +252,19 @@ describe('the Trust card and the browser profile', () => {
 
   it('picks the profile of the project’s new tabs', async () => {
     const chosen = vi.spyOn(browser, 'setProjectProfile');
-    const trigger = await there('[data-browser-profile-select]');
+    const trigger = await there('[data-browser-profile-select="last"]');
+    expect(trigger.textContent).toContain('Last used');
     expect(chosen).not.toHaveBeenCalled();
     await click(trigger);
-    await pick('Last used');
+    await pick('Work');
     await until(() => chosen.mock.calls.length === 1, 'the pick is kept');
-    expect(chosen).toHaveBeenCalledWith('atlas', null);
+    expect(chosen).toHaveBeenCalledWith('atlas', 'b2');
+    await there('[data-browser-profile-select="b2"]');
+    // Back to the profile used last.
+    await click($('[data-browser-profile-select]'));
+    await pick('Last used');
+    await until(() => chosen.mock.calls.length === 2, 'the pick is kept');
+    expect(chosen).toHaveBeenLastCalledWith('atlas', null);
+    await there('[data-browser-profile-select="last"]');
   });
 });
