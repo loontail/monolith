@@ -96,12 +96,18 @@ fn known_remote(ctx: &Ctx<'_>, remote: &str) -> Result<(), Fail> {
     if remote_names(ctx).iter().any(|n| n == remote) { Ok(()) } else { Err(invalid("no such remote").into()) }
 }
 
-/// What a branch follows: its remote and the branch there.
+/// What a branch follows: its remote and the ref there (`refs/heads/main`, or a pull request's
+/// head `refs/pull/57/head`).
 fn upstream_of(ctx: &Ctx<'_>, branch: &str) -> Option<(String, String)> {
     let config = &ctx.o.checkout.config;
     let remote = config.get(&format!("branch.{branch}.remote"))?.to_string();
     let merge = config.get(&format!("branch.{branch}.merge"))?;
-    Some((remote, merge.strip_prefix("refs/heads/").unwrap_or(merge).to_string()))
+    Some((remote, merge.to_string()))
+}
+
+/// A ref of a remote as its name says it: a branch by its own name, another ref whole.
+fn short(full: &str) -> &str {
+    full.strip_prefix("refs/heads/").unwrap_or(full)
 }
 
 // ---- Pull ----
@@ -124,7 +130,7 @@ fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
             _ => PullMode::Rebase,
         }
     };
-    let label = format!("{remote}/{from}");
+    let label = format!("{remote}/{}", short(&from));
     let before = ctx.head()?;
     let roots = &ctx.o.checkout.roots;
     carried(ctx, answers, &label, || {
@@ -179,7 +185,9 @@ fn target(ctx: &Ctx<'_>, branch: &str, answers: Answers<'_>) -> Result<Result<Ta
     };
     let Some(remote) = remote else { return Ok(Err(OpNeed::ChooseRemote { remotes: names })) };
     let upstream = upstream_of(ctx, branch);
-    let follows = upstream.as_ref().filter(|(r, _)| *r == remote).map(|(_, b)| b.clone());
+    // Only a branch there can be pushed to: a pull request's head is the host's own.
+    let follows = upstream.as_ref().filter(|(r, _)| *r == remote).and_then(|(_, m)| m.strip_prefix("refs/heads/"));
+    let follows = follows.map(str::to_string);
     let new = format!("{remote}/{branch}");
     let prefix = format!("{remote}/");
     let picked = answered(answers, |a| match a {

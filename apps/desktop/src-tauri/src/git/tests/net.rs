@@ -403,7 +403,12 @@ fn a_pull_requests_head_is_checked_out_from_the_list() {
     let fix = r.f.commit(&r.f.repo, "my fix");
     r.f.git(&r.f.repo, &["switch", "-q", "main"]);
     done(r.op(pr("origin")));
-    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), fix));
+    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), fix.clone()));
+    // Pushed, it goes to a branch of its name: the request's head is the host's own.
+    done(r.op(GitOp::Push));
+    assert_eq!(r.there("refs/heads/pr/57"), fix);
+    assert!(!r.f.git_try(&r.bare, &["rev-parse", "--verify", "-q", "refs/heads/refs/pull/57/head"]));
+    assert_eq!(r.f.git(&r.f.repo, &["config", "branch.pr/57.merge"]), "refs/pull/57/head", "it follows the request");
 }
 
 #[test]
