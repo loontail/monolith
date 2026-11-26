@@ -15,6 +15,7 @@
   import type { LineData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
+  import { staysInLog } from '../focus';
 
   interface Props {
     line: LineData;
@@ -60,7 +61,17 @@
 {#snippet button()}
   {#if action}
     {@const todo = action}
-    <Button variant="ghost" size="sm" {busy} onclick={() => act?.(todo)} data-line-action={todo}>
+    <Button
+      variant="ghost"
+      size="sm"
+      {busy}
+      onclick={(e: MouseEvent) => {
+        // The line's action mostly goes with what it does.
+        staysInLog(e);
+        act?.(todo);
+      }}
+      data-line-action={todo}
+    >
       {t(`line.action.${todo}`)}
     </Button>
   {/if}

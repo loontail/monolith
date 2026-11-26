@@ -6,6 +6,7 @@
   import { formatDateTime } from '$lib/chat/format';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
+  import { staysInLog } from '$lib/components/chat/focus';
   import { i18n } from '$lib/i18n/index.svelte';
   import { copyText } from '$lib/workspace/external';
 
@@ -127,7 +128,18 @@
     <p class="flex items-center gap-1.5 text-label text-error" role="status">
       {t('user.notSent')}
       {#if onRetry}
-        <Button variant="ghost" size="sm" onclick={onRetry}>{t('line.retry')}</Button>
+        {@const retry = onRetry}
+        <Button
+          variant="ghost"
+          size="sm"
+          onclick={(e: MouseEvent) => {
+            // Sent again, it is no longer the message to send again.
+            staysInLog(e);
+            retry();
+          }}
+        >
+          {t('line.retry')}
+        </Button>
       {/if}
     </p>
   {:else if item.cancelled}
