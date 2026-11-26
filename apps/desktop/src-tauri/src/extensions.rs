@@ -45,9 +45,10 @@ impl From<McpViewRead> for McpViewReadView {
 }
 
 /// The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
-/// opens, its window comes back or a turn ended, then only the follow-ups the answer's `nextInMs`
-/// asks for. The runtime sends `mcp_status` only on its schedule; the answer arrives as
-/// `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+/// opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
+/// answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer
+/// arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+/// Refused with `controlRequestRefused` or `controlFailed` when Claude Code did not answer.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_extensions_view(
@@ -59,7 +60,7 @@ pub async fn session_extensions_view(
         return Ok(McpViewReadView { asked: false, next_in_ms: None });
     };
     let by = ViewOpen::visible("session_extensions_view");
-    Ok(live.chat.mcp_view(&by, opened).await.into())
+    live.chat.mcp_view(&by, opened).await.map(Into::into).map_err(CommandError::from_core)
 }
 
 /// What a choice did (`session_extensions_choose`).

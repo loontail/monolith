@@ -31,7 +31,7 @@ use serde_json::Value;
 
 use crate::adapter::{AdapterError, ClaudeAdapter, new_session_id, new_vendor_session_id};
 use crate::extcli::ExtFolder;
-use crate::structured::{ChatRequest, UserAction, ViewOpen};
+use crate::structured::{ChatRequest, McpViewRead, UserAction, ViewOpen};
 use crate::{identity, trust};
 
 /// How long a probe waits for servers that are still connecting.
@@ -133,7 +133,11 @@ impl ClaudeAdapter {
                 let deadline = tokio::time::Instant::now() + PROBE_WINDOW;
                 let mut opened = true;
                 while tokio::time::Instant::now() < deadline {
-                    let read = chat.mcp_view(view, opened).await;
+                    let read = chat.mcp_view(view, opened).await.unwrap_or_else(|e| {
+                        // Not answered: the next read goes out as if this one had not.
+                        tracing::debug!(profile = %profile.id, error = %e, "an mcp probe read failed");
+                        McpViewRead::default()
+                    });
                     if read.asked {
                         opened = false;
                         if read.next_in_ms.is_none() {

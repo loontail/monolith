@@ -109,7 +109,7 @@ async fn chat_after_a_turn(h: &Harness) -> (ChatSession, Recorder) {
 /// The launch's own answer, then the view opens: one more `mcp_status`.
 async fn open_view(chat: &ChatSession, rec: &mut Recorder) {
     rec.wait("the launch's servers", |e| e.kind == EventKind::McpStatusChanged).await;
-    assert!(chat.mcp_view(&view(), true).await.asked);
+    assert!(chat.mcp_view(&view(), true).await.unwrap().asked);
     rec.drain().await;
 }
 
@@ -154,7 +154,7 @@ async fn the_launch_sees_how_long_a_server_takes_to_start() {
     // A view's answer says the same: no new event.
     rec.drain().await;
     let events = rec.count(&EventKind::McpStatusChanged);
-    assert!(chat.mcp_view(&view(), true).await.asked);
+    assert!(chat.mcp_view(&view(), true).await.unwrap().asked);
     rec.drain().await;
     assert_eq!(rec.count(&EventKind::McpStatusChanged), events);
     stop_and_check(&h, &chat, &mut rec).await;
@@ -239,7 +239,7 @@ async fn an_open_view_reads_every_5_s_while_a_server_is_pending() {
             .await;
     let (chat, mut rec) = chat_after_a_turn(&h).await;
     let t0 = Instant::now();
-    let open = chat.mcp_view(&view(), true).await;
+    let open = chat.mcp_view(&view(), true).await.unwrap();
     assert!(open.asked);
     let wait = open.next_in_ms.expect("a server is pending: the view may ask again");
     assert!((4_500..=5_000).contains(&wait), "{wait}");
@@ -247,7 +247,7 @@ async fn an_open_view_reads_every_5_s_while_a_server_is_pending() {
     let mut at = Vec::new();
     while t0.elapsed() < Duration::from_millis(12_000) {
         tokio::time::sleep(Duration::from_millis(250)).await;
-        if chat.mcp_view(&view(), false).await.asked {
+        if chat.mcp_view(&view(), false).await.unwrap().asked {
             at.push(t0.elapsed().as_millis());
         }
     }
@@ -256,9 +256,30 @@ async fn an_open_view_reads_every_5_s_while_a_server_is_pending() {
     rec.drain().await;
     assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("pending"));
     // Opened again within the floor: refused before a write, the schedule starts over.
-    let again = chat.mcp_view(&view(), true).await;
+    let again = chat.mcp_view(&view(), true).await.unwrap();
     assert_eq!(again.asked, t0.elapsed() > Duration::from_millis(*at.last().unwrap() as u64 + 2_000));
     assert!(again.next_in_ms.is_some());
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// Claude Code refuses the view's `mcp_status`: the view gets the reason (its error row and Try
+/// again), nothing follows up on it, and the user's Try again asks once more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_view_read_is_the_views_error() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP_STATUS", "refuse")).await;
+    let (chat, mut rec) = chat_after_a_turn(&h).await;
+    let before = count(&h, "mcp_status");
+    let e = chat.mcp_view(&view(), true).await.expect_err("refused by Claude Code");
+    assert_eq!(error_code(&e), Some("controlRequestRefused"));
+    assert_eq!(count(&h, "mcp_status"), before + 1);
+    // A follow-up has nothing to follow: no schedule was given.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!chat.mcp_view(&view(), false).await.unwrap().asked);
+    assert_eq!(count(&h, "mcp_status"), before + 1);
+    // Try again (an open) past the floor: one more request, refused again.
+    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    assert!(chat.mcp_view(&view(), true).await.is_err());
+    assert_eq!(count(&h, "mcp_status"), before + 2);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -385,7 +406,7 @@ async fn a_plugin_servers_tool_maps_to_its_server() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     rec.wait_from(from, "idle", |e| state(e, "idle")).await;
     // After the view read the tool lists: the same server.
-    assert!(chat.mcp_view(&view(), true).await.asked);
+    assert!(chat.mcp_view(&view(), true).await.unwrap().asked);
     let from = rec.mark();
     chat.send(text("mcpcall again")).await.unwrap();
     let call = rec

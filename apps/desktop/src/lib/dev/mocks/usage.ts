@@ -134,10 +134,13 @@ function windows(world: MockWorld): PlanWindow[] {
 
 /** Per chat, the finished turns at the last view read (the runtime's bound, D1). */
 const lastRead = new Map<string, number>();
+/** Chats whose last breakdown read was refused: Try again may read it once more. */
+const refused = new Set<string>();
 
 export const usage: MockArea = {
   flags: {
     'usage-high': "m1's context is at 92% of its window (Used turns amber)",
+    'usage-refuse': 'Claude Code answers the Context panel’s read of the context with an error',
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
     'usage-past': 'the plan windows were reported before a reset (the five-hour one greys out)',
     'usage-none': 'no plan windows were reported ("Plan usage: run /usage")',
@@ -245,13 +248,28 @@ export const usage: MockArea = {
     usage: {
       // D1: one breakdown and one settings read on open and per finished turn, as the
       // runtime bounds them; nothing while the chat does not run.
-      view: async (sessionId) => {
+      view: async (sessionId, again) => {
         const s = world.sessions.get(sessionId);
-        if (!s?.running) return ok([]);
+        if (!s?.running) return ok({ asked: [], failed: [] });
         const turns = turnsOf(s);
-        if (lastRead.get(sessionId) === turns) return ok([]);
+        if (lastRead.get(sessionId) === turns && !(again && refused.has(sessionId)))
+          return ok({ asked: [], failed: [] });
         lastRead.set(sessionId, turns);
         await wait(180);
+        // `usage-refuse`: Claude Code answers the breakdown with an error, every time.
+        if (world.flags.has('usage-refuse')) {
+          refused.add(sessionId);
+          return ok({
+            asked: ['get_context_usage'],
+            failed: [
+              {
+                subtype: 'get_context_usage',
+                error: { kind: 'refused', code: 'controlRequestRefused', message: 'not available' },
+              },
+            ],
+          });
+        }
+        refused.delete(sessionId);
         s.emit(
           'contextUsageReported',
           world.flags.has('ref') ? refBreakdown() : breakdown(Math.max(1_200, contextOf(s) - 20_000)),
@@ -262,7 +280,7 @@ export const usage: MockArea = {
           ultracode: false,
           sources: ['account', 'project', 'local'],
         });
-        return ok(['get_context_usage', 'get_settings']);
+        return ok({ asked: ['get_context_usage', 'get_settings'], failed: [] });
       },
       checkPlan: async (sessionId) => {
         const s = world.sessions.get(sessionId);

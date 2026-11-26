@@ -21,6 +21,7 @@ import type {
   BackgroundResult,
   ChatOptions,
   ChatSendResult,
+  CommandError,
   CliInfo,
   DefaultLoginView,
   EffortSettings,
@@ -420,19 +421,28 @@ export interface PolicyPort {
   onChanged(handler: (view: PolicyView) => void): () => void;
 }
 
+/** What a Usage view's reads did. */
+export interface UsageViewRead {
+  /** The kinds asked now (`get_context_usage`, `get_settings`). */
+  asked: string[];
+  /** The kinds Claude Code did not answer (refused, timed out, not offered), and why. */
+  failed: { subtype: string; error: CommandError }[];
+}
+
 /**
  * Context and plan usage (W3-05; ADR 0009 D1). `view` is the call of a Usage view the user
- * opened and that is on screen (the panel's Usage tab, the context ring's popover): when it
- * opens and at most once after each finished turn while it stays open; never from an
+ * opened and that is on screen (the Context panel's Usage and Loaded tabs, and their Try again):
+ * when it opens and at most once after each finished turn while it stays open; never from an
  * always-visible chip, a hidden chat or a timer. The runtime bounds it anyway.
  * `checkPlan` runs only on the "Check plan usage" click. Limits only inform (C5).
  */
 export interface UsagePort {
   /**
-   * -> `session_usage_view(sessionId)`: the CLI's context breakdown and applied effort; the
-   * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
+   * -> `session_usage_view(sessionId, again)`: the CLI's context breakdown and applied effort;
+   * the answers arrive as `contextUsageReported` and `settingsReported`. `again`: the user's Try
+   * again, which may read a kind that was not answered once more this turn.
    */
-  view(sessionId: SessionId): Promise<Result<string[]>>;
+  view(sessionId: SessionId, again: boolean): Promise<Result<UsageViewRead>>;
   /** -> `session_check_plan_usage(sessionId)`: the account's plan windows after the answer. */
   checkPlan(sessionId: SessionId): Promise<Result<PlanWindow[]>>;
   /** -> `profile_plan_limits(profileId)`: the account's plan windows as last reported (a read). */

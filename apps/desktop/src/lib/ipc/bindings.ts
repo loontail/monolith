@@ -391,13 +391,14 @@ export const commands = {
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
 	/**
-	 *  The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
-	 *  called when it opens, and at most once after each finished turn while it stays open
-	 *  and visible. The runtime sends `get_context_usage {detail:"summary"}` and `get_settings`
-	 *  only within its bound; their answers arrive as `contextUsageReported` and
-	 *  `settingsReported`. A chat that is not open, or has no process, asks for nothing.
+	 *  The reads of an open Usage view (the Context panel; D1): called when it opens, and at
+	 *  most once after each finished turn while it stays open and visible; `again` is its Try
+	 *  again after a read Claude Code did not answer, which may read that kind once more. The
+	 *  runtime sends `get_context_usage {detail:"summary"}` and `get_settings` only within its
+	 *  bound; their answers arrive as `contextUsageReported` and `settingsReported`. A chat that
+	 *  is not open, or has no process, asks for nothing.
 	 */
-	sessionUsageView: (sessionId: SessionId, options?: InvokeOptions) => typedError<UsageViewReads, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId }, options)),
+	sessionUsageView: (sessionId: SessionId, again: boolean, options?: InvokeOptions) => typedError<UsageViewReads_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId, again }, options)),
 	/**
 	 *  "Check plan usage": `get_usage`, only on that click (the CLI calls the plan-usage
 	 *  endpoint). Refused with `notRunning` while the chat has no process. Returns the
@@ -428,9 +429,10 @@ export const commands = {
 	sessionWake: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_wake", { sessionId }, options)),
 	/**
 	 *  The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
-	 *  opens, its window comes back or a turn ended, then only the follow-ups the answer's `nextInMs`
-	 *  asks for. The runtime sends `mcp_status` only on its schedule; the answer arrives as
-	 *  `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+	 *  opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
+	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer
+	 *  arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
+	 *  Refused with `controlRequestRefused` or `controlFailed` when Claude Code did not answer.
 	 */
 	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
 	/**
@@ -8547,12 +8549,49 @@ export type Upstream = {
 	gone: boolean,
 };
 
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure = UsageViewFailure_Serialize | UsageViewFailure_Deserialize;
+
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure_Deserialize = {
+	/**  The control subtype (`get_context_usage`, `get_settings`). */
+	subtype: string,
+	error: CommandError_Deserialize,
+};
+
+/**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */
+export type UsageViewFailure_Serialize = {
+	/**  The control subtype (`get_context_usage`, `get_settings`). */
+	subtype: string,
+	error: CommandError_Serialize,
+};
+
 /**
  *  What an open view's call asked for (the read-only kinds written now; empty when the
  *  runtime's bound or a stopped chat left nothing to ask).
  */
-export type UsageViewReads = {
+export type UsageViewReads = UsageViewReads_Serialize | UsageViewReads_Deserialize;
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads_Deserialize = {
+	/**  The kinds written now. */
 	asked: string[],
+	/**  The kinds Claude Code did not answer, and why. */
+	failed: UsageViewFailure_Deserialize[],
+};
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads_Serialize = {
+	/**  The kinds written now. */
+	asked: string[],
+	/**  The kinds Claude Code did not answer, and why. */
+	failed: UsageViewFailure_Serialize[],
 };
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };

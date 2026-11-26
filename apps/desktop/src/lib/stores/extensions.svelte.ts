@@ -53,6 +53,8 @@ export class SessionExtensions {
   /** The latest `mcp_status` rows, and when they came (null before any). */
   servers = $state.raw<McpServerView[] | null>(null);
   serversAt = $state<number | null>(null);
+  /** The panel's read is on its way. */
+  viewing = $state(false);
   /** Why the panel's last read was not answered. */
   viewError = $state.raw<CommandError | null>(null);
   /** Things with a click on its way. */
@@ -86,9 +88,14 @@ export class ExtensionsStore implements SessionPart {
    * ended, else a follow-up the answer's `nextInMs` asked for. Only `ContextReads` calls it.
    */
   async viewRead(id: SessionId, opened: boolean): Promise<McpRead | null> {
+    const asking = this.#ctx.live.get(id)?.parts.extensions;
+    if (asking) asking.viewing = true;
     const result = await call(() => this.#ctx.rt().extensions.view(id, opened));
     const part = this.#ctx.live.get(id)?.parts.extensions;
-    if (part) part.viewError = result.status === 'ok' ? null : result.error;
+    if (part) {
+      part.viewing = false;
+      part.viewError = result.status === 'ok' ? null : result.error;
+    }
     return result.status === 'ok' ? result.data : null;
   }
 

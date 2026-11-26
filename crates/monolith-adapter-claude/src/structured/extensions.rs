@@ -237,11 +237,12 @@ impl ChatShared {
 
 impl ChatSession {
     /// The read of a Context view the user opened and that is on screen (D1 (a)): `opened` when
-    /// it opens, its window comes back or a turn ended (one `mcp_status`), else a follow-up the
-    /// answer's `next_in_ms` asked for. Anything else writes nothing. Nothing goes out while no
-    /// process is ready.
-    pub async fn mcp_view(&self, by: &ViewOpen, opened: bool) -> McpViewRead {
-        let Some(proc) = self.ready_proc() else { return McpViewRead::default() };
+    /// it opens, its window comes back, a turn ended or the user's Try again (one `mcp_status`),
+    /// else a follow-up the answer's `next_in_ms` asked for. Anything else writes nothing. Nothing
+    /// goes out while no process is ready. An error: Claude Code did not answer the request it
+    /// was written (refused, timed out) or does not offer it; nothing follows up on it.
+    pub async fn mcp_view(&self, by: &ViewOpen, opened: bool) -> Result<McpViewRead, CoreError> {
+        let Some(proc) = self.ready_proc() else { return Ok(McpViewRead::default()) };
         let go = {
             let mut watch = lock(&proc.mcp_watch);
             if opened {
@@ -260,16 +261,16 @@ impl ChatSession {
                     asked = true;
                     self.shared.mcp_answered(&proc, &reply, "view");
                 }
-                // Refused before a write (the floor, or a CLI that does not offer it).
-                Err(ControlError::TooSoon | ControlError::NotOffered(_)) => {}
+                // Refused by the floor before a write: what the last answer said still holds.
+                Err(ControlError::TooSoon) => {}
                 Err(e) => {
-                    asked = true;
                     let e = self.refusal(ControlSubtype::McpStatus, e);
                     tracing::debug!(session = %self.id, error = %e, "mcp status failed");
+                    return Err(e);
                 }
             }
         }
-        McpViewRead { asked, next_in_ms: lock(&proc.mcp_watch).next_in(now()) }
+        Ok(McpViewRead { asked, next_in_ms: lock(&proc.mcp_watch).next_in(now()) })
     }
 
     /// Turns on an MCP server that Claude Code itself keeps off for the project (its own list,

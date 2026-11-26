@@ -63,11 +63,19 @@
   let running = $derived(session.running);
   let launched = $derived(part.starts > 0 || session.init !== null);
   let starting = $derived(part.waking || (running && session.state === 'starting'));
-  /** The process runs but has not told what it loaded yet. */
-  let loading = $derived(starting || (running && session.init === null));
   let report = $derived(session.timeline.contextReport?.report ?? null);
   let reportError = $derived(report ? null : (sessions.usage.viewErrors.get(session.id) ?? null));
   let filesError = $derived(part.files === null ? part.filesError : null);
+  // What each group's sources told so far. Claude Code sends its init with the first message, so
+  // a chat started with Start knows its servers from `mcp_status`, its skills, files and agents from
+  // the context report and the `initialize` catalog, and its plugins only from an init. A group is
+  // read while the process starts or the panel's read for it is on its way; a group whose sources
+  // told nothing says "Not reported yet", one whose sources told no rows its empty words.
+  let initCame = $derived(ext.loaded !== null);
+  let mcpKnown = $derived(initCame || ext.serversAt !== null);
+  let mcpReading = $derived(starting || ext.viewing);
+  let reportKnown = $derived(initCame || report !== null);
+  let reportReading = $derived(starting || sessions.usage.viewing.has(session.id));
 
   let servers = $derived(
     serverItems(
@@ -236,28 +244,25 @@
   />
 {/snippet}
 
+<!-- A card's one state row: its read failed (also under rows it still shows), it is read, its
+     sources told no rows (`known`: the empty words), or they told nothing yet. -->
 {#snippet stateRow(
   rows: number,
   empty: string,
   error: { text: string; retry: () => void } | null,
-  notYet = false,
+  known: boolean,
+  reading: boolean,
 )}
-  {#if error && rows === 0}
+  {#if error}
     <ErrorState
       scale="row"
       text={error.text}
       actions={[{ label: t('ctx.tryAgain'), onclick: error.retry }]}
     />
-  {:else if rows === 0 && loading}
+  {:else if rows === 0 && reading}
     <LoadingState scale="row" text={t('ctx.reading')} />
   {:else if rows === 0}
-    <EmptyState scale="row" text={notYet || !launched ? t('ctx.notReported') : empty} />
-  {:else if error}
-    <ErrorState
-      scale="row"
-      text={error.text}
-      actions={[{ label: t('ctx.tryAgain'), onclick: error.retry }]}
-    />
+    <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} />
   {/if}
 {/snippet}
 
@@ -309,6 +314,8 @@
           retry: () => void sessions.extensions.viewRead(session.id, true).then((a) => reads.after(a)),
         }
       : null,
+    mcpKnown,
+    mcpReading,
   )}
 </CardList>
 
@@ -342,6 +349,8 @@
     filesError
       ? { text: t('ctx.filesFailed'), retry: () => void sessions.context.readFiles(session.id) }
       : null,
+    reportKnown,
+    reportReading,
   )}
 </CardList>
 {#if openError && !openErrorInFiles}<p class="-mt-3 text-label text-error" role="alert">
@@ -375,9 +384,13 @@
     files?.length ?? 0,
     t('ctx.empty.instructions'),
     reportError
-      ? { text: t('ctx.usage.noAnswer', { program }), retry: () => void sessions.usage.viewReads(session.id) }
+      ? {
+          text: t('ctx.usage.noAnswer', { program }),
+          retry: () => void sessions.usage.viewReads(session.id, true),
+        }
       : null,
-    files === null,
+    files !== null,
+    reportReading,
   )}
 </CardList>
 {#if openError && openErrorInFiles}<p class="-mt-3 text-label text-error" role="alert">
@@ -404,19 +417,17 @@
       <span class="truncate">{problemText(problem, t)}</span>
     </div>
   {/each}
-  {#if hooks.length === 0 && problems.length === 0}
-    {#if filesError}
-      <ErrorState
-        scale="row"
-        text={t('ctx.filesFailed')}
-        actions={[{ label: t('ctx.tryAgain'), onclick: () => void sessions.context.readFiles(session.id) }]}
-      />
-    {:else if part.files === null}
-      <LoadingState scale="row" text={t('ctx.reading')} />
-    {:else}
-      <EmptyState scale="row" text={t('ctx.empty.hooks')} />
-    {/if}
-  {/if}
+  <!-- The files name the hooks: without them the runs are named after their events, and the card
+       says why under them. -->
+  {@render stateRow(
+    hooks.length + problems.length,
+    t('ctx.empty.hooks'),
+    filesError
+      ? { text: t('ctx.filesFailed'), retry: () => void sessions.context.readFiles(session.id) }
+      : null,
+    true,
+    part.files === null,
+  )}
 </CardList>
 
 <CardList
@@ -439,9 +450,14 @@
   {@render stateRow(
     agents.length,
     t('ctx.empty.agents'),
-    reportError && !ext.loaded
-      ? { text: t('ctx.usage.noAnswer', { program }), retry: () => void sessions.usage.viewReads(session.id) }
+    reportError && !ext.loaded && !ext.catalog
+      ? {
+          text: t('ctx.usage.noAnswer', { program }),
+          retry: () => void sessions.usage.viewReads(session.id, true),
+        }
       : null,
+    reportKnown || ext.catalog !== null,
+    reportReading,
   )}
 </CardList>
 
@@ -465,6 +481,8 @@
     filesError
       ? { text: t('ctx.filesFailed'), retry: () => void sessions.context.readFiles(session.id) }
       : null,
+    initCame,
+    starting,
   )}
 </CardList>
 

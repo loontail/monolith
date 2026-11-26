@@ -20,6 +20,8 @@ export class UsageStore implements SessionPart {
   readonly checking = new SvelteSet<SessionId>();
   /** Why a chat's last "Check plan usage" failed. */
   readonly checkErrors = new SvelteMap<SessionId, CommandError>();
+  /** Chats whose Context panel's read of the context is on its way. */
+  readonly viewing = new SvelteSet<SessionId>();
   /** Why the Context panel's last read of a chat's context was not answered. */
   readonly viewErrors = new SvelteMap<SessionId, CommandError>();
   /** Accounts whose stored record was read (not shown, so not reactive). */
@@ -55,12 +57,20 @@ export class UsageStore implements SessionPart {
 
   /**
    * The reads of an open Context panel (D1): the CLI's context breakdown and applied settings,
-   * answered as events. Only `ContextReads` and a "Try again" click call it.
+   * answered as events. Only `ContextReads` and a "Try again" click (`again`) call it.
    */
-  async viewReads(id: SessionId): Promise<void> {
-    const result = await call(() => this.#ctx.rt().usage.view(id));
-    if (result.status === 'ok') this.viewErrors.delete(id);
-    else this.viewErrors.set(id, result.error);
+  async viewReads(id: SessionId, again = false): Promise<void> {
+    this.viewing.add(id);
+    const result = await call(() => this.#ctx.rt().usage.view(id, again));
+    this.viewing.delete(id);
+    // The context breakdown is what the panel shows of these reads; the applied settings only
+    // refine a row of Loaded, which keeps what it knew.
+    const failed =
+      result.status === 'ok'
+        ? (result.data.failed.find((f) => f.subtype === 'get_context_usage')?.error ?? null)
+        : result.error;
+    if (failed) this.viewErrors.set(id, failed);
+    else this.viewErrors.delete(id);
   }
 
   /** "Check plan usage": `get_usage`, only on that click (the CLI calls its usage endpoint). */

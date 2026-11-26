@@ -10,6 +10,7 @@ import type { Result, SessionEvent } from '$lib/runtime/types';
 import { ContextStore, HOOK_RUNS_CAP, SessionContext } from '$lib/stores/context.svelte';
 import { ExtensionsStore, SessionExtensions } from '$lib/stores/extensions.svelte';
 import { OwnSetupStore } from '$lib/stores/ownSetup.svelte';
+import { UsageStore } from '$lib/stores/usage.svelte';
 import type { SessionsContext } from '$lib/stores/sessionParts';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -320,5 +321,49 @@ describe('Usage figures (2.5)', () => {
       ['Haiku 5.5', '10k', 7],
     ]);
     expect(rows[0]?.title).toBe('input 1k, output 4k, cache read 90k, cache write 120k');
+  });
+});
+
+describe('the panel’s reads that Claude Code did not answer (2.5)', () => {
+  const refusedRead = {
+    subtype: 'get_context_usage',
+    error: { kind: 'refused' as const, code: 'controlRequestRefused', message: 'not available' },
+  };
+
+  it('a breakdown it refused is the Usage tab’s error; Try again asks once more, and clears it', async () => {
+    const answers = [
+      ok({ asked: ['get_context_usage', 'get_settings'], failed: [refusedRead] }),
+      ok({ asked: ['get_context_usage'], failed: [] }),
+    ];
+    const view = vi.fn(
+      async (): Promise<Result<unknown>> => answers.shift() ?? ok({ asked: [], failed: [] }),
+    );
+    const ctx = { rt: () => ({ usage: { view } }), hooks: {} } as unknown as SessionsContext;
+    const usage = new UsageStore(ctx);
+    const read = usage.viewReads('s1');
+    expect(usage.viewing.has('s1')).toBe(true);
+    await read;
+    expect(usage.viewing.has('s1')).toBe(false);
+    expect(usage.viewErrors.get('s1')?.code).toBe('controlRequestRefused');
+    await usage.viewReads('s1', true);
+    expect(view.mock.calls).toEqual([
+      ['s1', false],
+      ['s1', true],
+    ]);
+    expect(usage.viewErrors.has('s1')).toBe(false);
+  });
+
+  it('an MCP read it did not answer is Loaded’s error while nothing else is on its way', async () => {
+    let answer: (r: Result<{ asked: boolean; nextInMs: number | null }>) => void = () => {};
+    const view = vi.fn(
+      () => new Promise<Result<{ asked: boolean; nextInMs: number | null }>>((done) => (answer = done)),
+    );
+    const { session, store } = setup({ view });
+    const read = store.viewRead('s1', true);
+    expect(session.parts.extensions.viewing).toBe(true);
+    answer(refused('controlFailed'));
+    expect(await read).toBeNull();
+    expect(session.parts.extensions.viewing).toBe(false);
+    expect(session.parts.extensions.viewError?.code).toBe('controlFailed');
   });
 });

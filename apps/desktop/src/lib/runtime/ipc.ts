@@ -244,10 +244,14 @@ function browserLogin(onEvent: (event: SignInEvent) => void): {
   return { output, events };
 }
 
+/** When an open Context view may read again, as the runtime said; null: not again. */
+const msOf = (ms: number | null | undefined): number | null =>
+  typeof ms === 'number' && ms >= 0 ? ms : null;
+
 /** A Context panel's read or an MCP click's answer. */
 const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => ({
   asked: r.asked,
-  nextInMs: typeof r.nextInMs === 'number' && r.nextInMs >= 0 ? r.nextInMs : null,
+  nextInMs: msOf(r.nextInMs),
 });
 
 /** What a choice did. */
@@ -465,11 +469,7 @@ export const ipcRuntime: Runtime = {
     reload: (sessionId) => run(() => commands.sessionExtensionsReload(sessionId)),
   },
   usage: {
-    view: (sessionId) =>
-      map(
-        () => commands.sessionUsageView(sessionId),
-        (r) => r.asked,
-      ),
+    view: (sessionId, again) => run(() => commands.sessionUsageView(sessionId, again)),
     checkPlan: (sessionId) =>
       map(
         () => commands.sessionCheckPlanUsage(sessionId),

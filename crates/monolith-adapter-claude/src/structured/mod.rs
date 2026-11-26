@@ -76,6 +76,7 @@ pub use choices::ChoiceResult;
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
+    ViewReads,
 };
 pub use extensions::{MCP_VIEW_EVERY, MCP_VIEW_WINDOW, McpViewRead};
 use interactions::Card;

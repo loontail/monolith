@@ -14,7 +14,7 @@ import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import { layout } from '$lib/stores';
+import { layout, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat as listItem } from '$lib/testing';
 import { ContextReads } from './reads';
@@ -164,8 +164,9 @@ describe('Loaded (2.1)', () => {
   });
 
   it('every group reads, is empty, or failed in place', () => {
-    // Running, nothing told yet: Reading.
+    // The process starts: every group is read.
     const starting = session();
+    starting.state = 'starting';
     const reading = words(loadedTab(starting));
     expect(reading.match(/Reading/gu)?.length).toBe(6);
     // Folded groups draw no rows.
@@ -185,6 +186,70 @@ describe('Loaded (2.1)', () => {
     const before = words(loadedTab(fresh));
     expect(before).toContain('Nothing is loaded before the first message Start');
     expect(before).toContain('Not reported yet');
+  });
+
+  it('started without a message: what the launch reads told, and no endless Reading', () => {
+    // Ready, no init yet (it comes with the first message), the panel's read on its way.
+    const s = session();
+    s.parts.context.files = { ...must(loaded(session()).parts.context.files) };
+    s.parts.extensions.viewing = true;
+    const asking = words(loadedTab(s));
+    expect(asking.match(/Reading/gu)?.length).toBe(1);
+    expect(asking).toMatch(/MCP servers Reading/u);
+    // It answered with no servers; the context report and the catalog came; plugins wait for an init.
+    s.parts.extensions.viewing = false;
+    s.parts.extensions.servers = [];
+    s.parts.extensions.serversAt = 2;
+    s.parts.extensions.catalog = { agents: [], outputStyle: null, outputStyles: [], fastModeState: null };
+    s.timeline.apply([
+      must(
+        chatEvent(
+          ev('contextUsageReported', {
+            totalTokens: 9_000,
+            maxTokens: 200_000,
+            categories: [],
+            memoryFiles: [],
+            skills: { items: [] },
+            agents: [],
+          }),
+        ),
+      ),
+    ]);
+    const told = words(loadedTab(s));
+    expect(told).not.toContain('Reading');
+    expect(told).toContain('No MCP servers');
+    expect(told).toContain('No skills');
+    expect(told).toContain('No instruction files');
+    expect(told).toContain('No agents');
+    expect(told).toMatch(/Plugins Not reported yet/u);
+    // Nothing on its way and nothing told: not reported; only the files are read.
+    const quiet = words(loadedTab(session()));
+    expect(quiet.match(/Reading/gu)?.length).toBe(1);
+    expect(quiet).toMatch(/Hooks Reading/u);
+    expect(quiet).toMatch(/MCP servers Not reported yet/u);
+  });
+
+  it('the hooks say why their files were not read, also under the runs they show', () => {
+    const s = loaded(session());
+    s.parts.context.files = null;
+    s.parts.context.filesError = { kind: 'refused', code: 'slowFiles', message: 'slow' };
+    s.parts.context.hookRuns = [
+      {
+        id: 'r1',
+        event: 'PreToolUse',
+        name: 'PreToolUse:Edit',
+        outcome: 'success',
+        exitCode: 0,
+        startedAt: 1,
+        durationMs: 41,
+        process: 1,
+        order: null,
+      },
+    ];
+    const html = loadedTab(s);
+    const hooks = words(html.slice(html.indexOf('data-group="hooks"'), html.indexOf('data-group="agents"')));
+    expect(hooks).toContain('PreToolUse Edit');
+    expect(hooks).toContain('The settings files were not read Try again');
   });
 
   it('a stopped chat keeps what it knew, under a line that offers Start', () => {
@@ -269,6 +334,24 @@ describe('Usage (2.5)', () => {
   it('before any answer: not reported; a read that failed offers Try again', () => {
     const s = session(false);
     expect(words(show(UsageTab, { session: s }))).toContain('Not reported yet');
+    // Running, the read on its way: Reading; Claude Code did not answer it: why, and Try again.
+    const running = session();
+    sessions.usage.viewing.add('s1');
+    try {
+      expect(words(show(UsageTab, { session: running }))).toMatch(
+        /Compact now Reading Where it goes Reading/u,
+      );
+    } finally {
+      sessions.usage.viewing.delete('s1');
+    }
+    sessions.usage.viewErrors.set('s1', { kind: 'refused', code: 'controlRequestRefused', message: 'no' });
+    try {
+      const text = words(show(UsageTab, { session: running }));
+      expect(text).toMatch(/Where it goes Claude Code did not answer Try again/u);
+      expect(text).not.toContain('Reading');
+    } finally {
+      sessions.usage.viewErrors.delete('s1');
+    }
   });
 });
 
