@@ -56,6 +56,12 @@ impl Fetcher {
         lock(&self.out).remove(&path_key(&o.checkout.roots.common_dir));
     }
 
+    /// Tests: the checkout waits for the user's own run to sign in.
+    #[cfg(test)]
+    pub fn is_out(&self, o: &Opened) -> bool {
+        lock(&self.out).contains(&path_key(&o.checkout.roots.common_dir))
+    }
+
     /// Fetches one checkout, when it is due.
     pub fn fetch(&self, rt: &Runtime, o: &Opened) -> Fetched {
         let key = path_key(&o.checkout.roots.common_dir);

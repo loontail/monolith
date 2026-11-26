@@ -439,6 +439,18 @@ fn the_background_fetch_is_off_by_default_and_quiet_when_on() {
     assert_eq!(refused.fetch(&r.f.rt, &o), Fetched::Skipped);
     assert_eq!(requests.load(Ordering::SeqCst), asked, "nothing tried again");
     refused.signed_in(&o);
+    // The user's own run that the remote refused after the sign-in (behind) signed in there.
+    let fetcher = r.f.rt.git.fetcher();
+    assert_eq!(fetcher.fetch(&r.f.rt, &o), Fetched::SignIn);
+    assert!(fetcher.is_out(&o));
+    r.f.git(&r.f.repo, &["remote", "set-url", "origin", r.bare.to_str().unwrap()]);
+    r.theirs("u.txt", "u\n");
+    r.f.git(&r.f.repo, &["fetch", "-q"]);
+    r.f.write("mine.txt", "mine\n");
+    r.f.commit(&r.f.repo, "mine");
+    assert_eq!(failed(r.op(GitOp::Push)).code, "behind");
+    let o = r.f.open(&r.id).unwrap();
+    assert!(!fetcher.is_out(&o), "the background may fetch there again");
     // A program of the repository the user did not accept keeps it off.
     let hook = r.f.repo.join(".git").join("hooks").join("reference-transaction");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();

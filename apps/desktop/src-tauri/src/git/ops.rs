@@ -560,17 +560,22 @@ fn failure(o: &Opened, op: &GitOp, running: &RunningOp<'_>, e: &GitError) -> Res
     Ok(GitFailure { code, subject, files, line, output: running.has_output(), op: running.id })
 }
 
-/// Tells the repository's Git profile whether a run that reached a remote could sign in.
+/// Tells the repository's Git profile whether a run that reached a remote could sign in (`code`:
+/// how it failed, if it did); one that did lets the background fetch go there again.
 fn note_sign_in(rt: &Runtime, o: &Opened, code: Option<&str>) {
     let branch = monolith_git::identity::branch_of(&o.checkout.roots);
-    match code.and_then(|c| FailureCode::ALL.into_iter().find(|f| f.as_str() == c)) {
-        Some(code @ (FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied)) => {
+    match code.map(|c| FailureCode::ALL.into_iter().find(|f| f.as_str() == c)) {
+        None => {}
+        Some(Some(code)) if code.signed_in() == Some(true) => {}
+        Some(Some(code)) if code.signed_in() == Some(false) => {
             rt.git_identities.note_failure(&o.git, &o.checkout, branch.as_deref(), code);
+            return;
         }
-        // What could not even be asked says nothing of the sign-in.
-        Some(_) => {}
-        None => rt.git_identities.note_success(&o.git, &o.checkout, branch.as_deref()),
+        // It never got that far, or says nothing of the sign-in.
+        Some(_) => return,
     }
+    rt.git_identities.note_success(&o.git, &o.checkout, branch.as_deref());
+    rt.git.fetcher().signed_in(o);
 }
 
 pub(crate) fn run_op(
@@ -649,7 +654,6 @@ pub(crate) fn run_op(
         Ok(Outcome::Done { note }) => {
             if op.network() {
                 note_sign_in(rt, &o, None);
-                rt.git.fetcher().signed_in(&o);
             }
             rt.git.upkeep_later(&o.git, &o.checkout.roots);
             let detail = fresh(rt, view, repo)?;
