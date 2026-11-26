@@ -49,6 +49,19 @@ describe('the focus of a dialog', () => {
     expect(all('[role="dialog"]')).toEqual([]);
     expect(focused()).toBe('opener');
   });
+
+  it('is not given back where the parent gives it to what the dialog opened', async () => {
+    const focusBack = () => {
+      log('asked');
+      return false;
+    };
+    show(Settling, { log, kind: 'form', focusBack });
+    await click('#opener');
+    await click(button('Cancel'));
+    expect(all('[role="dialog"]')).toEqual([]);
+    expect(seen).toEqual(['button', 'asked']);
+    expect(focused()).not.toBe('opener');
+  });
 });
 
 describe('a steady dialog', () => {

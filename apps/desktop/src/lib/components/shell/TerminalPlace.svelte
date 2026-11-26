@@ -52,6 +52,7 @@
     style:height="{shown}px"
     data-measure="terminal"
     data-terminal-place
+    data-keep-clear
     data-own-esc
   >
     <ResizeHandle

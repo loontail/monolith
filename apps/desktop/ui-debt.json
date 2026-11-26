@@ -1,14 +1,11 @@
 {
-  "max": 143,
+  "max": 140,
   "files": [
     "src/lib/components/ChatView.svelte",
-    "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
-    "src/lib/components/Home.svelte",
     "src/lib/components/IconButton.svelte",
     "src/lib/components/LinkDialog.svelte",
-    "src/lib/components/Notices.svelte",
     "src/lib/components/accounts/TerminalDialog.svelte",
     "src/lib/components/accounts/TerminalItem.svelte",
     "src/lib/components/activity/ActivityLine.svelte",

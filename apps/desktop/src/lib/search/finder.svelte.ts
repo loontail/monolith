@@ -3,6 +3,7 @@
 // `.gitignore` counts, frizbee ranks), and why there are none. It only reads.
 
 import { untrack } from 'svelte';
+import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { QuickOpenResult, RootInfo, RootRefusal } from '$lib/ipc/bindings';
 import type { ProjectId } from '$lib/ipc/client';
 import { layout } from '$lib/stores';
@@ -20,12 +21,20 @@ const POLL_MS = 150;
 /** After a key, before the index is asked. */
 const TYPE_MS = 20;
 
+const REFUSED: Readonly<Record<RootRefusal, MessageKey>> = {
+  dataRoot: 'layout.files.refused.dataRoot',
+  denied: 'layout.files.refused.denied',
+  unavailable: 'layout.files.refused.unavailable',
+};
+
 export interface FinderInput {
   /** Null: nothing to look in. */
   projectId: ProjectId | null;
   /** The folder to look in, by its path: a chat's worktree. Without it the project's own. */
   rootPath: string | null;
   text: string;
+  /** Answers at most, instead of `FOUND_ROWS`. */
+  limit?: number;
 }
 
 export class FileFinder {
@@ -34,15 +43,17 @@ export class FileFinder {
   #top = $state.raw<readonly string[]>([]);
   #result = $state.raw<{ text: string; answer: QuickOpenResult } | null>(null);
   /** The folder or the index could not be read. */
-  failed = $state(false);
+  #failed = $state(false);
   #again = $state(0);
 
   /** In a component's setup: it follows `input`. */
   constructor(input: () => FinderInput) {
     this.#input = input;
+    // Not read again with every letter.
+    const project = $derived(input().projectId);
 
     $effect(() => {
-      const { projectId } = this.#input();
+      const projectId = project;
       void this.#again;
       untrack(() => void this.#readRoots(projectId));
     });
@@ -66,15 +77,16 @@ export class FileFinder {
         return;
       }
       const { text } = query;
+      const limit = this.#input().limit ?? FOUND_ROWS;
       let alive = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const ask = async (): Promise<void> => {
         const answer = await workspace
-          .wsQuickOpen(root.id, text, FOUND_ROWS, false)
+          .wsQuickOpen(root.id, text, limit, false)
           .then((r) => (r.status === 'ok' ? r.data : null))
           .catch(() => null);
         if (!alive) return;
-        this.failed = answer === null;
+        this.#failed = answer === null;
         if (answer === null) return;
         this.#result = { text, answer };
         if (!answer.complete) timer = setTimeout(() => void ask(), POLL_MS);
@@ -88,7 +100,7 @@ export class FileFinder {
   }
 
   async #readRoots(projectId: ProjectId | null): Promise<void> {
-    this.failed = false;
+    this.#failed = false;
     if (projectId === null) return;
     // Ids last one run, and a folder may be back: asked each time.
     const [list] = await Promise.all([
@@ -116,10 +128,10 @@ export class FileFinder {
     return defaultRoot(this.#roots.list, rootPath);
   });
 
-  /** Why the project's folder is not one to look in; null: it is, or it is not known yet. */
-  get refusal(): RootRefusal | null {
-    if (!this.ready || this.root) return null;
-    return refusals.of(this.#input().projectId) ?? 'unavailable';
+  /** Why there are no files to find: the project's folder is refused or gone, or was not read. */
+  get trouble(): MessageKey | null {
+    if (this.ready && !this.root) return REFUSED[refusals.of(this.#input().projectId) ?? 'unavailable'];
+    return this.#failed ? 'shell.plus.failed' : null;
   }
 
   /** What the text asks for. */
@@ -130,7 +142,7 @@ export class FileFinder {
   /** The answer on screen is to another text, or the index still walks the folder. */
   get looking(): boolean {
     const query = this.query;
-    if (this.failed || this.refusal !== null) return false;
+    if (this.trouble !== null) return false;
     if (!this.root) return true;
     if (query.kind !== 'files' || query.text === '') return false;
     return this.#result === null || !this.#result.answer.complete;
