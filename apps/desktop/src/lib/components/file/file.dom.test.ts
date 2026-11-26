@@ -19,6 +19,7 @@ import { findWords } from '$lib/workspace/editor/findWords.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import CodeEditor from './CodeEditor.svelte';
+import FileBlame from './FileBlame.svelte';
 import FileDiff from './FileDiff.svelte';
 import FilePopover from './FilePopover.svelte';
 import FileStrip from './FileStrip.svelte';
@@ -233,6 +234,51 @@ describe('Diff and Blame of a file', () => {
     await press('ArrowUp');
     await press('Enter');
     expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 2 } });
+  });
+
+  it('Blame keeps the line the keys are at in focus, opens it in Edit, and its card on Space', async () => {
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () =>
+          gitOk({
+            lines: [0, 0, 0, 0, 0],
+            truncated: false,
+            commits: [
+              {
+                id: 'a'.repeat(40),
+                author: { name: 'Sam Doe', email: 'sam@example.invalid' },
+                time: Date.now() - 3 * 86_400_000,
+                summary: 'Add the five lines',
+                uncommitted: false,
+              },
+            ],
+          }),
+      }),
+    );
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileBlame, { tab, doc, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-blame-lines="5"]')).not.toBeNull());
+    const list = $('[data-git-blame-lines]');
+    // One stop of Tab: the "who" cell is pressed with the pointer, not reached by Tab.
+    expect([list.tabIndex, $('[data-git-blame-who]').tabIndex]).toEqual([0, -1]);
+    list.focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-line')).toBe('2');
+    expect(list.tabIndex).toBe(-1);
+    await press('Home');
+    await press(' ');
+    await settle();
+    const card = $('[data-git-blame-card]');
+    expect(card.contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-line')).toBe('1');
+    await press('End');
+    expect(document.activeElement?.getAttribute('data-line')).toBe('5');
+    await press('Enter');
+    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 5 } });
   });
 
   it('offer to make the project’s folder a repository, only where that holds the file', async () => {
