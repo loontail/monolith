@@ -194,6 +194,25 @@ describe('a menu of actions', () => {
     expect(focused()).toBe('Word wrap');
   });
 
+  it('opens a submenu beside its row, runs its choice and closes both', async () => {
+    show(Menus, { log });
+    await click('#action');
+    const ignore = row('Ignore');
+    expect(ignore.getAttribute('aria-haspopup')).toBe('menu');
+    ignore.focus();
+    await press('ArrowRight');
+    expect(all('[role="menu"]')).toHaveLength(2);
+    expect(focused()).toBe('This file');
+    await press('ArrowLeft');
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect(focused()).toBe('Ignore');
+    await press('ArrowRight');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(seen).toEqual(['ignore folder']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
   it('toggles', async () => {
     show(Menus, { log });
     await click('#action');
