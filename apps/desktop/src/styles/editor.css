@@ -10,12 +10,16 @@
   background: var(--side);
   user-select: none;
 }
-/* 12px of padding inside the frame (FitAddon subtracts the .xterm padding). */
+/* 12px of padding inside a console's frame (FitAddon subtracts the .xterm padding). */
 .monolith-terminal .xterm {
   height: 100%;
   padding: 12px;
   box-sizing: border-box;
   font-variant-ligatures: none;
+}
+/* The terminal panel: 16px left and right of the text; on the right the scroll bar is in them. */
+[data-terminal-panel] .monolith-terminal .xterm {
+  padding: 0 8px 0 16px;
 }
 .monolith-terminal .xterm-viewport {
   background-color: var(--side) !important;
@@ -23,15 +27,14 @@
 .monolith-terminal .xterm:focus-within {
   outline: none;
 }
-/* xterm.js draws its own scroll bar: the app's (theme.css), with find's matches under it. */
+/* xterm.js draws its own scroll bar: the app's (theme.css). Nothing is marked on it. */
 .monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
   border: 2px solid transparent;
   border-radius: 8px;
   background-clip: padding-box !important;
 }
 .monolith-terminal .xterm .xterm-decoration-overview-ruler {
-  top: 12px;
-  right: 12px;
+  display: none;
 }
 
 /* Compare: the arrows that take a change from the disk stand between the two editors. CodeMirror

@@ -281,7 +281,6 @@ describe('the focus', () => {
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
-      'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',

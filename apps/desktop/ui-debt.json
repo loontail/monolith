@@ -1,5 +1,5 @@
 {
-  "max": 107,
+  "max": 104,
   "files": [
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
@@ -69,9 +69,6 @@
     "src/lib/components/extensions/library/mcp/ScopePicker.svelte",
     "src/lib/components/session/CapRefusal.svelte",
     "src/lib/components/session/RefusalCard.svelte",
-    "src/lib/components/terminal/FindBar.svelte",
-    "src/lib/components/terminal/ShellView.svelte",
-    "src/lib/components/terminal/TerminalPanel.svelte",
     "src/lib/components/usage/ContextRing.svelte",
     "src/lib/components/workspace/FileTree.svelte",
     "src/lib/components/workspace/ProblemsPanel.svelte",

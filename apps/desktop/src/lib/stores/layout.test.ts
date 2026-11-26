@@ -600,7 +600,9 @@ describe('storage', () => {
     first.flush();
     const again = new LayoutStore({ storage });
     again.open(file('early.rs'), { keep: true });
+    expect(again.restored).toBe(false);
     again.restore(APP);
+    expect(again.restored).toBe(true);
     expect(ids(again)).toEqual([CHAT_TAB, file('a.rs').id, file('early.rs').id]);
     expect(again.active.id).toBe(file('early.rs').id);
     // A chat a notification opened wins over the stored one.

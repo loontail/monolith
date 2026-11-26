@@ -2,8 +2,8 @@
 // (docs/design/redesign/shell.md 2.9, 2.11, 2.15, 2.16). Each in Black and in Fog (`-light`); the
 // checked ones fail the run when the window does not do what it must.
 
-import { mock, pause } from './lib.mjs';
-import { activeTab, box, checked, focus, press, same } from './shell.mjs';
+import { checked, mock, pause, press, same } from './lib.mjs';
+import { activeTab, box, focus } from './shell.mjs';
 
 /** A scene in both themes. */
 const both = (name, flags, run) => ({
