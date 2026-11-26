@@ -184,8 +184,9 @@ impl Git {
     }
 
     /// Fetches `src` of a remote (a pull request's head) into the local branch `branch`. A branch
-    /// it makes follows `src` from then on; one that is there moves on only to a commit that
-    /// has all of its own, never forced.
+    /// it makes follows `src` from then on. One that is there moves on to a commit that has all
+    /// of its own; it is replaced only while it is where a fetch left it, which holds nothing of
+    /// the user's (the request's author rewrote it since).
     pub fn fetch_into(
         &self,
         dir: &Path,
@@ -201,7 +202,11 @@ impl Git {
         }
         let full = format!("refs/heads/{branch}");
         let before = self.ref_oid(dir, &full)?;
-        let spec = format!("{src}:{full}");
+        let replace = match &before {
+            Some(tip) => self.fetched_last(dir, &full, tip)?,
+            None => false,
+        };
+        let spec = format!("{}{src}:{full}", if replace { "+" } else { "" });
         let out = self.reach(dir, &["fetch", "--progress", "--no-recurse-submodules", remote, &spec], run)?;
         if !out.success() {
             let refusal = out.refusal();
@@ -214,6 +219,15 @@ impl Git {
             }
         }
         Ok(HeadFetch::Moved)
+    }
+
+    /// The newest entry of the reflog of `full` is a fetch that left it at `tip`: nothing was
+    /// committed there or moved it since. Without a reflog nobody can tell.
+    fn fetched_last(&self, dir: &Path, full: &str, tip: &str) -> Result<bool, GitError> {
+        let out = self.run(dir, &["log", "-g", "-n1", "--format=%H%x00%gs", full, "--"], Kind::Read)?;
+        let text = out.text();
+        let last = text.split_once('\0').filter(|_| out.success());
+        Ok(last.is_some_and(|(oid, subject)| oid == tip && subject.starts_with("fetch ")))
     }
 
     /// Clones `url` into `into` of `parent` (`.` for `parent` itself, which is empty).
@@ -494,6 +508,11 @@ mod tests {
         std::fs::write(r.other.join("pr.txt"), "pr, again\n").unwrap();
         commit_all(&r.git, &r.other, "pr again");
         git_ok(&r.git, &r.other, &["push", "-q", "origin", "HEAD:refs/pull/57/head"]);
+        assert_eq!(into(), HeadFetch::Moved);
+        assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "pr/57"]), head(&r.git, &r.other));
+        // The author rewrites it: a branch with nothing of the user's follows.
+        git_ok(&r.git, &r.other, &["commit", "-q", "--amend", "-m", "pr rebased"]);
+        git_ok(&r.git, &r.other, &["push", "-q", "-f", "origin", "HEAD:refs/pull/57/head"]);
         assert_eq!(into(), HeadFetch::Moved);
         assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "pr/57"]), head(&r.git, &r.other));
         // A fix of the user's own on it stays, also when the author rewrote the request since.
