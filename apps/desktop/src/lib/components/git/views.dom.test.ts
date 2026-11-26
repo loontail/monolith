@@ -219,6 +219,33 @@ describe('Blame (2.7)', () => {
     expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe('4');
   });
 
+  it('draws only the lines on screen of a file of 5 000, and goes to its end with the keys', async () => {
+    const n = 5_000;
+    const text = Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
+    const commits = ['a', 'b', 'c'].map((id, i) => ({
+      id: id.repeat(40),
+      author: { name: `Author${i}`, email: `a${i}@example.invalid` },
+      time: Date.now() - (i + 1) * 86_400_000,
+      summary: `Commit ${id}`,
+      uncommitted: false,
+    }));
+    await withApi({
+      gitBlob: () => ok(new TextEncoder().encode(text).buffer as ArrayBuffer),
+      // Runs of 7 lines by turns.
+      gitBlame: () =>
+        ok({ commits, lines: Array.from({ length: n }, (_, i) => Math.floor(i / 7) % 3), truncated: false }),
+    });
+    show(BlameView, { repoId: REPO_ID, path: 'big.rs', rev: OID });
+    await settle();
+    expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe(String(n));
+    expect(all('[data-line]').length).toBeLessThanOrEqual(120);
+    $('[data-git-blame-lines]').focus();
+    await press('End');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-line')).toBe(String(n));
+    expect(document.activeElement?.textContent).toContain(`line ${n}`);
+  });
+
   it('says that a file is not committed yet', async () => {
     await withApi({
       gitBlame: () =>
