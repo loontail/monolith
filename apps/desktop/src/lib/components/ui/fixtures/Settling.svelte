@@ -11,9 +11,10 @@
     kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top' | 'steady';
     busy?: boolean;
     open?: boolean;
+    focusBack?: () => boolean;
   };
 
-  let { log, kind = 'form', busy = false, open = $bindable(false) }: Props = $props();
+  let { log, kind = 'form', busy = false, open = $bindable(false), focusBack }: Props = $props();
   let size = $state<'sm' | 'terminal'>('sm');
 
   function close(reason: CloseReason) {
@@ -44,6 +45,7 @@
     steady={kind === 'steady'}
     {busy}
     onclose={close}
+    {focusBack}
   >
     {#if kind === 'form' || kind === 'steady'}<Input aria-label="Name" id="name" />{:else}<p>
         Only text
