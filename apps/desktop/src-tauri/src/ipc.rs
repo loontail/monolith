@@ -330,6 +330,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_capability_revoke,
             crate::workspace::fs::open_external,
             crate::workspace::fs::external_apps,
+            crate::workspace::fs::default_app_allowed,
             crate::workspace::fs::cad_status,
             crate::workspace::ops::fs_access,
             crate::workspace::ops::fs_write_text,

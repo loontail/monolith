@@ -615,6 +615,14 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
         { target: 'cursor', installed: false },
         { target: 'zed', installed: false },
       ]) as never,
+    // The core's rule, for the names the mocks hold: programs and scripts never.
+    defaultAppAllowed: async (names: string[]) =>
+      okData(
+        names.map(
+          (n) =>
+            !/\.(?:exe|dll|msi|bat|cmd|ps1|psm1|js|mjs|cjs|vbs|lnk|reg|jar|py|pyw|sh|bash)[. ]*$/iu.test(n),
+        ),
+      ) as never,
     cadStatus: async () => okData({ installed: true, version: '1.0' }) as never,
   };
 }

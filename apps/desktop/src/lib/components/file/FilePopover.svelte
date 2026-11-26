@@ -21,7 +21,7 @@
   import { plainPlace } from '$lib/layout/title';
   import { ui } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { copyText, installedApps, openWith } from '$lib/workspace/external';
+  import { copyText, defaultAppAllows, installedApps, openWith } from '$lib/workspace/external';
   import {
     breaksText,
     chosenEncoding,
@@ -38,7 +38,6 @@
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import type { LspServer } from '$lib/workspace/lsp/server.svelte';
   import { openFile } from '$lib/workspace/open';
-  import { isExecutable } from '$lib/workspace/preview';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { filePath } from '../shell/paths';
   import ActionRow from './ActionRow.svelte';
@@ -63,6 +62,8 @@
   let query = $state('');
   let languages = $state.raw<readonly string[]>([]);
   let installed = $state.raw<readonly ExternalTarget[]>([]);
+  /** "Open in the default app" can work: the core's answer (never programs and scripts). */
+  let defaultApp = $state(false);
 
   /** The text of the file, while the tab edits it. */
   let buffer = $derived(mode === 'edit' && doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
@@ -79,8 +80,11 @@
   });
 
   $effect(() => {
-    if (open) void installedApps().then((list) => (installed = list));
-    else {
+    if (open) {
+      void installedApps().then((list) => (installed = list));
+      const name = doc.name;
+      void defaultAppAllows(name).then((ok) => (defaultApp = ok && doc.name === name));
+    } else {
       step = 'facts';
       typing = false;
       query = '';
@@ -525,7 +529,7 @@
               data-do={app.target}
             />
           {/each}
-          {#if !isExecutable(doc.name)}
+          {#if defaultApp}
             <ActionRow
               icon={ExternalLink}
               label={t('file.pop.openDefault')}

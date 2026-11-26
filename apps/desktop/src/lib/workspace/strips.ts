@@ -26,6 +26,8 @@ export interface StripState {
   readOnlyRoot: boolean;
   /** Its root is the file itself (one the user picked, the app's licences). */
   fileRoot: boolean;
+  /** The default app may open it (the core's answer: never programs and scripts). */
+  defaultApp: boolean;
   /** What the tab shows. */
   mode: FileMode;
 }
@@ -113,7 +115,12 @@ export function fileStrip(s: StripState): FileStripModel | null {
   if (s.mode !== 'edit')
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
   if (s.status === 'tooLarge')
-    return { id: 'large', tone: null, text: 'file.strip.large', actions: ['openDefault'] };
+    return {
+      id: 'large',
+      tone: null,
+      text: 'file.strip.large',
+      actions: s.defaultApp ? ['openDefault'] : [],
+    };
   if (s.status !== 'ready') return null;
   if (s.lossy)
     return {

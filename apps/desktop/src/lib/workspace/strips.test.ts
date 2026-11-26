@@ -20,6 +20,7 @@ const CALM: StripState = {
   tried: null,
   readOnlyRoot: false,
   fileRoot: false,
+  defaultApp: true,
   mode: 'edit',
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
@@ -68,6 +69,8 @@ describe('the strip', () => {
     });
     expect(strip({ deleted: true })?.id).toBe('deleted');
     expect(strip({ conflict: 'changed', comparing: true })?.actions[0]).toBe('back');
+    // A program or a script over 20 MB is never handed to its default app.
+    expect(strip({ status: 'tooLarge', defaultApp: false })).toMatchObject({ id: 'large', actions: [] });
   });
 
   it('is the first that applies', () => {

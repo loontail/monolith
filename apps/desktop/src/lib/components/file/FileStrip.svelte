@@ -8,13 +8,27 @@
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { openWith } from '$lib/workspace/external';
+  import { defaultAppAllows, openWith } from '$lib/workspace/external';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { fileStrip, type StripAction } from '$lib/workspace/strips';
   import { filePopover } from './popover.svelte';
 
   let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
   const t = i18n.t;
+
+  /** Its default app can open it (asked of the core for a file too large to edit). */
+  let defaultApp = $state(false);
+  $effect(() => {
+    if (doc.status !== 'tooLarge') return;
+    const name = doc.name;
+    let alive = true;
+    void defaultAppAllows(name).then((ok) => {
+      if (alive) defaultApp = ok;
+    });
+    return () => {
+      alive = false;
+    };
+  });
 
   let strip = $derived(
     fileStrip({
@@ -32,6 +46,7 @@
       tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
       fileRoot: doc.root?.isFile ?? false,
+      defaultApp,
       mode,
     }),
   );
