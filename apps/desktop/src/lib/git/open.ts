@@ -92,9 +92,9 @@ export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTa
   return worktree.worktreeId === null ? null : { scope, base: worktree.path, path: '' };
 }
 
-/** A file in Edit. */
-export function openFile(target: TabTarget): void {
-  openTarget(target, null, { keep: true });
+/** A file in Edit; `preview`: in the tab the next preview replaces, until it is kept. */
+export function openFile(target: TabTarget, preview = false): void {
+  openTarget(target, null, { keep: !preview });
 }
 
 /** A file or a folder in Explorer. */

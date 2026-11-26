@@ -305,6 +305,19 @@ export const scenes = {
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
+  // A file of the panel opens beside the chat; the panel stays, with the row selected (2.1).
+  'git-panel-file': panel('', async (page) => {
+    const file = fileRow(page, 'panel', 'session.rs');
+    await file.locator('button').first().click();
+    await page
+      .locator('[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])')
+      .first()
+      .waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    same('the panel', await page.locator('[data-panel="changes"]').count(), 1);
+    same('the Git tab stays behind', await page.locator('[data-git-tab]:visible').count(), 0);
+    same('the row', await file.getAttribute('aria-selected'), 'true');
+  }),
   'git-amend': tab('git-clean', async (page) => {
     await page.getByRole('checkbox', { name: 'Amend' }).click();
     await pause(page, 300);

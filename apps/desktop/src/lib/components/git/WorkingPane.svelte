@@ -48,13 +48,24 @@
     else if (event.shiftKey) picked.extend(entry, order);
     else {
       picked.only(entry);
-      if (!entry.folder) openDiff(projectId, repo, entry);
+      if (entry.folder) return;
+      // In the panel the file opens in the centre beside the chat, which stays with its panel; what is
+      // not there as a file (deleted, a submodule) only the Git tab can show.
+      const target = where === 'panel' ? fileOf(entry) : null;
+      if (target) openFile(target, true);
+      else openDiff(projectId, repo, entry);
     }
   }
 
-  function edit(entry: ChangeEntry) {
+  /** The file a row stands for, where it is one. */
+  function fileOf(entry: ChangeEntry) {
     const target = fileTarget(projectId, repo.view, entry.path);
-    if (target && entry.letter !== 'D' && !entry.folder && entry.submodule === null) openFile(target);
+    return target && entry.letter !== 'D' && !entry.folder && entry.submodule === null ? target : null;
+  }
+
+  function edit(entry: ChangeEntry) {
+    const target = fileOf(entry);
+    if (target) openFile(target);
   }
 
   /** The row's button: it acts on every selected file of the group. */

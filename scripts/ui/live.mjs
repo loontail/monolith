@@ -772,11 +772,18 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // A changed file's diff, from its row in the panel.
+  // A changed file from its row in the panel: it opens beside the chat, and the panel stays with the
+  // row selected.
   'live-git-change': async (page) => {
     await openGitPanel(page);
-    await page.locator('[data-git-pane="panel"] [data-file-row] button').first().click();
-    await page.locator('[data-git-diff] [data-diff]').first().waitFor({ timeout: 20_000 });
+    const first = page.locator('[data-git-pane="panel"] [data-file-row]').first();
+    await first.locator('button').first().click();
+    await page
+      .locator('[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])')
+      .first()
+      .waitFor({ timeout: 20_000 });
+    await page.locator('[data-panel="changes"]').waitFor();
+    if ((await first.getAttribute('aria-selected')) !== 'true') throw new Error('the row is not selected');
     await pause(page, 800);
     await redactUser(page);
   },
