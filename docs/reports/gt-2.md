@@ -77,3 +77,57 @@ Checks on the branch after the second merge (main 05d46fc):
 | The 136 `git-*` scenes and the 16 reference screens of this package in both themes (`--launch=build`) | pass; `git-perf` p95 0.0 ms with at most 40 rows of 20 001, `git-perf-files` p95 6.4 ms with at most 35 rows |
 | `tabs-*`, `panel-corner`, `ref:tabs`; after the second merge again the 16 screens and `git-first-press` | pass |
 | Live: dev app with fake-claude (ports 1620, 9312, data root `Monolith-dev\gt-2`, a scratch repository): `live-signin-done`, `live-project`, `live-start`, `live-git-panel`, `live-git-tab`, `live-git` (stage, commit, amend, Undo, Redo, stash, pop, branch, switch), `live-git-conflict` (merge, Abort, merge, Take incoming, commit the merge), `live-git-change` | all passed; the repository's reflog and stash list show each step; processes stopped, data root deleted |
+
+## Review round (2026-11-26)
+
+Main 5f56bdf (gp-2) merged first, main f259f9f (br-3) before the checks (`ui-debt.json`: the union of both sides' removals, 162 files). Of the 25 findings, 21 are fixed, two in part (the toolbar: its opacity, not the 14 px spinner; the panel's repository menu: its highlight, not its place) and two are rejected (the 14 px spinner, found a second time, and the repository icons in `text`).
+
+| Finding | What changed |
+|---|---|
+| A status read older than an operation's answer put back the old state | a detail read that began before an operation ended is dropped and read again (`repo.svelte.ts`, test) |
+| A worktree Monolith did not make could never be removed | Remove answers the core's `worktreeChecks` with yes when they are those the dialog showed and every asked check is ticked (`git/removal.ts`, `sameRemoval`); the mock asks first as the core does; scene `git-remove-worktree` |
+| Undo and Redo ignored `undoOff`/`redoOff` | `undoable()` for the tools, Ctrl+Z / Ctrl+Y and Search; mock flags `git-undo-pushed`, `git-undo-changed` with scenes; `tools.test.ts` |
+| Delete branch asked twice | the core's `unmerged` question is the one dialog and names lost commits only when there are some; the mock asks every time; scenes `git-dialog-delete`, `git-dialog-unmerged`, `git-delete-branch` |
+| New worktree reset the user's choice on every plan | the fields start over for a new request only (`firstChoice`, `keptChoice`, tests) |
+| Search's Git commands needed a Git view first | while Search is open the project in view is watched and its checkout read (`git/search.svelte.ts`, DOM test) |
+| A lost watch of the project's folder was ignored | the list is asked for again when a view comes and on the focus (`projects.svelte.ts`, test) |
+| File lists without selection state | listbox (multi-selectable in the working pane) of options with `aria-selected` |
+| The Git tab reopened on a commit or a diff | a tab that opens selects the first row and shows the graph, unless openDiff or openCommit asked for something (`gitUi.aimed`); the panel notice's Show stash and Show them open the tab; scene `git-reopen` |
+| Opacity .45 in the toolbar; selector 47 high | opacity .38; the caption takes line height 1.3 |
+| `git.state.partial` and four other unused strings | the repository menu's last row says "More repositories are not listed" (mock flag and scene `git-partial`); the four others are deleted |
+| A file click in the panel switched to the Git tab | the panel opens the file in the centre beside the chat (preview tab; double click keeps it), the panel and the row's selection stay; a deleted file or a submodule still opens in the Git tab; scene `git-panel-file`, `live-git-change` follows |
+| Rename dialogs opened red | an unchanged name shows no error, only keeps the action off (`dialogs.dom.test.ts`) |
+| The focus fell to the page after Stage, Unstage, Stage all, Unstage all | it goes to the row that takes the place, on the same button, or to the other group's head; scene `git-focus-moves` |
+| The message cell was 75 px at 1280 wide | see Deviations; scene `git-widths` |
+| An empty Local card before the first commit | HEAD's unborn branch is Local's current row |
+| Remote label menu: Remove in the middle; Ignore as a label | DS submenus (`Menu.Sub`, `Menu.SubTrigger`, `Menu.SubContent`, also in `ContextMenu`, DOM test); Add a remote after Fetch and Prune, Remove last; Ignore is a submenu; scene `git-menu-ignore` |
+| No gap under a commit's and a stash's title | `mb-1` |
+| Add a remote in textMuted | textNav as the other rows |
+| The current row lit on a pointer-opened pick menu | DS menus light a row under the pointer or with the keys' focus (`:focus-visible`), and an open submenu's row |
+
+Rejected:
+
+- The 14 px spinner of a running tool (found twice): `Spinner` has the sizes 9, 12, 16 and 22, and design-system.md (the table of what the areas had) maps spinners of 13 and 14 px to 12; DS owns the spinner. The tool keeps 12 in the 17 px box.
+
+- The repository menu's icons in `text` (`chr`, `gits`): design-system.md 2.10 names the menu icons `muted`, the 18 px repository icons among them; the owner of menus ranks above the reference's markup.
+- The panel's repository menu 37 px under its button (`chr` y 161): menus open 4 px under what opens them (DS `Menu.Content`), and 2.2 fixes only the left edge in the panel; a menu that far from its button reads as another one's. The left edge is the pane's 14 px padding as 2.2 says. For the lead: record it as a correction if the picture should win.
+
+Deviations of this round:
+
+- 2.15 #12 (added to the spec): the first step of 2.14 starts under 1100 instead of 1000; with the graph column under 560 the name cell is 90 and By is hidden; under 480 the name stands after the lanes and its cell goes. The lanes stay aligned in every step.
+- Two DS changes for areas beyond Git: menus of actions have submenus, and a menu row is lit only under the pointer or with the keys' focus. Design-system.md does not list the submenu parts yet (DS-4).
+- The panel opens a changed file as the file tab without its Diff mode, which FE-3 or GT-4 host (2.4); the row stays selected as 2.4 asks.
+
+Checks of this round, on the branch with main f259f9f:
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped (453 s) |
+| `pnpm -C apps/desktop test` | 180 files, 2345 tests passed (and the viewers' 92) |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| `cargo test -p monolith-desktop --lib bindings` | the bindings are current (no Rust was changed in this round) |
+| Every `git-*` scene (`--launch=build`), the new ones among them | pass; `git-widths` 212 to 234 px for a row's words from 900 to 1440 wide; `git-perf` p95 0.0 ms with at most 40 rows, `git-perf-files` p95 4.1 ms with at most 35 |
+| The 17 reference screens of this package in both themes | pass |
+
+Not run in this round: the live scenes with fake-claude (`live-git-change` was changed to the new panel click and is not run).
+
