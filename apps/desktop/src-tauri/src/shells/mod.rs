@@ -315,6 +315,15 @@ impl Shell {
         lock(&self.pty).as_ref().map(|p| p.pid())
     }
 
+    /// The shell and what was started in it, as far as it still runs.
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Ok(pty) = self.pty() else { return Vec::new() };
+        pty.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(shell = %self.id, error = %e, "the processes of a shell cannot be listed");
+            Vec::new()
+        })
+    }
+
     pub fn ended(&self) -> bool {
         lock(&self.state).ended.is_some()
     }

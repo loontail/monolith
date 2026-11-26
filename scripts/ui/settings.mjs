@@ -428,15 +428,22 @@ export const scenes = {
     await page.keyboard.press("Backspace");
     await pause(page, 150);
     await is("terminal", "");
-    await page.getByRole("button", { name: "Reset" }).click();
+    await page.getByRole("button", { name: "Reset" }).focus();
+    await page.keyboard.press("Enter");
     await pause(page, 200);
     await is("search", "Ctrl K");
     await is("terminal", "Ctrl `");
-    await page.getByRole("button", { name: "Undo" }).click();
+    // Undo stands in the window and has the focus: the keyboard reaches it.
+    const undo = await focusedText(page);
+    if (undo !== "Undo")
+      throw new Error(`after Reset the focus is on "${undo}"`);
+    await page.keyboard.press("Enter");
     await pause(page, 200);
     await is("search", "");
-    if (!(await isOpen(page)))
-      throw new Error("a click on the notice closed the window");
+    if (!(await isOpen(page))) throw new Error("Undo closed the window");
+    const back = await focusedText(page);
+    if (back !== "Reset")
+      throw new Error(`after Undo the focus is on "${back}"`);
     await record(page, "git");
     await page.mouse.click(900, 170);
     await pause(page, 150);
@@ -485,6 +492,22 @@ export const scenes = {
           .locator(`[data-setting-row="folder-${folder}"] button`)
           .click();
       await pause(page, 300);
+    },
+  ),
+  // Claude Code is new enough, but the launches cannot start it: why, and no "How to update".
+  ...both(
+    "settings-about-unusable",
+    "about",
+    ",about-unusable",
+    async (page) => {
+      await expectThat(page, "the row says why", () => {
+        const row = document.querySelector(
+          '[data-setting-row="program-claude"]',
+        );
+        const text = row?.textContent ?? "";
+        if (row?.querySelector("button")) return "it offers a button";
+        return text.includes("Not usable: could not read the version") || text;
+      });
     },
   ),
   "settings-about-reading": at("about", ",settings-slow"),
@@ -744,8 +767,17 @@ export const scenes = {
     await says(page, "[data-detail-head]", "picked");
   }),
   "settings-projects-unread": mock(
-    "demo,lists-locked,settings:projects",
-    (page) => pause(page, 800),
+    "demo,lists-locked,projects-locked,settings:projects",
+    async (page) => {
+      await page.locator('[data-row-state="failed"]').waitFor();
+      await says(
+        page,
+        '[data-row-state="failed"]',
+        "Projects could not be read",
+      );
+      await says(page, '[data-row-state="failed"]', "The database is locked");
+      await pause(page, 300);
+    },
   ),
 
   // Editor and terminal.
@@ -926,30 +958,5 @@ export const scenes = {
   ),
 
   // The pages of other areas, as they were, in the window.
-  "settings-accounts": mock("demo", (page) =>
-    openSettings(page, "AI accounts"),
-  ),
-  "settings-accounts-states": mock("accounts", (page) =>
-    openSettings(page, "AI accounts"),
-  ),
-  "settings-account-menu": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-  }),
-  "settings-account-signout": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-    await page.getByRole("menuitem", { name: /^Sign out/ }).click();
-    await pause(page);
-  }),
-  "settings-account-edit": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-    await page.getByRole("menuitem", { name: /^Rename/ }).click();
-    await pause(page);
-  }),
   "settings-tools": mock("demo,library", (page) => openSettings(page, "Tools")),
 };

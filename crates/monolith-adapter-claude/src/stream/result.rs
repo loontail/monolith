@@ -3,7 +3,7 @@
 //! `rateLimitUpdated` names the window that decided (`rateLimitType`, its `status`,
 //! `utilization` and `resetsAt`) and, since 2.1.331, every window the CLI reported
 //! (`windows`, from `unifiedWindows`; V1, spike-v1.md F4: `utilization` is only there).
-//! The overage fields are dropped.
+//! Of the extra usage only whether it is in use is kept (`usingExtra`).
 //!
 //! An empty result (a success without a model call, an answered message, a local command or
 //! text) is no turn: the real CLI sends one before the first turn of a conversation resumed
@@ -276,6 +276,7 @@ impl StreamMapper {
                 "errorCode": s(&info, "errorCode"),
                 "rateLimits": [],
                 "windows": windows,
+                "usingExtra": info.get("isUsingOverage").and_then(Value::as_bool).unwrap_or(false),
             }),
         ));
         if s(&info, "errorCode") == Some("credits_required") {
@@ -558,7 +559,8 @@ mod tests {
             p["windows"],
             json!([{ "window": "seven_day", "utilization": 0.1, "resetsAt": 1_800_000_000_000_i64, "status": "allowed" }])
         );
-        assert!(!p.to_string().contains("overage"), "the overage state is not kept");
+        assert_eq!(p["usingExtra"], false);
+        assert!(!p.to_string().to_lowercase().contains("overage"), "nothing else of the extra usage is kept");
         // Several windows; a top-level figure still wins for its own window.
         let many = m.map(
             &json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "allowed_warning", "rateLimitType": "five_hour", "utilization": 0.91,

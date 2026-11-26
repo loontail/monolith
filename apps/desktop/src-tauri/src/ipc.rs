@@ -95,7 +95,8 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem shown in the status bar; the UI words it from `code`.
+/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+/// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppWarning {
@@ -171,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
@@ -180,7 +181,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             app::settings_get,
             app::settings_get_all,
             app::settings_set,
-            app::list_profiles,
             app::list_sessions,
             app::open_external_url,
             // ---- Projects (projects.rs) ----
@@ -194,6 +194,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_relocate,
             crate::project_settings::project_trust_revoke,
             crate::project_settings::project_remove,
+            crate::project_settings::project_running,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
             folders::open_data_folder,
@@ -207,14 +208,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::runtime::runtime_status,
             // ---- Profiles and sign-in (profiles.rs) ----
             crate::profiles::profiles_list,
-            crate::profiles::profile_create,
             crate::profiles::profile_login_start,
             crate::profiles::profile_check_sign_in,
-            crate::profiles::profile_adopt_default_detect,
-            crate::profiles::profile_adopt_default,
-            crate::profiles::profile_update,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
+            // ---- Linking an account (link.rs) ----
+            crate::link::profile_link_start,
+            crate::link::profile_link_retry,
+            crate::link::profile_link_cancel,
+            crate::link::profile_link_status,
             // ---- Terminals (terminals.rs) ----
             crate::terminals::terminal_write,
             crate::terminals::terminal_resize,
@@ -265,8 +267,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::policy::policy_view,
             // ---- Usage (sessions/usage.rs; W3-05) ----
             crate::sessions::usage::session_usage_view,
-            crate::sessions::usage::session_check_plan_usage,
-            crate::sessions::usage::profile_plan_limits,
+            crate::sessions::usage::profiles_limits,
+            crate::sessions::usage::profiles_limits_refresh,
+            crate::sessions::usage::profile_limits_check,
             // ---- Extensions (extensions.rs; W3-02a) ----
             crate::extensions::session_extensions_view,
             crate::extensions::session_mcp_toggle,
@@ -300,8 +303,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::registry::registry_add,
             crate::registry::registry_remove,
             crate::registry::registry_search,
-            // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
-            crate::sessions::permissions::session_permission_rules,
+            // ---- Settings files and permission rules (permission_rules.rs, settings_files.rs) ----
+            crate::permission_rules::permission_rules_list,
+            crate::permission_rules::permission_rule_remove,
+            crate::permission_rules::permission_rule_restore,
+            crate::settings_files::tools_show_file,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -310,10 +316,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
             // ---- Accounts (accounts.rs) ----
-            crate::accounts::account_settings_get,
-            crate::accounts::project_set_default_profile,
-            crate::accounts::account_rules_set,
-            crate::accounts::profile_set_kind,
+            crate::accounts::project_accounts,
+            crate::accounts::profile_rename,
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
@@ -334,6 +338,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_capability_revoke,
             crate::workspace::fs::open_external,
             crate::workspace::fs::external_apps,
+            crate::workspace::fs::default_app_allowed,
             crate::workspace::fs::cad_status,
             crate::workspace::ops::fs_access,
             crate::workspace::ops::fs_write_text,
@@ -415,23 +420,30 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::ops::git_clone,
             crate::git::folders::git_trust_folder,
             crate::git::folders::git_untrust_folder,
-            // The W4-04 view's writes, until the write pipeline is there (gt-1b).
-            crate::git::legacy::git_hooks,
-            crate::git::legacy::git_stage,
-            crate::git::legacy::git_unstage,
-            crate::git::legacy::git_commit,
-            crate::git::legacy::git_switch,
-            crate::git::legacy::git_branch_create,
             // ---- Git profiles (git_profiles/): reads, then what only a click starts ----
             crate::git_profiles::profiles::git_profiles_list,
             crate::git_profiles::repos::git_identity,
             crate::git_profiles::repos::git_project_identities,
             crate::git_profiles::profiles::git_profile_remove_plan,
+            crate::git_profiles::hosts::git_host_options,
+            crate::git_profiles::hosts::git_host_check,
+            crate::git_profiles::hosts::git_host_disconnect_plan,
+            crate::git_profiles::keys::git_signing_keys,
+            crate::git_profiles::keys::git_ssh_keys,
+            crate::git_profiles::keys::git_ssh_public_key,
             crate::git_profiles::profiles::git_profile_create,
             crate::git_profiles::profiles::git_profile_update,
             crate::git_profiles::profiles::git_profile_retry,
             crate::git_profiles::profiles::git_profile_remove,
             crate::git_profiles::repos::git_identity_set,
+            crate::git_profiles::signin::git_host_connect,
+            crate::git_profiles::signin::git_host_again,
+            crate::git_profiles::signin::git_host_flow_answer,
+            crate::git_profiles::signin::git_host_flow_cancel,
+            crate::git_profiles::hosts::git_host_update,
+            crate::git_profiles::hosts::git_host_disconnect,
+            crate::git_profiles::keys::git_signing_set,
+            crate::git_profiles::keys::git_ssh_key_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
             // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -444,7 +456,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::browser_place,
             crate::browser::browser_focus,
             crate::browser::browser_set_chords,
+            crate::browser::browser_set_theme,
+            crate::browser::browser_check,
             crate::browser::pane::browser_answer,
+            crate::browser::pane::browser_find,
+            crate::browser::pane::browser_zoom,
             crate::browser::pane::browser_capture,
             crate::browser::pane::browser_suspend,
             crate::browser::pane::browser_dev_tools,
@@ -461,6 +477,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
+            crate::browser::servers::browser_local_servers,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
@@ -470,7 +487,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
-            crate::tray::OpenInbox
+            crate::accounts::AccountChanged,
+            crate::accounts::LimitsChanged,
+            crate::tray::OpenInbox,
+            crate::settings_files::ToolsChanged
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)
@@ -539,7 +559,6 @@ mod tests {
             "appInfo",
             "settingsGet",
             "settingsSet",
-            "listProfiles",
             "listSessions",
             "openExternalUrl",
             "projectsList",
@@ -552,14 +571,20 @@ mod tests {
             "cliStatus",
             "runtimeStatus",
             "profilesList",
-            "profileCreate",
             "profileLoginStart",
             "profileCheckSignIn",
-            "profileAdoptDefaultDetect",
-            "profileAdoptDefault",
-            "profileUpdate",
             "profileLogout",
             "profileRemove",
+            "profileLinkStart",
+            "profileLinkRetry",
+            "profileLinkCancel",
+            "profileLinkStatus",
+            "profileRename",
+            "profilesLimits",
+            "profilesLimitsRefresh",
+            "profileLimitsCheck",
+            "accountChanged",
+            "limitsChanged",
             "terminalWrite",
             "terminalResize",
             "terminalClose",
@@ -598,10 +623,7 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
-            "accountSettingsGet",
-            "projectSetDefaultProfile",
-            "accountRulesSet",
-            "profileSetKind",
+            "projectAccounts",
             "sessionTerminalCommand",
             "wsRoots",
             "wsRefusedRoots",
@@ -668,12 +690,6 @@ mod tests {
             "gitClone",
             "gitTrustFolder",
             "gitUntrustFolder",
-            "gitHooks",
-            "gitStage",
-            "gitUnstage",
-            "gitCommit",
-            "gitSwitch",
-            "gitBranchCreate",
             "gitProfilesList",
             "gitProfileCreate",
             "gitProfileUpdate",

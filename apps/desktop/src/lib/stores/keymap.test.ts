@@ -143,7 +143,7 @@ describe('the keymap', () => {
     await store.load();
     expect(store.match(press('Ctrl+KeyM'), NOWHERE)).toBe('git');
     const before = store.overrides;
-    await store.reset();
+    expect(await store.reset()).toBe(true);
     expect(store.changed).toBe(false);
     expect(store.match(press('Ctrl+KeyK'), NOWHERE)).toBe('search');
     expect(written.at(-1)).toEqual({});
@@ -175,7 +175,7 @@ describe('the keymap', () => {
     let ok = false;
     const { store, last } = keymap({ git: 'Ctrl+Alt+KeyG' }, { write: async () => ok });
     await store.load();
-    await store.put({ search: 'Ctrl+Alt+KeyS' });
+    expect(await store.put({ search: 'Ctrl+Alt+KeyS' })).toBe(false);
     expect(store.overrides).toEqual({ git: 'Ctrl+Alt+KeyG' });
     expect(has(last(), 'Ctrl+Alt+KeyG')).toBe(true);
     expect(has(last(), 'Ctrl+Alt+KeyS')).toBe(false);
@@ -183,7 +183,7 @@ describe('the keymap', () => {
     const first = store.put({ search: 'Ctrl+Alt+KeyS' });
     ok = true;
     const second = store.put({});
-    await Promise.all([first, second]);
+    expect(await Promise.all([first, second])).toEqual([false, true]);
     expect(store.overrides).toEqual({});
   });
 

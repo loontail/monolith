@@ -5,7 +5,7 @@
 import { untrack } from 'svelte';
 import { git } from '$lib/git';
 import { gitApi, type FileDiff, type FolderState, type GitResult } from '$lib/git/api';
-import { readAgain } from '$lib/git/compat';
+import type { RootInfo } from '$lib/ipc/bindings';
 import { files } from './files';
 import type { FileDoc } from './store.svelte';
 
@@ -39,10 +39,15 @@ export class GitFile<T> {
       const { projectId, visible } = this.#input();
       if (visible && projectId) return git.attach(projectId);
     });
+    // The checkout that holds the file is read again when HEAD or the index moved.
+    $effect(() => {
+      const { doc, projectId, visible } = this.#input();
+      if (visible) return git.checkoutOf(projectId, doc.path)?.look('panel');
+    });
     $effect(() => {
       const { doc, projectId, visible } = this.#input();
       void doc.touched;
-      if (projectId) void git.revision(projectId);
+      void git.checkoutOf(projectId, doc.path)?.detail;
       if (visible) untrack(() => void this.read());
     });
     $effect(() => () => void (this.#turn += 1));
@@ -74,6 +79,33 @@ export class GitFile<T> {
     } catch (e) {
       show({ kind: 'failed', code: null, message: e instanceof Error ? e.message : String(e) });
     }
+  }
+}
+
+/**
+ * A read of something that stays open while its view is hidden: the core ends what it reads with the
+ * last view that looks, so it is asked once more.
+ */
+async function readAgain<T>(read: () => Promise<GitResult<T>>, gone: () => boolean): Promise<GitResult<T>> {
+  const r = await read();
+  return r.status === 'error' && r.error.code === 'cancelled' && !gone() ? read() : r;
+}
+
+/**
+ * Whether the file's Diff has something to show: it is in a repository and differs from the last
+ * commit (one git does not track yet is all added). False where git has nothing of it to show (no
+ * repository, committed since, Git missing) or cannot say: a turn's file opens in Edit then.
+ */
+export async function hasDiff(root: Pick<RootInfo, 'id'>, path: string): Promise<boolean> {
+  try {
+    const at = await gitApi.gitLocate(root.id, path);
+    if (at.status !== 'ok' || at.data.kind !== 'found') return false;
+    const diff = await workDiff(at.data.repo, at.data.path);
+    if (diff.status !== 'ok') return false;
+    const { what, hunks } = diff.data;
+    return what !== 'empty' && (what !== 'text' || hunks.length > 0);
+  } catch {
+    return false;
   }
 }
 

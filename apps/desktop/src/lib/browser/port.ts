@@ -12,9 +12,13 @@ import type {
   BrowserProfileView,
   BrowserSettings_Serialize,
   Chord,
+  ColorScheme,
   CommandError_Serialize,
+  FindRequest,
   HistoryAction,
   Identity,
+  LocalServer,
+  PaneHole,
   PaneRect,
   ProjectBrowserProfile,
   SiteFeature,
@@ -28,7 +32,18 @@ export type BrowserSettings = BrowserSettings_Serialize;
 export type BrowserProfile = BrowserProfileView;
 /** What of a profile changes; what is left out stays. */
 export type BrowserProfileChange = BrowserProfileChange_Deserialize;
-export type { Answer, HistoryAction, PaneRect, ProjectBrowserProfile, SiteFeature, SiteRule };
+export type {
+  Answer,
+  ColorScheme,
+  FindRequest,
+  HistoryAction,
+  LocalServer,
+  PaneHole,
+  PaneRect,
+  ProjectBrowserProfile,
+  SiteFeature,
+  SiteRule,
+};
 
 export interface BrowserPort {
   /** False outside the app. */
@@ -40,11 +55,26 @@ export interface BrowserPort {
   close(tab: number): Promise<BrowserResult<null>>;
   navigate(tab: number, address: string): Promise<BrowserResult<null>>;
   history(tab: number, action: HistoryAction): Promise<BrowserResult<null>>;
-  place(rect: PaneRect | null, active: number | null): Promise<BrowserResult<null>>;
+  /** `holes`: what the app draws over the pane; only an engine that can (`cutouts`) is given any. */
+  place(
+    rect: PaneRect | null,
+    active: number | null,
+    holes: readonly PaneHole[],
+  ): Promise<BrowserResult<null>>;
   /** The page, or (null) the app's own UI. */
   focus(tab: number | null): Promise<BrowserResult<null>>;
   /** The app's chords a page hands over; they replace the last ones (browser.md 6.4). */
   setChords(chords: Chord[]): Promise<BrowserResult<null>>;
+  /** The colours pages are asked for. */
+  setTheme(scheme: ColorScheme): Promise<BrowserResult<null>>;
+  /** Whether a link's address may open here; nothing opens. */
+  check(address: string): Promise<BrowserResult<null>>;
+  /** What was found comes as an event. */
+  find(tab: number, request: FindRequest): Promise<BrowserResult<null>>;
+  /** Returns the size it has now, in percent. */
+  zoom(tab: number, percent: number): Promise<BrowserResult<number>>;
+  /** The servers of the projects that run now, those of `project` first. Nothing is sent to them. */
+  localServers(project: string | null): Promise<BrowserResult<LocalServer[]>>;
   answer(tab: number, prompt: number, answer: Answer): Promise<BrowserResult<null>>;
   capture(tab: number): Promise<BrowserResult<string>>;
   suspend(tab: number, suspended: boolean): Promise<BrowserResult<null>>;
@@ -88,9 +118,14 @@ export const ipcBrowser: BrowserPort = {
   close: (tab) => run(() => commands.browserClose(tab)),
   navigate: (tab, address) => run(() => commands.browserNavigate(tab, address)),
   history: (tab, action) => run(() => commands.browserHistory(tab, action)),
-  place: (rect, active) => run(() => commands.browserPlace(rect, active)),
+  place: (rect, active, holes) => run(() => commands.browserPlace(rect, active, [...holes])),
   focus: (tab) => run(() => commands.browserFocus(tab)),
   setChords: (chords) => run(() => commands.browserSetChords(chords)),
+  setTheme: (scheme) => run(() => commands.browserSetTheme(scheme)),
+  check: (address) => run(() => commands.browserCheck(address)),
+  find: (tab, request) => run(() => commands.browserFind(tab, request)),
+  zoom: (tab, percent) => run(() => commands.browserZoom(tab, percent)),
+  localServers: (project) => run(() => commands.browserLocalServers(project)),
   answer: (tab, prompt, answer) => run(() => commands.browserAnswer(tab, prompt, answer)),
   capture: (tab) => run(() => commands.browserCapture(tab)),
   suspend: (tab, suspended) => run(() => commands.browserSuspend(tab, suspended)),
@@ -138,6 +173,11 @@ export const notConnectedBrowser: BrowserPort = {
   place: refuse,
   focus: refuse,
   setChords: refuse,
+  setTheme: refuse,
+  check: refuse,
+  find: refuse,
+  zoom: refuse,
+  localServers: refuse,
   answer: refuse,
   capture: refuse,
   suspend: refuse,

@@ -1,0 +1,98 @@
+// What the Git views keep in the webview's storage (docs/design/redesign/git.md 5.1): the repository
+// picked in each project and the commit messages that were not used yet. One record, written 300 ms
+// after the last change; the entries that were used last are kept.
+
+export const GIT_KEY = 'monolith.git.v1';
+export const SAVE_MS = 300;
+const MOST = 500;
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** `key` is the last one used; '' forgets it. The first ones give way. */
+function put(map: Map<string, string>, key: string, value: string): void {
+  map.delete(key);
+  if (value !== '') map.set(key, value);
+  for (const first of map.keys()) {
+    if (map.size <= MOST) break;
+    map.delete(first);
+  }
+}
+
+function texts(value: unknown): Map<string, string> {
+  const entries = typeof value === 'object' && value !== null ? Object.entries(value) : [];
+  return new Map(entries.filter((e): e is [string, string] => typeof e[1] === 'string').slice(-MOST));
+}
+
+export class GitStorage {
+  readonly #store: Store | null;
+  readonly #picked: Map<string, string>;
+  readonly #drafts: Map<string, string>;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(store: Store | null = GitStorage.#own()) {
+    this.#store = store;
+    const record = this.#read();
+    this.#picked = texts(record.picked);
+    this.#drafts = texts(record.drafts);
+  }
+
+  static #own(): Store | null {
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  #read(): Record<string, unknown> {
+    try {
+      const value: unknown = JSON.parse(this.#store?.getItem(GIT_KEY) ?? 'null');
+      const record = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+      return record.v === 1 ? record : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** The key of the repository the user picked in a project. */
+  picked(projectId: string): string | null {
+    return this.#picked.get(projectId) ?? null;
+  }
+
+  setPicked(projectId: string, key: string): void {
+    put(this.#picked, projectId, key);
+    this.#save();
+  }
+
+  /** The message of a checkout's next commit. */
+  draft(key: string): string {
+    return this.#drafts.get(key) ?? '';
+  }
+
+  setDraft(key: string, text: string): void {
+    put(this.#drafts, key, text);
+    this.#save();
+  }
+
+  #save(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.flush(), SAVE_MS);
+  }
+
+  /** Writes now what waits to be written (the window goes). */
+  flush(): void {
+    if (this.#timer === null) return;
+    clearTimeout(this.#timer);
+    this.#timer = null;
+    const record = {
+      v: 1,
+      picked: Object.fromEntries(this.#picked),
+      drafts: Object.fromEntries(this.#drafts),
+    };
+    try {
+      this.#store?.setItem(GIT_KEY, JSON.stringify(record));
+    } catch {
+      // A full or closed storage: what was typed lasts for this run.
+    }
+  }
+}

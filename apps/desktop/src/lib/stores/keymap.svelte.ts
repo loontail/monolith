@@ -216,24 +216,25 @@ export class KeymapStore {
     return key === action.chord ? others : { ...others, [action.id]: key };
   }
 
-  /** The defaults again. */
-  reset(): Promise<void> {
+  /** The defaults again; false when they could not be stored. */
+  reset(): Promise<boolean> {
     return this.put({});
   }
 
   /**
    * Takes these choices (Undo of a reset), stores them and tells the browser's engine. What could not
-   * be stored goes back, unless the user chose again meanwhile.
+   * be stored goes back, unless the user chose again meanwhile. False when they were not stored.
    */
-  async put(overrides: Overrides): Promise<void> {
+  async put(overrides: Overrides): Promise<boolean> {
     const next = this.#readable(overrides);
     this.#overrides = next;
     this.#deps.hand(this.engineChords());
-    if (await this.#deps.write({ ...next })) return;
+    if (await this.#deps.write({ ...next })) return true;
     const stored = await this.#deps.read().catch(() => null);
-    if (this.#overrides !== next) return;
+    if (this.#overrides !== next) return false;
     this.#overrides = this.#readable(stored);
     this.#deps.hand(this.engineChords());
+    return false;
   }
 
   /**

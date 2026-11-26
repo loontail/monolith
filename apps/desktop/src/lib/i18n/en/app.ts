@@ -28,9 +28,10 @@ export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'palette.', 'c
     'Provider variables in your environment are not passed to chats: {detail}',
   'warning.runtime.parentSessionMarkers':
     'Monolith was started from inside a Claude Code session; its markers are removed for chats.',
+  'warning.runtime.identityUnavailable': 'The sign-ins of accounts cannot be checked: {detail}',
   'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
   'warning.runtime.devCliOverrideRefused':
-    'The debug override {detail} is not the workspace-built fake-claude, so it is not used.',
+    'Debug override refused: {detail} is not the workspace-built fake-claude, so chats run the installed CLI.',
   'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
   'warning.runtime.devElicitationHookOff':
     'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',

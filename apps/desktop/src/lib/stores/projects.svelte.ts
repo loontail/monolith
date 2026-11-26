@@ -8,8 +8,11 @@ import type { NoticeStore } from './notices.svelte';
 
 export type ProjectApi = Pick<
   Api,
-  'pickFolder' | 'projectAdd' | 'projectRename' | 'projectRemove' | 'projectReveal'
+  'pickFolder' | 'projectAdd' | 'projectRename' | 'projectRemove' | 'projectRunning' | 'projectReveal'
 >;
+
+/** Why a project was not removed: chats of it run (the core's notion), or another reason. */
+export type NotRemoved = { readonly running: true } | { readonly running: false; readonly reason: string };
 
 export interface ProjectList {
   readonly projects: readonly ProjectItem[];
@@ -19,7 +22,8 @@ export interface ProjectList {
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
-type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message: string } };
+type Result<T> =
+  { status: 'ok'; data: T } | { status: 'error'; error: { message: string; code?: string | null } };
 
 export class ProjectActions {
   /** A folder picker or an add is in flight. */
@@ -80,12 +84,21 @@ export class ProjectActions {
    * Removes a project, with its chats when the dialog said so: null, or why it was not. What is
    * left of its chats in the lists goes with it.
    */
-  async remove(id: ProjectId, withChats: boolean): Promise<string | null> {
+  async remove(id: ProjectId, withChats: boolean): Promise<NotRemoved | null> {
     const result = await this.#invoke(() => this.#api.projectRemove(id, withChats));
-    if (result.status === 'error') return result.error.message;
+    if (result.status === 'error')
+      return result.error.code === 'chatsRunning'
+        ? { running: true }
+        : { running: false, reason: result.error.message };
     await this.#list.reloadProjects();
     if (withChats) await this.#list.reloadSessions();
     return null;
+  }
+
+  /** How many of its chats run, as its removal has it; null: it could not be read. */
+  async running(id: ProjectId): Promise<number | null> {
+    const result = await this.#invoke(() => this.#api.projectRunning(id));
+    return result.status === 'ok' ? result.data : null;
   }
 
   async reveal(id: ProjectId): Promise<boolean> {

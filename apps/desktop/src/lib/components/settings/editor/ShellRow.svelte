@@ -56,6 +56,7 @@
         {items}
         label={t('settings.editor.shell')}
         placeholder={t('settings.editor.shell.gone')}
+        tone={value === null ? 'attention' : undefined}
         onchange={(kind) => void settings.set('terminal.defaultShell', kind)}
       />
     {:else}

@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { Buffer } from '$lib/workspace/editor/buffer';
+
+  /** The last request for the bar each file's bar answered (`FindValue.asked`). */
+  const taken = new WeakMap<Buffer, number>();
+</script>
+
 <script lang="ts">
   // Find and replace in the file (files-editor.md 2.8): it floats at the top right of the text and
   // moves nothing. What is looked for is shared by the window's editors; what is replaced is one
@@ -6,7 +13,6 @@
   import { Button, FieldToggle, IconButton, Input } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { Buffer } from '$lib/workspace/editor/buffer';
   import {
     closeFind,
     countMatches,
@@ -27,24 +33,31 @@
   let text: HTMLInputElement | null = $state(null);
   let found = $state.raw({ at: 0, total: 0, more: false });
 
-  // Asked for: the words are ready to be typed over.
+  // Asked for (Ctrl+F, Ctrl+H): the words are ready to be typed over. A bar that was left open and
+  // comes back with its tab was not asked for again, so the focus stays where it is (editorFocus).
   let asked = $derived(find.asked);
   $effect(() => {
-    void asked;
+    const n = asked;
     untrack(() => {
+      if ((taken.get(buffer) ?? 0) >= n) return;
+      taken.set(buffer, n);
       text?.focus();
       text?.select();
     });
   });
 
-  // What is typed is looked for from where the caret is.
+  // What is typed is looked for from where the caret is. Words typed in another tab only become
+  // this file's query when the bar comes back: its caret stays.
+  let typed = false;
   $effect(() => {
     const query = queryOf(findWords);
     untrack(() => {
       const view = buffer.view;
+      const moves = typed;
+      typed = true;
       if (!view || find.query.eq(query)) return;
       view.dispatch({ effects: setFind.of({ query }) });
-      if (query.valid) findFrom(view, view.state.selection.main.from);
+      if (moves && query.valid) findFrom(view, view.state.selection.main.from);
     });
   });
 

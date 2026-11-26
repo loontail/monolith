@@ -5,6 +5,7 @@
 // The second mock project is not a git repository. Paths use placeholders.
 
 import type { RemovalCheck, RemovalItem, Worktree, WorktreePlan } from '$lib/runtime/types';
+import { ATLAS } from './reference';
 import { fail, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import { initScript } from './session';
@@ -84,6 +85,21 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     ports: null,
     cliWorktrees: [],
   };
+  // The reference's atlas has a repository too (dev/mocks/git.ts).
+  if (projectId === ATLAS)
+    return {
+      ...base,
+      checkout: 'C:\\src\\atlas',
+      bases: ['main', 'task/git-hunks', 'task/portability', 'task/usage-ring'].map((b, i) => ({
+        name: b,
+        current: i === 0,
+        upstream: i === 0 ? 'origin/main' : null,
+      })),
+      defaultBase: 'main',
+      name,
+      branch: `monolith/${name}`,
+      path: `${HOME}\\${name}`,
+    };
   if (projectId !== 'mockp1')
     return {
       ...base,
@@ -105,7 +121,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     path: `${HOME}\\${name}`,
     hooksDir: `${CHECKOUT}\\.githooks`,
     hooksPathSetting: '.githooks',
-    hooks: [{ name: 'post-checkout', path: `${CHECKOUT}\\.githooks\\post-checkout` }],
+    hooks: [{ name: 'post-checkout', path: `${CHECKOUT}\\.githooks\\post-checkout`, sha: 'c'.repeat(64) }],
     includes: ['.env.local', 'apps/desktop/.env', 'config/dev.local.toml'],
     includesTotal: 3,
     ports: { start: 41000 + taken * 10, count: 10 },
@@ -197,7 +213,7 @@ export const worktrees: MockArea = {
         await wait(150);
         return ok(plan(world, projectId));
       },
-      create: async (projectId, base, branch) => {
+      create: async (projectId, _repo, { name: branch }, base) => {
         await wait(400);
         if (!world.trusted.has(projectId))
           return fail('trustRequired', 'The project folder is not trusted yet; git would run its hooks.');

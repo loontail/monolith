@@ -11,9 +11,10 @@
 //      line (strip 14, `lsp_confirm_start`). Anything else starts at once (one server per launch
 //      and folder, shared by its languages);
 //   3. the buffer gets the server's extensions (features.ts) and opens on the server.
-// A language that is switched off ends its servers; one whose server was updated starts anew; a
-// folder that is trusted, or installed for, is looked at again. Nothing here shows a notice that
-// no click of the user is behind.
+// A language that is switched off ends the servers no other language uses; one whose server was
+// updated starts anew, with the files of every language on that server; a folder that is trusted,
+// or installed for, is looked at again. Nothing here shows a notice that no click of the user is
+// behind.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { EditorView } from '@codemirror/view';
@@ -151,7 +152,7 @@ export class LspClients {
   readonly #attached = new Map<Buffer, Attached>();
 
   constructor() {
-    languageSettings.listen((language) => void this.#languageChanged(language));
+    languageSettings.listen((languages) => void this.#languagesChanged(languages));
     lsp.listen(() => void this.retry());
     sessions.onTrusted((projectId) => void this.#trusted(projectId));
   }
@@ -330,7 +331,8 @@ export class LspClients {
   }
 
   #forget(server: LspServer): void {
-    this.#servers.delete(server.key);
+    // A newer server of the same launch may hold the key already.
+    if (this.#servers.get(server.key) === server) this.#servers.delete(server.key);
     for (const [key, state] of this.states)
       if (state.kind === 'server' && state.server === server) this.states.delete(key);
     for (const [key, entry] of this.#entries) if (entry.buffers.size === 0) this.#entries.delete(key);
@@ -371,52 +373,91 @@ export class LspClients {
     lspUi.output = { name: server.name, text: await server.output(), messages: [...server.messages] };
   }
 
-  /** A language was switched, or its server is another one now. */
-  async #languageChanged(language: string): Promise<void> {
-    const on = languageSettings.enabled(language);
-    const mine = [...this.#attached].filter(([, a]) => a.served.language === language);
-    if (on) {
-      for (const entry of this.#entriesOf((e) => e.served.language === language)) await this.#again(entry);
-      for (const [buffer, a] of mine) {
-        if (a.entry) continue;
+  /** Languages were switched, or their server is another one now (all of one change at once). */
+  async #languagesChanged(languages: readonly string[]): Promise<void> {
+    const off = languages.filter((l) => !languageSettings.enabled(l));
+    const on = languages.filter((l) => languageSettings.enabled(l));
+    const work = off.length > 0 ? [this.#switchedOff(off)] : [];
+    if (on.length > 0) {
+      work.push(this.#again(this.#entriesOf((e) => on.includes(e.served.language))));
+      // Their files without a server (and one whose attach is still reading the languages).
+      for (const [buffer, a] of [...this.#attached]) {
+        if (a.entry || !on.includes(a.served.language)) continue;
         this.#attached.delete(buffer);
-        await this.attach(buffer);
+        work.push(this.attach(buffer));
       }
-      return;
     }
+    await Promise.all(work);
+  }
+
+  /** Their files lose their servers; a server another language still uses keeps running. */
+  async #switchedOff(languages: readonly string[]): Promise<void> {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
     const left = new Set<LspServer>();
-    for (const [buffer, a] of mine) {
-      if (!a.entry) continue;
+    for (const [buffer, a] of [...this.#attached]) {
+      if (!a.entry || !languages.includes(a.served.language)) continue;
       const state = this.states.get(a.entry);
       if (state?.kind === 'server') left.add(state.server);
       this.#configure(buffer, null);
       this.detach(buffer);
       this.#attached.set(buffer, { ...a, entry: null, on: false });
     }
-    for (const server of left) await server.stopUnused(() => this.#forget(server));
+    // Their entries go with their files: none is left pointing at a server it does not use.
+    for (const entry of this.#entriesOf(
+      (e) => languages.includes(e.served.language) && e.buffers.size === 0,
+    )) {
+      const state = this.states.get(entry.key);
+      if (state?.kind === 'server') left.add(state.server);
+      this.states.delete(entry.key);
+      this.#entries.delete(entry.key);
+    }
+    await Promise.all([...left].map((server) => server.stopUnused(() => this.#forget(server))));
   }
 
   #entriesOf(which: (entry: Entry) => boolean): Entry[] {
     return [...this.#entries.values()].filter(which);
   }
 
-  /** What runs for an entry ends, and its folder is looked at again. */
-  async #again(entry: Entry): Promise<void> {
-    const state = this.states.get(entry.key);
-    if (state?.kind === 'server') {
-      await state.server.stop();
-      this.#forget(state.server);
+  /**
+   * What runs for these entries ends, and their folders are looked at again, with every other
+   * entry on a server that ends (a language that shares its launch). An entry without files is
+   * dropped: a server it shares with open files keeps running, one only it had ends.
+   */
+  async #again(entries: readonly Entry[]): Promise<void> {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const servers = new Set<LspServer>();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const again = new Set<Entry>();
+    for (const entry of entries) {
+      const state = this.states.get(entry.key);
+      if (entry.buffers.size > 0) {
+        again.add(entry);
+        if (state?.kind === 'server') servers.add(state.server);
+        continue;
+      }
+      if (state?.kind === 'server' && state.server.workspace.files.length === 0) servers.add(state.server);
+      this.states.delete(entry.key);
+      this.#entries.delete(entry.key);
     }
-    if (entry.buffers.size > 0) {
-      this.#entries.set(entry.key, entry);
-      await this.#evaluate(entry);
+    for (const entry of this.#entries.values()) {
+      const state = this.states.get(entry.key);
+      if (entry.buffers.size > 0 && state?.kind === 'server' && servers.has(state.server)) again.add(entry);
     }
+    for (const server of servers) {
+      await server.stop();
+      this.#forget(server);
+    }
+    await Promise.all(
+      [...again].map((entry) => {
+        this.#entries.set(entry.key, entry);
+        return this.#evaluate(entry);
+      }),
+    );
   }
 
   /** The user trusted a project's folders, or took that back. */
   async trustChanged(projectId: string): Promise<void> {
-    for (const entry of this.#entriesOf((e) => e.folder.projectId === projectId)) await this.#again(entry);
+    await this.#again(this.#entriesOf((e) => e.folder.projectId === projectId));
   }
 
   // ---- What Settings says about a language ----

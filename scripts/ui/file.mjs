@@ -114,6 +114,14 @@ export const scenes = {
     await page.locator('[data-file-mode="diff"] [data-state-view]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
+  // No repository: git.md 2.3's state, whose Create repository makes the project's folder one.
+  'file-diff-norepo': mock(`${FLAGS},git-none`, async (page) => {
+    await page.getByRole('tab', { name: 'Diff' }).click();
+    await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Create repository' }).click();
+    await page.getByText('No changes').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
   'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize }) => {
     await resize(1100, 760);
@@ -127,7 +135,11 @@ export const scenes = {
     await page.mouse.down();
     await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
-    await page.locator('[data-file-modes]').click();
+    // One chip as the others are: 22 high and round, with `down`.
+    const chip = page.locator('[data-file-tab] [data-chips-one]');
+    const box = await chip.boundingBox();
+    if (!box || Math.round(box.height) !== 22) throw new Error(`the one chip is ${box?.height} px high`);
+    await chip.click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 300);
   }),

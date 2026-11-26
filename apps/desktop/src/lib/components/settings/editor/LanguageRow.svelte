@@ -1,7 +1,7 @@
 <script lang="ts">
   // One language of Settings, Editor and terminal (accounts-settings.md 2.8): installed or found it has its
-  // switch, else what there is to do about it. Every click hands its event on: the store refuses
-  // one that is not the user's.
+  // switch, else what there is to do about it. Every click and key hands its event on: the store
+  // refuses one that is not the user's.
   import { Button, ProgressBar, SettingRow, Switch } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { megabytes } from '$lib/lsp/languages';
@@ -28,9 +28,6 @@
     installing: 'settings.editor.phase.installing',
     done: 'settings.editor.phase.installing',
   };
-
-  /** The switch's own click: its handler gets only what it became. */
-  let pressed: MouseEvent | null = null;
 
   /** What is said of it besides the bar. */
   let progress = $derived.by(() => {
@@ -104,10 +101,7 @@
         checked={row.on}
         busy={row.id in lsp.switching}
         data-measure="setting-switch"
-        onclickcapture={(e: MouseEvent) => (pressed = e)}
-        onchange={(on) => {
-          if (pressed) void lsp.set(row.id, on, pressed);
-        }}
+        onchange={(on, event) => void lsp.set(row.id, on, event)}
       />
     {/if}
   {/if}

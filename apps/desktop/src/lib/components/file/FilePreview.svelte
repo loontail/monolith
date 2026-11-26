@@ -99,7 +99,8 @@
   });
 
   let again = $derived([{ label: t('file.do.retry'), onclick: () => void look() }]);
-  let away = $derived([{ label: t('file.do.closeTab'), onclick: () => layout.forceClose([tab.id]) }]);
+  // Through the close guard: edits made in Edit are not lost with the tab.
+  let away = $derived([{ label: t('file.do.closeTab'), onclick: () => layout.close(tab.id) }]);
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-file-preview={viewer ?? status}>

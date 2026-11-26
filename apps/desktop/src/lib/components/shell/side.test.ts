@@ -4,12 +4,13 @@
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMark } from '$lib/attention/marks';
+import { commands } from '$lib/ipc/bindings';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { app, keymap, layout, settings, ui } from '$lib/stores';
+import { app, keymap, layout, ui } from '$lib/stores';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
@@ -139,6 +140,7 @@ describe('the side bar', () => {
     app.loaded = app.chatsRead = app.projectsRead = false;
     ui.expanded.clear();
     ui.allShown.clear();
+    vi.restoreAllMocks();
   });
 
   it('counts the chats that need the user beside Inbox, in its name too', () => {
@@ -155,13 +157,15 @@ describe('the side bar', () => {
   });
 
   it('shows the keys of Search as they are bound', async () => {
-    // The chords are kept (no core runs here).
-    const kept = vi.spyOn(settings, 'set').mockResolvedValue(true);
+    // A core that keeps the keys: what it does not keep goes back (accounts-settings.md 5.1).
+    const kept = vi.spyOn(commands, 'settingsSet').mockResolvedValue({ status: 'ok', data: null });
+    vi.spyOn(commands, 'settingsGetAll').mockResolvedValue({ status: 'ok', data: {} });
     expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
     await keymap.put({ search: null });
+    expect(kept).toHaveBeenLastCalledWith('ui.keymap', { search: null });
     expect(textOf(row(show(), 'search'))).toBe('Search');
     await keymap.reset();
-    kept.mockRestore();
+    expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
   });
 
   it('has one mark per state, with its name; an idle chat has none', () => {

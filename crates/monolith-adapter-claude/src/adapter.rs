@@ -260,7 +260,7 @@ pub struct ResolvedCli {
     pub version: Version,
 }
 
-/// What `cli_status` reports for Settings and the status bar.
+/// What `cli_status` reports for Settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliStatus {
     pub installation: Installation,
@@ -271,6 +271,9 @@ pub struct CliStatus {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem` ([`AdapterError::code`]); `detectionFailed` when the detection itself
+    /// could not run.
+    pub problem_code: Option<&'static str>,
     /// An executable override is active (tests, dev runs with fake-claude).
     pub override_active: bool,
 }
@@ -319,6 +322,8 @@ pub struct ClaudeAdapter {
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// One change of a settings file at a time ([`crate::settings_edit`]).
+    pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
     /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
     /// git-profiles.md 6.14); asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
@@ -362,6 +367,7 @@ impl ClaudeAdapter {
             project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            settings_locks: crate::settings_edit::SettingsLocks::default(),
             tool_env: std::sync::RwLock::new(None),
         }
     }
@@ -521,6 +527,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: true,
                         problem: None,
+                        problem_code: None,
                         override_active,
                     },
                     Err(e) => CliStatus {
@@ -530,6 +537,7 @@ impl ClaudeAdapter {
                         gate: GATE.to_string(),
                         meets_gate: false,
                         problem: Some(e.to_string()),
+                        problem_code: Some(e.code()),
                         override_active,
                     },
                 }
@@ -541,6 +549,7 @@ impl ClaudeAdapter {
                 gate: GATE.to_string(),
                 meets_gate: false,
                 problem: Some(format!("detection failed: {e}")),
+                problem_code: Some("detectionFailed"),
                 override_active,
             },
         }

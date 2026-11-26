@@ -75,6 +75,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
+  steady?: boolean;
 }
 
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
@@ -88,6 +90,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   variant?: 'ghost' | 'outline' | 'primary';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
+  /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
+  steady?: boolean;
   tip?: Side | false;
 }
 
@@ -109,7 +113,8 @@ export interface SwitchProps extends RootButton {
   describedby?: string;
   why?: string;
   busy?: boolean;
-  onchange?: (on: boolean) => void;
+  /** `event`: the click or key that moved it (one a script made is not `isTrusted`). */
+  onchange?: (on: boolean, event: UserEvent) => void;
 }
 
 export interface CheckboxProps extends RootButton {
@@ -165,6 +170,8 @@ export interface ChipsProps<V extends string> extends Root {
   /** `tabs` switch what is shown (`controls` is its id), `radio` picks a value. */
   role?: 'tabs' | 'radio';
   controls?: string;
+  /** No room for the row: the chosen one alone, with `down`, opens a pick menu of all of them. */
+  one?: boolean;
   onchange?: (value: V) => void;
 }
 
@@ -185,6 +192,8 @@ export interface SelectProps<V extends string> extends RootButton {
   items?: readonly Choice<V>[];
   groups?: readonly { label: string; items: readonly Choice<V>[] }[];
   placeholder?: string;
+  /** What it shows is a problem ("Not found": the chosen one is gone): said in that tone, and named. */
+  tone?: 'attention';
   /** What the menu says when there is nothing to choose. */
   empty?: string;
   /** The button's width in px, where there is room. */
@@ -225,6 +234,8 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
+  /** Without a box. */
+  bare?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -278,6 +289,8 @@ export interface TipProps {
   text: string;
   keys?: readonly string[];
   side?: Side;
+  /** Its line breaks are kept (a text that the caller made, never one from data alone). */
+  lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
   /** Spread `props` on the element that has the tooltip. */
@@ -436,6 +449,11 @@ export interface MenuItemProps {
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
   busy?: boolean;
+  /**
+   * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
+   * line. Unlike `busy` the row stays usable: it leads there.
+   */
+  working?: boolean;
   onselect: (event: Event) => void;
 }
 
@@ -450,6 +468,8 @@ export interface MenuPicksProps {
 export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> {
   value: string;
   mark?: MarkState;
+  /** What the mark means here, where that is not its usual name. */
+  markLabel?: string;
   /** Also when the current one is picked again. */
   onselect?: () => void;
 }
@@ -503,8 +523,13 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   label: string;
   /** `none`: the focus stays where it is (a field outside that the rows belong to). */
   initialFocus?: 'first' | 'none';
-  /** What it hangs from, where that is not the trigger. */
+  /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /**
+   * What a press does not close it from: the field its rows belong to (with `initialFocus="none"`
+   * that is the anchor), or a button that opens and closes it and is not its trigger.
+   */
+  keep?: HTMLElement | null;
   ref?: HTMLElement | null;
   children: Snippet;
 }
@@ -597,6 +622,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
   /**
+   * Centred when it opens, then its top stays where it is while its content grows or shrinks (an
+   * error under a field comes and goes); a new `size` centres it again.
+   */
+  steady?: boolean;
+  /**
    * The first control of the content; the safe button (`data-safe`, else the footer's first), also
    * where the content has no control; or the footer's last.
    */
@@ -664,6 +694,15 @@ export interface CardListProps extends Plain {
 
 export interface SettingRowProps extends Plain {
   label: string;
+  /**
+   * What the name's tooltip says, when that is more than the name. Its line breaks are kept: the
+   * caller makes it of visible text (`visibleLine`), one line per part.
+   */
+  tip?: string;
+  /** `error`: the name is a reason, and wraps instead of being cut. */
+  tone?: Tone | 'faint';
+  /** The name of what was taken out. */
+  struck?: boolean;
   detail?: string | Snippet;
   detailTone?: Tone;
   icon?: IconComponent;
@@ -678,7 +717,7 @@ export interface SettingRowProps extends Plain {
 }
 
 export interface ItemRowProps extends Plain {
-  size?: 'two' | 'one' | 'compact';
+  size?: 'two' | 'one' | 'compact' | 'popover';
   mark?: MarkState;
   icon?: IconComponent;
   iconSize?: number;
@@ -763,6 +802,10 @@ export interface FileRowProps extends Plain {
   removed?: number | null;
   binary?: boolean;
   selected?: boolean;
+  /** Its name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
+  label?: string;
+  /** -1 in a list whose rows are reached with the arrows. */
+  tab?: number;
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   onclick: (event: MouseEvent) => void;
 }

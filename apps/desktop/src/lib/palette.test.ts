@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_COLORS } from './identity';
+import { AVATAR_COLORS } from './identity';
 import {
   ANSI,
   codeMetrics,
@@ -213,7 +213,7 @@ describe('contrast', () => {
       for (const lane of LANES[theme]) expectReadable(lane, rows, 4.5, `lane ${lane} (${theme})`);
     }
     const ink = rgb(REFS.ink);
-    for (const color of [REFS.head, REFS.local, REFS.worktree, ...ACCOUNT_COLORS])
+    for (const color of [REFS.head, REFS.local, REFS.worktree, ...AVATAR_COLORS])
       expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
   });
 

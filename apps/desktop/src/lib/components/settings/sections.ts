@@ -64,7 +64,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   aiAccounts: {
     group: 1,
     label: 'settings.nav.aiAccounts',
-    view: () => import('./hosted/AccountsHost.svelte'),
+    view: () => import('./accounts/AccountsPage.svelte'),
   },
   projects: {
     group: 2,
@@ -79,7 +79,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   permissions: {
     group: 2,
     label: 'settings.nav.permissions',
-    view: () => import('./hosted/PermissionsHost.svelte'),
+    view: () => import('./permissions/PermissionsPage.svelte'),
   },
   editor: {
     group: 3,

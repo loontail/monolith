@@ -140,6 +140,14 @@ const TREES: Record<string, Record<string, string | null>> = {
     'src/main.ts': 'console.log("launcher");\n',
     'README.md': '# loontail-launcher\n',
   },
+  // The app's licences (Settings › About, ./settings.ts): a read-only root that is one file.
+  licenses: {
+    '':
+      'Monolith includes the following third-party software.\n\n' +
+      '== serde 1.0.219 ==\nLicense: MIT OR Apache-2.0\n\n' +
+      '== svelte 5.38.6 ==\nLicense: MIT\n\n' +
+      '== xterm 5.5.0 ==\nLicense: MIT\n',
+  },
 };
 
 const IGNORED = new Set(['target']);
@@ -607,6 +615,14 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
         { target: 'cursor', installed: false },
         { target: 'zed', installed: false },
       ]) as never,
+    // The core's rule, for the names the mocks hold: programs and scripts never.
+    defaultAppAllowed: async (names: string[]) =>
+      okData(
+        names.map(
+          (n) =>
+            !/\.(?:exe|dll|msi|bat|cmd|ps1|psm1|js|mjs|cjs|vbs|lnk|reg|jar|py|pyw|sh|bash)[. ]*$/iu.test(n),
+        ),
+      ) as never,
     cadStatus: async () => okData({ installed: true, version: '1.0' }) as never,
   };
 }

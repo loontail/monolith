@@ -24,6 +24,7 @@ export const trust = area(['trust.'], {
   'trust.section.now': 'Runs in chats now',
   'trust.section.nowHint':
     'Claude Code runs or loads these in every chat in this folder once you trust it here.',
+  'trust.section.nowHintTrusted': 'Claude Code runs or loads these in every chat in this folder.',
   'trust.section.cliTrust': 'Applies once Claude Code trusts this folder',
   'trust.section.cliTrustHint':
     'Chats skip these until the folder is trusted in Claude Code itself, for example from a terminal session. Monolith never answers that question for you.',
@@ -88,7 +89,6 @@ export const trust = area(['trust.'], {
   'trust.then.retry': 'Your last message is sent again right after.',
   'trust.then.worktree': 'Nothing runs yet: you go back to the worktree dialog.',
   'trust.then.branch': 'The new chat starts right after.',
-  'trust.then.git': 'Nothing runs yet: you go back to the git hooks dialog.',
   'trust.then.lsp': 'The language server of the open file can start then. It runs code of this project.',
   'trust.worktreeNote':
     'This is a Monolith worktree’s own folder: it is trusted on its own, apart from the project.',

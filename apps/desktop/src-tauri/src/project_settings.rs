@@ -177,11 +177,17 @@ fn places(rt: &Runtime, project: &Project) -> Result<Vec<PathBuf>, CommandError>
 /// The open chats among `chats`; refused while one would lose work if its process ended now.
 fn open_chats(rt: &Runtime, chats: &[Session]) -> Result<Vec<Arc<LiveSession>>, CommandError> {
     let open: Vec<_> = chats.iter().filter_map(|chat| rt.sessions.find(&chat.id)).collect();
-    match open.iter().filter(|live| !crate::quit::busy_now(&live.chat).is_empty()).count() {
+    match running(&open) {
         0 => Ok(open),
         1 => Err(CommandError::refused("chatsRunning", "a chat is running")),
         n => Err(CommandError::refused("chatsRunning", format!("{n} chats are running"))),
     }
+}
+
+/// How many of `open` would lose work if their processes ended now (as a quit has it).
+fn running(open: &[Arc<LiveSession>]) -> u32 {
+    let n = open.iter().filter(|live| !crate::quit::busy_now(&live.chat).is_empty()).count();
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 async fn relocate(rt: &Arc<Runtime>, id: &ProjectId, raw: &str) -> Result<Project, CommandError> {
@@ -208,8 +214,10 @@ async fn relocate(rt: &Arc<Runtime>, id: &ProjectId, raw: &str) -> Result<Projec
     blocking(move || {
         // What is in the new folder was never looked at.
         crate::trust::forget(&rt, &project.id)?;
-        project.path = folder;
+        let old = std::mem::replace(&mut project.path, folder);
         rt.store.upsert_project(&project)?;
+        // The repositories Git profiles saw only in the old folder are nobody's now.
+        rt.git_identities.forget_seen(&old);
         tracing::info!(project = %project.id, "project located");
         Ok(project)
     })
@@ -261,7 +269,6 @@ async fn remove(
         for key in rt.store.setting_keys("project.")?.into_iter().filter(|key| key.ends_with(&own)) {
             rt.store.setting_delete(&key)?;
         }
-        // The repositories only seen in its folder are no Git profile's any more (GP-1).
         rt.git_identities.forget_seen(&folder);
         tracing::info!(project = %id, chats = found.len(), "project removed");
         Ok(())
@@ -356,6 +363,22 @@ pub async fn project_trust_revoke(
     .await
 }
 
+/// How many chats of the project run: those that removal and Locate refuse on (`chatsRunning`),
+/// a turn, a card, a background task, a watcher, a schedule or an answer of Claude Code on its
+/// way. The Remove dialog asks when it opens.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_running(rt: State<'_, Arc<Runtime>>, project_id: ProjectId) -> Result<u32, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || running_in(&rt, &project_id)).await
+}
+
+fn running_in(rt: &Runtime, id: &ProjectId) -> Result<u32, CommandError> {
+    project_of(rt, id)?;
+    let open: Vec<_> = chats(rt, id)?.iter().filter_map(|chat| rt.sessions.find(&chat.id)).collect();
+    Ok(running(&open))
+}
+
 /// Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 /// dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
 /// removed (`chatsRunning`).
@@ -379,8 +402,10 @@ mod tests {
     use crate::sessions::options::{ChatOptions, save_options};
     use crate::trust::TrustState;
     use monolith_core::{
-        Paths, Profile, ProfileId, ProviderId, SessionStatus, Timestamp, VendorSessionRef, Worktree, WorktreeId,
+        AssignmentSource, AssignmentState, GitAssignment, Paths, Profile, ProfileId, ProviderId, SessionStatus,
+        Timestamp, VendorSessionRef, Worktree, WorktreeId, Written,
     };
+    use monolith_store::{GitRepoRow, path_key};
 
     struct World {
         tmp: tempfile::TempDir,
@@ -460,6 +485,33 @@ mod tests {
 
         fn state(&self) -> TrustState {
             read(&self.rt, &self.id).unwrap().trust.unwrap().state
+        }
+
+        /// A repository Git profiles saw (never chose) in `top`.
+        fn seen(&self, top: &Path) {
+            let common_dir = top.join(".git");
+            let data = GitAssignment {
+                common_dir: common_dir.clone(),
+                top_level: top.to_path_buf(),
+                source: AssignmentSource::Commit,
+                written: Written::default(),
+                next: None,
+                problem: None,
+            };
+            let row = GitRepoRow {
+                key: path_key(&common_dir),
+                profile_id: None,
+                state: AssignmentState::Seen,
+                updated_at: Timestamp(1),
+                data,
+            };
+            self.rt.db().unwrap().upsert_git_repo(&row).unwrap();
+        }
+
+        /// Where the repositories Git profiles knows are.
+        fn repos(&self) -> Vec<PathBuf> {
+            let rows = self.rt.db().unwrap().git_repo_rows().unwrap();
+            rows.into_iter().map(|r| r.data.top_level).collect()
         }
     }
 
@@ -606,6 +658,7 @@ mod tests {
         let chat = w.chat("s1", "p1");
         w.trust();
         let old = project_of(&w.rt, &w.id).unwrap().path;
+        w.seen(&old);
         let moved = w.tmp.path().join("moved");
         std::fs::rename(&old, &moved).unwrap();
         let seen = read(&w.rt, &w.id).unwrap();
@@ -626,6 +679,7 @@ mod tests {
         assert_eq!(located.name, "app", "its name is the user's");
         assert_eq!(chats(&w.rt, &w.id).unwrap().iter().map(|c| &c.id).collect::<Vec<_>>(), [&chat.id]);
         assert_eq!(w.state(), TrustState::Untrusted);
+        assert!(w.repos().is_empty(), "what Git profiles saw in the old folder is nobody's");
     }
 
     #[tokio::test]
@@ -637,16 +691,21 @@ mod tests {
         std::fs::write(path.join("kept.txt"), "x").unwrap();
         let other = folder(w.tmp.path().join("other"));
         w.rt.store
-            .upsert_project(&Project { id: ProjectId::new("xp1"), name: "o".into(), path: other, repo: None })
+            .upsert_project(&Project { id: ProjectId::new("xp1"), name: "o".into(), path: other.clone(), repo: None })
             .unwrap();
         let theirs = w.chat("s3", "xp1");
+        w.seen(&path.join("lib"));
+        w.seen(&other);
         w.trust();
         w.add(&folder(w.tmp.path().join("docs"))).unwrap();
         save_options(&w.rt, &a.id, &ChatOptions::default());
-        for key in ["project.anything.p1", "project.trust.xp1", "project.worktree.xp1"] {
+        for key in ["project.anything.p1", "project.account.p1", "project.trust.xp1", "project.worktree.xp1"] {
             w.rt.store.setting_set(key, &serde_json::json!({})).unwrap();
         }
 
+        // Chats that are not open do not run.
+        assert_eq!(running_in(&w.rt, &w.id).unwrap(), 0);
+        assert!(running_in(&w.rt, &ProjectId::new("gone")).is_err());
         assert_eq!(code(remove(&w.rt, &w.lsp, &w.id, false).await).as_deref(), Some("hasChats"), "archived ones count");
         assert_eq!(chats(&w.rt, &w.id).unwrap().len(), 2);
         remove(&w.rt, &w.lsp, &w.id, true).await.unwrap();
@@ -658,6 +717,7 @@ mod tests {
         assert_eq!(w.rt.store.setting_keys("project.").unwrap(), ["project.trust.xp1", "project.worktree.xp1"]);
         assert!(w.rt.db().unwrap().get_session(&theirs.id).unwrap().is_some());
         assert!(path.join("kept.txt").is_file(), "the folder and its files stay");
+        assert_eq!(w.repos(), [other], "Git profiles forget only what they saw in the project's folder");
         // Once more: there is no such project.
         assert!(remove(&w.rt, &w.lsp, &w.id, true).await.is_err());
         // Without chats nothing has to be said.

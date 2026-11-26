@@ -26,6 +26,7 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Workflow from '@lucide/svelte/icons/workflow';
   import type { Component } from 'svelte';
+  import { Button as DsButton } from '$lib/components/ui';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import { ATTENTION_CHIPS, trustChips, trustSections } from '$lib/chat/trust';
@@ -132,7 +133,6 @@
     retry: 'trust.then.retry',
     worktree: 'trust.then.worktree',
     branch: 'trust.then.branch',
-    git: 'trust.then.git',
     lsp: 'trust.then.lsp',
   };
 </script>
@@ -203,7 +203,13 @@
                 <h3 class="text-label font-semibold text-muted">
                   {t(sectionTitle[section.applies])}
                 </h3>
-                <p class="mt-0.5 text-caption text-muted">{t(sectionHint[section.applies])}</p>
+                <p class="mt-0.5 text-caption text-muted">
+                  {t(
+                    leave && section.applies === 'now'
+                      ? 'trust.section.nowHintTrusted'
+                      : sectionHint[section.applies],
+                  )}
+                </p>
                 <div class="mt-2.5 flex flex-col gap-4">
                   {#each section.groups as group (group.kind)}
                     {@const Icon = icon[group.kind]}
@@ -313,15 +319,14 @@
         {:else if leave}
           <span class="flex-1"></span>
           <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-          <Button
-            variant="destructive"
-            disabled={prompt.busy}
+          <DsButton
+            variant="danger"
+            busy={prompt.busy}
             data-trust-revoke
             onclick={() => void sessions.revokeTrust()}
           >
-            {#if prompt.busy}<LoaderCircle class="animate-spin" />{/if}
             {t('trust.revoke')}
-          </Button>
+          </DsButton>
         {:else}
           {@const next = then[prompt.then]}
           <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{next ? t(next) : ''}</p>

@@ -23,6 +23,9 @@ monolith-workspace = { path = "crates/monolith-workspace" }
 monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
 monolith-preview = { path = "crates/monolith-preview" }
 monolith-browser = { path = "crates/monolith-browser" }
+monolith-hosts = { path = "crates/monolith-hosts" }
+# Dev-only stand-ins for the programs beside git, and the Git hosts' fixture (never shipped).
+fake-git-tools = { path = "crates/fake-git-tools" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
 # tray-icon: "Keep working in the tray" (ADR 0027); its plugin commands are not in the capability.

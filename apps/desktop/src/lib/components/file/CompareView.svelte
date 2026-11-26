@@ -2,6 +2,7 @@
   // Compare (files-editor.md 2.8): the disk on the left, read-only, and the text on the right, to
   // edit, side by side with `@codemirror/merge`. The arrows take a piece from the disk. Back and Keep
   // mine put the right side into the text as one undoable edit; nothing is written before Keep mine.
+  import { syntaxHighlighting } from '@codemirror/language';
   import { MergeView } from '@codemirror/merge';
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
@@ -11,7 +12,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';
-  import { darkExtension, textTheme } from '$lib/workspace/editor/theme';
+  import { appHighlight, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
@@ -20,7 +21,7 @@
   let host: HTMLDivElement | undefined = $state();
 
   // The diff's colours (design-system.md 2.3): the disk's side is what goes, the text's what comes;
-  // the changed words stronger, and plain text on both.
+  // the changed words stronger. The text keeps the editor's colours on both.
   const theme = EditorView.theme({
     '&.cm-merge-a .cm-changedLine': { backgroundColor: 'var(--diff-del)' },
     '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
@@ -40,9 +41,13 @@
     if (!host || !buffer.pending) return;
     const nonce = pageNonce();
     const dark = new Compartment();
+    // The editor's text style: its language and colours where it has them (not in the plain band).
+    const colours = buffer.band === 'full' ? syntaxHighlighting(appHighlight) : [];
     const common = [
       lineNumbers(),
       gap(),
+      buffer.c.language.get(buffer.state) ?? [],
+      colours,
       dark.of(darkExtension()),
       textTheme,
       theme,

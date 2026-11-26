@@ -12,7 +12,7 @@ import type { LaunchPreview, LspHostPort } from './port';
 
 const fakes = vi.hoisted(() => ({
   lspListeners: [] as (() => void)[],
-  languageListeners: [] as ((language: string) => void)[],
+  languageListeners: [] as ((languages: string[]) => void)[],
   trustListeners: [] as ((projectId: string) => void)[],
   asked: [] as unknown[][],
   panels: [] as unknown[][],
@@ -66,7 +66,7 @@ vi.mock('./settings.svelte', () => ({
   languageSettings: {
     load: async () => undefined,
     enabled: (l: string) => fakes.on.includes(l),
-    listen: (l: (language: string) => void) => void fakes.languageListeners.push(l),
+    listen: (l: (languages: string[]) => void) => void fakes.languageListeners.push(l),
   },
 }));
 
@@ -189,8 +189,8 @@ function setup(over: Partial<Knobs> = {}) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** The user switched a language, or it got another server. */
-async function switched(language: string) {
-  for (const l of fakes.languageListeners) l(language);
+async function switched(...languages: string[]) {
+  for (const l of fakes.languageListeners) l(languages);
   for (let i = 0; i < 5; i++) await tick();
 }
 
@@ -417,6 +417,79 @@ describe('a language that is switched', () => {
     expect(world.port.stops).toEqual(['h1']);
     expect(world.port.starts).toBe(2);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+  });
+
+  describe('that shares its server with another language', () => {
+    async function shared() {
+      const clients = setup();
+      fakes.on = ['typescript', 'javascript'];
+      const ts = buffer('a.ts');
+      const js = buffer('b.js');
+      void clients.attach(ts);
+      for (let i = 0; i < 3; i++) await tick();
+      void clients.attach(js);
+      for (let i = 0; i < 3; i++) await tick();
+      const state = clients.stateOf(ts.doc.key);
+      if (state?.kind !== 'server') throw new Error('no server');
+      expect(clients.stateOf(js.doc.key)).toEqual(state);
+      expect(world.port.starts).toBe(1);
+      return { clients, ts, js, server: state.server };
+    }
+
+    it.each([
+      ['javascript', 'typescript'],
+      ['typescript', 'javascript'],
+    ])('%s off and on again: the files of %s keep the server', async (switching, other) => {
+      const { clients, ts, js, server } = await shared();
+      const [mine, theirs] = switching === 'javascript' ? [js, ts] : [ts, js];
+      fakes.on = [other];
+      await switched(switching);
+      expect(world.port.stops).toEqual([]);
+      expect(clients.stateOf(mine.doc.key)).toBeNull();
+      expect(clients.stateOf(theirs.doc.key)).toEqual({ kind: 'server', server });
+      // A language that is off says nothing of the server it no longer uses.
+      server.status = 'crashed';
+      expect([clients.health(switching), clients.health(other)]).toEqual([
+        null,
+        { kind: 'crashed', crashes: 0 },
+      ]);
+      server.status = 'starting';
+
+      fakes.on = ['typescript', 'javascript'];
+      await switched(switching);
+      expect([world.port.starts, world.port.stops]).toEqual([1, []]);
+      expect(clients.stateOf(mine.doc.key)).toEqual({ kind: 'server', server });
+      expect(clients.stateOf(theirs.doc.key)).toEqual({ kind: 'server', server });
+    });
+
+    it('with another server: it restarts once, for the files of both', async () => {
+      const { clients, ts, js, server } = await shared();
+      await switched('typescript', 'javascript');
+      expect([world.port.starts, world.port.stops]).toEqual([2, ['h1']]);
+      const now = clients.stateOf(ts.doc.key);
+      if (now?.kind !== 'server') throw new Error('no server');
+      expect(now.server).not.toBe(server);
+      expect(clients.stateOf(js.doc.key)).toEqual(now);
+    });
+
+    it('when one of them gets another server, the other is looked at again too', async () => {
+      const { clients, ts, js } = await shared();
+      await switched('typescript');
+      expect([world.port.starts, world.port.stops]).toEqual([2, ['h1']]);
+      expect(clients.stateOf(js.doc.key)?.kind).toBe('server');
+      expect(clients.stateOf(js.doc.key)).toEqual(clients.stateOf(ts.doc.key));
+    });
+
+    it('a trust taken back ends it once, for the files of both', async () => {
+      const { clients, ts, js } = await shared();
+      world.trusted = false;
+      await clients.trustChanged('p1');
+      expect(world.port.stops).toEqual(['h1']);
+      expect([clients.stateOf(ts.doc.key)?.kind, clients.stateOf(js.doc.key)?.kind]).toEqual([
+        'untrusted',
+        'untrusted',
+      ]);
+    });
   });
 
   it('a file that is opened while the languages are read is attached once', async () => {

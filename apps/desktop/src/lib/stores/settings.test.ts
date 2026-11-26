@@ -30,7 +30,6 @@ describe('SettingsStore', () => {
     expect(DEFAULT_THEME).toBe('dark');
     expect(store.textSize).toBe('normal');
     expect(store.codeFont).toBe('geistMono');
-    expect(store.defaultProfile).toBeNull();
     const switches: [SettingKey, boolean][] = [
       ['notifications.needsYou', true],
       ['notifications.finished', false],
@@ -51,7 +50,6 @@ describe('SettingsStore', () => {
       'ui.theme': 'light',
       'ui.textSize': 'Large',
       'ui.codeFont': 'consolas',
-      'ui.defaultProfile': 3,
       'ui.keymap': ['Ctrl+KeyK'],
       'chat.defaultPermission': 'bypassPermissions',
       'chat.archiveAfterDays': 1,
@@ -66,7 +64,6 @@ describe('SettingsStore', () => {
     expect(settingsGetAll).toHaveBeenCalledTimes(1);
     expect(store.loaded).toBe(true);
     expect([store.theme, store.textSize, store.codeFont]).toEqual(['light', 'normal', 'consolas']);
-    expect(store.defaultProfile).toBeNull();
     expect(store.get('ui.keymap')).toEqual({});
     expect(store.get('chat.defaultPermission')).toBe('default');
     expect(store.get('chat.archiveAfterDays')).toBe(30);
@@ -87,6 +84,33 @@ describe('SettingsStore', () => {
     await store.load();
     expect(store.theme).toBe('light');
     expect(settingsGetAll).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads what it never read before it saves a change, so nothing is written over it', async () => {
+    const { api, settingsGetAll, settingsSet, values } = core({ 'ui.keymap': { search: 'Ctrl+KeyJ' } });
+    settingsGetAll.mockRejectedValueOnce(new Error('no core'));
+    const store = new SettingsStore(api);
+    await store.load();
+    expect([store.loaded, store.known, store.get('ui.keymap')]).toEqual([true, false, {}]);
+    // The core answers again.
+    expect(await store.set('ui.textSize', 'large')).toBe(true);
+    expect(store.known).toBe(true);
+    expect(store.get('ui.keymap')).toEqual({ search: 'Ctrl+KeyJ' });
+    expect(settingsSet).toHaveBeenCalledExactlyOnceWith('ui.textSize', 'large');
+    expect(values['ui.keymap']).toEqual({ search: 'Ctrl+KeyJ' });
+  });
+
+  it('a change while the settings cannot be read is not saved, and says why', async () => {
+    const { api, settingsGetAll, settingsSet, values } = core({ 'ui.keymap': { search: 'Ctrl+KeyJ' } });
+    settingsGetAll.mockResolvedValue(refusal('database locked'));
+    const store = new SettingsStore(api);
+    await store.load();
+    expect(await store.set('ui.keymap', { git: null })).toBe(false);
+    expect(settingsSet).not.toHaveBeenCalled();
+    expect(values['ui.keymap']).toEqual({ search: 'Ctrl+KeyJ' });
+    expect(store.get('ui.keymap')).toEqual({});
+    expect(store.failed.get('ui.keymap')).toBe('database locked');
+    expect(store.known).toBe(false);
   });
 
   it('shows a change at once and saves it', async () => {
@@ -184,6 +208,8 @@ describe('SettingsStore', () => {
     const saving = store.set('ui.theme', 'system');
     await store.load();
     expect([store.theme, store.textSize]).toEqual(['system', 'large']);
+    // The change goes out once they were read.
+    await vi.waitFor(() => expect(settingsSet).toHaveBeenCalledOnce());
     save();
     await saving;
     expect(store.theme).toBe('system');

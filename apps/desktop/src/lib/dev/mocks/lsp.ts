@@ -217,7 +217,8 @@ class Languages {
         ? {
             ...l,
             state: 'installed',
-            on: l.id === id || l.state !== 'installed' || l.on,
+            // A first install switches on; an update keeps the switch (the manager's install_with).
+            on: l.state !== 'installed' || l.on,
             version: l.offer.version,
             available: null,
             found: null,

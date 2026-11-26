@@ -122,8 +122,9 @@ const FIXED_ENV: &[(&str, &str)] = &[
 /// `GIT_NO_LAZY_FETCH`, so no protocol is allowed either).
 const LOCAL_ENV: &[(&str, &str)] = &[("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
 
-/// Set for reads: no index refresh.
-const READ_ENV: &[(&str, &str)] = &[("GIT_OPTIONAL_LOCKS", "0")];
+/// Set for reads (no index refresh), and for writes: git looks at submodules on its own for some,
+/// and would refresh their index, which runs a hook.
+const NO_REFRESH: &[(&str, &str)] = &[("GIT_OPTIONAL_LOCKS", "0")];
 
 /// Before the subcommand, for every run.
 const FIXED_CONFIG: &[&str] = &[
@@ -140,6 +141,10 @@ const FIXED_CONFIG: &[&str] = &[
 const NO_GC: &[&str] = &["gc.auto=0", "maintenance.auto=false"];
 
 const READ_CONFIG: &[&str] = &["diff.autoRefreshIndex=false"];
+
+/// A write moves no submodule: it would run what the settings there name, which nobody looked at.
+/// Submodules go along on a click of their own.
+const WRITE_CONFIG: &[&str] = &["submodule.recurse=false"];
 
 fn scrubbed(name: &str) -> bool {
     SCRUBBED_VARIABLES.iter().any(|s| s.eq_ignore_ascii_case(name))
@@ -219,14 +224,17 @@ impl Git {
         if matches!(kind, Kind::Read | Kind::Upkeep) {
             LOCAL_ENV.iter().for_each(|(k, v)| set(&mut env, k, v));
         }
-        if kind == Kind::Read {
-            READ_ENV.iter().for_each(|(k, v)| set(&mut env, k, v));
-            if !asks_only(&command) {
-                match self.pins(dir) {
-                    Ok(pins) => pairs.extend(pins),
-                    Err(detail) => refused = Some(detail),
-                }
+        if matches!(kind, Kind::Read | Kind::Write) {
+            NO_REFRESH.iter().for_each(|(k, v)| set(&mut env, k, v));
+        }
+        if kind == Kind::Read && !asks_only(&command) {
+            match self.pins(dir) {
+                Ok(pins) => pairs.extend(pins),
+                Err(detail) => refused = Some(detail),
             }
+        }
+        if matches!(kind, Kind::Write | Kind::Net) && !asks_only(&command) {
+            pairs.extend(self.path_pins(dir));
         }
         push_pairs(&mut env, &pairs);
 
@@ -239,8 +247,10 @@ impl Git {
         if kind != Kind::Upkeep {
             NO_GC.iter().for_each(|c| config(c));
         }
-        if kind == Kind::Read {
-            READ_CONFIG.iter().for_each(|c| config(c));
+        match kind {
+            Kind::Read => READ_CONFIG.iter().for_each(|c| config(c)),
+            Kind::Write => WRITE_CONFIG.iter().for_each(|c| config(c)),
+            Kind::Net | Kind::Upkeep => {}
         }
         for value in self.safe_values(dir) {
             config(&format!("safe.directory={value}"));
@@ -329,8 +339,10 @@ mod tests {
         let Some(git) = with_env(&[]) else { return };
         let dir = Path::new("C:\\x");
         let write = git.invocation(dir, &["commit", "-q"], Kind::Write, &ProcessIdentity::none());
-        assert_eq!(get(&write, "GIT_OPTIONAL_LOCKS"), None);
+        // Its own locks are none of the optional ones.
+        assert_eq!(get(&write, "GIT_OPTIONAL_LOCKS"), Some("0"));
         assert_eq!(get(&write, "GIT_ALLOW_PROTOCOL"), None);
+        assert!(args(&write).contains(&"submodule.recurse=false".to_string()));
         assert!(args(&write).contains(&"gc.auto=0".to_string()));
         assert!(!args(&write).contains(&"diff.autoRefreshIndex=false".to_string()));
         let upkeep = git.invocation(dir, &["maintenance", "run", "--auto"], Kind::Upkeep, &ProcessIdentity::none());
@@ -410,7 +422,7 @@ mod tests {
                 (PathBuf::from(r"C:\src\atlas\vendor\lib"), "C:/src/atlas/vendor/lib".into()),
                 (PathBuf::from(r"D:\other"), "D:/other".into()),
             ],
-            long_paths: Vec::new(),
+            ..FolderRules::default()
         });
         let safe = |dir: &str| -> Vec<String> {
             args(&git.invocation(Path::new(dir), &["status"], Kind::Read, &ProcessIdentity::none()))

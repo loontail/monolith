@@ -12,6 +12,7 @@ description = "Claude Code adapter: install detection, spawn environment, profil
 monolith-core.workspace = true
 monolith-pty.workspace = true
 monolith-bridge.workspace = true
+monolith-workspace.workspace = true
 async-trait.workspace = true
 futures-core.workspace = true
 getrandom.workspace = true
