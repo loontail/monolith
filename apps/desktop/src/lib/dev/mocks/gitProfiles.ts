@@ -35,6 +35,8 @@ import {
   labelProblem,
   nameProblem,
   profileLetters,
+  pushHostOf,
+  readAddress,
   sshKeyDetail,
 } from '$lib/git-profiles/model';
 import { useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
@@ -200,6 +202,9 @@ const OTHER_KEYS: readonly OtherKey[] = [
   },
 ];
 /** What a kind signs in with on this pretend computer (6.9). */
+/** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
+const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'codeberg.org'];
+
 function methodsOf(kind: HostKind, address: string): SignInMethod[] {
   switch (kind) {
     case 'github':
@@ -431,15 +436,19 @@ class MockProfiles {
       };
     const profile = this.profiles.find((p) => p.id === choice.id);
     if (!profile) return before;
+    // The new profile's host the repository pushes to, as the core finds it.
+    const pushed = before.remote ? { profileId: null, remote: before.remote } : null;
+    const host = pushHostOf(profile, pushed);
     return {
       ...before,
       profileId: profile.id,
       source: 'assigned',
       name: profile.authorName,
-      email: commitEmail(profile, before.remote?.hostId ?? null),
+      email: commitEmail(profile, pushed),
       signing: profile.signing.on,
       drift: null,
       driftDetail: null,
+      remote: before.remote ? { ...before.remote, hostId: host?.id ?? null } : null,
       signIn: null,
     };
   }
@@ -502,13 +511,16 @@ class MockProfiles {
           code: 'hostKeyChanged',
           message: 'REMOTE HOST IDENTIFICATION HAS CHANGED',
         });
-      if (stopAt === 'hostkey' || (kind === 'ssh' && !flow.host && !stopAt))
+      if (stopAt === 'hostkey' || (kind === 'ssh' && !flow.host && !stopAt)) {
+        // The core knows the keys a few hosts publish themselves, whatever tile reached them.
+        const address = flow.request?.address ?? flow.host?.address ?? '';
         return say({
           kind: 'hostKey',
           algorithm: 'ED25519',
           fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
-          published: kind !== 'ssh',
+          published: PUBLISHING.includes(address.toLowerCase()),
         });
+      }
       if (stopAt === 'account')
         return say({ kind: 'chooseAccount', accounts: ['sam-reed', 'sam-reed-work'] });
       if (stopAt === 'other')
@@ -528,10 +540,13 @@ class MockProfiles {
       return ok(id);
     };
     return {
-      options: async (profileId, kind, address) => {
+      options: async (profileId, kind, typed) => {
         await wait(60);
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('notFound');
+        const read = readAddress(kind, typed);
+        if (!('kept' in read)) return refused(read.problem);
+        const address = read.kept;
         const accounts = kind === 'github' && profile.machine ? ['sam-reed', 'sam-reed-old'] : [];
         const methods = methodsOf(kind, address);
         const options: HostOptions = {
@@ -548,11 +563,21 @@ class MockProfiles {
         await wait(80);
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('profileGone');
-        const address = request.address.toLowerCase();
+        // The address as the core keeps it.
+        const read = readAddress(request.kind, request.address);
+        if (!('kept' in read)) return refused(read.problem);
+        const address = read.kept;
         if (profile.hosts.some((h) => h.address.toLowerCase() === address && h.kind === request.kind))
-          return refused('hostExists', `${request.address} is already connected`);
+          return refused('hostExists', `${address} is already connected`);
         if (profile.hosts.length >= 20) return refused('tooManyHosts');
-        return start({ profileId, request, host: null, again: null, stop: false, events: onEvent });
+        return start({
+          profileId,
+          request: { ...request, address },
+          host: null,
+          again: null,
+          stop: false,
+          events: onEvent,
+        });
       },
       again: async (hostId, request, onEvent) => {
         await wait(80);
@@ -600,10 +625,15 @@ class MockProfiles {
                     port: h.ssh?.port ?? null,
                     key: key && key.path ? { path: key.path, fingerprint: key.fingerprint } : null,
                   };
+            // Another way, as the core does it: the sign-in before ends, the host is signed out.
+            const switched =
+              patch.method && patch.method !== h.method
+                ? { method: patch.method, state: 'signedOut' as const, checkedAt: null }
+                : {};
             return {
               ...h,
               ssh,
-              ...(patch.method ? { method: patch.method } : {}),
+              ...switched,
               ...(patch.account ? { username: patch.account, credentialUser: patch.account } : {}),
               // Empty: the profile's own address.
               ...(patch.commitEmail !== undefined && patch.commitEmail !== null

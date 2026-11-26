@@ -227,6 +227,84 @@ describe('HostFlow', () => {
     expect(flow.step.kind).toBe('browser');
   });
 
+  it('ends a sign-in that was cancelled while it started, once it has an id', async () => {
+    const { flow, port } = setup();
+    let started: (id: Result<number>) => void = () => {};
+    // The core still looks at the host's options when Cancel is pressed.
+    vi.mocked(port.connect).mockImplementation(() => new Promise((resolve) => (started = resolve)));
+    flow.connect(profile());
+    await settle();
+    const submitted = flow.submit();
+    expect(flow.step.kind).toBe('starting');
+    await flow.cancel();
+    expect(flow.open).toBe(false);
+    expect(port.cancel).not.toHaveBeenCalled();
+    started({ status: 'ok', data: 7 });
+    await submitted;
+    expect(port.cancel).toHaveBeenCalledWith(7);
+    // Opened again, nothing of it is left.
+    flow.connect(profile());
+    expect([flow.step.kind, flow.running]).toEqual(['form', false]);
+  });
+
+  it('does not hear a sign-in of a dialog that was opened anew', async () => {
+    const { flow, port } = setup();
+    let hear: (event: SignInEvent) => void = () => {};
+    vi.mocked(port.connect).mockImplementation((_p, _r, onEvent) => {
+      hear = onEvent;
+      return ok(1);
+    });
+    flow.connect(profile());
+    await settle();
+    await flow.submit();
+    await flow.cancel();
+    flow.connect(profile());
+    hear({ kind: 'browser' });
+    hear({ kind: 'done', host: host() });
+    expect([flow.step.kind, flow.open]).toEqual(['form', true]);
+  });
+
+  it('signs in for a repository with its host fixed: no grid, its name, its address as the core keeps it', async () => {
+    const { flow, port } = setup();
+    flow.connect(profile(), { address: 'https://git.corp.example/team/app.git', repo: 'r1' });
+    expect([flow.fixed, flow.kind, flow.address, flow.fixedName]).toEqual([
+      true,
+      'https',
+      'git.corp.example',
+      'git.corp.example',
+    ]);
+    // The tiles do not change it.
+    flow.choose('github');
+    expect(flow.kind).toBe('https');
+    await settle();
+    expect(port.options).toHaveBeenCalledWith('p1', 'https', 'git.corp.example');
+    flow.connect(profile(), {
+      kind: 'azureDevops',
+      address: 'https://dev.azure.com/Contoso/app/_git/app',
+      repo: 'r2',
+      name: 'Azure DevOps',
+    });
+    expect([flow.address, flow.readAddress, flow.fixedName]).toEqual([
+      'dev.azure.com/contoso',
+      'dev.azure.com/contoso',
+      'Azure DevOps',
+    ]);
+    // Without a repository the grid is there.
+    flow.connect(profile());
+    expect(flow.fixed).toBe(false);
+  });
+
+  it('starts Azure DevOps at its own start of an address without saying it is wrong', () => {
+    const { flow } = setup();
+    flow.connect(profile());
+    flow.choose('azureDevops');
+    expect([flow.address, flow.addressProblem, flow.ready]).toEqual(['dev.azure.com/', null, false]);
+    flow.address = 'dev.azure.com/contoso';
+    expect([flow.addressProblem, flow.readAddress]).toEqual([null, 'dev.azure.com/contoso']);
+    flow.address = 'contoso.visualstudio.com';
+    expect(flow.readAddress).toBe('dev.azure.com/contoso');
+  });
+
   it('signs in again to a host without the grid, the way it has', async () => {
     const { flow, port } = setup();
     const github = host();

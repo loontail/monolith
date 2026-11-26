@@ -208,23 +208,90 @@ describe('GitProfilesStore', () => {
     const r = repo();
     expect(await store.setIdentity(r, { kind: 'profile', id: 'work' })).toBe(false);
     expect(store.identityOf(r)?.profileId).toBe('home');
-    expect(store.pickFailed.get('r1')?.message).toBe('refused: configLocked');
+    expect(store.pickFailed.get('r1')?.error).toMatchObject({ code: 'configLocked' });
     expect(port.identity).toHaveBeenCalledWith('r1');
     // "Try again" picks the same once more.
     await store.again(r);
     expect(port.setIdentity).toHaveBeenLastCalledWith('r1', { kind: 'profile', id: 'work' });
   });
 
-  it('reads the identity again of a repository the core says changed', async () => {
+  it('reads again every repository the window shows that the core says changed, and shows the answer', async () => {
     const { port, tell } = fake();
     const store = new GitProfilesStore(() => port, shell());
     await store.ensure();
+    // Shown, never picked here: a profile's e-mail changed and the repository could not be written.
     const r = repo();
-    await store.setIdentity(r, { kind: 'profile', id: 'work' });
-    vi.mocked(port.identity).mockClear();
-    tell({ profiles: false, repos: ['r1', 'other'] });
-    await vi.waitFor(() => expect(port.identity).toHaveBeenCalledWith('r1'));
+    expect(store.identityOf(r)?.drift).toBeNull();
+    vi.mocked(port.identity).mockImplementation(() => ok(identity({ drift: 'notWritten' })));
+    tell({ profiles: true, repos: ['r1', 'other'] });
+    await vi.waitFor(() => expect(store.identityOf(r)?.drift).toBe('notWritten'));
+    expect(port.identity).toHaveBeenCalledWith('r1');
+    // One the window does not show is nobody's to read.
     expect(port.identity).not.toHaveBeenCalledWith('other');
+    // A newer read of the Git view wins over it.
+    const fresh: RepoLike = { ...r, detail: { identity: identity() } };
+    expect(store.identityOf(fresh)?.drift).toBeNull();
+  });
+
+  it('keeps the newest answer about a repository', async () => {
+    const answers: ((value: Result<RepoIdentity>) => void)[] = [];
+    const { port, tell } = fake({
+      identity: vi.fn(() => new Promise<Result<RepoIdentity>>((resolve) => answers.push(resolve))),
+    });
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    const r = repo();
+    store.identityOf(r);
+    tell({ profiles: false, repos: ['r1'] });
+    tell({ profiles: false, repos: ['r1'] });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.({ status: 'ok', data: identity({ drift: 'changed' }) });
+    answers[0]?.({ status: 'ok', data: identity({ drift: 'notWritten' }) });
+    await vi.waitFor(() => expect(store.identityOf(r)?.drift).toBe('changed'));
+    await Promise.resolve();
+    expect(store.identityOf(r)?.drift).toBe('changed');
+  });
+
+  it('shows a pick with the e-mail of the new profile’s host the repository pushes to', async () => {
+    const noReply = '1+sreed@users.noreply.github.com';
+    const { port } = fake({
+      list: vi.fn(() =>
+        ok({
+          profiles: [
+            profile('home', 'Personal', 'sam@home.example'),
+            profile('work', 'Work', 's.reed@work.example', [host({ commitEmail: noReply })]),
+          ],
+          tools: {
+            git: null,
+            credentialManager: null,
+            githubCli: null,
+            gitlabCli: null,
+            ssh: null,
+            gpg: null,
+          },
+          importing: false,
+          problem: null,
+        }),
+      ),
+      setIdentity: vi.fn(() => new Promise<Result<IdentityChanged>>(() => {})),
+    });
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    const remote = {
+      name: 'origin',
+      protocol: 'https' as const,
+      host: 'github.com',
+      pushHost: null,
+      rewritten: false,
+      hostId: null,
+    };
+    const r = repo('r1', identity({ remote }));
+    void store.setIdentity(r, { kind: 'profile', id: 'work' });
+    expect(store.identityOf(r)).toMatchObject({
+      profileId: 'work',
+      email: noReply,
+      remote: { hostId: 'h1' },
+    });
   });
 
   it('shows a profile it made, and prefills New profile with the first author or the repository’s own', async () => {

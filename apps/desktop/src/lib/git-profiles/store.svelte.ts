@@ -20,7 +20,7 @@ import type {
   SigningKeyView,
   SshKeyView,
 } from './contract';
-import { commitEmail, profileOfEmail } from './model';
+import { commitEmail, kindOfAddress, profileOfEmail, pushHostOf, readAddress } from './model';
 import type { GitProfilesPort } from './port';
 import { HostFlow, type Prefill } from './signin.svelte';
 
@@ -77,7 +77,7 @@ export class GitProfilesStore {
   /** Repositories whose last pick could not be written, with why. */
   readonly pickFailed = new SvelteMap<
     string,
-    { readonly choice: IdentityChoice; readonly message: string }
+    { readonly choice: IdentityChoice; readonly error: CommandError }
   >();
   readonly flow: HostFlow;
 
@@ -86,6 +86,12 @@ export class GitProfilesStore {
     string,
     { readonly basis: object | null; readonly identity: RepoIdentity }
   >();
+  /** The repositories a face showed, as it had them last: a change the core names is read again. */
+  // Bookkeeping of reads, never rendered.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #seen = new Map<string, RepoLike>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #asked = new Map<string, number>();
   #ensured: Promise<void> | null = null;
   /** The port that was read and is listened to. */
   #from: GitProfilesPort | null = null;
@@ -130,7 +136,9 @@ export class GitProfilesStore {
       void port.listen((change) => {
         if (this.#port() !== port) return;
         if (change.profiles) void this.reload();
-        for (const repo of change.repos) if (this.#known.has(repo)) void this.#readIdentity(repo);
+        // What changed without a write to the repository (a profile's e-mail, a config that cannot
+        // be written) shows nowhere else: the repositories the window shows are read again.
+        for (const repo of change.repos) if (this.#seen.has(repo)) void this.#readIdentity(repo);
       });
     }
     this.#ensured ??= this.reload().then(() => {
@@ -239,21 +247,35 @@ export class GitProfilesStore {
 
   /** Who commits in a repository: the newer of what was picked here and what the Git view read. */
   identityOf(repo: RepoLike): RepoIdentity | null {
+    this.#seen.set(repo.id, repo);
     const basis = repo.detail ?? null;
     const known = this.#known.get(repo.id);
     if (known && known.basis === basis) return known.identity;
     return repo.detail?.identity ?? repo.view.identity;
   }
 
-  #know(repo: RepoLike | string, identity: RepoIdentity): void {
-    const id = typeof repo === 'string' ? repo : repo.id;
-    const basis = typeof repo === 'string' ? (this.#known.get(id)?.basis ?? null) : (repo.detail ?? null);
-    this.#known.set(id, { basis, identity });
+  /** What the repository's detail was when a read began: a newer detail of the Git view wins. */
+  #basis(repoId: string): object | null {
+    return this.#seen.get(repoId)?.detail ?? null;
+  }
+
+  /** Each answer about a repository has a number: an older one does not replace a newer one. */
+  #ask(repoId: string): number {
+    const asked = (this.#asked.get(repoId) ?? 0) + 1;
+    this.#asked.set(repoId, asked);
+    return asked;
+  }
+
+  #know(repoId: string, basis: object | null, identity: RepoIdentity): void {
+    this.#ask(repoId);
+    this.#known.set(repoId, { basis, identity });
   }
 
   async #readIdentity(repoId: string): Promise<void> {
+    const asked = this.#ask(repoId);
+    const basis = this.#basis(repoId);
     const read = await this.#port().identity(repoId);
-    if (read.status === 'ok') this.#know(repoId, read.data);
+    if (read.status === 'ok' && this.#asked.get(repoId) === asked) this.#know(repoId, basis, read.data);
   }
 
   /**
@@ -266,28 +288,34 @@ export class GitProfilesStore {
     this.pickFailed.delete(repo.id);
     this.writing.add(repo.id);
     const profile = choice.kind === 'profile' ? this.view(choice.id) : undefined;
-    if (profile && before)
-      this.#know(repo, {
+    const basis = repo.detail ?? null;
+    if (profile && before) {
+      // The host of the new profile the repository pushes to, as the core will find it.
+      const pushed = before.remote ? { profileId: null, remote: before.remote } : null;
+      const host = pushHostOf(profile, pushed);
+      this.#know(repo.id, basis, {
         ...before,
         profileId: profile.id,
         source: 'assigned',
         name: profile.authorName,
-        email: commitEmail(profile, before.remote?.hostId ?? null),
+        email: commitEmail(profile, pushed),
         signing: profile.signing.on,
         drift: null,
         driftDetail: null,
+        remote: before.remote ? { ...before.remote, hostId: host?.id ?? null } : null,
         signIn: null,
       });
+    }
     const set = await this.#port().setIdentity(repo.id, choice);
     this.writing.delete(repo.id);
     if (set.status === 'ok') {
-      this.#know(repo, set.data.identity);
-      for (const also of set.data.also) if (this.#known.has(also)) void this.#readIdentity(also);
+      this.#know(repo.id, basis, set.data.identity);
+      for (const also of set.data.also) if (this.#seen.has(also)) void this.#readIdentity(also);
       return true;
     }
-    if (before) this.#know(repo, before);
+    if (before) this.#know(repo.id, basis, before);
     else this.#known.delete(repo.id);
-    this.pickFailed.set(repo.id, { choice, message: set.error.message });
+    this.pickFailed.set(repo.id, { choice, error: set.error });
     await this.#readIdentity(repo.id);
     return false;
   }
@@ -313,9 +341,12 @@ export class GitProfilesStore {
   signIn(profileId: string | null, prefill: Prefill): void {
     const profile = this.view(profileId) ?? this.profiles[0];
     if (!profile) return this.openSettings();
-    const address = prefill.address?.toLowerCase();
+    // The remote's address as the core keeps a host's (a URL, `git@host:path`, Azure's organization).
+    const kind = prefill.kind ?? (prefill.address ? kindOfAddress(prefill.address) : null) ?? 'https';
+    const read = prefill.address === undefined ? null : readAddress(kind, prefill.address);
+    const kept = read && 'kept' in read ? read.kept : prefill.address?.trim().toLowerCase();
     const known = profile.hosts.find(
-      (h) => h.address.toLowerCase() === address && (!prefill.kind || h.kind === prefill.kind),
+      (h) => h.address.toLowerCase() === kept && (!prefill.kind || h.kind === prefill.kind),
     );
     if (known) this.flow.again(profile, known, prefill);
     else this.flow.connect(profile, prefill);
@@ -333,10 +364,13 @@ export class GitProfilesStore {
     if (profile) this.flow.connect(profile, prefill);
   }
 
-  /** "Sign in again", "Check", "Replace token". */
-  againHost(host: GitHostView): void {
+  /**
+   * "Sign in again", "Check", "Replace token"; with `method` another way to sign in (the row's
+   * "Sign in with"): the host keeps its sign-in until the new one is made.
+   */
+  againHost(host: GitHostView, prefill: Pick<Prefill, 'method'> = {}): void {
     const profile = this.view(host.profileId);
-    if (profile) this.flow.again(profile, host);
+    if (profile) this.flow.again(profile, host, prefill);
   }
 
   /** How the host's sign-in can be made on this computer. */

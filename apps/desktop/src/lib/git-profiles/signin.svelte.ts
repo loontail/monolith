@@ -21,8 +21,13 @@ import { ADDRESS, firstFreeKind, kindOfAddress, readAddress, type AddressProblem
 export interface Prefill {
   readonly kind?: HostKind;
   readonly address?: string;
-  /** The repository the sign-in is for. */
+  /**
+   * The repository the sign-in is for: its remote fixes the kind and the address, the dialog is
+   * "Sign in to {name}" without the grid.
+   */
   readonly repo?: string;
+  /** The host's name in the title, where the core said it (`SignInNeed.hostName`). */
+  readonly name?: string;
   readonly method?: SignInMethod;
   /** An unknown SSH host key ("Connect"): the sign-in starts at once and stops at the host key. */
   readonly step?: 'hostKey';
@@ -84,8 +89,12 @@ export class HostFlow {
   done = $state.raw<GitHostView | null>(null);
   /** The repository the sign-in is for, where a repository asked. */
   repo = $state<string | null>(null);
+  /** The host's name in the title of a repository's sign-in. */
+  hostName = $state<string | null>(null);
 
   #flowId: number | null = null;
+  /** Each opening and each Cancel starts another one: what an earlier one started is ended. */
+  #session = 0;
   #asked = 0;
   /** The sign-in starts as soon as the ways to sign in are read ("Connect" of an unknown host key). */
   #startOnRead = false;
@@ -102,10 +111,20 @@ export class HostFlow {
     return RUNNING_STEPS.includes(this.step.kind);
   }
 
-  /** What is wrong with the address; null while it is empty or right. */
+  /** The kind and the address are given (a repository's sign-in, "Sign in again"): no grid. */
+  get fixed(): boolean {
+    return this.againHost !== null || this.repo !== null;
+  }
+
+  /**
+   * What is wrong with the address; null while it is empty, the kind's own start
+   * (`dev.azure.com/`, waiting for the organization), or right.
+   */
   get addressProblem(): AddressProblem | null {
     if (this.againHost) return null;
-    const read = readAddress(this.kind, this.address);
+    const typed = this.address.trim();
+    if (typed !== '' && typed === ADDRESS[this.kind].value) return null;
+    const read = readAddress(this.kind, typed);
     return 'problem' in read && read.problem !== 'empty' ? read.problem : null;
   }
 
@@ -114,6 +133,16 @@ export class HostFlow {
     if (this.againHost) return this.againHost.address;
     const read = readAddress(this.kind, this.address);
     return 'address' in read ? read.address : null;
+  }
+
+  /** The host's name in "Sign in to {name}"; null: the kind's name. */
+  get fixedName(): string | null {
+    if (this.againHost) return this.againHost.name;
+    if (this.hostName) return this.hostName;
+    // A host of no known kind is named by its address.
+    if (this.kind !== 'https' && this.kind !== 'ssh') return null;
+    const read = readAddress(this.kind, this.address);
+    return 'kept' in read ? read.kept : this.address.trim();
   }
 
   /** The methods to choose from: with one there is no row. */
@@ -149,14 +178,21 @@ export class HostFlow {
     return true;
   }
 
-  /** Connect a host to a profile: the grid starts at the first kind it has not connected. */
+  /**
+   * Connect a host to a profile: the grid starts at the first kind it has not connected. Asked by a
+   * repository, its remote gives the kind and the address (an https host of no known kind is
+   * `https`), and they stay.
+   */
   connect(profile: GitProfileView, prefill: Prefill = {}): void {
     this.#reset();
     this.profileId = profile.id;
     this.repo = prefill.repo ?? null;
-    const kind =
-      prefill.kind ?? (prefill.address ? kindOfAddress(prefill.address) : null) ?? firstFreeKind(profile);
-    this.#kind(kind, prefill.address);
+    this.hostName = prefill.name ?? null;
+    const known = prefill.address ? kindOfAddress(prefill.address) : null;
+    const kind = prefill.kind ?? known ?? (this.repo !== null ? 'https' : firstFreeKind(profile));
+    // A remote's URL is shown as the address it is.
+    const read = prefill.address === undefined ? null : readAddress(kind, prefill.address);
+    this.#kind(kind, read && 'address' in read ? read.address : prefill.address);
     if (prefill.step === 'hostKey') {
       this.method = 'sshKey';
       this.#startOnRead = true;
@@ -186,7 +222,7 @@ export class HostFlow {
 
   /** Another tile: its default address, unless the user typed one. */
   choose(kind: HostKind): void {
-    if (this.running || kind === this.kind) return;
+    if (this.running || this.fixed || kind === this.kind) return;
     this.#startOnRead = false;
     this.#kind(kind);
     void this.#readOptions();
@@ -230,7 +266,7 @@ export class HostFlow {
       return;
     }
     const read = await port.options(this.profileId, this.kind, address);
-    if (asked !== this.#asked) return;
+    if (asked !== this.#asked || !this.open) return;
     const start = this.#startOnRead;
     this.#startOnRead = false;
     if (read.status === 'ok') {
@@ -257,10 +293,19 @@ export class HostFlow {
     this.failure = null;
     this.sawBrowser = false;
     this.step = { kind: 'starting' };
-    const onEvent = (event: SignInEvent) => this.#hear(event);
+    const session = this.#session;
+    // What a sign-in the dialog no longer waits for says is not heard.
+    const onEvent = (event: SignInEvent) => {
+      if (session === this.#session) this.#hear(event);
+    };
     const started = this.againHost
       ? await port.again(this.againHost.id, this.#againRequest(this.againHost), onEvent)
       : await port.connect(this.profileId, this.#request(), onEvent);
+    if (session !== this.#session) {
+      // Cancelled (or opened anew) while it started: it ends now, nobody else could end it.
+      if (started.status === 'ok') await port.cancel(started.data);
+      return;
+    }
     // The token is handed over: the field forgets it.
     this.token = '';
     if (started.status === 'error') {
@@ -299,9 +344,11 @@ export class HostFlow {
   async #answer(answer: FlowAnswer): Promise<void> {
     const port = this.#port();
     if (this.#flowId === null) return;
+    const session = this.#session;
     this.step = { kind: 'checking' };
     const sent = await port.answer(this.#flowId, answer);
-    if (sent.status === 'error') this.#fail(sent.error.code ?? 'failed', sent.error.message);
+    if (sent.status === 'error' && session === this.#session)
+      this.#fail(sent.error.code ?? 'failed', sent.error.message);
   }
 
   #hear(event: SignInEvent): void {
@@ -371,10 +418,16 @@ export class HostFlow {
     this.failure = null;
   }
 
-  /** Cancel, Esc: a running sign-in is ended first. */
+  /**
+   * Cancel, Esc: a running sign-in is ended first. One that is still starting has no id yet: it is
+   * ended as soon as it has one (`submit`).
+   */
   async cancel(): Promise<void> {
     const port = this.#port();
     const id = this.#flowId;
+    this.#session++;
+    this.#startOnRead = false;
+    clearTimeout(this.#typing);
     this.open = false;
     this.#flowId = null;
     this.token = '';
@@ -383,9 +436,14 @@ export class HostFlow {
 
   #reset(): void {
     clearTimeout(this.#typing);
+    // A sign-in of the dialog before ends: nothing would end it later.
+    if (this.#flowId !== null) void this.#port().cancel(this.#flowId);
+    this.#session++;
     this.#startOnRead = false;
     this.#flowId = null;
     this.againHost = null;
+    this.repo = null;
+    this.hostName = null;
     this.options = null;
     this.optionsFailed = null;
     this.step = { kind: 'form' };

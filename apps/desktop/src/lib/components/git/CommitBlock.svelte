@@ -4,6 +4,7 @@
   // have the same.
   import { Button, CardList, Checkbox, Textarea } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
+  import { refusalText } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { continueWhy } from '$lib/git/words';
@@ -79,7 +80,9 @@
 </CardList>
 {#if pickFailed}
   <p class="flex min-w-0 items-center gap-2 text-label text-error" role="alert" data-identity-failed>
-    <span class="min-w-0 flex-1">{t('gitProfiles.picker.failed', { message: pickFailed.message })}</span>
+    <span class="min-w-0 flex-1">
+      {t('gitProfiles.picker.failed', { message: refusalText(t, pickFailed.error) })}
+    </span>
     <Button variant="ghost" size="sm" onclick={() => void gitProfiles.again(repo)}>{t('ui.tryAgain')}</Button>
   </p>
 {/if}

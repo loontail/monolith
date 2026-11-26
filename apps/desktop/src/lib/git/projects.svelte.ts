@@ -5,6 +5,7 @@
 
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import { gitProfiles } from '$lib/git-profiles';
 import type { SessionListItem } from '$lib/ipc/client';
 import {
   gitApi,
@@ -250,9 +251,13 @@ export class GitProjects {
       .map(({ view }) => view);
   }
 
-  /** The host the repository's profile has to sign in to. */
+  /**
+   * The host the repository's profile has to sign in to: as the Git profiles know it (they read a
+   * repository again when the core says its identity changed, git-profiles.md 6.18).
+   */
   signIn(view: RepoView): string | null {
-    const identity = this.repo(view.id)?.detail?.identity ?? view.identity;
+    const repo = this.repo(view.id);
+    const identity = repo ? gitProfiles.identityOf(repo) : view.identity;
     return identity?.signIn?.hostName ?? null;
   }
 

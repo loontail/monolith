@@ -94,7 +94,9 @@
   function act() {
     if (!failed) return;
     const { failure, op } = failed;
-    switch (action) {
+    // What was pressed: the button turns into "Try again" below.
+    const pressed = action;
+    switch (pressed) {
       case 'signIn':
       case 'connect': {
         // The Connect dialog for the repository's profile, with its host filled in.
@@ -102,12 +104,20 @@
         const identity = gitProfiles.identityOf(repo);
         const need = identity?.signIn ?? null;
         const kind = need?.kind ?? remote?.kind ?? undefined;
-        const address = need?.address ?? identity?.remote?.host ?? remote?.host ?? undefined;
+        // The remote's whole address: Azure DevOps keeps its organization in the path.
+        const address =
+          need?.address ??
+          remote?.pushAddress ??
+          remote?.address ??
+          identity?.remote?.pushHost ??
+          identity?.remote?.host ??
+          undefined;
         gitProfiles.signIn(identity?.profileId ?? null, {
           ...(kind ? { kind } : {}),
           ...(address ? { address } : {}),
+          ...(need ? { name: need.hostName } : {}),
           repo: repo.id,
-          ...(action === 'connect' ? { step: 'hostKey' as const } : {}),
+          ...(pressed === 'connect' ? { step: 'hostKey' as const } : {}),
         });
         break;
       }
