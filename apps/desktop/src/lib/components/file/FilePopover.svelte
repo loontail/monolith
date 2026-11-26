@@ -36,6 +36,7 @@
   import { reopenDoc } from '$lib/workspace/files';
   import type { Indentation } from '$lib/workspace/indent';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
+  import { servedLanguage } from '$lib/workspace/lsp/languages';
   import type { LspServer } from '$lib/workspace/lsp/server.svelte';
   import { openFile } from '$lib/workspace/open';
   import type { FileDoc } from '$lib/workspace/store.svelte';
@@ -341,7 +342,9 @@
             label={t('file.pop.install')}
             onclick={() => {
               open = false;
-              ui.openSettings('editor');
+              // At the language's row (files-editor.md 2.14).
+              const row = servedLanguage(doc.name)?.language;
+              ui.openSettings('editor', row ? { row } : null);
             }}
           />
         {/if}
