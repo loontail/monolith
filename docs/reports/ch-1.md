@@ -88,3 +88,25 @@ Main 6f3a5dc (gt-2 landed; the branch already held 5ef6fc0 through f0a9b90) merg
 | What | Result |
 |---|---|
 | `check.ps1` (full) on 515b418 | 12 passed, 0 failed, 0 skipped (1865 s) |
+
+## Integration with FE-1, SH-3 and SH-4 (2026-11-26)
+
+Main 93e93169 (FE-1) merged in 5ab5c843, main 67c3dfa7 (SH-3) in 45bcf42a, main 92f50768 (SH-4) in c10e1bc2.
+
+FE-1, 13 conflicts:
+- The review queue goes as FE-1 removed it (`ReviewHunk`, the `review` area); `TurnFooter`, `ToolDetails` and `PatchView` stay deleted here. The i18n areas keep what neither side removed (`turn.*` and `toolCard.*` out with this branch, `preview.openAsText` and `layout.diff.open` out with FE-1).
+- `chat/turnFiles.ts` is FE-1's model (each file's changes as hunks, `created`, `firstLine`, `firstAdded`), with this branch's `editCounts` for a step's numbers and `turnFiles(edits)` over one turn's edits in place of `buildTurns` (the transcript's turn end already holds its own edits); FE-1's tests moved to it.
+- Changed files (chat.md 2.6) and a finished edit's Diff open the file's tab in Diff where git shows a change of it (`hasDiff`), else in Edit at the first line the turn changed (or the line that holds what it wrote). `openChatDiff` and the diff tab it opened are gone (FE-1 removed the `diff` kind). New `ChangedFilesMenu.dom.test.ts`: Diff, Edit at the top-most line, the list with a gone file, a gone single file.
+
+SH-3, 3 conflicts:
+- Search's reveal moves from the old `ChatView` into `Transcript`. `sessions.reveal` takes the words Search found (kept in `revealing`, as SH-3 has it, until the transcript has the row of their stored event) or a panel's call by its key (the view's request); both open the fold that hides it, and Search's words are lit once the row is drawn (`revealKey`, `showHit`). `revealKey` stops at a turn that failed or was stopped as at one that answered (a case in `reveal.dom.test.ts`, with one for the store's two requests).
+- After a pick, Search gave the keys to the chat's composer only; where a card waits in the composer's place the focus stayed on the page. `shell/focus.ts` takes that card too; `search-focus` opens a chat that asks, one that does not, and a message in a chat that asks (a DOM case beside it).
+- C5 scans SH-3's shell parts beside the transcript's (44 files).
+
+SH-4: only `ui-debt.json`. It is recomputed after each merge from what both sides list and still breaks a rule (110, 107, 104). `bindings.ts` equals main's each time (this branch changes no IPC type), the store migrations and ADR numbers stay unique, and `git grep -i` for the old name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on 454b8aa7 (after FE-1) | 12 passed, 0 failed, 0 skipped (1749 s); vitest 2470 and 92, cargo 2178 passed, 8 ignored |
+| `check.ps1` (full) on 2679e4d4 (after SH-3) | 12 passed, 0 failed, 0 skipped (1166 s); vitest 2545 and 92, cargo 2182 passed, 9 ignored |
+| Vite mocks on 1640: every `search*` and `chat*` scene | all get there; `search-archived` lights "host refuses frame" in the transcript, `chat-changed-files` lists the four files; `chat-long` opens 2,000 steps with a longest frame of 30.3 ms, scrolling p95 6.2 ms |
