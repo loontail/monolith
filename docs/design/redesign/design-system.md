@@ -407,6 +407,7 @@ interface ButtonProps extends HTMLButtonAttributes {
   chevron?: boolean;                         // opens a menu
   hint?: string;                             // "Ctrl Enter" after the label, 12/500, opacity .65
   full?: boolean; busy?: boolean; pressed?: boolean;
+  steady?: boolean;                          // ghost: keeps its look at rest while its menu is open
   why?: string;                              // disabled with a reason: aria-disabled, tooltip, click does nothing
 }
 ```
@@ -422,7 +423,7 @@ interface ButtonProps extends HTMLButtonAttributes {
 |---|---|---|---|
 | `primary` | `primary`, `on-primary` | `primary-hover` | Commit, Send, Allow once, Continue |
 | `quiet` | `selected`, `fg` | + 6 % of `fg` | account chip, Always allow…, Push when there is something to push |
-| `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open | Stop all, Cancel, branch picker, composer chips |
+| `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open, unless `steady` (the browser's identity chip, `webp`) | Stop all, Cancel, branch picker, composer chips |
 | `outline` | inset 1 px `line-strong`, `fg` | `hover` | pickers (weight 400), Stop, project and account in New chat |
 | `danger` | inset 1 px `line-strong`, `error` | `error` 10 % | Deny, Stop this agent, Disconnect |
 | `link` | `fg`, no padding | underline, offset 3 | links inside cards |
@@ -434,12 +435,12 @@ interface IconButtonProps extends Omit<HTMLButtonAttributes, 'title'> {
   label: string; keys?: readonly string[];   // name, tooltip, key caps in the tooltip
   icon: IconComponent; iconSize?: number;    // 17 md, 15 sm, 13 xs, 16 lg
   size?: 'xs' | 'sm' | 'md' | 'lg';          // 20, 26, 30, 32
-  variant?: 'ghost' | 'outline' | 'primary'; active?: boolean; busy?: boolean; why?: string;
+  variant?: 'ghost' | 'outline' | 'primary'; active?: boolean; steady?: boolean; busy?: boolean; why?: string;
   tip?: 'top' | 'bottom' | 'left' | 'right' | false;
 }
 ```
 
-Radius 6 (`lg` 8). Ghost: `muted`, hover `hover` + `fg`, `active` `fg`. Disabled opacity .38. `lg outline` is the composer's Stop, `lg primary` its Send. Row buttons are `md` with `iconSize={15}`; buttons in a label row are `sm`.
+Radius 6 (`lg` 8). Ghost: `muted`, hover `hover` + `fg`, `active` `fg`; while its menu is open `hover` + `fg`, a `steady` one only `fg` (the browser's More, `webm`). Disabled opacity .38. `lg outline` is the composer's Stop, `lg primary` its Send. Row buttons are `md` with `iconSize={15}`; buttons in a label row are `sm`.
 
 `PanelButton { label; icon; on; mark?: 'working' | 'needsYou'; onclick }`: 34 x 30, radius 6, icon 18, `aria-pressed`; on: `selected` + `fg`. Mark at top 3, right 3: spinner 9 (border 1.5) or dot 7. The shell's `PanelButtons` places four of them, gap 2.
 
@@ -536,7 +537,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 | Row | Props | Looks |
 |---|---|---|
 | `SettingRow` | `label`, `detail?`, `icon?`, `leading?`, `value?`, `mono?`, `onclick?`, children (controls) | padding 11 14, gap 13; icon 16 `fg`; second line 12.5 `muted` (12.69 in the mock, .94em); value `muted`; heights 2.6. The label names the control (`aria-labelledby`) |
-| `ItemRow` | `mark?`, `icon?`, `leading?`, `title`, `mono?`, `source?`, `detail?`, `value?`, `status?: { text, tone }`, `trailing?`, `chevron?`, `selected?`, `hasKids?`, `size?: 'two' \| 'one' \| 'compact'`, `onclick?` | `two`/`one`: padding 9 13, gap 13, mark column 16, title base (line-height 1.45), detail 13 `muted`, value 13 `muted` tabular right: 56 / 38. `compact`: 38, padding 0 13, gap 11, source 12.5 `muted` (margin-left 7), status 12.5. Hover `hover`, selected `selected`. A `<button>` when `onclick` is set |
+| `ItemRow` | `mark?`, `icon?`, `leading?`, `title`, `mono?`, `source?`, `detail?`, `value?`, `status?: { text, tone }`, `trailing?`, `chevron?`, `selected?`, `hasKids?`, `size?: 'two' \| 'one' \| 'compact' \| 'popover'`, `onclick?` | `two`/`one`: padding 9 13, gap 13, mark column 16, title base (line-height 1.45), detail 13 `muted`, value 13 `muted` tabular right: 56 / 38. `compact`: 38, padding 0 13, gap 11, source 12.5 `muted` (margin-left 7), status 12.5. `popover` (a list in a popover, `webi` `webn`): as `compact`, padding 0 12, 13 px, icon column 15. Hover `hover`, selected `selected`. A `<button>` when `onclick` is set |
 | `KidRow` + `TreeLines { level, bars, last }` | `mark`, `title`, `value`, `level = 1`, `bars`, `last`, `onclick` | 34, padding 0 13 0 46 (+33 per level), gap 11, 13 `nav`; list padding-bottom 6. One unbroken 2 px `line-strong` line from the parent's mark (left 20, starts 11 under its middle) to the last child, elbow radius 8, 17 wide. Drawn with spans, no SVG |
 | `DetailRow` | children | `surface-detail`, padding 11 13 12 40, gap 11, 12.5; `kv` grid 72 + 1fr (gap 5 / 10); tool list rows 28 split by `line-strong` |
 | `KeyValueRow` | `name`, `value?`, `mono?`, children | 36, padding 0 13, gap 12, 13; name `muted`, value right, cut |
@@ -645,14 +646,14 @@ interface MenuRootProps { $open?: boolean; kind: 'pick' | 'action'; children: Sn
 interface MenuContentProps { width?: number; side?: Side; align?: Align; offset?: number; label?: string; children: Snippet }
 interface MenuItemProps { icon?: IconComponent; leading?: Snippet; children: Snippet; detail?: string; tone?: Tone | 'faint'; keys?: string; more?: boolean; danger?: boolean; disabled?: boolean; why?: string; busy?: boolean; onselect: (e: Event) => void }
 interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> { value: string; mark?: MarkState; onselect?: () => void }
-interface PopoverContentProps { width?: number; pad?: 'list' | 'info'; side?: Side; align?: Align; offset?: number; label: string; initialFocus?: 'first' | 'none'; children: Snippet }
+interface PopoverContentProps { width?: number; pad?: 'list' | 'info'; side?: Side; align?: Align; offset?: number; label: string; initialFocus?: 'first' | 'none'; anchor?: HTMLElement | null; keep?: HTMLElement | null; children: Snippet }   // `keep`: what a press does not close it from (default: the anchor with `initialFocus: 'none'`, the field its rows belong to); a press in an anchor that only places it closes it and the focus goes where it pressed
 interface PickItemProps { value: string; label: string; match?: [number, number][]; hint?: string; detail?: string; path?: string; icon?: IconComponent; leading?: Snippet; right?: Snippet; disabled?: boolean; onselect: () => void }
 interface TipProps { text: string; keys?: readonly string[]; side?: Side; off?: boolean; children: Snippet<[{ props: Record<string, unknown> }]> }
 interface ConfirmDialogProps { $open: boolean; title: string; text?: string; confirm: { label: string; danger?: boolean; busy?: boolean }; cancelLabel?: string; settleMs?: number; onconfirm: (e: UserEvent) => void; oncancel: () => void; children?: Snippet }
 interface WindowProps { $open: boolean; title: string; label: string; nav: Snippet; children: Snippet; onclose: (reason: 'esc' | 'outside' | 'button') => void }
 
 interface SettingRowProps { label: string; detail?: string | Snippet; detailTone?: Tone; icon?: IconComponent; leading?: Snippet; value?: string; mono?: boolean; disabled?: boolean; onclick?: () => void; children?: Snippet }
-interface ItemRowProps { size?: 'two' | 'one' | 'compact'; mark?: MarkState; icon?: IconComponent; leading?: Snippet; title: string | Snippet; mono?: boolean; source?: string; detail?: string | Snippet; value?: string; status?: { text: string; tone: Tone }; trailing?: Snippet; chevron?: 'right' | 'down'; selected?: boolean; hasKids?: boolean; as?: 'button' | 'radio' | 'div'; disabled?: boolean; onclick?: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
+interface ItemRowProps { size?: 'two' | 'one' | 'compact' | 'popover'; mark?: MarkState; icon?: IconComponent; leading?: Snippet; title: string | Snippet; mono?: boolean; source?: string; detail?: string | Snippet; value?: string; status?: { text: string; tone: Tone }; trailing?: Snippet; chevron?: 'right' | 'down'; selected?: boolean; hasKids?: boolean; as?: 'button' | 'radio' | 'div'; disabled?: boolean; onclick?: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
 interface KidRowProps { mark?: MarkState; title: string | Snippet; value?: string; level?: number; bars?: boolean[]; last?: boolean; onclick?: () => void }
 interface KeyValueRowProps { name: string; value?: string; mono?: boolean; tone?: Tone; children?: Snippet }
 interface BarRowProps { name: string; percent: number | null; value: string; tone?: 'muted' | 'attention'; title?: string }

@@ -20,7 +20,7 @@
         quiet:
           'bg-selected text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover',
         ghost:
-          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:bg-hover aria-expanded:text-fg aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
+          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
         outline:
           'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected',
         danger:
@@ -28,7 +28,13 @@
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',
       },
       full: { true: 'w-full' },
+      /** A ghost one keeps its look at rest while its menu is open. */
+      steady: { true: '', false: '' },
     },
+    compoundVariants: [
+      { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg' },
+    ],
+    defaultVariants: { steady: false },
   });
 
   const ICON = { md: 16, sm: 14, strip: 14, chip: 15 } as const;
@@ -52,6 +58,7 @@
     chevron = false,
     hint,
     full = false,
+    steady = false,
     busy = false,
     class: className,
     children,
@@ -69,7 +76,7 @@
   {busy}
   aria-keyshortcuts={ariaKeys(hint?.split(' '))}
   {...rest}
-  class={cn(look({ size, variant, full }), className)}
+  class={cn(look({ size, variant, full, steady }), className)}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

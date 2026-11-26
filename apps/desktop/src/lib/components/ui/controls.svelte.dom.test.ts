@@ -268,6 +268,20 @@ describe('buttons', () => {
     expect(none.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('a ghost button looks hovered while its menu is open, a steady one keeps its look', () => {
+    const classes = (component: unknown, props: Record<string, unknown>) =>
+      [...one(show(component, { 'aria-expanded': 'true', ...props }), 'button').classList].filter((c) =>
+        c.startsWith('aria-expanded:'),
+      );
+    const label = { children: words('Work'), variant: 'ghost', size: 'strip' };
+    expect(classes(Button, label)).toEqual(['aria-expanded:bg-hover', 'aria-expanded:text-fg']);
+    expect(classes(Button, { ...label, steady: true })).toEqual([]);
+    const icon = { label: 'More', icon: Plus };
+    expect(classes(IconButton, icon)).toEqual(['aria-expanded:text-fg', 'aria-expanded:bg-hover']);
+    // The bar's More is in the text colour while open (`active`), without a ground.
+    expect(classes(IconButton, { ...icon, steady: true, active: true })).toEqual(['aria-expanded:text-fg']);
+  });
+
   it('a panel button says what its mark says', () => {
     const onclick = vi.fn();
     const root = show(PanelButton, {
