@@ -626,6 +626,9 @@ pub struct CliInfo {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+    /// `detectionFailed` when the search itself could not run.
+    pub problem_code: Option<String>,
     /// Every install found, in detection order (path, version, source, gate result).
     pub candidates: Vec<monolith_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
@@ -648,6 +651,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         gate: s.gate,
         meets_gate: s.meets_gate,
         problem: s.problem,
+        problem_code: s.problem_code.map(str::to_string),
         candidates: s.installation.candidates,
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,

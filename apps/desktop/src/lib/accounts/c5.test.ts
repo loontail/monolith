@@ -171,10 +171,11 @@ describe('R1-R5: where an account can change (source scan)', () => {
   });
 
   it('R2: only the account menu and Settings act on accounts', () => {
+    // New chat's first steps, the menu, Settings, Search's command, and the store's helper.
     expect(uses(/accounts\.openLink\(|linkAccount\(/u)).toEqual([
-      'components/Home.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/settings/accounts/AccountsPage.svelte',
+      'components/shell/FirstSteps.svelte',
       'components/shell/commands.ts',
       'stores/index.ts',
     ]);

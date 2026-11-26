@@ -4,6 +4,14 @@
 import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
+/**
+ * The window has its tabs: as they were left, or New chat alone when the core did not say which chats
+ * and projects there are. Until then it loads: no tab, an empty centre (shell.md 2.17).
+ */
+export function ready(): boolean {
+  return layout.restored || (app.loaded && app.lists === null);
+}
+
 /** What is read beside the chats and projects. */
 const readAccounts = () => Promise.all([accounts.load(), limits.load(), cli.load(), cli.loadRuntime()]);
 
@@ -11,6 +19,9 @@ const readAccounts = () => Promise.all([accounts.load(), limits.load(), cli.load
 export async function readAgain(): Promise<void> {
   await Promise.all([app.load(), readAccounts()]);
 }
+
+/** The core never answered: there is nothing to show but that. */
+export const noCore = (): boolean => app.loaded && app.unreachable && app.lists === null;
 
 export async function start(): Promise<void> {
   // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before anything

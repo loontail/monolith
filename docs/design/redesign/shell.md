@@ -261,12 +261,12 @@ One dialog for everything; there is no separate palette. Width 640 (window - 48 
 | Group | Source | Row (36) |
 |---|---|---|
 | Chats | title matches of every chat (live first, then archived), then text matches (`chats_search`) | mark 12, title, project `textFaint` 12.5, avatar 16; archived: the word "Archived" `textFaint`. Text match: 54 high, second line = snippet 12.5 `textMuted`, hits `text` 500 |
-| Files | `ws_quick_open` on the project in view, then on projects that have a tab open; last row: "Find \"<text>\" in files" (opens the Files panel's search) | `file` 16, name, folder `textFaint` |
+| Files | `ws_quick_open` on the project in view, then on projects that have a tab open; last row: "Find \"<text>\" in files" (opens the Files panel's search); without a file that matches, the group (that row, a spinner, a folder that cannot be read) goes after Settings | `file` 16, name, folder `textFaint` |
 | Commands | `COMMANDS` (5.5) | icon 16, label, key caps at the right |
 | Settings | `SETTINGS_INDEX` (Settings area): sections and rows | section icon 16, label, section `textFaint` |
 
 - Matching: every word must occur; score title prefix > word prefix > inside; ties by recency. Empty query: the 8 most recent chats, then New chat, Find a file, Git, Browser, Terminal.
-- Enter opens: a chat (text match: scrolled to the message), a kept file tab, runs the command, opens Settings at the row. Up/Down/Home/End, Esc or click outside closes, focus returns.
+- Enter opens: a chat (text match: scrolled to the message), a kept file tab, runs the command, opens Settings at the row. What a row opened takes the focus: a chat's composer, a file's editor, else the new tab in the strip. Up/Down/Home/End, Esc or click outside closes, focus returns.
 - States: nothing: "Nothing matches" + (with text) the find-in-files row; the index walking: spinner in the Files label; text search failed: that group's row "Messages could not be searched" + "Try again".
 - Filter tokens (`account:`, `state:`, `is:`...) go.
 
@@ -327,7 +327,7 @@ Rules: physical codes (layouts), AltGr never counts as Ctrl+Alt, nothing acts wh
 
 ### 2.15 Notices (not drawn)
 
-Outcomes without a place of their own ("Archived ...", "Session id copied", failed clicks). They stack at the foot of the side bar, above its line, newest last, gap 6, so they never cover the composer, the Commit button or the browser's native window; with the side bar hidden: fixed at left 12, bottom 12 of the content, width 320, `data-notices`, registered as a `notice` overlay (the page makes room).
+Outcomes without a place of their own ("Archived ...", "Session id copied", failed clicks). They stack at the foot of the side bar, above its line, newest last, gap 6, so they never cover the composer, the Commit button or the browser's native window; with the side bar hidden: fixed at left 12, bottom 12 of the content, width 320, `data-notices`, registered as a `notice` overlay (the page makes room). The stack takes at most 60 % of the side bar's list area (the list keeps the rest, the rows above it keep 30), floating never more than the room under the title bar; past that it scrolls, and a new card is scrolled to. Over a dialog they float at the window's foot clear of it (where not even a card has room beside it they wait unseen until it closes); while Settings is open they stand at the foot of its page, width 320, so they cover none of the window.
 
 Card: `card`, border `line` (errors `lineStrong`), radius 8, padding 9 6 9 12, 13 px, icon 15 (`check`/`ban`, errors `errorText`), text up to four lines selectable, optional action (ghost small), close 26. Info: 6 s, paused while hovered or focused. Errors stay until closed. At most 4 (oldest info leaves first, an error never). `role=status|alert`. Archive pushes "Archived \"<title>\"" with **Undo**.
 

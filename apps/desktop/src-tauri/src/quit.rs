@@ -1,7 +1,7 @@
 //! Quitting (brief §6.6; review finding 13; ADR 0027; docs/design/session-runtime.md "Exit").
 //!
 //! Every quit goes through the UI: the window's close button without the tray (tray.rs), Quit in
-//! the tray menu and the palette's command ([`app_quit_request`]) all end in [`request`], which
+//! the tray menu and Search's command ([`app_quit_request`]) all end in [`request`], which
 //! sends [`QuitRequested`] with the chats that would lose work ([`busy_sessions`]). The UI first
 //! saves what saves itself; with nothing busy and nothing unsaved it answers at once, so a quiet
 //! quit asks nothing and shows nothing. Otherwise it asks, in a window that is brought forward. It
@@ -44,7 +44,7 @@ use crate::ipc::folders::window_handle;
 use crate::notifications::Attention;
 use crate::runtime::{CommandError, Runtime};
 use crate::window::MAIN_LABEL;
-use crate::{platform, tray};
+use crate::{platform, tray, window_state};
 
 /// How long the UI may take to answer a quit, or to ask about it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);
@@ -323,14 +323,15 @@ pub fn leave(app: &AppHandle, rt: &Runtime) {
 }
 
 /// Hides the window: nothing in it answers any more while the rest of the app ends, which can take
-/// some seconds.
+/// some seconds. Its place is kept first; hidden it has none.
 pub fn hide(app: &AppHandle) {
+    window_state::keep(app);
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
         let _ = window.hide();
     }
 }
 
-/// "Quit Monolith" of the command palette: as Quit in the tray menu.
+/// "Quit Monolith" of Search's commands: as Quit in the tray menu.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_quit_request(app: AppHandle) -> Result<(), CommandError> {

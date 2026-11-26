@@ -79,7 +79,8 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
 }
 
 /// Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-/// from their next start on, the tray and the taskbar count at once.
+/// from their next start on; the tray, the window's own theme and ground, and the taskbar count
+/// at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
@@ -98,6 +99,7 @@ pub async fn settings_set(
         SettingKey::ChatThinkingSummaries | SettingKey::ChatChecklist => {
             settings::hand_to_chats(&rt.store, &rt.adapter);
         }
+        SettingKey::UiTheme => crate::look::follow(&app),
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
         _ => {}

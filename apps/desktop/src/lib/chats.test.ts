@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
-import { nextPrerequisite } from './prerequisites';
 import { chat, project } from './testing';
 
 describe('chatsByProject', () => {
@@ -95,20 +94,5 @@ describe('composerProject', () => {
     expect(composerProject(projects, [], null)?.id).toBe('a');
     expect(composerProject([project('m', 'm', { missing: true }), project('n')], [], null)?.id).toBe('n');
     expect(composerProject([], chats, null)).toBeNull();
-  });
-});
-
-describe('nextPrerequisite', () => {
-  it('asks for one thing at a time: an account, then a project', () => {
-    const live = { removed: false };
-    expect(nextPrerequisite([], 0)).toBe('account');
-    expect(nextPrerequisite([], 3)).toBe('account');
-    expect(nextPrerequisite([live], 0)).toBe('project');
-    expect(nextPrerequisite([live, live], 1)).toBeNull();
-  });
-
-  it('asks for an account when only removed ones remain (T4)', () => {
-    expect(nextPrerequisite([{ removed: true }, { removed: true }], 2)).toBe('account');
-    expect(nextPrerequisite([{ removed: true }, { removed: false }], 2)).toBeNull();
   });
 });

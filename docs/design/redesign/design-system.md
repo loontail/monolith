@@ -510,6 +510,7 @@ interface DialogProps {
   initialFocus?: 'first' | 'safe' | 'primary'; busy?: boolean; settleMs?: number;
   children: Snippet; actions: Snippet<[Gate]>; aside?: Snippet;     // aside: left of the footer (webu: Cancel)
   onclose: (reason: 'esc' | 'outside' | 'button') => void;
+  focusBack?: () => boolean;        // asked as it closes; false: the caller focuses what it opened (Search)
 }
 ```
 
