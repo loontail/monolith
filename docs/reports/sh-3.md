@@ -86,3 +86,23 @@ Nine findings, all fixed:
 | 56 scenes over the mocks, Vite on 1610 | `search*`, `notices*`, `problem*`, `first-steps*`, `side*`, `settings-window`, `ref:work`, `ref:bare`, `ref:inbox`, `narrow`: all pass, no console error. New checked: `search-focus`, `search-find-row`, `notices-many`, `notices-many-bare`, `notices-settings`, `notices-dialog` (both themes), `notices-dialog-narrow`. Looked at: eight errors in the side bar and ten floating at 900 x 560, the notices in Settings and over Search, the dead core, the strip in Fog |
 
 Deviations: notices over a dialog without room wait unseen, and an info among them may pass meanwhile; the stack in Settings stands at the foot of the page, not of the menu (the menu column is 196 px wide). Both are written into shell.md 2.15.
+
+## Landing (2026-11-26)
+
+Main 6f3a5dce merged in 08c0e181 (only `STATUS.md`), then main 93e93169 (FE-1) in 7b63a179. Four files conflicted:
+
+- **Opening a file.** FE-1 deleted `openAt` and `openTarget`; its `openFile` (`workspace/open.ts`) is the one way to open a file, Search included (files-editor.md 5.1). It does all that Search's `openFound` did: a kept tab at the line, an HTML file without a line as a page, the file remembered for its project. So `openFound` is gone; Search and the + menu call `openFile`, and Search's `onopened` gets the tab it returns. FE-1's `editorFocus` and Search's `focusInto` both put the caret in that file's editor; whichever is first wins, the other then leaves it.
+- **The tab's line.** A file tab has `reveal: { n, line }` now; Search's test reads it there.
+- **Scenes.** `activeTab` in `scripts/ui/shell.mjs` stays exported for `search.mjs`, with main's selector (`[data-tab-strip]`; FE-1's file strip has tabs of its own).
+- **`ui-debt.json`:** both sides' removals, `max` 140.
+
+`bindings.ts` regenerated from the merged Rust code: unchanged against git's merge. Store migrations (0001, 0003-0007) and ADR numbers stay unique; `git grep -i` for the old name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on 7b63a179 | 12 passed, 0 failed, 0 skipped (1515 s) |
+| `check.ps1` (full) on 08c0e181, before FE-1 | 12 passed (second run, see below) |
+| `pnpm -C apps/desktop test` after the merge | 2492 and 92 pass |
+| 54 scenes over the mocks, Vite on 1610 | `search*`, `plus*`, `first-steps*`, `notices*`, `problem*`, `problems*`: all pass. `search-focus` failed once in the first batch, while Vite was still optimising its dependencies and reloaded the page; it passed alone 4 of 4 times and in the next batch. Looked at: a file from Search opens as a kept tab with the caret in it |
+
+**Test executables deleted outside the run.** The first full gate on 08c0e181 failed in `cargo-test` only because `monolith_git-….exe` was missing ("could not execute process … never executed", os error 2): every test executable the run had built, except the two of the desktop crate, was gone from `target\debug\deps`. Slots s1, s10, s11, s12, s13 and demo had lost theirs at the same time, the others had not, and Defender reported nothing, so something outside this slot removed them. `cargo test --workspace --no-run` built them again, and the next full gate passed; the count of executables stayed constant through both later runs.
