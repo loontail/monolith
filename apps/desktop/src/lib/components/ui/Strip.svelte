@@ -41,7 +41,8 @@
   {#if actions || onclose}
     <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
       {@render actions?.()}
-      {#if onclose}<IconButton label={t('ui.close')} icon={X} onclick={onclose} />{/if}
+      <!-- Its tooltip opens over the header: under the strip may lie a page that covers it (browser.md 2.0). -->
+      {#if onclose}<IconButton label={t('ui.close')} icon={X} tip="top" onclick={onclose} />{/if}
     </div>
   {/if}
 </div>

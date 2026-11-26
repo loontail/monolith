@@ -12,6 +12,7 @@ import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspStore } from '$lib/lsp/store.svelte';
+import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
 import type { ProfileId } from '$lib/runtime/types';
 import { AccountsStore, CliStore } from './accounts.svelte';
@@ -109,7 +110,7 @@ export const accounts: AccountsStore = new AccountsStore({
 /** What the plan limits of the accounts come to. */
 export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
-/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+/** What keeps the app from working as it should: the strip over the content, Settings â€º About. */
 export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
@@ -208,6 +209,7 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = {
@@ -218,8 +220,11 @@ links.pane = {
   },
 };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
-/** The extension library of one account (W4-06): Settings › Tools. */
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
+/** The extension library of one account (W4-06): Settings â€º Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>
