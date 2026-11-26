@@ -24,10 +24,12 @@
     movedTo: string | null;
     /** The things to do, where the line is the conversation's last and nothing runs. */
     act?: ((action: LineAction) => void) | undefined;
+    /** A message of the user's began the turn: Try again sends it. A turn the CLI began has none. */
+    asked?: boolean;
     busy?: boolean;
   }
 
-  let { line, account, model, movedTo, act, busy = false }: Props = $props();
+  let { line, account, model, movedTo, act, asked = false, busy = false }: Props = $props();
   const t = i18n.t;
 
   let failed = $derived(
@@ -35,7 +37,10 @@
       ? lineOf(line.item.failure, { t, now: line.item.ts, account, model, movedTo })
       : null,
   );
-  let action = $derived(act ? (failed?.action ?? null) : null);
+  let action = $derived.by(() => {
+    const todo = act ? (failed?.action ?? null) : null;
+    return todo === 'retry' && !asked ? null : todo;
+  });
 
   let open = $state(false);
   let says = $state<HTMLElement | null>(null);

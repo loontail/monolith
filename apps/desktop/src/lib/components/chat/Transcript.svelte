@@ -328,6 +328,7 @@
           {model}
           {movedTo}
           act={r.last && idle ? act : undefined}
+          asked={r.asked}
           busy={session.pending === 'retry'}
         />
       {:else}
