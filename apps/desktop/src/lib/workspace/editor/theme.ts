@@ -114,7 +114,14 @@ export const textTheme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--lh-code)' },
   '.cm-content': { caretColor: 'var(--fg)', padding: '10px 0', fontVariantLigatures: 'none' },
   '.cm-line': { padding: `0 ${EDGE_PX}px 0 0` },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fg)', borderLeftWidth: '1.5px' },
+  // A border's width snaps to whole device pixels (a 1.5 px one draws 1 px at 100 %): the caret is
+  // a box of its own width instead.
+  '.cm-cursor, .cm-dropCursor': {
+    borderLeft: 'none',
+    width: '1.5px',
+    marginLeft: '-0.75px',
+    backgroundColor: 'var(--fg)',
+  },
   // Selected code keeps its colours (the app's own selection is plain text).
   '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)', color: 'currentcolor' },
   '.cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },
