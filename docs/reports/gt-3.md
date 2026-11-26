@@ -66,3 +66,33 @@ GP-3 makes Settings › Git profiles, the Connect flow and `IdentityPicker`; unt
 
 - A real `ssh` asking through the relay, and a real host's API: tested only with the relay protocol, the stand-ins and fixtures. The spec's live check on GitHub (push, pull, pull request list, publish of a private repository) is the user's.
 - A release bundle with the relay staged by `prepare-native.ps1` (x64 and arm64).
+
+## Review fixes (2026-11-26)
+
+Eighteen findings of the independent review (two of them twice), checked against the code; main (FE-1, SH-3, SH-4) merged before and after. Seventeen are fixed with tests; the Azure DevOps one is rejected in part, its page now built from the interface's base.
+
+| Finding | What changed | Proof |
+|---|---|---|
+| Pull and a pull request's checkout ran the repository's network keys unasked (blocker) | `Act::Pull` (network, files, commit) and `Act::PullRequest` (network, files) | `git/tests/net.rs` `every_operation_that_reaches_a_remote_asks_about_its_programs_first` plants `remote.origin.uploadpack`: eight network operations ask, nothing runs |
+| Network runs went into submodules (blocker) | fetch, pull, the PR fetch `--no-recurse-submodules`, every push `--recurse-submodules=no`; Update submodules lists the superproject's `submodule.<n>.update = !cmd` and each reached submodule's hooks and settings (a checkout, or the git folder kept for one not checked out, and theirs), accepted in that repository's own record | `monolith-git` `net::no_network_run_goes_into_a_submodule` (fails without the flags), `submodule::an_update_reaches_…`, `git/tests/net.rs` `an_update_of_submodules_asks_about_what_it_would_run_in_them` |
+| A PR was addressed by its number only | `SwitchTarget::Pr { remote, number }`, cached by both; `pr/<n>` for origin, `pr/<remote>/<n>` else; `PrItem.second` and `PrItem.canCheckOut` from the core | `a_pull_requests_head_is_checked_out_from_the_list` (#57 on origin and upstream), `net.test.ts` upstream rows |
+| The PR fetch was forced (two findings) | never forced; a branch with own commits is checked out as it is (`HeadFetch::Kept`), Pull brings the rest | `monolith-git` `a_pull_requests_head_is_fetched_into_a_branch_that_follows_it` (forward, own fix, rewritten request), desktop test |
+| Publish pushed with the identity of a repository without a remote | the push runs as an identity built after `remote add`, with the operation's prompt (`Ctx::run_as`) | `host_tests::publish_pushes_with_the_profiles_sign_in_at_the_new_address` (fails without the fix) |
+| A PR branch offered `origin/refs/pull/<n>/head` as a push target | only a branch of the remote is a target | the PR test pushes to `pr/57` without a question |
+| Pull retried the whole run on a held index | waits for the index before it starts, runs once | `a_pull_that_meets_a_held_index_runs_once` |
+| Only full success cleared the red line and the background skip | `FailureCode::signed_in`: behind, stale lease, refused by the remote, hook failed count as signed in | `errors` unit test, background fetch test |
+| ssh's CheckHostIP warning became the host question | only "the authenticity of host" with a fingerprint is asked; `HostKey.key` is required | `what_ssh_asks_is_read_from_its_words` |
+| The prompt port stayed open for the app's life, a thread per connection (two findings) | closed when the last session ends, eight calls at once; T59 and ADR 0028 say so | `the_port_is_open_only_while_an_operation_runs`, `a_crowd_of_idle_calls_…` |
+| Publish kept "name taken" for any owner | compared with the tried host, owner and name | `PublishDialog.dom.test.ts` |
+| PR Open and Open in system browser were the same | Open: Monolith's browser for an https page of the remote's host, else the link dialog; the other: system browser only | `urls.test.ts` |
+| The stand-in answered `notBuilt` | done results; `clicks.test.ts` asserts them | |
+| Azure pages | built from the interface's base; the order by creation is said in the code | `monolith-hosts` tests unchanged |
+
+Rejected in part: Azure DevOps addresses like `<org>.visualstudio.com` or an on-premises server cannot be a connected host (GP's `host_address` makes every Azure address `dev.azure.com/<org>` and refuses others), so no list has an empty or wrong page there; the API gives no time of a later change, so its requests stand by creation.
+
+Deviations from the spec:
+
+- git.md 6.4 Fetch says the submodule settings are the user's: no network run goes into a submodule now, and the user's `push.recurseSubmodules=check` is not applied to Monolith's pushes (ADR 0028).
+- git.md 6.4 Switch names `refs/heads/pr/<n>`: a request of a remote other than origin goes into `pr/<remote>/<n>`.
+- git.md 6.2 retries every index operation on a held `index.lock`: a pull waits before it starts instead, so the remote is reached once.
+- git.md 6.13 opens a page "as the repository's profile": Git and browser profiles are independent (plan R27), so it opens as the project's pages do.
