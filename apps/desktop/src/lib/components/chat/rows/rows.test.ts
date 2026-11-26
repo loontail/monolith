@@ -256,6 +256,8 @@ describe('lines and the foot', () => {
     expect(html).toContain('data-copy-answer');
     expect(html).toContain('aria-label="Copy answer"');
     expect(html).not.toContain('data-changed-files');
+    // It stands there, not only under the pointer (H19).
+    expect(html).not.toMatch(/opacity-0|group-hover/u);
   });
 
   it('a work line opens on a click and says whether it is open', () => {
