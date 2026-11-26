@@ -175,27 +175,27 @@ Also: servers of the launch folder's `.mcp.json` join the set (project source; s
 
 W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (the `/` menu's test fixture: 36 built-ins, 10 of the user's and the project's, 30 of eleven plugins, 12 of the account, 8 MCP prompts, plus the four terminal-only built-ins) and rows with a plugin server's tool, a plugin's and the account's skills and a plugin's agent. Scenarios `slash-grouped`, `slash-search`, `slash-fuzzy`, `slash-alias`, `slash-recent`, `ext-chips`; live (fake-claude) `live-chips`, `live-chips-usage`, `live-slash`, `live-slash-recent`.
 
-## Library (W4-06)
+## Library (W4-06, CT-4)
 
-Settings › Tools: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown here and changed in "MCP servers and registries (W4-07)".
+Settings › Tools (docs/design/redesign/context-tools.md 2.7, 2.8): an account's MCP servers, skills, plugins and hooks as rows with a switch and a menu, read from the files, and the Add dialog (MCP server, Skill, Plugin, Hook). Plugin and marketplace changes go through the CLI's own commands (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021); server changes are in "MCP servers and registries (W4-07)"; a switch, a skill and a hook are written by Monolith's settings writer (context-tools.md 6.10).
 
 ### What runs when
 
 | What | When | Starts |
 |---|---|---|
-| Extension folders and settings keys (`library_open`, adapter `extfiles`) | the view opens | nothing |
-| What a click would run (`library_preview`) | a dialog opens, or its scope changes | nothing |
-| `plugin list --json --available`, then `plugin marketplace list --json` (`library_lists`) | Load or Refresh | the CLI, one command at a time |
+| The rows (`tools_open`: settings files, skill folders, known servers, parked hooks) | the page opens, an account is picked, `tools-changed` | nothing |
+| A switch, Remove of a skill or a hook, a hook saved, a skill made (`tools_set`, `tools_remove`, `tools_hook_save`, `tools_skill_create`, `tools_skill_import`) | a click | nothing (a plugin's switch: `plugin enable`/`disable`, once) |
+| What a click would run (`library_preview`) | a plan opens, or its place changes | nothing |
+| `plugin list --json --available`, then `plugin marketplace list --json` (`library_lists`) | Add, Plugin, and "Try again" | the CLI, one command at a time |
 | One change (`library_run`), a plugin's options (`library_options`, `library_options_save`) | the dialog's button | the CLI, once (options: a read, then the save) |
-| `mcp list` (`library_mcp_list`); the probe (`library_mcp_probe`) | their own buttons | the CLI |
+| The probe (`library_mcp_probe`) | "Check" | a chat launch without a message |
 
-- `LISTS_OFFLINE_VERIFIED = false` (adapter `extcli`, mirrored by `lib/library/model.ts`, pinned by a desktop test) until V2 shows that the two lists make no request. While it is false the lists wait for a click, and a change made here patches the rows ("Changed since it was read"). With it true, the view lists on open and after a change. The MCP servers stay a click either way.
-- **Network (C12).** Monolith fetches nothing. The official marketplace is offered once per account (`library.officialOffered.<id>`), and nothing is contacted until the user adds it.
+- **Network (C12).** Monolith fetches nothing. With no marketplace, Add, Plugin offers "Add the official one", and nothing is contacted until the user adds it.
 
 ### A change
 
 1. **Review.** The exact command line from the core (`ext_preview`; the UI never builds arguments), where it runs, what it writes, whether the CLI may go online, and a warning. Scope: user, or local and project when a project is known; project only with the explicit share (`shareRequired`).
-2. **Own setup (D5).** On the adopted default login: "This changes your own Claude Code setup outside Monolith.", before every run. The core refuses without it (`ownSetupConfirm`).
+2. **Own setup (D5).** On the adopted default login the question "Change your own Claude Code setup?" comes once per account and run of the app, before the first change (`components/settings/OwnSetup.svelte`, `stores/ownSetup.svelte.ts`). The core refuses without it (`ownSetup`, `ownSetupConfirm`).
 3. **Run.** One CLI command. It is never cut short: the dialog cannot be closed meanwhile.
 4. **A declared command.** A `shownCommand` is shown in full, with every hidden or control character as `⟨U+XXXX⟩`, above the `--accept-command <sha256>` line that its own click runs. The core accepts only the hash of the CLI's latest report for that account and plugin, once (`commandNotShown`). A command longer than 8,000 characters cannot be accepted here.
 5. **Result.** The CLI's message, options still unset, plugins a removal took along. A change of servers or plugins moves the account's tools epoch: each running chat of the account restarts with it at its user's next message (CT-1).
@@ -217,30 +217,29 @@ Settings › Tools: what an account has, and the changes a click makes, each thr
 - **MCP servers:** from open chats' latest `mcp_status` (no request); the probe (`extprobe`: a chat launch without a message, at most 20 s, whose only writes are `initialize`, the launch's `get_settings` readback and `mcp_status`); and `claude mcp list` as printed. Each has its "as of".
 - **Changed outside Monolith (rule 11):** a Refresh marks plugins and marketplaces that differ from the last lists and that no change made here explains, and says when a chat of the account ran meanwhile. The lists of one app run only.
 
-### IPC (`apps/desktop/src-tauri/src/library.rs`; all in `ipc/acl_commands.rs`)
+### IPC (`apps/desktop/src-tauri/src/{tools,library}.rs`; all in `ipc/acl_commands.rs`)
 
-`library_open`, `library_lists`, `library_preview`, `library_run(profile, project?, action, share, ownSetupConfirmed)`, `library_options`, `library_options_save`, `library_official_dismiss`, `library_mcp_list`, `library_mcp_probe`. Types: `monolith_core::library`. No event kinds. The click-proof scan (`user_actions_come_only_from_click_handlers`) covers every adapter call that runs the CLI; the UI store takes the DOM event and refuses one that is not the user's (`isTrusted`).
+`tools_open`, `tools_set`, `tools_remove`, `tools_hook_read`, `tools_hook_save`, `tools_skill_create`, `tools_skill_import`, `tools_open_file`, `tools_server_read`, `tools_show_file`; `library_lists`, `library_preview`, `library_run(profile, project?, action, share, ownSetupConfirmed)`, `library_options`, `library_options_save`, `library_mcp_probe`. Types: `monolith_core::{tools,library}`. Event `tools-changed`. No event kinds. The click-proof scan (`user_actions_come_only_from_click_handlers`) covers every adapter call that runs the CLI; the UI store takes the DOM event and refuses one that is not the user's (`isTrusted`).
 
 ### Tests, mocks and fake-claude
 
-`crates/runtime-tests/tests/library.rs` (13), adapter `extcli`, `extfiles`, `extprobe`, `lib/library/library.test.ts`. fake-claude's `library.rs` simulates the commands (README "Library (W4-06)"; knobs `FAKE_CLAUDE_LIBRARY_{MARKETS,DELAY_MS,FAIL,NOISE,CATALOG_MOVED}`); a structured chat does not load its installs. Dev mock `library` (`library-changed`), snapshot scenarios `library-*`.
+`crates/runtime-tests/tests/{library,settings_tools}.rs`, adapter `tools`, `skills_admin`, `extcli`, `extprobe`, desktop `tools`, `lib/tools/*.test.ts`, `components/settings/tools/tools.dom.test.ts`. fake-claude's `library.rs` simulates the commands, `plugin update` included (README "Library (W4-06)"; knobs `FAKE_CLAUDE_LIBRARY_{MARKETS,DELAY_MS,FAIL,NOISE,CATALOG_MOVED}`), and `FAKE_CLAUDE_SETTINGS_LAYERS` reports what each layer of settings holds; a structured chat does not load its installs. Dev mock `tools` (flags `stools-*`), snapshot scenes `ref:stools` and `stools-*` (`scripts/ui/tools.mjs`).
 
 ## MCP servers and registries (W4-07)
 
-The library's "MCP servers" tab also adds, signs in to and removes servers, by hand or from a registry (extensions research §3.3, §4.2, §4.3; D5; ADR 0024). The rules of "Library (W4-06)" apply; this section says what is added.
+Add, MCP server adds servers by a paste, by hand or from a registry, and a row's menu signs in to, edits and removes them (extensions research §3.3, §4.2, §4.3; D5; ADR 0024). The rules of "Library (W4-06)" apply; this section says what is added.
 
 ### What runs when
 
 | What | When | Starts or contacts |
 |---|---|---|
-| Which registries are on (`registries_list`) | "Browse registries" | nothing |
+| Which registries are on (`registries_list`) | the first search, the "Registries" menu | nothing |
 | A registry's switch, adding or forgetting an own one (`registry_set`, `registry_add`, `registry_remove`) | a click | nothing |
-| A search, More, "Ask again" (`registry_search`) | a click, only for a registry that is on | one HTTP request, or none within the hour |
-| What adding or removing would run (`library_mcp_plan`, `library_mcp_remove_plan`) | "Review", a removal's dialog | nothing |
-| `mcp add-json <name> - --scope <s> [--client-secret]` (`library_mcp_add`) | the dialog's "Run it" | the CLI, once |
-| `mcp logout <name>` when ticked, then `mcp remove <name> --scope <s>` (`library_mcp_remove`) | "Remove it" | the CLI, once each |
-| `mcp login <name>` (`library_mcp_sign_in`) | "Sign in" in a dialog that shows it | the CLI |
-| `mcp_reconnect` in the account's open chats (`library_mcp_reconnect`) | its button, or a sign-in that ended with 0 | a control request per chat that knows the server |
+| A search (`registry_search`) | Enter in the field, only for a registry that is on ("Allow" turns the first one on) | one HTTP request, or none within the hour |
+| What adding or removing would run (`library_mcp_plan`, `library_mcp_remove_plan`) | "Review", Remove | nothing |
+| `mcp add-json <name> - --scope <s> [--client-secret]` (`library_mcp_add`) | the dialog's "Add" (Edit: Save, after the removal) | the CLI, once |
+| `mcp remove <name> --scope <s>` (`library_mcp_remove`) | Remove in the question | the CLI, once |
+| `mcp login <name>` (`library_mcp_sign_in`) | "Sign in" of a row's menu, or after an add | the CLI |
 
 ### Registries (`apps/desktop/src-tauri/src/registry.rs`)
 
@@ -275,7 +274,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ### Removing and signing in
 
-- **Remove:** offered for rows whose configuration is the user's or the project's own (not plugin servers, connectors or the organization's), for servers added in this run, and by name. `mcp logout` first when ticked (the default for remote servers); a failed sign-out stops there, and removing without it is another plan and another click.
+- **Remove:** a row's menu, for servers whose configuration is the user's or the project's own (not plugin servers, connectors or the organization's): the question, then `mcp remove`. It does not sign out (CT-4; a server's sign-in stays with Claude Code). Edit is Remove and Add in one run; when the add fails, the typed definition stays and Save tries the add again.
 - **Sign in:** `claude mcp login <name>` as in W3-02a (browser mode, or the embedded console), in the account's own folder, or in the trusted project for local and project scopes. One per account. Monolith never sees a token.
 
 ### Policy (C8)
@@ -284,7 +283,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ### Tests, mocks and fake-claude
 
-`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`, `ext-own-setup`; snapshot scenarios `mcp-*`. The scenarios `library-own-setup-double-click`, `library-own-setup-focus`, `library-options-double-click`, `mcp-own-setup-double-click`, `mcp-own-setup-focus`, `mcp-sign-in-double-click`, `ext-signin-own-setup`, `ext-toggle-own-setup` and `ext-toggle-own-setup-done` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
+`crates/runtime-tests/tests/library_mcp.rs`, core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/tools/{servers,store}.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mock `tools`; snapshot scenes `stools-add-server*`. The scenes `stools-own-setup-double-click` and `stools-own-setup-focus` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
 
 ## Decisions taken here
 
