@@ -20,7 +20,7 @@ import type {
   SigningKeyView,
   SshKeyView,
 } from './contract';
-import { commitEmail, kindOfAddress, profileOfEmail, pushHostOf, readAddress } from './model';
+import { commitEmail, profileOfEmail, pushHostOf, readAddress, remoteHost } from './model';
 import type { GitProfilesPort } from './port';
 import { HostFlow, type Prefill } from './signin.svelte';
 
@@ -341,15 +341,25 @@ export class GitProfilesStore {
   signIn(profileId: string | null, prefill: Prefill): void {
     const profile = this.view(profileId) ?? this.profiles[0];
     if (!profile) return this.openSettings();
-    // The remote's address as the core keeps a host's (a URL, `git@host:path`, Azure's organization).
-    const kind = prefill.kind ?? (prefill.address ? kindOfAddress(prefill.address) : null) ?? 'https';
-    const read = prefill.address === undefined ? null : readAddress(kind, prefill.address);
-    const kept = read && 'kept' in read ? read.kept : prefill.address?.trim().toLowerCase();
+    // The remote's host as the dialog takes it (a URL, `git@host:path`, Azure's organization; a host
+    // of no known kind over SSH is one of "Other, over SSH"), then as the core keeps a host's. A
+    // remote reached over SSH needs a key: the dialog starts on one, other ways stay offered.
+    const remote = prefill.address === undefined ? null : remoteHost(prefill.address, prefill.kind);
+    const asked: Prefill = remote
+      ? {
+          ...prefill,
+          kind: remote.kind,
+          address: remote.address,
+          ...(remote.ssh && !prefill.method ? { method: 'sshKey' as const } : {}),
+        }
+      : prefill;
+    const read = asked.address === undefined ? null : readAddress(asked.kind ?? 'https', asked.address);
+    const kept = read && 'kept' in read ? read.kept : asked.address?.trim().toLowerCase();
     const known = profile.hosts.find(
       (h) => h.address.toLowerCase() === kept && (!prefill.kind || h.kind === prefill.kind),
     );
-    if (known) this.flow.again(profile, known, prefill);
-    else this.flow.connect(profile, prefill);
+    if (known) this.flow.again(profile, known, asked);
+    else this.flow.connect(profile, asked);
   }
 
   // ---- Hosts and keys (GP-2) ----

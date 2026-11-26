@@ -355,6 +355,49 @@ describe('GitProfilesStore', () => {
     expect(store.flow.method).toBe('token');
   });
 
+  it('signs in to a remote’s host as the core finds it: SSH on an unknown host, Azure’s organization', async () => {
+    const { port } = fake();
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    // A remote over SSH on a host of no known kind is one of "Other, over SSH", its key asked for.
+    store.signIn('home', { address: 'git@git.corp.example:team/app.git', repo: 'r1', step: 'hostKey' });
+    expect([store.flow.kind, store.flow.address, store.flow.method]).toEqual([
+      'ssh',
+      'git@git.corp.example',
+      'sshKey',
+    ]);
+    expect([store.flow.fixed, store.flow.fixedName, store.flow.readAddress]).toEqual([
+      true,
+      'git.corp.example',
+      'git@git.corp.example',
+    ]);
+    // Over https the same host is a server of no known kind, and its default way is the computer's.
+    store.signIn('home', { address: 'https://git.corp.example/team/app.git', repo: 'r1' });
+    expect([store.flow.kind, store.flow.address, store.flow.addressProblem, store.flow.method]).toEqual([
+      'https',
+      'git.corp.example',
+      null,
+      null,
+    ]);
+    store.signIn('home', {
+      kind: 'azureDevops',
+      address: 'git@ssh.dev.azure.com:v3/contoso/app/app',
+      repo: 'r1',
+    });
+    expect([store.flow.kind, store.flow.readAddress, store.flow.method]).toEqual([
+      'azureDevops',
+      'dev.azure.com/contoso',
+      'sshKey',
+    ]);
+    // A host the profile has, reached over SSH, signs in again and starts on a key; the sign-in it
+    // has stays until a new one is made.
+    store.signIn('work', { kind: 'github', address: 'git@github.com:org/repo.git', repo: 'r1' });
+    expect([store.flow.againHost?.id, store.flow.method]).toEqual(['h1', 'sshKey']);
+    // A way asked for wins (a sign-in that cannot list pull requests).
+    store.signIn('work', { kind: 'github', address: 'git@github.com:org/repo.git', method: 'token' });
+    expect(store.flow.method).toBe('token');
+  });
+
   it('asks Disconnect with what the core says goes, and says why it cannot be said', async () => {
     const plan = vi.fn(() => ok('forget' as const));
     const { port } = fake({ hosts: noHosts({ disconnectPlan: plan }) });
