@@ -2,13 +2,14 @@
 // Nothing else of this folder's stores is made elsewhere.
 
 import { api } from '$lib/ipc/client';
-import { worktrees } from '$lib/stores';
+import { layout, ui, worktrees } from '$lib/stores';
 import { gitApi, type WorktreeRef } from './api';
 import { GitDialogs } from './dialogs.svelte';
 import { errorOf } from './errors';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { removeListed } from './removal';
+import { followSearch } from './search.svelte';
 import { GitStorage } from './storage';
 import { gitUi } from './ui.svelte';
 
@@ -78,6 +79,8 @@ worktrees.listed = {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('focus', () => git.focused());
+  // Search lists the commands that apply to the project in view: it needs that project read.
+  followSearch(git, () => (ui.search.open ? layout.projectId : null));
   // What was typed in the last moments is written before the page goes.
   window.addEventListener('pagehide', () => storage.flush());
 }
