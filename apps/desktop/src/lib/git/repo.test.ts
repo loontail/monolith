@@ -255,6 +255,36 @@ describe('the message', () => {
   });
 });
 
+describe('a project whose folder is not watched any more (5.3)', () => {
+  it('asks for its list again whenever it shows, and on the focus', async () => {
+    const lists: boolean[] = [];
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({
+        gitRepos: (_id, rescan) => {
+          lists.push(rescan);
+          return ok(repoList({ folder: { state: 'none' }, repos: [] }));
+        },
+      }),
+    });
+    const panel = projects.attach('p1');
+    await settle();
+    expect(lists).toEqual([false]);
+    // Another view comes while the watch hears the folder: nothing is read.
+    projects.attach('p1')();
+    projects.focused();
+    expect(lists).toEqual([false]);
+    projects.heard('p1', { kind: 'watchLost', repo: null });
+    const tab = projects.attach('p1');
+    projects.focused();
+    await settle();
+    expect(lists).toEqual([false, true, true]);
+    tab();
+    panel();
+  });
+});
+
 describe('a chat in a worktree (G9)', () => {
   it('shows its worktree in the panel, and the project its own repository', async () => {
     const tree = repoView({

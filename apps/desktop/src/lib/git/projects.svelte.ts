@@ -64,6 +64,8 @@ const UNKNOWN: GitProject = {
 interface Book {
   views: number;
   watch: { id: number | null; ended: boolean } | null;
+  /** The watch does not hear the folder: repositories that come and go are not heard of. */
+  folderLost: boolean;
   loading: Promise<void> | null;
   /** Who waits for the end of the look through the folder. */
   readonly waiting: (() => void)[];
@@ -123,7 +125,7 @@ export class GitProjects {
   #book(id: string): Book {
     let book = this.#books.get(id);
     if (!book) {
-      book = { views: 0, watch: null, loading: null, waiting: [] };
+      book = { views: 0, watch: null, folderLost: false, loading: null, waiting: [] };
       this.#books.set(id, book);
     }
     return book;
@@ -422,8 +424,9 @@ export class GitProjects {
       book.views++;
       if (book.watch === null) {
         book.watch = { id: null, ended: false };
+        book.folderLost = false;
         void this.#watch(id, book.watch);
-      }
+      } else if (book.folderLost) void this.#list(id, true);
       let released = false;
       return () => {
         if (released) return;
@@ -468,6 +471,8 @@ export class GitProjects {
     else if (event.kind === 'watchLost') {
       const lost = event.repo ?? null;
       if (lost !== null) this.#repos.get(lost)?.lost();
+      // The folder: its list is asked for again whenever it shows.
+      else this.#book(id).folderLost = true;
     } else if (event.kind === 'changed') this.#repos.get(event.repo)?.changed(event.what);
     else this.#repos.get(event.repo)?.changed(['fetch', 'refs']);
   }
@@ -475,6 +480,7 @@ export class GitProjects {
   /** The window has the focus again. */
   focused(): void {
     for (const repo of this.#repos.values()) repo.focused();
+    for (const [id, book] of this.#books) if (book.folderLost && book.views > 0) void this.#list(id, true);
   }
 
   #stale(repoId: string): void {
