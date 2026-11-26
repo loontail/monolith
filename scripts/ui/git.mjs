@@ -332,6 +332,21 @@ export const scenes = {
       }),
     ]),
   ),
+  // A tab that opens again shows the graph with the uncommitted changes selected (2.5).
+  'git-reopen': tab('', async (page) => {
+    const selected = () => page.locator('[data-git-rows] [aria-selected="true"]').getAttribute('data-git-row');
+    await ready(page);
+    await row(page, 2).click();
+    await pause(page, 300);
+    same('a commit', (await selected())?.length, 40);
+    await press(page, 'Control+KeyW');
+    await page.locator('[data-git-tab]').waitFor({ state: 'detached', timeout: 5000 });
+    await press(page, 'Control+Shift+KeyG');
+    await ready(page);
+    await pause(page, 300);
+    same('the uncommitted changes', await selected(), 'work');
+    same('the graph', await page.locator('[data-git-rows]').count(), 1);
+  }),
   'git-stash-details': tab('', async (page) => {
     await page.locator('[data-ref-row^="stash"]').click();
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
