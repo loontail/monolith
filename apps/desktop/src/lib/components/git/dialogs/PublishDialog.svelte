@@ -69,7 +69,9 @@
   let nameError = $derived.by(() => {
     if (!host) return null;
     if (named !== '' && !validRepoName(named)) return t('git.dialog.badName');
-    return problem === 'repoExists' && tried?.to.kind === 'host' && tried.to.name === named
+    // The name is taken there: on that host, of that owner.
+    const taken = problem === 'repoExists' && tried?.to.kind === 'host' ? tried.to : null;
+    return taken?.hostId === host.hostId && taken.owner === owned && taken.name === named
       ? t('git.dialog.nameTaken')
       : null;
   });
