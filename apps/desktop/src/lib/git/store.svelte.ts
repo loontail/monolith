@@ -22,7 +22,16 @@ import {
   type RepoDetail,
   type RepoList as Listed,
 } from './api';
-import { listOf, listRepos, statusOf, type Repo, type RepoList, type RepoStatus } from './compat';
+import {
+  CONFLICT_CODES,
+  listOf,
+  listRepos,
+  statusOf,
+  type Repo,
+  type RepoList,
+  type RepoStatus,
+} from './compat';
+import { within } from './model';
 
 /** What may have moved a commit or a ref: the log is read again. */
 const MOVES_REFS: readonly RepoChange[] = ['head', 'refs', 'stash', 'fetch'];
@@ -169,6 +178,26 @@ export class GitStore {
   /** A command's refusal that says the list is out of date: it is read again. */
   staleOn(projectId: string, code: string | null | undefined): void {
     if (code === 'repoUnknown' || code === 'repoRefused') void this.refresh(projectId);
+  }
+
+  /**
+   * Git marks the file at `path` (absolute) as in conflict, in the deepest of the project's listed
+   * repositories that holds it (a file tab's Diff chip reads Merge then).
+   */
+  conflicted(projectId: string | null | undefined, path: string): boolean {
+    const holder = (this.list(projectId)?.repos ?? [])
+      .filter((r) => within(path, r.path))
+      .reduce<Repo | null>(
+        (deepest, r) => (deepest && deepest.path.length >= r.path.length ? deepest : r),
+        null,
+      );
+    const status = holder?.status;
+    if (!holder || !status || status.conflicted === 0) return false;
+    const rel = path
+      .slice(holder.path.replace(/[\\/]+$/u, '').length + 1)
+      .replaceAll('\\', '/')
+      .toLowerCase();
+    return status.files.some((f) => CONFLICT_CODES.has(f.code) && f.path.toLowerCase() === rel);
   }
 
   /** Changed files across the project's repositories (the panel tab's count). */

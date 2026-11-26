@@ -9,6 +9,7 @@ export const editor = area(['file.', 'files.'], {
   'file.mode.edit': 'Edit',
   'file.mode.diff': 'Diff',
   'file.mode.blame': 'Blame',
+  'file.mode.merge': 'Merge',
   'file.waiting': 'Waiting for the agent',
   'file.saving': 'Saving',
   'file.problems': 'Problems',

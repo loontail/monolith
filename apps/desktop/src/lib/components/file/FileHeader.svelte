@@ -21,12 +21,14 @@
     /** The chips. */
     modes: readonly FileMode[];
     mode: FileMode;
+    /** Their words: Diff reads Merge for a file in conflict (git.md 2.10). */
+    labels: Readonly<Record<FileMode, string>>;
     /** The id of what they switch. */
     controls: string;
     onmode: (mode: FileMode) => void;
   }
 
-  let { tab, doc, modes, mode, controls, onmode }: Props = $props();
+  let { tab, doc, modes, mode, labels, controls, onmode }: Props = $props();
   const t = i18n.t;
 
   /** Px of the header under which the folder goes, and the chips become one. */
@@ -40,9 +42,7 @@
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
   /** What is not text has its preview, and nothing to choose. */
   let items = $derived(
-    modes.length > 1 || modes[0] === 'edit'
-      ? modes.map((value) => ({ value, label: t(`file.mode.${value}`) }))
-      : [],
+    modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: labels[value] })) : [],
   );
   let found = $derived(problems.inFile(doc.path));
   let Problem = $derived(found.errors > 0 ? CircleX : TriangleAlert);

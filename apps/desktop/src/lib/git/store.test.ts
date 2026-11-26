@@ -239,6 +239,23 @@ describe('GitStore (W4-04)', () => {
     expect(git.changeCount('p')).toBe(0);
   });
 
+  it('knows a file in conflict by its deepest repository, in any case of its path', async () => {
+    const f = fake([repo('a'), repoView({ id: 'b', key: 'b', path: 'C:\\p\\a\\b', name: 'b', rel: 'a/b' })]);
+    const files = (repoId: string) =>
+      repoId === 'b'
+        ? [change('src/lib.rs', { group: 'conflict', conflict: 'bothChanged' }), change('README.md')]
+        : [change('b/src/lib.rs')];
+    f.api.gitRepo = (id) => ok(repoDetail({ files: files(id), brief: repoBrief({ changed: true }) }));
+    const git = store(f);
+    await git.refresh('p');
+    expect(git.conflicted('p', 'C:\\p\\a\\b\\src\\lib.rs')).toBe(true);
+    expect(git.conflicted('p', 'c:\\P\\A\\B\\SRC\\LIB.RS')).toBe(true);
+    expect(git.conflicted('p', 'C:\\p\\a\\b\\README.md')).toBe(false);
+    expect(git.conflicted('p', 'C:\\p\\a\\b\\src\\main.rs')).toBe(false);
+    expect(git.conflicted('p', 'C:\\elsewhere\\lib.rs')).toBe(false);
+    expect(git.conflicted(null, 'C:\\p\\a\\b\\src\\lib.rs')).toBe(false);
+  });
+
   it('makes a repository on the click, and lists what is there then', async () => {
     const f = fake([]);
     const git = store(f);

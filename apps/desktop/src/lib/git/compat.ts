@@ -155,6 +155,9 @@ const CONFLICT: Record<ConflictKind, string> = {
   addedByThem: 'UA',
 };
 
+/** The two letters of a file in conflict. */
+export const CONFLICT_CODES: ReadonlySet<string> = new Set(Object.values(CONFLICT));
+
 /**
  * A checkout's changes as one entry per file, by path; an untracked file is one of its own (it may
  * be staged as deleted too).
