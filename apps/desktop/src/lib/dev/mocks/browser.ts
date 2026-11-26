@@ -1,22 +1,28 @@
-// DEV ONLY. The browser pane in the dev mocks (W4-08b): an engine in memory behind its own port
-// (`useBrowserPort`). A page is a plain box put over the app at the pane's place, above
-// everything, as the real engine's window is: what the UI draws under it is covered, so the
-// freeze and the cuts are seen. Nothing is fetched and no page runs.
+// DEV ONLY. The browser pane in the dev mocks (docs/design/redesign/browser.md 5.5): an engine in memory
+// behind its own port (`useBrowserPort`). A page is a plain box put over the app at the pane's place,
+// above everything, as the real engine's window is: what the UI draws under it is covered, so the
+// freeze and the holes (a clip path) are seen. Nothing is fetched and no page runs. In the reference's
+// world (`ref`) the pages are those of the pictures: the Sessions page of atlas on localhost:5173, an
+// issue of tracker.example.org, the benchmark report of atlas, and localhost:3000, which does not answer.
 //
 // Flags: `browser` (a page open as Private), `browser-ask` (a page asks for the camera),
-// `browser-dialog` (a page's prompt), `browser-download` (a download asks, one is done),
-// `browser-file` (an HTML file, offline), `browser-web` (with web access), `browser-error` (a page
-// that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
-// profile), `browser-search` (words wait for a search engine), `browser-none` (the profiles are not
-// known), `browser-first` (the first profile alone), `browser-stale` (open pages keep an old
-// setting), `browser-slow` (the profiles are read for a while, and clearing takes its time),
-// `browser-refuse` (no choice can be stored, no site answer read), `browser-unread` (the status
-// cannot be read), `browser-silent` (no site answers).
+// `browser-dialog` (a page's prompt), `browser-confirm` (a page's question), `browser-leave` (a page asks
+// before it is left), `browser-save` (a download asks), `browser-runs` (a download that can run a
+// program asks), `browser-download` (one download is saved, one is done, one failed), `browser-file`
+// (an HTML file, offline), `browser-web` (with web access), `browser-error` (a page that did not load),
+// `browser-guard` (the start guard refuses), `browser-two` (a second tab as a profile), `browser-search`
+// (words wait for a search engine), `browser-none` (the profiles are not known), `browser-first` (the
+// first profile alone), `browser-stale` (open pages keep an old setting), `browser-slow` (the profiles
+// are read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no site
+// answer read), `browser-unread` (the status cannot be read), `browser-silent` (no site answers),
+// `browser-flat` (an engine without holes: a picture under menus too).
 
 import {
   identityKey,
   inputKind,
+  isBlank,
   PRIVATE,
+  ZOOM_STEPS,
   type EngineEvent,
   type Identity,
   type SearchEngine,
@@ -28,10 +34,12 @@ import {
   type BrowserProfile,
   type BrowserResult,
   type BrowserSettings,
+  type PaneHole,
+  type PaneRect,
 } from '$lib/browser/port';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
-import { ATLAS } from './reference';
+import { ATLAS, BILLING } from './reference';
 import { later, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -77,42 +85,96 @@ const SEARCHES: Readonly<Record<SearchEngine, string | null>> = {
   bing: 'https://www.bing.com/search?q=',
 };
 
+/** What a mock page is made of, as the pictures draw it. */
+type Block =
+  | { h: string }
+  | { small: string }
+  | { p: string }
+  | { quote: string }
+  | { rows: readonly (readonly [string, 'running' | 'done' | 'waiting', string])[] }
+  | { bars: readonly number[] };
+
 interface Site {
   title: string;
-  color: string;
-  lines: string[];
+  /** The bar at the top: the brand, the links (the first is the page's), dark (deep) or light. */
+  nav?: { brand: string; links: readonly string[]; deep?: boolean };
+  blocks: readonly Block[];
 }
+
+const SESSIONS: Site = {
+  title: 'Sessions',
+  nav: { brand: 'Atlas', links: ['Sessions', 'Runners', 'Settings'] },
+  blocks: [
+    { h: 'Sessions' },
+    {
+      rows: [
+        ['Map the session runtime', 'running', '2:14'],
+        ['Clamp terminal resize', 'done', '12:40'],
+        ['Review hook responses', 'waiting', '4:02'],
+        ['Port the tray menu', 'running', '1:15'],
+        ['Nightly audit', 'done', '14:02'],
+      ],
+    },
+  ],
+};
+
 const SITES: Readonly<Record<string, Site>> = {
   'localhost:3000': {
     title: 'Issue tracker',
-    color: '#2f6f4f',
-    lines: [
-      'Open issues',
-      '#214 Freeze-frame flickers on resize',
-      '#209 Keep the zoom per site',
-      '#198 Docs',
+    blocks: [
+      { h: 'Open issues' },
+      { p: '#214 Freeze-frame flickers on resize' },
+      { p: '#209 Keep the zoom per site' },
+      { p: '#198 Docs' },
     ],
   },
-  // The page of the approved picture.
-  'localhost:5173': {
-    title: 'Sessions',
-    color: '#2f6fd0',
-    lines: ['Sessions', 'Map the session runtime', 'Clamp terminal resize', 'Port the tray menu'],
+  // The page of the approved pictures.
+  'localhost:5173': SESSIONS,
+  'tracker.example.org': {
+    title: 'Issue 214',
+    nav: { brand: 'Tracker', links: ['Issues', 'Boards'], deep: true },
+    blocks: [
+      { small: 'atlas / 214' },
+      { h: 'Terminal freezes above 1000 columns' },
+      {
+        p: 'The frame is never redrawn after a resize. Steps: open a wide window, start a session, drag the edge.',
+      },
+      { quote: 'Same here on 2.1.330, fixed after clamping.' },
+    ],
   },
   'docs.example.org': {
     title: 'Conpty notes – Docs',
-    color: '#2b4a7f',
-    lines: ['Conpty notes', 'A pseudo console is a pair of pipes and a size.', 'Resizing is a message.'],
+    blocks: [
+      { h: 'Conpty notes' },
+      { p: 'A pseudo console is a pair of pipes and a size.' },
+      { p: 'Resizing is a message.' },
+    ],
   },
   file: {
     title: 'Benchmark report',
-    color: '#6a4a8f',
-    lines: ['Benchmark report', 'Frames drawn by a script of the page: 1 204', 'Chart library: not loaded'],
+    blocks: [
+      { h: 'Benchmark report' },
+      { bars: [96, 92, 84, 73, 61, 50, 41, 33, 30, 33, 40, 50, 61, 73, 84, 92, 96, 95, 88, 77] },
+      { p: 'Replay after re-attach, milliseconds per 1 MB of output.' },
+    ],
   },
 };
 
+/** The words of a page, where Find looks. */
+function textsOf(site: Site): string[] {
+  const out = [...(site.nav ? [site.nav.brand, ...site.nav.links] : [])];
+  for (const b of site.blocks) {
+    if ('rows' in b) for (const row of b.rows) out.push(...row);
+    else if (!('bars' in b)) out.push(Object.values(b)[0] as string);
+  }
+  return out;
+}
+
+const PAGE_FONT = '400 15px/1.55 "Segoe UI", Arial, sans-serif';
+
 function mockPort(world: MockWorld): BrowserPort {
   const flags = world.flags;
+  const ref = flags.has('ref');
   let next = 1;
   let listener: ((events: EngineEvent[], dropped: number) => void) | null = null;
   const tabs = new Map<number, TabInfo>();
@@ -121,8 +183,7 @@ function mockPort(world: MockWorld): BrowserPort {
   /** How often the status was read. */
   let read = 0;
   let profiles = flags.has('browser-none') ? null : flags.has('browser-first') ? FIRST : PROFILES;
-  // In the reference's world the pages of its project open as Work.
-  const choices = new Map<string, string>(flags.has('ref') ? [[ATLAS, 'b2']] : []);
+  const choices = new Map<string, string>();
   let changed: () => void = () => {};
   const told = () => later(30, () => changed());
   let made = 0;
@@ -149,6 +210,11 @@ function mockPort(world: MockWorld): BrowserPort {
     return profiles?.some(same) ? refuse('profileLabelTaken', 'another profile has this name') : null;
   }
 
+  /** What is looked for in a tab, and which of the matches is marked. */
+  const finds = new Map<number, { text: string; active: number }>();
+  /** How large a site is shown, per identity. */
+  const zooms = new Map<string, number>();
+
   // The page's window: over everything, as the real one is.
   const view = document.createElement('div');
   view.dataset.mockPage = '';
@@ -157,26 +223,127 @@ function mockPort(world: MockWorld): BrowserPort {
     display: 'none',
     zIndex: '2147483000',
     background: '#fff',
-    color: '#111',
-    font: '14px system-ui',
+    color: '#1b1f24',
+    font: PAGE_FONT,
     overflow: 'hidden',
   });
   document.body.append(view);
   /** The tab that is on screen. */
   let shown: number | null = null;
-  function draw(info: TabInfo): string[] {
+
+  function draw(info: TabInfo): void {
     const site = siteFor(info);
-    view.style.borderTop = `6px solid ${site.color}`;
-    view.replaceChildren(
-      ...site.lines.map((line, i) => {
-        const p = document.createElement(i === 0 ? 'h1' : 'p');
-        p.textContent = line;
-        p.style.cssText = i === 0 ? 'font-size:22px;margin:24px 32px 12px' : 'margin:8px 32px';
-        return p;
-      }),
-    );
-    return site.lines;
+    // Nothing shows before something has arrived, as in the engine.
+    view.style.display = info.ready ? 'block' : 'none';
+    const find = finds.get(info.id);
+    let match = 0;
+    /** Text, with what is looked for marked. */
+    const text = (words: string): (string | Node)[] =>
+      pieces(words, find?.text ?? '').map((s, n) => {
+        if (n % 2 === 0) return s;
+        const at = document.createElement('mark');
+        at.textContent = s;
+        match += 1;
+        at.style.background = match === find?.active ? '#ff9632' : '#ffff00';
+        return at;
+      });
+    const el = (tag: string, css: string, ...kids: (string | Node)[]) => {
+      const e = document.createElement(tag);
+      e.style.cssText = css;
+      e.append(...kids);
+      return e;
+    };
+    const page = el('div', `zoom: ${info.zoom}%`);
+    if (site.nav) {
+      const { deep } = site.nav;
+      const nav = el(
+        'div',
+        `display:flex;align-items:center;gap:22px;height:56px;padding:0 32px;color:${deep ? '#b9c7d9' : '#5a6470'};${deep ? 'background:#22344d' : 'border-bottom:1px solid #e3e6ea'}`,
+        el(
+          'b',
+          `color:${deep ? '#fff' : '#1b1f24'};font-size:17px;margin-right:12px`,
+          ...text(site.nav.brand),
+        ),
+        ...site.nav.links.map((link, i) =>
+          el('span', i === 0 ? `color:${deep ? '#fff' : '#1b1f24'};font-weight:600` : '', ...text(link)),
+        ),
+      );
+      if (!deep)
+        nav.append(el('i', 'margin-left:auto;width:28px;height:28px;border-radius:50%;background:#cfd6de'));
+      page.append(nav);
+    }
+    const body = el('div', 'padding:30px 32px;max-width:860px');
+    for (const b of site.blocks) {
+      if ('h' in b)
+        body.append(el('h2', 'margin:0 0 18px;font-size:26px;line-height:1.2;font-weight:600', ...text(b.h)));
+      else if ('small' in b)
+        body.append(el('small', 'display:block;color:#5a6470;font-size:13px', ...text(b.small)));
+      else if ('p' in b) body.append(el('p', 'margin:0 0 12px;max-width:62ch', ...text(b.p)));
+      else if ('quote' in b)
+        body.append(
+          el(
+            'p',
+            'margin:0 0 12px;border-left:3px solid #cfd6de;padding-left:14px;color:#454e59',
+            ...text(b.quote),
+          ),
+        );
+      else if ('rows' in b) {
+        const pill = {
+          running: 'background:#e2f3e9;color:#17663a',
+          waiting: 'background:#fdf0d3;color:#7a4f00',
+          done: 'background:#eef1f4;color:#454e59',
+        };
+        const cell = 'padding:12px 0;border-bottom:1px solid #e3e6ea';
+        const table = el('table', 'width:100%;border-collapse:collapse');
+        for (const [name, state, time] of b.rows)
+          table.append(
+            el(
+              'tr',
+              '',
+              el('td', cell, ...text(name)),
+              el(
+                'td',
+                cell,
+                el(
+                  'em',
+                  `font-style:normal;font-size:13px;padding:2px 10px;border-radius:12px;${pill[state]}`,
+                  ...text(state),
+                ),
+              ),
+              el('td', `${cell};text-align:right;color:#5a6470`, ...text(time)),
+            ),
+          );
+        body.append(table);
+      } else {
+        const chart = el(
+          'div',
+          'display:flex;align-items:flex-end;gap:6px;height:220px;max-width:640px;margin-bottom:16px',
+        );
+        for (const h of b.bars) chart.append(el('span', `flex:0 0 26px;height:${h}%;background:#2f7a55`));
+        body.append(chart);
+      }
+    }
+    page.append(body);
+    view.replaceChildren(page);
   }
+  /** The text, cut at the matches: every second piece is one. */
+  function pieces(line: string, text: string): string[] {
+    if (!text) return [line];
+    const out: string[] = [];
+    let rest = line;
+    for (;;) {
+      const at = rest.toLowerCase().indexOf(text.toLowerCase());
+      if (at < 0) return [...out, rest];
+      out.push(rest.slice(0, at), rest.slice(at, at + text.length));
+      rest = rest.slice(at + text.length);
+    }
+  }
+  function matches(info: TabInfo): number {
+    const text = finds.get(info.id)?.text ?? '';
+    return textsOf(siteFor(info)).reduce((n, line) => n + (pieces(line, text).length - 1) / 2, 0);
+  }
+  const zoomKey = (info: Pick<TabInfo, 'identity' | 'url' | 'local'>) =>
+    `${identityKey(info.identity)} ${info.local ? 'file' : new URL(info.url).host}`;
   function siteFor(info: Pick<TabInfo, 'local' | 'url'>): Site {
     if (info.local) return SITES.file as Site;
     let host = '';
@@ -185,7 +352,7 @@ function mockPort(world: MockWorld): BrowserPort {
     } catch {
       // Not an address: the fallback below.
     }
-    return SITES[host] ?? { title: host, color: '#777', lines: [host] };
+    return SITES[host] ?? { title: host, blocks: [{ h: host }] };
   }
 
   /** What was typed as the core reads it, or the code it is refused with. */
@@ -195,7 +362,11 @@ function mockPort(world: MockWorld): BrowserPort {
     if (kind === 'search' && search) return { url: search + encodeURIComponent(text.trim()) };
     if (kind !== 'address') return { code: 'blockedInvalid' };
     if (/claude|openai/u.test(text)) return { code: 'blockedVendor' };
-    return { url: /^(?:[a-z]+:\/\/|about:)/u.test(text) ? text : `http://${text.trim()}/` };
+    if (/^(?:[a-z]+:\/\/|about:)/u.test(text)) return { url: text };
+    // As the pictures have them: the Sessions page and the issue at their own paths.
+    const host = text.trim().replace(/\/$/u, '');
+    if (host === 'localhost:5173') return { url: 'http://localhost:5173/sessions' };
+    return { url: `http://${host}/` };
   }
 
   /** A tab is elsewhere, or otherwise: said, and drawn when it is on screen. */
@@ -214,11 +385,28 @@ function mockPort(world: MockWorld): BrowserPort {
     later(30, () => change(id, { loading: true, error: null }));
     if (flags.has('browser-silent') && !tabs.get(id)?.local) return;
     later(60, () => {
-      const failed = flags.has('browser-error') && !tabs.get(id)?.local;
-      const { title } = siteFor({ local: tabs.get(id)?.local === true, url });
-      const error = failed ? ('notFound' as const) : null;
-      const at = change(id, { url, title: failed ? '' : title, loading: false, error, ...more });
-      if (at) ask(at);
+      const local = tabs.get(id)?.local === true;
+      const host = isBlank(url) ? '' : new URL(url).host;
+      // In the reference's world localhost:3000 does not answer.
+      const failed = !local && ((flags.has('browser-error') && !ref) || (ref && host === 'localhost:3000'));
+      const { title } = siteFor({ local, url });
+      const error = failed ? (ref ? ('refused' as const) : ('notFound' as const)) : null;
+      const identity = tabs.get(id)?.identity ?? PRIVATE;
+      const zoom = isBlank(url) ? 100 : (zooms.get(zoomKey({ identity, url, local })) ?? 100);
+      finds.delete(id);
+      const at = change(id, {
+        url: host === 'tracker.example.org' ? 'https://tracker.example.org/issues/214' : url,
+        title: failed ? '' : title,
+        loading: false,
+        error,
+        zoom,
+        ready: true,
+        document: (tabs.get(id)?.document ?? 0) + 1,
+        ...more,
+        // Nothing to go back to from a page that never came.
+        ...(failed ? { canGoBack: false } : {}),
+      });
+      if (at && !failed) ask(at);
     });
   }
 
@@ -237,10 +425,13 @@ function mockPort(world: MockWorld): BrowserPort {
       canGoForward: false,
       error: null,
       crashed: false,
+      zoom: 100,
+      ready: false,
+      document: 0,
       ...more,
     };
     tabs.set(info.id, info);
-    load(info.id, url);
+    load(info.id, url, isBlank(url) ? {} : { canGoBack: ref });
     return info;
   }
 
@@ -253,47 +444,55 @@ function mockPort(world: MockWorld): BrowserPort {
     }
   }
 
-  /** What the page asks, by flag. */
+  /** What the page asks, and is refused, by flag. */
   function ask(info: TabInfo): void {
+    const host = new URL(info.url).host;
     if (info.local && !info.web.includes('cdn.example.org')) {
-      for (const host of ['cdn.example.org', 'fonts.example.org'])
-        emit({ kind: 'refused', tab: info.id, what: 'request', reason: 'offline', host });
+      for (const name of ['cdn.example.org', 'fonts.example.org'])
+        emit({ kind: 'refused', tab: info.id, what: 'request', reason: 'offline', host: name });
     }
-    if (flags.has('browser-ask') && !info.local)
+    if (host === 'tracker.example.org')
+      emit(
+        { kind: 'refused', tab: info.id, what: 'notification', reason: null, host },
+        { kind: 'refused', tab: info.id, what: 'newWindow', reason: 'newWindow', host },
+      );
+    if (info.local) return;
+    const origin = new URL(info.url).origin;
+    if (flags.has('browser-ask'))
+      emit({
+        kind: 'prompt',
+        prompt: { id: 900, tab: info.id, ask: { kind: 'feature', feature: 'camera', origin } },
+      });
+    const dialog = (id: number, kind: 'prompt' | 'confirm' | 'beforeUnload', message: string, text = '') =>
       emit({
         kind: 'prompt',
         prompt: {
-          id: 900,
+          id,
           tab: info.id,
-          ask: { kind: 'feature', feature: 'camera', origin: new URL(info.url).origin },
+          ask: { kind: 'dialog', dialog: kind, message, defaultText: text, host: new URL(info.url).host },
         },
       });
-    if (flags.has('browser-dialog') && !info.local)
+    if (flags.has('browser-dialog')) dialog(901, 'prompt', 'Name of the new label:', 'conpty');
+    if (flags.has('browser-confirm')) dialog(905, 'confirm', 'Delete the session?');
+    if (flags.has('browser-leave')) dialog(906, 'beforeUnload', '');
+    const download = (id: number, fileName: string, size: number, runs: boolean) =>
       emit({
         kind: 'prompt',
-        prompt: {
-          id: 901,
-          tab: info.id,
-          ask: {
-            kind: 'dialog',
-            dialog: 'prompt',
-            message: 'Name of the new label:',
-            defaultText: 'conpty',
-            host: new URL(info.url).hostname,
-          },
-        },
+        prompt: { id, tab: info.id, ask: { kind: 'download', fileName, host, size, runs } },
       });
-    if (flags.has('browser-download') && !info.local)
+    if (flags.has('browser-save')) download(907, 'trace.zip', 2_516_582, false);
+    if (flags.has('browser-runs')) download(904, 'setup.exe', 18_874_368, true);
+    if (flags.has('browser-download'))
       emit(
         {
           kind: 'download',
           download: {
-            id: 902,
+            id: 908,
             tab: info.id,
-            fileName: 'trace.zip',
-            received: 1_800_000,
-            total: 4_200_000,
-            state: 'running',
+            fileName: 'report.pdf',
+            received: 0,
+            total: 88_000,
+            state: 'failed',
           },
         },
         {
@@ -301,24 +500,21 @@ function mockPort(world: MockWorld): BrowserPort {
           download: {
             id: 903,
             tab: info.id,
-            fileName: 'report.pdf',
+            fileName: 'notes.zip',
             received: 88_000,
             total: 88_000,
             state: 'done',
           },
         },
         {
-          kind: 'prompt',
-          prompt: {
-            id: 904,
+          kind: 'download',
+          download: {
+            id: 902,
             tab: info.id,
-            ask: {
-              kind: 'download',
-              fileName: 'setup.exe',
-              host: new URL(info.url).hostname,
-              size: 12_400_000,
-              runs: true,
-            },
+            fileName: 'trace.zip',
+            received: 1_258_291,
+            total: 2_516_582,
+            state: 'running',
           },
         },
       );
@@ -343,13 +539,23 @@ function mockPort(world: MockWorld): BrowserPort {
           devTools: true,
           smartScreen: true,
           runtimeServices: true,
+          find: true,
+          zoom: true,
+          cutouts: !flags.has('browser-flat'),
+          contextMenu: true,
+          localServers: true,
           trustedInput: false,
           axTree: false,
           networkLog: false,
           responseBodies: false,
           isolatedWorld: false,
         },
-        refusals: [],
+        refusals: flags.has('browser-guard')
+          ? [
+              'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set',
+              'the switch --remote-debugging-port is in the engine’s arguments',
+            ]
+          : [],
         profiles: profiles && [...profiles],
         tabs: [...tabs.values()],
         prompts: [],
@@ -365,7 +571,7 @@ function mockPort(world: MockWorld): BrowserPort {
       if (flags.has('browser-guard'))
         return refuse(
           'browserGuard',
-          'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; MONOLITH_DEV_CDP is on',
+          'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; the switch --remote-debugging-port is in the engine’s arguments',
         );
       // As the core: only Private and a listed profile open.
       if (identity.kind === 'profile' && !profiles?.some((p) => p.id === identity.id))
@@ -398,10 +604,12 @@ function mockPort(world: MockWorld): BrowserPort {
       if (action === 'stop') later(30, () => change(tab, { loading: false }));
       return ok(null);
     },
-    place: async (rect, active) => {
+    place: async (rect, active, holes) => {
       const info = active === null ? undefined : tabs.get(active);
       shown = rect && info ? info.id : null;
-      view.style.display = rect && info ? 'block' : 'none';
+      view.style.display = 'none';
+      // As a region of a window: in a hole, what is below is seen and gets the mouse.
+      view.style.clipPath = rect && holes.length > 0 ? clip(rect, holes) : '';
       if (rect && info) {
         draw(info);
         view.style.left = `${rect.x}px`;
@@ -413,6 +621,46 @@ function mockPort(world: MockWorld): BrowserPort {
     },
     focus: async () => ok(null),
     setChords: async () => ok(null),
+    setTheme: async (scheme) => {
+      view.style.colorScheme = scheme === 'auto' ? 'light dark' : scheme;
+      return ok(null);
+    },
+    check: async (address) =>
+      /claude|openai/u.test(address) ? refuse('blockedVendor', 'the address is blocked') : ok(null),
+    find: async (tab, request) => {
+      const info = tabs.get(tab);
+      if (!info) return refuse('noTab', 'there is no such tab');
+      if (request.kind === 'stop') finds.delete(tab);
+      else if (request.kind === 'start') finds.set(tab, { text: request.text, active: 1 });
+      const find = finds.get(tab);
+      const count = matches(info);
+      if (find) {
+        const step = request.kind === 'next' ? 1 : request.kind === 'previous' ? -1 : 0;
+        find.active = count === 0 ? 0 : ((find.active - 1 + step + count) % count) + 1;
+      }
+      if (shown === tab) draw(info);
+      emit({ kind: 'find', tab, text: find?.text ?? '', active: find?.active ?? 0, count });
+      return ok(null);
+    },
+    zoom: async (tab, percent) => {
+      const info = tabs.get(tab);
+      if (!info) return refuse('noTab', 'there is no such tab');
+      const at = Math.min(Math.max(percent, ZOOM_STEPS[0]), ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 500);
+      if (!isBlank(info.url)) zooms.set(zoomKey(info), at);
+      for (const other of [...tabs.values()])
+        if (!isBlank(other.url) && zoomKey(other) === zoomKey(info)) change(other.id, { zoom: at });
+      return ok(at);
+    },
+    localServers: async (project) => {
+      // The pictures have atlas's and billing-api's.
+      const servers = ref
+        ? [
+            { port: 5173, project: ATLAS },
+            { port: 8080, project: BILLING },
+          ]
+        : world.projects.slice(0, 2).map((p, i) => ({ port: [5173, 3000][i] ?? 80, project: p.id }));
+      return ok(servers.sort((a, b) => Number(b.project === project) - Number(a.project === project)));
+    },
     answer: async (tab, prompt) => {
       emit({ kind: 'promptGone', tab, prompt });
       return ok(null);
@@ -420,19 +668,31 @@ function mockPort(world: MockWorld): BrowserPort {
     capture: async (tab) => {
       const info = tabs.get(tab);
       const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, view.clientWidth);
-      canvas.height = Math.max(1, view.clientHeight);
+      const [width, height] = [Number.parseFloat(view.style.width), Number.parseFloat(view.style.height)];
+      canvas.width = Math.max(2, Math.round(width || 2));
+      canvas.height = Math.max(2, Math.round(height || 2));
       const g = canvas.getContext('2d');
       if (g && info) {
+        const site = siteFor(info);
         g.fillStyle = '#fff';
         g.fillRect(0, 0, canvas.width, canvas.height);
-        g.fillStyle = siteFor(info).color;
-        g.fillRect(0, 0, canvas.width, 6);
-        g.fillStyle = '#111';
-        siteFor(info).lines.forEach((line, i) => {
-          g.font = i === 0 ? 'bold 22px system-ui' : '14px system-ui';
-          g.fillText(line, 32, i === 0 ? 48 : 60 + i * 28);
-        });
+        let y = 0;
+        if (site.nav) {
+          g.fillStyle = site.nav.deep ? '#22344d' : '#e3e6ea';
+          g.fillRect(0, site.nav.deep ? 0 : 55, canvas.width, site.nav.deep ? 56 : 1);
+          g.fillStyle = site.nav.deep ? '#fff' : '#1b1f24';
+          g.font = 'bold 17px "Segoe UI", Arial, sans-serif';
+          g.fillText(site.nav.brand, 32, 34);
+          y = 56;
+        }
+        g.fillStyle = '#1b1f24';
+        textsOf(site)
+          .slice(site.nav ? site.nav.links.length + 1 : 0)
+          .forEach((line, i) => {
+            g.font =
+              i === 0 ? '600 26px "Segoe UI", Arial, sans-serif' : '15px "Segoe UI", Arial, sans-serif';
+            g.fillText(line, 32, y + (i === 0 ? 62 : 70 + i * 30));
+          });
       }
       return ok(canvas.toDataURL('image/png'));
     },
@@ -538,10 +798,27 @@ function mockPort(world: MockWorld): BrowserPort {
   };
 }
 
+/** The shape of a box without its holes, in its own coordinates. */
+function clip(rect: PaneRect, holes: readonly PaneHole[]): string {
+  const n = (value: number | null) => value ?? 0;
+  const box = (x: number, y: number, w: number, h: number, r: number) =>
+    `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}` +
+    `h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+  const cut = holes.map((h) =>
+    box(n(h.x) - n(rect.x), n(h.y) - n(rect.y), n(h.width), n(h.height), n(h.radius)),
+  );
+  return `path(evenodd, "${box(0, 0, n(rect.width), n(rect.height), 0)}${cut.join('')}")`;
+}
+
+/** Flags that open a page of their own on localhost:3000 (outside the reference's world). */
 const PAGES = [
   'browser',
   'browser-ask',
   'browser-dialog',
+  'browser-confirm',
+  'browser-leave',
+  'browser-save',
+  'browser-runs',
   'browser-download',
   'browser-error',
   'browser-guard',
@@ -553,7 +830,11 @@ export const browserMocks: MockArea = {
     'browser-search': 'words in the address bar wait for a search engine',
     'browser-ask': 'a page asks for the camera',
     'browser-dialog': "a page's own prompt",
-    'browser-download': 'a download asks; one runs and one is done',
+    'browser-confirm': "a page's own question",
+    'browser-leave': 'a page asks before it is left',
+    'browser-save': 'a download asks',
+    'browser-runs': 'a download that can run a program asks',
+    'browser-download': 'downloads: one is saved, one is done, one failed',
     'browser-none': 'the profiles are not known: only Private',
     'browser-first': 'the first profile alone',
     'browser-stale': 'open pages keep a setting that was changed',
@@ -566,12 +847,15 @@ export const browserMocks: MockArea = {
     'browser-error': 'a page that did not load',
     'browser-guard': 'the start guard refuses',
     'browser-two': 'a second browser tab as a profile',
+    'browser-flat': 'an engine without holes: a picture under menus and popovers too',
   },
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;
     useBrowserPort(mockPort(world));
     const flags = world.flags;
+    // The reference's world opens its pages itself (`tabs:browser=...`).
+    if (flags.has('ref')) return;
     later(500, () => {
       if (PAGES.some((f) => flags.has(f))) browser.newTab('localhost:3000', PRIVATE);
       if (flags.has('browser-search')) browser.newTab('svelte runes');

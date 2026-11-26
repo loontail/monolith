@@ -6,6 +6,7 @@ import type {
   BlockReason,
   BrowserStatus_Serialize,
   Chord,
+  ColorScheme,
   DownloadInfo_Serialize,
   EngineEvent_Serialize,
   Identity,
@@ -17,6 +18,7 @@ import type {
 } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { codeOfVirtualKey } from '$lib/keys/chord';
+import type { ThemeSetting } from '$lib/theme.svelte';
 
 export type BrowserStatus = BrowserStatus_Serialize;
 export type EngineEvent = EngineEvent_Serialize;
@@ -68,19 +70,52 @@ export function hostOf(address: string): string {
   return siteOf(`https://${address.trim()}`).host;
 }
 
-/** The address in three parts, so the site stands out from the rest. */
-export function addressParts(url: string): { before: string; host: string; after: string } {
+/**
+ * The address as the bar shows it at rest (browser.md 2.2): the site (with its port) stands out, the
+ * rest is faint. `https://` and, for this computer, `http://` are not shown; another site without
+ * encryption keeps its `http://`, which the bar marks.
+ */
+export function displayAddress(url: string): { scheme: string; host: string; rest: string } {
   try {
     const u = new URL(url);
-    if (!u.host) return { before: '', host: '', after: url };
+    if (!u.host) return { scheme: '', host: '', rest: url };
     const at = url.indexOf(u.host);
-    if (at < 0) return { before: '', host: '', after: url };
-    const before = u.protocol === 'https:' ? '' : url.slice(0, at);
-    const after = url.slice(at + u.host.length);
-    return { before, host: u.host, after: after === '/' ? '' : after };
+    if (at < 0) return { scheme: '', host: '', rest: url };
+    const plain = u.protocol === 'http:' && !LOOPBACK.test(u.hostname);
+    const shown = u.protocol === 'https:' || u.protocol === 'http:';
+    const rest = url.slice(at + u.host.length);
+    return {
+      scheme: plain || !shown ? url.slice(0, at) : '',
+      host: u.host,
+      rest: rest === '/' ? '' : rest,
+    };
   } catch {
-    return { before: '', host: '', after: url };
+    return { scheme: '', host: '', rest: url };
   }
+}
+
+/** A file of a project as the bar shows it: its folder, faint, and its name. */
+export function fileParts(path: string): { dir: string; name: string } {
+  const slashes = path.replace(/\\/gu, '/');
+  const at = slashes.lastIndexOf('/');
+  return { dir: slashes.slice(0, at + 1), name: slashes.slice(at + 1) };
+}
+
+/** What the mark before the address says of the page that is there (browser.md 2.2). */
+export type SiteState = 'https' | 'http' | 'certificate' | 'loopback' | 'file' | 'none';
+
+/**
+ * The state of the page that is there: a file of the project, a certificate that is not valid, or
+ * how it is connected. Nothing while nothing has arrived: an address that is being opened says
+ * nothing about a connection.
+ */
+export function siteState(page: { local: boolean; url: string | null; certificate: boolean }): SiteState {
+  if (page.local) return 'file';
+  if (page.certificate) return 'certificate';
+  const { connection } = siteOf(editable(page.url));
+  if (connection === 'secure') return 'https';
+  if (connection === 'plain') return 'http';
+  return connection === 'loopback' ? 'loopback' : 'none';
 }
 
 /** The address bar's text while it has the focus: the page's address, nothing for a blank one. */
@@ -153,13 +188,6 @@ function hasScheme(text: string): boolean {
   return scheme !== undefined && !/^\d+(?:[/?#]|$)/u.test(text.slice(scheme.length));
 }
 
-/** The search engines that are offered; nothing is searched for before one is picked. */
-export const ENGINES: readonly { id: Exclude<SearchEngine, 'ask'>; label: string }[] = [
-  { id: 'duckduckgo', label: 'DuckDuckGo' },
-  { id: 'google', label: 'Google' },
-  { id: 'bing', label: 'Bing' },
-];
-
 /** Something a page asked for and did not get, for the pane's "Blocked" list. */
 export interface Blocked {
   what: Refused;
@@ -201,21 +229,28 @@ export function canBeNamed(host: string): boolean {
   );
 }
 
+/** What a page was refused, by its kind (the site popover's Blocked list). */
 export const REFUSED_LABEL: Readonly<Record<Refused, MessageKey>> = {
-  navigation: 'browser.blocked.navigation',
-  frame: 'browser.blocked.frame',
-  newWindow: 'browser.blocked.newWindow',
-  request: 'browser.blocked.request',
-  download: 'browser.blocked.download',
-  permission: 'browser.blocked.permission',
-  dialog: 'browser.blocked.dialog',
-  certificate: 'browser.blocked.certificate',
-  clientCertificate: 'browser.blocked.clientCertificate',
-  signInPrompt: 'browser.blocked.signInPrompt',
-  externalScheme: 'browser.blocked.externalScheme',
-  notification: 'browser.blocked.notification',
-  screenCapture: 'browser.blocked.screenCapture',
-  saveAs: 'browser.blocked.saveAs',
+  navigation: 'browser.kind.navigation',
+  frame: 'browser.kind.frame',
+  newWindow: 'browser.kind.newWindow',
+  request: 'browser.kind.request',
+  download: 'browser.kind.download',
+  permission: 'browser.kind.permission',
+  dialog: 'browser.kind.dialog',
+  certificate: 'browser.kind.certificate',
+  clientCertificate: 'browser.kind.clientCertificate',
+  signInPrompt: 'browser.kind.signInPrompt',
+  externalScheme: 'browser.kind.externalScheme',
+  notification: 'browser.kind.notification',
+  screenCapture: 'browser.kind.screenCapture',
+  saveAs: 'browser.kind.saveAs',
+  sensors: 'browser.kind.sensors',
+  fileAccess: 'browser.kind.fileAccess',
+  localFonts: 'browser.kind.localFonts',
+  midi: 'browser.kind.midi',
+  windowPlacement: 'browser.kind.windowPlacement',
+  autoplay: 'browser.kind.autoplay',
 };
 
 export const REASON_LABEL: Readonly<Record<BlockReason, MessageKey>> = {
@@ -269,14 +304,14 @@ export function errorKey(code: string | null | undefined): MessageKey {
   return (code ? ERRORS[code] : undefined) ?? 'browser.error.failed';
 }
 
-/** Why a page did not load, in the pane's own view (the engine's error page is off). */
+/** Why a page did not load, in the pane's own words (the engine's error page is off): `{host}` fills. */
 export const LOAD_ERROR: Readonly<Record<NonNullable<TabInfo['error']>, MessageKey>> = {
-  certificate: 'browser.load.certificate',
-  notFound: 'browser.load.notFound',
-  refused: 'browser.load.refused',
-  timeout: 'browser.load.timeout',
-  disconnected: 'browser.load.disconnected',
-  other: 'browser.load.other',
+  certificate: 'browser.page.certificate',
+  notFound: 'browser.page.notFound',
+  refused: 'browser.page.refused',
+  timeout: 'browser.page.timeout',
+  disconnected: 'browser.page.disconnected',
+  other: 'browser.page.other',
 };
 
 export const FEATURE_LABEL: Readonly<Record<SiteFeature, MessageKey>> = {
@@ -287,7 +322,16 @@ export const FEATURE_LABEL: Readonly<Record<SiteFeature, MessageKey>> = {
 };
 
 /** The `key` of a physical key on a US keyboard, where the code does not say it. */
-const KEY_NAMES: Readonly<Record<string, string>> = { Comma: ',', Slash: '/', Backquote: '`' };
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  Comma: ',',
+  Slash: '/',
+  Backquote: '`',
+  Equal: '=',
+  Minus: '-',
+  Numpad0: '0',
+  NumpadAdd: '+',
+  NumpadSubtract: '-',
+};
 
 /** A chord pressed in a page, as the key event the app's own handlers know. */
 export function chordEvent(chord: Chord): KeyboardEventInit | null {
@@ -299,24 +343,85 @@ export function chordEvent(chord: Chord): KeyboardEventInit | null {
 }
 
 /** What the pane itself does with a key (the browser tab is on screen). */
-export type PaneKey = 'address' | 'newTab' | 'reload' | 'devTools' | 'back' | 'forward';
+export type PaneKey =
+  | 'address'
+  | 'newTab'
+  | 'reload'
+  | 'devTools'
+  | 'back'
+  | 'forward'
+  | 'find'
+  | 'findNext'
+  | 'findPrevious'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'zoomReset';
 
-export function paneKey(
-  e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>,
-): PaneKey | null {
-  if (e.metaKey || e.shiftKey) return null;
-  if (e.altKey && !e.ctrlKey) {
+type PaneKeyEvent = Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'> & {
+  key?: string;
+};
+
+/** Plain keys with Ctrl. */
+const WITH_CTRL: Readonly<Record<string, PaneKey>> = {
+  KeyL: 'address',
+  KeyT: 'newTab',
+  KeyR: 'reload',
+  KeyF: 'find',
+  NumpadAdd: 'zoomIn',
+  NumpadSubtract: 'zoomOut',
+  Digit0: 'zoomReset',
+  Numpad0: 'zoomReset',
+};
+
+/**
+ * The sign a key types, wherever the layout has it, as the engine's keys go by it too: plus and
+ * minus are keys of their own on some keyboards and shifted ones on others. Never a letter's or a
+ * digit's key, which stays the app's (Ctrl+1 on a layout that types a plus there).
+ */
+const signOf = (e: PaneKeyEvent): string | undefined => (/^(?:Key|Digit)/u.test(e.code) ? undefined : e.key);
+
+export function paneKey(e: PaneKeyEvent): PaneKey | null {
+  if (e.metaKey) return null;
+  if (e.altKey) {
+    if (e.ctrlKey || e.shiftKey) return null;
     if (e.code === 'ArrowLeft') return 'back';
     return e.code === 'ArrowRight' ? 'forward' : null;
   }
-  if (e.altKey) return null;
   if (e.ctrlKey) {
-    if (e.code === 'KeyL') return 'address';
-    if (e.code === 'KeyT') return 'newTab';
-    return e.code === 'KeyR' ? 'reload' : null;
+    const sign = signOf(e);
+    if (sign === '+' || sign === '=') return 'zoomIn';
+    if (sign === '-') return e.shiftKey ? null : 'zoomOut';
+    return e.shiftKey ? null : (WITH_CTRL[e.code] ?? null);
   }
+  if (e.code === 'F3') return e.shiftKey ? 'findPrevious' : 'findNext';
+  if (e.shiftKey) return null;
   if (e.code === 'F5') return 'reload';
   return e.code === 'F12' ? 'devTools' : null;
+}
+
+/** Whether a pane's key pressed in a page leaves the focus there. */
+export function staysInPage(key: PaneKey | null): boolean {
+  return key !== null && !['address', 'newTab', 'find'].includes(key);
+}
+
+/** The longest text a page is searched for (the engine's `MAX_FIND`). */
+export const MAX_FIND = 256;
+
+/** The sizes a page is shown in, in percent, one step apart. */
+export const ZOOM_STEPS = [
+  25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500,
+] as const;
+
+/** The next size (the wheel leaves one between two steps). */
+export function zoomStep(percent: number, step: 'in' | 'out' | 'reset'): number {
+  if (step === 'reset') return 100;
+  if (step === 'in') return ZOOM_STEPS.find((s) => s > percent) ?? 500;
+  return ZOOM_STEPS.findLast((s) => s < percent) ?? 25;
+}
+
+/** The colours pages are asked for: the app's theme, or the system's. */
+export function colorScheme(theme: ThemeSetting): ColorScheme {
+  return theme === 'system' ? 'auto' : theme;
 }
 
 export interface Rect {
@@ -326,12 +431,20 @@ export interface Rect {
   height: number;
 }
 
-const touches = (a: Rect, b: Rect) =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** Two rectangles share some of their area; one without an area touches nothing. */
+export const touches = (a: Rect, b: Rect): boolean =>
+  a.width > 0 &&
+  a.height > 0 &&
+  b.width > 0 &&
+  b.height > 0 &&
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
 
 /**
- * The pane's rectangle in its slot: whole, minus what stays over it (`cuts`: notices at
- * the bottom). Null when nothing sensible is left.
+ * The pane's rectangle in its slot for an engine that cuts no holes: whole, minus what stays over it
+ * (`cuts`: notices at the bottom). Null when nothing sensible is left.
  */
 export function paneRect(slot: Rect, cuts: readonly Rect[]): Rect | null {
   let { width, height } = slot;
@@ -345,14 +458,53 @@ export function paneRect(slot: Rect, cuts: readonly Rect[]): Rect | null {
   return width < 40 || height < 40 ? null : { x: slot.x, y: slot.y, width, height };
 }
 
-/** Something of the app is over the pane: it is frozen until that closes. */
-export function isCovered(slot: Rect, overlays: readonly Rect[]): boolean {
-  return overlays.some((o) => o.width > 0 && o.height > 0 && touches(slot, o));
-}
-
-/** "1.2 MB of 4 MB" parts for a download. */
+/** How much of a download has arrived, 0 to 1; null while its size is not known. */
 export function downloadShare(d: Pick<DownloadInfo, 'received' | 'total'>): number | null {
   const received = d.received ?? 0;
   if (!d.total || d.total <= 0) return null;
   return Math.min(1, Math.max(0, received / d.total));
+}
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+/** In `unit`s with one decimal, without a decimal that says nothing: "2.4", "18". */
+const inUnit = (bytes: number, unit: number) => (bytes / unit).toFixed(1).replace(/\.0$/u, '');
+
+/** A size as the strips say it: "4.4 GB", "2.4 MB", "18 MB", "88 KB", "512 B". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < MB) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < GB) return `${inUnit(bytes, MB)} MB`;
+  return `${inUnit(bytes, GB)} GB`;
+}
+
+/** What has arrived of a download, in the unit of its whole size: "1.2" of "2.4 MB". */
+export function sizeDone(received: number, total: number): string {
+  if (total >= GB) return inUnit(received, GB);
+  if (total >= MB) return inUnit(received, MB);
+  if (total >= 1024) return String(Math.round(received / 1024));
+  return String(received);
+}
+
+/**
+ * Whether the pane's own keys act on an event (browser.md 2.12): one that came from a page, or one
+ * typed in the browser's view, or any while the page stands alone. Beside a chat the chat's column
+ * keeps its keys.
+ */
+export function paneHasKeys(beside: boolean, fromPage: boolean): boolean {
+  if (fromPage || !beside) return true;
+  const at = typeof document === 'undefined' ? null : document.activeElement;
+  return at instanceof Element && at.closest('[data-browser-view]') !== null;
+}
+
+/**
+ * Whether an Esc of the app's own stops the loading page of the view `id` (browser.md 2.12): the
+ * focus is in that view, or nowhere, as after going from the address. An Esc on a control elsewhere,
+ * the side bar's or the tabs', is that control's.
+ */
+export function escInView(id: string): boolean {
+  const at = typeof document === 'undefined' ? null : document.activeElement;
+  if (!at || at === at.ownerDocument.body) return true;
+  return at.closest<HTMLElement>('[data-browser-view]')?.dataset.browserView === id;
 }

@@ -7,7 +7,7 @@
   import { git, gitDialogs, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
-  import { openWorktree } from '$lib/git/open';
+  import { openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -144,6 +144,8 @@
         repo.select({ kind: 'work' });
         repo.dismiss();
         if (first) repo.open({ kind: 'conflict', path: first.path });
+        // The panel has no centre of its own: the Git tab shows them.
+        if (look === 'notice') openRepo(projectId, repo, true);
         break;
       }
       case 'longPaths':
@@ -179,10 +181,13 @@
     });
   }
 
-  function showStash() {
+  async function showStash() {
+    repo.dismiss();
+    if (!repo.refs) await repo.needRefs();
     const oid = repo.refs?.stashes[0]?.oid;
     if (oid) repo.select({ kind: 'stash', oid });
-    repo.dismiss();
+    // The panel has no column for it: the Git tab shows its details.
+    if (look === 'notice') openRepo(projectId, repo, oid !== undefined);
   }
 
   const list = (names: readonly string[]) => names.map(visibleText).join(', ');
@@ -277,7 +282,7 @@
       { off },
     )}
   {:else if strip?.kind === 'waiting'}
-    {@render button(t('git.strip.showStash'), showStash, { quiet: true })}
+    {@render button(t('git.strip.showStash'), () => void showStash(), { quiet: true })}
   {:else if strip?.kind === 'submodules'}
     {@const paths = [...strip.paths]}
     {@render button(t('git.strip.update'), () => void repo.act({ op: 'submoduleUpdate', paths }), {

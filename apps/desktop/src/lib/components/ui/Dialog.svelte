@@ -21,6 +21,7 @@
     size = 'lg',
     kind = 'dialog',
     placement = 'centre',
+    steady = false,
     initialFocus = 'first',
     busy = false,
     settleMs = 0,
@@ -61,6 +62,8 @@
   let body = $state<HTMLElement>();
   let footer = $state<HTMLElement>();
   let back: HTMLElement[] = [];
+  /** Px from the window's top where a steady dialog stays; null while it is centred. */
+  let top = $state<number | null>(null);
 
   // Before its content is there: a field in it takes the focus as soon as it is, and what floats over
   // the page would float over it, and hear Esc after it.
@@ -74,6 +77,20 @@
     if (!open) return;
     gate.show();
     return () => gate.hide();
+  });
+
+  // Once it is placed, a steady dialog keeps its top: where its centre is, less half its height
+  // (it may still be zooming in).
+  $effect(() => {
+    top = null;
+    if (!open || !steady || placement !== 'centre' || !content) return;
+    void size;
+    const panel = content;
+    const frame = requestAnimationFrame(() => {
+      const box = panel.getBoundingClientRect();
+      top = Math.max(0, Math.round(box.top + box.height / 2 - panel.offsetHeight / 2));
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   function safe(): HTMLElement | undefined {
@@ -116,8 +133,9 @@
     <Dialog.Overlay
       class={[
         'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-        placement === 'top' ? 'items-start pt-24' : 'items-center',
+        placement === 'top' ? 'items-start pt-24' : top !== null ? 'items-start' : 'items-center',
       ]}
+      style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
       data-own-esc
       {@attach overlay('dialog', RADIUS)}
@@ -136,6 +154,8 @@
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
             class={cn(panel({ size, placement }), className)}
+            style:max-height={top === null ? undefined : `calc(100vh - ${top}px - 24px)`}
+            data-steady={top === null ? undefined : ''}
           >
             <Dialog.Title class={placement === 'top' ? 'sr-only' : 'shrink-0 text-dialog'}>
               {title}

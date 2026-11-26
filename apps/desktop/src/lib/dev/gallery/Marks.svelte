@@ -17,7 +17,7 @@
     type ProfileRingProps,
     type RefPillProps,
   } from '$lib/components/ui';
-  import { ACCOUNT_COLORS, AUTHOR_RINGS, hostLetter, RING_COLORS, type HostKind } from '$lib/identity';
+  import { AVATAR_COLORS, AUTHOR_RINGS, hostLetter, RING_COLORS, type HostKind } from '$lib/identity';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';
 
@@ -68,7 +68,7 @@
 
 <Row name="accounts">
   {#each AVATARS as size, i (size)}
-    <AccountAvatar letter="P" color={ACCOUNT_COLORS[i] ?? ACCOUNTS[0]} {size} data-measure="avatar-{size}" />
+    <AccountAvatar letter="P" color={AVATAR_COLORS[i] ?? ACCOUNTS[0]} {size} data-measure="avatar-{size}" />
   {/each}
   <AccountAvatar letter="W" color={ACCOUNTS[1]} label="Claude Work" />
   <AccountAvatar letter="?" color="nonsense" label="A colour that is none" />

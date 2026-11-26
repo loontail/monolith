@@ -20,7 +20,16 @@ import type {
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { WorktreesStore } from '$lib/stores/worktrees.svelte';
-import { baseOf, canRemove, folderFor, orderedChecks, toggled } from './model';
+import {
+  baseOf,
+  canRemove,
+  firstChoice,
+  folderFor,
+  keptChoice,
+  orderedChecks,
+  sameRemoval,
+  toggled,
+} from './model';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string, message = code): Result<never> => ({
@@ -48,7 +57,7 @@ function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
     location: 'monolithHome',
     hooksDir: 'C:\\src\\repo\\.githooks',
     hooksPathSetting: '.githooks',
-    hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout' }],
+    hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout', sha: 'a'.repeat(64) }],
     trusted: true,
     includes: ['.env'],
     includesTotal: 1,
@@ -113,6 +122,42 @@ describe('worktree model (W2-11)', () => {
     expect(toggled([], 'outsideSessions', ['outsideSessions'])).toEqual(['outsideSessions']);
     expect(toggled(['outsideSessions'], 'outsideSessions', ['outsideSessions'])).toEqual([]);
     expect(toggled([], 'locked', ['outsideSessions'])).toEqual([]);
+  });
+
+  it('knows two runs of the checks that found the same, in any order', () => {
+    const shown = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
+    const again = removal([check('outsideSessions', 'unknown'), check('changes', 'ok')]);
+    expect(sameRemoval(shown, again)).toBe(true);
+    expect(sameRemoval(shown, removal([check('changes', 'blocks', 1, ['a.rs'])]))).toBe(false);
+    expect(
+      sameRemoval(shown, removal([check('changes', 'warns'), check('outsideSessions', 'unknown')])),
+    ).toBe(false);
+    expect(sameRemoval(shown, { ...shown, needsConfirm: [] })).toBe(false);
+  });
+
+  it('keeps what the user chose when the same request is read again', () => {
+    const first = planOf();
+    const again = planOf({ branch: 'monolith/birch-9a1', name: 'birch-9a1' });
+    expect(firstChoice(first, null)).toEqual({
+      mode: 'new',
+      name: 'monolith/cedar-3f2',
+      base: 'main',
+      existing: null,
+    });
+    // Typed and picked: they stay, though the plan names another branch.
+    const typed = { mode: 'new' as const, name: 'fix/rounding', base: 'feature', existing: null };
+    expect(keptChoice(typed, first.branch, again, null)).toEqual(typed);
+    const picked = { mode: 'existing' as const, name: first.branch, base: 'main', existing: 'feature' };
+    expect(keptChoice(picked, first.branch, again, null)).toEqual({ ...picked, name: again.branch });
+    // What the plan no longer offers goes back to its default; the commit a request started from stays.
+    const gone = planOf({ ...again, bases: [{ name: 'main', current: true, upstream: null }] });
+    expect(keptChoice(typed, first.branch, gone, null)).toEqual({ ...typed, base: 'main' });
+    expect(keptChoice({ ...picked, base: 'a1b2c3d' }, first.branch, gone, 'a1b2c3d')).toEqual({
+      ...picked,
+      name: again.branch,
+      base: 'a1b2c3d',
+      existing: null,
+    });
   });
 
   it('lists blocking checks first, then those to confirm, warnings, then passes', () => {
@@ -267,7 +312,7 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.create).not.toHaveBeenCalled();
     expect(d.start).not.toHaveBeenCalled();
     expect(await store.confirmCreate(NEW, 'main')).toBe(true);
-    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', null, NEW, 'main');
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', null, NEW, 'main', ['a'.repeat(64)]);
     expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
     expect(store.create).toBeNull();
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
@@ -308,6 +353,30 @@ describe('WorktreesStore (W2-11)', () => {
     expect(store.homeOf('p1').ready).toBeNull();
   });
 
+  it('a create refused because a hook changed since the dialog shows the hooks read again', async () => {
+    const hook = (sha: string) => ({
+      name: 'post-checkout',
+      path: 'C:\\src\\repo\\.githooks\\post-checkout',
+      sha,
+    });
+    const plan = vi
+      .fn<Runtime['worktrees']['plan']>()
+      .mockResolvedValueOnce(ok(planOf()))
+      .mockResolvedValueOnce(ok(planOf({ hooks: [hook('b'.repeat(64))] })));
+    const create = vi.fn<Runtime['worktrees']['create']>(async () =>
+      refused('hooksChanged', 'the hook changed'),
+    );
+    const rt = worktreeRuntime({ plan, create });
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    await store.begin(request());
+    expect(await store.confirmCreate(NEW, 'main')).toBe(false);
+    expect(create).toHaveBeenCalledWith('p1', null, NEW, 'main', ['a'.repeat(64)]);
+    expect(store.create?.error?.code).toBe('hooksChanged');
+    expect(store.create?.plan?.hooks).toEqual([hook('b'.repeat(64))]);
+    expect(d.start).not.toHaveBeenCalled();
+  });
+
   it('a create refused for trust keeps the dialog with the reason', async () => {
     const rt = worktreeRuntime({ create: vi.fn(async () => refused('trustRequired', 'not trusted')) });
     const d = deps();
@@ -346,8 +415,9 @@ describe('WorktreesStore (W2-11)', () => {
     const rt = worktreeRuntime();
     const store = new WorktreesStore(() => rt, deps());
     const fresh = removal([check('changes', 'blocks', 1, ['a.rs']), check('outsideSessions', 'unknown')]);
+    const first = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
     const listed = {
-      check: vi.fn(async () => ok(removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]))),
+      check: vi.fn(async () => ok(first)),
       remove: vi
         .fn<NonNullable<WorktreesStore['listed']>['remove']>()
         .mockResolvedValueOnce(ok(fresh))
@@ -363,7 +433,7 @@ describe('WorktreesStore (W2-11)', () => {
     store.toggleConfirm('outsideSessions');
     // Git found other checks: they show, and nothing more happens until the next click.
     expect(await store.confirmRemove()).toBe(false);
-    expect(listed.remove).toHaveBeenCalledWith('r1', target.path, ['outsideSessions']);
+    expect(listed.remove).toHaveBeenCalledWith('r1', target.path, ['outsideSessions'], first);
     expect(store.removal?.check).toBe(fresh);
     expect(store.canRemove()).toBe(false);
     const shown = store.removal;
@@ -405,7 +475,11 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
       ...notConnected,
       available: true,
       sessions: { ...notConnected.sessions, start, send },
-      trust: { status: vi.fn(async () => ok(trust(false))), accept: vi.fn(async () => ok(trust(true))) },
+      trust: {
+        ...notConnected.trust,
+        status: vi.fn(async () => ok(trust(false))),
+        accept: vi.fn(async () => ok(trust(true))),
+      },
     };
     const hooks = {
       reloadSessions: vi.fn(async () => {}),
@@ -451,7 +525,7 @@ describe('the worktree dev mocks (W2-11)', () => {
   it('refuse a create before the project trust and a dirty removal', async () => {
     const untrusted = world('worktree', 'worktree-untrusted').runtime();
     expect(
-      await untrusted.worktrees.create('mockp1', null, { kind: 'new', name: 'aspen-41c' }, 'main'),
+      await untrusted.worktrees.create('mockp1', null, { kind: 'new', name: 'aspen-41c' }, 'main', []),
     ).toMatchObject({
       error: { code: 'trustRequired' },
     });

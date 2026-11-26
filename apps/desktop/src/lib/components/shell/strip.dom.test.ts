@@ -113,6 +113,15 @@ describe('a tab', () => {
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
+    // The dot stands where the close mark does, on a tab that is not active too: the name keeps
+    // the room of both.
+    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
+    expect(room(name)).toBe(true);
+    layout.activate('chat');
+    await settle();
+    expect([room(name), room(tab(A))]).toEqual([true, false]);
+    layout.activate('file:untitled:1');
+    await settle();
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
     expect(ids()).toContain('file:untitled:1');
     expect(untitled.asking.map((t) => t.id)).toEqual(['file:untitled:1']);
@@ -175,6 +184,32 @@ describe('the keys', () => {
     tab(targetId('file', target('b.rs'))).focus();
     await press('Enter');
     expect(layout.tabs.at(-1)?.preview).toBe(false);
+  });
+});
+
+describe('too many tabs', () => {
+  it('fade the edge that has tabs beyond it', async () => {
+    const list = $('[data-tab-strip]');
+    Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
+    // happy-dom lays nothing out, so it would keep the strip unscrolled.
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    const fades = async (to: number) => {
+      list.scrollLeft = to;
+      list.dispatchEvent(new Event('scroll'));
+      await settle();
+      return (['l', 'r'] as const).filter((edge) =>
+        [...list.classList].some((name) => name.startsWith(`mask-${edge}-from-`)),
+      );
+    };
+    expect(await fades(0)).toEqual(['r']);
+    expect(await fades(200)).toEqual(['l', 'r']);
+    expect(await fades(600)).toEqual(['l']);
   });
 });
 

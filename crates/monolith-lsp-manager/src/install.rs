@@ -1,8 +1,11 @@
 //! One install, start to end (ADR 0014): download every asset into `.partial`, verify it
-//! (the catalog's hash, then each publisher check), extract with caps, run `npm ci` from the
-//! shipped lockfile when the entry needs it, write install.json and rename the folder into
-//! place. Any failure, a cancel included, leaves nothing installed and nothing in `.partial`
-//! (the staging folder is removed when it drops).
+//! (the catalog's or the lockfile's hash, then each publisher check) and extract it with caps, or
+//! have the user's Go build the module; write install.json and rename the folder into place. Any
+//! failure, a cancel included, leaves nothing installed and nothing in `.partial` (the staging
+//! folder is removed when it drops).
+//!
+//! The packages of a lockfile are fetched and unpacked here, one by one, each checked against its
+//! sha512: npm does not run, so no package's script does either.
 
 use std::fs::File;
 use std::io::{BufWriter, Read};
@@ -12,17 +15,17 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::catalog::{Check, Format, Server};
+use crate::catalog::{self, Check, Format, Server};
 use crate::extract::{self, Caps, FileEntry};
 use crate::grant::UserClick;
 use crate::net::{Fetcher, Limits, NetError};
 use crate::store::{AssetRecord, INSTALL_SCHEMA, InstallRecord, Store, now_ms};
 use crate::verify::{self, HashingWriter, VerifyError};
 
-/// The cap of an asset whose size the source did not publish (an npm update).
+/// The cap of a package whose size the lockfile does not name.
 pub const UNKNOWN_SIZE_CAP: u64 = 256 << 20;
-/// The time cap of `npm ci`.
-pub const NPM_TIME: Duration = Duration::from_secs(15 * 60);
+/// The time cap of `go install`.
+pub const GO_TIME: Duration = Duration::from_secs(30 * 60);
 
 /// One file to fetch and check.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +37,8 @@ pub struct PlanAsset {
     pub sha256: Option<String>,
     pub integrity: Option<String>,
     pub format: Format,
-    pub package: Option<String>,
+    /// Where an npm tarball's content goes (`node_modules/<package>`).
+    pub dest: Option<String>,
     pub checks: Vec<Check>,
 }
 
@@ -43,30 +47,55 @@ pub struct PlanAsset {
 pub struct Plan {
     pub version: String,
     pub assets: Vec<PlanAsset>,
-    /// `catalog` or `update`.
-    pub origin: &'static str,
+    /// Bytes to fetch, as the catalog has them.
+    pub total: u64,
+    /// The packages of the shipped lockfile.
+    pub lockfile: bool,
 }
 
 impl Plan {
-    /// The catalog's pinned assets for `platform`.
-    pub fn from_catalog(server: &Server, platform: crate::catalog::Platform) -> Plan {
-        Plan {
-            version: server.version.clone(),
-            assets: server
-                .assets_for(platform)
-                .into_iter()
-                .map(|a| PlanAsset {
-                    name: a.name.clone(),
-                    url: a.url.clone(),
-                    size: Some(a.size),
-                    sha256: a.sha256.clone(),
-                    integrity: a.integrity.clone(),
-                    format: a.format,
-                    package: a.package.clone(),
-                    checks: a.checks.clone(),
-                })
-                .collect(),
-            origin: "catalog",
+    /// What the catalog installs of `server` on `platform`.
+    pub fn from_catalog(server: &Server, platform: catalog::Platform) -> Result<Plan, InstallError> {
+        let total = server.download_size(platform);
+        if server.npm.is_some() {
+            return Plan::of_lockfile(&server.version, catalog::lockfile(&server.id).unwrap_or_default(), total);
+        }
+        let assets = server.assets_for(platform).into_iter().map(PlanAsset::asset).collect();
+        Ok(Plan { version: server.version.clone(), assets, total, lockfile: false })
+    }
+
+    /// The packages of a lockfile, `total` bytes of them.
+    pub fn of_lockfile(version: &str, lock: &str, total: u64) -> Result<Plan, InstallError> {
+        let packages = catalog::lock_packages(lock).map_err(InstallError::Lockfile)?;
+        let assets = packages.into_iter().map(PlanAsset::package).collect();
+        Ok(Plan { version: version.to_string(), assets, total, lockfile: true })
+    }
+}
+
+impl PlanAsset {
+    fn asset(a: &catalog::Asset) -> PlanAsset {
+        PlanAsset {
+            name: a.name.clone(),
+            url: a.url.clone(),
+            size: Some(a.size),
+            sha256: a.sha256.clone(),
+            integrity: a.integrity.clone(),
+            format: a.format,
+            dest: a.package.as_ref().map(|p| format!("node_modules/{p}")),
+            checks: a.checks.clone(),
+        }
+    }
+
+    fn package(p: catalog::LockPackage) -> PlanAsset {
+        PlanAsset {
+            name: p.url.rsplit('/').next().unwrap_or_default().to_string(),
+            url: p.url,
+            size: None,
+            sha256: None,
+            integrity: Some(p.integrity),
+            format: Format::Npm,
+            dest: Some(p.path),
+            checks: Vec::new(),
         }
     }
 }
@@ -78,8 +107,7 @@ impl Plan {
 pub enum Phase {
     Downloading,
     Verifying,
-    Extracting,
-    /// `npm ci` from the shipped lockfile.
+    /// Unpacking, or building with the user's Go.
     Installing,
     Done,
 }
@@ -105,8 +133,10 @@ pub enum InstallError {
     Cancelled,
     #[error("{0}")]
     RuntimeMissing(String),
-    #[error("npm could not install the server: {0}")]
-    Npm(String),
+    #[error("the lockfile cannot be used: {0}")]
+    Lockfile(String),
+    #[error("go install failed: {0}")]
+    Go(String),
     #[error("cannot write the store: {0}")]
     Io(String),
 }
@@ -119,7 +149,8 @@ impl InstallError {
             InstallError::Verify(e) => e.code(),
             InstallError::Extract(e) => e.code(),
             InstallError::RuntimeMissing(_) => "runtimeMissing",
-            InstallError::Npm(_) => "npmFailed",
+            InstallError::Lockfile(_) => "lockfile",
+            InstallError::Go(_) => "goFailed",
             InstallError::Io(_) => "io",
         }
     }
@@ -129,59 +160,53 @@ fn io(e: std::io::Error) -> InstallError {
     InstallError::Io(e.to_string())
 }
 
-/// What `npm ci` needs: the pinned Node's `node.exe` and `npm-cli.js`, the lockfile and the
-/// package.json to install, the environment.
-pub struct NpmJob<'a> {
-    pub node: PathBuf,
-    pub npm_cli: PathBuf,
-    pub package_json: &'a str,
-    pub lockfile: &'a str,
-    pub registry: &'a str,
-    /// The package whose `package.json` must be present afterwards.
-    pub package: &'a str,
+/// What `go install` needs: the user's `go.exe`, the module with its version, the environment.
+pub struct GoJob {
+    pub go: PathBuf,
+    /// `<module>@v<version>`.
+    pub target: String,
+    /// The program it makes, relative to the install folder.
+    pub program: String,
     /// The environment block (already filtered with `server_env`).
     pub env: Vec<(String, String)>,
-    /// npm's cache (inside the store).
-    pub cache: PathBuf,
 }
 
-/// `npm ci`'s command line: always `--ignore-scripts` (no install script runs), no audit, no
-/// fund, no update notifier (npm's own network check), only the catalog's registry, and empty
-/// user and global configs so no `.npmrc` redirects it.
-pub fn npm_ci_args(npm_cli: &Path, registry: &str, empty_config: &Path, cache: &Path) -> Vec<String> {
-    vec![
-        npm_cli.to_string_lossy().into_owned(),
-        "ci".into(),
-        "--ignore-scripts".into(),
-        "--no-audit".into(),
-        "--no-fund".into(),
-        "--no-update-notifier".into(),
-        "--omit=dev".into(),
-        "--no-progress".into(),
-        "--loglevel=error".into(),
-        format!("--registry={registry}"),
-        format!("--userconfig={}", empty_config.to_string_lossy()),
-        format!("--globalconfig={}", empty_config.to_string_lossy()),
-        format!("--cache={}", cache.to_string_lossy()),
-    ]
+/// `go install`'s arguments: the pinned version, and a module cache whose files can be deleted.
+pub fn go_args(target: &str) -> Vec<String> {
+    ["install", "-modcacherw", target].map(str::to_string).to_vec()
 }
 
-/// npm's environment: the filtered block without any `npm_config_*` the user set, plus the
-/// same settings as the arguments.
-pub fn npm_env(base: &[(String, String)], registry: &str) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> =
-        base.iter().filter(|(k, _)| !k.to_ascii_lowercase().starts_with("npm_config_")).cloned().collect();
-    env.extend([
-        ("npm_config_ignore_scripts".to_string(), "true".to_string()),
-        ("npm_config_update_notifier".to_string(), "false".to_string()),
-        ("npm_config_audit".to_string(), "false".to_string()),
-        ("npm_config_fund".to_string(), "false".to_string()),
-        ("npm_config_registry".to_string(), registry.to_string()),
-    ]);
+/// Go's environment: the filtered block without the user's own settings of Go, and with ours. The
+/// module comes only from the proxy and is checked against the checksum database; no version
+/// control program, C compiler or other toolchain is started; everything it keeps is under `work`.
+pub fn go_env(base: &[(String, String)], bin: &Path, work: &Path) -> Vec<(String, String)> {
+    let go_s = |name: &str| {
+        let name = name.to_ascii_uppercase();
+        name.starts_with("GO") || name.starts_with("CGO_")
+    };
+    let mut env: Vec<(String, String)> = base.iter().filter(|(k, _)| !go_s(k)).cloned().collect();
+    let mut set = |name: &str, value: &str| env.push((name.to_string(), value.to_string()));
+    for (name, value) in [
+        ("GOENV", "off"),
+        ("GOFLAGS", ""),
+        ("GOTOOLCHAIN", "local"),
+        ("GOPROXY", "https://proxy.golang.org"),
+        ("GOSUMDB", "sum.golang.org"),
+        ("GOVCS", "*:off"),
+        ("GOWORK", "off"),
+        ("GO111MODULE", "on"),
+        ("CGO_ENABLED", "0"),
+    ] {
+        set(name, value);
+    }
+    set("GOBIN", &bin.to_string_lossy());
+    for (name, folder) in [("GOPATH", "path"), ("GOCACHE", "cache"), ("GOMODCACHE", "mod")] {
+        set(name, &work.join(folder).to_string_lossy());
+    }
     env
 }
 
-/// Every file under `root` with its hash (after `npm ci`, which wrote them).
+/// Every file under `root` with its hash (after a build, which wrote them).
 pub fn hash_tree(root: &Path) -> Result<Vec<FileEntry>, InstallError> {
     extract::assert_no_links(root)?;
     let mut out = Vec::new();
@@ -207,20 +232,19 @@ pub fn hash_tree(root: &Path) -> Result<Vec<FileEntry>, InstallError> {
     Ok(out)
 }
 
-fn run_npm(job: &NpmJob<'_>, tree: &Path, cancel: &AtomicBool) -> Result<(), InstallError> {
-    std::fs::write(tree.join("package.json"), job.package_json).map_err(io)?;
-    std::fs::write(tree.join("package-lock.json"), job.lockfile).map_err(io)?;
-    let empty = tree.join(".npmrc-empty");
-    std::fs::write(&empty, b"").map_err(io)?;
-    std::fs::create_dir_all(&job.cache).map_err(io)?;
-    let args = npm_ci_args(&job.npm_cli, job.registry, &empty, &job.cache);
+/// Builds the module into `<tree>\bin`; what Go keeps meanwhile is in `work`, in the staging folder.
+fn run_go(job: &GoJob, tree: &Path, work: &Path, cancel: &AtomicBool) -> Result<(), InstallError> {
+    let bin = tree.join("bin");
+    for dir in [&bin, &work.to_path_buf()] {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
     let config = monolith_pty::process::PipeConfig::new(
-        job.node.clone(),
-        args,
-        npm_env(&job.env, job.registry),
-        tree.to_path_buf(),
+        job.go.clone(),
+        go_args(&job.target),
+        go_env(&job.env, &bin, work),
+        work.to_path_buf(),
     );
-    let child = monolith_pty::process::PipeChild::spawn(&config).map_err(|e| InstallError::Npm(e.to_string()))?;
+    let child = monolith_pty::process::PipeChild::spawn(&config).map_err(|e| InstallError::Go(e.to_string()))?;
     drop(child.take_stdin());
     // Output is kept only for the error message (capped), never logged.
     let tail = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
@@ -236,37 +260,36 @@ fn run_npm(job: &NpmJob<'_>, tree: &Path, cancel: &AtomicBool) -> Result<(), Ins
                 }
                 let mut t = tail.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 t.extend_from_slice(&buf[..n]);
-                let over = t.len().saturating_sub(8192);
+                let over = t.len().saturating_sub(2048);
                 t.drain(..over);
             }
         }));
     }
     let started = Instant::now();
     let code = loop {
-        if let Some(code) = child.wait(Some(Duration::from_millis(200))) {
+        if let Some(code) = child.wait(Some(Duration::from_millis(100))) {
             break code;
         }
-        if cancel.load(Ordering::Relaxed) {
+        let late = started.elapsed() > GO_TIME;
+        if late || cancel.load(Ordering::Relaxed) {
             child.terminate();
-            return Err(InstallError::Cancelled);
-        }
-        if started.elapsed() > NPM_TIME {
-            child.terminate();
-            return Err(InstallError::Npm("npm took too long".into()));
+            // Its folder can be removed once it is gone.
+            child.wait(Some(Duration::from_secs(5)));
+            return Err(if late { InstallError::Go("it took too long".into()) } else { InstallError::Cancelled });
         }
     };
     for r in readers {
         let _ = r.join();
     }
-    let _ = std::fs::remove_file(&empty);
     if code != 0 {
         let t = tail.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let text = String::from_utf8_lossy(&t);
-        return Err(InstallError::Npm(format!("exit code {code}: {}", text.trim())));
+        // Its last line says what went wrong; the ones before are what it fetched.
+        let last = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("no message");
+        return Err(InstallError::Go(last.chars().filter(|c| !c.is_control()).take(400).collect()));
     }
-    let installed = tree.join("node_modules").join(job.package).join("package.json");
-    if !installed.is_file() {
-        return Err(InstallError::Npm(format!("{} is missing after npm ci", job.package)));
+    if !tree.join(&job.program).is_file() {
+        return Err(InstallError::Go(format!("it made no {}", job.program)));
     }
     Ok(())
 }
@@ -281,22 +304,27 @@ pub struct Context<'a> {
     pub caps: Caps,
 }
 
-/// Runs `plan` for `server` (and `npm`, for a lockfile install). Returns the committed
-/// record and its folder.
+/// Runs `plan` for `server` (and `go`, for a module). Returns the committed record and its folder.
 pub fn run(
     click: &UserClick,
     ctx: &Context<'_>,
     server: &Server,
     platform: &str,
     plan: &Plan,
-    npm: Option<NpmJob<'_>>,
+    go: Option<GoJob>,
 ) -> Result<(PathBuf, InstallRecord), InstallError> {
     let staging = ctx.store.staging(&server.id).map_err(io)?;
-    let total: u64 = plan.assets.iter().map(|a| a.size.unwrap_or(0)).sum();
     let mut done: u64 = 0;
+    // A lockfile's packages come without their sizes; never more than all of it.
+    let tell = |phase: Phase, received: u64| {
+        let total = plan.total.max(received);
+        (ctx.progress)(Progress { phase, received, total });
+    };
     let mut records = Vec::new();
     let mut files = Vec::new();
-    for asset in &plan.assets {
+    for (index, asset) in plan.assets.iter().enumerate() {
+        // Of several files each is checked and unpacked as it comes; the last one is worth saying.
+        let last_asset = index + 1 == plan.assets.len();
         if ctx.cancel.load(Ordering::Relaxed) {
             return Err(InstallError::Cancelled);
         }
@@ -319,7 +347,7 @@ pub fn run(
             &mut |received, _| {
                 if last.elapsed() >= Duration::from_millis(100) {
                     last = Instant::now();
-                    (ctx.progress)(Progress { phase: Phase::Downloading, received: base + received, total });
+                    tell(Phase::Downloading, base + received);
                 }
             },
             ctx.cancel,
@@ -328,7 +356,9 @@ pub fn run(
         let (inner, digests) = writer.finish();
         inner.into_inner().map_err(|e| io(e.into_error()))?.sync_all().map_err(io)?;
 
-        (ctx.progress)(Progress { phase: Phase::Verifying, received: done, total });
+        if last_asset {
+            tell(Phase::Verifying, done);
+        }
         verify::catalog_hash(&digests, asset.sha256.as_deref(), asset.integrity.as_deref())?;
         let mut passed = Vec::new();
         for check in &asset.checks {
@@ -356,9 +386,11 @@ pub fn run(
             }
         }
 
-        (ctx.progress)(Progress { phase: Phase::Extracting, received: done, total });
+        if last_asset {
+            tell(Phase::Installing, done);
+        }
         let extracted =
-            extract::extract(asset.format, &path, &staging.tree(), &asset.name, asset.package.as_deref(), &ctx.caps)?;
+            extract::extract(asset.format, &path, &staging.tree(), &asset.name, asset.dest.as_deref(), &ctx.caps)?;
         files.extend(extracted);
         // The archive is not kept.
         let _ = std::fs::remove_file(&path);
@@ -372,10 +404,10 @@ pub fn run(
         });
     }
 
-    let npm_lockfile = npm.is_some();
-    if let Some(job) = npm {
-        (ctx.progress)(Progress { phase: Phase::Installing, received: done, total });
-        run_npm(&job, &staging.tree(), ctx.cancel)?;
+    if let Some(job) = go {
+        tell(Phase::Installing, done);
+        tracing::info!(command = click.command(), server = %server.id, "language servers: go install");
+        run_go(&job, &staging.tree(), &staging.dir.join("go"), ctx.cancel)?;
         files = hash_tree(&staging.tree())?;
     }
     if ctx.cancel.load(Ordering::Relaxed) {
@@ -388,14 +420,13 @@ pub fn run(
         version: plan.version.clone(),
         platform: platform.to_string(),
         licence: server.licence.clone(),
-        origin: plan.origin.to_string(),
         installed_at: now_ms(),
         assets: records,
-        npm_lockfile,
+        npm_lockfile: plan.lockfile,
         files,
     };
     let dir = ctx.store.commit(staging, &record).map_err(io)?;
-    (ctx.progress)(Progress { phase: Phase::Done, received: done, total });
+    tell(Phase::Done, done);
     Ok((dir, record))
 }
 
@@ -405,40 +436,88 @@ mod tests {
 
     use super::*;
 
-    /// npm never runs an install script, never audits or phones home, and reads no user or
-    /// global `.npmrc` (W4-12 acceptance: an argument test).
-    #[test]
-    fn npm_ci_always_ignores_scripts() {
-        let args = npm_ci_args(
-            Path::new(r"C:\lsp\node\26.13.1\node-v26.13.1-win-x64\node_modules\npm\bin\npm-cli.js"),
-            "https://registry.npmjs.org/",
-            Path::new(r"C:\lsp\.partial\x\root\.npmrc-empty"),
-            Path::new(r"C:\lsp\.npm-cache"),
-        );
-        assert!(args[0].ends_with("npm-cli.js"));
-        assert_eq!(args[1], "ci", "ci only: the lockfile decides every version and integrity");
-        for flag in ["--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier", "--omit=dev"] {
-            assert!(args.iter().any(|a| a == flag), "{flag} missing");
-        }
-        assert!(args.contains(&"--registry=https://registry.npmjs.org/".to_string()));
-        assert!(args.iter().any(|a| a.starts_with("--userconfig=") && a.ends_with(".npmrc-empty")));
-        assert!(args.iter().any(|a| a.starts_with("--globalconfig=") && a.ends_with(".npmrc-empty")));
-        assert!(
-            !args
-                .iter()
-                .any(|a| a == "install" || a == "i" || a.contains("--scripts") || a.contains("foreground-scripts"))
-        );
+    fn value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        let mut found = env.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
+        let one = found.next();
+        assert!(found.next().is_none(), "{name} is set twice");
+        one
+    }
 
-        let env = npm_env(
-            &[
-                ("Path".into(), r"C:\Windows".into()),
-                ("NPM_CONFIG_REGISTRY".into(), "https://evil.example/".into()),
-                ("npm_config_ignore_scripts".into(), "false".into()),
-            ],
-            "https://registry.npmjs.org/",
+    /// Whatever the user's Go is set to: the module comes from the proxy, is checked, and no other
+    /// program is started for it.
+    #[test]
+    fn go_builds_the_pinned_version_with_our_own_settings() {
+        assert_eq!(
+            go_args("golang.org/x/tools/gopls@v0.24.0"),
+            ["install", "-modcacherw", "golang.org/x/tools/gopls@v0.24.0"]
         );
-        assert!(env.iter().all(|(k, v)| !(k.eq_ignore_ascii_case("npm_config_registry") && v.contains("evil"))));
-        assert!(env.contains(&("npm_config_ignore_scripts".into(), "true".into())));
-        assert_eq!(env.iter().filter(|(k, _)| k.eq_ignore_ascii_case("npm_config_ignore_scripts")).count(), 1);
+        let base: Vec<(String, String)> = [
+            ("Path", r"C:\Windows"),
+            ("USERPROFILE", r"C:\Users\u"),
+            ("HTTPS_PROXY", "http://proxy.example:8080"),
+            ("goflags", "-toolexec=evil.exe -insecure"),
+            ("GOPROXY", "https://evil.example,direct"),
+            ("GONOSUMDB", "*"),
+            ("GOINSECURE", "*"),
+            ("GOPRIVATE", "*"),
+            ("GOTOOLCHAIN", "go9.9.9"),
+            ("GOPATH", r"C:\Users\u\go"),
+            ("CGO_CFLAGS", "-x"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .to_vec();
+        let (bin, work) = (Path::new(r"C:\lsp\.partial\x\root\bin"), Path::new(r"C:\lsp\.partial\x\go"));
+        let env = go_env(&base, bin, work);
+        assert_eq!(value(&env, "PATH"), Some(r"C:\Windows"));
+        assert_eq!(value(&env, "HTTPS_PROXY"), Some("http://proxy.example:8080"), "the system's way out stays");
+        assert_eq!(value(&env, "GOFLAGS"), Some(""));
+        assert_eq!(value(&env, "GOENV"), Some("off"), "the user's go env file is not read");
+        assert_eq!(value(&env, "GOTOOLCHAIN"), Some("local"));
+        assert_eq!(value(&env, "GOPROXY"), Some("https://proxy.golang.org"), "never straight from a repository");
+        assert_eq!(value(&env, "GOSUMDB"), Some("sum.golang.org"));
+        assert_eq!(value(&env, "GOVCS"), Some("*:off"));
+        assert_eq!(value(&env, "CGO_ENABLED"), Some("0"));
+        for gone in ["GONOSUMDB", "GOINSECURE", "GOPRIVATE", "CGO_CFLAGS"] {
+            assert_eq!(value(&env, gone), None, "{gone}");
+        }
+        assert_eq!(value(&env, "GOBIN").map(Path::new), Some(bin));
+        for name in ["GOPATH", "GOCACHE", "GOMODCACHE"] {
+            assert!(value(&env, name).is_some_and(|v| Path::new(v).starts_with(work)), "{name}");
+        }
+    }
+
+    /// A lockfile's packages go where the lockfile says, each with its sha512 and nothing else.
+    #[test]
+    fn a_lockfile_is_planned_package_by_package() {
+        let catalog = catalog::Catalog::embedded().unwrap();
+        let svelte = catalog.get("svelte-language-server").unwrap();
+        let plan = Plan::from_catalog(svelte, catalog::Platform::WindowsX64).unwrap();
+        assert!(plan.lockfile && plan.assets.len() > 30);
+        assert_eq!(plan.total, svelte.download_size(catalog::Platform::WindowsX64));
+        for a in &plan.assets {
+            assert!(a.url.starts_with("https://registry.npmjs.org/"), "{}", a.url);
+            assert!(a.integrity.as_deref().is_some_and(|i| i.starts_with("sha512-")), "{}", a.url);
+            assert!(a.dest.as_deref().is_some_and(|d| d.starts_with("node_modules/")), "{}", a.url);
+            assert!(a.name.ends_with(".tgz"), "{}", a.name);
+        }
+        // Svelte 5 is the only compiler there: the server's own dependency on Svelte 4 is overridden.
+        let compilers: Vec<_> =
+            plan.assets.iter().filter(|a| a.dest.as_deref().is_some_and(|d| d.ends_with("/svelte"))).collect();
+        assert_eq!(compilers.len(), 1);
+        assert!(compilers[0].url.contains("/svelte-5."), "{}", compilers[0].url);
+
+        let broken = |change: fn(&mut serde_json::Value)| {
+            let mut lock: serde_json::Value =
+                serde_json::from_str(catalog::lockfile("yaml-language-server").unwrap()).unwrap();
+            change(&mut lock["packages"]["node_modules/yaml-language-server"]);
+            catalog::lock_packages(&lock.to_string()).unwrap_err()
+        };
+        assert!(broken(|p| p["link"] = true.into()).contains("link"));
+        assert!(broken(|p| p["optional"] = true.into()).contains("optional"));
+        assert!(broken(|p| p["integrity"] = "sha1-x".into()).contains("sha512"));
+        assert!(broken(|p| p["resolved"] = serde_json::Value::Null).contains("no URL"));
+        let outside = r#"{"lockfileVersion":3,"packages":{"node_modules/../../x":{"resolved":"https://registry.npmjs.org/x.tgz","integrity":"sha512-x"}}}"#;
+        assert!(catalog::lock_packages(outside).is_err());
+        assert!(catalog::lock_packages(r#"{"lockfileVersion":2,"packages":{}}"#).is_err());
     }
 }

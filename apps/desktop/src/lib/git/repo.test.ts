@@ -3,7 +3,7 @@
 // Monolith's own operation, the message is kept, and a worktree's chat shows its worktree (G9).
 
 import { describe, expect, it } from 'vitest';
-import type { GitApi, GitResult, OpResult, RepoDetail } from './api';
+import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
 import { change, fakeGitApi, ok, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
@@ -142,6 +142,36 @@ describe('reads', () => {
     stop();
   });
 
+  it('drops a read that began before an operation answered, and reads again', async () => {
+    let reads = 0;
+    const old = later<GitResult<RepoDetail>>();
+    const before = repoDetail({ files: FILES });
+    const after = repoDetail({ files: [change('a.rs', { group: 'staged' }), ...FILES.slice(1)] });
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        // The second read is the one a watch started while an agent wrote files.
+        return reads === 2 ? old.promise : ok(reads === 1 ? before : after);
+      },
+      gitOp: () => ok<OpResult>({ kind: 'done', detail: after, refsMoved: false, note: null }),
+    });
+    const stop = repo.look('panel');
+    await settle();
+    repo.changed(['workTree']);
+    repo.stage(['a.rs']);
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    // The old read comes last: what it says is older than the stage.
+    old.resolve({ status: 'ok', data: before });
+    await settle();
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    expect(names(repo.groups.changes)).toEqual(['b.rs']);
+    expect(reads).toBe(3);
+    stop();
+  });
+
   it('does not read what nobody looks at, and reads it when a view comes', async () => {
     let reads = 0;
     const repo = repoWith({
@@ -182,20 +212,36 @@ describe('the message', () => {
   });
 
   it('Undo puts the message of a commit back, and Redo takes it again', async () => {
-    let detail = repoDetail({
-      undo: { kind: 'commit', label: 'Clamp' },
-      headMessage: 'Clamp terminal resize',
-    });
+    let detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Something else' });
+    const note: OpNote = { kind: 'draft', message: 'Clamp terminal resize\n\nOne clamp.' };
     const repo = repoWith({
       gitRepo: () => ok(detail),
-      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null }),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
     });
     await repo.refresh();
     await repo.undo();
-    expect(repo.draft).toBe('Clamp terminal resize');
+    // The core's word for the undone commit, not what the last read said HEAD was.
+    expect(repo.draft).toBe('Clamp terminal resize\n\nOne clamp.');
     detail = repoDetail({ redo: { kind: 'commit', label: 'Clamp' } });
     repo.take(detail);
     await repo.redo();
+    expect(repo.draft).toBe('');
+  });
+
+  it('Undo leaves a typed message, and an empty one without the core’s word for it', async () => {
+    const detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Clamp' });
+    let note: OpNote | null = { kind: 'draft', message: 'Clamp' };
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
+    });
+    await repo.refresh();
+    repo.draft = 'Mine';
+    await repo.undo();
+    expect(repo.draft).toBe('Mine');
+    repo.draft = '';
+    note = null;
+    await repo.undo();
     expect(repo.draft).toBe('');
   });
 
@@ -206,6 +252,36 @@ describe('the message', () => {
     expect(repo.canCommit).toBe(false);
     repo.amend = true;
     expect(repo.canCommit).toBe(true);
+  });
+});
+
+describe('a project whose folder is not watched any more (5.3)', () => {
+  it('asks for its list again whenever it shows, and on the focus', async () => {
+    const lists: boolean[] = [];
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({
+        gitRepos: (_id, rescan) => {
+          lists.push(rescan);
+          return ok(repoList({ folder: { state: 'none' }, repos: [] }));
+        },
+      }),
+    });
+    const panel = projects.attach('p1');
+    await settle();
+    expect(lists).toEqual([false]);
+    // Another view comes while the watch hears the folder: nothing is read.
+    projects.attach('p1')();
+    projects.focused();
+    expect(lists).toEqual([false]);
+    projects.heard('p1', { kind: 'watchLost', repo: null });
+    const tab = projects.attach('p1');
+    projects.focused();
+    await settle();
+    expect(lists).toEqual([false, true, true]);
+    tab();
+    panel();
   });
 });
 

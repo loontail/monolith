@@ -1,0 +1,77 @@
+<script lang="ts" module>
+  /** The project looked at last, for the next time. */
+  let last: string | null = null;
+</script>
+
+<script lang="ts">
+  // Settings, Projects (docs/design/redesign/accounts-settings.md 2.7): the projects by name, and what is
+  // kept about the chosen one.
+  import { onMount } from 'svelte';
+  import { Button } from '$lib/components/ui';
+  import { Folder } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { app, layout, projects, ui } from '$lib/stores';
+  import MasterDetail from '../MasterDetail.svelte';
+  import ProjectDetail from './ProjectDetail.svelte';
+
+  const t = i18n.t;
+
+  let selected = $state<string | null>(last ?? (layout.projectId || null));
+  let renaming = $state(false);
+
+  function select(id: string): void {
+    selected = last = id;
+    renaming = false;
+  }
+
+  // Opened at a project.
+  $effect(() => {
+    const asked = ui.settings.focus?.project;
+    if (!asked) return;
+    select(asked);
+    ui.focusTaken();
+  });
+
+  // Whether a folder is there is looked at anew; a list that could not be read is tried once more.
+  let rereading = $state(true);
+  onMount(() => {
+    void app.reloadProjects().then(() => (rereading = false));
+  });
+
+  async function add(): Promise<void> {
+    const added = await projects.addFromPicker(true);
+    if (added) select(added.id);
+  }
+</script>
+
+<MasterDetail
+  label={t('settings.nav.projects')}
+  items={app.projects}
+  {selected}
+  onselect={select}
+  onrename={(id) => {
+    select(id);
+    renaming = true;
+  }}
+  add={{ label: t('settings.projects.add'), run: () => void add(), busy: projects.busy }}
+  item={(project) => ({
+    label: project.name,
+    icon: Folder,
+    ...(project.missing ? { tone: 'faint' as const } : {}),
+  })}
+  loading={!app.projectsRead && (app.loading || rereading)}
+  failed={app.projectsRead || app.loading || rereading ? null : (app.projectsFailed ?? '')}
+  onretry={() => void app.load()}
+>
+  {#snippet detail(project)}
+    <ProjectDetail {project} bind:renaming />
+  {/snippet}
+  {#snippet empty()}
+    <div class="grid justify-items-start gap-3" data-projects-empty>
+      <span class="text-muted">{t('settings.projects.none')}</span>
+      <Button variant="primary" busy={projects.busy} onclick={() => void add()}>
+        {t('settings.projects.add')}
+      </Button>
+    </div>
+  {/snippet}
+</MasterDetail>

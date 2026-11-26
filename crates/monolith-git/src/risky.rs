@@ -102,14 +102,51 @@ fn risky(key: &str, use_: RiskUse) -> Option<bool> {
     }
 }
 
+/// `lfs.extension.<name>.clean` and `.smudge`: Git LFS runs them for every file it keeps.
+fn lfs_runs(key: &str, use_: RiskUse) -> bool {
+    let Some((section, Some(sub), name)) = key_parts(key) else { return false };
+    let extension = sub.get(..10).is_some_and(|s| s.eq_ignore_ascii_case("extension."));
+    section == "lfs"
+        && extension
+        && match use_ {
+            RiskUse::Files => matches!(name.as_str(), "clean" | "smudge"),
+            RiskUse::Commit => name == "clean",
+            RiskUse::Network => false,
+        }
+}
+
+/// `hook.<name>.command`: a hook in the settings (newer gits).
+fn is_hook(key: &str) -> bool {
+    key_parts(key).is_some_and(|(section, sub, name)| section == "hook" && sub.is_some() && name == "command")
+}
+
 impl Config {
     /// What the repository's own settings (files they include counted) hold of `use_`, without
     /// what Monolith wrote there itself.
     pub fn risky(&self, roots: &RepoRoots, use_: RiskUse, written: &Written) -> Vec<RiskyKey> {
+        self.risky_where(roots, written, &|key| risky(key, use_))
+    }
+
+    /// The programs an operation would run: those of `uses`, what Git LFS would run on its own for
+    /// files, and hooks the settings name with `hooks`.
+    pub(crate) fn risky_programs(
+        &self,
+        roots: &RepoRoots,
+        uses: &[RiskUse],
+        hooks: bool,
+        written: &Written,
+    ) -> Vec<RiskyKey> {
+        self.risky_where(roots, written, &|key| {
+            let pinned = uses.iter().filter_map(|use_| risky(key, *use_)).reduce(|a, b| a && b);
+            pinned.or_else(|| (hooks && is_hook(key) || uses.iter().any(|u| lfs_runs(key, *u))).then_some(false))
+        })
+    }
+
+    fn risky_where(&self, roots: &RepoRoots, written: &Written, which: &dyn Fn(&str) -> Option<bool>) -> Vec<RiskyKey> {
         let without = self.without_ours(roots, written);
         let mut out: Vec<RiskyKey> = Vec::new();
         for e in without {
-            let Some(pinned) = risky(&e.key, use_) else { continue };
+            let Some(pinned) = which(&e.key) else { continue };
             let value = e.value.clone().unwrap_or_else(|| "true".to_string());
             match out.iter_mut().find(|k| same_key(&k.key, &e.key)) {
                 Some(known) => {

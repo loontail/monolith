@@ -21,8 +21,8 @@
 //! locks released).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use monolith_core::{
@@ -260,7 +260,7 @@ pub struct ResolvedCli {
     pub version: Version,
 }
 
-/// What `cli_status` reports for Settings and the status bar.
+/// What `cli_status` reports for Settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliStatus {
     pub installation: Installation,
@@ -296,6 +296,9 @@ pub struct TerminalProcess {
     pub console: ConsoleInfo,
 }
 
+/// The folders of a project besides its own (Settings, Projects).
+pub type ProjectFolders = Arc<dyn Fn(&ProjectId) -> Vec<String> + Send + Sync>;
+
 /// The Claude Code adapter.
 pub struct ClaudeAdapter {
     pub(crate) config: AdapterConfig,
@@ -313,10 +316,14 @@ pub struct ClaudeAdapter {
     /// The "Checklist" setting, for every account: structured launches carry
     /// [`plugin::CHECKLIST_ENV`] in the settings env while it is on.
     checklist: AtomicBool,
+    /// The folders a project gives its chats, read at every launch.
+    project_folders: RwLock<Option<ProjectFolders>>,
     /// The marketplace-declared commands the UI was given to show (W4-06).
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// One change of a settings file at a time ([`crate::settings_edit`]).
+    pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
     /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
     /// git-profiles.md 6.14); asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
@@ -357,8 +364,10 @@ impl ClaudeAdapter {
             cli_reports: CliReports::default(),
             thinking_summaries: AtomicBool::new(false),
             checklist: AtomicBool::new(false),
+            project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            settings_locks: crate::settings_edit::SettingsLocks::default(),
             tool_env: std::sync::RwLock::new(None),
         }
     }
@@ -403,6 +412,17 @@ impl ClaudeAdapter {
     /// Whether chats start with the agent's task tools.
     pub fn checklist(&self) -> bool {
         self.checklist.load(Ordering::Acquire)
+    }
+
+    /// Where the folders of a project come from (the desktop's settings).
+    pub fn set_project_folders(&self, folders: ProjectFolders) {
+        *self.project_folders.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(folders);
+    }
+
+    /// The folders every launch of the project's chats passes as `--add-dir`, as they are now.
+    pub fn project_folders(&self, project: &ProjectId) -> Vec<String> {
+        let read = self.project_folders.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        read.map(|folders| folders(project)).unwrap_or_default()
     }
 
     pub fn config(&self) -> &AdapterConfig {

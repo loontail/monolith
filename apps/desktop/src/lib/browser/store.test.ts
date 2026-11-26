@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TabRef } from '$lib/layout/strip';
 import { LayoutStore } from '$lib/stores/layout.svelte';
@@ -12,7 +12,7 @@ import {
   type BrowserResult,
   type BrowserSettings,
 } from './port';
-import { BrowserStore, SUSPEND_AFTER, type Page } from './store.svelte';
+import { BrowserStore, FIND_AFTER, SUSPEND_AFTER, type Page } from './store.svelte';
 
 const work: Identity = { kind: 'profile', id: 'work' };
 const home: Identity = { kind: 'profile', id: 'home' };
@@ -38,6 +38,9 @@ function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
     canGoForward: false,
     error: null,
     crashed: false,
+    zoom: 100,
+    ready: true,
+    document: 1,
     ...more,
   };
 }
@@ -70,7 +73,7 @@ function engine(over: Partial<BrowserPort> = {}) {
   const closed = new Set<number>();
   /** As the real one: a tab opens blank, loads, and is at its address when the site has answered. */
   const arrives = (at: TabInfo): TabInfo => {
-    const blank = { ...at, url: 'about:blank', title: '' };
+    const blank = { ...at, url: 'about:blank', title: '', ready: false, document: 0 };
     const states = [{ ...blank, loading: true }, { ...at, loading: true }, at];
     void turns(12).then(() => {
       for (const tab of states) if (!closed.has(at.id)) emit([{ kind: 'tab', tab }]);
@@ -128,6 +131,11 @@ function engine(over: Partial<BrowserPort> = {}) {
     history: async (tab, action) => (log(`${action} ${tab}`), ok(null)),
     answer: async (tab, prompt, answer) => (log(`answer ${tab} ${prompt} ${answer.kind}`), ok(null)),
     suspend: async (tab, on) => (log(`suspend ${tab} ${on}`), ok(null)),
+    find: async (tab, request) => {
+      log(`find ${tab} ${request.kind}${request.kind === 'start' ? ` ${request.text}` : ''}`);
+      return ok(null);
+    },
+    zoom: async (tab, percent) => (log(`zoom ${tab} ${percent}`), ok(percent)),
     localWeb: async (tab, hosts) => {
       log(`web ${tab} ${hosts.join(',')}`);
       const identity: Identity = hosts.length ? { kind: 'localWeb', id: 1 } : { kind: 'localPages' };
@@ -214,6 +222,11 @@ const CAPABILITIES = {
   devTools: true,
   smartScreen: true,
   runtimeServices: true,
+  find: true,
+  zoom: true,
+  cutouts: true,
+  contextMenu: true,
+  localServers: true,
   trustedInput: false,
   axTree: false,
   networkLog: false,
@@ -245,18 +258,20 @@ function another(known: Known = core) {
   const links: string[] = [];
   const keys: KeyboardEventInit[] = [];
   const notices: (string | null)[] = [];
+  const focused = { count: 0 };
   const store = new BrowserStore({
     layout,
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
-    project: () => known.inView?.() ?? (layout.key || null),
+    project: () => known.inView?.() ?? layout.projectId,
     key: (init) => void keys.push(init),
     focusLeft: () => {},
+    pageFocused: () => void focused.count++,
   });
   layout.onRemoved = (tabs) => store.removed(tabs);
   const tabs = () => layout.tabs.filter((t) => t.kind === 'browser');
-  return { layout, store, links, keys, notices, stored, tabs };
+  return { layout, store, links, keys, notices, stored, tabs, focused };
 }
 
 const file: TabRef['target'] = {
@@ -1520,19 +1535,15 @@ describe('searching', () => {
     await store.go(over.id, 'rust');
     over.draft = 'other words';
     expect(store.question(over)).toBe('rust');
-    store.dropQuestion(over.id);
-    expect(over).toMatchObject({ search: null, draft: 'other words' });
+    // Entered again over the page's own address, the words wait in the address field.
+    over.draft = null;
     await store.go(over.id, 'rust');
+    expect(over.draft).toBe('rust');
     await store.searchWith(over.id, 'google');
     expect(e.calls.at(-1)).toBe(`navigate ${over.tab} rust`);
-    expect(over.draft).toBe('other words');
+    expect(over.draft).toBe('rust');
     e.emit({ kind: 'tab', tab: info(over.tab ?? 0, { url: 'https://www.google.com/search?q=rust' }) });
     expect(over.draft, 'the page moved').toBeNull();
-    // The question is put away: so are the words of a blank tab.
-    const away = await open('two words');
-    away.draft = 'three words';
-    store.dropQuestion(away.id);
-    expect(away).toMatchObject({ search: null, draft: null });
     // Typed while the entered words waited for the settings.
     await store.setSettings({ search: 'ask' });
     const early = make().store;
@@ -1568,12 +1579,14 @@ describe('local pages', () => {
     await tick();
     expect(tabs()).toHaveLength(1);
     expect(e.calls).toHaveLength(1);
-    // An address typed there opens beside it: the page stays a local page.
-    await store.go(id, 'example.org');
+    // An address typed there opens beside it: the page stays a local page, its field shows its path.
+    const page = store.page(id) as Page;
+    page.draft = 'example.org';
+    await store.go(id, page.draft);
     await tick();
     expect(e.calls.at(-1)).toBe('open private example.org');
     expect(tabs()).toHaveLength(2);
-    expect(store.page(id)?.tab).toBe(1);
+    expect(page).toMatchObject({ tab: 1, draft: null });
   });
 
   it('open nothing when their tab was closed before their folder was found', async () => {
@@ -1724,6 +1737,459 @@ describe('hidden tabs', () => {
   });
 });
 
+describe('find in page', () => {
+  async function opened() {
+    const e = engine();
+    const a = make();
+    const id = a.store.newTab('a.example');
+    await tick();
+    e.calls.length = 0;
+    const page = a.store.page(id) as Page;
+    return { ...a, e, id, page };
+  }
+
+  it('looks for what is typed, a moment after the last key', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    expect(page.find).toEqual({ text: '', active: 0, count: 0 });
+    for (const text of ['n', 'ne', 'nee']) {
+      store.find(id, text);
+      vi.advanceTimersByTime(FIND_AFTER - 1);
+    }
+    expect(e.calls).toEqual([]);
+    // Nothing is known of it yet, not even that there is nothing.
+    expect(page.find).toEqual({ text: 'nee', active: 0, count: null });
+    vi.advanceTimersByTime(1);
+    expect(e.calls).toEqual(['find 1 start nee']);
+    e.emit({ kind: 'find', tab: 1, text: 'nee', active: 1, count: 12 });
+    expect(page.find).toEqual({ text: 'nee', active: 1, count: 12 });
+    store.findStep(id, 1);
+    store.findStep(id, -1);
+    expect(e.calls.slice(1)).toEqual(['find 1 next', 'find 1 previous']);
+    // Enter before the moment is over: at once, and once.
+    store.find(id, 'need');
+    expect(page.find).toEqual({ text: 'need', active: 0, count: null });
+    store.findStep(id, 1);
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect(e.calls.slice(3)).toEqual(['find 1 start need']);
+    // Nothing typed: nothing is marked, and nothing is to be found.
+    store.find(id, '');
+    expect(page.find).toEqual({ text: '', active: 0, count: 0 });
+    vi.advanceTimersByTime(FIND_AFTER);
+    store.findStep(id, 1);
+    expect(e.calls.slice(4)).toEqual(['find 1 stop']);
+  });
+
+  it('takes what is found only for the text it was looked for', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    store.find(id, 'need');
+    vi.advanceTimersByTime(FIND_AFTER);
+    store.find(id, 'needl');
+    // Late, and of the text before: the next one is not known yet.
+    e.emit({ kind: 'find', tab: 1, text: 'need', active: 1, count: 14 });
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    vi.advanceTimersByTime(FIND_AFTER);
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 1, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // An ended search names no text.
+    e.emit({ kind: 'find', tab: 1, text: '', active: 0, count: 0 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // Opened again, it waits for the engine too.
+    store.closeFind(id);
+    store.openFind(id);
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 3, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 3, count: 12 });
+    expect(e.calls).toEqual(['find 1 start need', 'find 1 start needl', 'find 1 stop', 'find 1 start needl']);
+  });
+
+  it('opens with what was looked for last, and closes without a trace', async () => {
+    const { store, e, id, page } = await opened();
+    store.findStep(id, 1);
+    expect(page.find?.text).toBe('');
+    store.find(id, 'needle');
+    store.closeFind(id);
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect([page.find, e.calls]).toEqual([null, ['find 1 stop']]);
+    // What comes late is of no strip.
+    e.emit({ kind: 'find', tab: 1, text: 'needle', active: 1, count: 3 });
+    expect(page.find).toBeNull();
+    store.closeFind(id);
+    store.openFind(id);
+    store.openFind(id);
+    expect([page.find?.text, e.calls.slice(1)]).toEqual(['needle', ['find 1 start needle']]);
+  });
+
+  it('ends with its document, not within one', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    store.find(id, 'needle');
+    vi.advanceTimersByTime(FIND_AFTER);
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
+    // A page that is asked for and does not answer yet, and one that became a download.
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
+    expect(page.find?.text).toBe('needle');
+    // Reloaded, or another page: as it ends up (what was between may be joined).
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', document: 2 }) });
+    expect(page.find).toBeNull();
+    // And with its tab.
+    e.emit({ kind: 'tab', tab: info(1, { document: 3 }) });
+    store.openFind(id);
+    store.find(id, 'more');
+    e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    expect(page.find).toBeNull();
+    const calls = e.calls.length;
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect(e.calls).toHaveLength(calls);
+  });
+
+  it('is nothing for a page that is not there', async () => {
+    const e = engine();
+    const { store } = make();
+    const blank = store.newTab();
+    await tick();
+    store.openFind(blank);
+    store.find(blank, 'x');
+    store.findStep(blank, 1);
+    expect(store.page(blank)?.find).toBeNull();
+    const id = store.newTab('a.example');
+    await turns(4);
+    store.openFind(id);
+    expect(store.page(id)?.find, 'nothing has arrived').toBeNull();
+    await tick();
+    for (const more of [{ error: 'notFound' as const }, { crashed: true }]) {
+      e.emit({ kind: 'tab', tab: info(1, more) });
+      store.openFind(id);
+      expect(store.page(id)?.find).toBeNull();
+    }
+    expect(e.calls.filter((c) => c.startsWith('find'))).toEqual([]);
+  });
+
+  it('says so when the engine cannot', async () => {
+    const refused = { kind: 'unavailable' as const, code: 'browserUnsupported', message: 'x' };
+    engine({ find: async () => ({ status: 'error', error: refused }) });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    store.openFind(id);
+    store.find(id, 'x');
+    vi.advanceTimersByTime(FIND_AFTER);
+    await tick();
+    expect(store.page(id)).toMatchObject({ find: null, note: { code: 'browserUnsupported' } });
+  });
+});
+
+describe('zoom', () => {
+  it('goes up and down the steps, one call at a time, the last one counts', async () => {
+    const answers: ((value: BrowserResult<number>) => void)[] = [];
+    const asked: number[] = [];
+    const e = engine({
+      zoom: (_tab, percent) => {
+        asked.push(percent);
+        return new Promise((done) => answers.push(done));
+      },
+    });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    expect(page.zoom).toBe(100);
+    for (let i = 0; i < 3; i++) void store.zoom(id, 'in');
+    expect([page.zoom, asked]).toEqual([150, [110]]);
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    expect([page.zoom, asked]).toEqual([150, [110, 150]]);
+    answers.shift()?.({ status: 'ok', data: 150 });
+    await tick();
+    expect([page.zoom, page.zooming, page.info?.zoom, asked]).toEqual([150, null, 150, [110, 150]]);
+    // The wheel in the page leaves a size between two steps.
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 121 }) });
+    void store.zoom(id, 'out');
+    expect([page.zoom, asked.at(-1)]).toEqual([110, 110]);
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    void store.zoom(id, 'reset');
+    expect(asked.at(-1)).toBe(100);
+    // It is refused: the page is as it was, and that is said.
+    const error = { kind: 'unavailable' as const, code: 'browserTimeout', message: 'x' };
+    answers.shift()?.({ status: 'error', error });
+    await tick();
+    expect(page).toMatchObject({ zoom: 110, zooming: null, note: { code: 'browserTimeout' } });
+  });
+
+  it('asks for nothing at the ends, and not for a page that is not there', async () => {
+    const e = engine();
+    const { store } = make();
+    const blank = store.newTab();
+    const id = store.newTab('a.example');
+    await tick();
+    e.calls.length = 0;
+    await store.zoom(blank, 'in');
+    await store.zoom(id, 'reset');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 500 }) });
+    await store.zoom(id, 'in');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25 }) });
+    await store.zoom(id, 'out');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25, error: 'timeout' }) });
+    await store.zoom(id, 'in');
+    expect(e.calls).toEqual([]);
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25 }) });
+    await store.zoom(id, 'in');
+    expect(e.calls).toEqual(['zoom 1 33']);
+  });
+
+  it('ends with its tab', async () => {
+    const answers: ((value: BrowserResult<number>) => void)[] = [];
+    const e = engine({ zoom: () => new Promise((done) => answers.push(done)) });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    void store.zoom(id, 'in');
+    e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    expect([page.zoom, page.info, page.note, answers]).toEqual([100, null, null, []]);
+  });
+});
+
+describe('the keyboard focus of a page', () => {
+  it('is known while a page has it', async () => {
+    const e = engine();
+    const { store } = make();
+    store.newTab('a.example');
+    store.newTab('b.example');
+    await tick();
+    expect(store.focusedTab).toBeNull();
+    e.emit({ kind: 'focused', tab: 1 });
+    expect(store.focusedTab).toBe(1);
+    // From one page to the other, whichever is said first.
+    e.emit({ kind: 'focused', tab: 2 }, { kind: 'blurred', tab: 1 });
+    expect(store.focusedTab).toBe(2);
+    e.emit({ kind: 'blurred', tab: 2 });
+    expect(store.focusedTab).toBeNull();
+    // A page that goes has none.
+    e.emit({ kind: 'focused', tab: 2 });
+    e.emit({ kind: 'closed', tab: 2, reason: 'page' });
+    expect(store.focusedTab).toBeNull();
+  });
+});
+
+describe("the pane's face (BR-3)", () => {
+  it('closes menus and popovers when a page takes the keys', async () => {
+    const e = engine();
+    const { store, focused } = make();
+    store.newTab('a.example');
+    await turns(20);
+    e.emit({ kind: 'focused', tab: 1 });
+    expect(focused.count).toBe(1);
+    e.emit({ kind: 'blurred', tab: 1 });
+    expect(focused.count).toBe(1);
+  });
+
+  it('gives the page the keys once it is there, when it was gone to from the address', async () => {
+    const focus: (number | null)[] = [];
+    const e = engine({ focus: async (tab) => (focus.push(tab), { status: 'ok', data: null }) });
+    const { store } = make();
+    const id = store.newTab();
+    await store.go(id, 'a.example', { focus: true });
+    const page = store.page(id) as Page;
+    // Not on screen yet: nothing takes the keys.
+    await turns(20);
+    expect(focus).toEqual([]);
+    store.shown(page.tab);
+    await store.go(id, 'b.example', { focus: true });
+    expect(focus).toEqual([page.tab]);
+    expect(e.calls.at(-1)).toBe(`navigate ${page.tab} b.example`);
+    // Without the ask, the keys stay where they are.
+    await store.go(id, 'c.example');
+    expect(focus).toHaveLength(1);
+  });
+
+  it('leaves the keys where the user put them while the page was on its way', async () => {
+    const focus: (number | null)[] = [];
+    let next = 1;
+    // A slow server: the tab stays blank until the test says the page came.
+    const e = engine({
+      open: async (identity) => ({
+        status: 'ok',
+        data: info(next++, { identity, url: 'about:blank', ready: false, loading: true, document: 0 }),
+      }),
+      focus: async (tab) => (focus.push(tab), { status: 'ok', data: null }),
+    });
+    const { store } = make();
+    const body = { ownerDocument: null } as unknown as Element;
+    Object.assign(body, { ownerDocument: { body } });
+    const field = { ownerDocument: { body } } as unknown as Element;
+    const focused = (el: Element) => vi.stubGlobal('document', { activeElement: el, body });
+    /** A new tab goes to `host` from its address; it is on screen. */
+    const going = async (host: string) => {
+      const id = store.newTab();
+      await store.go(id, host, { focus: true });
+      const page = store.page(id) as Page;
+      store.shown(page.tab);
+      return page.tab ?? 0;
+    };
+    const came = (tab: number, host: string) =>
+      e.emit({ kind: 'tab', tab: info(tab, { url: `https://${host}/`, loading: true }) });
+    try {
+      // The field let the keys go, and nothing has them: the page takes them when it comes.
+      focused(body);
+      const a = await going('a.example');
+      expect(focus).toEqual([]);
+      came(a, 'a.example');
+      expect(focus).toEqual([a]);
+      // Put back into the address field, or into the chat beside it, before it came: they stay there.
+      const b = await going('b.example');
+      focused(field);
+      came(b, 'b.example');
+      expect(focus).toEqual([a]);
+      // Asked once: what comes next does not take them either.
+      focused(body);
+      e.emit({ kind: 'tab', tab: info(b, { url: 'https://b.example/', document: 2 }) });
+      expect(focus).toEqual([a]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows the page’s address again where what was typed went nowhere else', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    const tab = page.tab ?? 0;
+    // An empty Enter.
+    page.draft = '  ';
+    await store.go(id, page.draft);
+    expect(page.draft).toBeNull();
+    // The address it is at: it loads again, and does not move.
+    page.draft = 'a.example';
+    await store.go(id, page.draft);
+    expect(page.draft, 'while it loads').toBe('a.example');
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', document: 2 }) });
+    expect(page.draft).toBeNull();
+    // A refused address stays in the field, with the note that says why.
+    engine({ navigate: async () => failed('blockedVendor') });
+    page.draft = 'vendor.example';
+    await store.go(id, page.draft);
+    expect(page).toMatchObject({ draft: 'vendor.example', note: { code: 'blockedVendor' } });
+    // Typed while the page moves: it stays, as the user is still at it.
+    page.field.editing = true;
+    page.draft = 'b.exa';
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://moved.example/', document: 3 }) });
+    expect(page.draft).toBe('b.exa');
+    page.field.editing = false;
+  });
+
+  it('reads what a profile allowed a site, again after a rule is forgotten', async () => {
+    const rules = [
+      { origin: 'https://meet.example', feature: 'camera' as const, allow: true },
+      { origin: 'https://maps.example', feature: 'location' as const, allow: false },
+    ];
+    const read: string[] = [];
+    engine({
+      sites: async (identity) => {
+        read.push(identityKey(identity));
+        return { status: 'ok', data: [...rules] };
+      },
+      forgetSite: async (_identity, origin, feature) => {
+        rules.splice(
+          rules.findIndex((r) => r.origin === origin && r.feature === feature),
+          1,
+        );
+        return { status: 'ok', data: null };
+      },
+    });
+    const { store } = make();
+    expect(store.rules(work)).toBeUndefined();
+    await store.loadRules(work);
+    expect(store.rules(work)).toHaveLength(2);
+    await store.forgetSite(work, rules[0] as (typeof rules)[number]);
+    expect(store.rules(work)).toEqual([rules[0]]);
+    expect(read).toEqual(['profile:work', 'profile:work']);
+    // One that cannot be read says so.
+    engine({ sites: async () => failed('browserFailed') });
+    await store.loadRules(home);
+    expect(store.rules(home)).toBeNull();
+  });
+
+  it('shows three downloads at most, the newest first', async () => {
+    const e = engine();
+    const { store } = make();
+    await store.ensure();
+    for (const id of [1, 2, 3, 4])
+      e.emit({
+        kind: 'download',
+        download: { id, tab: 1, fileName: `${id}.zip`, received: 1, total: 2, state: 'running' },
+      });
+    expect(store.shownDownloads.map((d) => d.id)).toEqual([4, 3, 2]);
+    store.dismissDownload(4);
+    expect(store.shownDownloads.map((d) => d.id)).toEqual([3, 2, 1]);
+  });
+
+  it('sends the words of the address field to the engine picked for them', async () => {
+    const e = engine();
+    const { store } = make();
+    await store.ensure();
+    const id = store.newTab();
+    const page = store.page(id) as Page;
+    page.draft = 'svelte runes';
+    await store.searchWith(id, 'duckduckgo', 'svelte runes');
+    expect(e.settings().search).toBe('duckduckgo');
+    expect(e.calls).toEqual(['open private svelte runes']);
+    // Put away (Esc) while the choice was stored: nothing goes.
+    const other = store.newTab();
+    store.page(other)?.field.typed();
+    await store.searchWith(other, 'google', 'two words');
+    expect(e.calls).toHaveLength(1);
+  });
+
+  it('says when the browser does not answer, and reads again', async () => {
+    let fail = true;
+    engine({
+      status: async () =>
+        fail
+          ? failed('browserFailed')
+          : {
+              status: 'ok',
+              data: {
+                capabilities: { ...CAPABILITIES },
+                refusals: [],
+                profiles: [],
+                tabs: [],
+                prompts: [],
+                downloads: [],
+                downloadsFolder: null,
+                settings: { smartScreen: false, componentUpdates: true, search: 'ask' },
+                stale: false,
+                managed: { blockExternal: false, externalToolsOff: false },
+                managedUnknown: false,
+              },
+            },
+    });
+    const { store } = make();
+    await store.ensure();
+    expect(store.statusFailed).toBe(true);
+    fail = false;
+    await store.refresh();
+    expect(store.statusFailed).toBe(false);
+  });
+
+  it('notes the address a page was refused, for the way to the system browser', async () => {
+    engine({ navigate: async () => failed('blockedVendor') });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await turns(20);
+    await store.go(id, 'https://vendor.example/');
+    expect(store.page(id)?.note).toMatchObject({ code: 'blockedVendor', address: 'https://vendor.example/' });
+  });
+});
+
 describe('the pane offers no account on an error (C5) and no engine by name (ADR 0019)', () => {
   const read = (name: string) =>
     readFileSync(new URL(`../components/browser/${name}`, import.meta.url), 'utf8').replace(
@@ -1731,14 +2197,13 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       '',
     );
 
-  it('the error view and the strips know no account actions', () => {
-    const state = read('PageState.svelte');
-    for (const word of ['setIdentity', 'IdentityChip', 'accounts', 'identities'])
-      expect(state, word).not.toContain(word);
-    const strips = read('BrowserStrips.svelte');
-    for (const word of ['setIdentity', 'identities', 'addAccount']) expect(strips, word).not.toContain(word);
+  it('the page states, the strips and the bar know no account actions', () => {
+    // Nothing in a state, a question or a note offers another identity or account.
+    for (const name of ['PageState.svelte', 'AskStrip.svelte', 'NoteStrip.svelte', 'DownloadStrip.svelte'])
+      for (const word of ['setIdentity', 'IdentityMenu', 'accounts', 'identities', 'addAccount'])
+        expect(read(name), `${name} ${word}`).not.toContain(word);
     // What can be picked is the browser profiles and Private, never an account.
-    for (const name of ['IdentityChip.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
+    for (const name of ['IdentityMenu.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
       for (const word of ['accounts', 'addAccount'])
         expect(read(name), `${name} ${word}`).not.toContain(word);
   });
@@ -1755,20 +2220,11 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
   });
 
   it('no component reaches past the port', () => {
-    for (const name of [
-      'BrowserBar',
-      'BrowserStrips',
-      'BrowserTabView',
-      'PageState',
-      'IdentityChip',
-      'IdentityMark',
-      'LocalWebChip',
-      'BrowserSettings',
-      'BrowserProfiles',
-      'SiteAnswers',
-    ]) {
-      const text = read(`${name}.svelte`);
-      expect(text, name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);
-    }
+    const names = readdirSync(new URL('../components/browser/', import.meta.url)).filter((n) =>
+      n.endsWith('.svelte'),
+    );
+    expect(names.length).toBeGreaterThan(15);
+    for (const name of names)
+      expect(read(name), name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);
   });
 });

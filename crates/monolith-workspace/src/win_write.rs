@@ -12,8 +12,8 @@ use windows::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE, DeleteFileW, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
     FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, OPEN_EXISTING, REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW,
-    SYNCHRONIZE, SetFileAttributesW,
+    FILE_TRAVERSE, MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, OPEN_EXISTING,
+    REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW, SYNCHRONIZE, SetFileAttributesW,
 };
 use windows::core::PCWSTR;
 
@@ -23,15 +23,16 @@ use crate::win::{self, Handle, Info, SHARE_ALL, os_error, wide};
 /// be renamed, deleted or swapped for a link while a write holds it.
 const SHARE_HOLD: FILE_SHARE_MODE = FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0);
 
-/// Opens one folder of a write's chain without following it: attributes only, held without
-/// delete sharing (see [`SHARE_HOLD`]).
+/// Opens one folder of a write's chain without following it, held without delete sharing (see
+/// [`SHARE_HOLD`]). It asks for `FILE_TRAVERSE`: the share modes of a handle that asks for
+/// attributes alone count for nothing.
 pub fn open_hold(path: &str) -> io::Result<Handle> {
     let w = wide(path);
     // SAFETY: `w` is NUL-terminated and outlives the call; the handle is owned below.
     let h = unsafe {
         CreateFileW(
             PCWSTR(w.as_ptr()),
-            FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0,
+            FILE_TRAVERSE.0 | FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0,
             SHARE_HOLD,
             None,
             OPEN_EXISTING,

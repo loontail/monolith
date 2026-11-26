@@ -1,22 +1,21 @@
-//! Profiles and in-app sign-in (brief §5.1-§5.4).
+//! AI accounts and their sign-in (brief §5.1-§5.4; linking a new one: link.rs).
 //!
-//! - Add profile: a new id, folders with the protected DACL, the retention pin, stored as
-//!   "needs sign-in".
-//! - Sign in: a login terminal runs the CLI's own sign-in with the profile's environment;
+//! - Sign in: a login terminal runs the CLI's own sign-in with the account's environment;
 //!   the user completes every screen there. When it ends (or on "Check sign-in"),
-//!   `claude auth status` decides: claude.ai in the profile's folder records the identity
-//!   pin (method, organization, salted e-mail hash; never the e-mail) and the expiry.
-//! - Default login: detection reads `auth status` with `CLAUDE_CONFIG_DIR` unset; a
-//!   profile is recorded only on the user's confirmation and spawns with the variable
-//!   removed.
-//! - Logout and remove: on the user's click. Removing a profile logs out first, then
-//!   deletes the folders Monolith created. A profile with sessions keeps its store rows
-//!   (read-only history, brief §5.4) and is marked removed; one without is deleted.
-//!   The default login is only forgotten: it is never logged out or deleted, because the
-//!   user's terminal and editor use it too.
+//!   `claude auth status` decides: claude.ai in the account's folder records the identity
+//!   pin (method, organization, salted e-mail hash; never the e-mail), the plan's word and the
+//!   expiry.
+//! - Sign out and remove: on the user's click. With `stopChats` the account's chats end on that
+//!   click, under the operation's guard and only once nothing else refuses it (no chat is stopped
+//!   for a sign-out that cannot happen). Removing an account signs it out, then deletes the
+//!   folders Monolith created and
+//!   what is kept of it. An account with chats keeps its store row (read-only history, brief §5.4)
+//!   and is marked removed; one without is deleted. Nothing makes the profile `default` (the
+//!   login of the user's own terminal) any more; the guards stay: it is never signed out, and
+//!   its folder is never deleted.
 //!
-//! The sign-in state lives next to the profile in the settings table
-//! (`profile.state.<id>`); the store has no column for it yet.
+//! The sign-in state lives next to the profile in the settings table (`profile.state.<id>`); the
+//! store has no column for it yet.
 //!
 //! Login expiry (W3-11; B2 CLN-13): `loginExpiresAt` of each `auth status` check replaces
 //! the stored value (null clears it), so a re-login re-reads it; a chat's result that
@@ -29,13 +28,15 @@ use std::sync::Arc;
 use monolith_adapter_claude::identity::{pin_fingerprint, same_account};
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::signin::{SignInCheck, SignInVerdict};
-use monolith_core::{Profile, ProfileId, Timestamp};
+use monolith_adapter_claude::structured::{UserAction, stop_all};
+use monolith_core::{AccountPlan, Profile, ProfileId, SessionHandle as _, Timestamp};
 use monolith_store::SessionFilter;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::ops::ProfileOp;
+use crate::link::{self, Channels, LinkEnd};
+use crate::ops::{OpGuard, ProfileOp};
 use crate::runtime::{CommandError, Runtime};
 use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
 
@@ -55,19 +56,20 @@ pub enum SignInState {
 
 /// What Monolith last learned about a profile's sign-in (not secret).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProfileState {
-    sign_in: Option<SignInState>,
-    message: Option<String>,
-    login_expires_at: Option<Timestamp>,
-    checked_at: Option<Timestamp>,
-    removed_at: Option<Timestamp>,
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct ProfileState {
+    pub(crate) sign_in: Option<SignInState>,
+    pub(crate) message: Option<String>,
+    /// The mismatch is the method: an API key, not a subscription.
+    pub(crate) wrong_kind: bool,
+    pub(crate) login_expires_at: Option<Timestamp>,
+    pub(crate) checked_at: Option<Timestamp>,
+    pub(crate) removed_at: Option<Timestamp>,
     /// The fingerprint of the account a check saw instead of the pinned one.
-    #[serde(default)]
-    pending_identity: Option<String>,
+    pub(crate) pending_identity: Option<String>,
 }
 
-fn state_key(id: &ProfileId) -> String {
+pub(crate) fn state_key(id: &ProfileId) -> String {
     format!("profile.state.{id}")
 }
 
@@ -76,10 +78,11 @@ fn state_key(id: &ProfileId) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct ProfileView {
     pub profile: Profile,
-    pub is_default: bool,
     pub sign_in: SignInState,
     /// Why the sign-in is not usable, or what changed.
     pub message: Option<String>,
+    /// With `signIn: mismatch`: signed in with an API key, not a subscription.
+    pub wrong_kind: bool,
     /// `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
     /// B2 CLN-13).
     pub login_expires_at: Option<Timestamp>,
@@ -95,11 +98,8 @@ pub struct ProfileView {
     /// to now (a hash of organization and e-mail hash, never the e-mail). Pass it to
     /// `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
     pub pending_identity: Option<String>,
-    /// Signing in again replaces the login the user's own terminal and editor use (the
-    /// adopted default login): the UI asks before it opens the sign-in terminal.
-    pub relogin_replaces_system_login: bool,
-    /// The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs).
-    pub account: crate::accounts::AccountMeta,
+    /// The plan the CLI last named (accounts.rs).
+    pub plan: Option<AccountPlan>,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -133,9 +133,9 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         SignInState::NeedsSignIn
     });
     ProfileView {
-        is_default: profile.id.is_default(),
         sign_in,
         message: st.message,
+        wrong_kind: sign_in == SignInState::Mismatch && st.wrong_kind,
         login_expires_at: st.login_expires_at,
         checked_at: st.checked_at,
         same_account_as,
@@ -143,8 +143,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         running_sessions: u32::try_from(rt.adapter.locks().running(&profile.id)).unwrap_or(u32::MAX),
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
-        relogin_replaces_system_login: profile.id.is_default(),
-        account: crate::accounts::load_meta(rt, &profile.id),
+        plan: crate::accounts::load_meta(rt, &profile.id).plan,
         profile,
     }
 }
@@ -180,6 +179,7 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     st.checked_at = Some(now());
     st.login_expires_at = check.status.expires_at;
     st.message = check.verdict.message();
+    st.wrong_kind = check.verdict.wrong_method();
     st.pending_identity = None;
     let mut accepted = true;
     match &check.verdict {
@@ -212,7 +212,13 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     }
     db.upsert_profile(&profile)?;
     save_state(rt, &profile.id, &st)?;
+    if st.sign_in == Some(SignInState::SignedIn)
+        && let Some(plan) = &check.status.plan
+    {
+        crate::accounts::note_plan(rt, &profile.id, plan, now());
+    }
     tracing::info!(profile = %profile.id, verdict = check.verdict.code(), "sign-in checked");
+    rt.account_events.account(&profile.id);
     Ok(accepted)
 }
 
@@ -228,6 +234,7 @@ pub(crate) fn note_credential_expiry(rt: &Runtime, id: &ProfileId, at: Timestamp
     match save_state(rt, id, &st) {
         Ok(()) => {
             tracing::info!(profile = %id, "login expiry from a chat's result");
+            rt.account_events.account(id);
             true
         }
         Err(e) => {
@@ -237,12 +244,14 @@ pub(crate) fn note_credential_expiry(rt: &Runtime, id: &ProfileId, at: Timestamp
     }
 }
 
-/// Every profile with its sign-in state (removed ones included, marked).
+/// Every account with its sign-in state (removed ones included, marked). The first read of a run
+/// also looks at the links an earlier one did not end (link.rs).
 #[tauri::command]
 #[specta::specta]
 pub async fn profiles_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<ProfileView>, CommandError> {
     let rt = Arc::clone(&rt);
     tauri::async_runtime::spawn_blocking(move || {
+        link::sweep(&rt);
         let all = rt.db()?.list_profiles()?;
         Ok(all.iter().cloned().map(|p| view(&rt, p, &all)).collect())
     })
@@ -250,35 +259,12 @@ pub async fn profiles_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<ProfileVie
     .map_err(CommandError::join)?
 }
 
-/// Adds a profile (brief §5.2 steps 1-2). It needs a sign-in before sessions can start.
-#[tauri::command]
-#[specta::specta]
-pub async fn profile_create(
-    rt: State<'_, Arc<Runtime>>,
-    label: String,
-    color: String,
-) -> Result<ProfileView, CommandError> {
-    let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        rt.db()?;
-        let profile = rt.adapter.new_profile(&label, &color, now())?;
-        rt.db()?.upsert_profile(&profile)?;
-        save_state(
-            &rt,
-            &profile.id,
-            &ProfileState { sign_in: Some(SignInState::NeedsSignIn), ..ProfileState::default() },
-        )?;
-        tracing::info!(profile = %profile.id, "profile created");
-        view_of(&rt, &profile.id)
-    })
-    .await
-    .map_err(CommandError::join)?
-}
-
 /// Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
-/// docs/design/chat-structured.md §6), with the profile's environment in a Monolith-owned
+/// docs/design/chat-structured.md §6), with the account's environment in a Monolith-owned
 /// folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
-/// cancels it, `terminal_attach` re-attaches after a UI reload).
+/// cancels it, `terminal_attach` re-attaches after a UI reload). With `stopChats` the account's
+/// running chats end first, once nothing else refuses the sign-in; without it they refuse it
+/// (`sessionsRunning`).
 ///
 /// - `mode: browser` (the default flow): `claude auth login` without a console; the CLI
 ///   opens the browser. `onEvents` gets `started`, then `exited`; `onOutput` stays silent
@@ -288,7 +274,8 @@ pub async fn profile_create(
 ///   sign-in, `claude auth login` for a re-login).
 ///
 /// After the process ends, "Check sign-in" runs and its result arrives as
-/// `TerminalEvent::SignIn`. Nothing of the sign-in is recorded or parsed.
+/// `TerminalEvent::SignIn`, or as `linkEnded` with the reason it could not run. Nothing of the
+/// sign-in is recorded or parsed.
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -296,6 +283,7 @@ pub async fn profile_login_start(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
     mode: LoginMode,
+    stop_chats: bool,
     cols: u16,
     rows: u16,
     on_output: Channel<TerminalBytes>,
@@ -303,30 +291,102 @@ pub async fn profile_login_start(
 ) -> Result<String, CommandError> {
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
-    let profile = get_profile(&rt, &profile_id)?;
-    if is_removed(&rt, &profile_id) {
+    let (profile, op) = begin_sign_in(&rt, &profile_id)?;
+    if stop_chats {
+        let by = UserAction::clicked("profile_login_start");
+        stop_for_account(&rt, &by, &profile_id).await?;
+    }
+    chats_running(&rt, &profile_id)?;
+    let channels = Channels { output: on_output, events: on_events };
+    sign_in_under(&rt, op, profile, mode, (cols, rows), channels, After::Check).await
+}
+
+/// The sign-in's guard, once nothing but running chats would refuse it.
+fn begin_sign_in(rt: &Runtime, id: &ProfileId) -> Result<(Profile, OpGuard), CommandError> {
+    let profile = get_profile(rt, id)?;
+    if is_removed(rt, id) {
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
     }
-    sign_in_may_start(&rt, &profile_id)?;
-    // Held until the sign-in check after the process is applied (ops.rs).
-    let op = Arc::new(std::sync::Mutex::new(Some(rt.profile_ops.begin(&profile_id, ProfileOp::SignIn)?)));
+    let op = rt.profile_ops.begin(id, ProfileOp::SignIn)?;
+    sign_ins_running(rt, id)?;
+    Ok((profile, op))
+}
+
+/// Ends every running chat of an account, on the user's "yes" in a dialog that named them. The
+/// caller holds the operation's guard (no chat of the account starts meanwhile) and has checked
+/// everything else that would refuse the operation.
+async fn stop_for_account(rt: &Runtime, by: &UserAction, id: &ProfileId) -> Result<(), CommandError> {
+    let chats: Vec<_> = rt
+        .sessions
+        .all()
+        .into_iter()
+        .map(|s| Arc::clone(&s.chat))
+        .filter(|c| c.profile_id() == id && c.is_running())
+        .collect();
+    stop_all(&chats, by, rt.adapter.config().session.close_wait()).await;
+    if chats.iter().any(|c| c.is_running()) {
+        return Err(CommandError::refused("sessionsRunning", "a chat of this account did not stop"));
+    }
+    Ok(())
+}
+
+/// What happens once a sign-in's process ended.
+#[derive(Clone, Debug)]
+pub(crate) enum After {
+    /// "Check sign-in" of an account.
+    Check,
+    /// A link's check (link.rs).
+    Link { id: String, attempt: u64 },
+}
+
+/// Runs the CLI's sign-in for a profile, stored or not; its terminal. The sign-in operation is
+/// held until the check after the process is applied (ops.rs).
+pub(crate) async fn run_sign_in(
+    rt: &Arc<Runtime>,
+    profile: Profile,
+    mode: LoginMode,
+    size: (u16, u16),
+    channels: Channels,
+    after: After,
+) -> Result<String, CommandError> {
+    let op = rt.profile_ops.begin(&profile.id, ProfileOp::SignIn)?;
+    sign_in_under(rt, op, profile, mode, size, channels, after).await
+}
+
+/// The sign-in, under the sign-in operation the caller took.
+async fn sign_in_under(
+    rt: &Arc<Runtime>,
+    op: OpGuard,
+    profile: Profile,
+    mode: LoginMode,
+    (cols, rows): (u16, u16),
+    channels: Channels,
+    after: After,
+) -> Result<String, CommandError> {
+    let end = End { op: Arc::new(std::sync::Mutex::new(Some(op))), after };
     match mode {
-        LoginMode::Browser => login_browser(rt, profile, op, on_output, on_events).await,
-        LoginMode::Console => login_console(rt, profile, op, cols, rows, on_output, on_events).await,
+        LoginMode::Browser => login_browser(Arc::clone(rt), profile, end, channels).await,
+        LoginMode::Console => login_console(Arc::clone(rt), profile, end, cols, rows, channels).await,
     }
 }
 
-type HeldOp = Arc<std::sync::Mutex<Option<crate::ops::OpGuard>>>;
+/// The end of a sign-in: the operation that ends with it, and what comes after.
+#[derive(Clone)]
+struct End {
+    op: HeldOp,
+    after: After,
+}
 
-/// Whether an account sign-in may start now. An account's sign-ins never overlap (the lead's
-/// decision on W3-02a): not while another sign-in of the account runs, whether its own
+type HeldOp = Arc<std::sync::Mutex<Option<OpGuard>>>;
+
+/// An account's sign-ins never overlap (the lead's decision on W3-02a), and a sign-out or a
+/// removal waits for them: not while another sign-in of the account runs, whether its own
 /// (`signInRunning`) or an MCP server's `claude mcp login` (`mcpSignInRunning`; that one runs
-/// after its chat stopped too, so the running-chats check alone misses it), and not while
-/// the account's chats run (`sessionsRunning`). `session_mcp_sign_in` checks the other
-/// direction.
-fn sign_in_may_start(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+/// after its chat stopped too, so the running-chats check alone misses it; a logout would also
+/// delete its MCP sign-ins, amendments 5.4). `session_mcp_sign_in` checks the other direction.
+fn sign_ins_running(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     if rt.terminals.login_of(id).is_some() {
-        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
+        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this account"));
     }
     if rt.terminals.mcp_sign_in_of(id).is_some() {
         return Err(CommandError::refused(
@@ -334,37 +394,51 @@ fn sign_in_may_start(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
             "an MCP server's sign-in of this account is running; finish or cancel it first",
         ));
     }
+    Ok(())
+}
+
+/// The account's chats that still run refuse its sign-in, sign-out and removal
+/// (`sessionsRunning`).
+fn chats_running(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     if rt.adapter.locks().running(id) > 0 {
-        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
+        return Err(CommandError::refused("sessionsRunning", "stop this account's chats first"));
     }
     Ok(())
 }
 
-/// After a sign-in process ended: the generated folder goes, "Check sign-in" runs, the
-/// terminal entry goes, then the sign-in operation ends.
-async fn after_sign_in(rt: Arc<Runtime>, t: Arc<crate::terminals::Terminal>, profile: ProfileId, op: HeldOp) {
+/// After a sign-in process ended: the generated folder goes, the check runs and its result, or
+/// why there is none, is sent; the terminal entry goes, then the sign-in operation ends.
+async fn after_sign_in(rt: Arc<Runtime>, t: Arc<crate::terminals::Terminal>, profile: ProfileId, end: End) {
     let adapter = Arc::clone(&rt.adapter);
     let id = profile.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || adapter.remove_login_runtime(&id)).await;
-    match check_sign_in(&rt, &profile, None).await {
-        Ok(v) => t.send_event(TerminalEvent::SignIn { profile: Box::new(v) }),
-        Err(e) => tracing::warn!(error = %e, "sign-in check after the sign-in failed"),
+    match &end.after {
+        After::Check => match check_sign_in(&rt, &profile, None).await {
+            Ok(v) => t.send_event(TerminalEvent::SignIn { profile: Box::new(v) }),
+            Err(e) => {
+                tracing::warn!(error = %e, "sign-in check after the sign-in failed");
+                t.send_event(TerminalEvent::LinkEnded { code: LinkEnd::Failed, message: Some(e.message) });
+            }
+        },
+        After::Link { id, attempt } => link::signed_in(&rt, &t, id, *attempt).await,
     }
     rt.terminals.remove(&t.id);
     // The sign-in operation ends only now: a removal waits for the check.
-    drop(op.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
+    drop(end.op.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
+    if let After::Link { id, attempt } = &end.after {
+        rt.links.over(id, *attempt);
+    }
 }
 
 async fn login_browser(
     rt: Arc<Runtime>,
     profile: Profile,
-    op: HeldOp,
-    on_output: Channel<TerminalBytes>,
-    on_events: Channel<TerminalEvent>,
+    end: End,
+    channels: Channels,
 ) -> Result<String, CommandError> {
     let profile_id = profile.id.clone();
     let terminal = rt.terminals.add_login(&profile_id, LoginMode::Browser);
-    terminal.attach(on_output, Some(on_events));
+    terminal.attach(channels.output, Some(channels.events));
     let adapter = Arc::clone(&rt.adapter);
     let p = profile.clone();
     let spawned =
@@ -386,20 +460,18 @@ async fn login_browser(
         tracing::info!(profile = %profile_id, exit_code = ?code, "no-console sign-in ended");
         t.mark_ended(code);
         t.send_event(TerminalEvent::Exited { exit_code: code });
-        after_sign_in(rt2, t, profile_id, op).await;
+        after_sign_in(rt2, t, profile_id, end).await;
     });
     Ok(terminal.id.clone())
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn login_console(
     rt: Arc<Runtime>,
     profile: Profile,
-    op: HeldOp,
+    end: End,
     cols: u16,
     rows: u16,
-    on_output: Channel<TerminalBytes>,
-    on_events: Channel<TerminalEvent>,
+    channels: Channels,
 ) -> Result<String, CommandError> {
     let profile_id = profile.id.clone();
     let relogin = profile.identity_pin.is_some();
@@ -410,16 +482,16 @@ async fn login_console(
         .map_err(CommandError::join)??;
 
     let terminal = rt.terminals.add_login(&profile_id, LoginMode::Console);
-    terminal.attach(on_output, Some(on_events));
+    terminal.attach(channels.output, Some(channels.events));
     let sink_terminal = Arc::clone(&terminal);
     let sink_rt = Arc::clone(&rt);
     let sink_profile = profile_id.clone();
-    let sink_op = Arc::clone(&op);
+    let sink_end = end.clone();
     let make_sink = move || -> monolith_pty::EventSink {
         let t = Arc::clone(&sink_terminal);
         let rt = Arc::clone(&sink_rt);
         let profile = sink_profile.clone();
-        let op = Arc::clone(&sink_op);
+        let end = sink_end.clone();
         // The sign-in terminal's output is not parsed (no title, bell or status events):
         // the bytes go to the view only (brief §3.2).
         Box::new(move |event| match event {
@@ -427,8 +499,8 @@ async fn login_console(
             monolith_pty::PtyEvent::Exited(code) => {
                 t.mark_ended(code);
                 t.send_event(TerminalEvent::Exited { exit_code: code });
-                let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
-                tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
+                let (t, rt, profile, end) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), end.clone());
+                tauri::async_runtime::spawn(after_sign_in(rt, t, profile, end));
             }
         })
     };
@@ -493,127 +565,42 @@ pub async fn profile_check_sign_in(
     check_sign_in(&rt, &profile_id, accept_fingerprint).await
 }
 
-/// The user's existing login as found by detection (nothing is stored).
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct DefaultLoginView {
-    /// signedIn means it can be adopted.
-    pub sign_in: SignInState,
-    pub message: Option<String>,
-    pub login_expires_at: Option<Timestamp>,
-    /// The folder the existing login uses when the user's environment persists
-    /// CLAUDE_CONFIG_DIR; otherwise the CLI's default folder.
-    pub config_directory: Option<String>,
-    pub already_adopted: bool,
-}
-
-fn default_view(found: &monolith_adapter_claude::signin::DefaultLogin, adopted: bool) -> DefaultLoginView {
-    let sign_in = match &found.check.verdict {
-        SignInVerdict::SignedIn => SignInState::SignedIn,
-        SignInVerdict::NotSignedIn => SignInState::SignedOut,
-        SignInVerdict::Mismatch(_) => SignInState::Mismatch,
-        SignInVerdict::Changed(_) => SignInState::IdentityChanged,
-    };
-    DefaultLoginView {
-        sign_in,
-        message: found.check.verdict.message(),
-        login_expires_at: found.check.status.expires_at,
-        config_directory: found
-            .config_dir
-            .clone()
-            .or_else(|| found.check.status.config_directory.clone())
-            .map(|p| p.display().to_string()),
-        already_adopted: adopted,
-    }
-}
-
-/// Detects the user's existing Claude Code login (`auth status` with CLAUDE_CONFIG_DIR
-/// unset). Only the CLI's output is read; nothing is stored.
+/// Signs the account out with `claude auth logout` (the user's click). The CLI also removes its
+/// MCP logins and plugin secrets; the UI says so first. With `stopChats` the account's chats end
+/// first, once nothing else refuses the sign-out; without it they refuse it (`sessionsRunning`).
+/// `stillSignedIn`: the CLI still reports a sign-in afterwards.
 #[tauri::command]
 #[specta::specta]
-pub async fn profile_adopt_default_detect(rt: State<'_, Arc<Runtime>>) -> Result<DefaultLoginView, CommandError> {
-    let found = rt.adapter.detect_default_login().await?;
-    let adopted = rt.db()?.get_profile(&ProfileId::new(ProfileId::DEFAULT))?.is_some();
-    Ok(default_view(&found, adopted))
-}
-
-/// Records the existing login as the "default" profile, on the user's confirmation. It
-/// spawns with CLAUDE_CONFIG_DIR removed; Monolith never edits its settings files.
-#[tauri::command]
-#[specta::specta]
-pub async fn profile_adopt_default(
-    rt: State<'_, Arc<Runtime>>,
-    label: String,
-    color: String,
-) -> Result<ProfileView, CommandError> {
-    let id = ProfileId::new(ProfileId::DEFAULT);
-    let _op = rt.profile_ops.begin(&id, ProfileOp::Check)?;
-    if rt.db()?.get_profile(&id)?.is_some() && !is_removed(&rt, &id) {
-        return Err(CommandError::refused("alreadyAdopted", "the existing login is already a profile"));
-    }
-    let found = rt.adapter.detect_default_login().await?;
-    let profile = rt.adapter.default_profile(&found, &label, &color, now())?;
-    let rt2 = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        rt2.db()?.upsert_profile(&profile)?;
-        let st = ProfileState {
-            sign_in: Some(SignInState::SignedIn),
-            login_expires_at: found.check.status.expires_at,
-            checked_at: Some(now()),
-            ..ProfileState::default()
-        };
-        save_state(&rt2, &profile.id, &st)?;
-        tracing::info!("default login adopted");
-        view_of(&rt2, &profile.id)
-    })
-    .await
-    .map_err(CommandError::join)?
-}
-
-/// Renames or recolours a profile.
-#[tauri::command]
-#[specta::specta]
-pub async fn profile_update(
+pub async fn profile_logout(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
-    label: String,
-    color: String,
+    stop_chats: bool,
 ) -> Result<ProfileView, CommandError> {
-    let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let label = label.trim().to_string();
-        if label.is_empty() || label.chars().count() > 64 || label.chars().any(char::is_control) {
-            return Err(CommandError::invalid("the label must be 1-64 printable characters"));
-        }
-        monolith_adapter_claude::signin::check_color(&color)?;
-        let mut p = get_profile(&rt, &profile_id)?;
-        p.label = label;
-        p.color = color;
-        rt.db()?.upsert_profile(&p)?;
-        view_of(&rt, &profile_id)
-    })
-    .await
-    .map_err(CommandError::join)?
+    let (profile, op) = begin_logout(&rt, &profile_id)?;
+    if stop_chats {
+        let by = UserAction::clicked("profile_logout");
+        stop_for_account(&rt, &by, &profile_id).await?;
+    }
+    logout_profile(&rt, profile, op).await
 }
 
-/// Logs the profile out with `claude auth logout` (the user's click). The CLI also
-/// removes the profile's MCP logins and plugin secrets; the UI says so first.
-#[tauri::command]
-#[specta::specta]
-pub async fn profile_logout(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<ProfileView, CommandError> {
-    logout_profile(&rt, profile_id).await
-}
-
-async fn logout_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<ProfileView, CommandError> {
-    let profile = get_profile(rt, &profile_id)?;
+/// The sign-out's guard, once nothing but running chats would refuse it.
+fn begin_logout(rt: &Runtime, id: &ProfileId) -> Result<(Profile, OpGuard), CommandError> {
+    let profile = get_profile(rt, id)?;
     if profile.id.is_default() {
         return Err(CommandError::refused(
-            "defaultLogin",
+            "sharedLogin",
             "the existing login is shared with your terminal and editor; log out there with `claude auth logout`",
         ));
     }
-    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Logout)?;
-    busy_check(rt, &profile_id)?;
+    let op = rt.profile_ops.begin(id, ProfileOp::Logout)?;
+    sign_ins_running(rt, id)?;
+    Ok((profile, op))
+}
+
+async fn logout_profile(rt: &Arc<Runtime>, profile: Profile, _op: OpGuard) -> Result<ProfileView, CommandError> {
+    let profile_id = profile.id.clone();
+    chats_running(rt, &profile_id)?;
     let out = rt.adapter.logout(&profile).await?;
     let rt2 = Arc::clone(rt);
     tauri::async_runtime::spawn_blocking(move || {
@@ -623,51 +610,55 @@ async fn logout_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<Prof
             st.sign_in = Some(SignInState::SignedOut);
             st.message = None;
             st.login_expires_at = None;
-        } else {
-            st.message =
-                Some(format!("claude auth logout exited with {:?}; the CLI still reports a login", out.exit_code));
         }
         save_state(&rt2, &profile_id, &st)?;
+        rt2.account_events.account(&profile_id);
+        if !out.signed_out {
+            return Err(still_signed_in());
+        }
         view_of(&rt2, &profile_id)
     })
     .await
     .map_err(CommandError::join)?
 }
 
-fn busy_check(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
-    if rt.adapter.locks().running(id) > 0 {
-        return Err(CommandError::refused("sessionsRunning", "stop this profile's sessions first"));
-    }
-    if rt.terminals.login_of(id).is_some() {
-        return Err(CommandError::refused("signInRunning", "close the sign-in terminal first"));
-    }
-    // A logout also deletes the account's MCP sign-ins (amendments 5.4): not while one runs.
-    if rt.terminals.mcp_sign_in_of(id).is_some() {
-        return Err(CommandError::refused("mcpSignInRunning", "finish or cancel the MCP server's sign-in first"));
-    }
-    Ok(())
+fn still_signed_in() -> CommandError {
+    CommandError::refused("stillSignedIn", "Claude Code still reports a sign-in after signing out")
 }
 
-/// Removes a profile (brief §5.4): logout first, then Monolith's folders for it. The
-/// history stays readable when the profile has sessions; the default login is only
-/// forgotten (never logged out, its folder never deleted).
+/// Removes an account (brief §5.4): signed out first, then Monolith's folders for it and what is
+/// kept of it. The history stays readable when it has chats; the login of the user's own terminal
+/// is only forgotten (never signed out, its folder never deleted). `stopChats` as for a sign-out.
 #[tauri::command]
 #[specta::specta]
-pub async fn profile_remove(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<(), CommandError> {
-    remove_profile(&rt, profile_id).await
+pub async fn profile_remove(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+    stop_chats: bool,
+) -> Result<(), CommandError> {
+    let (profile, op) = begin_remove(&rt, &profile_id)?;
+    if stop_chats {
+        let by = UserAction::clicked("profile_remove");
+        stop_for_account(&rt, &by, &profile_id).await?;
+    }
+    remove_profile(&rt, profile, op).await
 }
 
-async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), CommandError> {
-    let op = rt.profile_ops.begin(&profile_id, ProfileOp::Remove)?;
-    let profile = get_profile(rt, &profile_id)?;
-    busy_check(rt, &profile_id)?;
+/// The removal's guard, once nothing but running chats would refuse it.
+fn begin_remove(rt: &Runtime, id: &ProfileId) -> Result<(Profile, OpGuard), CommandError> {
+    let op = rt.profile_ops.begin(id, ProfileOp::Remove)?;
+    let profile = get_profile(rt, id)?;
+    sign_ins_running(rt, id)?;
+    Ok((profile, op))
+}
+
+async fn remove_profile(rt: &Arc<Runtime>, profile: Profile, op: OpGuard) -> Result<(), CommandError> {
+    let profile_id = profile.id.clone();
+    chats_running(rt, &profile_id)?;
     if !profile.id.is_default() {
         let out = rt.adapter.logout(&profile).await?;
         if !out.signed_out {
-            return Err(CommandError::refused(
-                "stillSignedIn",
-                "the CLI still reports a login after `claude auth logout`; nothing was deleted",
-            ));
+            return Err(still_signed_in());
         }
     }
     let rt2 = Arc::clone(rt);
@@ -679,10 +670,11 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
             include_archived: true,
             ..SessionFilter::default()
         })?;
+        crate::accounts::forget_account(&rt2, &profile_id)?;
         if sessions.is_empty() {
             db.delete_profile(&profile_id)?;
             crate::attachments::remove_profile(&rt2.adapter.config().paths, &profile_id);
-            let _ = rt2.store.setting_set(&state_key(&profile_id), &serde_json::Value::Null);
+            rt2.store.setting_delete(&state_key(&profile_id))?;
         } else {
             let mut p = profile;
             p.identity_pin = None;
@@ -694,6 +686,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
         }
         tracing::info!(profile = %profile_id, "profile removed");
         drop(op);
+        rt2.account_events.account(&profile_id);
         Ok(())
     })
     .await
@@ -751,6 +744,7 @@ mod tests {
                 config_directory: None,
                 expires_at: None,
                 organization: to.organization_id.clone(),
+                plan: None,
             },
             verdict: SignInVerdict::Changed(PinMismatch::Account { reported: true }),
             pin: Some(to),
@@ -765,6 +759,7 @@ mod tests {
                 config_directory: None,
                 expires_at: expires,
                 organization: Some("o1".into()),
+                plan: Some("max".into()),
             },
             verdict: SignInVerdict::SignedIn,
             pin: Some(pin("o1", "h1")),
@@ -847,8 +842,9 @@ mod tests {
         assert!(rt.db().unwrap().get_profile(&id).unwrap().unwrap().identity_pin.is_none());
     }
 
-    /// Review findings 14 and 15: the default login is never logged out (only forgotten),
-    /// shows the re-login warning flag, and a removal waits for running operations.
+    /// Review findings 14 and 15: the guards stay although nothing makes a `default` profile
+    /// any more: it is never logged out (only forgotten), and a removal waits for running
+    /// operations.
     #[test]
     fn the_default_login_is_forgotten_never_logged_out() {
         let (_tmp, rt) = runtime();
@@ -857,23 +853,15 @@ mod tests {
         p.label = "Existing login".into();
         rt.db().unwrap().upsert_profile(&p).unwrap();
         std::fs::create_dir_all(rt.adapter.config().paths.profile_tmp_dir(&default)).unwrap();
-        let v = view_of(&rt, &default).unwrap();
-        assert!(v.is_default && v.relogin_replaces_system_login);
-        let other = profile("ab12cd34", None);
-        rt.db().unwrap().upsert_profile(&other).unwrap();
-        assert!(!view_of(&rt, &other.id).unwrap().relogin_replaces_system_login);
 
-        tauri::async_runtime::block_on(async {
-            let err = logout_profile(&rt, default.clone()).await.unwrap_err();
-            assert_eq!(err.code.as_deref(), Some("defaultLogin"));
-            // A running check blocks the removal.
-            let check = rt.profile_ops.begin(&default, ProfileOp::Check).unwrap();
-            let err = remove_profile(&rt, default.clone()).await.unwrap_err();
-            assert_eq!(err.code.as_deref(), Some("profileOperationRunning"));
-            drop(check);
-            // Forgetting runs no CLI (there is none here) and deletes only profiles\default.
-            remove_profile(&rt, default.clone()).await.unwrap();
-        });
+        assert_eq!(begin_logout(&rt, &default).unwrap_err().code.as_deref(), Some("sharedLogin"));
+        // A running check blocks the removal.
+        let check = rt.profile_ops.begin(&default, ProfileOp::Check).unwrap();
+        assert_eq!(begin_remove(&rt, &default).unwrap_err().code.as_deref(), Some("profileOperationRunning"));
+        drop(check);
+        // Forgetting runs no CLI (there is none here) and deletes only profiles\default.
+        let (p, op) = begin_remove(&rt, &default).unwrap();
+        tauri::async_runtime::block_on(remove_profile(&rt, p, op)).unwrap();
         assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
     }
@@ -887,22 +875,75 @@ mod tests {
         let (_tmp, rt) = runtime();
         let a = ProfileId::new("ab12cd34");
         let b = ProfileId::new("cd34ef56");
-        assert!(sign_in_may_start(&rt, &a).is_ok());
+        for id in [&a, &b] {
+            rt.db().unwrap().upsert_profile(&profile(id.as_str(), None)).unwrap();
+        }
+        assert!(sign_ins_running(&rt, &a).is_ok());
         let mcp = rt.terminals.add_mcp_sign_in(&SessionId::new("s1"), &a, "docs", LoginMode::Browser);
         assert_eq!(rt.adapter.locks().running(&a), 0, "the chat stopped; only the MCP sign-in runs");
-        let err = sign_in_may_start(&rt, &a).unwrap_err();
+        let err = begin_sign_in(&rt, &a).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("mcpSignInRunning"));
         assert_eq!(err.kind, crate::runtime::CommandErrorKind::Refused);
-        assert_eq!(busy_check(&rt, &a).unwrap_err().code.as_deref(), Some("mcpSignInRunning"));
-        assert!(sign_in_may_start(&rt, &b).is_ok(), "another account's MCP sign-in does not block");
+        assert_eq!(code_of(begin_logout(&rt, &a)).as_deref(), Some("mcpSignInRunning"));
+        assert_eq!(code_of(begin_remove(&rt, &a)).as_deref(), Some("mcpSignInRunning"));
+        assert!(begin_sign_in(&rt, &b).is_ok(), "another account's MCP sign-in does not block");
         // It ended: the account sign-in may start.
         mcp.mark_ended(Some(0));
-        assert!(sign_in_may_start(&rt, &a).is_ok());
+        assert!(sign_ins_running(&rt, &a).is_ok());
         rt.terminals.remove(&mcp.id);
         // Its own sign-in still blocks a second one.
         let login = rt.terminals.add_login(&a, LoginMode::Browser);
-        assert_eq!(sign_in_may_start(&rt, &a).unwrap_err().code.as_deref(), Some("signInRunning"));
+        assert_eq!(code_of(sign_ins_running(&rt, &a)).as_deref(), Some("signInRunning"));
         rt.terminals.remove(&login.id);
-        assert!(sign_in_may_start(&rt, &a).is_ok());
+        assert!(sign_ins_running(&rt, &a).is_ok());
+    }
+
+    /// 6.4: the user's "yes" ends the account's chats only for a sign-out, removal or sign-in
+    /// that can then happen: whatever else refuses it is said first, with the chats still
+    /// running. The guard is taken before they stop, so no chat of the account starts between
+    /// the stop and the operation, and a chat that still runs then refuses it.
+    #[test]
+    fn running_chats_stop_only_for_what_can_happen_then() {
+        let (_tmp, rt) = runtime();
+        let work = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile(work.as_str(), None)).unwrap();
+        let chat = rt.adapter.locks().acquire(&work, &["c1".to_string()]).unwrap();
+        type Begin = fn(&Runtime, &ProfileId) -> Result<(Profile, OpGuard), CommandError>;
+        let all: [Begin; 3] = [begin_logout, begin_remove, begin_sign_in];
+
+        // An MCP server's sign-in of the account: refused before any chat is touched.
+        let mcp = rt.terminals.add_mcp_sign_in(&SessionId::new("s1"), &work, "docs", LoginMode::Browser);
+        for begin in all {
+            assert_eq!(code_of(begin(&rt, &work)).as_deref(), Some("mcpSignInRunning"));
+        }
+        rt.terminals.remove(&mcp.id);
+        // A chat of the account that is being started, a library command or a limits probe.
+        for op in [ProfileOp::Launch, ProfileOp::Library, ProfileOp::Check] {
+            let held = rt.profile_ops.begin(&work, op).unwrap();
+            for begin in [all[0], all[1]] {
+                assert_eq!(code_of(begin(&rt, &work)).as_deref(), Some("profileOperationRunning"), "{op:?}");
+            }
+            drop(held);
+        }
+        assert_eq!(rt.adapter.locks().running(&work), 1, "nothing stopped the chat");
+
+        // Nothing else refuses: the guard is held, and no chat of the account starts under it.
+        let (p, op) = begin_logout(&rt, &work).unwrap();
+        assert_eq!(code_of(rt.profile_ops.begin(&work, ProfileOp::Launch)).as_deref(), Some("profileOperationRunning"));
+        // A chat that did not stop refuses the sign-out itself.
+        let err = tauri::async_runtime::block_on(logout_profile(&rt, p, op)).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("sessionsRunning"));
+        let (p, op) = begin_remove(&rt, &work).unwrap();
+        let err = tauri::async_runtime::block_on(remove_profile(&rt, p, op)).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("sessionsRunning"));
+        let (_, sign_in) = begin_sign_in(&rt, &work).unwrap();
+        assert_eq!(code_of(rt.profile_ops.begin(&work, ProfileOp::Launch)).as_deref(), Some("signInRunning"));
+        assert_eq!(code_of(chats_running(&rt, &work)).as_deref(), Some("sessionsRunning"));
+        drop((sign_in, chat));
+        assert!(chats_running(&rt, &work).is_ok());
+    }
+
+    fn code_of<T>(r: Result<T, CommandError>) -> Option<String> {
+        r.err().and_then(|e| e.code)
     }
 }

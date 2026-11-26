@@ -2,11 +2,11 @@
   // New chat (docs/design/redesign/shell.md 2.10): a heading, at most one missing prerequisite at a
   // time (SH-3 draws the first steps), and the composer, in a column of 760 px.
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
-  import UserPlus from '@lucide/svelte/icons/user-plus';
+  import { Sparkle } from '$lib/components/ui/icons';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { nextPrerequisite } from '$lib/prerequisites';
-  import { accounts, app, projects, sessions, ui, addAccount } from '$lib/stores';
+  import { accounts, app, linkAccount, projects, sessions, ui } from '$lib/stores';
   import Composer from './Composer.svelte';
   import RefusalCard from './session/RefusalCard.svelte';
 
@@ -19,10 +19,8 @@
   /** A refused start's "Sign in": the account that start was for, never another (C5). */
   function signIn(): void {
     const id = sessions.home.refused?.profileId ?? null;
-    const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
-    if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('aiAccounts');
+    if (id) void accounts.signInAgain(id);
   }
 
   async function chooseFolder(): Promise<void> {
@@ -44,7 +42,7 @@
         role="status"
       >
         <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-hover text-fg">
-          {#if step === 'account'}<UserPlus class="size-4" />{:else}<FolderPlus class="size-4" />{/if}
+          {#if step === 'account'}<Sparkle class="size-4" />{:else}<FolderPlus class="size-4" />{/if}
         </span>
         <div class="min-w-0 flex-1">
           <p class="text-base leading-5 font-medium text-fg">
@@ -55,7 +53,7 @@
           </p>
         </div>
         {#if step === 'account'}
-          <Button onclick={addAccount}>{t('home.step.account.action')}</Button>
+          <Button onclick={() => linkAccount()}>{t('home.step.account.action')}</Button>
         {:else}
           <Button disabled={projects.busy} onclick={() => void chooseFolder()}>
             {t('home.step.project.action')}

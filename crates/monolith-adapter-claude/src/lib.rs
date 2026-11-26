@@ -17,11 +17,14 @@
 //!   read when the library opens (no process, no credential file, no link followed).
 //! - [`extmcp`]: adding, signing out of and removing MCP servers through the CLI's own
 //!   commands, with the configuration on stdin (W4-07).
-//! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
+//! - [`probe`], [`extprobe`]: probes, a chat launch without a message, on a click.
 //! - [`hooks_config`]: which hook events the user's, the organization's and the plugins' own
 //!   configuration handles (names only).
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
 //!   start, pinned (W4-07; the requests are the desktop's, on a click).
+//! - [`settings_edit`], [`json_edit`]: the settings writer, one entry of one of the user's settings
+//!   files per click, every other byte as it was (ADR 0032).
+//! - [`rules`]: the permission rules those files and the organization's hold.
 //! - [`mapper`]: decision payloads to interaction cards and the answers to them.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
 //! - [`policy`]: the read-only managed-policy reader and its key table (brief §A.10).
@@ -65,6 +68,7 @@ pub mod extprobe;
 pub mod hooks_config;
 pub mod hub;
 pub mod identity;
+pub mod json_edit;
 pub mod locks;
 pub mod mapper;
 pub mod mcp_login;
@@ -72,10 +76,13 @@ pub mod mcp_registry;
 pub mod platform;
 pub mod plugin;
 pub mod policy;
+pub mod probe;
 pub mod profiles;
 pub mod reports;
+pub mod rules;
 pub mod runner;
 pub mod session;
+pub mod settings_edit;
 pub mod signin;
 pub mod stream;
 pub mod structured;

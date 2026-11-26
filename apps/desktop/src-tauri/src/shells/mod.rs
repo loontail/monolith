@@ -108,6 +108,9 @@ pub struct ShellOption {
     pub kind: ShellKind,
     /// The absolute program (shown in Settings).
     pub program: String,
+    /// The Linux distribution WSL starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distribution: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -312,6 +315,15 @@ impl Shell {
         lock(&self.pty).as_ref().map(|p| p.pid())
     }
 
+    /// The shell and what was started in it, as far as it still runs.
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Ok(pty) = self.pty() else { return Vec::new() };
+        pty.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(shell = %self.id, error = %e, "the processes of a shell cannot be listed");
+            Vec::new()
+        })
+    }
+
     pub fn ended(&self) -> bool {
         lock(&self.state).ended.is_some()
     }
@@ -402,7 +414,14 @@ impl ShellHost {
             default: default_kind(&found, None),
             shells: found
                 .into_iter()
-                .map(|s| ShellOption { kind: s.kind, program: s.program.display().to_string() })
+                .map(|s| ShellOption {
+                    kind: s.kind,
+                    program: s.program.display().to_string(),
+                    distribution: match s.kind {
+                        ShellKind::Wsl => crate::platform::wsl_distribution().ok().flatten(),
+                        _ => None,
+                    },
+                })
                 .collect(),
         })
     }

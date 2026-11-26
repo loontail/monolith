@@ -30,7 +30,8 @@
     loading: repo.prsLoading,
     connected: repo.detail?.remotes.some((r) => r.hostId !== null) ?? false,
   });
-  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open) : []);
+  let unborn = $derived(repo.head?.kind === 'unborn' ? repo.head.branch : null);
+  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open, unborn) : []);
   let rows = $derived(groups.flatMap((g) => g.rows));
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
@@ -98,8 +99,9 @@
   }
 
   function remove(row: Row) {
+    // The core asks before a branch goes (2.9 Delete branch).
     if (row.kind === 'local' && !row.branch.current)
-      gitDialogs.open({ kind: 'deleteBranch', repo, name: row.branch.name });
+      void repo.act({ op: 'branchDelete', name: row.branch.name });
     else if (row.kind === 'remote')
       void repo.act({ op: 'remoteBranchDelete', remote: row.remote, name: row.branch.name });
     else if (row.kind === 'stash') gitDialogs.open({ kind: 'dropStash', repo, stash: row.stash });
@@ -158,7 +160,7 @@
     const key = on?.closest<HTMLElement>('[data-ref-row]')?.dataset.refRow;
     // The menu key asks for the row the keys are at.
     const row = rows.find((r) => r.key === key) ?? (on === list ? rows[at] : undefined);
-    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading') {
+    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading' && row.kind !== 'unborn') {
       menu = row;
       cursor = row.key;
     } else if (on?.closest('[data-ref-group="remote"]')) menu = 'remotes';
@@ -171,7 +173,7 @@
 </script>
 
 <div
-  class="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[1000px]/content:w-[200px] @max-[860px]/content:hidden"
+  class="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[1100px]/content:w-[200px] @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
 >

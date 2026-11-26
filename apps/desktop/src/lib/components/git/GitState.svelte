@@ -5,7 +5,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import type { FolderState, RepoProblem, RepoView } from '$lib/git/api';
-  import { failureText, refusedText } from '$lib/git/words';
+  import { failureCode, failureText, refusedText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, links } from '$lib/stores';
 
@@ -25,7 +25,9 @@
   let scale = $derived(where === 'tab' ? ('page' as const) : ('panel' as const));
 
   type State =
-    Exclude<FolderState, { state: 'ok' }> | { state: 'looking' } | { state: 'error'; text: string };
+    | Exclude<FolderState, { state: 'ok' }>
+    | { state: 'looking' }
+    | { state: 'error'; code: string; text: string };
 
   function ofProblem(problem: RepoProblem): State {
     switch (problem.kind) {
@@ -44,7 +46,7 @@
 
   let state = $derived.by((): State => {
     if (view?.problem) return ofProblem(view.problem);
-    if (project.error) return { state: 'error', text: project.error.message };
+    if (project.error) return { state: 'error', code: project.error.code ?? '', text: project.error.message };
     const { folder } = project;
     // Repositories in its subfolders may still be found.
     if (folder === null || (project.scanning && (folder.state === 'none' || folder.state === 'ok')))
@@ -145,10 +147,12 @@
     data-git-state="refused"
   />
 {:else}
+  <!-- The reason when Git's failure is a known one; what was said is folded away (2.3). -->
   <ErrorState
     {scale}
     title={t('git.state.unreadable')}
-    text={visibleText(state.text)}
+    text={failureCode(state.code) === 'failed' ? undefined : reason(state.code, state.text)}
+    details={state.text.trim() === '' ? undefined : visibleText(state.text)}
     actions={[again]}
     data-git-state="error"
   />

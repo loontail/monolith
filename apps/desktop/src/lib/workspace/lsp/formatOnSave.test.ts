@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Format on save with the real fake-lsp (W4-10): off by default, only where the user turned it
-// on, never in a read-only file, and never over text typed while the server worked.
+// Format on save with the real fake-lsp (W4-10): off unless the user turned it on, never in a
+// read-only file, and never over text typed while the server worked.
 
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -10,15 +10,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import { FakeLspPort, fakeLspExe, until } from './testkit';
 
-const prefs = vi.hoisted(() => ({ current: {} as { enabled?: boolean; formatOnSave?: boolean } }));
+const prefs = vi.hoisted(() => ({ format: false }));
 
 vi.mock('$lib/stores', () => ({
   app: { chat: () => null },
   layout: { key: 'p1', open: () => undefined },
   links: { request: () => true },
   lsp: { listen: () => undefined },
-  lspPrompts: { fileOpened: async () => undefined },
   notices: { push: () => 0 },
+  settings: { get: (key: string) => key === 'editor.formatOnSave' && prefs.format },
   worktrees: { ensure: async () => undefined, byId: new Map() },
 }));
 vi.mock('$lib/workspace', () => ({ parseOpenedText: () => null, workspace: {} }));
@@ -27,8 +27,7 @@ vi.mock('$lib/workspace/open', () => ({ openTarget: () => undefined }));
 vi.mock('./settings.svelte', () => ({
   languageSettings: {
     load: async () => undefined,
-    enabled: () => prefs.current.enabled !== false,
-    formatOnSave: () => prefs.current.formatOnSave === true,
+    enabled: () => true,
     listen: () => () => undefined,
   },
 }));
@@ -41,8 +40,8 @@ const exe = fakeLspExe();
 if (!exe && process.env.CI) throw new Error('fake-lsp is not built (cargo build -p fake-lsp).');
 const MESSY = 'fn main() {   \n}';
 
-async function served(p: { enabled?: boolean; formatOnSave?: boolean }, writable = true) {
-  prefs.current = p;
+async function served(format: boolean, writable = true) {
+  prefs.format = format;
   const dir = mkdtempSync(join(tmpdir(), 'monolith-fmt-'));
   const port = new FakeLspPort({ exe: exe ?? '', folder: dir });
   useHostPort(port);
@@ -85,20 +84,20 @@ async function served(p: { enabled?: boolean; formatOnSave?: boolean }, writable
 }
 
 (exe ? describe : describe.skip)('format on save', () => {
-  it('is off by default, and formats only where the user turned it on', async () => {
-    const off = await served({});
+  it('is off, and formats where the user turned it on', async () => {
+    const off = await served(false);
     expect(await off.save()).toBe(MESSY);
     await off.end();
-    const on = await served({ formatOnSave: true });
+    const on = await served(true);
     expect(await on.save()).toBe('fn main() {\n}\n');
     await on.end();
   });
 
   it('leaves a read-only file alone, and text typed while the server worked', async () => {
-    const readOnly = await served({ formatOnSave: true }, false);
+    const readOnly = await served(true, false);
     expect(await readOnly.save()).toBe(MESSY);
     await readOnly.end();
-    const racing = await served({ formatOnSave: true });
+    const racing = await served(true);
     const result = racing.save();
     racing.b.apply({ changes: { from: 0, insert: '// typed\n' } });
     expect(await result).toBe(`// typed\n${MESSY}`);

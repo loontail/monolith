@@ -2,6 +2,7 @@
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Tipped from './fixtures/Tipped.svelte';
 import { tipProps } from './tip';
 import TipLayer from './TipLayer.svelte';
 
@@ -178,6 +179,30 @@ describe('the keyboard', () => {
     expect(shown()).toBeNull();
   });
 
+  it('goes with a focused element that leaves while the page is drawn', async () => {
+    // As the browser does: the focused element that is taken out says so at once, while the list
+    // that holds it is drawn.
+    const remove = Element.prototype.remove;
+    const spy = vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+      const focused = document.activeElement;
+      if (focused && this.contains(focused))
+        focused.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      remove.call(this);
+    });
+    const list = mount(Tipped, { target: document.body });
+    flushSync();
+    key('End');
+    document.querySelector<HTMLElement>('[data-name="b"]')?.focus();
+    flushSync();
+    expect(shown()).toBe('Tip b');
+    list.drop('b');
+    expect(() => flushSync()).not.toThrow();
+    expect(shown()).toBeNull();
+    expect(document.querySelector('[data-name="b"]')).toBeNull();
+    spy.mockRestore();
+    await unmount(list);
+  });
+
   it('hides it with Esc, which still reaches the rest of the page', () => {
     const heard = vi.fn();
     const button = element('button', tipProps({ text: 'Close' }));
@@ -204,6 +229,20 @@ describe('what it says', () => {
     expect(shown()).toBe('<b>Search</b> Ctrl K');
     expect(document.querySelectorAll('[role="tooltip"] b')).toHaveLength(0);
     expect(document.querySelectorAll('[role="tooltip"] kbd')).toHaveLength(2);
+  });
+
+  it('keeps line breaks only where its element asks for them', () => {
+    const name = element('button', tipProps({ text: 'one\ntwo' }));
+    pointer('pointerover', name);
+    wait(300);
+    const text = () => document.querySelector('[role="tooltip"][data-state="open"] span') as HTMLElement;
+    expect(text().classList.contains('whitespace-pre-line')).toBe(false);
+    pointer('pointerover', document.body);
+    wait(80);
+    const two = element('button', tipProps({ text: 'one\ntwo', lines: true }));
+    pointer('pointerover', two);
+    wait(300);
+    expect(text().classList.contains('whitespace-pre-line')).toBe(true);
   });
 
   it('follows its element, and goes with it', async () => {

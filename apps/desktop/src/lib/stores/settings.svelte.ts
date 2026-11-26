@@ -46,8 +46,6 @@ export interface SettingValues {
   'ui.textSize': TextSize;
   'ui.codeFont': CodeFont;
   'ui.keymap': KeymapSetting;
-  /** The account new chats start with (an identity choice; brief 3.5). */
-  'ui.defaultProfile': string | null;
   'chat.defaultPermission': StartMode;
   'chat.thinkingSummaries': boolean;
   'chat.checklist': boolean;
@@ -55,8 +53,8 @@ export interface SettingValues {
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
   'terminal.defaultShell': ShellSetting;
-  /** Read and written by workspace/lsp/settings.svelte.ts. */
-  'editor.languages': Value;
+  'editor.autosave': boolean;
+  'editor.formatOnSave': boolean;
   'notifications.needsYou': boolean;
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
@@ -70,7 +68,6 @@ function oneOf<T>(allowed: readonly T[]): (value: Value) => T | null {
   return (value) => ((allowed as readonly unknown[]).includes(value) ? (value as T) : null);
 }
 const flag = (value: Value): boolean | null => (typeof value === 'boolean' ? value : null);
-const text = (value: Value): string | null => (typeof value === 'string' ? value : null);
 function record<T>(value: Value): T | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as T) : null;
 }
@@ -86,7 +83,6 @@ const SETTINGS: {
   'ui.textSize': { unset: DEFAULT_TEXT_SIZE, read: oneOf(TEXT_SIZES) },
   'ui.codeFont': { unset: DEFAULT_CODE_FONT, read: oneOf(CODE_FONTS) },
   'ui.keymap': { unset: {}, read: (value) => record<KeymapSetting>(value) },
-  'ui.defaultProfile': { unset: null, read: text },
   'chat.defaultPermission': { unset: 'default', read: oneOf(START_MODES) },
   'chat.thinkingSummaries': { unset: false, read: flag },
   'chat.checklist': { unset: true, read: flag },
@@ -94,7 +90,8 @@ const SETTINGS: {
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
-  'editor.languages': { unset: {}, read: (value) => record<Value>(value) },
+  'editor.autosave': { unset: true, read: flag },
+  'editor.formatOnSave': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
   'notifications.finished': { unset: false, read: flag },
   'notifications.limitResets': { unset: true, read: flag },
@@ -229,9 +226,6 @@ export class SettingsStore {
   }
   get codeFont(): CodeFont {
     return this.get('ui.codeFont');
-  }
-  get defaultProfile(): string | null {
-    return this.get('ui.defaultProfile');
   }
   get defaultShell(): ShellSetting {
     return this.get('terminal.defaultShell');

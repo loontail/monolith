@@ -16,7 +16,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
-  import { app, keymap, sessions, ui } from '$lib/stores';
+  import { accounts, app, keymap, sessions, ui } from '$lib/stores';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import { commandLabel, matchesCommand, shownCommands } from './shell/commands';
   import Shortcut from './Shortcut.svelte';
@@ -60,7 +60,7 @@
         icon: ListFilter,
       });
     }
-    for (const profile of app.profiles) {
+    for (const { profile } of accounts.live) {
       list.push({
         id: `account-${profile.id}`,
         label: t('cmd.filterAccount', { name: profile.label }),

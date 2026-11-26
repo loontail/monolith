@@ -4,6 +4,7 @@
   // Focus that a closing menu or dialog hands back opens none. It goes with a press, a click, Esc
   // (which still reaches whatever it closes), a scroll, the window's focus, or the element.
   import { onMount } from 'svelte';
+  import { on } from 'svelte/events';
   import { overlay } from '$lib/overlays.svelte';
   import Keys from './Keys.svelte';
   import { placeTip, readTip, type TipText } from './tip';
@@ -122,7 +123,10 @@
       if (!text) hide();
       else if (shown) shown = { ...shown, tip: text };
     });
-    words.observe(el, { attributes: true, attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side'] });
+    words.observe(el, {
+      attributes: true,
+      attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side', 'data-tip-lines'],
+    });
     const sight = new IntersectionObserver((entries) => {
       if (entries.at(-1)?.isIntersecting === false) hide();
     });
@@ -143,15 +147,20 @@
     document.addEventListener('click', hide, first);
     document.addEventListener('dragstart', hide, first);
     document.addEventListener('keydown', onkeydown, first);
-    document.addEventListener('focusin', onfocusin, first);
-    document.addEventListener('focusout', onfocusout, first);
     document.addEventListener('scroll', onscroll, first);
+    // The focus moves also while the page is drawn: an element that has it is taken out, or one that
+    // is put in takes it. Svelte's own listeners hear that outside of what is being drawn.
+    const focus = [
+      on(document, 'focusin', onfocusin, { capture: true, passive: true }),
+      on(document, 'focusout', onfocusout, { capture: true, passive: true }),
+    ];
     // These of the page and the window themselves, not of what is in them.
     document.documentElement.addEventListener('pointerleave', onpointerleave, { signal });
     window.addEventListener('blur', hide, { signal });
     window.addEventListener('resize', hide, { signal });
     return () => {
       stop.abort();
+      for (const off of focus) off();
       clearTimeout(timer);
       clearTimeout(left);
     };
@@ -170,7 +179,7 @@
     data-overlay="tooltip"
     {@attach overlay('tooltip', RADIUS)}
   >
-    <span class="min-w-0">{tip.text}</span>
+    <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
   </div>
 {/if}
