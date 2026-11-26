@@ -20,7 +20,18 @@
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SlashCommand } from '$lib/chat/events';
-  import { accounts, app, notices, policy, sessions, settings, ui, worktrees } from '$lib/stores';
+  import type { ProjectId } from '$lib/ipc/client';
+  import {
+    accounts,
+    app,
+    notices,
+    policy,
+    projectSettings,
+    sessions,
+    settings,
+    ui,
+    worktrees,
+  } from '$lib/stores';
   import DraftAccountChip from './accounts/DraftAccountChip.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
@@ -143,13 +154,32 @@
     void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.openChat(chat, id)));
   }
 
+  // ---- A missing folder ----
+
+  let locating = $state(false);
+  /** Why the last Locate did not move the project. */
+  let notLocated = $state.raw<{ projectId: ProjectId; reason: string } | null>(null);
+
+  /** "Locate": the project is in the folder the user picks; it is no longer missing. */
+  async function locate(id: ProjectId): Promise<void> {
+    notLocated = null;
+    locating = true;
+    try {
+      const moved = await projectSettings.locate(id);
+      if (!moved.ok && moved.reason !== null) notLocated = { projectId: id, reason: moved.reason };
+    } finally {
+      locating = false;
+    }
+  }
+
   // ---- Notices: the newest of what holds ----
 
   type Item =
     | { key: string; kind: 'refusal' }
     | { key: string; kind: 'dropped'; account: string; model: string }
     | { key: string; kind: 'file'; text: string }
-    | { key: string; kind: 'missing'; name: string };
+    | { key: string; kind: 'missing'; id: ProjectId; name: string }
+    | { key: string; kind: 'notLocated'; reason: string };
   let problem = $state.raw<{ text: string } | null>(null);
   let items = $derived.by((): Item[] => {
     const out: Item[] = [];
@@ -157,7 +187,10 @@
     if (home.modelDropped)
       out.push({ key: keyOf('dropped', home.modelDropped), kind: 'dropped', ...home.modelDropped });
     if (problem) out.push({ key: keyOf('file', problem), kind: 'file', text: problem.text });
-    if (project?.missing) out.push({ key: `missing:${project.id}`, kind: 'missing', name: project.name });
+    if (project?.missing)
+      out.push({ key: `missing:${project.id}`, kind: 'missing', id: project.id, name: project.name });
+    if (notLocated?.projectId === projectId)
+      out.push({ key: keyOf('notLocated', notLocated), kind: 'notLocated', reason: notLocated.reason });
     return out;
   });
   const newest = new Newest(() => items);
@@ -208,12 +241,17 @@
       {:else if notice?.kind === 'file'}
         <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>{notice.text}</Notice>
       {:else if notice?.kind === 'missing'}
+        {@const id = notice.id}
         <Notice
           icon={Folder}
           tone="attention"
-          action={{ label: t('bar.openSettings'), onclick: () => ui.openSettings('projects') }}
+          action={{ label: t('home.locate'), busy: locating, onclick: () => void locate(id) }}
         >
           {t('home.missing', { project: notice.name })}
+        </Notice>
+      {:else if notice?.kind === 'notLocated'}
+        <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)}>
+          {t('home.notLocated', { reason: notice.reason })}
         </Notice>
       {/if}
 

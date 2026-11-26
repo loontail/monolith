@@ -19,5 +19,7 @@ export const home = area(['home.'], {
   'home.why.missing': 'The project’s folder is missing',
   'home.why.account': 'Link an AI account first',
   'home.missing': 'The folder of {project} was moved or deleted',
+  'home.locate': 'Locate',
+  'home.notLocated': 'Not located: {reason}',
   'home.modelDropped': '{account} has no {model}',
 });
