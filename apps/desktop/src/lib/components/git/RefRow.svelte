@@ -36,7 +36,6 @@
   class={cn(
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row',
     selected || current ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg',
-    row.kind === 'addRemote' && 'text-muted',
     (row.kind === 'more' || row.kind === 'prsLoading') && 'text-faint',
     row.kind === 'prsFailed' && 'text-error',
   )}
