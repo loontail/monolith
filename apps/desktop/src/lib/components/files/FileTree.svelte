@@ -719,7 +719,7 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
-            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 outline-none focus-inset"
+            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-inset"
             role="tree"
             tabindex={tree.focused && entries.some((r) => r.path === tree.focused) ? -1 : 0}
             aria-label={t('files.label', { folder: root.name })}
