@@ -1,6 +1,7 @@
-// Scenes of Settings (docs/design/redesign/accounts-settings.md 2.1-2.4, 2.9): its window, General,
-// Appearance, Keyboard and About as the reference draws them, every state of their rows, and a walk
-// with the keyboard. The sections of other areas are in their own files.
+// Scenes of Settings (docs/design/redesign/accounts-settings.md 2.1-2.4, 2.7-2.9): its window, General,
+// Appearance, Keyboard, Projects, Editor and terminal and About as the reference draws them, every
+// state of their rows, and a walk with the keyboard. The sections of other areas are in their own
+// files.
 
 import { mock, openSettings, pause, ref } from "./lib.mjs";
 
@@ -37,6 +38,28 @@ const TILES = {
     h: 140,
     radius: 8,
   },
+};
+
+const LIST = {
+  "master-list": { w: 224 },
+  "master-row": { w: 203, h: 48, radius: 6 },
+  "the row that adds": { at: "[data-master-add]", w: 203, h: 40, radius: 6 },
+  "a card beside the list": {
+    at: "[data-settings-page] [data-card]",
+    w: 530,
+    radius: 8,
+  },
+};
+const LANGUAGES = {
+  ...ROWS,
+  "language-row": { w: 752 },
+  "a row with a switch": {
+    at: '[data-language-row="rust"]',
+    h: 42,
+    lines: true,
+  },
+  "a row with a button": { at: '[data-language-row="python"]', h: 49 },
+  "the shell": { at: '[data-setting-row="shell"]', h: 48 },
 };
 
 /** The page of a section in the open window. */
@@ -107,6 +130,46 @@ const record = async (page, row) => {
   await pause(page, 150);
 };
 
+/** The text of what `selector` finds. */
+const textOf = (page, selector) =>
+  page.evaluate(
+    (at) => document.querySelector(at)?.textContent?.trim() ?? "nothing",
+    selector,
+  );
+/** Throws unless the text of `selector` has `want` in it. */
+const says = async (page, selector, want) => {
+  const text = await textOf(page, selector);
+  if (!text.includes(want))
+    throw new Error(`"${want}" is not in "${text.slice(0, 200)}"`);
+};
+const language = (id) => `[data-language-row="${id}"]`;
+const pressIn = async (page, at, name) => {
+  await page.locator(at).getByRole("button", { name }).click();
+  await pause(page, 250);
+};
+const projectMenu = async (page, item) => {
+  await page
+    .locator("[data-detail-head]")
+    .getByRole("button", { name: "More" })
+    .click();
+  await page.locator('[data-overlay="menu"]').waitFor();
+  await pause(page, 200);
+  if (!item) return;
+  await page
+    .locator('[data-overlay="menu"]')
+    .getByRole("menuitem", { name: item })
+    .click();
+  await pause(page, 250);
+};
+/** One project of the list, by its name. */
+const pickProject = async (page, name) => {
+  await page
+    .locator("[data-master]")
+    .getByRole("tab", { name, exact: true })
+    .click();
+  await pause(page, 250);
+};
+
 export const scenes = {
   // The reference.
   ...ref("set", { run: byPointer, sizes: { ...WINDOW, ...ROWS } }),
@@ -114,6 +177,21 @@ export const scenes = {
   ...ref("skeys", {
     run: byPointer,
     sizes: { ...WINDOW, "a settings card": ROWS["a settings card"] },
+  }),
+  ...ref("sproj", {
+    run: async (page) => {
+      await page.locator('[data-project-trust="trusted"]').waitFor();
+      await byPointer(page);
+    },
+    sizes: { ...WINDOW, ...LIST },
+  }),
+  ...ref("sedit", {
+    run: async (page) => {
+      await page.locator(language("go")).waitFor();
+      await page.locator('[data-setting-row="shell"] button').waitFor();
+      await byPointer(page);
+    },
+    sizes: { ...WINDOW, ...LANGUAGES },
   }),
   // A build that can ask for a newer version has the drawn button.
   ...ref("sdata", {
@@ -350,15 +428,22 @@ export const scenes = {
     await page.keyboard.press("Backspace");
     await pause(page, 150);
     await is("terminal", "");
-    await page.getByRole("button", { name: "Reset" }).click();
+    await page.getByRole("button", { name: "Reset" }).focus();
+    await page.keyboard.press("Enter");
     await pause(page, 200);
     await is("search", "Ctrl K");
     await is("terminal", "Ctrl `");
-    await page.getByRole("button", { name: "Undo" }).click();
+    // Undo stands in the window and has the focus: the keyboard reaches it.
+    const undo = await focusedText(page);
+    if (undo !== "Undo")
+      throw new Error(`after Reset the focus is on "${undo}"`);
+    await page.keyboard.press("Enter");
     await pause(page, 200);
     await is("search", "");
-    if (!(await isOpen(page)))
-      throw new Error("a click on the notice closed the window");
+    if (!(await isOpen(page))) throw new Error("Undo closed the window");
+    const back = await focusedText(page);
+    if (back !== "Reset")
+      throw new Error(`after Undo the focus is on "${back}"`);
     await record(page, "git");
     await page.mouse.click(900, 170);
     await pause(page, 150);
@@ -409,6 +494,22 @@ export const scenes = {
       await pause(page, 300);
     },
   ),
+  // Claude Code is new enough, but the launches cannot start it: why, and no "How to update".
+  ...both(
+    "settings-about-unusable",
+    "about",
+    ",about-unusable",
+    async (page) => {
+      await expectThat(page, "the row says why", () => {
+        const row = document.querySelector(
+          '[data-setting-row="program-claude"]',
+        );
+        const text = row?.textContent ?? "";
+        if (row?.querySelector("button")) return "it offers a button";
+        return text.includes("Not usable: could not read the version") || text;
+      });
+    },
+  ),
   "settings-about-reading": at("about", ",settings-slow"),
   "settings-about-development": mock(
     "demo,about-problems,settings:about",
@@ -433,20 +534,429 @@ export const scenes = {
       throw new Error("the window stays over the licences");
   }),
 
-  // The pages of other areas, as they were, in the window.
-  "settings-projects": mock("demo", (page) => openSettings(page, "Projects")),
-  "settings-tools": mock("demo,library", (page) => openSettings(page, "Tools")),
-  "settings-editor": mock("demo,lsp", (page) =>
-    openSettings(page, "Editor and terminal"),
+  // Projects.
+  ...both("settings-project-menu", "projects", "", (page) => projectMenu(page)),
+  ...both(
+    "settings-project-missing",
+    "projects",
+    ",proj-missing",
+    async (page) => {
+      await page.locator("[data-project-missing]").waitFor();
+      await expectThat(
+        page,
+        "the rest waits for the folder",
+        () => document.querySelector('[data-settings-group="trust"]') === null,
+      );
+    },
   ),
-  "settings-lsp-download": mock("demo,lsp", async (page) => {
-    await openSettings(page, "Editor and terminal");
-    await page.getByRole("button", { name: "Download clangd" }).click();
-    await pause(page, 700);
+  "settings-project-locate": at("projects", ",proj-missing", async (page) => {
+    await pressIn(page, "[data-project-missing]", "Locate");
+    await page.locator('[data-project-trust="untrusted"]').waitFor();
+    await says(page, "[data-detail-head]", "C:\\src\\picked");
+    if (await page.locator("[data-project-missing]").count())
+      throw new Error("it is still said to be missing");
   }),
-  "settings-lsp-notices": mock("demo,lsp", async (page) => {
-    await openSettings(page, "Editor and terminal");
-    await page.locator('[data-lsp-server="texlab"]').scrollIntoViewIfNeeded();
+  ...both(
+    "settings-project-refused",
+    "projects",
+    ",proj-missing,proj-refused",
+    async (page) => {
+      await pressIn(page, "[data-project-missing]", "Locate");
+      await says(
+        page,
+        "[data-project-missing]",
+        "Not located: Access is denied.",
+      );
+    },
+  ),
+  ...both("settings-project-folders", "projects", ",proj-folders", (page) =>
+    page.locator('[data-settings-group="folders"]').waitFor(),
+  ),
+  "settings-project-folder-add": at("projects", "", async (page) => {
+    await projectMenu(page, "Add folder");
+    const added = page.locator('[data-project-folder="C:\\\\src\\\\picked"]');
+    await added.waitFor();
+    await pause(page, 200);
+    await added.getByRole("button").click();
+    await pause(page, 250);
+    if (await page.locator('[data-settings-group="folders"]').count())
+      throw new Error("the card stays without a folder");
+  }),
+  "settings-project-folder-refused": at(
+    "projects",
+    ",proj-folders,proj-refused",
+    async (page) => {
+      await page
+        .locator("[data-project-folder]")
+        .first()
+        .getByRole("button")
+        .click();
+      await pause(page, 250);
+      await says(
+        page,
+        "[data-project-folder]",
+        "Not removed: Access is denied.",
+      );
+      await page.getByRole("button", { name: "Add folder" }).click();
+      await pause(page, 250);
+      await says(
+        page,
+        '[data-settings-group="folders"]',
+        "Not added: Access is denied.",
+      );
+    },
+  ),
+  ...both("settings-project-untrusted", "projects", ",proj-untrusted", (page) =>
+    page.locator('[data-project-trust="untrusted"]').waitFor(),
+  ),
+  ...both(
+    "settings-project-changed",
+    "projects",
+    ",proj-untrusted,trust-changed",
+    (page) => page.locator('[data-project-trust="changed"]').waitFor(),
+  ),
+  ...both("settings-project-blocked", "projects", ",trust-blocking", (page) =>
+    page.locator('[data-project-trust="blocked"]').waitFor(),
+  ),
+  "settings-project-trust-slow": at("projects", ",proj-slow"),
+  "settings-project-trust-unread": at(
+    "projects",
+    ",proj-unread",
+    async (page) => {
+      await says(page, '[data-setting-row="trust"]', "Trust could not be read");
+      await pressIn(page, '[data-setting-row="trust"]', "Try again");
+      await page.locator('[data-project-trust="trusted"]').waitFor();
+    },
+  ),
+  // Review, Stop trusting, and trust again: the window stays, the row follows.
+  "settings-project-review": at("projects", "", async (page) => {
+    const row = '[data-setting-row="trust"]';
+    await pressIn(page, row, "Review");
+    await page.locator("[data-trust-revoke]").waitFor();
     await pause(page, 300);
   }),
+  "settings-project-trust": at("projects", "", async (page) => {
+    const row = '[data-setting-row="trust"]';
+    await pressIn(page, row, "Review");
+    await page.locator("[data-trust-revoke]").waitFor();
+    await page.keyboard.press("Escape");
+    await pause(page, 300);
+    if (!(await isOpen(page)))
+      throw new Error("Esc of the trust dialog closed the window");
+    await says(page, row, "Trusted");
+    await pressIn(page, row, "Review");
+    await page.locator("[data-trust-revoke]").click();
+    await page.locator('[data-project-trust="untrusted"]').waitFor();
+    await pressIn(page, row, "Review");
+    await page.getByRole("button", { name: "Trust this folder" }).click();
+    await page.locator('[data-project-trust="trusted"]').waitFor();
+    if (!(await isOpen(page)))
+      throw new Error("the trust dialog closed the window");
+  }),
+  // Renaming stays in Settings: by the menu and by F2, saved, refused and given up.
+  "settings-project-rename": at("projects", "", async (page) => {
+    await projectMenu(page, "Rename");
+    const field = page.locator("[data-detail-head] input");
+    await field.fill("atlas core");
+    await field.press("Enter");
+    await pause(page, 250);
+    if (!(await isOpen(page))) throw new Error("renaming closed the window");
+    await says(page, "[data-detail-head]", "atlas core");
+    await pickProject(page, "atlas core");
+    await page.keyboard.press("F2");
+    await field.waitFor();
+    await field.fill("");
+    await field.press("Enter");
+    await says(page, "[data-detail-head]", "Enter a name");
+    await field.press("Escape");
+    await pause(page, 150);
+    if (!(await isOpen(page)))
+      throw new Error("Esc of the name closed the window");
+    await says(page, "[data-detail-head]", "atlas core");
+  }),
+  "settings-project-rename-refused": at(
+    "projects",
+    ",proj-refused",
+    async (page) => {
+      await projectMenu(page, "Rename");
+      const field = page.locator("[data-detail-head] input");
+      await field.fill("atlas core");
+      await field.press("Enter");
+      await pause(page, 250);
+      await says(page, "[data-detail-head]", "disk full");
+    },
+  ),
+  ...both("settings-project-remove", "projects", ",proj-idle", async (page) => {
+    await pickProject(page, "loontail-launcher");
+    await projectMenu(page, "Remove");
+    await page.locator("[data-remove-project]").waitFor();
+    await pause(page, 300);
+    await expectThat(
+      page,
+      "Cancel has the focus",
+      () => document.activeElement?.textContent?.trim() === "Cancel",
+    );
+  }),
+  ...both("settings-project-running", "projects", "", async (page) => {
+    await projectMenu(page, "Remove");
+    await says(page, "[data-remove-project]", "running");
+    await pause(page, 300);
+    if (
+      await page
+        .locator("[data-remove-project]")
+        .getByRole("button", { name: "Remove" })
+        .count()
+    )
+      throw new Error("a project with a chat that works can be removed");
+  }),
+  "settings-project-remove-refused": at(
+    "projects",
+    ",proj-idle,proj-refused",
+    async (page) => {
+      await pickProject(page, "loontail-launcher");
+      await projectMenu(page, "Remove");
+      await pressIn(page, "[data-remove-project]", "Remove");
+      await page.getByRole("button", { name: "Try again" }).waitFor();
+      await says(page, "[data-remove-project]", "Access is denied.");
+    },
+  ),
+  "settings-project-removed": at("projects", ",proj-idle", async (page) => {
+    await pickProject(page, "loontail-launcher");
+    await projectMenu(page, "Remove");
+    await pressIn(page, "[data-remove-project]", "Remove");
+    await page.locator("[data-remove-project]").waitFor({ state: "detached" });
+    if (!(await isOpen(page))) throw new Error("the removal closed the window");
+    const names = await page
+      .locator("[data-master] [role=tab]")
+      .allTextContents();
+    if (names.some((name) => name.includes("loontail")))
+      throw new Error(`it is still listed: ${names.join(", ")}`);
+  }),
+  "settings-project-add": at("projects", "", async (page) => {
+    await page.locator("[data-master-add]").click();
+    await pause(page, 400);
+    await says(page, "[data-detail-head]", "picked");
+    // The same folder again: it is there, and chosen.
+    await pickProject(page, "atlas");
+    await page.locator("[data-master-add]").click();
+    await pause(page, 400);
+    await says(page, "[data-detail-head]", "picked");
+    if (await page.locator("[data-notices] [role=status]").count())
+      throw new Error("a notice says what the page shows");
+  }),
+  "settings-project-many": at("projects", ",proj-many", async (page) => {
+    await page.locator("[data-master] [role=tab]").last().click();
+    await pause(page, 250);
+    await expectThat(page, "the list scrolls on its own", () => {
+      const list = document.querySelector('[data-measure="master-list"]');
+      return list.scrollHeight > list.clientHeight && list.scrollTop > 0;
+    });
+  }),
+  "settings-project-many-narrow": mock(
+    "ref,open:working,settings:projects,narrow,proj-many",
+    async (page) => {
+      await page.locator("[data-master-current]").click();
+      await pause(page, 300);
+    },
+  ),
+  "settings-projects-none": mock("empty,settings:projects", async (page) => {
+    await page.locator("[data-projects-empty]").waitFor();
+    await pause(page, 300);
+    await page.locator("[data-projects-empty]").getByRole("button").click();
+    await pause(page, 400);
+    await says(page, "[data-detail-head]", "picked");
+  }),
+  "settings-projects-unread": mock(
+    "demo,lists-locked,projects-locked,settings:projects",
+    async (page) => {
+      await page.locator('[data-row-state="failed"]').waitFor();
+      await says(
+        page,
+        '[data-row-state="failed"]',
+        "Projects could not be read",
+      );
+      await says(page, '[data-row-state="failed"]', "The database is locked");
+      await pause(page, 300);
+    },
+  ),
+
+  // Editor and terminal.
+  ...both("settings-editor-found", "editor", ",lang-found", async (page) => {
+    await says(page, language("rust"), "Found: rust-analyzer from rustup");
+    await page.locator(`${language("rust")} [role="switch"]`).click();
+    await pause(page, 200);
+    await expectThat(
+      page,
+      "the click is the consent",
+      (at) =>
+        document
+          .querySelector(`${at} [role="switch"]`)
+          ?.getAttribute("aria-checked") === "true",
+      language("rust"),
+    );
+  }),
+  ...both(
+    "settings-editor-states",
+    "editor",
+    ",lang-update,lang-off,lang-needs",
+    async (page) => {
+      await says(page, language("rust"), "2026-11-23 is available");
+      await says(page, language("svelte"), "25 MB");
+      await says(page, language("go"), "Needs Go 1.27 or newer");
+    },
+  ),
+  ...both("settings-editor-install", "editor", "", async (page) => {
+    await pressIn(page, language("python"), "Install");
+    await page.locator("[data-install-dialog]").waitFor();
+    await pause(page, 300);
+  }),
+  "settings-editor-install-go": at("editor", "", async (page) => {
+    await pressIn(page, language("go"), "Install");
+    await says(
+      page,
+      "[data-install-dialog]",
+      "go install golang.org/x/tools/gopls@v0.24.0",
+    );
+  }),
+  ...both(
+    "settings-editor-installing",
+    "editor",
+    ",lang-installing",
+    async (page) => {
+      await pressIn(page, language("python"), "Install");
+      await pressIn(page, "[data-install-dialog]", "Install");
+      await page
+        .locator(`${language("python")}[data-language-state="installing"]`)
+        .waitFor();
+      await pause(page, 900);
+      await says(page, language("python"), "of 5.9 MB");
+    },
+  ),
+  "settings-editor-installed": at("editor", "", async (page) => {
+    await pressIn(page, language("python"), "Install");
+    await pressIn(page, "[data-install-dialog]", "Install");
+    await page
+      .locator(`${language("python")} [role="switch"][aria-checked="true"]`)
+      .waitFor();
+    // It stays where it was pressed.
+    const rows = await page.locator("[data-language-row]").allTextContents();
+    if (rows.map((r) => r.trim()).indexOf("Python") !== 3)
+      throw new Error(`the rows moved: ${rows.join(", ")}`);
+  }),
+  "settings-editor-cancel": at("editor", ",lang-installing", async (page) => {
+    await pressIn(page, language("python"), "Install");
+    await pressIn(page, "[data-install-dialog]", "Install");
+    await pause(page, 500);
+    await pressIn(page, language("python"), "Cancel");
+    await page
+      .locator(language("python"))
+      .getByRole("button", { name: "Install" })
+      .waitFor();
+  }),
+  ...both("settings-editor-failed", "editor", ",lang-failed", async (page) => {
+    await pressIn(page, language("python"), "Install");
+    await pressIn(page, "[data-install-dialog]", "Install");
+    await page
+      .locator(language("python"))
+      .getByRole("button", { name: "Try again" })
+      .waitFor();
+    await says(
+      page,
+      language("python"),
+      "the file does not match its pinned hash",
+    );
+    await pause(page, 200);
+  }),
+  "settings-editor-removed": at("editor", ",lang-off", async (page) => {
+    await pressIn(page, language("svelte"), "Remove");
+    await page
+      .locator(language("svelte"))
+      .getByRole("button", { name: "Install" })
+      .waitFor();
+  }),
+  ...both(
+    "settings-editor-refused",
+    "editor",
+    ",settings-refused",
+    async (page) => {
+      await page.locator(`${language("rust")} [role="switch"]`).click();
+      await page
+        .locator('[data-setting-row="autosave"] [role="switch"]')
+        .click();
+      await pause(page, 300);
+      for (const at of [language("rust"), '[data-setting-row="autosave"]']) {
+        await says(page, at, "Not saved: disk full");
+        await expectThat(
+          page,
+          "it goes back",
+          (row) =>
+            document
+              .querySelector(`${row} [role="switch"]`)
+              ?.getAttribute("aria-checked") === "true",
+          at,
+        );
+      }
+    },
+  ),
+  "settings-editor-slow": at("editor", ",lang-slow"),
+  "settings-editor-unread": at("editor", ",lang-unread", async (page) => {
+    await says(
+      page,
+      '[data-settings-group="languages"]',
+      "Languages could not be read",
+    );
+    await pause(page, 100);
+  }),
+  "settings-editor-unread-again": at("editor", ",lang-unread", async (page) => {
+    await pressIn(page, '[data-settings-group="languages"]', "Try again");
+    await page.locator(language("rust")).waitFor();
+  }),
+  "settings-editor-shells": at("editor", "", async (page) => {
+    await page.locator('[data-setting-row="shell"] button').click();
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await pause(page, 250);
+  }),
+  ...both("settings-editor-shell-gone", "editor", ",shell-gone", (page) =>
+    says(page, '[data-setting-row="shell"]', "Not found"),
+  ),
+  "settings-editor-row": at("editor=python", "", async (page) => {
+    await expectThat(page, "the row has the focus", () => {
+      const row = document.querySelector('[data-setting-row="python"]');
+      return row?.contains(document.activeElement) ?? false;
+    });
+  }),
+  // The list of the whole catalog.
+  "settings-editor-all": mock("demo,lsp,settings:editor", (page) =>
+    pause(page, 700),
+  ),
+  // A server that keeps ending, with a file of it open.
+  "settings-editor-crashed": mock(
+    "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs,lang-crashed",
+    async (page) => {
+      await page.locator("[data-lsp-crashed]").waitFor({ timeout: 20_000 });
+      await openSettings(page, "Editor and terminal");
+      await says(page, language("rust"), "Stopped after 2 crashes");
+      await pause(page, 200);
+    },
+  ),
+  // Saved on demand only: an edited file stays unsaved, and closing its tab asks.
+  "settings-editor-autosave-off": mock(
+    "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs,settings:editor",
+    async (page) => {
+      await page
+        .locator('[data-setting-row="autosave"] [role="switch"]')
+        .click();
+      await page.keyboard.press("Escape");
+      await pause(page, 300);
+      await page.locator(".cm-content").click();
+      await page.keyboard.type("// kept");
+      await pause(page, 1800);
+      await page.keyboard.press("Control+KeyW");
+      await page.getByText("Save your changes?").waitFor();
+      await pause(page, 300);
+    },
+  ),
+
+  // The pages of other areas, as they were, in the window.
+  "settings-tools": mock("demo,library", (page) => openSettings(page, "Tools")),
 };

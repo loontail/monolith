@@ -17,8 +17,6 @@ import {
   EyeOff,
   File,
   Git,
-  GitCompare,
-  GitPullRequestArrow,
   Globe,
   Inbox,
   MessageSquare,
@@ -29,19 +27,17 @@ import {
   Plus,
 } from '$lib/components/ui/icons';
 import BrowserTab from '../browser/BrowserTab.svelte';
+import FileTab from '../file/FileTab.svelte';
+import GitTab from '../git/GitTab.svelte';
+import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
-import EditorTab from '../workspace/EditorTab.svelte';
-import PreviewTab from '../workspace/PreviewTab.svelte';
-import ReviewTab from '../workspace/ReviewTab.svelte';
 import AgentsPanel from './panels/AgentsPanel.svelte';
-import ChangesPanel from './panels/ChangesPanel.svelte';
 import ContextPanel from './panels/ContextPanel.svelte';
 import FilesPanel from './panels/FilesPanel.svelte';
 import { agentsMark, contextMark } from './panels/marks';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
-import GitTab from './views/GitTab.svelte';
 import NewTab from './views/NewTab.svelte';
 
 // ---- Tabs ----
@@ -84,14 +80,6 @@ function untitledName(n: number | undefined): string {
   return n === 1 ? i18n.t('shell.tab.untitled') : i18n.t('shell.tab.untitledMore', { n });
 }
 
-const file = {
-  icon: () => File,
-  panels: hasPanels('file'),
-  keep: 'never',
-  title: (tab: TabRef) => tab.title || untitledName(tab.untitled),
-  tip: filePath,
-} as const;
-
 export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   chat: {
     view: ChatTab,
@@ -126,9 +114,14 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     title: () => i18n.t('shell.tab.inbox'),
     tip: () => null,
   },
-  // FE-1 folds the previews, the diffs and the reviews into it.
-  file: { ...file, view: EditorTab },
-  preview: { ...file, view: PreviewTab, panels: hasPanels('preview') },
+  file: {
+    view: FileTab,
+    icon: () => File,
+    panels: hasPanels('file'),
+    keep: 'never',
+    title: (tab) => tab.title || untitledName(tab.untitled),
+    tip: filePath,
+  },
   doc: {
     view: DocTab,
     icon: () => Book,
@@ -137,7 +130,6 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     tip: (tab) => chatTitle(chatOf(tab)) || null,
   },
   git: {
-    // GT-2 replaces the view.
     view: GitTab,
     icon: () => Git,
     panels: hasPanels('git'),
@@ -159,19 +151,6 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     },
     title: (tab) => tab.title || browser.title(tab.id) || i18n.t('shell.tab.newPage'),
     tip: (tab) => filePath(tab) ?? browser.address(tab.id),
-  },
-  diff: {
-    view: ReviewTab,
-    icon: () => GitCompare,
-    panels: hasPanels('diff'),
-    keep: 'never',
-    tip: filePath,
-  },
-  review: {
-    view: ReviewTab,
-    icon: () => GitPullRequestArrow,
-    panels: hasPanels('review'),
-    keep: 'never',
   },
 };
 
@@ -210,7 +189,7 @@ export interface PanelEntry {
   mark?(context: PanelContext): PanelMark;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, GT-2, FE-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (AI-2, FE-2, CT-1). */
 export const PANELS: readonly PanelEntry[] = [
   { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },

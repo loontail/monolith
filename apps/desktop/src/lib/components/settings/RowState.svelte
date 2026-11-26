@@ -18,7 +18,7 @@
     label: string;
     row?: string;
     busy?: boolean;
-    /** Why it could not be read. */
+    /** Why it could not be read; empty: it is not known. */
     failed?: string | null;
     onretry?: () => void;
     detail?: string;
@@ -26,21 +26,23 @@
   } = $props();
 
   const t = i18n.t;
+  let bad = $derived(failed !== undefined && failed !== null);
 </script>
 
 <SettingRow
-  label={failed ? t('settings.state.notRead', { what: label }) : label}
-  detail={failed ?? detail}
-  detailTone={failed ? 'error' : 'muted'}
+  label={bad ? t('settings.state.notRead', { what: label }) : label}
+  detail={bad ? failed || undefined : detail}
+  detailTone={bad ? 'error' : 'muted'}
   data-setting-row={row}
-  data-row-state={failed ? 'failed' : busy ? 'busy' : 'ready'}
+  data-row-state={bad ? 'failed' : busy ? 'busy' : 'ready'}
 >
-  {#if busy}
-    <Late><Spinner /></Late>
-  {:else if failed}
+  {#if bad}
+    <!-- Busy while it reads again: the button stays, and so does the focus. -->
     {#if onretry}
-      <Button variant="ghost" size="sm" onclick={onretry}>{t('ui.tryAgain')}</Button>
+      <Button variant="ghost" size="sm" {busy} onclick={onretry}>{t('ui.tryAgain')}</Button>
     {/if}
+  {:else if busy}
+    <Late><Spinner /></Late>
   {:else}
     {@render children?.()}
   {/if}

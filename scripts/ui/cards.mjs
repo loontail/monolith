@@ -20,18 +20,12 @@ export const scenes = {
   'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
 
   // W3-07: an elicitation on the chat's own channel (URL mode, the server's display copy),
-  // with earlier ones answered, confirmed and completed while open; then "View rules…" on a
-  // permission card, which opens the Permissions tab filtered to the card's tool.
+  // with earlier ones answered, confirmed and completed while open.
   'card-elicitation-stdio': mock('card-elicitation-stdio,open:m2', (page) => pause(page, 700)),
   'card-elicitation-stdio-answered': mock('card-elicitation-stdio,open:m2', async (page) => {
     await pause(page, 700);
     await page.getByRole('button', { name: 'Open in browser' }).click();
     await pause(page, 500);
-  }),
-  'card-view-rules': mock('card-permission,perm-rules,open:m2', async (page) => {
-    await pause(page, 700);
-    await page.locator('[data-card-view-rules]').click();
-    await pause(page, 900);
   }),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Deny with a note' }).click();

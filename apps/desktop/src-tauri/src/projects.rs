@@ -1,6 +1,6 @@
 //! Projects (docs/design/ui-v2.md 2.3): folders Monolith knows. Adding a folder
 //! canonicalizes and deduplicates its path; its name starts as the folder name and can be
-//! renamed; removing a project forgets only Monolith's record, never the folder.
+//! renamed. What Settings keeps about one, and its removal, is project_settings.rs.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -218,11 +218,11 @@ fn key(path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
     key(a) == key(b)
 }
 
-fn is_within(path: &Path, dir: &Path) -> bool {
+pub(crate) fn is_within(path: &Path, dir: &Path) -> bool {
     let (path, dir) = (key(path), key(dir));
     path.len() >= dir.len() && path[..dir.len()] == dir[..]
 }
@@ -274,32 +274,6 @@ pub async fn project_rename(state: State<'_, AppState>, id: ProjectId, name: Str
     tauri::async_runtime::spawn_blocking(move || Ok(ProjectItem::new(&rename(&store, &id, name)?)))
         .await
         .map_err(join_error)?
-}
-
-/// Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
-/// archived ones included, belong to it.
-#[tauri::command]
-#[specta::specta]
-pub async fn project_remove(
-    state: State<'_, AppState>,
-    git: State<'_, Arc<crate::git::GitView>>,
-    rt: State<'_, Arc<crate::runtime::Runtime>>,
-    id: ProjectId,
-) -> Result<(), IpcError> {
-    let (store, git, rt) = (Arc::clone(&state.store), Arc::clone(&git), Arc::clone(&rt));
-    tauri::async_runtime::spawn_blocking(move || {
-        let folder = store.get_project(&id)?.map(|p| p.path);
-        store.delete_project(&id)?;
-        crate::accounts::forget_project(&store, &id);
-        git.forget_project(&id);
-        if let Some(folder) = folder {
-            rt.git_identities.forget_seen(&folder);
-        }
-        tracing::info!(%id, "project removed");
-        Ok(())
-    })
-    .await
-    .map_err(join_error)?
 }
 
 /// Opens Explorer on a project's folder, after checking that it is an existing folder.

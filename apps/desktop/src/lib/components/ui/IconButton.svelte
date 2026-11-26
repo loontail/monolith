@@ -13,15 +13,17 @@
         lg: 'size-8 rounded-md',
       },
       variant: {
-        ghost:
-          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:bg-hover aria-expanded:text-fg',
+        ghost: 'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:text-fg',
         outline: 'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         primary:
           'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
       },
       active: { true: 'text-fg' },
+      /** No ground while its menu is open. */
+      steady: { true: '', false: '' },
     },
-    defaultVariants: { size: 'md', variant: 'ghost' },
+    compoundVariants: [{ variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover' }],
+    defaultVariants: { size: 'md', variant: 'ghost', steady: false },
   });
 
   const ICON = { xs: 13, sm: 15, md: 17, lg: 16 } as const;
@@ -44,6 +46,7 @@
     iconSize = ICON[size],
     variant = 'ghost',
     active,
+    steady = false,
     busy = false,
     why,
     tip = 'bottom',
@@ -64,7 +67,7 @@
   aria-keyshortcuts={ariaKeys(keys)}
   {...tooltip}
   {...rest}
-  class={cn(iconButton({ size, variant, active: active === true && variant === 'ghost' }), className)}
+  class={cn(iconButton({ size, variant, active: active === true && variant === 'ghost', steady }), className)}
 >
   {#if busy}
     <Spinner size={size === 'xs' ? 9 : 12} />

@@ -1,66 +1,32 @@
 <script lang="ts">
-  // What keeps the app from working as it should, over the content (shell.md 2.16) until SH-3 has the
-  // whole list: the core or its database does not answer, or a setting is not kept. Each is a fact
-  // with one action, and closed for this run.
-  import { SvelteSet } from 'svelte/reactivity';
-  import { Button, Strip } from '$lib/components/ui';
+  // What keeps the app from working as it should and needs the user now, over the content
+  // (shell.md 2.16; `stores/problems`): the core or its database does not answer, or a setting is
+  // not kept. Each is a fact with one action, closed for this run until it goes and comes back. The
+  // rest of the problems are listed in Settings › About. A core that never answered at all is the
+  // centre's own state (`noCore`), not a strip over it.
+  import { Strip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, cli, settings, ui } from '$lib/stores';
-  import { openLogs } from './actions';
-  import { readAgain } from './start';
+  import { problems } from '$lib/stores';
+  import ProblemAction from './ProblemAction.svelte';
+  import { noCore } from './start';
 
   const t = i18n.t;
 
-  interface Problem {
-    id: string;
-    text: string;
-    action: 'logs' | 'again' | null;
-  }
+  let shown = $derived(problems.strip.filter((problem) => problem.id !== 'unreachable' || !noCore()));
 
-  const closed = new SvelteSet<string>();
-
-  let problems = $derived.by((): Problem[] => {
-    const list: Problem[] = [];
-    const codes = new Set(app.warnings.map((w) => w.code));
-    if (app.unreachable)
-      list.push({ id: 'unreachable', text: t('warning.backendUnavailable'), action: 'again' });
-    if (codes.has('storageFailed'))
-      list.push({ id: 'storage', text: t('warning.storageFailed'), action: 'logs' });
-    else if (cli.runtime?.warnings.some((w) => w.code === 'databaseUnavailable'))
-      list.push({ id: 'database', text: t('warning.runtime.databaseUnavailable'), action: 'logs' });
-    else if (codes.has('settingsNotSaved'))
-      list.push({ id: 'memory', text: t('warning.settingsNotSaved'), action: null });
-    // Settings, while it is open, says it on the row itself.
-    const reason = ui.settings.open ? undefined : [...settings.failed.values()].at(-1);
-    if (reason !== undefined)
-      list.push({
-        id: `setting:${reason}`,
-        text: t('warning.saveFailed', { message: reason }),
-        action: null,
-      });
-    return list.filter((problem) => !closed.has(problem.id));
-  });
+  $effect(() => problems.follow());
 </script>
 
-{#each problems as problem (problem.id)}
+{#each shown as problem (problem.id)}
   <Strip
     icon={TriangleAlert}
     tone="attention"
-    onclose={() => closed.add(problem.id)}
+    onclose={() => problems.close(problem.id)}
     data-problem={problem.id}
+    data-measure="problem-strip"
   >
-    {problem.text}
-    {#snippet actions()}
-      {#if problem.action === 'logs'}
-        <Button size="strip" variant="quiet" onclick={() => void openLogs()}>
-          {t('shell.command.openLogs')}
-        </Button>
-      {:else if problem.action === 'again'}
-        <Button size="strip" variant="quiet" busy={app.loading} onclick={() => void readAgain()}>
-          {t('ui.tryAgain')}
-        </Button>
-      {/if}
-    {/snippet}
+    {t(problem.key, problem.params)}
+    {#snippet actions()}<ProblemAction action={problem.action} size="strip" variant="quiet" />{/snippet}
   </Strip>
 {/each}

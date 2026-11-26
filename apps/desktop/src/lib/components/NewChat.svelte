@@ -15,23 +15,12 @@
   import { projectMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode } from '$lib/chat/startMode';
+  import { git } from '$lib/git';
   import { Button, ConfirmDialog, Divider, IconButton, Notice } from '$lib/components/ui';
-  import { ArrowUp, CircleAlert, Folder, FolderPlus, Info, UserPlus } from '$lib/components/ui/icons';
+  import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SlashCommand } from '$lib/chat/events';
-  import { nextPrerequisite } from '$lib/prerequisites';
-  import {
-    accounts,
-    app,
-    linkAccount,
-    notices,
-    policy,
-    projects,
-    sessions,
-    settings,
-    ui,
-    worktrees,
-  } from '$lib/stores';
+  import { accounts, app, notices, policy, sessions, settings, ui, worktrees } from '$lib/stores';
   import DraftAccountChip from './accounts/DraftAccountChip.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
@@ -41,16 +30,11 @@
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import FirstSteps from './shell/FirstSteps.svelte';
+  import { addProject } from './shell/actions';
 
   const t = i18n.t;
   const home = sessions.home;
-
-  // ---- What is missing ----
-
-  // Only accounts that were not removed count, from the live list.
-  let step = $derived(
-    app.projectsRead && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
-  );
 
   // ---- The project, the worktree, the account ----
 
@@ -159,11 +143,6 @@
     void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.openChat(chat, id)));
   }
 
-  async function addProject(): Promise<void> {
-    const added = await projects.addFromPicker();
-    if (added) ui.composerProjectId = added.id;
-  }
-
   // ---- Notices: the newest of what holds ----
 
   type Item =
@@ -202,22 +181,7 @@
   <div class="my-auto flex w-full max-w-[760px] flex-col gap-6" data-new-chat>
     <h1 id="new-chat-title" class="text-center text-hero text-fg">{t('home.title')}</h1>
 
-    {#if step === 'account'}
-      <Notice icon={UserPlus} action={{ label: t('home.step.account.action'), onclick: () => linkAccount() }}>
-        {t('home.step.account')}
-      </Notice>
-    {:else if step === 'project'}
-      <Notice
-        icon={FolderPlus}
-        action={{
-          label: t('home.step.project.action'),
-          busy: projects.busy,
-          onclick: () => void addProject(),
-        }}
-      >
-        {t('home.step.project')}
-      </Notice>
-    {/if}
+    <FirstSteps />
 
     <div class="grid gap-2">
       {#if notice?.kind === 'refusal' && sessions.startError}
@@ -281,7 +245,11 @@
               onworktree={(id) => projectId && home.pickWorktree(projectId, id)}
               onnewworktree={() => {
                 const id = projectId;
-                if (id) void worktrees.askCreate(id, (made) => home.pickWorktree(id, made.id));
+                if (id)
+                  git.newWorktree({
+                    projectId: id,
+                    oncreated: (made) => made.worktreeId && home.pickWorktree(id, made.worktreeId),
+                  });
               }}
               onadd={() => void addProject()}
             />

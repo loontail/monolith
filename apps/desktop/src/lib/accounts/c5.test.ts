@@ -190,10 +190,11 @@ describe('R1-R5: where an account can change (source scan)', () => {
   });
 
   it('R2: only the account menu and Settings act on accounts', () => {
+    // New chat's first steps, the menu, Settings, Search's command, and the store's helper.
     expect(uses(/accounts\.openLink\(|linkAccount\(/u)).toEqual([
-      'components/NewChat.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/settings/accounts/AccountsPage.svelte',
+      'components/shell/FirstSteps.svelte',
       'components/shell/commands.ts',
       'stores/index.ts',
     ]);
@@ -209,11 +210,10 @@ describe('R1-R5: where an account can change (source scan)', () => {
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/NewChat.svelte']);
     // Signing in again is that account's own, from where it says so.
     expect(uses(/accounts\.signInAgain\(/u)).toEqual([
+      'components/ChatView.svelte',
       'components/NewChat.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/accounts/SignInCard.svelte',
-      'components/chat/Transcript.svelte',
-      'components/chat/dock/ChatDock.svelte',
     ]);
   });
 
@@ -240,6 +240,13 @@ describe('R1-R5: where an account can change (source scan)', () => {
     );
     expect(fn).toContain('remember_project(');
     expect(start.split('remember_project(').length).toBe(2);
+  });
+
+  it('R4: no account is the default of every new chat: nothing reads or writes one', () => {
+    expect(uses(/\bdefaultProfile\b|\bsetDefaultProfile\b|\bdefaultView\b/u)).toEqual([]);
+    expect(
+      Object.keys(CORE).filter((p) => /ui\.defaultProfile|UiDefaultProfile/u.test(CORE[p] ?? '')),
+    ).toEqual([]);
   });
 
   it('R5: nothing picks an account by usage, limits, errors or free slots', () => {

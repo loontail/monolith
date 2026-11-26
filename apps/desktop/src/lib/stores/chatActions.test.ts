@@ -9,6 +9,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';
 import { ChatActionsStore, type ChatActionsDeps } from './chatActions.svelte';
+import type { NoticeAction } from './notices.svelte';
 import { LiveSession, type BranchRequest } from './sessions.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -62,6 +63,7 @@ function setup(opts: { open?: string | null } = {}) {
   const notices: [string, string, (() => void) | undefined][] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
+  let undo: NoticeAction | null = null;
   const deps: ChatActionsDeps = {
     rt: () => rt,
     chat: (id) => chats.get(id),
@@ -81,7 +83,10 @@ function setup(opts: { open?: string | null } = {}) {
     leave: (id, projectId) => void left.push([id, projectId]),
     openFolder: vi.fn(async () => true),
     copy: vi.fn(async () => true),
-    notify: (kind, text, options) => void notices.push([kind, text, options?.action?.run]),
+    notify: (kind, text, options) => {
+      notices.push([kind, text, options?.action?.run]);
+      undo = options?.action ?? null;
+    },
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
     branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
       request.onBranched?.('s9');
@@ -90,7 +95,7 @@ function setup(opts: { open?: string | null } = {}) {
     openChat: (id, projectId) => void opened.push([id, projectId]),
   };
   const store = new ChatActionsStore(deps);
-  return { store, deps, sessions, chats, live, sent, notices, left, opened };
+  return { store, deps, sessions, chats, live, sent, notices, left, opened, action: () => undo };
 }
 
 describe('chat lifecycle actions (W3-08)', () => {
@@ -108,6 +113,34 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(chats.get('s1')?.session.archived).toBe(false);
     expect(live.actionError?.code).toBe('notFound');
     expect(left).toHaveLength(1);
+  });
+
+  it('a notice says that it was archived, and Undo brings it back', async () => {
+    const { store, sessions, chats, live, notices, opened, action } = setup();
+    live.title = 'Fix the‮ build';
+    await store.archive('s1', true);
+    expect(notices.map((n) => n.slice(0, 2))).toEqual([
+      ['info', 'lifecycle.archivedNotice {"title":"Fix the build"}'],
+    ]);
+    expect(action()?.label).toBe('ui.undo');
+    action()?.run();
+    await vi.waitFor(() => expect(opened).toEqual([['s1', 'proj']]));
+    expect(sessions.archive).toHaveBeenLastCalledWith('s1', false);
+    expect(chats.get('s1')?.session.archived).toBe(false);
+    expect(notices).toHaveLength(1);
+  });
+
+  it('Undo leaves the window as it is for a chat that was not on it, or that does not come back', async () => {
+    const { store, sessions, chats, notices, opened, action } = setup({ open: 'other' });
+    chats.set('s1', item('s1', { title: ' ' }));
+    await store.archive('s1', true);
+    expect(notices[0]?.[1]).toBe('lifecycle.archivedNotice {"title":"shell.tab.new"}');
+    sessions.archive.mockResolvedValueOnce(refused('storage') as never);
+    action()?.run();
+    await vi.waitFor(() => expect(notices.at(-1)?.[0]).toBe('error'));
+    expect(chats.get('s1')?.session.archived).toBe(true);
+    await store.archive('s1', false);
+    expect(opened).toEqual([]);
   });
 
   it('delete runs only from the dialog, then the chat leaves the list and its open view', async () => {

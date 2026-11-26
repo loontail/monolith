@@ -6,14 +6,22 @@ pub fn is_commit_id(id: &str) -> bool {
 }
 
 /// A relative path git printed: no drive, no leading slash, no `..`, no control
-/// characters. The only paths diffs and writes take.
+/// characters, and, as git's own `verify_path` has it, nothing that names the top folder itself
+/// (`.`) or a git folder (`.git`, also as Windows reads `.git.`, `.git ` and `git~1`). The only
+/// paths diffs and writes take.
 pub fn plain_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 4096
         && !path.starts_with(['/', '\\', '-'])
         && !path.contains(':')
         && !path.chars().any(char::is_control)
-        && path.split(['/', '\\']).all(|part| part != ".." && !part.is_empty())
+        && path.split(['/', '\\']).all(plain_part)
+}
+
+fn plain_part(part: &str) -> bool {
+    let git_folder =
+        part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".git") || part.eq_ignore_ascii_case("git~1");
+    !part.is_empty() && part != "." && part != ".." && !git_folder
 }
 
 /// A ref or commit name that cannot be read as an option.
@@ -43,10 +51,27 @@ mod tests {
 
     #[test]
     fn plain_paths_refuse_options_drives_and_parent_steps() {
-        for ok in ["a.rs", "src/a b.rs", "dir/.hidden", "ünï/cödé.txt"] {
+        for ok in [
+            "a.rs",
+            "src/a b.rs",
+            "dir/.hidden",
+            "ünï/cödé.txt",
+            ".gitignore",
+            ".github/workflows/ci.yml",
+            "sub/.gitmodules",
+            "a.git",
+            "..git",
+            "git~2",
+        ] {
             assert!(plain_path(ok), "{ok}");
         }
         for bad in ["", "-x", "/abs", "C:/x", "a/../b", "..", "a//b", "a\nb", "\\\\server\\x"] {
+            assert!(!plain_path(bad), "{bad:?}");
+        }
+        // The top folder itself, and git's own folders, in every spelling Windows reads.
+        for bad in
+            [".", "./a", "a/.", ".git", ".GIT/config", "sub/.git", "sub/.Git/hooks/x", ".git.", ".git ", "git~1/config"]
+        {
             assert!(!plain_path(bad), "{bad:?}");
         }
         assert!(is_commit_id(&"a".repeat(40)) && is_commit_id(&"0".repeat(64)));

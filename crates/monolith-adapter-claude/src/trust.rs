@@ -42,6 +42,7 @@
 pub(crate) mod frontmatter;
 pub mod scan;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -144,9 +145,45 @@ impl TrustItem {
     }
 }
 
+/// Where a part of the canonical form stands: its source, then the keys down to it.
+pub type PartPath = Vec<String>;
+
+/// The canonical form as its leaves, each a digest: no value of a file is kept.
+pub type Parts = BTreeMap<PartPath, String>;
+
+fn leaves(v: &Value, path: &mut PartPath, out: &mut Parts) {
+    let mut each = |key: String, v: &Value| {
+        path.push(key);
+        leaves(v, path, out);
+        path.pop();
+    };
+    match v {
+        Value::Object(m) if !m.is_empty() => m.iter().for_each(|(k, v)| each(k.clone(), v)),
+        Value::Array(a) if !a.is_empty() => a.iter().enumerate().for_each(|(i, v)| each(i.to_string(), v)),
+        leaf => {
+            out.insert(path.clone(), fingerprint(leaf));
+        }
+    }
+}
+
+fn parts_below(source: Option<&str>, v: &Value) -> Parts {
+    let mut out = Parts::new();
+    leaves(v, &mut source.map(str::to_string).into_iter().collect(), &mut out);
+    out
+}
+
+/// The parts a settings file of the project makes, from its text; `None` when it is not JSON.
+/// `source` is how the report names the file (`.claude\settings.json`).
+pub fn settings_parts(source: &str, text: &str) -> Option<Parts> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    Some(parts_below(Some(source), &settings_items(&v, source, &mut Vec::new())))
+}
+
 /// What [`inspect`] found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrustReport {
+    /// What the fingerprint is made of.
+    pub parts: Parts,
     pub folder: PathBuf,
     /// The folder's fingerprint: what the user trusts per project.
     pub fingerprint: String,
@@ -170,6 +207,35 @@ impl TrustReport {
         self.items.extend(mods.items);
         self.mods_fingerprint = mods.fingerprint;
         self
+    }
+
+    /// The parts that differ from `other`'s.
+    pub fn changed_parts(&self, other: &TrustReport) -> Vec<PartPath> {
+        let differs = |a: &Parts, b: &Parts| {
+            a.iter().filter(|(path, digest)| b.get(*path) != Some(*digest)).map(|(path, _)| path.clone()).collect()
+        };
+        let mut out: Vec<PartPath> = differs(&self.parts, &other.parts);
+        let more: Vec<PartPath> = differs(&other.parts, &self.parts);
+        out.extend(more);
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Nothing differs from `other` but what stands at or below one of `expected`. An empty
+    /// section above one counts as it: it goes when its first entry comes.
+    pub fn differs_only_in(&self, other: &TrustReport, expected: &[PartPath]) -> bool {
+        self.folder == other.folder
+            && self
+                .changed_parts(other)
+                .iter()
+                .all(|path| expected.iter().any(|e| path.starts_with(e) || e.starts_with(path)))
+    }
+
+    /// What `source` makes of the fingerprint is exactly `parts`.
+    pub fn source_is(&self, source: &str, parts: &Parts) -> bool {
+        let own = self.parts.iter().filter(|(path, _)| path.first().is_some_and(|s| s == source));
+        own.eq(parts.iter())
     }
 
     /// What a launch is checked against ([`launch_fingerprint`]).
@@ -412,13 +478,13 @@ fn inspect_at(folder: &Path, home: Option<&Path>) -> TrustReport {
     let layers: Vec<Value> = scan::layers(folder, home).iter().map(|p| scan::layer(p, &mut items)).collect();
     canon.insert("layers".into(), Value::Array(layers));
     canon.insert("nested".into(), scan::nested(folder, &mut items));
-    let fingerprint_of_folder = fingerprint(&Value::Object(canon.clone()));
+    let full = Value::Object(canon.clone());
     canon.remove("folder");
-    let portable = fingerprint(&Value::Object(canon));
     TrustReport {
+        parts: parts_below(None, &full),
         folder: folder.to_path_buf(),
-        fingerprint: fingerprint_of_folder,
-        portable,
+        fingerprint: fingerprint(&full),
+        portable: fingerprint(&Value::Object(canon)),
         mods_fingerprint: None,
         items,
     }
@@ -944,5 +1010,89 @@ mod tests {
         eprintln!("trust scan of {}: {each:?} per scan", root.display());
         let limit = if cfg!(debug_assertions) { 1000 } else { 100 };
         assert!(each.as_millis() < limit, "{each:?}");
+    }
+
+    const SHARED: &str = r".claude\settings.json";
+
+    fn at(path: &[&str]) -> PartPath {
+        path.iter().map(ToString::to_string).collect()
+    }
+
+    /// Reports that differ have parts that differ, and only then.
+    #[test]
+    fn the_parts_are_what_the_fingerprint_is_made_of() {
+        let tmp = repo();
+        let mut seen: Vec<TrustReport> = vec![inspect(tmp.path())];
+        let mut step = |rel: &str, text: &str| {
+            write(tmp.path(), rel, text);
+            let r = inspect(tmp.path());
+            for old in &seen {
+                assert_eq!(old.fingerprint == r.fingerprint, old.changed_parts(&r).is_empty(), "{rel} {text}");
+            }
+            seen.push(r);
+        };
+        step(SHARED, "{}");
+        step(SHARED, r#"{ "permissions": { "allow": ["Bash(ls)"] } }"#);
+        step(SHARED, r#"{ "hooks": {} }"#);
+        step(SHARED, r#"{ "hooks": { "Stop": [] } }"#);
+        step(SHARED, r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "a" }] }] } }"#);
+        step(SHARED, r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "b" }] }] } }"#);
+        step(SHARED, r#"{ "env": { "A": "1" } }"#);
+        step(SHARED, r#"{ "env": { "A": "2" } }"#);
+        step(SHARED, "not json");
+        step(r".claude\settings.local.json", r#"{ "disabledMcpjsonServers": ["a"] }"#);
+        step(".mcp.json", r#"{ "mcpServers": { "a": { "command": "x" } } }"#);
+        step("CLAUDE.md", "x");
+        step(r".claude\skills\a\SKILL.md", "a");
+        step(r".claude\skills\a\SKILL.md", "b");
+        step(r"packages\app\.claude\skills\a\SKILL.md", "b");
+        assert!(!format!("{:?}", seen.last()).contains("\"2\""), "no value is kept");
+    }
+
+    #[test]
+    fn a_change_is_told_from_another_beside_it() {
+        let tmp = repo();
+        let settings = |hook: &str, env: &str| {
+            format!(
+                r#"{{ "hooks": {{ "Stop": [{{ "hooks": [{{ "type": "command", "command": "{hook}" }}] }}] }}, "env": {{ "A": "{env}" }} }}"#
+            )
+        };
+        write(tmp.path(), SHARED, &settings("a", "1"));
+        let before = inspect(tmp.path());
+        let hooks = at(&[SHARED, "hooks", "Stop"]);
+        write(tmp.path(), SHARED, &settings("b", "1"));
+        let after = inspect(tmp.path());
+        assert!(before.differs_only_in(&after, std::slice::from_ref(&hooks)));
+        assert!(!before.differs_only_in(&after, &[]));
+        assert!(!before.differs_only_in(&after, &[at(&[SHARED, "hooks", "Start"])]));
+        // A value that no item of the dialog shows.
+        write(tmp.path(), SHARED, &settings("b", "2"));
+        let env = inspect(tmp.path());
+        assert_eq!(env.items, after.items);
+        assert!(!before.differs_only_in(&env, &[hooks]));
+        assert!(before.differs_only_in(&env, &[at(&[SHARED])]));
+        // The section that goes with its last entry.
+        let mcp = r".claude\settings.local.json";
+        write(tmp.path(), mcp, r#"{ "model": "opus" }"#);
+        let before = inspect(tmp.path());
+        write(tmp.path(), mcp, r#"{ "model": "opus", "disabledMcpjsonServers": ["a"] }"#);
+        let after = inspect(tmp.path());
+        let expected = [at(&[mcp, "disabledMcpjsonServers"])];
+        assert!(before.differs_only_in(&after, &expected) && after.differs_only_in(&before, &expected));
+    }
+
+    #[test]
+    fn a_settings_text_makes_the_parts_of_its_file() {
+        let tmp = repo();
+        let text = r#"{ "hooks": { "Stop": [] }, "env": { "A": "1" }, "model": "opus" }"#;
+        write(tmp.path(), SHARED, text);
+        let report = inspect(tmp.path());
+        assert!(report.source_is(SHARED, &settings_parts(SHARED, text).unwrap()));
+        assert!(report.source_is(SHARED, &settings_parts(SHARED, &format!("\u{feff}{text}")).unwrap()));
+        assert!(!report.source_is(SHARED, &settings_parts(SHARED, "{}").unwrap()));
+        assert!(!report.source_is(SHARED, &settings_parts(SHARED, &text.replace("\"1\"", "\"2\"")).unwrap()));
+        assert!(!report.source_is(SHARED, &Parts::new()), "the file is there");
+        assert!(report.source_is(r".claude\settings.local.json", &Parts::new()), "this one is not");
+        assert_eq!(settings_parts(SHARED, "{"), None);
     }
 }

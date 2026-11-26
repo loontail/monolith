@@ -11,6 +11,7 @@ import {
 } from '$lib/chat/composer';
 import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+import type { UserItem } from '$lib/chat/timeline.svelte';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -355,6 +356,7 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       ...over,
     },
     trust: {
+      ...notConnected.trust,
       status: vi.fn(async () => ok(trust(false))),
       accept: vi.fn(async () => ok(trust(true))),
       ...trustOver,
@@ -462,17 +464,51 @@ describe('SessionsStore', () => {
     expect(rt.sessions.start).toHaveBeenCalledTimes(1);
   });
 
+  it('stops trusting only where it was opened to review, and says what could not be', async () => {
+    const revoke = vi.fn<Runtime['trust']['revoke']>(async () => ok(null));
+    const { rt } = runtime({}, { status: vi.fn(async () => ok(trust(true))), revoke });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    const after = vi.fn(async () => {});
+    store.askTrust('p1', 'worktree', after);
+    await settle();
+    expect(await store.revokeTrust()).toBe(false);
+    store.askTrust('p1', 'settings', after);
+    await settle();
+    revoke.mockResolvedValueOnce(refused('storage'));
+    expect(await store.revokeTrust()).toBe(false);
+    expect(store.trust).toMatchObject({ busy: false, error: { code: 'storage' } });
+    expect(after).not.toHaveBeenCalled();
+    expect(await store.revokeTrust()).toBe(true);
+    expect(revoke).toHaveBeenLastCalledWith('p1');
+    expect([store.trust, after.mock.calls.length]).toEqual([null, 1]);
+    expect(rt.trust.accept).not.toHaveBeenCalled();
+  });
+
   it('sends the draft on the call; a refused send puts the text back', async () => {
     const { rt, send } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     store.editDraft('s1', 'hello');
-    store.addAttachments('s1', [attachment]);
+    const pdf: DraftAttachment = {
+      id: 'a2',
+      name: 'spec.pdf',
+      mediaType: 'application/pdf',
+      size: 4,
+      dataBase64: 'JVBE',
+      url: 'data:application/pdf;base64,JVBE',
+    };
+    store.addAttachments('s1', [attachment, pdf]);
     expect(await store.send('s1')).toBe(true);
     const live = store.get('s1');
     expect(live?.draft).toBe('');
     expect(live?.attachments).toEqual([]);
     expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
+    // Its bubble shows the image's preview and the PDF's name (N1).
+    const bubble = live?.timeline.items.at(-1) as UserItem;
+    expect(bubble.attachments.map((a) => [a.kind, a.url])).toEqual([
+      ['image', attachment.url],
+      ['file', null],
+    ]);
     // An empty draft sends nothing.
     expect(await store.send('s1')).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);

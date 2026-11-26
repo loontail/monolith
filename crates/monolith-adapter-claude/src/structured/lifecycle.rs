@@ -508,9 +508,11 @@ impl ChatShared {
         policy_events.extend(bypass_events);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
-        // The chat's Folders, on every launch (resumes too); `--add-dir` is variadic, so a
-        // flag follows it.
-        let (folders, skipped) = crate::adapter::add_dir_args(&lock(&self.state).add_dirs);
+        // The project's folders and the chat's own, on every launch (resumes too); `--add-dir` is
+        // variadic, so a flag follows it.
+        let mut given = self.adapter.project_folders(&req.start.project.id);
+        given.extend(lock(&self.state).add_dirs.iter().cloned());
+        let (folders, skipped) = crate::adapter::add_dir_args(&given);
         if !skipped.is_empty() {
             tracing::warn!(session = %self.id, skipped = skipped.len(), "chat folders left out of the launch");
         }

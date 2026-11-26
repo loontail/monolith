@@ -450,10 +450,14 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
         let left = ran.lock_age.is_some_and(|age| age >= LOCK_LEFT_AFTER);
         return fail(if left { FailureCode::LockLeft } else { FailureCode::IndexLocked }, None);
     }
-    if has(&text, &["would be overwritten by", "not uptodate. Cannot"]) {
+    if has(&text, &["would be overwritten by", "not uptodate. Cannot", " already exists, no checkout"]) {
         let mut files = listed(&text, &["local changes to the following files", "would be overwritten by"]);
         let mut untracked = listed(&text, &["untracked working tree files", "would be overwritten by"]);
         for l in text.lines() {
+            // A stash that holds a file nobody tracks.
+            if let Some(p) = l.strip_suffix(" already exists, no checkout") {
+                untracked.push(p.to_string());
+            }
             if let Some(p) = between(l, "Entry '", "' not uptodate") {
                 files.push(p.to_string());
             } else if let Some(p) = between(l, "Untracked working tree file '", "' would be overwritten") {
@@ -521,7 +525,15 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
     }
     if has(
         &text,
-        &["bad object", "unknown revision", "bad revision", "Not a valid object name", "Not a valid commit name"],
+        &[
+            "bad object",
+            "unknown revision",
+            "bad revision",
+            "Not a valid object name",
+            "Not a valid commit name",
+            "not something we can merge",
+            "did not match any file",
+        ],
     ) {
         return fail(FailureCode::Gone, None);
     }

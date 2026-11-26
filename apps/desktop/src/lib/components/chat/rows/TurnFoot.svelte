@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The end of a turn: the files it changed, and Copy under the last answer of the chat. Copy shows
-  // while the foot is pointed at or has the focus (the reference draws the foot without it).
+  // The end of a turn: the files it changed, and Copy under the last answer of the chat. Copy always
+  // stands there (H19: no action shows only under the pointer).
   import { IconButton } from '$lib/components/ui';
   import { Check, Copy } from '$lib/components/ui/icons';
   import type { TextItem } from '$lib/chat/timeline.svelte';
@@ -35,22 +35,15 @@
   }
 </script>
 
-<div class="group/foot flex h-[26px] items-center gap-3" data-measure="foot" data-turn-foot>
+<div class="flex h-[26px] items-center gap-3" data-measure="foot" data-turn-foot>
   {#if files.length > 0}<ChangedFilesMenu {files} />{/if}
   {#if answer.length > 0}
-    <span
-      class={[
-        'transition-opacity group-hover/foot:opacity-100 focus-within:opacity-100',
-        !copied && 'opacity-0',
-      ]}
-    >
-      <IconButton
-        label={copied ? t('ui.copied') : t('work.copyAnswer')}
-        icon={copied ? Check : Copy}
-        size="sm"
-        onclick={() => void copy()}
-        data-copy-answer
-      />
-    </span>
+    <IconButton
+      label={copied ? t('ui.copied') : t('work.copyAnswer')}
+      icon={copied ? Check : Copy}
+      size="sm"
+      onclick={() => void copy()}
+      data-copy-answer
+    />
   {/if}
 </div>

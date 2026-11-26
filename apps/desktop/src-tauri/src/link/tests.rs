@@ -337,7 +337,8 @@ fn only_the_last_sign_in_of_a_link_counts() {
     assert_eq!(w.stored().len(), 2);
 }
 
-/// Where the CLI does not say, or does not sign out, folder and marker stay for the next start.
+/// Where the CLI does not say, or does not sign out, folder and marker stay for the next start. The
+/// marker keeps the cancel: however its sign-in reads by then, it is never stored (A7).
 #[test]
 fn what_cannot_be_cleaned_up_now_is_later() {
     for state in [SignIn::Unreadable, SignIn::Stuck] {
@@ -346,16 +347,35 @@ fn what_cannot_be_cleaned_up_now_is_later() {
         w.ends(&id, attempt, &terminal);
         w.cli.set(World::folder(&profile), state);
         assert_eq!(code(w.cancel(&id)), "linkCleanupLater");
-        assert!(w.root(&profile).join(LINK_MARKER).is_file() && w.stored().is_empty());
+        let marker = std::fs::read_to_string(w.root(&profile).join(LINK_MARKER)).unwrap();
+        assert!(marker.contains("\"cancelled\":true") && marker.contains("\"label\":\"Claude Work\""), "{marker}");
+        assert!(w.stored().is_empty());
         assert!(w.rt.links.reserve().is_ok(), "another link may begin");
-        if state == SignIn::Unreadable {
-            assert!(w.finish_left()[0].is_err(), "still not known: it stays");
-            assert!(w.root(&profile).is_dir());
-        }
-        w.cli.set(World::folder(&profile), SignIn::Out);
+        // Still not known, or still signed in: it stays.
+        assert_eq!(code(w.finish_left().remove(0)), "linkCleanupLater");
+        assert!(w.root(&profile).is_dir() && w.stored().is_empty());
+        // Now the sign-in reads as usable: still no account; it is signed out and goes.
+        w.cli.set(World::folder(&profile), SignIn::Subscription);
         assert!(matches!(w.finish_left()[..], [Ok(false)]));
-        assert!(!w.root(&profile).exists());
+        assert!(!w.root(&profile).exists() && w.stored().is_empty());
+        assert!(w.cli.of(World::folder(&profile)) == SignIn::Out, "no signed-in folder");
     }
+}
+
+/// The app ends while a cancel waits for the sign-in to close: the marker already says it, so the
+/// sign-in that worked meanwhile is no account at the next start.
+#[test]
+fn a_cancel_is_kept_before_the_sign_in_ends() {
+    let w = world();
+    let (id, profile, ..) = w.link("Claude Work");
+    let running = w.rt.links.interrupt(&id, true).unwrap();
+    tauri::async_runtime::block_on(mark_cancelled(&w.rt, &profile));
+    drop(running);
+    w.rt.links.drop_link(&id);
+    w.cli.set(World::folder(&profile), SignIn::Subscription);
+    assert!(matches!(w.finish_left()[..], [Ok(false)]));
+    assert!(!w.root(&profile).exists() && w.stored().is_empty());
+    assert!(w.cli.of(World::folder(&profile)) == SignIn::Out);
 }
 
 /// The next start: a sign-in that had worked is finished, everything else goes.

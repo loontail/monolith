@@ -3,8 +3,10 @@
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { Button, ContextMenu, Tip } from '$lib/components/ui';
   import { File as FileIcon } from '$lib/components/ui/icons';
+  import { formatDateTime } from '$lib/chat/format';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
+  import { staysInLog } from '$lib/components/chat/focus';
   import { i18n } from '$lib/i18n/index.svelte';
   import { copyText } from '$lib/workspace/external';
 
@@ -37,21 +39,23 @@
     return () => observer.disconnect();
   });
 
-  let when = $derived(new Date(item.ts).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
+  let when = $derived(formatDateTime(item.ts));
 </script>
 
+<!-- Alt+Up and Alt+Down focus the bubble, whose menu Shift+F10 opens; a message of files alone is
+     focused as a whole. -->
 <div
   class="flex flex-col items-end gap-2"
   role="article"
   aria-label={item.text || t('user.files')}
   tabindex="-1"
-  data-message
+  data-message={item.text ? undefined : ''}
   data-user-message
 >
   {#if item.attachments.length > 0}
     <div class="flex max-w-[78%] flex-wrap justify-end gap-2">
       {#each item.attachments as a, i (i)}
-        {#if a.url || a.image}
+        {#if a.kind === 'image' && (a.url || a.image)}
           <!-- A new message's local preview, else the thumbnail the runtime kept (W2-09). -->
           <AttachmentImage
             image={a.image}
@@ -88,6 +92,8 @@
                   'max-w-[78%] rounded-xl bg-selected px-[15px] py-[9px] @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
+                tabindex="-1"
+                data-message
                 data-measure="bubble"
               >
                 <!-- A fade over the last lines of a cut message. -->
@@ -122,7 +128,18 @@
     <p class="flex items-center gap-1.5 text-label text-error" role="status">
       {t('user.notSent')}
       {#if onRetry}
-        <Button variant="ghost" size="sm" onclick={onRetry}>{t('line.retry')}</Button>
+        {@const retry = onRetry}
+        <Button
+          variant="ghost"
+          size="sm"
+          onclick={(e: MouseEvent) => {
+            // Sent again, it is no longer the message to send again.
+            staysInLog(e);
+            retry();
+          }}
+        >
+          {t('line.retry')}
+        </Button>
       {/if}
     </p>
   {:else if item.cancelled}

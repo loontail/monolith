@@ -5,7 +5,7 @@
   // last queued message. `/` at the start opens the command list, `@` the file list; an open list
   // owns Esc, and Esc never does anything else here. Files come by Attach, paste and drop. Every
   // send is the user's key or click.
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { FilePick, IconButton, Popover, PickControl, Textarea } from '$lib/components/ui';
   import { Paperclip } from '$lib/components/ui/icons';
   import {
@@ -24,6 +24,7 @@
   import { MentionError, type MentionItem, type MentionSource } from '$lib/chat/mentionSource';
   import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { modalOpen } from '$lib/keys/modal';
   import { keymap } from '$lib/stores';
   import { cn } from '$lib/utils';
   import DraftFiles from './DraftFiles.svelte';
@@ -114,8 +115,15 @@
     return at === null || at === document.body || (card?.contains(at) ?? false);
   }
 
+  // The box takes the focus when it comes, or comes back, and nothing else: what the focus handlers
+  // read while it moves (a tooltip's) is no reason to take it again. Behind a modal window or dialog it
+  // leaves the focus where that has it.
   $effect(() => {
-    if (autofocus && box && !disabled && free()) box.focus({ preventScroll: true });
+    if (!autofocus || !box || disabled) return;
+    const field = box;
+    untrack(() => {
+      if (free() && !modalOpen()) field.focus({ preventScroll: true });
+    });
   });
 
   $effect(() => {
@@ -336,6 +344,7 @@
   aria-label={label}
   data-measure="composer"
   data-composer
+  data-keep-clear
   {ondragover}
   {ondragleave}
   {ondrop}

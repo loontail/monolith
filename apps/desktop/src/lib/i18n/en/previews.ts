@@ -5,10 +5,6 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
-  'preview.openAsText': 'Open as text',
-  'preview.openWith': 'Open with',
-  'preview.folder': 'This is a folder.',
-  'preview.viewerFailed': 'This viewer could not be loaded.',
   'preview.image.fit': 'Fit',
   'preview.image.zoomIn': 'Zoom in',
   'preview.image.zoomOut': 'Zoom out',

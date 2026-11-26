@@ -1,4 +1,5 @@
-// English UI strings for New chat (docs/design/redesign/chat.md 2.1).
+// English UI strings for New chat (docs/design/redesign/chat.md 2.1; its first steps are the
+// shell's, `shell.first.*`).
 
 import { area } from './area';
 
@@ -19,8 +20,4 @@ export const home = area(['home.'], {
   'home.why.account': 'Link an AI account first',
   'home.missing': 'The folder of {project} was moved or deleted',
   'home.modelDropped': '{account} has no {model}',
-  'home.step.account': 'Chats run under AI accounts you sign in to yourself',
-  'home.step.account.action': 'Link an AI account',
-  'home.step.project': 'Chats run in a project folder on this computer',
-  'home.step.project.action': 'Add project',
 });

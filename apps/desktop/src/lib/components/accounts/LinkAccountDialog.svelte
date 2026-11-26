@@ -14,6 +14,7 @@
   import SignInSteps from './SignInSteps.svelte';
 
   const t = i18n.t;
+  const errorId = $props.id();
 
   let open = $derived(link.kind === 'link');
   let form = $derived(link.state === 'form');
@@ -59,6 +60,7 @@
   {open}
   title={t('link.account.title')}
   size={link.state === 'console' ? 'terminal' : 'sm'}
+  steady
   onclose={(reason) => {
     // A click outside is no answer while the CLI signs in.
     if (reason !== 'outside' || !link.running) link.cancel();
@@ -100,13 +102,14 @@
           </Button>
         </SettingRow>
       {:else}
-        <SettingRow label={t('link.account.name')} detail={said ?? undefined} detailTone="error">
+        <SettingRow label={t('link.account.name')}>
           <Input
             bind:ref={field}
             bind:value={() => link.label, (label) => link.edit(label)}
             class="w-[200px]"
             spellcheck={false}
             invalid={said !== null}
+            aria-describedby={said === null ? undefined : `${errorId}-error`}
             onblur={() => (touched = true)}
             onkeydown={(event) => {
               if (event.key !== 'Enter' || event.isComposing) return;
@@ -117,6 +120,19 @@
             data-measure="link-name"
           />
         </SettingRow>
+        {#if said !== null}
+          <!-- Under the field, in its column. -->
+          <div data-attached class="-mt-[5px] flex justify-end px-3.5 pb-[11px]">
+            <p
+              id="{errorId}-error"
+              class="w-[200px] text-label wrap-anywhere text-error"
+              role="alert"
+              data-link-error
+            >
+              {said}
+            </p>
+          </div>
+        {/if}
       {/if}
     </CardList>
   {/if}

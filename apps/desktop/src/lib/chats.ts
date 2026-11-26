@@ -101,11 +101,6 @@ export function listedChats(
   return { shown, hidden: chats.length - shown.length };
 }
 
-/** Chats of one project, archived ones included (a project with chats cannot be removed). */
-export function projectChatCount(items: readonly SessionListItem[], projectId: ProjectId): number {
-  return items.filter((item) => item.session.projectId === projectId).length;
-}
-
 // Colours and letters live in ./identity; here until the last importer moved.
 export { initials, inkOn, safeColor } from './identity';
 

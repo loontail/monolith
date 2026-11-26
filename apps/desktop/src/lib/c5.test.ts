@@ -163,7 +163,7 @@ describe('C5: lines offer no account', () => {
 
 /** The limit, error, refusal, denial and note components (roadmap 2.1). A WP that adds one lists it here. */
 const SCANNED =
-  /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextLeft|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|EffortMenu)|ChatView|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|activity\/(ActivityTab|TaskRow|TaskOutput|ScheduledSection)|Notices|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|HeaderBar|PanelButtons|PlusMenu|ProjectRow|RightPanel|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
+  /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextLeft|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|EffortMenu)|ChatView|chat\/panel\/UsageTab|usage\/(EffortLine|UsageAnswer)|activity\/(ActivityTab|TaskRow|TaskOutput|ScheduledSection)|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
@@ -177,8 +177,9 @@ describe('C5: the line components import no account picker or fork entry', () =>
 
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));
-    // CH-1: the transcript's lines, steps, records, dividers; CH-3: the dock's parts and the composer.
-    expect(scanned.length).toBeGreaterThanOrEqual(40);
+    // CH-1: the transcript's lines, steps, records, dividers; CH-3: the dock's parts and the composer;
+    // SH-3: Search, the notices, the problems and the first steps.
+    expect(scanned.length).toBeGreaterThanOrEqual(50);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);
       expect(sources[file], file).not.toMatch(/\bfork\b/iu);

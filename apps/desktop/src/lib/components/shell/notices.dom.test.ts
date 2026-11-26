@@ -1,0 +1,265 @@
+// The notices (docs/design/redesign/shell.md 2.15): what they look like by their kind, what closes
+// them, where they stand, and that their stack never grows past its place.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { overlays } from '$lib/overlays.svelte';
+import { layout, notices } from '$lib/stores';
+import { NOTICE_MS } from '$lib/stores/notices.svelte';
+import Settling from '../ui/fixtures/Settling.svelte';
+import Notices from './Notices.svelte';
+import { keepClear, NOTICE_EDGE, NOTICE_ROOM, noticePlace, wholeFoot, type Box } from './notices';
+
+const cards = () => all('[data-notice]');
+const clear = () => notices.items.forEach((n) => notices.dismiss(n.id));
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+beforeEach(clear);
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  clear();
+  layout.setSideBar(true);
+  await cleanup();
+});
+
+describe('a notice', () => {
+  it('is a status, an error an alert; both have a way to close them', async () => {
+    notices.push('info', 'Session id copied');
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'side' });
+    await settle();
+    expect(cards().map((el) => [el.getAttribute('role'), el.dataset.overlay])).toEqual([
+      ['status', 'notice'],
+      ['alert', 'notice'],
+    ]);
+    const close = cards()[1]?.querySelector<HTMLElement>('button[aria-label="Close"]');
+    expect(close).not.toBeNull();
+    if (close) await click(close);
+    expect(notices.items.map((n) => n.text)).toEqual(['Session id copied']);
+  });
+
+  it('an info goes by itself, an error does not', async () => {
+    vi.useFakeTimers();
+    notices.push('info', 'Session id copied');
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'side' });
+    await vi.advanceTimersByTimeAsync(NOTICE_MS + 50);
+    expect(notices.items.map((n) => n.text)).toEqual(['The folder could not be opened']);
+    await vi.advanceTimersByTimeAsync(100 * NOTICE_MS);
+    expect(notices.items).toHaveLength(1);
+  });
+
+  it('runs its action and goes', async () => {
+    const run = vi.fn();
+    notices.push('info', 'Archived', { action: { label: 'Undo', run } });
+    show(Notices, { place: 'side' });
+    await settle();
+    const undo = all('[data-notice] button').find((el) => el.textContent?.trim() === 'Undo');
+    if (!undo) throw new Error('no Undo');
+    await click(undo);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(notices.items).toEqual([]);
+  });
+
+  it('is text, whatever it says', async () => {
+    notices.push('error', '<img src=x onerror=alert(1)> failed');
+    show(Notices, { place: 'side' });
+    await settle();
+    expect(document.querySelector('[data-notice] img')).toBeNull();
+    expect($('[data-notice]').textContent).toContain('<img src=x onerror=alert(1)> failed');
+  });
+});
+
+describe('the stack', () => {
+  /** The three places, as the window has them. */
+  async function places(): Promise<void> {
+    show(Notices, { place: 'side' });
+    show(Notices, { place: 'floating' });
+    show(Notices, { place: 'window' });
+    await settle();
+  }
+  const shownIn = () => all('[data-notices]:has([data-notice])').map((el) => el.dataset.notices);
+  /** A dialog or the settings window over the app, until the returned function is called. */
+  const over = (kind: 'dialog' | 'sheet') =>
+    overlays.add(document.createElement('div'), { kind, radius: 14 });
+
+  it('stands in one place at a time: the side bar, else the foot of the window', async () => {
+    notices.push('info', 'Session id copied');
+    await places();
+    expect(shownIn()).toEqual(['side']);
+    layout.setSideBar(false);
+    await settle();
+    expect(shownIn()).toEqual(['floating']);
+  });
+
+  it('is the Settings window’s while it is open, and floats over a dialog', async () => {
+    notices.push('info', 'Shortcuts reset', { action: { label: 'Undo', run: () => undefined } });
+    await places();
+    const settings = over('sheet');
+    await settle();
+    expect(shownIn()).toEqual(['window']);
+    // A dialog over Settings: clear of it, at the window's foot.
+    const dialog = over('dialog');
+    await settle();
+    expect(shownIn()).toEqual(['floating']);
+    dialog();
+    settings();
+    await settle();
+    expect(shownIn()).toEqual(['side']);
+  });
+
+  it('floats over a dialog that opens, and the dialog stays among what floats', async () => {
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'side' });
+    show(Notices, { place: 'floating' });
+    show(Settling, { log: () => undefined, kind: 'form' });
+    await settle();
+    await click('#opener');
+    await settle();
+    expect(shownIn()).toEqual(['floating']);
+    // The cards that moved leave and come in the flush that adds the dialog.
+    expect(overlays.list.map((o) => o.kind)).toEqual(['dialog', 'notice']);
+  });
+
+  it('waits unseen where a dialog leaves no card room beside it', async () => {
+    vi.stubGlobal('innerHeight', 560);
+    notices.push('error', 'The folder could not be opened');
+    show(Notices, { place: 'floating' });
+    show(Settling, { log: () => undefined, kind: 'form' });
+    await settle();
+    await click('#opener');
+    await settle();
+    const stack = $('[data-notices="floating"]');
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 60 });
+    Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 60 });
+    vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 0, 320, 60));
+    vi.spyOn($('[role="dialog"]'), 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 24, 852, 512));
+    window.dispatchEvent(new Event('resize'));
+    await settle();
+    expect(stack.className).toMatch(/\binvisible\b/u);
+    // A dialog with room under it.
+    vi.spyOn($('[role="dialog"]'), 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 24, 852, 300));
+    window.dispatchEvent(new Event('resize'));
+    await settle();
+    expect(stack.className).not.toMatch(/\binvisible\b/u);
+    expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
+  });
+
+  it('shows the newest when one comes', async () => {
+    show(Notices, { place: 'side' });
+    await settle();
+    const stack = $('[data-notices="side"]');
+    Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 520 });
+    for (let i = 1; i <= 10; i++) notices.push('error', `Request ${i} failed`);
+    await settle();
+    expect(cards()).toHaveLength(10);
+    expect(stack.scrollTop).toBe(520);
+    // It scrolls in at most 60 % of the side bar's middle.
+    expect(stack.className).toMatch(/\bmax-h-\[60%\]/u);
+    expect(stack.className).toMatch(/\boverflow-y-auto\b/u);
+  });
+
+  it('of ten errors stays under the title bar and over the composer, and scrolls', async () => {
+    document.body.innerHTML = '<div data-measure="title-bar"></div><div data-keep-clear id="composer"></div>';
+    vi.spyOn($('[data-measure="title-bar"]'), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 900, 44),
+    );
+    vi.spyOn($('#composer'), 'getBoundingClientRect').mockReturnValue(new DOMRect(70, 440, 760, 104));
+    vi.stubGlobal('innerHeight', 560);
+    layout.setSideBar(false);
+    show(Notices, { place: 'floating' });
+    await settle();
+    const stack = $('[data-notices="floating"]');
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 300 });
+    Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 10 * 52 });
+    vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 0, 320, 300));
+    for (let i = 1; i <= 10; i++) notices.push('error', `Request ${i} failed`);
+    await settle();
+    await wait(30);
+    // Over the composer (its top at 440), under the title bar (44 + 12).
+    expect([stack.style.bottom, stack.style.maxHeight]).toEqual(['132px', `${440 - 12 - 56}px`]);
+    expect(stack.className).toMatch(/\boverflow-y-auto\b/u);
+  });
+});
+
+describe('without a side bar or over a dialog', () => {
+  const stack = { left: 12, width: 320, height: 60 };
+  const box = (left: number, top: number, right: number, bottom: number): Box => ({
+    left,
+    top,
+    right,
+    bottom,
+  });
+  const place = (height: number, viewport: number, keep: Box[]) =>
+    noticePlace({ ...stack, height }, viewport, 56, keep);
+
+  it('they stand at the foot', () => {
+    expect(place(60, 900, [])).toEqual({ bottom: NOTICE_EDGE, max: 900 - 12 - 56 });
+    // Beside the composer of a wide window, and under one in the middle of a page.
+    expect(place(60, 900, [box(340, 780, 1100, 884)])?.bottom).toBe(NOTICE_EDGE);
+    expect(place(60, 900, [box(70, 400, 830, 520)])).toEqual({ bottom: NOTICE_EDGE, max: 888 - 532 });
+  });
+
+  it('over the composer, and over it on the terminal', () => {
+    expect(place(60, 560, [box(70, 440, 830, 544)])?.bottom).toBe(120 + NOTICE_EDGE);
+    const terminal = box(0, 690, 1440, 900);
+    expect(place(60, 900, [terminal])?.bottom).toBe(210 + NOTICE_EDGE);
+    // On the terminal they would cover the composer over it.
+    expect(place(60, 900, [terminal, box(70, 570, 830, 674)])?.bottom).toBe(330 + NOTICE_EDGE);
+  });
+
+  it('where all of them do not fit, in the largest room for a card, and it scrolls', () => {
+    expect(place(500, 560, [box(0, 300, 800, 560)])).toEqual({ bottom: 560 - 288, max: 288 - 56 });
+    // Under a dialog in the middle there is more room than over it.
+    expect(place(300, 900, [box(200, 200, 1240, 600)])).toEqual({ bottom: NOTICE_EDGE, max: 888 - 612 });
+  });
+
+  it('have no place where no card fits beside what must not be covered', () => {
+    // Search in the smallest window leaves 40 px under it, and less over it.
+    expect(place(120, 560, [box(130, 96, 770, 496)])).toBeNull();
+    expect(NOTICE_ROOM).toBeGreaterThan(40);
+    // Beside the rest they stand at the foot then, under the title bar.
+    expect(wholeFoot(560, 56)).toEqual({ bottom: NOTICE_EDGE, max: 560 - 12 - 56 });
+  });
+
+  it('only what shows is kept clear; over a dialog only the dialog', () => {
+    document.body.innerHTML = `<div inert><p data-keep-clear id="behind"></p></div>
+      <p data-keep-clear id="shown"></p><p data-keep-clear id="hidden"></p>`;
+    const sized = (id: string, width: number) =>
+      vi.spyOn($(`#${id}`), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, width));
+    sized('behind', 100);
+    sized('shown', 100);
+    sized('hidden', 0);
+    expect(keepClear()).toHaveLength(1);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div data-overlay="dialog" data-state="open"><div role="dialog" aria-modal="true" data-state="open" id="panel"></div></div>
+       <div data-overlay="dialog" data-state="closed"><div role="dialog" aria-modal="true" data-state="closed" id="going"></div></div>`,
+    );
+    vi.spyOn($('#panel'), 'getBoundingClientRect').mockReturnValue(new DOMRect(190, 130, 520, 300));
+    sized('going', 400);
+    expect(keepClear()).toEqual([new DOMRect(190, 130, 520, 300)]);
+    document.body.innerHTML = '';
+  });
+});
+
+describe('what they never cover', () => {
+  it('is marked where it is drawn: the composer, the terminal, a commit’s message and button', () => {
+    const sources = import.meta.glob<string>('/src/lib/components/**/*.svelte', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const marked = Object.entries(sources)
+      .filter(([, text]) => /\sdata-keep-clear(?![\w-])/u.test(text))
+      .map(([path]) => path.replace('/src/lib/components/', ''))
+      .sort();
+    expect(marked).toEqual([
+      'composer/PromptBox.svelte',
+      'git/CommitBlock.svelte',
+      'shell/TerminalPlace.svelte',
+    ]);
+  });
+});

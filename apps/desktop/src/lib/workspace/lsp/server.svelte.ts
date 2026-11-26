@@ -56,9 +56,11 @@ export function initializationOptions(preview: LaunchPreview): unknown {
     // The install's own TypeScript, not the project's (a project's TypeScript is repository
     // code, C10): `<install>\node_modules\typescript\lib`.
     const script = launch.args[0] ?? '';
-    const at = script.toLowerCase().lastIndexOf('\\node_modules\\');
+    const at = script.replaceAll('/', '\\').toLowerCase().lastIndexOf('\\node_modules\\');
     if (at > 0) return { tsserver: { path: `${script.slice(0, at)}\\node_modules\\typescript\\lib` } };
   }
+  // The same: not the project's Svelte, and its svelte.config.js does not run.
+  if (launch.server === 'svelte-language-server') return { isTrusted: false };
   return undefined;
 }
 
@@ -72,6 +74,8 @@ export class LspServer {
   readonly workspace: MonolithWorkspace;
   status = $state<ServerStatus>('starting');
   error = $state<string | null>(null);
+  /** How often it ended by itself since the user last started it. */
+  crashes = $state(0);
   hostId = $state<string | null>(null);
   readonly #deps: ServerDeps;
   readonly #source: ProblemSource;
@@ -212,6 +216,7 @@ export class LspServer {
       event.kind === 'failed'
         ? `${event.code}: ${event.message}`
         : `exited with code ${event.code ?? 'unknown'}`;
+    this.crashes++;
     if (this.#restarts < 1) {
       this.#restarts++;
       this.#set('restarting', why);
@@ -225,6 +230,7 @@ export class LspServer {
   async restart(): Promise<boolean> {
     await this.stop();
     this.#restarts = 0;
+    this.crashes = 0;
     return this.start();
   }
 
@@ -266,6 +272,14 @@ export class LspServer {
       this.#idle = null;
       if (this.workspace.files.length === 0) void this.stop().then(onIdle);
     }, IDLE_MS);
+  }
+
+  /** Its language was switched off: it ends now when no other one uses it. */
+  async stopUnused(onStopped: () => void): Promise<void> {
+    if (this.workspace.files.length > 0) return;
+    this.#cancelIdle();
+    await this.stop();
+    onStopped();
   }
 
   #cancelIdle(): void {

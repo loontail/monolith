@@ -9,7 +9,7 @@
 //! nothing left running the end of the pipes is waited for, and otherwise their time runs from
 //! when both are read.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ use crate::identity::ProcessIdentity;
 use crate::invocation::{Invocation, Kind};
 use crate::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
 use crate::lfs::Hashed;
+use crate::locks;
 use crate::progress::{Progress, ProgressReader};
 use crate::text;
 
@@ -51,6 +52,8 @@ const AFTER_EXIT: usize = 4 << 20;
 pub const MAX_STDOUT: usize = 64 << 20;
 /// Largest stderr kept (a read past it is stopped, a write keeps the end).
 pub const MAX_STDERR: usize = 1 << 20;
+/// The buffer a run whose answer is a secret keeps it in; more fails the run.
+const SECRET_STDOUT: usize = 64 << 10;
 /// Kept of stderr in an error.
 const MAX_ERROR_TEXT: usize = 16 << 10;
 /// How long it is remembered what a checkout's changes leave out.
@@ -125,25 +128,6 @@ pub fn locate(env: &[(String, String)]) -> Result<PathBuf, GitError> {
     locate_in(env, &|p| p.is_file()).ok_or(GitError::Missing)
 }
 
-/// Permission to run a git command that runs the repository's hooks. Made only by the caller,
-/// after the project's Monolith trust and the user's click.
-#[derive(Debug)]
-pub struct HookConsent(());
-
-impl HookConsent {
-    /// The project folder is trusted for exactly what it runs now, and the user clicked
-    /// Create in the dialog that named the hooks.
-    pub fn after_trust_and_click() -> HookConsent {
-        HookConsent(())
-    }
-
-    /// The caller looked for every hook the command may run and found none: nothing from
-    /// the repository runs (the command itself is still the user's click).
-    pub fn none_present() -> HookConsent {
-        HookConsent(())
-    }
-}
-
 /// Stops a run from another thread.
 #[derive(Clone, Debug, Default)]
 pub struct CancelToken(Arc<Flag>);
@@ -173,12 +157,30 @@ impl CancelToken {
     }
 }
 
-/// How the runs of one write go: as whom, and how they are stopped.
-#[derive(Clone, Copy, Debug)]
+/// Who listens to the runs of an operation.
+pub trait Listener: Sync {
+    /// What a run says about its progress, at most ten times a second.
+    fn progress(&self, progress: Progress);
+    /// A run ended by itself.
+    fn ran(&self, out: &RunOut);
+}
+
+/// How the runs of one write go: as whom, how they are stopped, and who listens.
+#[derive(Clone, Copy)]
 pub struct WriteRun<'a> {
     pub identity: &'a ProcessIdentity,
     pub cancel: &'a CancelToken,
+    pub listener: Option<&'a dyn Listener>,
 }
+
+impl<'a> WriteRun<'a> {
+    pub fn new(identity: &'a ProcessIdentity, cancel: &'a CancelToken) -> WriteRun<'a> {
+        WriteRun { identity, cancel, listener: None }
+    }
+}
+
+/// What hears a program's stderr as it prints it.
+pub type StderrSink<'a> = &'a mut dyn FnMut(&[u8]);
 
 /// One run: what to start and how to wait for it.
 pub struct RunSpec<'a> {
@@ -191,6 +193,9 @@ pub struct RunSpec<'a> {
     cancel: Option<CancelToken>,
     long: bool,
     progress: Option<&'a mut dyn FnMut(Progress)>,
+    stderr: Option<StderrSink<'a>>,
+    breakaway: bool,
+    secret: bool,
 }
 
 impl<'a> RunSpec<'a> {
@@ -206,6 +211,9 @@ impl<'a> RunSpec<'a> {
             cancel: None,
             long: false,
             progress: None,
+            stderr: None,
+            breakaway: false,
+            secret: false,
         }
     }
 
@@ -249,6 +257,34 @@ impl<'a> RunSpec<'a> {
         self.progress = Some(sink);
         self
     }
+
+    /// Called with what the program prints on stderr, as it prints it (a sign-in's one-time
+    /// code).
+    pub fn on_stderr(mut self, sink: StderrSink<'a>) -> Self {
+        self.stderr = Some(sink);
+        self
+    }
+
+    /// What the program starts may leave its job: a sign-in's browser.
+    pub fn breakaway(mut self) -> Self {
+        self.breakaway = true;
+        self
+    }
+
+    /// Its stdin or stdout holds a secret: the buffers of the run are zeroed when they go.
+    pub fn secret(mut self) -> Self {
+        self.secret = true;
+        self
+    }
+}
+
+/// Overwrites bytes that held a secret, in a way the compiler keeps.
+pub fn zero(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        // SAFETY: `b` is a valid, aligned, exclusive reference to one byte.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(Ordering::SeqCst);
 }
 
 /// What a run that ended by itself left.
@@ -281,10 +317,32 @@ impl RunOut {
     }
 
     pub fn failure(&self) -> GitError {
+        self.failed(&self.stderr)
+    }
+
+    /// The same for a write: some of them say on stdout why they did nothing.
+    pub fn refusal(&self) -> GitError {
+        self.failed(&self.said())
+    }
+
+    /// Everything it printed, the end of it.
+    pub fn said(&self) -> String {
+        let out = &self.stdout[self.stdout.len().saturating_sub(MAX_ERROR_TEXT)..];
+        format!(
+            "{}
+{}",
+            self.stderr.trim_end(),
+            String::from_utf8_lossy(out)
+        )
+        .trim()
+        .to_string()
+    }
+
+    fn failed(&self, said: &str) -> GitError {
         GitError::Failed {
             command: self.command.clone(),
             code: self.code.map_or_else(|| "signal".to_string(), |c| c.to_string()),
-            stderr: text::kept(&self.stderr, MAX_ERROR_TEXT),
+            stderr: text::kept(said, MAX_ERROR_TEXT),
         }
     }
 }
@@ -297,6 +355,8 @@ pub struct FolderRules {
     pub safe: Vec<(PathBuf, String)>,
     /// Common git folders whose checkouts may use long paths.
     pub long_paths: Vec<PathBuf>,
+    /// The programs of repositories the user accepted, by common git folder: name -> SHA-256.
+    pub programs: Vec<(PathBuf, BTreeMap<String, String>)>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -535,6 +595,13 @@ impl Git {
         self.shared.rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// The programs the user accepted in a repository.
+    pub(crate) fn accepted_programs(&self, common_dir: &Path) -> BTreeMap<String, String> {
+        let rules = self.rules();
+        let of = rules.programs.iter().find(|(folder, _)| crate::same_path(folder, common_dir));
+        of.map(|(_, programs)| programs.clone()).unwrap_or_default()
+    }
+
     /// The `safe.directory` values for a run in `dir`: the trusted folders around and in it
     /// (a superproject's status asks git in its submodules too).
     pub(crate) fn safe_values(&self, dir: &Path) -> Vec<String> {
@@ -553,23 +620,25 @@ impl Git {
 
     /// Runs `spec` to its end and keeps its output. A non-zero exit is not an error here.
     pub fn execute(&self, spec: RunSpec<'_>) -> Result<RunOut, GitError> {
-        let (kind, max, command) = (spec.kind, spec.max_stdout, spec.invocation.command.clone());
-        let mut stdout: Vec<u8> = Vec::new();
+        let (kind, max, command, secret) = (spec.kind, spec.max_stdout, spec.invocation.command.clone(), spec.secret);
+        // A secret's answer is small: kept in one buffer, which is never moved and left behind.
+        let mut stdout: Vec<u8> = if secret { Vec::with_capacity(max.min(SECRET_STDOUT)) } else { Vec::new() };
         let mut over = false;
         let mut out = self.stream(spec, &mut |chunk| {
-            if stdout.len() + chunk.len() <= max {
+            if stdout.len() + chunk.len() <= max && !(secret && stdout.len() + chunk.len() > stdout.capacity()) {
                 stdout.extend_from_slice(chunk);
                 return ControlFlow::Continue(());
             }
             over = true;
-            if kind == Kind::Read {
+            if kind == Kind::Read || secret {
                 return ControlFlow::Break(());
             }
             let room = max - stdout.len();
             stdout.extend_from_slice(&chunk[..room]);
             ControlFlow::Continue(())
         })?;
-        if over && kind == Kind::Read {
+        if over && (kind == Kind::Read || secret) {
+            zero(&mut stdout);
             return Err(GitError::TooMuchOutput(command));
         }
         out.stdout = stdout;
@@ -583,7 +652,20 @@ impl Git {
         spec: RunSpec<'_>,
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> Result<RunOut, GitError> {
-        let RunSpec { invocation, kind, stdin, limit, first_output, cancel, long, progress, .. } = spec;
+        let RunSpec {
+            invocation,
+            kind,
+            stdin,
+            limit,
+            first_output,
+            cancel,
+            long,
+            progress,
+            stderr,
+            breakaway,
+            secret,
+            ..
+        } = spec;
         let Invocation { exe, args, env, cwd, command, refused } = invocation;
         let cancel = cancel.or_else(|| self.cancel.clone().filter(|_| kind == Kind::Read));
         if cancel.as_ref().is_some_and(CancelToken::is_cancelled) && kind == Kind::Read {
@@ -600,11 +682,11 @@ impl Git {
             },
             _ => None,
         };
-        let proc_spec = ProcSpec { program: exe, args, env, cwd, background: kind == Kind::Upkeep };
+        let proc_spec = ProcSpec { program: exe, args, env, cwd, background: kind == Kind::Upkeep, breakaway };
         let started = Instant::now();
         let mut proc = self.shared.launcher.spawn(&proc_spec).map_err(|e| GitError::Spawn(e.to_string()))?;
         drop(proc_spec);
-        let pipes = Pipes::open(proc.as_mut(), stdin)?;
+        let pipes = Pipes::open(proc.as_mut(), stdin, secret)?;
         let mut run = Running {
             proc,
             pipes,
@@ -613,11 +695,22 @@ impl Git {
             stderr: Vec::new(),
             kind,
             progress: progress.map(|sink| (ProgressReader::default(), sink)),
+            on_stderr: stderr,
             printed: false,
+            secret,
         };
         let end = run.drive(started, limit, first_output, cancel.as_ref(), sink);
         let elapsed = started.elapsed();
-        let Running { mut proc, stderr, .. } = run;
+        let Running { mut proc, stderr, pipes, .. } = run;
+        if secret {
+            // What still waits in the queue held what the program printed.
+            for msg in pipes.rx.try_iter() {
+                if let Msg::Out(mut bytes) | Msg::Err(mut bytes) = msg {
+                    zero(&mut bytes);
+                }
+            }
+        }
+        drop(pipes);
         let name = || command.clone();
         let exit = match end {
             End::Exited(exit) => {
@@ -678,20 +771,47 @@ impl Git {
     }
 
     /// Runs a write on the user's click, as somebody, with bytes on stdin when there are any; it
-    /// can be cancelled. A non-zero exit is [`GitError::Failed`].
+    /// can be cancelled. A non-zero exit is not an error here.
+    pub(crate) fn act<S: AsRef<std::ffi::OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        stdin: Option<&[u8]>,
+        run: &WriteRun<'_>,
+    ) -> Result<RunOut, GitError> {
+        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
+        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
+        if let Some(bytes) = stdin {
+            spec = spec.stdin(bytes.to_vec());
+        }
+        let Some(listener) = run.listener else { return self.execute(spec) };
+        let mut heard = |p: Progress| listener.progress(p);
+        let out = self.execute(spec.progress(&mut heard))?;
+        listener.ran(&out);
+        Ok(out)
+    }
+
+    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`].
     pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,
         args: &[S],
         stdin: Option<&[u8]>,
         run: &WriteRun<'_>,
-    ) -> Result<(), GitError> {
-        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
-        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
-        if let Some(bytes) = stdin {
-            spec = spec.stdin(bytes.to_vec());
-        }
-        self.execute(spec)?.ok().map(drop)
+    ) -> Result<RunOut, GitError> {
+        let out = self.act(dir, args, stdin, run)?;
+        if out.success() { Ok(out) } else { Err(out.refusal()) }
+    }
+
+    /// [`Git::write`] that waits a short while for another process's lock.
+    pub(crate) fn write_locked<S: AsRef<std::ffi::OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        stdin: Option<&[u8]>,
+        run: &WriteRun<'_>,
+    ) -> Result<RunOut, GitError> {
+        locks::retry(run.cancel, || self.write(dir, args, stdin, run))
     }
 }
 
@@ -710,23 +830,29 @@ struct Pipes {
 }
 
 impl Pipes {
-    /// Starts the threads that read both pipes (and write stdin).
-    fn open(proc: &mut dyn Proc, stdin: Option<Vec<u8>>) -> Result<Pipes, GitError> {
+    /// Starts the threads that read both pipes (and write stdin). `secret`: the bytes of stdin
+    /// and the threads' buffers are zeroed when they are done.
+    fn open(proc: &mut dyn Proc, stdin: Option<Vec<u8>>, secret: bool) -> Result<Pipes, GitError> {
         let missing = |what: &str| GitError::Spawn(format!("no {what} pipe"));
         let stdout = proc.stdout().ok_or_else(|| missing("stdout"))?;
         let stderr = proc.stderr().ok_or_else(|| missing("stderr"))?;
         let input = proc.stdin();
-        if let (Some(bytes), Some(mut pipe)) = (stdin, input) {
-            thread("git-in", move || {
+        match (stdin, input) {
+            (Some(mut bytes), Some(mut pipe)) => thread("git-in", move || {
                 // A child that does not read it all ends the write.
                 let _ = pipe.write_all(&bytes);
-            })?;
+                if secret {
+                    zero(&mut bytes);
+                }
+            })?,
+            (Some(mut bytes), None) if secret => zero(&mut bytes),
+            _ => {}
         }
         let (tx, rx) = sync_channel(QUEUE);
         let reading = Arc::new(AtomicUsize::new(0));
         let (err_tx, out_reads, err_reads) = (tx.clone(), Arc::clone(&reading), Arc::clone(&reading));
-        thread("git-out", move || drain(stdout, &out_reads, &tx, Msg::Out, Msg::OutEnd))?;
-        thread("git-err", move || drain(stderr, &err_reads, &err_tx, Msg::Err, Msg::ErrEnd))?;
+        thread("git-out", move || drain(stdout, &out_reads, &tx, Msg::Out, Msg::OutEnd, secret))?;
+        thread("git-err", move || drain(stderr, &err_reads, &err_tx, Msg::Err, Msg::ErrEnd, secret))?;
         Ok(Pipes { rx, reading })
     }
 
@@ -748,6 +874,7 @@ fn drain(
     tx: &SyncSender<Msg>,
     msg: fn(Vec<u8>) -> Msg,
     end: Msg,
+    secret: bool,
 ) {
     let mut chunk = vec![0u8; 64 << 10];
     let mut heard = true;
@@ -761,6 +888,9 @@ fn drain(
                 }
             }
         }
+    }
+    if secret {
+        zero(&mut chunk);
     }
     let _ = tx.send(end);
 }
@@ -782,7 +912,9 @@ struct Running<'a> {
     stderr: Vec<u8>,
     kind: Kind,
     progress: Option<(ProgressReader, &'a mut dyn FnMut(Progress))>,
+    on_stderr: Option<StderrSink<'a>>,
     printed: bool,
+    secret: bool,
 }
 
 impl Running<'_> {
@@ -886,9 +1018,13 @@ impl Running<'_> {
     /// Takes what a pipe brought; how the run ends when it ends with that.
     fn take(&mut self, msg: Msg, sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) -> Option<End> {
         match msg {
-            Msg::Out(bytes) => {
+            Msg::Out(mut bytes) => {
                 self.printed = true;
-                return sink(&bytes).is_break().then_some(End::Stopped);
+                let flow = sink(&bytes);
+                if self.secret {
+                    zero(&mut bytes);
+                }
+                return flow.is_break().then_some(End::Stopped);
             }
             Msg::Err(bytes) => return self.take_stderr(&bytes).then_some(End::TooMuch),
             Msg::OutEnd => self.out_open = false,
@@ -899,6 +1035,9 @@ impl Running<'_> {
 
     /// Keeps stderr; true when a read printed more than it may.
     fn take_stderr(&mut self, bytes: &[u8]) -> bool {
+        if let Some(sink) = &mut self.on_stderr {
+            sink(bytes);
+        }
         if let Some((reader, sink)) = &mut self.progress
             && let Some(p) = reader.feed(bytes)
         {
@@ -928,6 +1067,34 @@ mod tests {
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
+    }
+
+    #[test]
+    fn stderr_is_heard_as_it_comes_and_a_secret_answer_stays_small() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, tmp.path());
+        let mut heard = Vec::new();
+        let mut sink = |bytes: &[u8]| heard.extend_from_slice(bytes);
+        let none = ProcessIdentity::none();
+        let inv = git.invocation(&repo, &["cat-file", "-t", "0123456789abcdef"], Kind::Read, &none);
+        let out = git.execute(RunSpec::new(inv, Kind::Read).on_stderr(&mut sink)).unwrap();
+        assert!(!out.success() && !heard.is_empty());
+        assert_eq!(String::from_utf8_lossy(&heard), out.stderr);
+        // What comes on stdin and goes out on stdout of a secret run is what it was.
+        let inv = git.invocation(&repo, &["hash-object", "-w", "--stdin"], Kind::Write, &none);
+        let big = "x".repeat(SECRET_STDOUT + 1);
+        let out = git.execute(RunSpec::new(inv, Kind::Write).stdin(big.clone().into_bytes()).secret()).unwrap();
+        let object = out.text();
+        assert_eq!(object.len(), 40, "{}", out.stderr);
+        let inv = git.invocation(&repo, &["cat-file", "-p", &object], Kind::Write, &none);
+        let refused = git.execute(RunSpec::new(inv.clone(), Kind::Write).secret()).unwrap_err();
+        assert_eq!(refused.code(), GitError::TooMuchOutput(String::new()).code(), "a write keeps the end of it");
+        let kept = git.execute(RunSpec::new(inv, Kind::Write)).unwrap();
+        assert_eq!(kept.text(), big);
+        let mut bytes = b"abc".to_vec();
+        zero(&mut bytes);
+        assert_eq!(bytes, [0, 0, 0]);
     }
 
     #[test]
@@ -1252,7 +1419,9 @@ mod tests {
                 stderr: Vec::new(),
                 kind: Kind::Write,
                 progress: None,
+                on_stderr: None,
                 printed: false,
+                secret: false,
             };
             let reader = std::thread::spawn(move || {
                 std::thread::sleep(PIPE_GRACE * 6);

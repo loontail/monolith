@@ -9,15 +9,16 @@
 //!   marker goes, `linked` and `account-changed` tell the UI. Anything else, the check that failed
 //!   included, is said with `linkEnded`, and nothing is stored.
 //! - [`retry`]: the sign-in again, in the same folder. One that still runs is ended first.
-//! - [`cancel`]: the sign-in ends, the folder is signed out where the CLI says it is signed in, and
-//!   goes. Where that cannot be known, folder and marker stay for the next start (`linkCleanupLater`).
+//! - [`cancel`]: the marker says so first, then the sign-in ends, the folder is signed out where
+//!   the CLI says it is signed in, and goes. Where that cannot be known, folder and marker stay for
+//!   the next start (`linkCleanupLater`).
 //! - [`sweep`], at the first read of the accounts after a start: what a run left behind is finished
-//!   (the sign-in had worked) or goes (it had not).
+//!   (the sign-in had worked and nobody cancelled it) or goes.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use monolith_adapter_claude::session::now;
-use monolith_adapter_claude::signin::{SignInCheck, SignInVerdict};
+use monolith_adapter_claude::signin::{LeftLink, SignInCheck, SignInVerdict};
 use monolith_core::{PolicyEffect, Profile};
 use serde::Serialize;
 use tauri::State;
@@ -363,11 +364,23 @@ async fn retry(
 }
 
 async fn cancel(rt: &Arc<Runtime>, link_id: &str) -> Result<(), CommandError> {
-    rt.links.interrupt(link_id, true)?.end(rt).await;
+    let running = rt.links.interrupt(link_id, true)?;
     let Some(profile) = rt.links.profile(link_id) else { return Err(no_link()) };
+    // Before anything else: should the folder outlive this run, the next start must not take it
+    // for a sign-in that had worked.
+    mark_cancelled(rt, &profile).await;
+    running.end(rt).await;
     let gone = leave(rt, profile).await;
     rt.links.drop_link(link_id);
     gone
+}
+
+async fn mark_cancelled(rt: &Arc<Runtime>, profile: &Profile) {
+    let (adapter, id) = (Arc::clone(&rt.adapter), profile.id.clone());
+    let marked = tauri::async_runtime::spawn_blocking(move || adapter.mark_link_cancelled(&id)).await;
+    if let Ok(Err(e)) = marked {
+        tracing::warn!(profile = %profile.id, error = %e, "the cancel of a link is not in its marker");
+    }
 }
 
 /// Signs a folder out where it is signed in, then deletes it. Where the CLI does not say, or does
@@ -520,9 +533,9 @@ pub(crate) fn sweep(rt: &Arc<Runtime>) {
     }
     let rt = Arc::clone(rt);
     tauri::async_runtime::spawn(async move {
-        for profile in left {
-            let id = profile.id.clone();
-            match finish_left(&rt, profile).await {
+        for link in left {
+            let id = link.profile.id.clone();
+            match finish_left(&rt, link).await {
                 Ok(true) => rt.account_events.account(&id),
                 Ok(false) => {}
                 Err(e) => tracing::warn!(profile = %id, error = %e.message, "a link of an earlier run stays"),
@@ -532,8 +545,9 @@ pub(crate) fn sweep(rt: &Arc<Runtime>) {
 }
 
 /// One folder with a marker: an account that is stored only loses the marker; a sign-in that had
-/// worked is finished (true), one that had not goes with its folder.
-async fn finish_left(rt: &Arc<Runtime>, profile: Profile) -> Result<bool, CommandError> {
+/// worked is finished (true) unless the link was cancelled; the rest goes with its folder.
+async fn finish_left(rt: &Arc<Runtime>, left: LeftLink) -> Result<bool, CommandError> {
+    let LeftLink { profile, cancelled } = left;
     let stored = {
         let (rt, id) = (Arc::clone(rt), profile.id.clone());
         tauri::async_runtime::spawn_blocking(move || -> Result<bool, CommandError> {
@@ -550,6 +564,11 @@ async fn finish_left(rt: &Arc<Runtime>, profile: Profile) -> Result<bool, Comman
         return Ok(false);
     }
     let _op = rt.profile_ops.begin(&profile.id, ProfileOp::Check)?;
+    if cancelled {
+        // Whatever its sign-in says now: signed out and gone, or left for the next start.
+        leave(rt, profile).await?;
+        return Ok(false);
+    }
     let check = rt.adapter.check_sign_in(&profile).await?;
     // A marker that could not be read was written by nobody who signed in.
     if profile.label.is_empty() && check.status.logged_in {

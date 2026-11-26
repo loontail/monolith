@@ -5,7 +5,7 @@
   // waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, chatActions, sessions, ui, worktrees } from '$lib/stores';
+  import { app, chatActions, sessions, ui, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import InteractionCard from '../../cards/InteractionCard.svelte';
   import ChatComposer from '../ChatComposer.svelte';
@@ -18,9 +18,11 @@
   interface Props {
     chat: SessionListItem;
     session: LiveSession;
+    /** The chat's account signs in again (a refused send). */
+    onSignIn: () => void;
   }
 
-  let { chat, session }: Props = $props();
+  let { chat, session, onSignIn }: Props = $props();
 
   /** A pause in typing, and how long a card waits for one at most. */
   const PAUSE_MS = 900;
@@ -107,7 +109,7 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {chat} {session} onSignIn={() => void accounts.signInAgain(chat.session.profileId)} />
+  <ComposerNotice {chat} {session} {onSignIn} />
   <GoalLine {session} />
   <TodoLine {session} />
   <QueueList {session} />

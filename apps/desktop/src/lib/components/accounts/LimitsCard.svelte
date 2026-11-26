@@ -73,14 +73,11 @@
         <span class="w-[42px] shrink-0 text-right tabular-nums">{row.value}</span>
       </SettingRow>
     {/each}
-    {#if failed}
-      <SettingRow
-        label={unreported
-          ? t('limit.notReported', { program: PROGRAM })
-          : t('limit.failed', { reason: failed.message })}
-        tone={unreported ? 'fg' : 'error'}
-        data-limits-failed
-      >
+    {#if unreported}
+      <!-- The CLI said it has none to give: asking again would say the same. -->
+      <SettingRow label={t('limit.notReported', { program: PROGRAM })} data-limits-unreported />
+    {:else if failed}
+      <SettingRow label={t('limit.failed', { reason: failed.message })} tone="error" data-limits-failed>
         {@render ask('ghost', t('ui.tryAgain'))}
       </SettingRow>
     {:else if rows.length === 0}

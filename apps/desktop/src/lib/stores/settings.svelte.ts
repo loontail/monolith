@@ -1,5 +1,6 @@
-// The settings (docs/design/redesign/accounts-settings.md 5.1): read once at the app's start, saved
-// one by one as the user changes them. The core checks keys and values; this store reads tolerantly,
+// The settings (docs/design/redesign/accounts-settings.md 5.1): read once at the app's start (again
+// once the core answers, where that read failed), saved one by one as the user changes them, and never
+// before they were read. The core checks keys and values; this store reads tolerantly,
 // so a value that is missing or unreadable is the default. A change shows at once and goes back when
 // it could not be saved, and `failed` says why until the next one.
 
@@ -59,8 +60,8 @@ export interface SettingValues {
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
   'terminal.defaultShell': ShellSetting;
-  /** Read and written by workspace/lsp/settings.svelte.ts. */
-  'editor.languages': Value;
+  'editor.autosave': boolean;
+  'editor.formatOnSave': boolean;
   'notifications.needsYou': boolean;
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
@@ -107,7 +108,8 @@ const SETTINGS: {
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
-  'editor.languages': { unset: {}, read: (value) => record<Value>(value) },
+  'editor.autosave': { unset: true, read: flag },
+  'editor.formatOnSave': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
   'notifications.finished': { unset: false, read: flag },
   'notifications.limitResets': { unset: true, read: flag },
@@ -133,8 +135,15 @@ type Saved = { ok: true } | { ok: false; reason: string };
 export class SettingsStore {
   /** The settings were read, or could not be. */
   loaded = $state(false);
+  /** What the core keeps is known: the settings were read once. Until then nothing is written over it. */
+  known = $state(false);
   /** Why the last change of a setting was not saved, until the next one. */
   readonly failed = new SvelteMap<SettingKey, string>();
+  /** How many changes were not saved so far. */
+  failures = $state(0);
+  /** The changes in `failed`. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #tried = new Map<SettingKey, SettingValues[SettingKey]>();
 
   #values = $state.raw<Partial<SettingValues>>({});
   /** What the core has: where a change goes back to that was not saved. */
@@ -143,6 +152,8 @@ export class SettingsStore {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
   readonly #saving = new Map<SettingKey, Promise<Saved>>();
   #loading: Promise<void> | null = null;
+  /** Why the last read failed. */
+  #unread = '';
   readonly #api: SettingsApi;
   readonly #persistent: () => boolean;
 
@@ -157,18 +168,24 @@ export class SettingsStore {
     return this.#persistent();
   }
 
-  /** Reads the settings, once; a read that failed is made again by the next call. */
+  /**
+   * Reads the settings, once; a read that failed is made again by the next call (when the core is
+   * reachable again, and before a change is saved).
+   */
   load(): Promise<void> {
-    this.#loading ??= this.#read().then((read) => {
+    this.#loading ??= this.#fetch().then((read) => {
       if (!read) this.#loading = null;
     });
     return this.#loading;
   }
 
-  async #read(): Promise<boolean> {
+  async #fetch(): Promise<boolean> {
     try {
       const result = await this.#api.settingsGetAll();
-      if (result.status === 'error') return false;
+      if (result.status === 'error') {
+        this.#unread = result.error.message;
+        return false;
+      }
       const read = Object.fromEntries(
         KEYS.map((key) => [key, readSetting(key, result.data[key] ?? null)]).filter(([, v]) => v !== null),
       ) as Partial<SettingValues>;
@@ -176,8 +193,10 @@ export class SettingsStore {
       // A change made meanwhile is newer.
       const own = Object.fromEntries([...this.#saving.keys()].map((key) => [key, this.#values[key]]));
       this.#values = { ...this.#values, ...read, ...own };
+      this.known = true;
       return true;
-    } catch {
+    } catch (e) {
+      this.#unread = e instanceof Error ? e.message : String(e);
       return false;
     } finally {
       this.loaded = true;
@@ -201,12 +220,23 @@ export class SettingsStore {
       if (!saved.ok) {
         this.#values = { ...this.#values, [key]: this.#kept[key] };
         this.failed.set(key, saved.reason);
+        this.failures += 1;
+        this.#tried.set(key, value);
       }
     }
     return saved.ok;
   }
 
+  /** The user's "Try again": saves the changes that were not saved; false when one was not again. */
+  async retry(): Promise<boolean> {
+    const again = [...this.failed.keys()].map((key) => this.set(key, this.#tried.get(key) as never));
+    return (await Promise.all(again)).every((saved) => saved);
+  }
+
   async #save<K extends SettingKey>(key: K, value: SettingValue<K>): Promise<Saved> {
+    // Nothing is written over what could not be read: a whole map (the keys) would lose what it holds.
+    if (!this.known) await this.load();
+    if (!this.known) return { ok: false, reason: this.#unread };
     try {
       const result = await this.#api.settingsSet(key, value as Value);
       if (result.status === 'error') return { ok: false, reason: result.error.message };

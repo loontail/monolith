@@ -4,101 +4,87 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
-pub enum SettingKey {
+/// Declares the keys once: the enum, [`ALL`] in the same order and [`SettingKey::as_str`], so that no
+/// key can be left out of what `settings_get_all` reads.
+macro_rules! setting_keys {
+    ($($(#[doc = $doc:literal])* $key:ident = $name:literal,)+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+        pub enum SettingKey {
+            $($(#[doc = $doc])* #[serde(rename = $name)] $key,)+
+        }
+
+        /// Every key, in the order of their declaration.
+        pub const ALL: [SettingKey; [$($name),+].len()] = [$(SettingKey::$key),+];
+
+        impl SettingKey {
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(SettingKey::$key => $name,)+
+                }
+            }
+        }
+    };
+}
+
+setting_keys! {
     /// "dark" (the default, shown as Black), "light" (shown as Fog) or "system".
-    #[serde(rename = "ui.theme")]
-    UiTheme,
+    UiTheme = "ui.theme",
     /// "small", "normal" (the default) or "large": Settings, Appearance, Size.
-    #[serde(rename = "ui.textSize")]
-    UiTextSize,
+    UiTextSize = "ui.textSize",
     /// The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
     /// "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
-    #[serde(rename = "ui.codeFont")]
-    UiCodeFont,
+    UiCodeFont = "ui.codeFont",
     /// The chords the user changed (Settings, Keyboard): `{ "<action>": "<chord>" | null }`,
     /// null for none. An action missing from the object has its default
     /// (src/lib/keys/actions.ts).
-    #[serde(rename = "ui.keymap")]
-    UiKeymap,
+    UiKeymap = "ui.keymap",
     /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
     /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
-    #[serde(rename = "chat.defaultPermission")]
-    ChatDefaultPermission,
+    ChatDefaultPermission = "chat.defaultPermission",
     /// "Thinking summaries": `false` (the default) or `true`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
-    #[serde(rename = "chat.thinkingSummaries")]
-    ChatThinkingSummaries,
+    ChatThinkingSummaries = "chat.thinkingSummaries",
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
-    #[serde(rename = "chat.checklist")]
-    ChatChecklist,
+    ChatChecklist = "chat.checklist",
     /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
-    #[serde(rename = "chat.archiveAfterDays")]
-    ChatArchiveAfterDays,
+    ChatArchiveAfterDays = "chat.archiveAfterDays",
     /// The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
     /// starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
-    #[serde(rename = "chat.defaults.claude")]
-    ChatDefaultsClaude,
-    /// "Pull": "rebase" (the default) or "merge".
-    #[serde(rename = "git.pull")]
-    GitPull,
-    /// "Fetch in the background": `false` (the default) or `true`.
-    #[serde(rename = "git.backgroundFetch")]
-    GitBackgroundFetch,
+    ChatDefaultsClaude = "chat.defaults.claude",
+    /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
+    /// "merge". A branch's own `branch.<name>.rebase` wins.
+    GitPull = "git.pull",
+    /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
+    GitBackgroundFetch = "git.backgroundFetch",
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
-    #[serde(rename = "terminal.defaultShell")]
-    TerminalDefaultShell,
-    /// The editor's per-language code-intelligence settings (W4-10, Settings › Language
-    /// servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
-    /// missing from the object is enabled, without format on save.
-    #[serde(rename = "editor.languages")]
-    EditorLanguages,
+    TerminalDefaultShell = "terminal.defaultShell",
+    /// "Save automatically": `true` (the default) or `false`.
+    EditorAutosave = "editor.autosave",
+    /// "Format on save": `false` (the default) or `true`; a language's server formats a file when
+    /// the user saves it and when the focus leaves it. The switches of the languages themselves are
+    /// the language-server manager's (lsp_manager.rs).
+    EditorFormatOnSave = "editor.formatOnSave",
     /// "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
     /// notification when a card opens while the window is not focused, and the number of chats
     /// that wait on the taskbar button.
-    #[serde(rename = "notifications.needsYou")]
-    NotificationsNeedsYou,
+    NotificationsNeedsYou = "notifications.needsYou",
     /// "A chat finished": `false` (the default) or `true`. A Windows notification when a turn
     /// ends with no agent left, while the window is not focused.
-    #[serde(rename = "notifications.finished")]
-    NotificationsFinished,
+    NotificationsFinished = "notifications.finished",
     /// "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
     /// account's last refusing plan window resets (limits.rs), while the window is not focused.
-    #[serde(rename = "notifications.limitResets")]
-    NotificationsLimitResets,
+    NotificationsLimitResets = "notifications.limitResets",
     /// "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
     /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
-    /// on; Quit is in the tray menu and the palette.
-    #[serde(rename = "window.keepInTray")]
-    WindowKeepInTray,
+    /// on; Quit is in the tray menu and among Search's commands.
+    WindowKeepInTray = "window.keepInTray",
 }
 
-/// Every key, in the order above.
-pub const ALL: [SettingKey; 17] = [
-    SettingKey::UiTheme,
-    SettingKey::UiTextSize,
-    SettingKey::UiCodeFont,
-    SettingKey::UiKeymap,
-    SettingKey::ChatDefaultPermission,
-    SettingKey::ChatThinkingSummaries,
-    SettingKey::ChatChecklist,
-    SettingKey::ChatArchiveAfterDays,
-    SettingKey::ChatDefaultsClaude,
-    SettingKey::GitPull,
-    SettingKey::GitBackgroundFetch,
-    SettingKey::TerminalDefaultShell,
-    SettingKey::EditorLanguages,
-    SettingKey::NotificationsNeedsYou,
-    SettingKey::NotificationsFinished,
-    SettingKey::NotificationsLimitResets,
-    SettingKey::WindowKeepInTray,
-];
-
-const THEMES: [&str; 3] = ["dark", "light", "system"];
-const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
+pub(crate) const THEMES: [&str; 3] = ["dark", "light", "system"];
+pub(crate) const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
@@ -134,6 +120,13 @@ pub fn flag(store: &crate::store::StoreHandle, key: SettingKey) -> bool {
         .unwrap_or(key.default_flag().unwrap_or(false))
 }
 
+/// A choice among words as stored (unset or not one of them: none).
+pub fn chosen(store: &crate::store::StoreHandle, key: SettingKey) -> Option<String> {
+    let value = store.setting_get(key.as_str()).ok().flatten()?;
+    key.validate(&value).ok()?;
+    value.as_str().map(str::to_string)
+}
+
 /// Hands the adapter what chats take from the settings at their next start (at the app's start, and
 /// when one of them changes).
 pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapter_claude::adapter::ClaudeAdapter) {
@@ -157,37 +150,17 @@ pub fn note_tray(store: &crate::store::StoreHandle) {
 }
 
 impl SettingKey {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SettingKey::UiTheme => "ui.theme",
-            SettingKey::UiTextSize => "ui.textSize",
-            SettingKey::UiCodeFont => "ui.codeFont",
-            SettingKey::UiKeymap => "ui.keymap",
-            SettingKey::ChatDefaultPermission => "chat.defaultPermission",
-            SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
-            SettingKey::ChatChecklist => "chat.checklist",
-            SettingKey::ChatArchiveAfterDays => "chat.archiveAfterDays",
-            SettingKey::ChatDefaultsClaude => "chat.defaults.claude",
-            SettingKey::GitPull => "git.pull",
-            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
-            SettingKey::TerminalDefaultShell => "terminal.defaultShell",
-            SettingKey::EditorLanguages => "editor.languages",
-            SettingKey::NotificationsNeedsYou => "notifications.needsYou",
-            SettingKey::NotificationsFinished => "notifications.finished",
-            SettingKey::NotificationsLimitResets => "notifications.limitResets",
-            SettingKey::WindowKeepInTray => "window.keepInTray",
-        }
-    }
-
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {
-            SettingKey::ChatChecklist | SettingKey::NotificationsNeedsYou | SettingKey::NotificationsLimitResets => {
-                Some(true)
-            }
-            SettingKey::ChatThinkingSummaries | SettingKey::GitBackgroundFetch | SettingKey::NotificationsFinished => {
-                Some(false)
-            }
+            SettingKey::ChatChecklist
+            | SettingKey::EditorAutosave
+            | SettingKey::NotificationsNeedsYou
+            | SettingKey::NotificationsLimitResets => Some(true),
+            SettingKey::ChatThinkingSummaries
+            | SettingKey::GitBackgroundFetch
+            | SettingKey::EditorFormatOnSave
+            | SettingKey::NotificationsFinished => Some(false),
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
@@ -197,8 +170,7 @@ impl SettingKey {
             | SettingKey::ChatArchiveAfterDays
             | SettingKey::ChatDefaultsClaude
             | SettingKey::GitPull
-            | SettingKey::TerminalDefaultShell
-            | SettingKey::EditorLanguages => None,
+            | SettingKey::TerminalDefaultShell => None,
         }
     }
 
@@ -219,6 +191,8 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
             | SettingKey::GitBackgroundFetch
+            | SettingKey::EditorAutosave
+            | SettingKey::EditorFormatOnSave
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
@@ -234,7 +208,6 @@ impl SettingKey {
                     Err("expected \"auto\" or a shell kind".to_string())
                 }
             }
-            SettingKey::EditorLanguages => validate_languages(value),
         }
     }
 }
@@ -314,31 +287,6 @@ fn validate_defaults(value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// `{ "<language>": { "enabled"?: bool, "formatOnSave"?: bool } }`, at most 64 languages
-/// with catalog-style ids.
-fn validate_languages(value: &Value) -> Result<(), String> {
-    let map = value.as_object().ok_or("expected an object of languages")?;
-    if map.len() > 64 {
-        return Err("too many languages".to_string());
-    }
-    for (id, prefs) in map {
-        let valid_id = !id.is_empty()
-            && id.len() <= 32
-            && id.starts_with(|c: char| c.is_ascii_lowercase())
-            && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-_".contains(c));
-        if !valid_id {
-            return Err(format!("not a language id: {id:?}"));
-        }
-        let prefs = prefs.as_object().ok_or("expected { enabled, formatOnSave }")?;
-        for (k, v) in prefs {
-            if !matches!(k.as_str(), "enabled" | "formatOnSave") || !v.is_boolean() {
-                return Err(format!("{id}: unexpected {k:?}"));
-            }
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,6 +298,8 @@ mod tests {
         assert_eq!(key, SettingKey::UiTheme);
         assert_eq!(key.as_str(), "ui.theme");
         assert!(serde_json::from_str::<SettingKey>("\"ui.other\"").is_err());
+        // No account is the default of every new chat.
+        assert!(serde_json::from_str::<SettingKey>("\"ui.defaultProfile\"").is_err());
         // The UI is English only (docs/design/ui-v2.md R12): the language key is gone.
         assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
     }
@@ -425,7 +375,6 @@ mod tests {
         for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
             assert!(days.validate(&bad).is_err(), "{bad}");
         }
-        assert!(SettingKey::GitPull.validate(&Value::from("merge")).is_ok());
         let defaults = SettingKey::ChatDefaultsClaude;
         assert_eq!(defaults.as_str(), "chat.defaults.claude");
         for good in [
@@ -446,7 +395,6 @@ mod tests {
         ] {
             assert!(defaults.validate(&bad).is_err(), "{bad}");
         }
-        assert!(SettingKey::GitPull.validate(&Value::from("squash")).is_err());
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
@@ -529,29 +477,30 @@ mod tests {
     }
 
     #[test]
-    fn editor_languages_take_only_known_booleans() {
-        let key = SettingKey::EditorLanguages;
-        assert_eq!(serde_json::to_string(&key).unwrap(), "\"editor.languages\"");
-        assert_eq!(key.as_str(), "editor.languages");
-        let good = serde_json::json!({ "rust": { "enabled": true, "formatOnSave": true }, "c++": {}, "python": { "enabled": false } });
-        assert!(key.validate(&good).is_ok());
-        for bad in [
-            serde_json::json!([]),
-            serde_json::json!({ "Rust": {} }),
-            serde_json::json!({ "../x": {} }),
-            serde_json::json!({ "rust": { "enabled": "yes" } }),
-            serde_json::json!({ "rust": { "program": "x.exe" } }),
-            serde_json::json!({ "rust": true }),
-        ] {
-            assert!(key.validate(&bad).is_err(), "{bad}");
+    fn git_settings_take_their_words_only() {
+        let pull = SettingKey::GitPull;
+        assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
+        assert_eq!(pull.as_str(), "git.pull");
+        for good in ["rebase", "merge"] {
+            assert!(pull.validate(&Value::from(good)).is_ok(), "{good}");
         }
-        let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
-        assert!(key.validate(&Value::Object(many)).is_err());
+        for bad in [Value::from("ff-only"), Value::from(""), Value::Bool(true), Value::Null] {
+            assert!(pull.validate(&bad).is_err(), "{bad}");
+        }
+        let fetch = SettingKey::GitBackgroundFetch;
+        assert_eq!(serde_json::to_string(&fetch).unwrap(), "\"git.backgroundFetch\"");
+        assert_eq!(fetch.as_str(), "git.backgroundFetch");
+        assert!(fetch.validate(&Value::Bool(true)).is_ok());
+        for bad in [Value::from("on"), Value::from(1), Value::Null] {
+            assert!(fetch.validate(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
-    fn notification_and_window_switches_are_whitelisted() {
+    fn switches_are_whitelisted_with_their_defaults() {
         for (key, name, default) in [
+            (SettingKey::EditorAutosave, "editor.autosave", true),
+            (SettingKey::EditorFormatOnSave, "editor.formatOnSave", false),
             (SettingKey::NotificationsNeedsYou, "notifications.needsYou", true),
             (SettingKey::NotificationsFinished, "notifications.finished", false),
             (SettingKey::NotificationsLimitResets, "notifications.limitResets", true),

@@ -26,7 +26,10 @@
   let name = $derived(shortName(value, accounts.live));
   let condition = $derived(conditionOf(value));
   let note = $derived(
-    condition.kind === 'low' || condition.kind === 'reached' || condition.kind === 'signedOut'
+    condition.kind === 'low' ||
+      condition.kind === 'reached' ||
+      condition.kind === 'signedOut' ||
+      condition.kind === 'signingIn'
       ? condition.text
       : null,
   );

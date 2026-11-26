@@ -46,6 +46,8 @@ export interface MatchContext {
   modal: boolean | 'search';
   /** The focus is in the column of the chat on screen, and the key did not come from a page. */
   chat: boolean;
+  /** A file's tab is on screen. */
+  file?: boolean;
 }
 
 export type SetResult = { ok: true } | { conflict: BindableId } | { invalid: 'needsModifier' | 'reserved' };
@@ -154,6 +156,7 @@ export class KeymapStore {
     if (ctx.modal === true) return null;
     if (ctx.modal === 'search' && id !== 'search' && id !== 'commands') return null;
     if (ctx.terminal && !isTerminalChord(pressed)) return null;
+    if (FIXED.get(id)?.file && !ctx.file) return null;
     return BY_ID.get(id)?.group === 'chat' && !ctx.chat ? null : id;
   }
 
@@ -213,24 +216,25 @@ export class KeymapStore {
     return key === action.chord ? others : { ...others, [action.id]: key };
   }
 
-  /** The defaults again. */
-  reset(): Promise<void> {
+  /** The defaults again; false when they could not be stored. */
+  reset(): Promise<boolean> {
     return this.put({});
   }
 
   /**
    * Takes these choices (Undo of a reset), stores them and tells the browser's engine. What could not
-   * be stored goes back, unless the user chose again meanwhile.
+   * be stored goes back, unless the user chose again meanwhile. False when they were not stored.
    */
-  async put(overrides: Overrides): Promise<void> {
+  async put(overrides: Overrides): Promise<boolean> {
     const next = this.#readable(overrides);
     this.#overrides = next;
     this.#deps.hand(this.engineChords());
-    if (await this.#deps.write({ ...next })) return;
+    if (await this.#deps.write({ ...next })) return true;
     const stored = await this.#deps.read().catch(() => null);
-    if (this.#overrides !== next) return;
+    if (this.#overrides !== next) return false;
     this.#overrides = this.#readable(stored);
     this.#deps.hand(this.engineChords());
+    return false;
   }
 
   /**
@@ -243,7 +247,7 @@ export class KeymapStore {
         this.#keyOf(a),
         ...(a.aliases ?? []),
       ]),
-      ...FIXED_ACTIONS.filter((a) => !a.pageKeeps).flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
+      ...FIXED_ACTIONS.filter((a) => !a.file).flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
     ];
     return keys
       .filter((key, i): key is string => key !== null && keys.indexOf(key) === i)

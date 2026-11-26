@@ -6,6 +6,8 @@ decision-makers: lead agent (docs/design/ide-program.md W4-10; L16); W4-10 (the 
 
 # Language-server trust, lifecycle and edits in the editor
 
+> Amended by [ADR 0031](0031-languages-in-settings.md) (AS-4, 2026-11-25): Format on save is one switch for every language and also runs when a file is left; a language's switch off and Stop trusting end its servers.
+
 It completes [ADR 0014](0014-language-servers-download-and-hosting.md), which owns downloads and the process.
 
 ## Context and Problem Statement

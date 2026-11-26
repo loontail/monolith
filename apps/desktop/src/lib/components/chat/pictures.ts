@@ -13,7 +13,7 @@ import { workspace } from '$lib/workspace';
 
 export interface Picture {
   key: string;
-  /** "Page 3 of 12", a file's name. */
+  /** "Page 3", a file's name. */
   label: string;
   /** Its address: the original's, else the thumbnail's; null when neither is kept. */
   src(): Promise<string | null>;

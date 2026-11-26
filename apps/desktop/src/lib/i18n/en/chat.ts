@@ -163,7 +163,7 @@ export const chat = area(
     'work.read.unchanged': 'Not changed since it was last read',
     'work.pdf.page': 'page {page}',
     'work.pdf.pages': 'pages {from}-{to}',
-    'work.pdf.pageOf': 'Page {page} of {total}',
+    'work.pdf.pageImage': 'Page {page}',
     'work.git.committed': 'Committed {branch}',
     'work.git.amended': 'Amended {branch}',
     'work.git.pushed': 'Pushed',
