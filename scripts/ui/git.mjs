@@ -450,18 +450,29 @@ export const scenes = {
     await press(page, 'F2');
     await pause(page, 300);
   }),
+  // Delete branch asks once: the core's question, which names commits only when some would go.
   'git-dialog-delete': tab('', async (page) => {
-    await page.locator('[data-ref-row="local task/git-hunks"]').click();
+    await page.locator('[data-ref-row="local task/portability"]').click();
     await press(page, 'Delete');
+    await page.locator('[role="alertdialog"]').waitFor();
     await pause(page, 300);
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
+    same('no lost commits', await page.getByText('These commits are only on this branch.').count(), 0);
   }),
   'git-dialog-unmerged': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
     await press(page, 'Delete');
-    await pause(page, 300);
-    await page.getByRole('button', { name: 'Delete' }).click();
     await page.getByText('These commits are only on this branch.').waitFor();
     await pause(page, 300);
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
+  }),
+  'git-delete-branch': tab('', async (page) => {
+    await page.locator('[data-ref-row="local task/portability"]').click();
+    await press(page, 'Delete');
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete' }).click();
+    await page.locator('[role="alertdialog"]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 500);
+    same('the branch is gone', await page.locator('[data-ref-row="local task/portability"]').count(), 0);
   }),
   'git-dialog-discard': tab('', async (page) => {
     await menuOf(page, row(page, 0));

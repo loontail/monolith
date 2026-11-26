@@ -98,8 +98,9 @@
   }
 
   function remove(row: Row) {
+    // The core asks before a branch goes (2.9 Delete branch).
     if (row.kind === 'local' && !row.branch.current)
-      gitDialogs.open({ kind: 'deleteBranch', repo, name: row.branch.name });
+      void repo.act({ op: 'branchDelete', name: row.branch.name });
     else if (row.kind === 'remote')
       void repo.act({ op: 'remoteBranchDelete', remote: row.remote, name: row.branch.name });
     else if (row.kind === 'stash') gitDialogs.open({ kind: 'dropStash', repo, stash: row.stash });

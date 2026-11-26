@@ -10,7 +10,6 @@ export type GitDialog =
   | { kind: 'renameRemote'; repo: RepoState; remote: string }
   | { kind: 'removeRemote'; repo: RepoState; remote: string }
   | { kind: 'renameBranch'; repo: RepoState; name: string }
-  | { kind: 'deleteBranch'; repo: RepoState; name: string }
   | { kind: 'deleteTag'; repo: RepoState; name: string }
   | { kind: 'renameStash'; repo: RepoState; stash: StashRef }
   | { kind: 'dropStash'; repo: RepoState; stash: StashRef }

@@ -941,18 +941,19 @@ class MockGit {
     if (op.op === 'forcePush') return this.#need('forcePush', repo);
     if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };
     if (op.op === 'branchDelete') {
+      // As the core does, every time: the commits only this branch has, maybe none.
       const c = repo.content;
       const b = c.locals.find((x) => x.name === op.name);
-      const lost = b ? this.#count(c, b.oid, c.head) : 0;
-      if (b && lost > 0)
-        return {
-          kind: 'unmerged',
-          branch: op.name,
-          subjects: c.commits
-            .filter((x) => this.#reach(c, [b.oid]).has(x.id) && !this.#reach(c, [c.head]).has(x.id))
-            .map((x) => x.subject),
-          more: false,
-        };
+      return {
+        kind: 'unmerged',
+        branch: op.name,
+        subjects: b
+          ? c.commits
+              .filter((x) => this.#reach(c, [b.oid]).has(x.id) && !this.#reach(c, [c.head]).has(x.id))
+              .map((x) => x.subject)
+          : [],
+        more: false,
+      };
     }
     return null;
   }
