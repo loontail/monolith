@@ -536,6 +536,7 @@ export const chat: MockArea = {
         s.boot();
         // A new worktree's first chat in a project with a command: its setup is due.
         const due = worktreeId && world.runs.has(projectId) && !world.setups.has(worktreeId);
+        if (due) world.setupsDue.push(worktreeId);
         return ok({ sessionId: chat.id, setup: due ? worktreeId : null });
       },
       send: async (sessionId, message) => {

@@ -202,6 +202,8 @@ export class MockWorld {
   readonly runs = new Map<string, string>();
   /** The worktrees whose setup started. */
   readonly setups = new Set<string>();
+  /** The worktrees whose first chat answered `setup`, in turn, until the terminal starts it. */
+  readonly setupsDue: string[] = [];
   #nextId = 1;
 
   constructor(

@@ -133,7 +133,9 @@ const BINDINGS = Object.values(
   import.meta.glob<string>('/src/lib/ipc/bindings.ts', { query: '?raw', import: 'default', eager: true }),
 )[0] as string;
 
-const callers = (call: RegExp) => SOURCES.filter(([, code]) => call.test(code)).map(([path]) => path);
+/** What a source runs: its comments say how to call things, they call nothing. */
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/^\s*\/\/.*$/gmu, '');
+const callers = (call: RegExp) => SOURCES.filter(([, text]) => call.test(code(text))).map(([path]) => path);
 
 describe('who may set and run the command', () => {
   it('is set by Run’s Save only, through the one store', () => {
@@ -155,9 +157,8 @@ describe('who may set and run the command', () => {
       'onEvents',
       'options?',
     ]);
-    expect(callers(/\bshellOpenSetup\(/u)).toEqual(['/src/lib/terminal/shells.ts']);
+    expect(callers(/\bshellOpenSetup\(/u)).toEqual(['/src/lib/terminal/setup.ts']);
     // The panel's way to it: when a chat's start said that its worktree's setup is due.
     expect(callers(/(?<![.\w])openSetup\(shellPanel\b/u)).toEqual(['/src/lib/terminal/index.ts']);
-    expect(callers(/\.openSetup\(/u)).toEqual(['/src/lib/terminal/setup.ts']);
   });
 });

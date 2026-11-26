@@ -80,8 +80,8 @@ setting_keys! {
     WindowKeepInTray = "window.keepInTray",
 }
 
-const THEMES: [&str; 3] = ["dark", "light", "system"];
-const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
+pub(crate) const THEMES: [&str; 3] = ["dark", "light", "system"];
+pub(crate) const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
@@ -116,18 +116,18 @@ pub fn flag(store: &crate::store::StoreHandle, key: SettingKey) -> bool {
         .unwrap_or(key.default_flag().unwrap_or(false))
 }
 
-/// Hands the adapter what chats take from the settings at their next start (at the app's start, and
-/// when one of them changes).
-pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapter_claude::adapter::ClaudeAdapter) {
-    adapter.set_thinking_summaries(flag(store, SettingKey::ChatThinkingSummaries));
-    adapter.set_checklist(flag(store, SettingKey::ChatChecklist));
-}
-
 /// A choice among words as stored (unset or not one of them: none).
 pub fn chosen(store: &crate::store::StoreHandle, key: SettingKey) -> Option<String> {
     let value = store.setting_get(key.as_str()).ok().flatten()?;
     key.validate(&value).ok()?;
     value.as_str().map(str::to_string)
+}
+
+/// Hands the adapter what chats take from the settings at their next start (at the app's start, and
+/// when one of them changes).
+pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapter_claude::adapter::ClaudeAdapter) {
+    adapter.set_thinking_summaries(flag(store, SettingKey::ChatThinkingSummaries));
+    adapter.set_checklist(flag(store, SettingKey::ChatChecklist));
 }
 
 /// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).

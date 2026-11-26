@@ -21,5 +21,5 @@ export const shellPanel = new ShellPanelStore({
 // A new worktree's setup opens here once its first chat started (git-profiles.md 6.16).
 worktrees.onSetup((worktreeId, projectId) => {
   const project = app.project(projectId)?.name ?? projectId;
-  void openSetup(shellPanel, shellPort, worktreeId, i18n.t('shell.terminal.setup', { project }));
+  void openSetup(shellPanel, worktreeId, i18n.t('shell.terminal.setup', { project }));
 });

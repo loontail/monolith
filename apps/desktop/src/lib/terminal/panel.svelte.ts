@@ -9,7 +9,7 @@
 
 import type { Result } from '$lib/runtime/types';
 import { InputGate } from './input';
-import type { ShellHandle, ShellKind, ShellPort, ShellsView, TerminalSize } from './shells';
+import type { ShellCommand, ShellHandle, ShellKind, ShellPort, ShellsView, TerminalSize } from './shells';
 
 export type ShellState = 'starting' | 'running' | 'exited' | 'failed';
 
@@ -19,6 +19,8 @@ export interface ShellTab {
   readonly label: string | null;
   shellId: string | null;
   kind: ShellKind | null;
+  /** The folder it was asked to start in; null: the core's choice (home). */
+  readonly asked: string | null;
   /** The folder it starts in: the core's answer (home when the asked one was gone), null until then. */
   cwd: string | null;
   cwdFallback: boolean;
@@ -30,7 +32,17 @@ export interface ShellTab {
 }
 
 /** Starts a tab's shell at a size. */
-export type StartShell = (size: TerminalSize) => Promise<Result<ShellHandle>>;
+type StartShell = (size: TerminalSize) => Promise<Result<ShellHandle>>;
+
+/**
+ * A core command that starts the shell of a tab at a size, with its own command line (a new
+ * worktree's setup, GP-4): `(size, output, events) => commands.shellOpenSetup(worktreeId, size.cols,
+ * size.rows, output, events)`.
+ */
+export type StartCommand = (
+  size: TerminalSize,
+  ...channels: Parameters<ShellCommand>
+) => ReturnType<ShellCommand>;
 
 export interface PanelDeps {
   port: () => ShellPort;
@@ -49,7 +61,10 @@ export class ShellPanelStore {
   tabs = $state<ShellTab[]>([]);
   activeTab = $state<string | null>(null);
   detected = $state<ShellsView | null>(null);
-  /** The user asked for a terminal: the active tab's view takes the keyboard once it can. */
+  /**
+   * The user asked for a terminal: the active tab's view takes the keyboard once it can, its terminal
+   * or, when its shell ended or did not start, its Restart.
+   */
   wantsFocus = $state(false);
   /** What a new shell starts with; the panel keeps it up to date while it is on screen. */
   size: TerminalSize = { cols: 100, rows: 8 };
@@ -68,6 +83,8 @@ export class ShellPanelStore {
   #opening: Promise<void> | null = null;
   /** It is the core's start of a tab that opens the panel: the focus stays where it is. */
   #quiet = false;
+  /** Tabs of the core's on their way (`openStarted`): the panel starts no shell of its own beside them. */
+  #coming = 0;
 
   constructor(deps: PanelDeps) {
     this.#deps = deps;
@@ -109,13 +126,23 @@ export class ShellPanelStore {
   opened(): Promise<void> {
     if (!this.#quiet) this.wantsFocus = true;
     this.#quiet = false;
-    this.#opening ??= this.#open().finally(() => (this.#opening = null));
+    this.#opening ??= this.#open();
     return this.#opening;
   }
 
+  /**
+   * Openings at once share the one tab it adds; the next opening is another once that tab is there,
+   * also while its shell still starts (or never answers and the user closed it).
+   */
   async #open(): Promise<void> {
-    await this.#attach();
-    if (this.tabs.length === 0) await this.newTerminal();
+    let id: string | null = null;
+    try {
+      await this.#attach();
+      if (this.tabs.length === 0 && this.#coming === 0) id = await this.#addDefault();
+    } finally {
+      this.#opening = null;
+    }
+    if (id !== null) await this.#launch(id);
   }
 
   /** Before any shell starts: one that just started is not one that was left. */
@@ -131,41 +158,57 @@ export class ShellPanelStore {
       if (info.ended) continue;
       const attached = await port.attach(info.shellId);
       if (attached.status !== 'ok') continue;
-      const id = this.#add({ kind: info.kind }, (size) => port.open(info.kind, info.cwd, size));
+      const id = this.#add({ kind: info.kind, asked: info.cwd }, (size) =>
+        port.open(info.kind, info.cwd, size),
+      );
       this.#running(id, attached.data);
     }
   }
 
   /** A new tab with the default shell, in the open chat's, worktree's or project's folder. */
   async newTerminal(): Promise<void> {
+    const id = await this.#addDefault();
+    if (id !== null) await this.#launch(id);
+  }
+
+  /** The tab of `newTerminal`, before its shell starts; null: no shell was found. */
+  async #addDefault(): Promise<string | null> {
     await this.#attach();
     const port = this.#deps.port();
     if (!this.detected?.shells.length) {
       const detected = await port.detect();
       this.detected = detected.status === 'ok' ? detected.data : null;
-      if (this.detected?.shells.length === 0) return;
+      if (this.detected?.shells.length === 0) return null;
       // What cannot be looked for cannot be started either: the tab says why.
     }
     const kind = this.#defaultKind();
     const folder = this.#deps.folder();
-    const id = this.#add({ kind }, (size) => port.open(kind, folder, size));
+    const id = this.#add({ kind, asked: folder }, (size) => port.open(kind, folder, size));
     // Not before: the tab that was on screen would take it.
     this.wantsFocus = true;
-    await this.#launch(id);
+    return id;
   }
 
   /**
-   * A tab whose shell the core starts with a command of its own (a new worktree's setup,
-   * git-profiles.md 6.16). The panel opens, the focus stays where it is and a terminal the user types
-   * in stays on screen. Restart asks `start` again.
+   * A tab whose shell the core starts with a command line of its own (a new worktree's setup,
+   * git-profiles.md 6.16), after the shells a UI reload left. The panel opens, the focus stays where
+   * it is and a terminal the user types in stays on screen. Restart runs `command` again.
    */
-  async openStarted(label: string, start: StartShell): Promise<void> {
-    const id = this.#add({ label }, start, !this.#deps.typing());
-    if (!this.#deps.shown()) {
-      this.#quiet = true;
-      this.#deps.show();
+  async openStarted(label: string, command: StartCommand): Promise<void> {
+    const port = this.#deps.port();
+    const start: StartShell = (size) => port.start((output, events) => command(size, output, events));
+    this.#coming += 1;
+    let id: string;
+    try {
+      if (!this.#deps.shown()) {
+        this.#quiet = true;
+        this.#deps.show();
+      }
+      await this.#attach();
+      id = this.#add({ label }, start, !this.#deps.typing());
+    } finally {
+      this.#coming -= 1;
     }
-    await this.#attach();
     await this.#launch(id);
   }
 
@@ -202,12 +245,16 @@ export class ShellPanelStore {
     if (tab) tab.title = title.slice(0, 200);
   }
 
-  /** The shell ended on its own (`exit`) or was closed. */
-  markExited(id: string, exitCode: number | null): void {
+  /**
+   * The shell ended on its own (`exit`) or was closed. `focused`: its terminal had the keyboard, which
+   * goes on to the tab's Restart (nothing can be typed into it any more).
+   */
+  markExited(id: string, exitCode: number | null, focused = false): void {
     const tab = this.tab(id);
     if (!tab) return;
     tab.state = 'exited';
     tab.exitCode = exitCode;
+    if (focused && this.activeTab === id) this.wantsFocus = true;
   }
 
   /** The shell the user picked when it is installed, else the detected default. */
@@ -218,13 +265,18 @@ export class ShellPanelStore {
     return this.detected?.default ?? null;
   }
 
-  #add(tab: { label?: string; kind?: ShellKind | null }, start: StartShell, show = true): string {
+  #add(
+    tab: { label?: string; kind?: ShellKind | null; asked?: string | null },
+    start: StartShell,
+    show = true,
+  ): string {
     const id = `t${++this.#counter}`;
     this.tabs.push({
       id,
       label: tab.label ?? null,
       shellId: null,
       kind: tab.kind ?? null,
+      asked: tab.asked ?? null,
       cwd: null,
       cwdFallback: false,
       title: '',
@@ -257,9 +309,9 @@ export class ShellPanelStore {
       if (still) this.#running(id, result.data);
       else result.data.source.close();
     } else if (still) {
+      // A keyboard that was on its way to the terminal goes to the tab's Restart (ShellView).
       still.state = 'failed';
       still.error = result.error.message;
-      if (this.activeTab === id) this.wantsFocus = false;
     }
   }
 

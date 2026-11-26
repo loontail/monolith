@@ -56,3 +56,42 @@ describe('a change of the look', () => {
     expect(options().theme).toEqual(theme);
   });
 });
+
+describe('a terminal whose process ended', () => {
+  const key = (init: KeyboardEventInit & { keyCode: number }) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    open.view.term.textarea?.dispatchEvent(event);
+    return event;
+  };
+  const tab = { key: 'Tab', code: 'Tab', keyCode: 9 };
+
+  it('takes no more input, and its keys are the page’s', async () => {
+    const write = vi.spyOn(open.view.source, 'write');
+    await open.write('PS C:\\src> exit\r\n');
+    expect(key(tab).defaultPrevented).toBe(true);
+    expect(write).toHaveBeenLastCalledWith('\t');
+    await open.write('');
+    expect(open.view.host.querySelector('.xterm-cursor')).not.toBeNull();
+    write.mockClear();
+
+    open.view.end();
+    // Tab and Shift+Tab move on to the page's controls; nothing is typed, pasted or put in.
+    expect(key(tab).defaultPrevented).toBe(false);
+    expect(key({ ...tab, shiftKey: true }).defaultPrevented).toBe(false);
+    key({ key: 'x', code: 'KeyX', keyCode: 88 });
+    open.view.term.paste('echo nobody typed this\r');
+    open.view.term.input('y');
+    expect(write).not.toHaveBeenCalled();
+    // A right click without a selection pastes nothing, so the clipboard is not read.
+    const readText = vi.fn(async () => 'dir\r');
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText, writeText: vi.fn(async () => {}) } });
+    open.view.host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(readText).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    // Its cursor is gone; what it printed stays to be selected and copied.
+    await open.write('');
+    expect(open.view.host.querySelector('.xterm-cursor')).toBeNull();
+    open.view.term.selectAll();
+    expect(open.view.term.getSelection()).toContain('PS C:\\src> exit');
+  });
+});

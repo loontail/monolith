@@ -1,7 +1,8 @@
 // DEV ONLY. The terminal panel without a desktop core: a pretend shell that echoes what the user
 // types and answers `dir`, `ls`, `git status`, `cls`, `title <text>` and `exit [code]`. There is no
 // process; the mock only answers the user's own keys. With `terminal` the panel opens at load, as
-// Ctrl+` would open it.
+// Ctrl+` would open it. A new worktree's setup (git-profiles.md 6.16) is played as the core would
+// start it: the project's command, once, in the worktree's folder.
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';
 import { BufferedTerminal } from '$lib/runtime/terminal';
@@ -158,7 +159,8 @@ class MockShell {
   }
 }
 
-const SHELLS: ShellsView = {
+/** The shells of the pretend PC; `gone`: Git Bash, the one Settings names, was uninstalled. */
+const shellsView = (gone: boolean): ShellsView => ({
   shells: [
     { kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
     {
@@ -166,29 +168,12 @@ const SHELLS: ShellsView = {
       program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     },
     { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
-    { kind: 'gitBash', program: 'C:\\Program Files\\Git\\bin\\bash.exe' },
+    ...(gone ? [] : [{ kind: 'gitBash' as const, program: 'C:\\Program Files\\Git\\bin\\bash.exe' }]),
     { kind: 'wsl', program: 'C:\\Windows\\System32\\wsl.exe', distribution: 'Ubuntu-24.04' },
   ],
   default: 'pwsh',
-};
+});
 const NO_SHELLS: ShellsView = { shells: [], default: null };
-
-/** The shells found on the PC, as the world's flags say. */
-function found(has: (flag: string) => boolean): ShellsView {
-  if (has('terminal-none')) return NO_SHELLS;
-  if (has('shell-gone'))
-    return { ...SHELLS, shells: SHELLS.shells.filter((shell) => shell.kind !== 'gitBash') };
-  return SHELLS;
-}
-
-const REFUSED = {
-  status: 'error' as const,
-  error: {
-    kind: 'refused' as const,
-    code: 'devCdpActive',
-    message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
-  },
-};
 
 const refusal = (code: string, message: string) => ({
   status: 'error' as const,
@@ -199,45 +184,56 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
   const has = (flag: string) => world.flags.has(flag);
   const shells = new Map<string, MockShell>();
   let counter = 0;
+  const view = has('terminal-none') ? NO_SHELLS : shellsView(has('shell-gone'));
+  const open: ShellPort['open'] = async (kind, cwd) => {
+    if (has('terminal-slow')) return new Promise(() => {});
+    if (has('terminal-refused'))
+      return {
+        status: 'error',
+        error: {
+          kind: 'refused',
+          code: 'devCdpActive',
+          message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
+        },
+      };
+    counter += 1;
+    const shell = new MockShell(
+      `sh-${counter}`,
+      kind ?? view.default ?? 'pwsh',
+      cwd ?? `${HOME}\\src\\monolith`,
+      counter === 1 ? ran : null,
+      has('terminal-gone'),
+    );
+    shells.set(shell.info.shellId, shell);
+    return ok({ info: shell.info, source: shell.source });
+  };
+  /** Where the last setup ran: its tab's Restart starts the shell there again, without the command. */
+  let setupFolder: string | null = null;
+  // There is no core to run a command line of its own: `start` plays `shell_open_setup` for the
+  // worktree whose first chat answered `setup` (mocks/chat.ts), with the core's checks; else, as the
+  // setup tab's Restart, it starts the default shell where the setup ran.
+  const start: ShellPort['start'] = async () => {
+    const worktreeId = world.setupsDue[0];
+    if (worktreeId === undefined) return open(null, setupFolder, { cols: 100, rows: 8 });
+    // Refused before it started: the tab's Restart asks for the setup again.
+    if (has('terminal-refused'))
+      return refusal('devCdpActive', 'shells start only with the fake-claude override');
+    world.setupsDue.shift();
+    const chat = world.chats.find((c) => c.worktreeId === worktreeId);
+    const command = chat ? world.runs.get(chat.projectId) : undefined;
+    if (!command) return refusal('noCommand', 'the project has no command for new worktrees');
+    if (world.setups.has(worktreeId)) return refusal('setupStarted', 'this worktree’s setup started already');
+    world.setups.add(worktreeId);
+    setupFolder = world.folders.get(worktreeId) ?? `${HOME}\\src\\monolith`;
+    counter += 1;
+    const shell = new MockShell(`sh-${counter}`, view.default ?? 'pwsh', setupFolder, null, false, command);
+    shells.set(shell.info.shellId, shell);
+    return ok({ info: shell.info, source: shell.source });
+  };
   return {
     available: true,
-    detect: async () => ok(found(has)),
-    open: async (kind, cwd) => {
-      if (has('terminal-slow')) return new Promise(() => {});
-      if (has('terminal-refused')) return REFUSED;
-      counter += 1;
-      const shell = new MockShell(
-        `sh-${counter}`,
-        kind ?? found(has).default ?? 'pwsh',
-        cwd ?? `${HOME}\\src\\monolith`,
-        counter === 1 ? ran : null,
-        has('terminal-gone'),
-      );
-      shells.set(shell.info.shellId, shell);
-      return ok({ info: shell.info, source: shell.source });
-    },
-    // The core's checks of a setup: the command, once, in the worktree's chat folder.
-    openSetup: async (worktreeId) => {
-      if (has('terminal-refused')) return REFUSED;
-      const chat = world.chats.find((c) => c.worktreeId === worktreeId);
-      const command = chat ? world.runs.get(chat.projectId) : undefined;
-      if (!command) return refusal('noCommand', 'the project has no command for new worktrees');
-      if (world.setups.has(worktreeId))
-        return refusal('setupStarted', 'this worktree’s setup started already');
-      world.setups.add(worktreeId);
-      counter += 1;
-      const folder = world.folders.get(worktreeId) ?? `${HOME}\\src\\monolith`;
-      const shell = new MockShell(
-        `sh-${counter}`,
-        found(has).default ?? 'pwsh',
-        folder,
-        null,
-        false,
-        command,
-      );
-      shells.set(shell.info.shellId, shell);
-      return ok({ info: shell.info, source: shell.source });
-    },
+    detect: async () => ok(view),
+    open,
     attach: async (shellId) => {
       const shell = shells.get(shellId);
       return shell
@@ -245,6 +241,7 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
         : { status: 'error', error: { kind: 'notFound', code: null, message: `no shell ${shellId}` } };
     },
     list: async () => ok([...shells.values()].map((s) => s.info)),
+    start,
   };
 }
 
@@ -252,11 +249,11 @@ export const terminal: MockArea = {
   flags: {
     terminal:
       'opens the terminal panel at load with a pretend PowerShell (dir, git status, cls, title, exit)',
-    'shell-gone': 'the shell that was chosen is not installed any more',
     'terminal-slow': 'with `terminal`: a shell never starts',
     'terminal-refused': 'with `terminal`: no shell may start',
     'terminal-none': 'with `terminal`: no shell is installed',
     'terminal-gone': 'with `terminal`: the folder a shell is asked for is gone',
+    'shell-gone': 'the shell that was chosen is not installed any more',
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;
