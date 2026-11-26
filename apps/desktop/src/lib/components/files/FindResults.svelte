@@ -1,14 +1,14 @@
 <script lang="ts">
   // The results of find in files (files-editor.md 2.2), in place of the tree while the field has text:
   // names first, then the text results by path, one windowed list of fixed row heights. A batch that
-  // arrives never moves what is under the pointer or the focus: the first row in view stays where it
-  // is. A click opens a result as a preview tab and leaves the focus here; a double click or Ctrl
-  // Enter keeps it and goes to its text. Replace and Dismiss are on the current row, its menu and the
-  // keys; nothing is on hover only.
+  // arrives never moves what is under the pointer or the focus: that row stays where it is, else the
+  // first row in view once the list is scrolled. A click opens a result as a preview tab and leaves
+  // the focus here; a double click or Ctrl Enter keeps it and goes to its text. Replace and Dismiss
+  // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
   import { ContextMenu, ErrorState, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { QuickOpenItem, RootInfo } from '$lib/ipc/bindings';
+  import type { QuickOpenItem, RootInfo, SearchLine } from '$lib/ipc/bindings';
   import { copyText } from '$lib/workspace/external';
   import { type FoundFile, pathKey } from '$lib/workspace/find/merge';
   import { replacer } from '$lib/workspace/find/preview';
@@ -21,8 +21,8 @@
     rowAt,
     rowHeight,
   } from '$lib/workspace/find/rows';
-  import type { FindSession } from '$lib/workspace/find/session.svelte';
-  import { type OpenHow, openResult } from '$lib/workspace/filesPanel.svelte';
+  import { folderGlob, type FindSession } from '$lib/workspace/find/session.svelte';
+  import { lineOf, type OpenHow, openResult } from '$lib/workspace/filesPanel.svelte';
   import { joinPath } from '$lib/workspace/agents';
   import { openFile } from '$lib/workspace/open';
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
@@ -72,6 +72,12 @@
   let tops = $derived(offsets(rows));
   let height = $derived(tops[rows.length] ?? 0);
   let stops = $derived(rows.filter(isStop));
+  /** Line numbers are as wide as the widest of the list: 34 px, more for five digits and up. */
+  let digits = $derived(
+    String(
+      rows.reduce((n, r) => (r.kind === 'line' || r.kind === 'context' ? Math.max(n, r.line.line) : n), 0),
+    ).length,
+  );
   let preview = $derived(
     s.showReplace && s.ran ? replacer(s.ran.options, s.replacement, s.preserveCase) : null,
   );
@@ -110,13 +116,43 @@
     return out;
   });
 
-  /** The first row in view and how far into it the view starts: a batch keeps it there. */
+  /**
+   * The row a batch keeps in place, and how far above it the view starts: the row with the focus or
+   * the one under the pointer while it is in view, else the first row in view once the list is
+   * scrolled. At the top with neither, new rows come in above.
+   */
   let anchor: { key: string; delta: number } | null = null;
+  /** The row under the pointer. */
+  let pointed: string | null = null;
+
+  function focusedKey(): string | null {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !scroller?.contains(el)) return null;
+    return el.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null;
+  }
 
   function remember(): void {
-    const at = rowAt(tops, scrollTop);
+    const inView = (at: number) =>
+      at >= 0 && (tops[at + 1] ?? 0) > scrollTop && (tops[at] ?? 0) < scrollTop + viewHeight;
+    let at = -1;
+    for (const key of [focusedKey(), pointed]) {
+      const i = key === null ? -1 : rows.findIndex((r) => r.key === key);
+      if (inView(i)) {
+        at = i;
+        break;
+      }
+    }
+    if (at < 0 && scrollTop > 0) at = rowAt(tops, scrollTop);
     const row = rows[at];
-    anchor = row && scrollTop > 0 ? { key: row.key, delta: scrollTop - (tops[at] ?? 0) } : null;
+    anchor = row ? { key: row.key, delta: scrollTop - (tops[at] ?? 0) } : null;
+  }
+
+  function onpointerover(event: PointerEvent): void {
+    const key =
+      (event.target as Element | null)?.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null;
+    if (key === pointed) return;
+    pointed = key;
+    remember();
   }
 
   $effect(() => {
@@ -124,14 +160,16 @@
     const list = rows;
     untrack(() => {
       const el = scroller;
-      if (!el || !anchor) return;
-      const at = list.findIndex((r) => r.key === anchor?.key);
-      if (at < 0) return;
-      const want = (now[at] ?? 0) + anchor.delta;
-      if (Math.abs(el.scrollTop - want) >= 1) {
+      if (!el) return;
+      const at = anchor ? list.findIndex((r) => r.key === anchor?.key) : -1;
+      const want = (now[at] ?? 0) + (anchor?.delta ?? 0);
+      if (at >= 0 && Math.abs(el.scrollTop - want) >= 1) {
         el.scrollTop = want;
         scrollTop = el.scrollTop;
+        s.scrollTop = scrollTop;
       }
+      // The row the next batch keeps in place.
+      remember();
     });
   });
 
@@ -263,8 +301,10 @@
       if (next) void focusRow(next.key);
     };
     const ctrl = event.ctrlKey || event.metaKey;
-    if (ctrl && event.altKey && event.key === 'Enter') onreplaceall();
-    else if (ctrl && event.shiftKey && event.code === 'Digit1') {
+    if (ctrl && event.altKey && event.key === 'Enter') {
+      // As the button: only with Replace on, results there and nothing running.
+      if (s.canReplaceAll) onreplaceall();
+    } else if (ctrl && event.shiftKey && event.code === 'Digit1') {
       if (row) replaceRow(row);
     } else if (event.key === 'ArrowDown') go(at + 1);
     else if (event.key === 'ArrowUp') {
@@ -297,6 +337,7 @@
 
   function onfocusin(event: FocusEvent): void {
     if (event.target === scroller) enter();
+    else remember();
   }
 
   // ---- The menu ----
@@ -311,8 +352,14 @@
     else event.preventDefault();
   }
 
+  /** The whole line as the file has it; the preview only when the file cannot be read or has changed there. */
+  async function copyLine(file: FoundFile, line: SearchLine): Promise<void> {
+    const now = await lineOf(root, file.path, line.line);
+    await copyText(now?.startsWith(line.preview, line.previewStart) ? now : line.preview);
+  }
+
   function narrow(folder: string, how: 'only' | 'out'): void {
-    const glob = folder ? `${folder}/**` : '';
+    const glob = folderGlob(folder);
     if (!glob) return;
     if (how === 'only') s.include = glob;
     else s.exclude = s.exclude.trim() ? `${s.exclude.trim()}, ${glob}` : glob;
@@ -346,13 +393,20 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
-            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 outline-none focus-inset"
+            class="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5 outline-none focus-inset"
+            style:--find-number="max(34px, {digits}ch)"
             role="tree"
             tabindex={s.current && stops.some((r) => r.key === s.current) ? -1 : 0}
             aria-label={t('find.results')}
             {onscroll}
             {onkeydown}
             {onfocusin}
+            onfocusout={() => void tick().then(remember)}
+            {onpointerover}
+            onpointerleave={() => {
+              pointed = null;
+              remember();
+            }}
             oncontextmenucapture={oncontextmenu}
           >
             <div class="relative" style:height="{height}px">
@@ -362,7 +416,7 @@
                 {@const current = s.current === row.key}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a tree item; the tree has the keys) -->
                 <div
-                  class="absolute inset-x-0 rounded-sm outline-none focus-inset {current
+                  class="absolute inset-x-0 rounded-sm focus-inset {current
                     ? 'bg-selected'
                     : stop
                       ? 'hover:bg-hover'
@@ -438,7 +492,7 @@
           <ContextMenu.Divider />
           {#if row.kind === 'line'}
             {@const line = row.line}
-            <ContextMenu.Item onselect={() => void copyText(line.preview)}>
+            <ContextMenu.Item onselect={() => void copyLine(file, line)}>
               {t('find.copyLine')}
             </ContextMenu.Item>
           {/if}

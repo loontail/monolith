@@ -5,6 +5,7 @@
   import { Button, CardList, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
+  import { lineOf } from '$lib/workspace/filesPanel.svelte';
   import { type FoundFile, pathKey } from '$lib/workspace/find/merge';
   import { planFiles, type ReplacePlan } from '$lib/workspace/find/plan';
   import type { FindSession } from '$lib/workspace/find/session.svelte';
@@ -33,11 +34,18 @@
   );
   let regex = $derived(s.ran?.options.regex ?? false);
 
-  /** With a regular expression: each file's first new line, from the core. */
-  let lines = $state.raw<Record<string, string>>({});
+  /** Of a new line shown: as much as of a result's line. */
+  const LINE_UNITS = 240;
+
+  /**
+   * With a regular expression: each file's first new line, the core's replace of the line itself,
+   * from where its result's text starts (what comes before the first match stays as it is).
+   */
+  let lines = $state.raw<Record<string, { text: string; cut: boolean }>>({});
   $effect(() => {
-    const options = s.ran?.options;
-    if (!plan || !regex || !options) return;
+    const ran = s.ran;
+    const options = ran?.options;
+    if (!plan || !regex || !ran || !options) return;
     const replacement = s.replacement;
     const preserve = s.preserveCase;
     const files = shown;
@@ -46,10 +54,18 @@
       files.map(async (f) => {
         const first = f.lines[0];
         if (!first) return null;
+        // The whole line, as the replace sees it (the preview is cut and without its indent).
+        const text = await lineOf(ran.root, f.path, first.line);
+        if (text === null) return null;
         const r = await workspace
-          .wsReplaceText({ ...options, only: null, context: 0 }, replacement, preserve, first.preview, [1])
+          .wsReplaceText({ ...options, only: null, context: 0 }, replacement, preserve, text, [1])
           .catch(() => null);
-        return r?.status === 'ok' ? ([pathKey(f.path), r.data.text] as const) : null;
+        if (r?.status !== 'ok') return null;
+        const from = first.previewStart;
+        return [
+          pathKey(f.path),
+          { text: r.data.text.slice(from, from + LINE_UNITS), cut: first.cutBefore },
+        ] as const;
       }),
     ).then((done) => {
       if (live) lines = Object.fromEntries(done.filter((d) => d !== null));
@@ -84,13 +100,15 @@
       {@const line = lines[pathKey(file.path)]}
       <div class="flex min-w-0 flex-col gap-0.5 px-[13px] py-2" data-replace-file={file.path}>
         <span class="flex min-w-0 items-center gap-2">
-          <span class="shrink-0 truncate">{parts.name}</span>
+          <span class="min-w-0 truncate">{parts.name}</span>
           <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
             <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
           </span>
         </span>
         {#if regex && line !== undefined}
-          <span class="truncate font-mono text-code text-muted">{line}</span>
+          <span class="truncate font-mono text-code whitespace-pre text-muted" data-replace-line>
+            {#if line.cut}<span class="text-faint">...</span>{/if}{line.text}
+          </span>
         {/if}
       </div>
     {/each}

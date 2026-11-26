@@ -264,6 +264,8 @@ export interface SearchFieldProps extends Omit<
   busy?: boolean;
   /** What is typed cannot be used: the border says so. */
   invalid?: boolean;
+  /** Key caps in the clear button's tooltip: the key that clears too. */
+  clearKeys?: readonly string[];
   onclear?: () => void;
 }
 
@@ -613,6 +615,8 @@ export interface PickItemProps {
   more?: boolean;
   /** It is no match ("Show more"). */
   muted?: boolean;
+  /** The label is code, a query or a pattern: in the mono face. */
+  mono?: boolean;
   disabled?: boolean;
   onselect: () => void;
 }

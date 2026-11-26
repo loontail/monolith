@@ -121,7 +121,7 @@
   {@const parts = splitPath(row.item.path)}
   <div class="flex h-7 items-center gap-[9px] pr-2 pl-2 text-row text-nav" data-find-name={row.item.path}>
     <File size={15} class="shrink-0" />
-    <span class="shrink-0 truncate">
+    <span class="min-w-0 truncate">
       {#each nameParts(parts.name, row.item.positions, parts.dir.length) as part, i (i)}
         {#if part.hit}<span class="font-semibold text-fg">{part.text}</span>{:else}{part.text}{/if}
       {/each}
@@ -137,7 +137,7 @@
   <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
     <Chevron size={13} class="shrink-0 text-muted" />
     <File size={15} class="shrink-0" />
-    <span class="shrink-0 truncate text-fg">{parts.name}</span>
+    <span class="min-w-0 truncate text-fg">{parts.name}</span>
     {@render folder(parts.dir)}
     {@render lock()}
     {#if current}
@@ -156,13 +156,21 @@
     data-find-line={context ? undefined : row.line.line}
     data-find-context={context ? row.line.line : undefined}
   >
-    <span class="w-[34px] shrink-0 text-right text-faint tabular-nums">{row.line.line}</span>
+    <span class="w-[var(--find-number,34px)] shrink-0 text-right text-faint tabular-nums">
+      {row.line.line}
+    </span>
+    <!-- Nothing between the parts: the line is drawn as it is (`whitespace-pre`). -->
     <span class="min-w-0 flex-1 truncate">
       {#if row.kind === 'context'}
         {row.line.text}
       {:else}
-        {#if row.line.cutBefore}<span class="text-faint">...</span>{/if}
-        {#each lineParts(row.line.preview, row.line.previewStart, row.line.matches, blocked ? null : replacing) as part, i (i)}
+        {@const parts = lineParts(
+          row.line.preview,
+          row.line.previewStart,
+          row.line.matches,
+          blocked ? null : replacing,
+        )}
+        {#if row.line.cutBefore}<span class="text-faint">...</span>{/if}{#each parts as part, i (i)}
           {#if part.kind === 'match'}
             <span
               class={cn(
@@ -193,7 +201,19 @@
     <span class="min-w-0 truncate">{note.text}</span>
     {#if note.action}
       {@const action = note.action}
-      <Button size="sm" variant="ghost" tabindex={-1} onclick={() => action.run()}>{action.label}</Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        tabindex={-1}
+        onclick={(e: MouseEvent) => {
+          // The row's own click would run it again.
+          e.stopPropagation();
+          action.run();
+        }}
+        data-find-note-action
+      >
+        {action.label}
+      </Button>
     {/if}
   </div>
 {/if}

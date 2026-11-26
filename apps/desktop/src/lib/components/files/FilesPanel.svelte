@@ -8,12 +8,21 @@
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
-  import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { layout, worktrees } from '$lib/stores';
   import { files } from '$lib/workspace/files';
-  import { findOf, filesPanel, rootFor, sameWant, trees, wantOf } from '$lib/workspace/filesPanel.svelte';
+  import {
+    findOf,
+    filesPanel,
+    keepPlace,
+    type PanelPlace,
+    rootFor,
+    sameWant,
+    trees,
+    wantOf,
+  } from '$lib/workspace/filesPanel.svelte';
   import type { ReplacePlan } from '$lib/workspace/find/plan';
   import { escapeRegex } from '$lib/workspace/find/preview';
+  import { folderGlob } from '$lib/workspace/find/session.svelte';
   import { checkoutsAt, lookAt, marksOf } from '$lib/workspace/gitMarks';
   import { refusals } from '$lib/workspace/refused.svelte';
   import { addProject } from '../shell/actions';
@@ -38,9 +47,15 @@
     const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
     return { id: chat.session.id, projectId: chat.session.projectId, worktree };
   });
+  // The Git tab's checkout, when it is a root of the project.
+  let checkout = $derived(
+    project && layout.active.kind === 'git' ? (git.view(project, 'tab')?.path ?? null) : null,
+  );
   // Inbox and a page keep the last folder; nothing else reads it.
-  let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
-  let place = $state.raw<{ scope: WsScope; root: RootInfo } | null>(null);
+  let want = $derived(
+    project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last, checkout) : null,
+  );
+  let place = $state.raw<PanelPlace | null>(null);
   let missing = $state(false);
   let asked = 0;
 
@@ -62,7 +77,7 @@
     }
     if (n !== asked) return;
     missing = root === null;
-    place = root ? { scope, root } : null;
+    place = keepPlace(place, root ? { scope, root } : null);
     if (
       root &&
       layout.active.kind !== 'inbox' &&
@@ -172,7 +187,8 @@
   let confirming = $state.raw<ReplacePlan | null>(null);
 
   function askReplaceAll(): void {
-    const plan = find?.plan() ?? null;
+    if (!find?.canReplaceAll) return;
+    const plan = find.plan();
     if (plan && plan.disk.length + plan.editors.length > 0) confirming = plan;
   }
 
@@ -217,7 +233,7 @@
         root={place.root}
         scope={place.scope}
         {marks}
-        onfind={(folder) => filesPanel.findIn({ include: `${folder}/**` })}
+        onfind={(folder) => filesPanel.findIn({ include: folderGlob(folder) })}
       />
     {/if}
   {:else if missing}

@@ -18,6 +18,7 @@
     toggles,
     busy = false,
     invalid = false,
+    clearKeys,
     onclear,
     class: className,
     ...rest
@@ -58,7 +59,14 @@
   {/snippet}
   {#snippet trailing()}
     {#if value !== '' && !rest.disabled && !rest.readonly}
-      <IconButton label={i18n.t('ui.clear')} icon={X} size="xs" class="mx-0.5" onclick={clear} />
+      <IconButton
+        label={i18n.t('ui.clear')}
+        keys={clearKeys}
+        icon={X}
+        size="xs"
+        class="mx-0.5"
+        onclick={clear}
+      />
     {/if}
     {@render toggles?.()}
   {/snippet}

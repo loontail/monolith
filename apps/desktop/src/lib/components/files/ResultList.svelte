@@ -141,6 +141,9 @@
     return out;
   });
 
+  /** Line numbers are as wide as the widest of the list: 34 px, more for five digits and up. */
+  let digits = $derived(String((refs?.items ?? []).reduce((n, item) => Math.max(n, item.line), 0)).length);
+
   /** The lines of the files read so far, by group key; null: could not be read. */
   let texts = $state<Record<string, string[] | null>>({});
 
@@ -209,13 +212,14 @@
   {@const parts = splitPath(path.replaceAll('\\', '/'))}
   {@const Chevron = open ? ChevronDown : ChevronRight}
   <Pressable
+    inset
     class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2 pl-2 text-left text-row text-nav over:bg-hover"
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
     <Chevron size={13} class="shrink-0 text-muted" />
     <File size={15} class="shrink-0" />
-    <span class="shrink-0 truncate text-fg">{parts.name}</span>
+    <span class="min-w-0 truncate text-fg">{parts.name}</span>
     {#if parts.dir}
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
         <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
@@ -240,7 +244,12 @@
       <ContextMenu.Root>
         <ContextMenu.Trigger>
           {#snippet child({ props })}
-            <div {...props} class="min-h-0 flex-1 overflow-y-auto pb-2.5" role="list" data-problems>
+            <div
+              {...props}
+              class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
+              role="list"
+              data-problems
+            >
               {#each groups as file (file.id)}
                 {@const open = !folded[file.id]}
                 <div role="listitem">
@@ -252,6 +261,7 @@
                         {#snippet children({ props: tip })}
                           <Pressable
                             {...tip}
+                            inset
                             class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[30px] text-left text-row text-nav over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
@@ -305,7 +315,12 @@
     {:else if refGroups.length === 0}
       <EmptyState text={t('list.noReferences')} />
     {:else}
-      <div class="min-h-0 flex-1 overflow-y-auto pb-2.5" role="list" data-references>
+      <div
+        class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
+        style:--find-number="max(34px, {digits}ch)"
+        role="list"
+        data-references
+      >
         {#each refGroups as group (group.key)}
           {@const open = !folded[group.key]}
           <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>
@@ -314,12 +329,15 @@
               {#each group.items as item, i (i)}
                 {@const text = lineText(group.key, item)}
                 <Pressable
+                  inset
                   class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2 pl-2 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
                   onclick={() => openReference(item, false)}
                   ondblclick={() => openReference(item, true)}
                   data-reference={item.line}
                 >
-                  <span class="w-[34px] shrink-0 text-right text-faint tabular-nums">{item.line}</span>
+                  <span class="w-[var(--find-number,34px)] shrink-0 text-right text-faint tabular-nums">
+                    {item.line}
+                  </span>
                   <span class="min-w-0 flex-1 truncate">
                     {#if text === null}
                       <span class="text-faint">{t('list.line', { n: item.line })}</span>

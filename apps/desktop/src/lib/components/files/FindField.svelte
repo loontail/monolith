@@ -156,6 +156,7 @@
       invalid={error?.kind === 'pattern' || error?.kind === 'multiline'}
       aria-describedby={error?.kind === 'pattern' || error?.kind === 'multiline' ? `${id}-error` : undefined}
       toggles={open ? toggles : undefined}
+      clearKeys={['Esc']}
       oninput={edited}
       onclear={() => s.edited()}
       onkeydown={onquerykey}
@@ -178,10 +179,13 @@
         onchange={(on) => (s.showReplace = on)}
         data-find-chip="replace"
       />
+      <!-- On while a filter is set, also with its row folded; a click shows or folds the row. -->
       <ChipToggle
         label={t('find.filter')}
         pressed={s.showFilter || s.filtered}
-        onchange={(on) => (s.showFilter = on)}
+        aria-expanded={s.showFilter}
+        aria-controls="{id}-filter"
+        onchange={() => (s.showFilter = !s.showFilter)}
         data-find-chip="filter"
       />
       <ChipToggle
@@ -233,7 +237,7 @@
       <Button
         size="sm"
         variant="quiet"
-        disabled={s.files.length === 0 || s.replacing || running}
+        disabled={!s.canReplaceAll}
         busy={s.replacing}
         onclick={onreplaceall}
         data-find-replace-all
@@ -244,7 +248,7 @@
   {/if}
 
   {#if s.showFilter && open}
-    <div class="mt-1.5 flex flex-col gap-1.5" data-find-filter>
+    <div id="{id}-filter" class="mt-1.5 flex flex-col gap-1.5" data-find-filter>
       <Input
         bind:value={s.include}
         size="sm"

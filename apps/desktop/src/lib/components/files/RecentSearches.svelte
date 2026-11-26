@@ -44,6 +44,7 @@
           <PickList.Item
             value={key(i)}
             label={entry.query}
+            mono
             path={filters(entry) || undefined}
             onselect={() => onpick(entry)}
           />
