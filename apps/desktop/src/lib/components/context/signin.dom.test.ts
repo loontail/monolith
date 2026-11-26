@@ -85,6 +85,13 @@ function failedSignIn(): LiveSession {
 const dialog = () => all('[data-sign-in-dialog]');
 const closeButton = () => $('[data-sign-in-close]');
 
+/** "In a console", until the dialog's terminal (a module it loads when it opens) attached. */
+async function inConsole(): Promise<void> {
+  await click('[data-sign-in-console]');
+  await vi.waitFor(() => expect(events).not.toBeNull(), { timeout: 5000 });
+  await settle();
+}
+
 describe('the sign-in console', () => {
   it('Cancel ends the sign-in while its CLI runs', async () => {
     const s = failedSignIn();
@@ -101,9 +108,8 @@ describe('the sign-in console', () => {
 
   it('Esc in the console ends it too: the key is the dialog’s, not the program’s', async () => {
     const s = failedSignIn();
-    await click('[data-sign-in-console]');
-    await settle();
-    const console = $('.xterm-helper-textarea');
+    await inConsole();
+    const console = await vi.waitFor(() => $('.xterm-helper-textarea'), { timeout: 5000 });
     console.focus();
     const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true });
     console.dispatchEvent(esc);
@@ -114,9 +120,7 @@ describe('the sign-in console', () => {
 
   it('once its CLI ended, the focus leaves the console for Close; what it said stays with the row', async () => {
     const s = failedSignIn();
-    await click('[data-sign-in-console]');
-    await settle();
-    expect(events).not.toBeNull();
+    await inConsole();
     events?.({ type: 'exited', exitCode: 2 });
     await settle();
     expect(closeButton().textContent?.trim()).toBe('Close');
@@ -129,8 +133,7 @@ describe('the sign-in console', () => {
 
   it('after a 0 the chat reconnects the server and the console closes', async () => {
     const s = failedSignIn();
-    await click('[data-sign-in-console]');
-    await settle();
+    await inConsole();
     events?.({ type: 'exited', exitCode: 0 });
     events?.({ type: 'mcpReconnected', status: 'connected', nextInMs: null });
     await settle();
