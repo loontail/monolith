@@ -30,7 +30,8 @@
     loading: repo.prsLoading,
     connected: repo.detail?.remotes.some((r) => r.hostId !== null) ?? false,
   });
-  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open) : []);
+  let unborn = $derived(repo.head?.kind === 'unborn' ? repo.head.branch : null);
+  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open, unborn) : []);
   let rows = $derived(groups.flatMap((g) => g.rows));
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
@@ -159,7 +160,7 @@
     const key = on?.closest<HTMLElement>('[data-ref-row]')?.dataset.refRow;
     // The menu key asks for the row the keys are at.
     const row = rows.find((r) => r.key === key) ?? (on === list ? rows[at] : undefined);
-    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading') {
+    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading' && row.kind !== 'unborn') {
       menu = row;
       cursor = row.key;
     } else if (on?.closest('[data-ref-group="remote"]')) menu = 'remotes';

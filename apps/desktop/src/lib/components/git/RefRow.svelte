@@ -22,7 +22,7 @@
   let { id, row, selected, cursor, onclick, ondblclick }: Props = $props();
   const t = i18n.t;
 
-  let current = $derived(row.kind === 'local' && row.branch.current);
+  let current = $derived((row.kind === 'local' && row.branch.current) || row.kind === 'unborn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
   const TONES = { attention: 'text-attention', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
 </script>
