@@ -62,6 +62,8 @@ export class TerminalController {
   #disposed = false;
   /** Replayed scrollback still being parsed: xterm.js answers to queries in it are dropped. */
   #replaying = 0;
+  /** Its process ended: what is on screen stays to be read and copied; keys are the page's. */
+  #ended = false;
 
   constructor(source: TerminalSource, hooks: ControllerHooks, options: ControllerOptions = {}) {
     this.source = source;
@@ -105,7 +107,8 @@ export class TerminalController {
         event.preventDefault();
         this.#copySelection();
       }
-      return xtermHandlesKey(action);
+      // Nothing takes keys any more: Tab and Shift+Tab move on to the page's controls.
+      return !this.#ended && xtermHandlesKey(action);
     });
 
     this.#disposables.push(
@@ -225,6 +228,21 @@ export class TerminalController {
     this.term.focus();
   }
 
+  /**
+   * The process ended: the terminal takes no more input (no key, paste or pointer report reaches
+   * the source), its cursor goes, and its keys go to the page, so the keyboard is not caught in it.
+   * Its text stays to be selected and copied.
+   */
+  end(): void {
+    if (this.#ended || this.#disposed) return;
+    this.#ended = true;
+    this.term.options.disableStdin = true;
+    this.term.options.cursorBlink = false;
+    // DECTCEM off after what the program printed last, on the screen only: nothing goes to the source.
+    this.#batcher.drain();
+    this.term.write('\x1b[?25l');
+  }
+
   fit(): void {
     if (!this.#mounted || !this.#opened || this.#disposed) return;
     const dims = this.#fit.proposeDimensions();
@@ -289,6 +307,8 @@ export class TerminalController {
       this.#copySelection();
       return;
     }
+    // Nothing takes a paste any more: the clipboard is not read.
+    if (this.#ended) return;
     // The right click is the user's paste; term.paste() applies bracketed paste mode.
     void navigator.clipboard
       ?.readText()

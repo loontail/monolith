@@ -60,7 +60,7 @@ Branches are `monolith/<name>`. The worktree starts at the commit the user's bas
 ### Trust before hooks (C10)
 
 * Before the project folder is trusted, only reads run (the plan). Those reads run no hook and no fsmonitor.
-* `worktree_create` refuses with `trustRequired` until the project folder is trusted for exactly what it runs now. `Git::worktree_add` takes a `HookConsent`, which the desktop makes only after that check and the user's click.
+* `worktree_create` refuses with `trustRequired` until the project folder is trusted for exactly what it runs now. The hooks the dialog named are accepted by that click as the repository's programs ([ADR 0028](0028-git-operations-network-and-programs.md)), as the plan showed them (their SHA-256 comes back with the click); one that changed since is refused with `hooksChanged`.
 * The create dialog names the hooks `worktree add` will run (`reference-transaction`, `post-checkout`) and their resolved paths. Paths are resolved through `rev-parse --git-path hooks`, which follows `core.hooksPath`. With a relative `core.hooksPath`, git runs the main checkout's working copy, which is the path the dialog shows (checked with git 2.51.0).
 * The new worktree folder is its own trust target (`worktree.trust.<id>`): the project's trust never carries over to it.
 

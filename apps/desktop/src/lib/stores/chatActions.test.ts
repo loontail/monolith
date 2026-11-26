@@ -214,6 +214,29 @@ describe('Archive (chat.md 2.15)', () => {
     expect(chats.get('s1')?.session.archived).toBe(false);
     expect(opened).toEqual([]);
   });
+
+  it('the notice names the chat as plain text, an untitled one as New chat, with Undo', async () => {
+    const { store, live, notices } = setup();
+    live.title = 'Fix the‮ build';
+    await store.archive('s1');
+    expect(notices.at(-1)?.text).toBe('lifecycle.archived {"title":"Fix the build"}');
+    expect(notices.at(-1)?.options?.action?.label).toBe('ui.undo');
+    const other = setup({ open: 'other' });
+    other.live.title = '';
+    other.chats.set('s1', item('s1', { title: ' ' }));
+    await other.store.archive('s1');
+    expect(other.notices.at(-1)?.text).toBe('lifecycle.archived {"title":"shell.tab.new"}');
+  });
+
+  it('an Undo that fails keeps the chat archived and says why', async () => {
+    const { store, sessions, chats, notices, opened } = setup({ open: 'other' });
+    await store.archive('s1');
+    sessions.archive.mockResolvedValueOnce(refused('storage'));
+    notices.at(-1)?.options?.action?.run();
+    await vi.waitFor(() => expect(notices.at(-1)?.kind).toBe('error'));
+    expect(chats.get('s1')?.session.archived).toBe(true);
+    expect(opened).toEqual([]);
+  });
 });
 
 describe('Export and Delete', () => {

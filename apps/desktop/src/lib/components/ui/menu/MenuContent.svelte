@@ -33,6 +33,8 @@
   let panel = $state<HTMLElement | null>(null);
   /** Px, where it has more rows than it may show. */
   let height = $state<number>();
+  /** Opened by the pointer on what is picked: that row has the focus, but is not lit until a key or the pointer moves. */
+  let quiet = $state(false);
 
   let box = $derived(
     [
@@ -80,7 +82,13 @@
   function enter(event: Event): void {
     if (menu.kind !== 'pick') return;
     event.preventDefault();
+    quiet = menu.byPointer;
     requestAnimationFrame(() => void goToPick());
+  }
+
+  function keys(event: KeyboardEvent): void {
+    quiet = false;
+    find(event);
   }
 
   /** A press outside, also on the trigger, closes the menu and leaves the focus nowhere. */
@@ -103,7 +111,8 @@
     collisionPadding={WINDOW_GAP}
     strategy="fixed"
     preventScroll={false}
-    onkeydowncapture={find}
+    onkeydowncapture={keys}
+    onpointermove={() => (quiet = false)}
     onOpenAutoFocus={enter}
     onCloseAutoFocus={leave}
     aria-label={label}
@@ -111,6 +120,7 @@
     class={cn(menuPanel, 'origin-(--bits-dropdown-menu-content-transform-origin)', className)}
     style={box}
     data-overlay="menu"
+    data-quiet={quiet || undefined}
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}
     {@attach otherPress(menu.close)}

@@ -6,20 +6,7 @@ import { plainTitle } from '$lib/layout/title';
 import type { ShellTab } from './panel.svelte';
 import type { ShellKind } from './shells';
 
-/** Every kind apart (Settings). */
-export const SHELL_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
-  pwsh: 'terminal.shell.pwsh',
-  windowsPowerShell: 'terminal.shell.windowsPowerShell',
-  cmd: 'terminal.shell.cmd',
-  gitBash: 'terminal.shell.gitBash',
-  wsl: 'terminal.shell.wsl',
-};
-
-export function shellNameKey(kind: ShellKind): MessageKey {
-  return SHELL_NAMES[kind];
-}
-
-/** In the panel a PowerShell is a PowerShell, whichever runs. */
+/** In the panel a PowerShell is a PowerShell, whichever runs (Settings keeps the two apart). */
 export const TAB_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
   pwsh: 'shell.terminal.powershell',
   windowsPowerShell: 'shell.terminal.powershell',
@@ -36,13 +23,24 @@ export function tabShellKey(kind: ShellKind | null): MessageKey {
 const MAX_PROGRAM = 40;
 
 /**
+ * The titles a shell gives itself while it waits for a command, which say only where it is: Git
+ * Bash's `MINGW64:/c/src/app` (`$MSYSTEM:$PWD`), and bash's `user@host: ~/src` (Debian and Ubuntu;
+ * `user@host:~/src` elsewhere, a chroot's name in brackets before it).
+ */
+const PROMPT_TITLES = [
+  /^(?:MSYS|MINGW(?:32|64)|UCRT64|CLANG(?:32|64|ARM64)):\//u,
+  /^(?:\([^)]*\))?[^\s@:()]+@[^\s@:]+: ?[~/]/u,
+];
+
+/**
  * A program's title worth showing in a tab: not the shell's own executable path (what PowerShell and
- * cmd set at start; cmd keeps it in front of what it runs), 40 characters at most; null shows the
- * shell's name.
+ * cmd set at start; cmd keeps it in front of what it runs) nor the title of its prompt, 40
+ * characters at most; null shows the shell's name.
  */
 export function shownTitle(title: string): string | null {
   const clean = plainTitle(title).replace(/^[a-z]:\\[^<>"|?*]*?\.exe - /iu, '');
   if (clean === '' || /\.exe$/iu.test(clean)) return null;
+  if (PROMPT_TITLES.some((prompt) => prompt.test(clean))) return null;
   const characters = [...clean];
   return characters.length > MAX_PROGRAM ? `${characters.slice(0, MAX_PROGRAM - 1).join('')}…` : clean;
 }
@@ -71,15 +69,16 @@ export function placeName(folder: string, projects: readonly NamedFolder[]): str
 }
 
 /**
- * A tab's name: its own, else what runs in it (the program's title, the shell's name) and where it
- * started, once that is known.
+ * A tab's name: its own, else what runs in it (the program's title, the shell's name) and where: the
+ * folder it started in, until the core says so the one it was asked to start in.
  */
 export function tabName(
-  tab: Pick<ShellTab, 'label' | 'title' | 'kind' | 'cwd'>,
+  tab: Pick<ShellTab, 'label' | 'title' | 'kind' | 'asked' | 'cwd'>,
   nameOf: (kind: ShellKind | null) => string,
   projects: readonly NamedFolder[],
 ): string {
   if (tab.label !== null) return plainTitle(tab.label);
   const what = shownTitle(tab.title) ?? nameOf(tab.kind);
-  return tab.cwd === null ? what : `${what}, ${placeName(tab.cwd, projects)}`;
+  const folder = tab.cwd ?? tab.asked;
+  return folder === null ? what : `${what}, ${placeName(folder, projects)}`;
 }

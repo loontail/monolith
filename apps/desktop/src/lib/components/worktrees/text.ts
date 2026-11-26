@@ -13,6 +13,7 @@ const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   noCommits: 'worktree.problem.noCommits',
   gitMissing: 'worktree.problem.gitMissing',
   gitTooOld: 'worktree.problem.gitTooOld',
+  hooksUntrusted: 'worktree.problem.hooksUntrusted',
 };
 
 /** Why no worktree can be made in this project, in words. */

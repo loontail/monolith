@@ -11,16 +11,15 @@
 //! helper there is, so this is what keeps a token from a helper somebody planted.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use monolith_core::{GitProfileId, RemoteProtocol, Written};
 
 use crate::config::{Config, ConfigScope, key_parts, same_key};
 use crate::hosts::{RemoteHost, remote_hosts};
-use crate::keys::{ActAs, is_open_ssh, signing_keys};
+use crate::keys::{ActAs, SshProgram, is_open_ssh, signing_keys};
 use crate::remote_url::{self, RemoteUrl};
 use crate::risky::{RiskUse, RiskyKey};
-use crate::tools::{Tools, quoted, slashed};
+use crate::tools::Tools;
 use crate::{Git, RepoRoots};
 
 /// What one git run gets on top of the user's default environment block.
@@ -282,9 +281,7 @@ impl Run<'_> {
         accepted: &dyn Fn(&str) -> bool,
     ) {
         let variable = self.git.variable("GIT_SSH_COMMAND").map(str::to_string);
-        let configured = || self.config.protected("core.sshCommand").map(str::to_string);
-        let program = || self.git.variable("GIT_SSH").and_then(|p| quoted(&slashed(Path::new(p))));
-        let base = variable.clone().or_else(configured).or_else(program).unwrap_or_else(|| "ssh".to_string());
+        let base = SshProgram::configured(self.git, self.config).map_or_else(|| "ssh".to_string(), |p| p.command);
         let command = act.and_then(|a| a.ssh_command(&base, remotes, self.git.home().as_deref())).unwrap_or(base);
         // A host nobody knows is an answer, never a question in a window of somebody else.
         let command = match use_ {
@@ -380,10 +377,12 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
+    use crate::commit::NewCommit;
     use crate::invocation::Kind;
     use crate::keys::tests::{act, host};
-    use crate::run::{CancelToken, HookConsent, WriteRun};
+    use crate::run::{CancelToken, WriteRun};
     use crate::testing::{git, git_ok, init_repo, with_env};
+    use crate::tools::slashed;
     use monolith_core::{HostKind, SignInMethod, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef};
 
     /// A repository and what its runs take.
@@ -441,10 +440,10 @@ mod tests {
         fn commit(&self, identity: &ProcessIdentity) -> Result<String, crate::GitError> {
             std::fs::write(self.repo.join("n.txt"), format!("{:?}", std::time::Instant::now())).unwrap();
             let cancel = CancelToken::new();
-            let run = WriteRun { identity, cancel: &cancel };
-            let consent = HookConsent::none_present();
-            self.git.stage(&self.repo, &["n.txt".to_string()], &consent, &run)?;
-            self.git.commit(&self.repo, "x", false, &consent, &run)?;
+            let run = WriteRun::new(identity, &cancel);
+            self.git.stage(&self.repo, &["n.txt".to_string()], &run)?;
+            let new = NewCommit { message: "x", amend: false, skip_hooks: false };
+            self.git.commit(&self.repo, &new, &run)?;
             Ok(git_ok(&self.git, &self.repo, &["log", "-1", "--format=%an|%ae|%cn|%ce|%G?"]))
         }
     }

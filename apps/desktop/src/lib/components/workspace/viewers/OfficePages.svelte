@@ -25,7 +25,7 @@
   let working = $state(false);
   let error = $state<string | null>(null);
   let alive = true;
-  let tab = $derived(targetId('preview', props.target));
+  let tab = $derived(targetId('file', props.target));
 
   void workspace
     .officeStatus()

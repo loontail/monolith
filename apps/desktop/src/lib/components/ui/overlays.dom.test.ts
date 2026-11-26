@@ -4,8 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { overlays } from '$lib/overlays.svelte';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
+import Anchored from './fixtures/Anchored.svelte';
 import Layers from './fixtures/Layers.svelte';
 import Nested from './fixtures/Nested.svelte';
+import OldFloating from './fixtures/OldFloating.svelte';
+import Swapping from './fixtures/Swapping.svelte';
 
 let seen: string[] = [];
 
@@ -217,6 +220,67 @@ describe('closeFloating', () => {
     await settle();
     expect(kinds()).toEqual([]);
     expect(seen).toEqual(['dialog esc']);
+  });
+
+  it('closes the menus and popovers built before the design system too', async () => {
+    await cleanup();
+    show(OldFloating, {});
+    for (const [trigger, kind] of [
+      ['#old-menu', 'menu'],
+      ['#old-popover', 'popover'],
+    ] as const) {
+      await click(trigger);
+      expect(kinds(), trigger).toEqual([kind]);
+      overlays.closeFloating();
+      await settle();
+      expect(kinds(), trigger).toEqual([]);
+    }
+  });
+});
+
+describe('a popover that hangs from a field it does not belong to', () => {
+  beforeEach(async () => {
+    await cleanup();
+    show(Anchored, {});
+  });
+
+  it('closes on a press in that field, and the field gets the focus', async () => {
+    await click('#opener');
+    expect(kinds()).toEqual(['popover']);
+    expect($('[data-overlay="popover"]').contains(document.activeElement)).toBe(true);
+    await click('#field');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('field');
+  });
+
+  it('closes again from the button that opened it, which keeps the focus', async () => {
+    await click('#opener');
+    expect(kinds()).toEqual(['popover']);
+    await click('#opener');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('opener');
+  });
+
+  it('gives the focus back to its opener when a press lands on nothing that takes it', async () => {
+    await click('#opener');
+    await click('#box');
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('opener');
+  });
+});
+
+describe('the registry', () => {
+  it('keeps a dialog that comes in the flush where another overlay leaves and one comes', async () => {
+    show(Swapping, {});
+    await settle();
+    expect(kinds()).toEqual(['notice']);
+    await click('#open-dialog');
+    await settle();
+    expect(all('#over')).toHaveLength(1);
+    expect(kinds()).toEqual(['dialog', 'notice']);
+    await press('Escape');
+    await settle();
+    expect([all('#side'), kinds()]).toEqual([[$('#side')], ['notice']]);
   });
 });
 

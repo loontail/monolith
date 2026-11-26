@@ -1,6 +1,5 @@
-// Which view opens a file (W3-06b; docs/design/ide-program.md §2): the `file` tab (code and
-// text, W3-14's editor) or one of the `preview` tab's viewers. Decided from the name, with
-// the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
+// Which viewer shows a file (docs/design/ide-program.md §2), or that it is text only: decided from
+// the name, with the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
 // PDF, static HTML and 3D models open in viewer frames (a second origin without IPC; W4-01,
 // W5-04); office files, books, notebooks, archives, data and fonts are parsed in Rust (W5-05)
 // and shown as plain text, tables and pictures; the rest opens with its own app on a click.
@@ -209,9 +208,8 @@ const EXTERNAL = new Set([
 ]);
 
 /**
- * A text above this opens in the large-text viewer instead of the file tab. W3-14's editor
- * takes text up to 20 MiB (its plain band above 5 MB; ide-program W3-14 "Size bands"), so
- * the two meet at its limit (`EDIT_MAX_BYTES` in lib/workspace/editor/setup.ts).
+ * A text above this is shown line by line instead of in the editor, which takes text up to 20 MiB
+ * (`EDIT_MAX_BYTES` in lib/workspace/editor/setup.ts).
  */
 export const LARGE_TEXT = 20 * 1024 * 1024;
 
@@ -222,7 +220,7 @@ export function extensionOf(name: string): string {
 }
 
 /**
- * The viewer for `name`, or null for the file tab. `stat` refines it: the core's kind for a
+ * The viewer for `name`, or null for text. `stat` refines it: the core's kind for a
  * name without a known extension, and the size (a large text goes to the line viewer).
  */
 export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | null): ViewerKind | null {
@@ -297,20 +295,12 @@ export function mayNotPlay(name: string): boolean {
   return MAYBE_VIDEO.has(ext) || MAYBE_AUDIO.has(ext);
 }
 
-/** Opening with the default app is refused for these; Explorer is offered instead. */
-export function isExecutable(name: string): boolean {
-  return (
-    EXECUTABLE.has(extensionOf(name)) ||
-    ['ps1', 'bat', 'cmd', 'vbs', 'js', 'jse', 'wsf', 'hta', 'lnk', 'reg'].includes(extensionOf(name))
-  );
-}
-
-/** Whether a text file has a tree view ("Open as tree"). */
+/** Whether a text file has a tree view. */
 export function hasTree(name: string, size = 0): boolean {
   return TREES.has(extensionOf(name)) && size <= TREE_MAX;
 }
 
-/** A viewer whose file is also text: it offers "Open as text" (the file tab). */
+/** A viewer whose file is also text. */
 export function hasSource(viewer: ViewerKind, name = ''): boolean {
   if (viewer === 'model') return MODEL_TEXT.has(extensionOf(name));
   return (
@@ -324,19 +314,4 @@ export function hasSource(viewer: ViewerKind, name = ''): boolean {
     viewer === 'tree' ||
     viewer === 'cad'
   );
-}
-
-/**
- * Where a link opens: a viewer, or the file tab when the link names a line (an Edit row, a
- * `path:line`) and the file is also text, since only the source has lines.
- */
-export function openAs(
-  name: string,
-  stat: Pick<FsStat, 'kind' | 'size'> | null | undefined,
-  hasLine: boolean,
-): { kind: 'preview'; viewer: ViewerKind } | { kind: 'file' } {
-  const viewer = viewerOf(name, stat);
-  if (!viewer) return { kind: 'file' };
-  if (hasLine && viewer !== 'lines' && hasSource(viewer, name)) return { kind: 'file' };
-  return { kind: 'preview', viewer };
 }

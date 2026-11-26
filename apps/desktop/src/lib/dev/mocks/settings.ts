@@ -6,6 +6,16 @@ import type { CliInfo, RuntimeWarning } from '$lib/runtime/types';
 import { ok, okData, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
+/** What the runtime warns of with the flag `problems` (mocks/app.ts): names and paths only. */
+const PROBLEMS = [
+  { code: 'bridgeUnavailable', detail: 'the port could not be bound' },
+  { code: 'bundledConptyMissing', detail: null },
+  { code: 'providerVariablesIgnored', detail: 'ANTHROPIC_BASE_URL, ANTHROPIC_MODEL' },
+  { code: 'parentSessionMarkers', detail: 'CLAUDECODE' },
+  { code: 'devCliOverride', detail: 'C:\\src\\monolith\\target\\debug\\fake-claude.exe' },
+  { code: 'devFakeKnobs', detail: 'FAKE_CLAUDE_SCRIPT' },
+];
+
 const CLAUDE = 'C:\\Users\\<user>\\.local\\bin\\claude.exe';
 
 function cliInfo(world: MockWorld): CliInfo {
@@ -16,6 +26,7 @@ function cliInfo(world: MockWorld): CliInfo {
       gate: '2.1.330',
       meetsGate: false,
       problem: 'No claude.exe was found on PATH or in the default install folders.',
+      problemCode: 'noInstallation',
       candidates: [],
       overrideActive: false,
       thinkingDisplay: true,
@@ -35,6 +46,7 @@ function cliInfo(world: MockWorld): CliInfo {
       : unusable
         ? `could not read the version of ${CLAUDE}: it did not answer within 5 seconds`
         : null,
+    problemCode: old ? 'belowGate' : unusable ? 'versionUnreadable' : null,
     candidates: [
       { path: CLAUDE, version: old ? '2.1.200' : current, source: 'PATH', meetsGate: !old },
       {
@@ -159,10 +171,14 @@ export const settings: MockArea = {
       'chat.thinkingSummaries': false,
       'chat.checklist': !world.flags.has('wf-off'),
       'git.backgroundFetch': false,
+      'editor.autosave': true,
+      // The picture's switch is on.
+      'editor.formatOnSave': world.flags.has('ref'),
       'notifications.needsYou': true,
       'notifications.finished': false,
       'notifications.limitResets': true,
       'window.keepInTray': true,
+      ...(world.flags.has('shell-gone') ? { 'terminal.defaultShell': 'gitBash' } : {}),
       ...(world.flags.has('font-gone') ? { 'ui.codeFont': 'firaCode' } : {}),
     };
     const opened = async () =>
@@ -221,7 +237,11 @@ export const settings: MockArea = {
           bridgeRejected: 0,
           bundledConpty: true,
           runningSessions: [...world.sessions.values()].filter((s) => s.running).length,
-          warnings: world.flags.has('about-problems') ? WARNINGS : [],
+          warnings: world.flags.has('problems')
+            ? PROBLEMS
+            : world.flags.has('about-problems')
+              ? WARNINGS
+              : [],
         }),
     },
   }),

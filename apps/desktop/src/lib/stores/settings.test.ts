@@ -30,7 +30,6 @@ describe('SettingsStore', () => {
     expect(DEFAULT_THEME).toBe('dark');
     expect(store.textSize).toBe('normal');
     expect(store.codeFont).toBe('geistMono');
-    expect(store.defaultProfile).toBeNull();
     const switches: [SettingKey, boolean][] = [
       ['notifications.needsYou', true],
       ['notifications.finished', false],
@@ -50,7 +49,6 @@ describe('SettingsStore', () => {
       'ui.theme': 'light',
       'ui.textSize': 'Large',
       'ui.codeFont': 'consolas',
-      'ui.defaultProfile': 3,
       'ui.keymap': ['Ctrl+KeyK'],
       'chat.defaultPermission': 'bypassPermissions',
       'git.pull': 'sideways',
@@ -65,7 +63,6 @@ describe('SettingsStore', () => {
     expect(settingsGetAll).toHaveBeenCalledTimes(1);
     expect(store.loaded).toBe(true);
     expect([store.theme, store.textSize, store.codeFont]).toEqual(['light', 'normal', 'consolas']);
-    expect(store.defaultProfile).toBeNull();
     expect(store.get('ui.keymap')).toEqual({});
     expect(store.get('chat.defaultPermission')).toBe('default');
     expect(store.get('git.pull')).toBe('rebase');
@@ -147,6 +144,22 @@ describe('SettingsStore', () => {
     expect([store.theme, store.failed.get('ui.theme')]).toEqual(['light', 'no core']);
     expect(await store.set('ui.theme', 'dark')).toBe(true);
     expect([store.theme, store.failed.size]).toEqual(['dark', 0]);
+  });
+
+  it('saves again what was not saved', async () => {
+    const { api, settingsSet, values } = core({ 'ui.theme': 'light' });
+    const store = new SettingsStore(api);
+    await store.load();
+    settingsSet.mockResolvedValueOnce(refusal('locked')).mockResolvedValueOnce(refusal('locked'));
+    await Promise.all([store.set('ui.theme', 'system'), store.set('chat.checklist', false)]);
+    expect([store.failed.size, store.failures]).toEqual([2, 2]);
+    settingsSet.mockResolvedValueOnce(refusal('locked'));
+    expect(await store.retry()).toBe(false);
+    expect([store.failed.size, store.failures]).toEqual([1, 3]);
+    expect(await store.retry()).toBe(true);
+    expect(values).toMatchObject({ 'ui.theme': 'system', 'chat.checklist': false });
+    expect([store.theme, store.failed.size]).toEqual(['system', 0]);
+    expect(await store.retry()).toBe(true);
   });
 
   it('a setting that was never stored goes back to its default', async () => {

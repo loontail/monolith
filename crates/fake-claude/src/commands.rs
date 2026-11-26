@@ -1,4 +1,4 @@
-//! One-shot commands: `--version`, `--help`, `auth status`, `auth login`, `mcp login`,
+//! One-shot commands: `--version`, `--help`, `auth status`, `auth login`, `auth logout`, `mcp login`,
 //! `agents --json`, `plugin list [--json] [--available]`, `--bg`. The other `plugin` commands
 //! and `mcp list` are in `library.rs`.
 
@@ -30,7 +30,7 @@ Simulated options: --plugin-dir, --settings, --session-id, -r/--resume, --fork-s
   --replay-user-messages, --forward-subagent-text, --include-hook-events,
   --permission-prompt-tool, --max-turns, --max-budget-usd, --bg, --ide, -v/--version
 Fake-only: --fake-hook-sink <file> (must come first)
-Commands: auth status [--json|--text], auth login, mcp login [--no-browser] <name>,
+Commands: auth status [--json|--text], auth login, auth logout, mcp login [--no-browser] <name>,
   mcp list, agents --json [--all] [--cwd <path>], plugin list [--json] [--available],
   plugin install|uninstall|enable|disable|configure, plugin marketplace add|list|remove|update
 See crates/fake-claude/README.md for behaviours and FAKE_CLAUDE_* variables.",
@@ -47,12 +47,12 @@ fn a_year_ahead() -> String {
     crate::time::iso_from_unix_ms(crate::time::unix_ms() + 365 * 24 * 3600 * 1000)
 }
 
-/// `claude auth status`: JSON by default, `--text` for text; exit 0 when signed in, 1
-/// when not (cli-help.md CLI-H5). Driven only by `FAKE_CLAUDE_AUTH`.
 /// `auth login`: a simulated sign-in that never touches credentials. It waits
 /// `FAKE_CLAUDE_LOGIN_MS` (default 200), says it opened the browser and exits with
 /// `FAKE_CLAUDE_LOGIN_EXIT` (default 0). `FAKE_CLAUDE_LOGIN=tty` simulates a CLI that
-/// needs an interactive console: it exits 1 at once when stdin is not a terminal.
+/// needs an interactive console: it exits 1 at once when stdin is not a terminal. With
+/// `FAKE_CLAUDE_AUTH=folder` a sign-in that exits 0 leaves its method in the account's folder:
+/// `FAKE_CLAUDE_LOGIN_AS` (`claude.ai`).
 pub fn auth_login(p: &Parsed) -> i32 {
     let method = ["claudeai", "console", "sso"].into_iter().find(|m| p.flag(m)).unwrap_or("default");
     let console = crate::console::stdin_is_console();
@@ -64,8 +64,46 @@ pub fn auth_login(p: &Parsed) -> i32 {
     println!("Opening the browser to sign in...");
     let ms = std::env::var("FAKE_CLAUDE_LOGIN_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(200);
     std::thread::sleep(std::time::Duration::from_millis(ms.min(120_000)));
+    let code = std::env::var("FAKE_CLAUDE_LOGIN_EXIT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    if code == 0
+        && paths::sign_in_in_folder()
+        && let Some(file) = paths::sign_in_file()
+    {
+        let method = std::env::var("FAKE_CLAUDE_LOGIN_AS").ok().filter(|v| !v.trim().is_empty());
+        let text = method.unwrap_or_else(|| "claude.ai".into());
+        if let Err(e) = std::fs::write(&file, text.trim()) {
+            eprintln!("fake-claude: cannot record the sign-in ({}): {e}", file.display());
+            return 1;
+        }
+    }
     println!("Login successful.");
-    std::env::var("FAKE_CLAUDE_LOGIN_EXIT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+    code
+}
+
+/// A real subcommand the fake has not.
+pub fn not_simulated(what: &str) -> i32 {
+    eprintln!("fake-claude: '{what}' is not simulated");
+    log("not_simulated", json!({ "command": what }));
+    1
+}
+
+/// `auth logout`, with `FAKE_CLAUDE_AUTH=folder` only: the account's folder is signed out. Any
+/// other sign-in state is the variable's, which nothing changes.
+pub fn auth_logout() -> i32 {
+    log("auth_logout", json!({}));
+    let Some(file) = paths::sign_in_file().filter(|_| paths::sign_in_in_folder()) else {
+        return not_simulated("auth logout");
+    };
+    match std::fs::remove_file(&file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("fake-claude: cannot sign out ({}): {e}", file.display());
+            1
+        }
+        _ => {
+            println!("Successfully logged out.");
+            0
+        }
+    }
 }
 
 /// What `mcp login` prints as the authorization code: a fake secret the host must drop
@@ -126,6 +164,9 @@ pub fn mcp_login(name: &str, p: &Parsed) -> i32 {
     0
 }
 
+/// `claude auth status`: JSON by default, `--text` for text; exit 0 when signed in, 1
+/// when not (cli-help.md CLI-H5). Driven by `FAKE_CLAUDE_AUTH`; a subscription names its plan
+/// (`FAKE_CLAUDE_PLAN`).
 pub fn auth_status(text: bool) -> i32 {
     // FAKE_CLAUDE_AUTH_DELAY_MS: a slow `auth status` (token refresh), for the tests of
     // Monolith's wait limit and CLI lock.
@@ -148,13 +189,16 @@ pub fn auth_status(text: bool) -> i32 {
             println!("Not logged in. Run claude auth login to sign in.");
         }
     } else {
+        let plan = auth.subscription().then(|| std::env::var("FAKE_CLAUDE_PLAN").unwrap_or_else(|_| "max".into()));
+        let plan = plan.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         // serde_json's map is sorted; build the object by hand to keep the CLI's order.
         let body = format!(
-            "{{\n  \"loggedIn\": {},\n  \"authMethod\": {},\n  \"configDirectory\": {},\n  \"loginExpiresAt\": {}\n}}",
+            "{{\n  \"loggedIn\": {},\n  \"authMethod\": {},\n  \"configDirectory\": {},\n  \"loginExpiresAt\": {}{}\n}}",
             auth.logged_in(),
             json!(auth.method),
             json!(dir),
-            expires.map_or(Value::Null, Value::String)
+            expires.map_or(Value::Null, Value::String),
+            plan.map_or_else(String::new, |p| format!(",\n  \"subscriptionType\": {}", json!(p)))
         );
         println!("{body}");
     }

@@ -1,8 +1,9 @@
 //! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, plain files, opening
 //! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
 //! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
-//! AppUserModelID lookups of the WebView2 guard (webview_env.rs), and the two registry values that
-//! start an app with Windows (autostart.rs), the only ones Monolith ever writes.
+//! AppUserModelID lookups of the WebView2 guard (webview_env.rs), the two registry values that
+//! start an app with Windows (autostart.rs), the only ones Monolith ever writes, and the removal
+//! of a removed Git profile's own entries in Windows Credential Manager (by their names only).
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -428,6 +429,69 @@ pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bo
     }
 }
 
+/// Deletes every entry of Windows Credential Manager whose name starts with `prefix` (a removed Git
+/// profile's namespace, `monolith-<id>:`), and returns how many went. Only the names are looked
+/// at; no entry's secret is read.
+pub fn delete_credentials(prefix: &str) -> io::Result<usize> {
+    let plain = prefix.len() > 10 && prefix.ends_with(':') && !prefix.contains(['*', '?', '\0']);
+    if !plain {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a profile's namespace"));
+    }
+    delete_credentials_where(prefix, |name| name.starts_with(prefix))
+}
+
+/// Deletes the entries of Windows Credential Manager that Git Credential Manager keeps for one
+/// host (`https://host[:port]`) in a profile's namespace, its renewal token among them
+/// ([`super::is_host_entry`]). Only the names are looked at.
+pub fn delete_host_credentials(namespace: &str, address: &str) -> io::Result<usize> {
+    let plain =
+        namespace.len() > 9 && !namespace.contains([':', '*', '?', '\0']) && !address.contains(['*', '?', '\0']);
+    if !plain {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a profile's namespace"));
+    }
+    delete_credentials_where(&format!("{namespace}:"), |name| super::is_host_entry(name, namespace, address))
+}
+
+/// Deletes every entry whose name starts with `prefix` and that `wanted` names.
+fn delete_credentials_where(prefix: &str, wanted: impl Fn(&str) -> bool) -> io::Result<usize> {
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::Security::Credentials::{CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree};
+    let filter = HSTRING::from(format!("{prefix}*"));
+    let mut count = 0u32;
+    let mut found: *mut *mut CREDENTIALW = null_mut();
+    // SAFETY: a NUL-terminated filter that outlives the call; count and the list are written by
+    // the call, which allocates the list (freed below with CredFree).
+    match unsafe { CredEnumerateW(&filter, None, &mut count, &mut found) } {
+        Ok(()) => {}
+        Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(0),
+        Err(e) => return Err(io::Error::other(e)),
+    }
+    let mut targets: Vec<(Vec<u16>, windows::Win32::Security::Credentials::CRED_TYPE)> = Vec::new();
+    for at in 0..count as usize {
+        // SAFETY: `found` holds `count` valid pointers to entries until CredFree.
+        let entry = unsafe { &**found.add(at) };
+        // SAFETY: TargetName is a NUL-terminated string of the entry.
+        let name = unsafe { entry.TargetName.as_wide() }.to_vec();
+        // The filter's wildcard is the system's: the prefix is checked again here.
+        let text = String::from_utf16_lossy(&name);
+        if text.starts_with(prefix) && wanted(&text) {
+            targets.push((name, entry.Type));
+        }
+    }
+    // SAFETY: the list CredEnumerateW allocated, freed once.
+    unsafe { CredFree(found as *const c_void) };
+    let mut gone = 0;
+    for (name, kind) in targets {
+        let mut name = name;
+        name.push(0);
+        // SAFETY: a NUL-terminated name that outlives the call.
+        if unsafe { CredDeleteW(PCWSTR(name.as_ptr()), kind, None) }.is_ok() {
+            gone += 1;
+        }
+    }
+    Ok(gone)
+}
+
 /// The registry path of a startup key, under HKEY_CURRENT_USER.
 fn startup_path(key: StartupKey) -> PCWSTR {
     match key {
@@ -443,43 +507,62 @@ fn registry_result(status: WIN32_ERROR) -> io::Result<()> {
     }
 }
 
+/// The data of a value of the wanted type; `None` without one (or with another type). `path` is a
+/// NUL-terminated string that outlives the call.
+fn registry_read(root: HKEY, path: PCWSTR, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
+    let name = HSTRING::from(name);
+    let mut size = 0u32;
+    loop {
+        let mut data = vec![0u8; size as usize];
+        let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
+        // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
+        let status = unsafe { RegGetValueW(root, path, &name, flags, None, out, Some(&mut size)) };
+        match status {
+            ERROR_SUCCESS if out.is_some() || size == 0 => {
+                data.truncate(size as usize);
+                return Ok(Some(data));
+            }
+            // The first call asked for the size; a value that grew meanwhile is read again.
+            ERROR_SUCCESS | ERROR_MORE_DATA => {}
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
+            error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
+        }
+    }
+}
+
+/// A string value (REG_SZ, or REG_EXPAND_SZ expanded).
+fn registry_text(root: HKEY, path: PCWSTR, name: &str) -> io::Result<Option<String>> {
+    Ok(registry_read(root, path, name, RRF_RT_REG_SZ)?.map(|data| {
+        let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
+        String::from_utf16_lossy(&units[..end])
+    }))
+}
+
+/// The Linux distribution WSL starts for this user, by its name; `None` without one. Read only.
+pub fn wsl_distribution() -> io::Result<Option<String>> {
+    const LXSS: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
+    let of_key = |key: &str, name: &str| {
+        let key = HSTRING::from(key);
+        registry_text(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), name)
+    };
+    match of_key(LXSS, "DefaultDistribution")? {
+        Some(id) if !id.contains('\\') => of_key(&format!(r"{LXSS}\{id}"), "DistributionName"),
+        _ => Ok(None),
+    }
+}
+
 /// The startup values under `root`: HKEY_CURRENT_USER, or a hive of the tests' own.
 #[derive(Clone, Copy)]
 struct StartupValues(HKEY);
 
 impl StartupValues {
-    /// The data of a value of the wanted type; `None` without one (or with another type).
-    fn read(self, key: StartupKey, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
-        let name = HSTRING::from(name);
-        let mut size = 0u32;
-        loop {
-            let mut data = vec![0u8; size as usize];
-            let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
-            // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
-            let status = unsafe { RegGetValueW(self.0, startup_path(key), &name, flags, None, out, Some(&mut size)) };
-            match status {
-                ERROR_SUCCESS if out.is_some() || size == 0 => {
-                    data.truncate(size as usize);
-                    return Ok(Some(data));
-                }
-                // The first call asked for the size; a value that grew meanwhile is read again.
-                ERROR_SUCCESS | ERROR_MORE_DATA => {}
-                ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
-                error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
-            }
-        }
-    }
-
     fn string(self, key: StartupKey, name: &str) -> io::Result<Option<String>> {
-        Ok(self.read(key, name, RRF_RT_REG_SZ)?.map(|data| {
-            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-            let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
-            String::from_utf16_lossy(&units[..end])
-        }))
+        registry_text(self.0, startup_path(key), name)
     }
 
     fn binary(self, key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
-        self.read(key, name, RRF_RT_REG_BINARY)
+        registry_read(self.0, startup_path(key), name, RRF_RT_REG_BINARY)
     }
 
     fn set_string(self, key: StartupKey, name: &str, value: &str) -> io::Result<()> {
@@ -650,6 +733,12 @@ mod tests {
             assert_eq!(registry_string(key, "Monolith test value that does not exist").unwrap(), None);
             assert_eq!(registry_binary(key, "Monolith test value that does not exist").unwrap(), None);
         }
+    }
+
+    /// Reads only, whatever this machine has.
+    #[test]
+    fn the_distribution_of_wsl_is_a_name() {
+        assert!(wsl_distribution().unwrap().is_none_or(|name| !name.trim().is_empty()));
     }
 
     /// A registry hive of this test's own: a file nobody else sees (`RegLoadAppKeyW`), gone with it.

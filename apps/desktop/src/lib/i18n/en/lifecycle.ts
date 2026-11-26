@@ -29,7 +29,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
 
   // Notices.
   'lifecycle.archived': 'Archived “{title}”',
-  'lifecycle.undo': 'Undo',
   'lifecycle.exported': 'Exported',
   'lifecycle.showInExplorer': 'Show in Explorer',
   'lifecycle.deleted': 'Deleted “{title}”',

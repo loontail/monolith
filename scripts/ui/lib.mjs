@@ -72,7 +72,7 @@ export const press = async (page, ...keys) => {
 
 // ---- Search, Settings ----
 
-export const openPalette = async (page, text = '') => {
+export const openSearch = async (page, text = '') => {
   await page.keyboard.press('Control+KeyK');
   await pause(page);
   if (text) await page.keyboard.type(text);
@@ -87,29 +87,21 @@ export const openSettings = async (page, section) => {
   if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
-export const openAddAccount = async (page) => {
-  await openPalette(page, 'link account');
+/** Link an AI account, from Search. */
+export const openLink = async (page) => {
+  await openSearch(page, 'link an ai account');
   await page.keyboard.press('Enter');
-  await pause(page, 600);
-};
-export const signInStep = async (page) => {
-  await openAddAccount(page);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await pause(page, 1000);
-};
-export const checkSignIn = async (page) => {
-  await signInStep(page);
-  await page.getByRole('button', { name: 'Check sign-in' }).click();
-  await pause(page, 700);
+  await page.locator('[data-link-account]').waitFor();
+  await pause(page, 400);
 };
 
 // ---- The extension library of an account ----
 
 /** Settings › Tools, for an account (W4-06). */
 export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'AI accounts');
-  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
+  await openSettings(page, 'Tools');
+  await page.locator('[data-account-select]').click();
+  await page.getByRole('menuitemradio', { name: account }).click();
   await pause(page, 500);
 };
 export const loadLibrary = async (page, account) => {
@@ -403,9 +395,19 @@ export const openGitPanel = async (page) => {
   await page.keyboard.press('Enter');
   await pause(page, 1200);
   await openPanel(page, 'changes');
-  // The first ask lists the repositories.
-  await page.locator('[data-git-panel] [data-git-repo]').first().waitFor({ timeout: 30_000 });
+  // The first ask lists the repositories: the panel shows one, or why there is none.
+  await page
+    .locator('[data-git-pane="panel"], [data-panel="changes"] [data-git-state]:not([data-git-state="looking"])')
+    .first()
+    .waitFor({ timeout: 30_000 });
   await pause(page, 800);
+};
+/** The Git tab of the project of the chat in view (Ctrl+Shift+G), with its first rows. */
+export const openGitTab = async (page) => {
+  await openGitPanel(page);
+  await page.keyboard.press('Control+Shift+KeyG');
+  await page.locator('[data-git-tab]:visible [data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
 };
 /** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
 export const redactUser = async (page) => {
@@ -436,20 +438,20 @@ export const openEditorFile = async (page, path) => {
     await pause(page, 600);
   }
   await page.locator(`[data-file-row="${path}"]`).dblclick({ timeout: 15_000 });
-  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
   await pause(page, 500);
 };
 /** The server runs and has published (a real one answers nothing useful while it indexes). */
 export const waitForServer = async (page) => {
-  await page.locator('[data-footer-lsp="running"]').first().waitFor({ timeout: 60_000 });
-  await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+  await page.locator('[data-lsp="running"]').first().waitFor({ timeout: 60_000 });
+  await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
   await pause(page, 800);
 };
 /** The viewport point of `word` in the editor (its first occurrence, plus `shift` characters). */
 const wordPoint = (page, word, shift = 1) =>
   page.evaluate(
     ([w, d]) => {
-      const content = document.querySelector('[data-editor-pane] .cm-content');
+      const content = document.querySelector('[data-file-edit] .cm-content');
       const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
       const text = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) text.push(n);

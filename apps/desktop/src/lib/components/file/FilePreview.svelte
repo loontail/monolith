@@ -1,0 +1,126 @@
+<script lang="ts">
+  // A file in the viewer its kind wants (files-editor.md 2.11): pictures and SVG (as <img>, never
+  // inline), video and audio, Markdown, trees, tables, documents, books, archives, fonts and bytes
+  // parsed in Rust, and PDF, static HTML and 3D models in viewer frames. The file is asked for each
+  // time the tab comes on screen and whenever it changes on disk while it is there. Every viewer is a
+  // chunk of its own.
+  import { untrack } from 'svelte';
+  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
+  import { workspace } from '$lib/workspace';
+  import { files } from '$lib/workspace/files';
+  import { hasTree, viewerOf, type ViewerKind } from '$lib/workspace/preview';
+  import { VIEWERS, type ViewerModule } from '../workspace/viewers/types';
+  import type { FileBodyProps } from './FileTab.svelte';
+
+  let { tab, doc, visible }: FileBodyProps = $props();
+  const t = i18n.t;
+
+  /** A spinner only for what takes a moment. */
+  const WAIT_MS = 150;
+
+  /** What reading its facts came to; the file itself is `doc.stat`. */
+  let status = $state<'loading' | 'ok' | 'failed' | 'gone' | 'refused'>('loading');
+  let late = $state(false);
+  /** Answers of an earlier question say nothing any more. */
+  let asked = 0;
+
+  async function look(): Promise<void> {
+    const turn = ++asked;
+    const root = await files.place(doc);
+    if (turn !== asked) return;
+    if (!root) {
+      status = 'gone';
+      return;
+    }
+    try {
+      const r = await workspace.fsStat(root.id, [doc.target.path]);
+      if (turn !== asked) return;
+      const item = r.status === 'ok' ? r.data[0] : null;
+      if (item?.stat && !item.stat.isDir) {
+        doc.stat = item.stat;
+        status = 'ok';
+        return;
+      }
+      const code = item?.error ?? (r.status === 'ok' ? null : r.error.code);
+      status = item?.stat || code === 'denied' ? 'refused' : code === 'notFound' ? 'gone' : 'failed';
+    } catch {
+      if (turn === asked) status = 'failed';
+    }
+  }
+
+  $effect(() => {
+    void doc.touched;
+    if (visible) untrack(() => void look());
+  });
+
+  $effect(() => {
+    const timer = setTimeout(() => (late = true), WAIT_MS);
+    return () => clearTimeout(timer);
+  });
+
+  let viewer = $derived.by((): ViewerKind | null => {
+    if (status !== 'ok' || !doc.stat) return null;
+    const { stat, name } = doc;
+    // Text that turned out to be bytes has no other preview.
+    return viewerOf(name, stat) ?? (hasTree(name, stat.size) ? 'tree' : 'hex');
+  });
+
+  let module = $state.raw<{ kind: ViewerKind; module: ViewerModule } | null>(null);
+  let failedChunk = $state(false);
+  let attempt = $state(0);
+  $effect(() => {
+    const kind = viewer;
+    void attempt;
+    if (!kind) return;
+    let alive = true;
+    failedChunk = false;
+    VIEWERS[kind]()
+      .then((m) => {
+        if (alive) module = { kind, module: m };
+      })
+      .catch(() => {
+        if (alive) failedChunk = true;
+      });
+    return () => {
+      alive = false;
+    };
+  });
+
+  let again = $derived([{ label: t('file.do.retry'), onclick: () => void look() }]);
+  // Through the close guard: edits made in Edit are not lost with the tab.
+  let away = $derived([{ label: t('file.do.closeTab'), onclick: () => layout.close(tab.id) }]);
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col" data-file-preview={viewer ?? status}>
+  {#if status === 'failed'}
+    <ErrorState scale="page" text={t('file.state.failed')} actions={again} />
+  {:else if status === 'gone'}
+    <EmptyState scale="page" text={t('file.state.gone')} actions={away} />
+  {:else if status === 'refused'}
+    <EmptyState scale="page" text={t('file.state.refused')} actions={away} />
+  {:else if failedChunk}
+    <ErrorState
+      scale="page"
+      text={t('file.state.viewFailed')}
+      actions={[{ label: t('file.do.retry'), onclick: () => (attempt += 1) }]}
+    />
+  {:else if module && viewer === module.kind && doc.root && doc.stat && tab.target}
+    {@const Viewer = module.module.default}
+    {#key `${doc.stat.version.tag}|${viewer}`}
+      <div class="min-h-0 flex-1">
+        <Viewer
+          root={doc.root}
+          target={tab.target}
+          stat={doc.stat}
+          {viewer}
+          {visible}
+          line={tab.reveal?.line ?? null}
+        />
+      </div>
+    {/key}
+  {:else if late}
+    <LoadingState scale="page" text={t('file.state.opening')} />
+  {/if}
+</div>

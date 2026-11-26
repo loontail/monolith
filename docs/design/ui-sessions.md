@@ -13,7 +13,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
 
 ## 1. Add account (dialog)
 
-1. **Entry points.** The account footer "Add account", the home prerequisite card, Settings › AI accounts, and the palette.
+1. **Entry points.** The first steps of New chat ("Link", while no account exists), Settings › AI accounts, and the command "Link an AI account" of Search.
 2. **Step 1: identity.**
    - Fields: a label (default "Personal", then "Work", …) and a colour (8 swatches).
    - If an existing Claude Code sign-in is detected (`profile_adopt_default_detect`), a card at the top offers "Use your existing Claude Code sign-in". It explains that chats then share history with the terminal/VS Code CLI, and that chats made in the official desktop app stay there (brief §5.1). The card has a [Use it] button.

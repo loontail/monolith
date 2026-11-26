@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The header of a chat (docs/design/redesign/chat.md 2.2; the account chip and the new menu are the
-  // accounts' and CH-4's): its title, renamed in place with F2, a double click or the menu, the branch
-  // of its worktree, and the chat menu. The four panel buttons are the shell's.
+  // The header of a chat (docs/design/redesign/chat.md 2.2; the new menu is CH-4's): its title, renamed
+  // in place with F2, a double click or the menu, the branch of its worktree, its account and the chat
+  // menu. The four panel buttons are the shell's.
   import { tick } from 'svelte';
   import { Input, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
@@ -13,6 +13,7 @@
   import { layout, sessions, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
+  import AccountChip from '../../accounts/AccountChip.svelte';
   import HeaderBar from '../../shell/HeaderBar.svelte';
   import ChatMenu from './ChatMenu.svelte';
 
@@ -115,6 +116,7 @@
     </Tip>
   {/if}
   {#snippet end()}
+    <AccountChip sessionId={chat.session.id} />
     <ChatMenu {chat} {session} rename={() => void rename()} />
   {/snippet}
 </HeaderBar>

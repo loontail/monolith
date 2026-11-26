@@ -19,9 +19,11 @@
   interface Props {
     chat: SessionListItem;
     session: LiveSession;
+    /** The chat's account signs in again (a refused send). */
+    onSignIn: () => void;
   }
 
-  let { chat, session }: Props = $props();
+  let { chat, session, onSignIn }: Props = $props();
   const t = i18n.t;
 
   /** A pause in typing, and how long a card waits for one at most. */
@@ -88,7 +90,7 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {chat} {session} />
+  <ComposerNotice {session} {onSignIn} />
   <TodoLine {session} />
   <QueueList {session} />
   {#if chat.session.archived}

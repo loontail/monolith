@@ -8,7 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, sessions } from '$lib/stores';
   import { copyText, openWith } from '$lib/workspace/external';
-  import { openTarget } from '$lib/workspace/open';
+  import { openResolved } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { PathMenuState } from './pathMenuState.svelte';
 
@@ -36,7 +36,7 @@
     {#if item && resolved}
       {@const r = resolved}
       {#if !r.isDir}
-        <Menu.Item onselect={() => openTarget(r.target, r.stat, { line: item.line })}>
+        <Menu.Item onselect={() => openResolved(r, item.line)}>
           {t('paths.menu.open')}
         </Menu.Item>
         {#if isPage(name) && browser.available}

@@ -61,10 +61,10 @@ const MANY = [
 
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
-const activeTab = (page) =>
-  page.locator('[role="tab"][aria-selected="true"]').first().getAttribute('data-tab-id');
+export const activeTab = (page) =>
+  page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
-const focus = (page) =>
+export const focus = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     const { tabId, sideRow, panelButton } = el?.dataset ?? {};
@@ -73,7 +73,7 @@ const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
-const box = async (page, selector) => {
+export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
   return at;
@@ -198,12 +198,13 @@ export const scenes = {
     await press(page, 'ArrowLeft');
     same('Left of a project', await page.locator('[data-chat-row="decide"]').count(), 0);
     await press(page, 'ArrowDown');
-    same('the project after it', await focus(page), 'row project:billing-api');
+    // The core's order, by folder, as the picture has it.
+    same('the project after it', await focus(page), 'row project:loontail-launcher');
     await press(page, 'ArrowRight', 'ArrowDown', 'Enter');
     same(
       'Enter',
       await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
-      'invoice',
+      'tray',
     );
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
@@ -257,7 +258,7 @@ export const scenes = {
       await press(page, 'End', ' ');
       same('End and Space', await activeTab(page), ids[2]);
       // The editor takes the focus when it shows.
-      await page.locator('[role="tab"][aria-selected="true"]').focus();
+      await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').focus();
       await press(page, 'Delete');
       same('Delete', [await activeTab(page), await focus(page)], [ids[1], `tab ${ids[1]}`]);
       await press(page, 'Shift+F10');
@@ -389,14 +390,14 @@ export const scenes = {
     await pause(page, 700);
     same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
   }),
-  // Git on the first press, with nothing of it read.
-  'git-first-press': checked('git-first-press', 'ref,open:done', async (page) => {
+  // Git on the first press, with nothing of it read, and again after Git could not read it.
+  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
     same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');
     await press(page, 'Control+Shift+KeyG');
     same('and back', await activeTab(page), 'chat');
-    // Again after the list could not be read (the mocks have no Git).
+    // Again after the list could not be read.
     await pause(page, 500);
     await press(page, 'Control+Shift+KeyG');
     same('after a failure', await activeTab(page), 'git:atlas');
@@ -516,6 +517,9 @@ export const scenes = {
 
   // Nothing yet: no account, no project, no chat.
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
+  // Every problem the core can name: the strip over the content, the rest in Settings › About.
+  problems: mock('demo,problems', (page) => pause(page, 600)),
+  'problems-about': mock('demo,problems,settings:about', (page) => pause(page, 900)),
 
   // 60 projects with 2,000 chats (acceptance: the side bar and a tab switch under 50 ms).
   'shell-perf': checked('shell-perf', 'many,open:many-0,tabs:git=many0+git=many1+chat', async (page) => {

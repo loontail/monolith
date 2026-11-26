@@ -18,6 +18,7 @@ export const ui = area(['ui.'], {
   'ui.nothingToChoose': 'Nothing to choose',
   'ui.remember': 'Remember',
   'ui.cancel': 'Cancel',
+  'ui.undo': 'Undo',
   'ui.showMore': 'Show more',
   'ui.showAll': 'Show all',
   'ui.lightbox.previous': 'Previous picture',

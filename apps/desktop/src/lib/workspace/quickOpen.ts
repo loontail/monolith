@@ -40,8 +40,8 @@ export function splitPath(path: string): { dir: string; name: string } {
   return at < 0 ? { dir: '', name: path } : { dir: path.slice(0, at + 1), name: path.slice(at + 1) };
 }
 
-/** Files picked there, per project, most recent first (a per-window convenience). */
-const RECENT_KEY = 'monolith.quickOpen.recent';
+/** Files opened in kept tabs, per project, most recent first (a per-window convenience). */
+const RECENT_KEY = 'monolith.files.recent';
 export const RECENT_CAP = 30;
 
 export interface RecentFile {

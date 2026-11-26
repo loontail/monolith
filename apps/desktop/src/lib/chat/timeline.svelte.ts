@@ -509,6 +509,11 @@ export class ChatTimeline {
   #turns = 0;
   /** The CLI works, whoever started it (its last status). */
   #working = false;
+  /**
+   * The open turn is the CLI's: its message was confirmed (`userPrompt`), or the CLI began it. A
+   * message the runtime has not taken yet opens a turn of the view only.
+   */
+  #cliTurn = false;
   /** The running process came as far as its first init. */
   #initialized = false;
   #lastMove: AccountMoveItem | null = null;
@@ -541,7 +546,10 @@ export class ChatTimeline {
       this.#queuedDirty = true;
     } else {
       this.#append(null, item);
+      // Not the CLI's turn yet: only its `userPrompt` makes it one.
+      const cli = this.turnOpen && this.#cliTurn;
       this.#beginTurn(ts);
+      this.#cliTurn = cli;
     }
     this.#publish();
     return item;
@@ -612,6 +620,7 @@ export class ChatTimeline {
     this.#byKey.delete(item.key);
     this.#dirty.add(null);
     this.turnOpen = false;
+    this.#cliTurn = false;
     this.#publish();
   }
 
@@ -667,6 +676,7 @@ export class ChatTimeline {
   /** A turn begins with its user message. */
   #beginTurn(ts: number): void {
     this.turnOpen = true;
+    this.#cliTurn = true;
     this.#lastStep = ts;
     // A message answers for the move before it.
     if (this.#lastMove) this.#lastMove.undoable = false;
@@ -696,6 +706,7 @@ export class ChatTimeline {
     if (reported || this.turnOpen) this.#turns += 1;
     this.#ended = this.#turns;
     this.turnOpen = false;
+    this.#cliTurn = false;
     this.compacting = false;
     if (this.#queued.length === 0) return;
     for (const item of this.#queued.splice(0)) this.#append(null, item);
@@ -1149,7 +1160,9 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('failed');
-        if (this.turnOpen || this.#working) {
+        // Only a turn the CLI had ends here. A message it has not taken yet waits for the next
+        // process: the runtime closes an idle one before a send that restarts it (bypass, tools).
+        if ((this.turnOpen && this.#cliTurn) || this.#working) {
           this.#cut(e);
           this.#endTurn(true);
         }

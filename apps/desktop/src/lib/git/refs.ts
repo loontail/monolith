@@ -1,0 +1,197 @@
+// The refs column's groups and rows (docs/design/redesign/git.md 2.5): what stands in them, in which
+// order, and what the filter leaves. Pure.
+
+import type {
+  LocalRef,
+  PrItem,
+  PrList,
+  RefsView,
+  RemoteGroup,
+  RemoteRef,
+  StashRef,
+  TagRef,
+  Tip,
+  WorktreeRef,
+} from './api';
+
+export type RefRow = { readonly key: string; readonly label: string } & (
+  | { kind: 'local'; branch: LocalRef; /** Something to push. */ push: boolean }
+  /** HEAD's branch before its first commit: there is no ref yet. */
+  | { kind: 'unborn' }
+  | { kind: 'remote'; remote: string; branch: RemoteRef }
+  | { kind: 'addRemote' }
+  | { kind: 'prsLoading' }
+  | { kind: 'prsFailed'; message: string }
+  /** "Show all" of a group. */
+  | { kind: 'more'; group: GroupId }
+  | { kind: 'pr'; pr: PrItem; /** It is of the second remote. */ upstream: boolean }
+  | { kind: 'worktree'; worktree: WorktreeRef }
+  | { kind: 'stash'; stash: StashRef }
+  | { kind: 'tag'; tag: TagRef }
+);
+
+export type GroupId = 'local' | 'remote' | 'prs' | 'worktrees' | 'stashes' | 'tags';
+
+export interface RefGroup {
+  readonly id: GroupId;
+  /** The first ones and "Show all", until all are asked for. */
+  readonly rows: readonly RefRow[];
+}
+
+/** What the open pull requests are like. */
+export interface Prs {
+  readonly list: PrList | null;
+  readonly loading: boolean;
+  /** A remote's host is connected: there may be some. */
+  readonly connected: boolean;
+}
+
+/** Rows a group shows until "Show all". */
+export const FIRST_ROWS = 60;
+
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+
+/** A worktree by what it is for: its branch's last part, or its folder. */
+export const worktreeName = (w: WorktreeRef): string => w.branch?.split('/').at(-1) || w.name;
+
+export const localKey = (name: string): string => `local ${name}`;
+export const stashKey = (oid: string): string => `stash ${oid}`;
+
+function locals(refs: RefsView, unborn: string | null): RefRow[] {
+  const rank = (b: LocalRef) => (b.current ? 0 : b.name === refs.defaultBranch ? 1 : 2);
+  const head: RefRow[] =
+    unborn !== null && !refs.locals.some((b) => b.name === unborn)
+      ? [{ kind: 'unborn', key: localKey(unborn), label: unborn }]
+      : [];
+  return [
+    ...head,
+    ...[...refs.locals]
+      .sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name))
+      .map((branch): RefRow => ({
+        kind: 'local',
+        key: localKey(branch.name),
+        label: branch.name,
+        branch,
+        push:
+          (branch.ahead ?? 0) > 0 || (branch.current && branch.upstream === null && refs.remotes.length > 0),
+      })),
+  ];
+}
+
+function remotes(refs: RefsView): RefRow[] {
+  const of = (group: RemoteGroup): RefRow[] =>
+    [...group.branches]
+      .sort(
+        (a, b) => Number(b.name === group.head) - Number(a.name === group.head) || natural(a.name, b.name),
+      )
+      .map((branch) => ({
+        kind: 'remote',
+        key: `remote ${group.name}/${branch.name}`,
+        label: `${group.name}/${branch.name}`,
+        remote: group.name,
+        branch,
+      }));
+  return refs.remotes.flatMap(of);
+}
+
+function prs({ list, loading, connected }: Prs): RefRow[] {
+  if (list === null && loading && connected) return [{ kind: 'prsLoading', key: 'prsLoading', label: '' }];
+  if (list?.state.kind === 'failed' && list.items.length === 0)
+    return [{ kind: 'prsFailed', key: 'prsFailed', label: '', message: list.state.message }];
+  const sign = list?.label === 'mergeRequests' ? '!' : '#';
+  return (list?.items ?? []).map((pr) => ({
+    kind: 'pr',
+    key: `pr ${pr.remote} ${pr.number}`,
+    label: `${sign}${pr.number} ${pr.title}`,
+    pr,
+    upstream: pr.remote === 'upstream',
+  }));
+}
+
+function worktrees(refs: RefsView): RefRow[] {
+  const inOne = refs.worktrees.some((w) => w.shown && !w.main);
+  return refs.worktrees
+    .filter((w) => !w.shown && (!w.main || inOne))
+    .map((worktree) => ({ worktree, label: worktreeName(worktree) }))
+    .sort((a, b) => Number(b.worktree.main) - Number(a.worktree.main) || natural(a.label, b.label))
+    .map(({ worktree, label }) => ({ kind: 'worktree', key: `worktree ${worktree.path}`, label, worktree }));
+}
+
+const stashes = (refs: RefsView): RefRow[] =>
+  refs.stashes.map((stash) => ({ kind: 'stash', key: stashKey(stash.oid), label: stash.message, stash }));
+
+const tags = (refs: RefsView): RefRow[] =>
+  refs.tags.map((tag) => ({ kind: 'tag', key: `tag ${tag.name}`, label: tag.name, tag }));
+
+/**
+ * The groups, those that are always there among them; the empty others are left out. `unborn`: the
+ * branch HEAD is on before its first commit, the current row of Local.
+ */
+export function refGroups(
+  refs: RefsView,
+  pulls: Prs,
+  filter: string,
+  open: ReadonlySet<GroupId>,
+  unborn: string | null = null,
+): RefGroup[] {
+  const wanted = filter.trim().toLocaleLowerCase();
+  const all: [GroupId, RefRow[]][] = [
+    ['local', locals(refs, unborn)],
+    [
+      'remote',
+      refs.remotes.length > 0 ? remotes(refs) : [{ kind: 'addRemote', key: 'addRemote', label: '' }],
+    ],
+    ['prs', prs(pulls)],
+    ['worktrees', worktrees(refs)],
+    ['stashes', stashes(refs)],
+    ['tags', tags(refs)],
+  ];
+  return all
+    .map(([id, rows]) => ({
+      id,
+      rows: wanted === '' ? rows : rows.filter((r) => r.label.toLocaleLowerCase().includes(wanted)),
+    }))
+    .filter(({ id, rows }) => rows.length > 0 || (wanted === '' && (id === 'local' || id === 'remote')))
+    .map(({ id, rows }) => {
+      if (open.has(id) || rows.length <= FIRST_ROWS) return { id, rows };
+      const more: RefRow = { kind: 'more', key: `more ${id}`, label: '', group: id };
+      return { id, rows: [...rows.slice(0, FIRST_ROWS), more] };
+    });
+}
+
+/** The commit a row stands at. */
+export function commitOf(row: RefRow): string | null {
+  switch (row.kind) {
+    case 'local':
+    case 'remote':
+      return row.branch.oid;
+    case 'worktree':
+      return row.worktree.oid;
+    case 'tag':
+      return row.tag.oid;
+    default:
+      return null;
+  }
+}
+
+const RANK: Readonly<Record<Tip['kind'], number>> = { head: 0, local: 1, worktree: 1, remote: 2, tag: 3 };
+
+/** The names at each commit, the one that is shown first. */
+export function tipsByCommit(tips: readonly Tip[]): ReadonlyMap<string, readonly Tip[]> {
+  const at = new Map<string, Tip[]>();
+  for (const tip of tips) {
+    const list = at.get(tip.oid);
+    if (list) list.push(tip);
+    else at.set(tip.oid, [tip]);
+  }
+  for (const list of at.values()) list.sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+  return at;
+}
+
+/** The row of a name in the graph. */
+export function keyOfTip(tip: Tip): string | null {
+  if (tip.full === 'HEAD') return null;
+  if (tip.kind === 'remote') return `remote ${tip.name}`;
+  if (tip.kind === 'tag') return `tag ${tip.name}`;
+  return localKey(tip.name);
+}

@@ -10,15 +10,8 @@ import { clampTerminal, LayoutStore, TERMINAL_HEIGHT } from '$lib/stores/layout.
 import { InputGate, isProtocolReply } from './input';
 import { placeName, shownTitle, tabName } from './names';
 import { osc52Text } from './osc52';
-import { ShellPanelStore, type PanelDeps } from './panel.svelte';
-import {
-  SHELL_KINDS,
-  type ShellHandle,
-  type ShellInfo,
-  type ShellKind,
-  type ShellPort,
-  type ShellsView,
-} from './shells';
+import { ShellPanelStore, type PanelDeps, type StartCommand } from './panel.svelte';
+import type { ShellCommand, ShellHandle, ShellInfo, ShellKind, ShellPort, ShellsView } from './shells';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const zero = (): InputCounts => ({ key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 });
@@ -201,9 +194,31 @@ function fakePort(view: ShellsView, running: ShellInfo[] = []): Fake {
       };
       return ok(handleOf(info));
     }),
+    // The core's command gets the two channels a new shell's view reads.
+    start: vi.fn(async (command: ShellCommand) => {
+      const result = await command(...CHANNELS);
+      return result.status === 'ok' ? ok(handleOf(result.data)) : result;
+    }),
   };
   return fake;
 }
+
+/** What stands in for the output and event channels of `ipcShells`. */
+const CHANNELS = [{ output: true }, { events: true }] as unknown as Parameters<ShellCommand>;
+
+/** A command of the core's that starts a shell in a worktree (`shell_open_setup`). */
+const setupCommand = (shellId: string) =>
+  vi.fn<StartCommand>(async () =>
+    ok({
+      shellId,
+      kind: 'pwsh',
+      cwd: 'C:\\src\\atlas\\.monolith\\worktrees\\w1',
+      cwdFallback: false,
+      ended: false,
+      exitCode: null,
+      input: zero(),
+    }),
+  );
 
 const VIEW: ShellsView = {
   shells: [
@@ -365,6 +380,22 @@ describe('the terminal panel', () => {
     expect(fake.closed).toEqual(['sh-1']);
   });
 
+  it('opens again with a new shell after one that never answered was closed', async () => {
+    const fake = fakePort(VIEW);
+    const start = fake.port.open;
+    fake.port.open = vi.fn(() => new Promise<never>(() => {}));
+    const panel = panelWith(fake);
+    void panel.opened();
+    await vi.waitFor(() => expect(panel.tabs).toHaveLength(1));
+    // Opened again while it starts: the same tab.
+    await panel.opened();
+    expect(panel.tabs).toHaveLength(1);
+    panel.close(panel.tabs[0]?.id ?? '');
+    fake.port.open = start;
+    await panel.opened();
+    expect(panel.tabs.map((tab) => tab.state)).toEqual(['running']);
+  });
+
   it('says why a shell did not start, and tries again', async () => {
     const fake = fakePort(VIEW);
     const start = fake.port.open;
@@ -376,8 +407,9 @@ describe('the terminal panel', () => {
       kind: 'windowsPowerShell',
       error: 'the debug webview accepts CDP',
     });
-    // Nothing is there to type in.
-    expect(panel.wantsFocus).toBe(false);
+    // Nothing is there to type in: the keyboard the user asked for goes to its Restart.
+    expect(panel.wantsFocus).toBe(true);
+    panel.wantsFocus = false;
     fake.port.open = start;
     await panel.restart(panel.activeTab ?? '');
     expect(panel.active).toMatchObject({ state: 'running', error: null });
@@ -412,21 +444,52 @@ describe('the terminal panel', () => {
       shown = true;
     });
     const panel = panelWith(fake, { shown: () => shown, show });
-    const start = vi.fn(() => fake.port.open('pwsh', 'C:\\wt', { cols: 1, rows: 1 }));
-    const started = panel.openStarted('Setup, atlas', start);
+    const command = setupCommand('sh-9');
+    const started = panel.openStarted('Setup, atlas', command);
     expect(show).toHaveBeenCalledTimes(1);
     // What the panel does once it is on screen: no shell of its own beside it, no focus.
     await Promise.all([panel.opened(), started]);
-    expect(panel.tabs.map((tab) => [tab.label, tab.state])).toEqual([['Setup, atlas', 'running']]);
+    expect(panel.tabs.map((tab) => [tab.label, tab.shellId, tab.state])).toEqual([
+      ['Setup, atlas', 'sh-9', 'running'],
+    ]);
     expect(panel.wantsFocus).toBe(false);
-    expect(start).toHaveBeenCalledWith(panel.size);
+    expect(fake.port.open).not.toHaveBeenCalled();
+    // The core's command, at the panel's size, with the channels of the port's new shell.
+    expect(command).toHaveBeenCalledWith(panel.size, ...CHANNELS);
     // What runs is looked at before, so the new shell is not taken for one that was left running.
     expect(vi.mocked(fake.port.list).mock.invocationCallOrder[0]).toBeLessThan(
-      start.mock.invocationCallOrder[0] ?? 0,
+      command.mock.invocationCallOrder[0] ?? 0,
     );
     // Opened by the user, it takes the focus as ever.
     await panel.opened();
     expect(panel.wantsFocus).toBe(true);
+  });
+
+  it('puts the tab the core starts after the shells a UI reload left, on screen', async () => {
+    const fake = fakePort(VIEW, [runningShell('sh-1', 'windowsPowerShell'), runningShell('sh-2', 'cmd')]);
+    let shown = false;
+    const panel = panelWith(fake, { shown: () => shown, show: () => (shown = true) });
+    // The panel's own opening may come first: it waits for the tab on its way.
+    await Promise.all([panel.opened(), panel.openStarted('Setup, atlas', setupCommand('sh-9'))]);
+    expect(panel.tabs.map((tab) => tab.label ?? tab.shellId)).toEqual(['sh-1', 'sh-2', 'Setup, atlas']);
+    expect(panel.active?.label).toBe('Setup, atlas');
+    expect(fake.port.open).not.toHaveBeenCalled();
+    // Restart runs the core's command again.
+    const command = setupCommand('sh-10');
+    await panel.openStarted('Setup, web', command);
+    const web = panel.active?.id ?? '';
+    panel.markExited(web, 1);
+    await panel.restart(web);
+    expect(command).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts no shell of its own while a tab of the core’s is on its way', async () => {
+    const fake = fakePort(VIEW);
+    const panel = panelWith(fake);
+    const opening = panel.opened();
+    await Promise.all([opening, panel.openStarted('Setup, atlas', setupCommand('sh-9'))]);
+    expect(panel.tabs.map((tab) => tab.label)).toEqual(['Setup, atlas']);
+    expect(fake.port.open).not.toHaveBeenCalled();
   });
 
   it('keeps the terminal the user types in on screen while another starts beside it', async () => {
@@ -436,7 +499,7 @@ describe('the terminal panel', () => {
     await panel.opened();
     panel.wantsFocus = false;
     const own = panel.activeTab;
-    await panel.openStarted('Setup, atlas', () => fake.port.open('pwsh', 'C:\\wt', panel.size));
+    await panel.openStarted('Setup, atlas', setupCommand('sh-9'));
     expect(panel.tabs).toHaveLength(2);
     expect(panel.activeTab).toBe(own);
     expect(panel.wantsFocus).toBe(false);
@@ -446,6 +509,24 @@ describe('the terminal panel', () => {
     expect(panel.wantsFocus).toBe(true);
   });
 
+  it('gives the keyboard of a terminal whose shell ended to its Restart', async () => {
+    const fake = fakePort(VIEW);
+    const panel = panelWith(fake);
+    await panel.opened();
+    await panel.newTerminal();
+    const [a, b] = panel.tabs.map((tab) => tab.id) as [string, string];
+    panel.wantsFocus = false;
+    // Typed `exit` in it: the keys go on to Restart.
+    panel.markExited(b, 0, true);
+    expect(panel.wantsFocus).toBe(true);
+    panel.wantsFocus = false;
+    // One behind, or one the user was not typing in, leaves the keyboard where it is.
+    panel.markExited(a, 1, true);
+    panel.select(a);
+    panel.markExited(a, 1);
+    expect(panel.wantsFocus).toBe(false);
+  });
+
   it('writes nothing to a shell on its own: only a key, paste, pointer or reply goes', async () => {
     vi.useFakeTimers();
     try {
@@ -453,7 +534,7 @@ describe('the terminal panel', () => {
       const panel = panelWith(fake);
       await panel.opened();
       await panel.newTerminal();
-      await panel.openStarted('Setup, atlas', () => fake.port.open(null, null, panel.size));
+      await panel.openStarted('Setup, atlas', setupCommand('sh-9'));
       const ids = panel.tabs.map((tab) => tab.id);
       // Output with queries in it, tab switches, titles, exits, timers: no write.
       for (const id of ids) {
@@ -504,7 +585,11 @@ describe('a tab’s name', () => {
   ];
   const nameOf = (kind: ShellKind | null) => (kind ? `<${kind}>` : '<shell>');
   const of = (tab: Partial<Parameters<typeof tabName>[0]>) =>
-    tabName({ label: null, title: '', kind: 'cmd', cwd: 'C:\\src\\atlas', ...tab }, nameOf, PROJECTS);
+    tabName(
+      { label: null, title: '', kind: 'cmd', asked: null, cwd: 'C:\\src\\atlas', ...tab },
+      nameOf,
+      PROJECTS,
+    );
 
   it('is the program’s title, else the shell’s name, and where it started', () => {
     expect(of({})).toBe('<cmd>, atlas');
@@ -512,10 +597,34 @@ describe('a tab’s name', () => {
     expect(of({ title: 'C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' })).toBe(
       '<cmd>, atlas',
     );
-    expect(of({ title: 'MINGW64:/c/src/app' })).toBe('MINGW64:/c/src/app, atlas');
-    // Not known before the core says it.
-    expect(of({ cwd: null })).toBe('<cmd>');
+    expect(of({ title: 'npm run dev' })).toBe('npm run dev, atlas');
     expect(of({ label: 'Setup, atlas', title: 'npm' })).toBe('Setup, atlas');
+  });
+
+  it('names the folder it was asked for until the core says where it started', () => {
+    expect(of({ cwd: null, asked: 'C:\\src\\atlas\\apps\\web\\src' })).toBe('<cmd>, web');
+    // The core's answer wins: the asked folder was gone.
+    expect(of({ cwd: 'C:\\Users\\u', asked: 'C:\\src\\gone' })).toBe('<cmd>, u');
+    // Home, the core's choice: known when it says it.
+    expect(of({ cwd: null, asked: null })).toBe('<cmd>');
+  });
+
+  it('is the shell’s name while the shell’s prompt names only the folder', () => {
+    const git = (title: string) => of({ kind: 'gitBash', title });
+    for (const title of ['MINGW64:/c/src/atlas', 'MINGW32:/c', 'UCRT64:/home/u', 'MSYS:/', 'CLANGARM64:/c/x'])
+      expect(git(title), title).toBe('<gitBash>, atlas');
+    const wsl = (title: string) => of({ kind: 'wsl', title, cwd: '/home/u/linux' });
+    for (const title of ['u@pc: ~', 'u@pc: ~/linux/kernel', 'u@pc:/etc', '(jammy)u@pc: /srv', 'u@pc.lan:~'])
+      expect(wsl(title), title).toBe('<wsl>, linux');
+    // What a program calls itself stays, also when it looks a little like a prompt.
+    for (const title of [
+      'vim notes.md',
+      'MINGW64 setup',
+      'npm run dev:web',
+      'git@host',
+      'top - 10:12:01 up 3 days',
+    ])
+      expect(shownTitle(title), title).toBe(title);
   });
 
   it('shows a title as text: no path of a shell, no hidden characters, not too long', () => {
@@ -552,15 +661,14 @@ describe('OSC 52: the clipboard is written, never read', () => {
   });
 });
 
-describe('the panel’s height and the default shell', () => {
-  it('keeps the height in bounds and reads only known shells', () => {
+describe('the panel’s height', () => {
+  it('stays in bounds', () => {
     expect(clampTerminal(10, 900)).toBe(TERMINAL_HEIGHT.min);
     expect(clampTerminal(5000, 900)).toBe(540);
     expect(clampTerminal(300, 900)).toBe(300);
     expect(clampTerminal(Number.NaN, 900)).toBe(TERMINAL_HEIGHT.default);
     // A window too low for both still shows the panel.
     expect(clampTerminal(300, 100)).toBe(TERMINAL_HEIGHT.min);
-    expect(SHELL_KINDS).toHaveLength(5);
   });
 });
 

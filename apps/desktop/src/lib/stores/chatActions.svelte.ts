@@ -173,7 +173,7 @@ export class ChatActionsStore {
       this.#leave(id, projectId);
       this.#d.notify('info', this.#d.t('lifecycle.archived', { title }), {
         action: {
-          label: this.#d.t('lifecycle.undo'),
+          label: this.#d.t('ui.undo'),
           run: () => void this.unarchive(id, true),
         },
       });
