@@ -589,6 +589,13 @@ export const scenes = {
     await choose(page, 'New worktree');
     await pause(page, 600);
   }),
+  // New chat on a Monolith worktree's row: New chat with that worktree picked in its project chip.
+  'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
+    await choose(page, 'New chat here');
+    await page.locator('[data-new-chat]').waitFor();
+    await pause(page, 600);
+  }),
   'git-dialog-remove-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
     await choose(page, 'Remove');

@@ -543,6 +543,10 @@ class MockGit {
     tree.content.head = main.content.commits[2]?.id ?? null;
     tree.content.files = [change('crates/git/src/hunks.rs', 'M', 18, 2)];
     this.repos.push(tree);
+    // The repository's own list names it as Monolith's.
+    main.content.worktrees = main.content.worktrees.map((w) =>
+      w.name === 'git-hunks' ? { ...w, origin: 'monolith', worktreeId: 'wt-mock1' } : w,
+    );
   }
 
   // ---- Reads ----

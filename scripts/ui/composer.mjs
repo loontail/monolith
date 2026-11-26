@@ -201,6 +201,29 @@ export const scenes = {
   // New chat: a refused start keeps text and files; a signed-out account signs in in Send's place.
   'new-refused': mock(`${NEW_CHAT},refusal-busy`, (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'new-signed-out': mock(`${NEW_CHAT},acc-signedout`, (page) => pause(page, 900)),
+  // The project's folder is missing: Locate picks it (the mock's picker answers at once), or says why not.
+  'new-missing': mock(`${NEW_CHAT},proj-missing`, (page) => pause(page, 900)),
+  'new-missing-located': mock(`${NEW_CHAT},proj-missing`, async (page) => {
+    await page.getByRole('button', { name: 'Locate', exact: true }).click();
+    await pause(page, 900);
+  }),
+  'new-missing-refused': mock(`${NEW_CHAT},proj-missing,proj-refused`, async (page) => {
+    await page.getByRole('button', { name: 'Locate', exact: true }).click();
+    await pause(page, 900);
+  }),
+  // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
+  'new-worktree': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: 'New worktree' }).click();
+    await pause(page, 900);
+  }),
+  'new-worktree-picked': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: 'New worktree' }).click();
+    await pause(page, 900);
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await pause(page, 1200);
+  }),
 
   // Narrow (chat.md 2.9, 2.21): the chips give way to their icons; Send and Stop stay.
   'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
