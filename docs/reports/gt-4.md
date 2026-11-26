@@ -42,5 +42,44 @@ Gone, `git grep` empty: FE-1's interim `workspace/gitFile.svelte.ts`, `workspace
 
 ## Not verified
 
-- A live run of the app with real git (fake-claude, ports 1580/9308); the line operations on CRLF, UTF-16 and no-newline files are gt-1b's Rust tests, here only through the mocks.
+- A live run of the app with real git (fake-claude, ports 1580/9308); the line operations on CRLF, UTF-16 and no-newline files are gt-1b's Rust tests, here only through the mocks. (CRLF and no-newline done since, see the integration below; UTF-16 stays with gt-1b's tests.)
 - Screen readers, forced colours, Shift+F10 on diff lines.
+
+## Integration on main 9af3c5ef (GT-2, FE-1 and the rest landed)
+
+GT-4 had merged GT-2 (89f7e68) and FE-1 (b68ca91) before their reviews; both landed with many more commits. The merge (a4ec607) had 24 conflicts. Files GT-4 never wrote itself (TurnFooter, FilePopover, dialogs, worktrees store, roots, the workspace store, `ui-debt.json`, `docs/STATUS.md`) are main's. In the Git and file-tab files both sides stay:
+
+- `git/open.ts`: GT-2's `openRepo(aimed)` and `openFile(target, preview, mode)`; a file's diff, Blame or history in the Git tab is aimed, so the tab does not reset to the uncommitted changes. A Changes row in the panel opens its file's tab in Diff as a preview with its side (GT-2's "beside the chat", GT-4's sides); a deleted file, a folder or a submodule goes to the Git tab as GT-2 had it (`changedFile`).
+- `git/projects.svelte.ts`: FE-1's `checkoutOf` and `conflicted` on marks' `pathKey`, the one path key of the area; GT-4's `conflictAt` goes. The Merge chip is the Changes row's conflict side or `conflicted` (`FileTab`, FE-1's `labels`). GT-2's `folderLost` sits beside the trees' looks.
+- `git/repo.svelte.ts`: the level a read asks for (GT-4) and the operation counter that has a stale read done again (GT-2).
+- The file tab: GT-4's `FileDiff` and `FileBlame`. `GitState` keeps FE-1's Create repository and "Git cannot read its repository." for a bare one. Blame reads the saved text in the encoding the user chose (FE-1's `chosenEncoding`), and reads again when it changes.
+- FE-1's interim `workspace/gitFile.svelte.ts` and its `fileGit` mock stay deleted. `hasDiff` (Changed files, an edit card's Diff) moved to `git/diff/changed.ts`; the core answers an untracked file's work diff as all added, so the second read is gone.
+- Scenes: main's `git.mjs`; `file.mjs` with GT-4's selectors and without the flag `file-git`. GT-4's c49d3a1 had run Prettier without the app's config over `scripts/ui/*.mjs` (double quotes): main's files are taken as they are, `gitFile.mjs` is in single quotes now.
+
+Finished after the merge:
+
+- **Blame's keys** (7c7f065): FE-1's interim Blame went through its lines with the keys and GT-4's view replaces it. The lines are one stop of Tab; Up, Down, Page Up, Page Down, Home and End move the line of the keys, drawn on its own so scrolling keeps its focus; Enter or a double click opens Edit at it. At the first line of a run the commit's card comes as on hover; Space opens it with the focus inside; Esc gives the focus back. The "who" cells stay for the pointer and are no stops of Tab.
+- **Diff from the chat against the last commit** (4e5031a): a file's tab kept the side a Changes row had asked for, so Changed files or an edit card's Diff could show the staged side. `againstHead` resets it first.
+- Tests: the file tab's DOM tests mount GT-4's views (Diff keys and Enter, Blame keys, Space and Enter, Create repository); `git/diff/changed.test.ts`; Blame of 5 000 lines (windowed, End reaches line 5 000).
+- `file-diff-norepo` waits for the new repository's diff, not the interim's "No changes".
+
+Found by the live run on real git and fixed:
+
+- **A resolved conflict lost its CRs** (7fbd62a): CodeMirror's `doc.toString()` joins lines with LF whatever the line separator; Mark resolved wrote a CRLF file with LF lines, and the merge commit had it. The text is `sliceDoc()` now; untouched CRLF conflicts are no longer kept as edited, and a resolved view keeps nothing. DOM test with a CRLF conflict.
+- **The conflict view's numbers stood 12 px above their lines below a card and touched the text** (3cfb76f): a card's margin collapsed out of its block widget, so CodeMirror measured it short; the space is padding now. The view has the editor's gap gutter. Measured in the app: numbers and lines at the same top, 10 px apart.
+
+### Checks of the integration
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` after the second merge (main 67c3dfa, SH-3) | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 202 files, 2542 tests, and the viewers' 92: all pass (one run before b5d4dae failed the Blame ages test by a millisecond race, fixed there) |
+| `svelte-check`, `eslint`, `prettier` of the touched files | 0 errors, 0 warnings |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| `bindings.ts` | equals main's: no Rust in this package |
+| 391 scenes over a dev build (`git-*`, `file-*`, `ref:*`, `ref-light:*`, `tabs-*`, `plus-*`, `chat-*`) | all get there; `git-diff-perf` p95 2.5 ms, at most 72 rows, tints 2396 of 2396 px; `ref:chd`, `ref:gitd` looked at beside the pictures |
+| Live: dev app with fake-claude (ports 1530/9303, data root `Monolith-dev\gt-4`), a scratch repository with an LF file, a CRLF file and one without a last newline, `core.autocrlf false` | `live-project`, `live-git-lines` (render.rs), `live-git-file-lines` (crlf.rs, tail.rs), `live-git-conflict-view`: all pass; `git diff --cached` shows exactly the picked lines, CRs kept, `\ No newline` where git puts it; the merge commit keeps crlf.rs in CRLF; processes stopped |
+
+`live-signin-done` and `live-start` do not reach their controls since AS-2 (the palette has no "link an ai account"); the new live scenes need no chat. Left for the scenes' owner.
+
+Left for others: FE-2's Files panel reads the tree marks (`git.marks`, `letter`, `folderMark`, `ghosts`, `attach(project, 'tree')`), which nothing shows yet; FE-3 keeps a file tab's edits of a conflict as drafts (here they last the run); the owner of `scripts/ui/live.mjs` brings `live-signin-done` and `live-start` to AS-2's link flow.
