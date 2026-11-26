@@ -50,6 +50,7 @@ Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838f
 | `pnpm -C apps/desktop test` | 187 files, 2398 tests pass; viewers 6 files, 92 pass |
 | `cargo test -p monolith-desktop` | 579 pass, 1 ignored |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| after `main` 93e93169 (FE-1) merged: one conflict, the dev mock areas (both stay after git); bindings regenerated, unchanged | `check.ps1 -Fast` 8 passed; `pnpm -C apps/desktop test` 195 files, 2482 tests and 92 pass; `cargo test -p monolith-desktop` 576 pass, 1 ignored |
 
 ## Not verified
 
