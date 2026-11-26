@@ -1091,7 +1091,7 @@ pub enum PromptKind {
     /// The PIN of a security key.
     Pin { key: Option<String> },
     /// A host SSH does not know: trust it from now on? `key`: its type and fingerprint.
-    HostKey { host: String, key: Option<String> },
+    HostKey { host: String, key: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -1448,8 +1448,11 @@ mod tests {
             json!({ "kind": "progress", "phase": "Receiving objects", "percent": 45, "line": null })
         );
         assert_eq!(
-            value(&OpEvent::Prompt { id: 2, prompt: PromptKind::HostKey { host: "h".into(), key: None } }),
-            json!({ "kind": "prompt", "id": 2, "prompt": { "kind": "hostKey", "host": "h", "key": null } })
+            value(&OpEvent::Prompt {
+                id: 2,
+                prompt: PromptKind::HostKey { host: "h".into(), key: "ED25519 k".into() }
+            }),
+            json!({ "kind": "prompt", "id": 2, "prompt": { "kind": "hostKey", "host": "h", "key": "ED25519 k" } })
         );
         assert_eq!(value(&OpEvent::PromptEnded { id: 2 }), json!({ "kind": "promptEnded", "id": 2 }));
         assert_eq!(
@@ -1458,7 +1461,7 @@ mod tests {
                 &[
                     PromptKind::Passphrase { key: None },
                     PromptKind::Pin { key: None },
-                    PromptKind::HostKey { host: String::new(), key: None },
+                    PromptKind::HostKey { host: String::new(), key: String::new() },
                 ]
             ),
             ["passphrase", "pin", "hostKey"]

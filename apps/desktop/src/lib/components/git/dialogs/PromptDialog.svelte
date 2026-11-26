@@ -40,7 +40,7 @@
     onclose={() => send(null)}
   >
     <p class="text-muted">{t('git.prompt.hostText', { host })}</p>
-    {#if kind.key}<MonoText text={visibleText(kind.key)} />{/if}
+    <MonoText text={visibleText(kind.key)} />
     {#snippet actions(gate)}
       <Button variant="ghost" data-safe onclick={() => send(null)}>{t('ui.cancel')}</Button>
       <Button

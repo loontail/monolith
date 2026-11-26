@@ -5,10 +5,13 @@
 //! while it runs, and the loopback port of this service. Git's SSH starts `monolith-relay` as
 //! `SSH_ASKPASS` with both in its environment; the relay hands over the question, the operation's
 //! channel shows it ([`OpEvent::Prompt`]) and the user's click answers it ([`Prompts::answer`]).
+//! The port is open while an operation holds a session, closed when the last one ends, and takes
+//! a few questions at a time.
 //!
-//! - Only an SSH key's passphrase or PIN and a host SSH does not know are asked. Anything else
-//!   SSH would ask is answered "no" without a dialog, and so is every question of a token no
-//!   operation holds, or of one that ended.
+//! - Only an SSH key's passphrase or PIN and a host SSH does not know (with its key's
+//!   fingerprint) are asked. Anything else SSH would ask, its warnings among them, is answered
+//!   "no" without a dialog, and so is every question of a token no operation holds, or of one
+//!   that ended.
 //! - The answer goes to the relay and nowhere else: it is not kept, logged or sent back, and its
 //!   buffer is zeroed.
 //! - Nothing here approves anything of an agent's or writes to one: the question is SSH's, and so
@@ -17,7 +20,7 @@
 use std::collections::HashMap;
 use std::io::BufReader;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -37,6 +40,8 @@ const REQUEST_TIME: Duration = Duration::from_secs(5);
 const ANSWER_TIME: Duration = Duration::from_secs(15 * 60);
 /// The longest name shown of a host or a key.
 const MAX_NAME: usize = 255;
+/// Connections served at once; more are closed at once.
+const MAX_SERVED: usize = 8;
 
 /// A question on screen.
 struct Asked {
@@ -62,15 +67,23 @@ struct Session {
     sink: Sink,
 }
 
+/// The port while it is open, and what tells its thread to close it.
+struct Listening {
+    port: u16,
+    closed: Arc<AtomicBool>,
+}
+
 #[derive(Default)]
 struct Shared {
-    port: Mutex<Option<u16>>,
+    /// Taken before `sessions` wherever both are.
+    listening: Mutex<Option<Listening>>,
     sessions: Mutex<HashMap<String, Session>>,
     asked: Mutex<HashMap<u64, Arc<Asked>>>,
     last: AtomicU64,
+    served: AtomicUsize,
 }
 
-/// The prompt service of this run. It listens from the first operation that needs it.
+/// The prompt service of this run. It listens while an operation needs it.
 #[derive(Default)]
 pub struct Prompts {
     shared: Arc<Shared>,
@@ -92,7 +105,19 @@ impl PromptSession {
 
 impl Drop for PromptSession {
     fn drop(&mut self) {
-        lock(&self.shared.sessions).remove(&self.token);
+        let closed = {
+            let mut listening = lock(&self.shared.listening);
+            let mut sessions = lock(&self.shared.sessions);
+            sessions.remove(&self.token);
+            // The last one: nobody can be asked any more.
+            if sessions.is_empty() { listening.take() } else { None }
+        };
+        if let Some(open) = closed {
+            open.closed.store(true, Ordering::SeqCst);
+            // Its thread waits for a connection: this one lets it see that it is over.
+            let at = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, open.port));
+            let _ = TcpStream::connect_timeout(&at, REQUEST_TIME);
+        }
         let gone: Vec<Arc<Asked>> =
             lock(&self.shared.asked).values().filter(|a| a.token == self.token).cloned().collect();
         for asked in gone {
@@ -108,37 +133,48 @@ fn new_token() -> String {
 impl Prompts {
     /// A token for one operation, whose questions `sink` shows.
     pub fn open(&self, op: OpId, sink: Sink) -> Result<PromptSession, String> {
-        let port = self.listen()?;
+        let mut listening = lock(&self.shared.listening);
+        let port = match listening.as_ref() {
+            Some(open) => open.port,
+            None => {
+                let open = self.listen()?;
+                let port = open.port;
+                *listening = Some(open);
+                port
+            }
+        };
         let token = new_token();
         lock(&self.shared.sessions).insert(token.clone(), Session { op, sink });
         Ok(PromptSession { shared: Arc::clone(&self.shared), token, port })
     }
 
-    fn listen(&self) -> Result<u16, String> {
-        let mut port = lock(&self.shared.port);
-        if let Some(p) = *port {
-            return Ok(p);
-        }
+    /// The port, open until the last session ends.
+    fn listen(&self) -> Result<Listening, String> {
         let listener = TcpListener::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)))
             .map_err(|e| format!("the prompt service cannot listen: {e}"))?;
-        let at = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let shared = Arc::clone(&self.shared);
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let closed = Arc::new(AtomicBool::new(false));
+        let (shared, over) = (Arc::clone(&self.shared), Arc::clone(&closed));
         std::thread::Builder::new()
             .name("git-prompts".into())
             .spawn(move || {
                 for stream in listener.incoming().flatten() {
-                    let shared = Arc::clone(&shared);
-                    let spawned =
-                        std::thread::Builder::new().name("git-prompt".into()).spawn(move || serve(&shared, stream));
-                    if let Err(e) = spawned {
-                        tracing::warn!(error = %e, "a question of SSH could not be taken");
+                    if over.load(Ordering::SeqCst) {
+                        break;
                     }
+                    take(&shared, stream);
                 }
+                tracing::info!(port, "the prompt service stopped listening");
             })
             .map_err(|e| e.to_string())?;
-        tracing::info!(port = at, "the prompt service listens on 127.0.0.1");
-        *port = Some(at);
-        Ok(at)
+        tracing::info!(port, "the prompt service listens on 127.0.0.1");
+        Ok(Listening { port, closed })
+    }
+
+    /// The port is open (tests).
+    #[cfg(test)]
+    fn listening(&self) -> Option<u16> {
+        lock(&self.shared.listening).as_ref().map(|open| open.port)
     }
 
     /// The user's answer to a question on screen (`None`: Cancel).
@@ -159,6 +195,23 @@ impl Prompts {
         tracing::info!(id, answered = answer.is_some(), "a question of SSH was answered");
         asked.settle(answer);
         Ok(())
+    }
+}
+
+/// A connection, served on a thread of its own while there are few; else closed at once.
+fn take(shared: &Arc<Shared>, stream: TcpStream) {
+    if shared.served.fetch_add(1, Ordering::SeqCst) >= MAX_SERVED {
+        shared.served.fetch_sub(1, Ordering::SeqCst);
+        tracing::info!("a call to the prompt service was closed: too many at once");
+        return;
+    }
+    let shared = Arc::clone(shared);
+    let spawned = std::thread::Builder::new().name("git-prompt".into()).spawn(move || {
+        serve(&shared, stream);
+        shared.served.fetch_sub(1, Ordering::SeqCst);
+    });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "a question of SSH could not be taken");
     }
 }
 
@@ -231,12 +284,16 @@ fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
 pub fn kind_of(prompt: &str, hint: Hint) -> Option<PromptKind> {
     let lower = prompt.to_ascii_lowercase();
     if lower.contains("continue connecting") {
-        let named = between(prompt, "host '", "'").or_else(|| between(prompt, "key for '", "'"));
-        let host = named.and_then(|h| plain(h.split(" (").next().unwrap_or(h)))?;
+        // A host it has no key of, with the key it shows. Its other questions are warnings (a
+        // key that differs from the one known for the host's address): those are no.
+        if !lower.contains("the authenticity of host '") {
+            return None;
+        }
+        let host = between(prompt, "host '", "'").and_then(|h| plain(h.split(" (").next().unwrap_or(h)))?;
         let key = prompt.lines().find_map(|l| {
             let (kind, rest) = l.split_once(" key fingerprint is ")?;
             plain(&format!("{} {}", kind.trim(), rest.trim().trim_end_matches('.')))
-        });
+        })?;
         return Some(PromptKind::HostKey { host, key });
     }
     if hint == Hint::Confirm {
@@ -332,7 +389,7 @@ mod tests {
         let relay = ask(&session.env(), Hint::Plain, HOST);
         let (id, kind) = asked(&heard);
         let key = "ED25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU".to_string();
-        assert_eq!(kind, PromptKind::HostKey { host: "git.example.com".into(), key: Some(key) });
+        assert_eq!(kind, PromptKind::HostKey { host: "git.example.com".into(), key });
         prompts.answer(id, Some("yes please".into())).unwrap();
         assert_eq!(relay.join().unwrap(), None);
         let relay = ask(&session.env(), Hint::Plain, HOST);
@@ -356,13 +413,68 @@ mod tests {
         assert_eq!(ask(&env, Hint::Plain, "git@git.example.com's password: ").join().unwrap(), None);
         assert_eq!(ask(&env, Hint::Confirm, "Allow use of key id_ed25519?").join().unwrap(), None);
         assert!(lock(&heard).is_empty(), "nothing was shown");
-        // A question of an operation that ended is no, also while it waits.
+        // A question of an operation that ended is no, also while it waits, and while another one
+        // keeps the port open.
+        let (events, _) = sink();
+        let running = prompts.open(2, events).unwrap();
         let relay = ask(&env, Hint::Plain, PASSPHRASE);
         let (id, _) = asked(&heard);
         drop(session);
         assert_eq!(relay.join().unwrap(), None);
         assert_eq!(code(prompts.answer(id, Some("late".into()))), Some("gone".into()));
         assert_eq!(ask(&env, Hint::Plain, PASSPHRASE).join().unwrap(), None);
+        drop(running);
+    }
+
+    #[test]
+    fn the_port_is_open_only_while_an_operation_runs() {
+        let prompts = Prompts::default();
+        assert_eq!(prompts.listening(), None, "nothing listens before an operation");
+        let (events, _) = sink();
+        let first = prompts.open(1, Arc::clone(&events)).unwrap();
+        let second = prompts.open(2, events).unwrap();
+        let port = prompts.listening().unwrap();
+        assert_eq!(monolith_relay::parse_env(&second.env().1).unwrap().0, port, "one port for both");
+        drop(first);
+        assert_eq!(prompts.listening(), Some(port), "the other one still runs");
+        drop(second);
+        assert_eq!(prompts.listening(), None);
+        let until = Instant::now() + Duration::from_secs(10);
+        while TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            assert!(Instant::now() < until, "the port stays open");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // The next operation opens it again.
+        let (events, heard) = sink();
+        let again = prompts.open(3, events).unwrap();
+        let relay = ask(&again.env(), Hint::Plain, PASSPHRASE);
+        let (id, _) = asked(&heard);
+        prompts.answer(id, None).unwrap();
+        assert_eq!(relay.join().unwrap(), None);
+    }
+
+    #[test]
+    fn a_crowd_of_idle_calls_takes_a_few_threads_and_no_question() {
+        let prompts = Prompts::default();
+        let (events, heard) = sink();
+        let session = prompts.open(1, events).unwrap();
+        let port = monolith_relay::parse_env(&session.env().1).unwrap().0;
+        // Calls that say nothing: past the few that wait for a question, each is closed at once.
+        let idle: Vec<TcpStream> =
+            (0..MAX_SERVED + 4).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();
+        let until = Instant::now() + Duration::from_secs(10);
+        while prompts.shared.served.load(Ordering::SeqCst) < MAX_SERVED {
+            assert!(Instant::now() < until, "the calls were not taken");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(prompts.shared.served.load(Ordering::SeqCst), MAX_SERVED, "no more are served at once");
+        drop(idle);
+        // Once they went, the relay's question is asked.
+        let relay = ask(&session.env(), Hint::Plain, PASSPHRASE);
+        let (id, _) = asked(&heard);
+        prompts.answer(id, Some("pass".into())).unwrap();
+        assert_eq!(relay.join().unwrap().as_deref(), Some(&b"pass"[..]));
     }
 
     #[test]
@@ -401,6 +513,9 @@ mod tests {
             Offending key for IP in /c/Users/<user>/.ssh/known_hosts:3\n\
             Matching host key in /c/Users/<user>/.ssh/known_hosts:2\n\
             Are you sure you want to continue connecting (yes/no)? ";
-        assert_eq!(kind_of(changed, Hint::Plain), Some(PromptKind::HostKey { host: "h.example".into(), key: None }));
+        assert_eq!(kind_of(changed, Hint::Plain), None, "a warning is no question of Monolith's");
+        let unshown = "The authenticity of host 'h.example' can't be established.\n\
+            Are you sure you want to continue connecting (yes/no)? ";
+        assert_eq!(kind_of(unshown, Hint::Plain), None, "a key that is not shown is not trusted");
     }
 }

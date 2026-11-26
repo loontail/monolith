@@ -6416,7 +6416,7 @@ export type PromptKind_Deserialize =
 /**  The PIN of a security key. */
 { kind: "pin"; key?: string | null } | 
 /**  A host SSH does not know: trust it from now on? `key`: its type and fingerprint. */
-{ kind: "hostKey"; host: string; key?: string | null };
+{ kind: "hostKey"; host: string; key: string };
 
 /**  What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer. */
 export type PromptKind_Serialize = 
@@ -6425,7 +6425,7 @@ export type PromptKind_Serialize =
 /**  The PIN of a security key. */
 { kind: "pin"; key: string | null } | 
 /**  A host SSH does not know: trust it from now on? `key`: its type and fingerprint. */
-{ kind: "hostKey"; host: string; key: string | null };
+{ kind: "hostKey"; host: string; key: string };
 
 export type Prompt_Deserialize = {
 	id: PromptId,
