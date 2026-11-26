@@ -175,6 +175,7 @@
                 action={resolve}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 first
               />
             {/if}
@@ -186,6 +187,7 @@
                 action={stage}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 {more}
                 first={groups.conflicts.length === 0}
               >
@@ -204,6 +206,7 @@
                 action={unstage}
                 onopen={open}
                 ondblclick={edit}
+                multiple
                 more={groups.changes.length === 0 ? more : undefined}
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
               >
