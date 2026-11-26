@@ -295,14 +295,6 @@ export function mayNotPlay(name: string): boolean {
   return MAYBE_VIDEO.has(ext) || MAYBE_AUDIO.has(ext);
 }
 
-/** Opening with the default app is refused for these; Explorer is offered instead. */
-export function isExecutable(name: string): boolean {
-  return (
-    EXECUTABLE.has(extensionOf(name)) ||
-    ['ps1', 'bat', 'cmd', 'vbs', 'js', 'jse', 'wsf', 'hta', 'lnk', 'reg'].includes(extensionOf(name))
-  );
-}
-
 /** Whether a text file has a tree view. */
 export function hasTree(name: string, size = 0): boolean {
   return TREES.has(extensionOf(name)) && size <= TREE_MAX;

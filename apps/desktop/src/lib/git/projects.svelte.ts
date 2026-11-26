@@ -400,6 +400,36 @@ export class GitProjects {
     return null;
   }
 
+  // ---- The checkout of a file ----
+
+  /** The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there. */
+  #holding(id: string, path: string): { repo: RepoState; rel: string } | null {
+    const file = pathKey(path);
+    let best: { view: RepoView; dir: string } | null = null;
+    for (const view of this.project(id).repos) {
+      const dir = pathKey(view.path);
+      if (view.problem !== null || !file.startsWith(`${dir}/`)) continue;
+      if (!best || dir.length > best.dir.length) best = { view, dir };
+    }
+    const repo = best && this.repo(best.view.id);
+    return best && repo ? { repo, rel: file.slice(best.dir.length + 1) } : null;
+  }
+
+  /**
+   * The state of the checkout that holds the file at `path` (absolute). A file's tab looks at it while
+   * it shows, so that what it says of the file follows HEAD and the index.
+   */
+  checkoutOf(id: string | null | undefined, path: string): RepoState | null {
+    return id ? (this.#holding(id, path)?.repo ?? null) : null;
+  }
+
+  /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge (git.md 2.10). */
+  conflicted(id: string | null | undefined, path: string): boolean {
+    const held = id ? this.#holding(id, path) : null;
+    if (!held) return false;
+    return held.repo.files.some((f) => f.group === 'conflict' && f.path.toLowerCase() === held.rel);
+  }
+
   /** The panel and the tab show this repository; in the panel of a worktree's chat only that chat's. */
   pick(id: string, repoId: string, chat?: SessionListItem | null): void {
     const view = this.project(id).repos.find((r) => r.id === repoId);

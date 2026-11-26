@@ -2,7 +2,7 @@
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import type { ProjectId } from '$lib/ipc/bindings';
-import { targetId, type TabTarget } from '$lib/layout/strip';
+import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
 import { openFile as openFileTab } from '$lib/workspace/open';
@@ -146,9 +146,12 @@ export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTa
   return worktree.worktreeId === null ? null : { scope, base: worktree.path, path: '' };
 }
 
-/** A file in Edit; `preview`: in the tab the next preview replaces, until it is kept. */
-export function openFile(target: TabTarget, preview = false): void {
-  openFileTab(target, null, { keep: !preview });
+/**
+ * A file's tab, as its kind opens it or in `mode`; `preview`: in the tab the next preview replaces,
+ * until it is kept.
+ */
+export function openFile(target: TabTarget, preview = false, mode?: FileMode): void {
+  openFileTab(target, null, { keep: !preview, ...(mode ? { mode } : {}) });
 }
 
 /** A file or a folder in Explorer. */

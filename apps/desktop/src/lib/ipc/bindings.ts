@@ -754,6 +754,12 @@ export const commands = {
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
 	/**  The editors `open_external` can hand a file to: those this computer has, known for the run. */
 	externalApps: (options?: InvokeOptions) => typedError<ExternalApp[], CommandError_Serialize>(__TAURI_INVOKE("external_apps", undefined, options)),
+	/**
+	 *  Whether `open_external` hands each of `names` to its default app: never programs and scripts,
+	 *  by the rule it refuses them with (`executable`), so the UI offers only what can work. By the
+	 *  names alone: nothing is read or opened.
+	 */
+	defaultAppAllowed: (names: string[], options?: InvokeOptions) => typedError<boolean[], CommandError_Serialize>(__TAURI_INVOKE("default_app_allowed", { names }, options)),
 	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
 	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
 	/**

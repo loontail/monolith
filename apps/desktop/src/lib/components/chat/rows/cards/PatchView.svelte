@@ -1,13 +1,15 @@
 <script lang="ts">
   // An Edit's or a Write's change as the CLI reported it (W3-06b; ide §8.1): its own patch
   // (`structuredPatch`, kept up to 256 KiB) with the old and new line numbers, the file as a
-  // link, "Diff" (the file against the last commit) and "Open" (the file at the first line the
-  // edit added). Text only; hidden characters show as tokens (BT-06).
+  // link, "Diff" (the file against the last commit, or Edit where git shows no change of it) and
+  // "Open" (the file at the first line the edit added). Text only; hidden characters show as
+  // tokens (BT-06).
   import FilePen from '@lucide/svelte/icons/file-pen';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import { firstChangedLine, patchCounts, patchRows, type EditFacts, type Hunk } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import { hasDiff } from '$lib/workspace/gitDiff';
   import VisibleText from '../../../cards/VisibleText.svelte';
   import PathLink from '../../PathLink.svelte';
   import { chatPaths, clickOptions } from '../../paths';
@@ -30,12 +32,18 @@
   let shown = $derived(all ? rows : rows.slice(0, CAP));
   let width = $derived(Math.max(3, String(Math.max(...hunks.map((h) => h.newStart + h.newLines), 1)).length));
 
-  /** The file in Edit at the first line the edit added, or in Diff. */
-  async function open(event: MouseEvent, mode?: 'diff'): Promise<void> {
+  /**
+   * The file at the first line the edit added, or in Diff against the last commit; where git shows
+   * no change of it (no repository, committed since), Diff is Edit at that line.
+   */
+  async function open(event: MouseEvent, diff = false): Promise<void> {
     if (!paths) return;
     event.stopPropagation();
+    const how = clickOptions(event);
     const resolved = await paths.resolve(path);
-    if (resolved) paths.open(resolved, mode ? null : line, { ...clickOptions(event), mode });
+    if (!resolved) return;
+    const shows = diff && (await hasDiff(resolved.root, resolved.target.path));
+    paths.open(resolved, shows ? null : line, { ...how, mode: shows ? 'diff' : diff ? 'edit' : undefined });
   }
 </script>
 
@@ -58,7 +66,7 @@
         type="button"
         class="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-ground hover:text-fg"
         data-patch-diff
-        onclick={(e) => void open(e, 'diff')}
+        onclick={(e) => void open(e, true)}
       >
         {t('toolCard.patch.diff')}
       </button>

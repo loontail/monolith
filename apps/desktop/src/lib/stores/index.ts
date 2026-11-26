@@ -114,7 +114,7 @@ export const accounts: AccountsStore = new AccountsStore({
 /** What the plan limits of the accounts come to. */
 export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
-/** What keeps the app from working as it should: the strip over the content, Settings â€º About. */
+/** What keeps the app from working as it should: the strip over the content, Settings › About. */
 export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
@@ -170,10 +170,8 @@ export const rules = new RulesStore({
   ownSetup: (id) => ownSetup.allows(id),
   openFile: ({ root, path }, id) => {
     void import('$lib/workspace/open').then(({ openFile }) => {
-      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, {
-        mode: 'edit',
-        keep: true,
-      });
+      // The settings file's text (files-editor.md 2.13: it opens in Edit).
+      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit', keep: true });
       ui.closeSettings();
     });
   },

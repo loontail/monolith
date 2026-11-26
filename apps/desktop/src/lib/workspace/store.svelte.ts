@@ -19,6 +19,7 @@ import type {
   FsChangeBatch,
   FsStat,
   RootInfo,
+  SaveEncoding,
   TextMeta,
   WsScope,
 } from '$lib/ipc/bindings';
@@ -107,6 +108,11 @@ export class FileDoc implements AutosaveTarget {
   saving = $state(false);
   /** The last save's error code (`inUse`, `lossy`, `denied`, …), until the next save. */
   saveError = $state<string | null>(null);
+  /**
+   * The encoding of a Save with that was not written (it failed, or met the read-only attribute):
+   * what its strip names and tries again. The file stays in its own encoding meanwhile.
+   */
+  triedEncoding = $state.raw<SaveEncoding | null>(null);
   access = $state<FileAccess>('writable');
   /** The file decoded with errors: read-only until reopened with another encoding. */
   lossy = $state(false);

@@ -1,0 +1,190 @@
+// A file's tab in a DOM (files-editor.md 2.6 to 2.8): what its strip, its popover and its find bar do
+// with the keys and the clicks. The scenes of scripts/ui/file.mjs show how they look.
+
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { useGitApi, gitBindings } from '$lib/git/api';
+import type { RootInfo } from '$lib/ipc/bindings';
+import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
+import { app, layout } from '$lib/stores';
+import { project } from '$lib/testing';
+import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
+import { type Buffer, loadDoc } from '$lib/workspace/editor/buffer';
+import { openFind } from '$lib/workspace/editor/find';
+import { findWords } from '$lib/workspace/editor/findWords.svelte';
+import { files } from '$lib/workspace/files';
+import type { FileDoc } from '$lib/workspace/store.svelte';
+import CodeEditor from './CodeEditor.svelte';
+import FilePopover from './FilePopover.svelte';
+import FileStrip from './FileStrip.svelte';
+import FindBar from './FindBar.svelte';
+
+const ROOT = { id: 'r1', kind: 'project', name: 'p1', path: 'C:\\src\\p1', readOnly: false } as RootInfo;
+const TEXT = 'one size\ntwo\nthree size\nfour\nfive\n';
+const target = (path: string): TabTarget => ({ scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path });
+
+function disk(): void {
+  const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
+  const version = { size: TEXT.length, mtimeMs: 1, tag: 't1', sha256: null };
+  const api: Partial<WorkspaceApi> = {
+    wsRoots: async () => ok([ROOT]),
+    fsStat: async (_root, paths) =>
+      ok(paths.map(() => ({ stat: { isDir: false, size: 1, version }, error: null }))),
+    fsOpenText: async () =>
+      ok(
+        openedTextBody({
+          text: TEXT,
+          meta: {
+            encoding: 'UTF-8',
+            source: 'utf8',
+            bom: false,
+            eol: 'lf',
+            finalNewline: true,
+            lossy: false,
+          },
+          version,
+          access: 'writable',
+        }),
+      ),
+    watchRoot: async () => 1,
+    wsUnwatch: async () => ok(null),
+    externalApps: async () => ok([]),
+    defaultAppAllowed: async (names) => ok(names.map((n) => !n.endsWith('.py'))),
+  };
+  useWorkspace({ ...workspaceBindings, ...api } as WorkspaceApi);
+}
+
+/** A kept file tab, and its file (read when `load`). */
+async function tabOf(path: string, load = true): Promise<{ tab: TabRef; doc: FileDoc }> {
+  const id = targetId('file', target(path));
+  layout.open(
+    { id, kind: 'file', title: path.split('/').pop() ?? path, target: target(path) },
+    { keep: true },
+  );
+  const tab = layout.tabs.find((t) => t.id === id) as TabRef;
+  const doc = files.open(tab) as FileDoc;
+  if (load) await loadDoc(doc, files);
+  return { tab, doc };
+}
+
+const open = () => layout.tabs.map((t) => t.id);
+
+/** `show` for a component whose props are an interface of its own. */
+const mountOf = <P extends object>(component: Component<P>, props: P) =>
+  show(component as unknown as Component<Record<string, unknown>>, props as Record<string, unknown>);
+
+beforeEach(() => {
+  app.projects = [project('p1', 'atlas')];
+  disk();
+});
+
+afterEach(async () => {
+  await cleanup();
+  files.prompt = null;
+  layout.forceClose(layout.tabs.map((t) => t.id));
+  app.projects = [];
+  useWorkspace(workspaceBindings);
+  useGitApi(gitBindings);
+  vi.restoreAllMocks();
+});
+
+describe('a strip’s Close tab', () => {
+  it('asks about unsaved edits, and closes a file that has none', async () => {
+    const { tab, doc } = await tabOf('src/a.rs');
+    // Edited, and then deleted by another program: autosave cannot save it.
+    doc.isDirty = true;
+    doc.deleted = true;
+    doc.conflict = 'deleted';
+    show(FileStrip, { tab, doc, mode: 'edit' });
+    await settle();
+    await click('[data-strip-do="closeTab"]');
+    expect(files.prompt?.tabs.map((t) => t.id)).toEqual([tab.id]);
+    expect(open()).toContain(tab.id);
+    // The user goes back to it: it stays, with its text.
+    await files.answer('cancel');
+    expect([open().includes(tab.id), doc.isDirty]).toEqual([true, true]);
+    doc.isDirty = false;
+    await click('[data-strip-do="closeTab"]');
+    expect(open()).not.toContain(tab.id);
+    expect(files.prompt).toBeNull();
+  });
+});
+
+describe('the popover of a file', () => {
+  it('goes to a line without typing a line break into the text', async () => {
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FilePopover, { tab, doc, mode: 'edit', name: 'a.rs' });
+    await click('[data-file-name]');
+    // Position turns into a field: it has no mark of a choice.
+    expect($('[data-fact="position"]').querySelector('svg')).toBeNull();
+    expect($('[data-fact="language"]').querySelector('svg')).not.toBeNull();
+    await click('[data-fact="position"]');
+    const field = $('input[aria-label="Go to line"]');
+    expect(document.activeElement).toBe(field);
+    (field as HTMLInputElement).value = '3';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    const enter = await press('Enter');
+    expect(enter.defaultPrevented).toBe(true);
+    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 3 } });
+    expect([doc.isDirty, (doc.buffer as Buffer).state.doc.toString()]).toEqual([false, TEXT]);
+  });
+
+  it('offers the default app only where the core lets it open the file', async () => {
+    for (const [path, offered] of [
+      ['notes.md', true],
+      ['build.py', false],
+    ] as const) {
+      const { tab, doc } = await tabOf(path, false);
+      doc.root = ROOT;
+      mountOf(FilePopover, { tab, doc, mode: 'preview', name: path });
+      await click('[data-file-name]');
+      await settle();
+      expect(document.querySelector('[data-do="default"]') !== null, path).toBe(offered);
+      await cleanup();
+    }
+  });
+});
+
+describe('the find bar', () => {
+  const editor = (buffer: Buffer, doc: FileDoc, tab: TabRef) => {
+    mountOf(CodeEditor, { buffer, tabId: tab.id, visible: true });
+    show(FindBar, {
+      buffer,
+      get find() {
+        return doc.find as NonNullable<FileDoc['find']>;
+      },
+    });
+  };
+  const field = () => document.querySelector('input[aria-label="Find"]');
+
+  it('takes the focus when it is asked for, not when its tab comes back', async () => {
+    const { tab, doc } = await tabOf('src/a.rs');
+    const buffer = doc.buffer as Buffer;
+    mountOf(CodeEditor, { buffer, tabId: tab.id, visible: true });
+    findWords.text = 'size';
+    openFind(buffer.view as NonNullable<Buffer['view']>, false);
+    show(FindBar, {
+      buffer,
+      get find() {
+        return doc.find as NonNullable<FileDoc['find']>;
+      },
+    });
+    await settle();
+    expect(document.activeElement).toBe(field());
+    // The tab hides with its bar open; meanwhile other words are looked for in another tab.
+    await cleanup();
+    buffer.apply({ selection: { anchor: 0 } });
+    findWords.text = 'three';
+    editor(buffer, doc, tab);
+    await settle();
+    expect(document.activeElement).not.toBe(field());
+    expect(buffer.state.selection.main.from).toBe(0);
+    expect(doc.find?.query.search).toBe('three');
+    // Ctrl+F again: now it is asked for.
+    openFind(buffer.view as NonNullable<Buffer['view']>, false);
+    await settle();
+    expect(document.activeElement).toBe(field());
+    findWords.text = '';
+  });
+});

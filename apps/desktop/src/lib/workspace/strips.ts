@@ -21,10 +21,14 @@ export interface StripState {
   comparing: boolean;
   /** The encoding it was read in. */
   encoding: string;
+  /** The encoding of a Save with that was not written; null: the save was in its own. */
+  tried: string | null;
   /** Its root is read-only. */
   readOnlyRoot: boolean;
   /** Its root is the file itself (one the user picked, the app's licences). */
   fileRoot: boolean;
+  /** The default app may open it (the core's answer: never programs and scripts). */
+  defaultApp: boolean;
   /** What the tab shows. */
   mode: FileMode;
 }
@@ -105,7 +109,8 @@ export function fileStrip(s: StripState): FileStripModel | null {
       tone: 'error',
       text: 'file.strip.notSaved',
       reason: REASONS[s.saveError] ?? 'file.reason.other',
-      params: { encoding: s.encoding },
+      // What could not hold the text is the encoding that was tried.
+      params: { encoding: s.tried ?? s.encoding },
       actions: ['retry'],
     };
   if (s.restored && s.isDirty)
@@ -113,7 +118,12 @@ export function fileStrip(s: StripState): FileStripModel | null {
   if (s.mode !== 'edit')
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
   if (s.status === 'tooLarge')
-    return { id: 'large', tone: null, text: 'file.strip.large', actions: ['openDefault'] };
+    return {
+      id: 'large',
+      tone: null,
+      text: 'file.strip.large',
+      actions: s.defaultApp ? ['openDefault'] : [],
+    };
   if (s.status !== 'ready') return null;
   if (s.lossy)
     return {

@@ -53,6 +53,13 @@ export function encodingText(meta: Pick<TextMeta, 'encoding' | 'bom' | 'source'>
   return meta.encoding;
 }
 
+/**
+ * The encoding a file is read in again (Reload from disk, a change on disk, Blame): the one the user
+ * chose for it (Reopen with, Save with); null: what the core guesses.
+ */
+export const chosenEncoding = (meta: Pick<TextMeta, 'encoding' | 'source'> | null): string | null =>
+  meta?.source === 'requested' ? meta.encoding : null;
+
 /** "LF", "CRLF", "Mixed". */
 export function breaksText(kind: EolKind | 'mixed'): string {
   return kind === 'mixed' ? i18n.t('file.pop.mixed') : kind.toUpperCase();

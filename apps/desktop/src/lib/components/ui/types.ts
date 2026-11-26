@@ -170,6 +170,8 @@ export interface ChipsProps<V extends string> extends Root {
   /** `tabs` switch what is shown (`controls` is its id), `radio` picks a value. */
   role?: 'tabs' | 'radio';
   controls?: string;
+  /** No room for the row: the chosen one alone, with `down`, opens a pick menu of all of them. */
+  one?: boolean;
   onchange?: (value: V) => void;
 }
 
