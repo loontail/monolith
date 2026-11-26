@@ -322,6 +322,8 @@ pub struct ClaudeAdapter {
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// One change of a settings file at a time ([`crate::settings_edit`]).
+    pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
     /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
     /// git-profiles.md 6.14); asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
@@ -365,6 +367,7 @@ impl ClaudeAdapter {
             project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            settings_locks: crate::settings_edit::SettingsLocks::default(),
             tool_env: std::sync::RwLock::new(None),
         }
     }

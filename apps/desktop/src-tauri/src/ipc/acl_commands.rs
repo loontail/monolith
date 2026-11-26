@@ -134,8 +134,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "registry_add",
     "registry_remove",
     "registry_search",
-    // ---- Permissions (sessions/permissions.rs; W3-07) ----
-    "session_permission_rules",
+    // ---- Settings files and permission rules (permission_rules.rs, settings_files.rs) ----
+    "permission_rules_list",
+    "permission_rule_remove",
+    "permission_rule_restore",
+    "tools_show_file",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",

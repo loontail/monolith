@@ -37,11 +37,16 @@ import type {
   NotifyKind,
   NotifyOutcome,
   OutgoingMessage,
-  PermissionRules,
   PlanWindow,
   PolicyView,
   ProfileId,
   ProfileView,
+  RuleRef,
+  RuleRemoved,
+  RuleRestored,
+  RulesView,
+  SettingsPlace,
+  ShownFile,
   ProjectId,
   QuitAnswer,
   QuitOutcome,
@@ -558,17 +563,24 @@ export interface ExtensionsPort {
 }
 
 /**
- * The Permissions view (W3-07; docs/design/permissions.md; ADR 0009 D1). `rules` is the call
- * of a Permissions view the user opened and that is on screen (the panel's Permissions tab,
- * Settings › Permissions): when it opens, and on its Refresh click; never from a chip, a
- * hidden chat or a timer. Read-only (roadmap L2): there is no call that writes a rule.
+ * Settings, Permissions (docs/design/permissions.md; ADR 0032): the rules of an account's settings
+ * files, and one of them taken out or put back, on a click. There is no call that adds a rule.
  */
 export interface PermissionsPort {
+  /** -> `permission_rules_list(profileId)`: reads files; no chat has to run. */
+  list(profileId: ProfileId): Promise<Result<RulesView>>;
   /**
-   * -> `session_permission_rules(sessionId)`: the rules the chat's CLI applies now; null when
-   * the chat has no ready process (nothing was asked). `tooSoon`: asked less than a second ago.
+   * -> `permission_rule_remove(profileId, rule, ownSetupConfirmed)`: that entry of that file, if the
+   * file is still what the page saw (`settingsChanged`).
    */
-  rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
+  remove(profileId: ProfileId, rule: RuleRef, ownSetupConfirmed: boolean): Promise<Result<RuleRemoved>>;
+  /** -> `permission_rule_restore(profileId, undo, ownSetupConfirmed)`: a removal of this run back. */
+  restore(profileId: ProfileId, undo: string, ownSetupConfirmed: boolean): Promise<Result<RuleRestored>>;
+  /**
+   * -> `tools_show_file(profileId, file)`: where the editor opens a project's file; null for the
+   * account's, which the core shows in its folder.
+   */
+  showFile(profileId: ProfileId, file: SettingsPlace): Promise<Result<ShownFile | null>>;
 }
 
 /**

@@ -21,12 +21,12 @@ import { library } from './library';
 import { lsp } from './lsp';
 import { mcpLibrary } from './mcpLibrary';
 import { notices } from './notices';
-import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
 import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
+import { rules } from './rules';
 import { running } from './running';
 import { projects } from './projects';
 import { search } from './search';
@@ -72,8 +72,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lifecycle,
   // What was written in the chats, for Search.
   search,
-  // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
-  permissions,
+  // Settings, Permissions: the rules of the settings files.
+  rules,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
   // Git: one repository per project (its own port, $lib/git/api).

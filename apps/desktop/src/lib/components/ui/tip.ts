@@ -8,6 +8,8 @@ export interface TipText {
   text: string;
   keys: readonly string[];
   side: Side;
+  /** Its line breaks are kept; elsewhere one is a space, so a name from data cannot add a line. */
+  lines: boolean;
 }
 
 /** Between the caps in the attribute; no cap holds it. */
@@ -18,11 +20,13 @@ export function tipProps(tip: {
   text: string;
   keys?: readonly string[];
   side?: Side;
+  lines?: boolean;
 }): Record<string, string> {
   if (tip.text === '') return {};
   const out: Record<string, string> = { 'data-tip': tip.text };
   if (tip.keys && tip.keys.length > 0) out['data-tip-keys'] = tip.keys.join(BETWEEN);
   if (tip.side && tip.side !== 'bottom') out['data-tip-side'] = tip.side;
+  if (tip.lines) out['data-tip-lines'] = '';
   return out;
 }
 
@@ -36,12 +40,13 @@ const SIDES: readonly string[] = ['top', 'bottom', 'left', 'right'] satisfies Si
 
 /** What an element's tooltip says now, or null. */
 export function readTip(el: HTMLElement): TipText | null {
-  const { tip: text, tipKeys: keys, tipSide: side } = el.dataset;
+  const { tip: text, tipKeys: keys, tipSide: side, tipLines: lines } = el.dataset;
   if (!text) return null;
   return {
     text,
     keys: keys ? keys.split(BETWEEN) : [],
     side: side && SIDES.includes(side) ? (side as Side) : 'bottom',
+    lines: lines !== undefined,
   };
 }
 

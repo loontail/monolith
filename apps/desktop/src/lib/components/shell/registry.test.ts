@@ -7,6 +7,7 @@ import { BINDABLE_ACTIONS, FIXED_ACTIONS } from '$lib/keys/actions';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { MAX_TITLE } from '$lib/layout/title';
 import { app, browser, layout, projects, ui } from '$lib/stores';
+import { commandRows, wordsOf } from '$lib/search/all';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
@@ -183,6 +184,19 @@ describe('the commands', () => {
     expect(layout.active.kind).toBe('new');
     run('settings');
     expect(ui.settings.open).toBe(true);
+  });
+
+  it('open Settings at Permissions, found by its name and by what it lists', () => {
+    const command = COMMANDS.find((c) => c.id === 'settings-permissions');
+    if (!command) throw new Error('no command');
+    expect(en[command.label]).toBe('Settings: Permissions');
+    // Search finds it by its name and by what it lists.
+    const found = (text: string) => commandRows([command], wordsOf(text), (c) => en[c.label]).length > 0;
+    expect([found('permis'), found('deny'), found('theme')]).toEqual([true, true, false]);
+    ui.settings.open = false;
+    ui.showSection('about');
+    command.run();
+    expect([ui.settings.open, ui.settings.section]).toEqual([true, 'permissions']);
   });
 });
 
