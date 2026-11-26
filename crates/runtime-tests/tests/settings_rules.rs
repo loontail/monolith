@@ -61,13 +61,19 @@ async fn a_running_chat_follows_a_rule_that_is_removed_and_put_back() {
         h.adapter.settings_apply(&by, &profile, file.clone(), Known::Now, undo, false).await.unwrap();
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), RULES, "byte for byte");
         assert!(!asked(&chat, &mut rec).await, "the rule allows it again");
-        let asked_of_it: Vec<String> = h
+        let mut asked_of_it: Vec<String> = h
             .log_events("stdin")
             .into_iter()
             .filter(|l| l["type"] == "control_request")
             .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
             .collect();
-        assert_eq!(asked_of_it, ["initialize", "get_settings"], "one launch, and nothing but its own");
+        // The launch's own reads go out together, in no fixed order (ADR 0009, CT-1 amendment).
+        asked_of_it[1..].sort();
+        assert_eq!(
+            asked_of_it,
+            ["initialize", "get_context_usage", "get_settings", "mcp_status"],
+            "one launch, and nothing but its own"
+        );
         stop_and_check(&h, &chat, &mut rec).await;
     }
 }
