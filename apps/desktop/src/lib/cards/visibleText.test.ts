@@ -7,6 +7,7 @@ import {
   isHidden,
   token,
   valueHasHidden,
+  visibleLine,
   visibleParts,
   visibleText,
 } from './visibleText';
@@ -36,6 +37,13 @@ describe('hidden and zero-width characters (BT-06)', () => {
     expect(visibleText('x\u{e0041}')).toBe('x⟨U+E0041⟩');
     expect(visibleText('\u0007')).toBe('⟨U+0007⟩');
     expect(token(0xfeff)).toBe('⟨U+FEFF⟩');
+  });
+
+  it('puts a text on one line: its line breaks as tokens too, its tabs as they are', () => {
+    expect(visibleLine('Bash(npm test)\nC:\\x\r\n\t\u202e')).toBe(
+      'Bash(npm test)⟨U+000A⟩C:\\x⟨U+000D⟩⟨U+000A⟩\t⟨U+202E⟩',
+    );
+    expect(visibleLine('plain')).toBe('plain');
   });
 
   it('splits text into plain parts and marked tokens', () => {

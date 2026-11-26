@@ -90,11 +90,7 @@
   <ContextMenu.Item onselect={() => void copyText(b.name)}>{t('git.menu.copyName')}</ContextMenu.Item>
   {#if !b.current && b.worktree === null}
     <ContextMenu.Divider />
-    <ContextMenu.Item
-      danger
-      keys="Del"
-      onselect={() => gitDialogs.open({ kind: 'deleteBranch', repo, name: b.name })}
-    >
+    <ContextMenu.Item danger keys="Del" onselect={() => void repo.act({ op: 'branchDelete', name: b.name })}>
       {t('git.menu.delete')}
     </ContextMenu.Item>
   {/if}

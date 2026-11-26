@@ -5,10 +5,10 @@
   import { tipProps } from './tip';
   import type { TipProps } from './types';
 
-  let { text, keys, side, off = false, children }: TipProps = $props();
+  let { text, keys, side, lines = false, off = false, children }: TipProps = $props();
 
   let attributes = $derived(
-    off || text === '' ? {} : { ...tipProps({ text, keys, side }), 'aria-description': text },
+    off || text === '' ? {} : { ...tipProps({ text, keys, side, lines }), 'aria-description': text },
   );
 </script>
 

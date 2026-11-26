@@ -67,6 +67,7 @@ pub mod credential;
 pub mod diff;
 pub mod discover;
 pub mod errors;
+mod exclude;
 pub mod graph;
 pub mod history;
 pub mod hosts;

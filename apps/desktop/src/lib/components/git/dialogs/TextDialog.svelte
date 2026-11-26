@@ -21,8 +21,10 @@
   const form = $props.id();
 
   let text = $state(untrack(() => value));
-  let error = $derived(text.trim() === '' ? null : (problem?.(text.trim()) ?? null));
-  let valid = $derived(text.trim() !== '' && error === null && text.trim() !== value);
+  // What it was called is no mistake: it only leaves the action off.
+  let same = $derived(text.trim() === value);
+  let error = $derived(text.trim() === '' || same ? null : (problem?.(text.trim()) ?? null));
+  let valid = $derived(text.trim() !== '' && error === null && !same);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();

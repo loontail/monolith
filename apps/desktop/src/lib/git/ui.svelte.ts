@@ -41,6 +41,8 @@ export class GitUi {
   message = $state<string | null>(null);
   /** How Pull brings the commits together (Settings, General). */
   pull = $state<'merge' | 'rebase' | null>(null);
+  /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */
+  aimed: string | null = null;
 
   /** The New branch popover at a control; a second press closes it. */
   toggleNewBranch(request: NewBranch): void {

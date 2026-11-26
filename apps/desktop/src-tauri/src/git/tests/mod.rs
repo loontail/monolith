@@ -78,6 +78,8 @@ pub struct Runs {
     count: Arc<AtomicUsize>,
     hold: Arc<Mutex<Option<&'static str>>>,
     held: Arc<AtomicUsize>,
+    /// The arguments of every process started.
+    args: Arc<Mutex<Vec<Vec<String>>>>,
 }
 
 impl Runs {
@@ -106,6 +108,13 @@ impl Runs {
         let _ = f();
         self.count() - before
     }
+
+    /// The arguments of the processes started while `f` ran (also by anything else then).
+    pub fn args_of<T>(&self, f: impl FnOnce() -> T) -> Vec<Vec<String>> {
+        let before = lock(&self.args).len();
+        let _ = f();
+        lock(&self.args)[before..].to_vec()
+    }
 }
 
 struct Counting(Runs, Box<dyn Launcher>);
@@ -113,6 +122,7 @@ struct Counting(Runs, Box<dyn Launcher>);
 impl Launcher for Counting {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
         self.0.count.fetch_add(1, Ordering::SeqCst);
+        lock(&self.0.args).push(spec.args.iter().map(|a| a.to_string_lossy().into_owned()).collect());
         if lock(&self.0.hold).is_some_and(|command| spec.args.iter().any(|a| a == command)) {
             self.0.held.fetch_add(1, Ordering::SeqCst);
             return Ok(Box::new(Held(Arc::clone(&self.0.hold))));

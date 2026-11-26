@@ -202,7 +202,8 @@ impl Ctx<'_> {
         self.view.ws.trash(&root, &there, 0).map_err(crate::workspace::fs_error)
     }
 
-    /// Files Monolith never touches among `paths`: refused.
+    /// Files Monolith never touches among `paths`, and files git reaches through a link to a
+    /// folder: refused.
     pub(super) fn refuse_hidden(&self, paths: &[String]) -> Result<(), CommandError> {
         let hidden = self.hidden();
         if let Some(p) = paths.iter().find(|p| hidden.on_disk(p.trim_end_matches('/'))) {
@@ -210,6 +211,9 @@ impl Ctx<'_> {
                 return Err(CommandError::refused("protected", "this file holds an AI sign-in and stays out"));
             }
             return Err(CommandError::refused("denied", "this file is in a place Monolith does not open"));
+        }
+        if paths.iter().any(|p| hidden.through_link(p)) {
+            return Err(invalid("not a file of the repository"));
         }
         Ok(())
     }
@@ -234,6 +238,8 @@ struct Change {
 struct Changes {
     files: Vec<Change>,
     kept: Vec<Change>,
+    /// Untracked files git reaches through a link to a folder: no part of the repository.
+    linked: bool,
     status: Status,
 }
 
@@ -252,7 +258,7 @@ fn changes(ctx: &Ctx<'_>) -> Result<Changes, GitError> {
     let status = ctx.status()?;
     let (hidden, inner) = (ctx.hidden(), ctx.o.entry.inner());
     let inside = |p: &str| inner.iter().any(|i| i.eq_ignore_ascii_case(p));
-    let (mut files, mut kept) = (Vec::new(), Vec::new());
+    let (mut files, mut kept, mut linked) = (Vec::new(), Vec::new(), false);
     let mut take = |change: Change| {
         if hidden.on_disk(&change.path) || change.from.as_deref().is_some_and(|f| hidden.named(f)) {
             kept.push(change);
@@ -268,9 +274,13 @@ fn changes(ctx: &Ctx<'_>) -> Result<Changes, GitError> {
         take(Change { path: c.path.clone(), from: c.from.clone(), staged, work, untracked: false });
     }
     for p in status.untracked.iter().map(|p| p.trim_end_matches('/')).filter(|p| !inside(p)) {
+        if hidden.through_link(p) {
+            linked = true;
+            continue;
+        }
         take(Change { path: p.to_string(), from: None, staged: false, work: true, untracked: true });
     }
-    Ok(Changes { files, kept, status })
+    Ok(Changes { files, kept, linked, status })
 }
 
 fn kept_out(files: Vec<String>) -> Option<OpNote> {
@@ -279,12 +289,14 @@ fn kept_out(files: Vec<String>) -> Option<OpNote> {
 
 /// What a stash that is to take every change (or, with `staged`, every staged one) is given:
 /// `None` when it takes them all, else every file by its name but those Monolith never touches,
-/// which stay where they are (the second list). An empty list: nothing is left to take. Git names
-/// no files of a stash of what is staged: with such a file staged it is refused, as a commit is.
+/// which stay where they are (the second list), and those of a linked folder. An empty list:
+/// nothing is left to take. Git names no files of a stash of what is staged: with such a file
+/// staged it is refused, as a commit is.
 fn stash_paths(ctx: &Ctx<'_>, staged: bool) -> Result<(Option<Vec<String>>, Vec<String>), Fail> {
     let all = changes(ctx)?;
     let kept = all.kept_out(staged);
-    if kept.is_empty() {
+    // What is staged is never in a linked folder: git stages none of it from here.
+    if kept.is_empty() && (staged || !all.linked) {
         return Ok((None, kept));
     }
     if staged {
@@ -309,18 +321,29 @@ struct Staging {
 }
 
 /// The files a stage of `paths` takes: an untracked folder is the files in it, a file that became
-/// a folder is staged as gone. `known`: the status, when it was read just now.
+/// a folder is staged as gone, and a link to a folder only as git lists it itself (git for Windows
+/// would take what a junction leads to). `known`: the status, when it was read just now.
 fn staging(ctx: &Ctx<'_>, paths: &[String], known: Option<&Status>) -> Result<Staging, Fail> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Place {
+        File,
+        Folder,
+        Link,
+    }
     let mut out = Staging::default();
     let plain: Vec<&str> = paths.iter().map(|p| p.trim_end_matches('/')).collect();
-    let folder = |path: &str| {
+    let place = |path: &str| {
         let full = ctx.dir().join(native_path(path));
-        std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir())
-            && !discover::has_git(&full)
-            && !kind_of(&full).is_ok_and(|k| k == EntryKind::DirLink)
+        if kind_of(&full).is_ok_and(|k| k == EntryKind::DirLink) {
+            Place::Link
+        } else if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) && !discover::has_git(&full) {
+            Place::Folder
+        } else {
+            Place::File
+        }
     };
-    let folders: Vec<bool> = plain.iter().map(|p| folder(p)).collect();
-    if !folders.contains(&true) {
+    let places: Vec<Place> = plain.iter().map(|p| place(p)).collect();
+    if places.iter().all(|p| *p == Place::File) {
         out.files = plain.iter().map(|p| (*p).to_string()).collect();
         return Ok(out);
     }
@@ -334,14 +357,23 @@ fn staging(ctx: &Ctx<'_>, paths: &[String], known: Option<&Status>) -> Result<St
     };
     let codes: HashMap<&str, &str> = status.changed.iter().map(|c| (c.path.as_str(), c.code.as_str())).collect();
     let hidden = ctx.hidden();
-    for (path, folder) in plain.into_iter().zip(folders) {
-        if !folder {
+    for (path, place) in plain.into_iter().zip(places) {
+        if place == Place::File {
+            out.files.push(path.to_string());
+        } else if place == Place::Link {
+            // A link git keeps as one (a symbolic link it may make), never what it leads to.
+            if !codes.contains_key(path) && !status.untracked.iter().any(|u| u == path) {
+                return Err(invalid("not a file of the repository").into());
+            }
             out.files.push(path.to_string());
         } else if codes.get(path).is_some_and(|code| code.ends_with(['D', 'T'])) {
             out.gone.push(path.to_string());
         } else if status.untracked.iter().any(|u| u.trim_end_matches('/') == path || u.starts_with(&format!("{path}/")))
         {
             for inner in ctx.git().untracked_in(ctx.dir(), path)? {
+                if hidden.through_link(&inner) {
+                    continue;
+                }
                 if hidden.on_disk(&inner) { out.kept.push(inner) } else { out.files.push(inner) }
             }
         } else {

@@ -7,8 +7,7 @@
 //!   id, never a path, and asks the workspace guard again.
 //! - [`read`]: what the views show. No read changes the git folder, reaches the network or runs
 //!   a program the repository names.
-//! - [`ops`]: operations, as data, on the user's click (hard constraint 4). [`legacy`] is the
-//!   W4-04 view's way to write until they are built.
+//! - [`ops`]: operations, as data, on the user's click (hard constraint 4).
 //! - [`folders`]: making a folder a repository, trusting one of another Windows user.
 //! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).
 //! - [`watch`]: what changes, while a view looks; [`fetcher`]: the fetch in the background the
@@ -20,7 +19,6 @@ pub mod fetcher;
 pub mod folders;
 mod journal;
 mod launcher;
-pub mod legacy;
 mod local;
 mod net;
 pub mod ops;
