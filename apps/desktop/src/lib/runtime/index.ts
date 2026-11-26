@@ -74,7 +74,6 @@ export const notConnected: Runtime = {
     list: refuse,
     removalCheck: refuse,
     remove: refuse,
-    openFolder: refuse,
   },
   usage: { view: refuse, limits: refuse, refresh: refuse, check: refuse, onChanged: () => () => {} },
   extensions: {

@@ -370,8 +370,8 @@ export interface TrustPort {
 
 /**
  * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
- * `create`, `remove` and `openFolder` run only on the user's click (C4). Monolith never
- * fetches, commits or pushes here.
+ * `create` and `remove` run only on the user's click (C4). Monolith never fetches, commits or
+ * pushes here.
  */
 export interface WorktreePort {
   /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
