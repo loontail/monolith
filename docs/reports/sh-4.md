@@ -69,6 +69,20 @@ Checks of this round, after the merges of `main` f259f9fe (BR-3) and 42ddb5e2 (A
 | Live, debug app with fake-claude (1520, 9302, `MONOLITH_HOME` of its own), built in Black | Fog chosen, then a reload: the root has `light` and the Fog ground when it first appears (a probe added over CDP); the page's process ended (`Page.crash`): the app loaded it again (`page_process`), with the look still in the session storage and Fog on the root. Real Windows PowerShell: `exit 2` puts the keys on Restart, Tab Close, Shift+Tab Restart; Ctrl+\` hides (composer) and opens on Restart; Enter starts a shell in the tab, which has the keys ("PowerShell, `<user>`") |
 | Looked at: `terminal-tabs` (hover: ellipsis before the mark, no patch, the left edge fades), `-starting` and `-failed` (the tab named "PowerShell, atlas"), `-none` (+ faint), `-ended` (no cursor, Restart has the keyboard); `ref:term` and `ref-light:term` beside the pictures, pixel columns at y 705 and 712 | the heading, the tab and the middle of + 18, 77 and 219 px from the centre's left edge, as in the reference |
 
+## Landing round (2026-11-26)
+
+`main` 6f3a5dce merged (GT-2 was in already; the new commit touches `docs/STATUS.md` only): no conflict, no Rust IPC type changed, store migrations 0001 and 0003 to 0007 and the ADR numbers unique, `git grep` for the old name empty, the lockfile as installed.
+
+| What | Result |
+|---|---|
+| Full `check.ps1` (CPU of the shared machine at 74 to 100 %) | 11 passed: fmt, clippy, deny, lint, svelte-check, js-test (2359 and 92), script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate (claude 2.1.331); cargo-test failed on a load flake, below |
+| `check.ps1 -Only cargo-test`, the fourth try | PASS (2186 passed, 8 ignored) |
+
+Load flakes, none of this package's crates; each passed alone three of three times, and in the passing run; no test was changed:
+
+- `monolith-browser` live tests, the family BP-1, BR-2 and CT-3 list: `the_browser_ends_with_a_crashed_app` (the sweep wiped 0, the folder still held), `a_clear_has_the_folder_alone` and `stopping_an_identity_ends_what_is_being_opened` (files not free), `choices_reach_what_is_being_opened` (`0x800700AA` busy), `tabs_navigate_hide_and_stop`.
+- New: `monolith-workspace` `tests/watch.rs` `batches_are_throttled_and_bursts_collapse_to_folders` ("no collapsed batch": under load the watcher's batches stayed below the burst that collapses to folders), once, in a `cargo test --workspace --no-fail-fast` run in which every other target passed. For the workspace crate's owner if it recurs.
+
 ## Deviations
 
 1. The setup tab's core call (`shell_open_setup`) is GP-4's (shell.md 6.1 "Not here"); the panel side is `openStarted(label, command)` instead of `openSetup(worktreeId)`, so the panel names no worktree API and runs no command the webview names: `command` is the caller's core call.
