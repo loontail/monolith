@@ -467,6 +467,17 @@ export const scenes = {
   'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-new-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'resize.rs'))),
+  'git-menu-ignore': tab('', async (page) => {
+    await menuOf(page, fileRow(page, 'tab', 'resize.rs'));
+    await page.getByRole('menuitem', { name: 'Ignore' }).hover();
+    await page.locator('[role="menu"]').nth(1).waitFor();
+    await pause(page, 300);
+    same('its choices', await page.locator('[role="menu"]').nth(1).getByRole('menuitem').allInnerTexts(), [
+      'This file',
+      '*.rs',
+      'This folder',
+    ]);
+  }),
   'git-menu-staged': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'README.md'))),
   'git-menu-conflict': tab('git-conflict', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-commit-file': tab('', async (page) => {
