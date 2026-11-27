@@ -202,6 +202,28 @@ describe('the list', () => {
     expect(calls).toEqual([]);
   });
 
+  it('shows the last 50 that ended; "Show all" hands the focus to the first it shows', async () => {
+    const many = (id: string) => [
+      ev(id, 'processStarted', { pid: 1 }),
+      ...Array.from({ length: 52 }, (_, i) => [
+        ev(id, 'taskStarted', {
+          taskId: `t${i}`,
+          kind: 'agent',
+          description: `Audit ${i}`,
+          background: true,
+        }),
+        ev(id, 'taskEnded', { taskId: `t${i}`, status: 'completed', summary: '' }),
+      ]).flat(),
+    ];
+    await panel(many);
+    expect(all('[data-agent-row]')).toHaveLength(50);
+    await click('[data-agents-all]');
+    const rows = all('[data-agent-row]');
+    expect(rows).toHaveLength(52);
+    expect(document.activeElement).toBe(rows[50]);
+    expect(document.querySelector('[data-agents-all]')).toBeNull();
+  });
+
   it('says what it does while the chat is read, when it cannot be read, and when nothing works', async () => {
     attach = () => new Promise(() => {});
     await panel(work, false);
