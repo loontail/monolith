@@ -114,6 +114,7 @@ describe('the viewer pages', () => {
   const COPIES: Readonly<Record<string, string>> = {
     bg: 'ground',
     panel: 'card',
+    side: 'side',
     line: 'line',
     text: 'fg-muted',
     accent: 'fg',
@@ -122,14 +123,18 @@ describe('the viewer pages', () => {
     'thumb-hover': 'thumb-hover',
   };
 
-  it.each(['pdf/viewer.css', 'model/style.css'])('%s has the app’s colours', (path) => {
+  // The PDF page's pages list stands on the side colour, as every viewer's left list.
+  it.each([
+    ['pdf/viewer.css', 8],
+    ['model/style.css', 7],
+  ] as const)('%s has the app’s colours', (path, count) => {
     const sheet = page(path).replace(/\/\*[\s\S]*?\*\//g, '');
     for (const [theme, selector] of [
       ['dark', ':root'],
       ['light', ":root[data-theme='light']"],
     ] as const) {
       const copies = block(selector, sheet);
-      expect(Object.keys(copies)).toHaveLength(7);
+      expect(Object.keys(copies)).toHaveLength(count);
       for (const [name, value] of Object.entries(copies))
         expect(value, `--${name} (${theme})`).toBe(THEMES[theme][COPIES[name] as string]);
     }

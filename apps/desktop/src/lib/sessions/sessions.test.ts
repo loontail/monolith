@@ -484,6 +484,37 @@ describe('SessionsStore', () => {
     expect(rt.trust.accept).not.toHaveBeenCalled();
   });
 
+  it('tells its listeners each trust given or taken back, and nothing that was not', async () => {
+    const revoke = vi.fn<Runtime['trust']['revoke']>(async () => ok(null));
+    const { rt } = runtime({}, { status: vi.fn(async () => ok(trust(true))), revoke });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    const heard = vi.fn();
+    const stop = store.onTrust(heard);
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    store.cancelTrust();
+    expect(heard).not.toHaveBeenCalled();
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    expect(await store.acceptTrust()).toBe(true);
+    expect(heard.mock.calls).toEqual([['p1', true]]);
+    store.askTrust('p1', 'settings', async () => undefined);
+    await settle();
+    revoke.mockResolvedValueOnce(refused('storage'));
+    expect(await store.revokeTrust()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(await store.revokeTrust()).toBe(true);
+    expect(heard.mock.calls).toEqual([
+      ['p1', true],
+      ['p1', false],
+    ]);
+    stop();
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    await store.acceptTrust();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
   it('sends the draft on the call; a refused send puts the text back', async () => {
     const { rt, send } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);

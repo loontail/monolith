@@ -436,10 +436,12 @@ export function pasteAction(clip: {
   return clip.text.trim() !== '' ? 'text' : 'attach';
 }
 
+/** A size: "512 B", "88 KB", "2.4 MB", "4.0 GB". */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 ** 3) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
 // ---------------------------------------------------------------------------------------

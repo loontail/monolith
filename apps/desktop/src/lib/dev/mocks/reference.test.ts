@@ -144,7 +144,8 @@ describe('the world of the approved picture', () => {
 
     const atlas = { projectId: ATLAS, worktreeId: null };
     const preview = await hostPort().preview('rust', atlas);
-    expect(preview).toMatchObject({ data: { folder: 'C:\\src\\atlas', trusted: true, confirmed: true } });
+    // A trusted folder: the server starts without a question (FE-4).
+    expect(preview).toMatchObject({ data: { folder: 'C:\\src\\atlas', trusted: true, needsConfirm: false } });
     const replies: unknown[] = [];
     const started = await hostPort().start(
       'rust',
@@ -155,7 +156,13 @@ describe('the world of the approved picture', () => {
     const id = started.status === 'ok' ? started.data.hostId : '';
     await hostPort().send(id, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }));
     await hostPort().send(id, JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} }));
-    expect(replies).toEqual([{ jsonrpc: '2.0', id: 1, result: { capabilities: {} } }]);
+    expect(replies).toEqual([
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        result: { capabilities: { textDocumentSync: 1, referencesProvider: true, hoverProvider: false } },
+      },
+    ]);
     expect(await hostPort().start('python', atlas, vi.fn(), vi.fn())).toMatchObject({
       error: { code: 'notInstalled' },
     });

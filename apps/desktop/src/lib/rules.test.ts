@@ -133,11 +133,10 @@ describe('a primary button', () => {
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
-    // The scan finds the primitives' own primary look, and the viewers' that still draw one.
+    // The scan finds the primitives' own primary look, so it can find a hand-made one too.
     expect(buttons.map((b) => b.path)).toEqual(
       expect.arrayContaining(['lib/components/ui/Button.svelte', 'lib/components/ui/IconButton.svelte']),
     );
-    expect(buttons.length).toBeGreaterThan(5);
     const still = buttons.filter(
       ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
     );
@@ -290,7 +289,6 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.
     expect(

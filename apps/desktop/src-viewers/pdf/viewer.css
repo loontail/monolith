@@ -1,10 +1,13 @@
 /* The PDF viewer page (W4-01). A file, not an inline <style>: the page's CSP allows inline
    styles, but nothing here needs them. Colours follow the app's themes, Black and Fog
-   (src/styles/tokens.css: ground, card, line, muted text, text, thumb; palette.test.ts). */
+   (src/styles/tokens.css: ground, card, side, line, muted text, text, thumb; palette.test.ts).
+   The pages list is a left column of 220 px on the side colour, as every viewer's left list
+   (files-editor.md 2.11); the pages end with room for the host's floating bar. */
 
 :root {
   --bg: #000000;
   --panel: #101010;
+  --side: #0a0a0a;
   --line: #232323;
   --text: #b0b0b0;
   --accent: #f5f5f5;
@@ -16,6 +19,7 @@
 :root[data-theme='light'] {
   --bg: #eef0f2;
   --panel: #f8f9fa;
+  --side: #e2e6e9;
   --line: #d0d6db;
   --text: #48515a;
   --accent: #14181c;
@@ -67,17 +71,22 @@ body {
 }
 
 body.with-thumbs #viewerContainer {
-  left: 160px;
+  left: 220px;
+}
+
+/* Room under the last page for the host's bar (40 px, 16 px from the bottom, 16 px more). */
+.pdfViewer {
+  padding-bottom: 72px;
 }
 
 #thumbs {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 160px;
+  width: 220px;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 12px 0;
-  background: var(--panel);
+  padding: 12px 0 72px;
+  background: var(--side);
   border-right: 1px solid var(--line);
 }
 
@@ -96,11 +105,12 @@ body.with-thumbs #viewerContainer {
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: 12.5px;
   cursor: pointer;
 }
 
 .thumb canvas {
-  width: 120px;
+  width: 150px;
   min-height: 60px;
   background: #fff;
   box-shadow: 0 0 0 1px var(--line);

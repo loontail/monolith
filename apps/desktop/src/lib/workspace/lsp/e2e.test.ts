@@ -208,7 +208,6 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
         return true;
       },
       openExternal: (uri) => void w.external.push(uri),
-      showMessage: (_type, message) => void w.notes.push(message),
     },
     previewEdit: (_s, edit, label) => preview(w, edit, label),
     changed: () => undefined,
@@ -287,6 +286,27 @@ suite('fake-lsp end to end', () => {
     await until('the diagnostic to go', () => w.problems.counts('p1').errors === 0);
     await w.server.stop();
     expect(w.problems.forProject('p1')).toEqual([]);
+  });
+
+  it('pulls what a server keeps for pull, after each change, beside what it pushes', async () => {
+    const w = await start(['--pull-diagnostics']);
+    const view = mainView(w);
+    const messages = () => {
+      const out: string[] = [];
+      forEachDiagnostic(view.state, (d) => out.push(d.message));
+      return out.sort();
+    };
+    // Pushed: `bad` and the TODO. Nothing to pull yet.
+    await until('the pushed diagnostics', () => messages().length === 2);
+    view.dispatch({ changes: { from: 0, insert: 'let pulled = 1;\n' } });
+    await until('the pulled one beside them', () => messages().length === 3);
+    expect(messages()).toContain('`pulled` is reported on request');
+    expect(w.problems.forProject('p1')[0]?.items.map((i) => i.code)).toContain('pull-word');
+    // The next change: the pulled list follows, the pushed one stays.
+    view.dispatch({ changes: { from: 4, to: 10, insert: 'gone' } });
+    await until('the pulled one to go', () => messages().length === 2);
+    expect(messages().some((m) => m.includes('`bad`'))).toBe(true);
+    await w.server.stop();
   });
 
   it('answers hover with Markdown for the safe renderer', async () => {
@@ -386,6 +406,7 @@ suite('fake-lsp end to end', () => {
     );
     const own = places.find((p) => p.target.path === 'src/lib.rs');
     expect((own?.columns[1] ?? 0) - (own?.columns[0] ?? 0)).toBe('helper'.length);
+    expect(w.notes).toEqual([]);
   });
 
   it('renames across open and closed files after the preview, version-checked', async () => {
@@ -488,6 +509,16 @@ suite('fake-lsp end to end', () => {
     expect(w.opened).toEqual([]);
   });
 
+  it('keeps what the server asks to show for its Output, and puts nothing over the editor', async () => {
+    const w = await start();
+    const view = mainView(w);
+    w.server.client.notification('fake/say', { type: 1, message: 'Failed to discover workspace' });
+    await until('the message', () => w.server.messages.length === 1);
+    expect(w.server.messages).toEqual([{ type: 1, text: 'Failed to discover workspace' }]);
+    expect(view.dom.querySelector('.cm-panel, .cm-lsp-message')).toBeNull();
+    expect(w.notes).toEqual([]);
+  });
+
   it('restarts once by itself after a crash, then waits for Restart', async () => {
     const w = await start(['--crash-on-open'], []);
     const path = join(dir, 'src', 'main.rs');
@@ -511,7 +542,7 @@ suite('fake-lsp end to end', () => {
       resolve: async () => null,
       displayFile: async () => null,
       extensions: () => [],
-      requests: { openFile: async () => false, openExternal: () => undefined, showMessage: () => undefined },
+      requests: { openFile: async () => false, openExternal: () => undefined },
       previewEdit: async () => ({ applied: false }),
       changed: (s) => statuses.push(s.status),
     });
@@ -537,7 +568,7 @@ suite('fake-lsp end to end', () => {
       resolve: async () => null,
       displayFile: async () => null,
       extensions: () => [],
-      requests: { openFile: async () => false, openExternal: () => undefined, showMessage: () => undefined },
+      requests: { openFile: async () => false, openExternal: () => undefined },
       previewEdit: async () => ({ applied: false }),
       changed: () => undefined,
     });

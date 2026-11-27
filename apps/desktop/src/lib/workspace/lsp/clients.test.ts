@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-// When a language server starts (W4-10): only for a language that is on, only in a trusted
-// folder, only after the user's Start (L16), and one per launch and folder; and when it ends: its
-// language is switched off, its server is another one, its folder is no longer trusted. The host
-// port is fake-lsp's when it is built; here it counts starts and never spawns.
+// When a language server starts (files-editor.md 2.15, 6.3): only for a language that is on, only in
+// a trusted folder, then at once (the switch is the consent), except a program inside the folder,
+// which waits for the user's Review; one per launch and folder. When it ends: its language is
+// switched off, its server is another one, its folder is no longer trusted. The host port is
+// fake-lsp's when it is built; here it counts starts and never spawns.
 
 import { EditorState } from '@codemirror/state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,8 @@ import type { LaunchPreview, LspHostPort } from './port';
 const fakes = vi.hoisted(() => ({
   lspListeners: [] as (() => void)[],
   languageListeners: [] as ((languages: string[]) => void)[],
+  trustListeners: [] as ((projectId: string, trusted: boolean) => void)[],
+  asked: [] as unknown[][],
   notes: [] as string[],
   on: ['rust'] as string[],
 }));
@@ -23,6 +26,10 @@ vi.mock('$lib/stores', () => ({
   links: { request: () => true },
   lsp: { listen: (l: () => void) => fakes.lspListeners.push(l) },
   notices: { push: (_k: string, text: string) => fakes.notes.push(text) },
+  sessions: {
+    askTrust: (...a: unknown[]) => void fakes.asked.push(a),
+    onTrust: (l: (projectId: string, trusted: boolean) => void) => void fakes.trustListeners.push(l),
+  },
   settings: { get: () => false },
   worktrees: { ensure: async () => undefined, byId: new Map() },
 }));
@@ -40,19 +47,24 @@ const { folderOf, LspClients } = await import('./clients.svelte');
 const stores = await import('$lib/stores');
 const { useHostPort } = await import('./port');
 
-type World = {
-  port: LspHostPort & { starts: number; stops: string[]; previews: number; confirms: string[] };
+type Knobs = {
   trusted: boolean;
+  /** The server's program lies in the folder. */
+  local: boolean;
   confirmed: boolean;
   errorCode: string | null;
 };
 
-function makePort(w: { trusted: boolean; confirmed: boolean; errorCode: string | null }) {
+type World = Knobs & {
+  port: LspHostPort & { starts: number; stops: string[]; previews: number; confirms: string[] };
+};
+
+function makePort(w: Knobs) {
   const preview = (): LaunchPreview => ({
     launch: {
       server: 'rust-analyzer',
       name: 'rust-analyzer',
-      program: 'C:\\lsp\\ra.exe',
+      program: w.local ? 'C:\\proj\\tools\\ra.exe' : 'C:\\lsp\\ra.exe',
       args: [],
       envAdditions: [],
       version: '1',
@@ -61,8 +73,9 @@ function makePort(w: { trusted: boolean; confirmed: boolean; errorCode: string |
     fingerprint: 'fp',
     folder: 'C:\\proj',
     trusted: w.trusted,
-    confirmed: w.confirmed,
-    projectLocal: false,
+    confirmed: w.local && w.confirmed,
+    projectLocal: w.local,
+    needsConfirm: w.local && !w.confirmed,
   });
   return {
     starts: 0,
@@ -80,6 +93,11 @@ function makePort(w: { trusted: boolean; confirmed: boolean; errorCode: string |
     },
     async confirm(_l: string, _f: unknown, fingerprint: string) {
       this.confirms.push(fingerprint);
+      if (!w.local)
+        return {
+          status: 'error' as const,
+          error: { kind: 'refused' as const, code: 'notNeeded', message: 'not needed' },
+        };
       w.confirmed = true;
       return { status: 'ok' as const, data: preview() };
     },
@@ -127,13 +145,14 @@ function buffer(
 
 let world: World;
 
-function setup(over: Partial<{ trusted: boolean; confirmed: boolean; errorCode: string | null }> = {}) {
-  const w = { trusted: true, confirmed: false, errorCode: null, ...over };
+function setup(over: Partial<Knobs> = {}) {
+  const w: Knobs = { trusted: true, local: false, confirmed: false, errorCode: null, ...over };
   const port = makePort(w);
   useHostPort(port as unknown as LspHostPort);
   world = { ...w, port } as unknown as World;
   Object.defineProperties(world, {
     trusted: { get: () => w.trusted, set: (v) => (w.trusted = v) },
+    local: { get: () => w.local, set: (v) => (w.local = v) },
     confirmed: { get: () => w.confirmed, set: (v) => (w.confirmed = v) },
     errorCode: { get: () => w.errorCode, set: (v) => (w.errorCode = v) },
   });
@@ -148,41 +167,24 @@ async function switched(...languages: string[]) {
   for (let i = 0; i < 5; i++) await tick();
 }
 
+/** The user trusted a folder of a project (anywhere), or took the project's trust back. */
+async function trusts(projectId: string, trusted: boolean) {
+  for (const l of fakes.trustListeners) l(projectId, trusted);
+  for (let i = 0; i < 5; i++) await tick();
+}
+
 beforeEach(() => {
   fakes.notes.length = 0;
   fakes.lspListeners.length = 0;
   fakes.languageListeners.length = 0;
+  fakes.trustListeners.length = 0;
+  fakes.asked.length = 0;
   fakes.on = ['rust'];
 });
 
 describe('starting language servers', () => {
-  it('starts nothing before the confirmation', async () => {
+  it('starts at once in a trusted folder, one server shared by files of one language', async () => {
     const clients = setup();
-    const b = buffer('main.rs');
-    await clients.attach(b);
-    expect(clients.stateOf(b.doc.key)?.kind).toBe('confirm');
-    expect(world.port.starts).toBe(0);
-    const key = clients.entryKeyOf(b.doc.key) ?? '';
-    // Not now: nothing starts, and the card can come back.
-    clients.decline(key);
-    expect(clients.stateOf(b.doc.key)?.kind).toBe('declined');
-    clients.ask(key);
-    expect(clients.stateOf(b.doc.key)?.kind).toBe('confirm');
-    expect(world.port.starts).toBe(0);
-    // A script cannot confirm: only the user's click.
-    await clients.confirm(key, { isTrusted: false });
-    expect(world.port.confirms).toEqual([]);
-    expect(world.port.starts).toBe(0);
-    // The click records exactly the fingerprint the card showed, then starts once.
-    void clients.confirm(key, { isTrusted: true });
-    await tick();
-    await tick();
-    expect(world.port.confirms).toEqual(['fp']);
-    expect(world.port.starts).toBe(1);
-  });
-
-  it('starts at once for a confirmed launch, shared by files of one language', async () => {
-    const clients = setup({ confirmed: true });
     const a = buffer('main.rs');
     const c = buffer('src/lib.rs');
     void clients.attach(a);
@@ -192,26 +194,127 @@ describe('starting language servers', () => {
     await tick();
     await tick();
     expect(world.port.starts).toBe(1);
+    expect(world.port.confirms).toEqual([]);
     expect(clients.stateOf(c.doc.key)?.kind).toBe('server');
     expect(clients.entryKeyOf(a.doc.key)).toBe(clients.entryKeyOf(c.doc.key));
+    // No card, no notice: nothing was said that the user did not ask for.
+    expect(fakes.notes).toEqual([]);
   });
 
-  it('starts nothing in an untrusted folder, and looks again after a retry', async () => {
-    const clients = setup({ trusted: false, confirmed: true });
+  it('a program inside the folder waits for the Review, and only the user’s click starts it', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('needsReview');
+    expect(world.port.starts).toBe(0);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    // A script cannot start it: only the user's click.
+    await clients.review(key, { isTrusted: false });
+    expect([world.port.confirms, world.port.starts]).toEqual([[], 0]);
+    // The click records exactly the fingerprint the dialog showed, then starts once.
+    void clients.review(key, { isTrusted: true });
+    await tick();
+    await tick();
+    expect(world.port.confirms).toEqual(['fp']);
+    expect(world.port.starts).toBe(1);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+  });
+
+  it('asks again when the command line changed since the Review showed it', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
+    port.confirm = async () => ({
+      status: 'error',
+      error: { kind: 'refused', code: 'launchChanged', message: 'changed' },
+    });
+    await clients.review(key, { isTrusted: true });
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('needsReview');
+    expect(world.port.starts).toBe(0);
+  });
+
+  it('a Start refused because the language went off meanwhile is Off, and says nothing', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
+    port.confirm = async () => ({
+      status: 'error',
+      error: { kind: 'refused', code: 'switchedOff', message: 'off' },
+    });
+    world.errorCode = 'switchedOff';
+    await clients.review(key, { isTrusted: true });
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('off');
+    expect([world.port.starts, fakes.notes]).toEqual([0, []]);
+  });
+
+  it('a Start whose confirmation cannot be kept says why, once: the server never ran', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
+    port.confirm = async () => ({
+      status: 'error',
+      error: { kind: 'storage', code: null, message: 'the database is locked' },
+    });
+    await clients.review(key, { isTrusted: true });
+    expect(clients.stateOf(b.doc.key)).toEqual({
+      kind: 'error',
+      code: 'storage',
+      message: 'the database is locked',
+    });
+    expect(fakes.notes).toEqual(['rust-analyzer did not start: the database is locked']);
+    expect(world.port.starts).toBe(0);
+  });
+
+  it('starts nothing in an untrusted folder; Trust this folder asks, and a trust starts it', async () => {
+    const clients = setup({ trusted: false });
     const b = buffer('main.rs');
     await clients.attach(b);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
     expect(world.port.starts).toBe(0);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    clients.trust(key, { isTrusted: false });
+    expect(fakes.asked).toEqual([]);
+    clients.trust(key, { isTrusted: true });
+    expect(fakes.asked.map((a) => a.slice(0, 2))).toEqual([['p1', 'lsp']]);
+    // Another project's trust is none of its.
+    await trusts('p2', true);
+    expect(world.port.previews).toBe(1);
     world.trusted = true;
-    void clients.retry();
-    await tick();
-    await tick();
+    await trusts('p1', true);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
     expect(world.port.starts).toBe(1);
   });
 
+  it('a trust given while its server runs leaves it running', async () => {
+    const clients = setup();
+    const b = buffer('main.rs');
+    void clients.attach(b);
+    for (let i = 0; i < 3; i++) await tick();
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+    await trusts('p1', true);
+    expect([world.port.starts, world.port.stops]).toEqual([1, []]);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+  });
+
+  it('a project-local server of an untrusted folder asks for trust first, then for the Review', async () => {
+    const clients = setup({ trusted: false, local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
+    world.trusted = true;
+    await trusts('p1', true);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('needsReview');
+    expect(world.port.starts).toBe(0);
+  });
+
   it('waits while its server is not there, and starts when it is', async () => {
-    const clients = setup({ confirmed: true, errorCode: 'notInstalled' });
+    const clients = setup({ errorCode: 'notInstalled' });
     const b = buffer('main.rs');
     await clients.attach(b);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('notConfigured');
@@ -224,8 +327,16 @@ describe('starting language servers', () => {
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
   });
 
+  it('a language switched off meanwhile is Off, and never asks', async () => {
+    const clients = setup({ errorCode: 'switchedOff', local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('off');
+    expect([world.port.starts, world.port.confirms]).toEqual([0, []]);
+  });
+
   it('does nothing for a language that is off, for files it does not know, or outside a project', async () => {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     fakes.on = [];
     await clients.attach(buffer('main.rs'));
     await clients.attach(buffer('notes.txt'));
@@ -235,26 +346,11 @@ describe('starting language servers', () => {
     expect(world.port.previews).toBe(0);
     expect(world.port.starts).toBe(0);
   });
-
-  it('asks again when the command line changed since the card showed it', async () => {
-    const clients = setup();
-    const b = buffer('main.rs');
-    await clients.attach(b);
-    const key = clients.entryKeyOf(b.doc.key) ?? '';
-    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
-    port.confirm = async () => ({
-      status: 'error',
-      error: { kind: 'refused', code: 'launchChanged', message: 'changed' },
-    });
-    await clients.confirm(key, { isTrusted: true });
-    expect(clients.stateOf(b.doc.key)?.kind).toBe('confirm');
-    expect(world.port.starts).toBe(0);
-  });
 });
 
 describe('a language that is switched', () => {
   it('on: files that are open get its server; off: it ends, at once', async () => {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     fakes.on = [];
     const b = buffer('main.rs');
     await clients.attach(b);
@@ -278,7 +374,7 @@ describe('a language that is switched', () => {
   });
 
   it('with another server: the running one ends, and the new one starts for the same files', async () => {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     const b = buffer('main.rs');
     void clients.attach(b);
     for (let i = 0; i < 3; i++) await tick();
@@ -291,7 +387,7 @@ describe('a language that is switched', () => {
 
   describe('that shares its server with another language', () => {
     async function shared() {
-      const clients = setup({ confirmed: true });
+      const clients = setup();
       fakes.on = ['typescript', 'javascript'];
       const ts = buffer('a.ts');
       const js = buffer('b.js');
@@ -353,7 +449,7 @@ describe('a language that is switched', () => {
     it('a trust taken back ends it once, for the files of both', async () => {
       const { clients, ts, js } = await shared();
       world.trusted = false;
-      await clients.trustChanged('p1');
+      await trusts('p1', false);
       expect(world.port.stops).toEqual(['h1']);
       expect([clients.stateOf(ts.doc.key)?.kind, clients.stateOf(js.doc.key)?.kind]).toEqual([
         'untrusted',
@@ -363,7 +459,7 @@ describe('a language that is switched', () => {
   });
 
   it('a file that is opened while the languages are read is attached once', async () => {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     const b = buffer('main.rs');
     const first = clients.attach(b);
     await switched('rust');
@@ -376,19 +472,18 @@ describe('a language that is switched', () => {
 
 describe('a project whose trust is taken back', () => {
   it('ends its servers, and they start when it is given again', async () => {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     const b = buffer('main.rs');
     void clients.attach(b);
     for (let i = 0; i < 3; i++) await tick();
     world.trusted = false;
-    await clients.trustChanged('another');
+    await trusts('another', false);
     expect(world.port.stops).toEqual([]);
-    await clients.trustChanged('p1');
+    await trusts('p1', false);
     expect(world.port.stops).toEqual(['h1']);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
     world.trusted = true;
-    void clients.trustChanged('p1');
-    for (let i = 0; i < 3; i++) await tick();
+    await trusts('p1', true);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
     expect(world.port.starts).toBe(2);
   });
@@ -396,7 +491,7 @@ describe('a project whose trust is taken back', () => {
 
 describe('what Settings says of a language', () => {
   async function running() {
-    const clients = setup({ confirmed: true });
+    const clients = setup();
     const b = buffer('main.rs');
     void clients.attach(b);
     for (let i = 0; i < 3; i++) await tick();

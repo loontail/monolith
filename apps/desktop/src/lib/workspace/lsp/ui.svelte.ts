@@ -4,6 +4,7 @@
 
 import type { EditPlan } from './edits';
 import type { CodeAction } from './protocol';
+import type { ServerMessage } from './server.svelte';
 
 /** A click's event (tests pass `{ isTrusted: true }`). */
 export interface UserEvent {
@@ -20,12 +21,14 @@ export interface PendingActions {
   at: { x: number; y: number };
   items: CodeAction[];
   resolve: (action: CodeAction | null) => void;
+  /** Gives the caret back where the menu closes without a pick. */
+  back?: () => void;
 }
 
 export class LspUi {
   preview = $state.raw<PendingPreview | null>(null);
   actions = $state.raw<PendingActions | null>(null);
-  output = $state.raw<{ name: string; text: string } | null>(null);
+  output = $state.raw<{ name: string; text: string; messages: ServerMessage[] } | null>(null);
 
   /** Shows the preview; resolves true only after the user's Apply. */
   ask(plan: EditPlan): Promise<boolean> {
@@ -44,10 +47,10 @@ export class LspUi {
     p.resolve(apply);
   }
 
-  pick(at: { x: number; y: number }, items: CodeAction[]): Promise<CodeAction | null> {
+  pick(at: { x: number; y: number }, items: CodeAction[], back?: () => void): Promise<CodeAction | null> {
     this.actions?.resolve(null);
     return new Promise((resolve) => {
-      this.actions = { at, items, resolve };
+      this.actions = { at, items, resolve, back };
     });
   }
 
