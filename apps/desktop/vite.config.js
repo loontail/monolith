@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { devCsp, devServerCsp, hmrSources } from '../../scripts/lib/dev-csp.mjs';
 import { devServerPorts } from '../../scripts/lib/dev-ports.mjs';
+import { woff2Only } from '../../scripts/lib/woff2-only.mjs';
 
 const host = process.env.TAURI_DEV_HOST;
 // MONOLITH_DEV_PORT moves Vite (and HMR to the next port) for a second app beside the
@@ -19,7 +20,8 @@ const policy = devServerCsp(tauriConf.app.security.csp, hmrSources(ports, host))
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [devCsp(policy), tailwindcss(), sveltekit()],
+  // KaTeX's fonts as woff2 alone: the webview never loads their woff and ttf copies.
+  plugins: [devCsp(policy), woff2Only(), tailwindcss(), sveltekit()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
