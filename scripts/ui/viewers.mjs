@@ -1,0 +1,185 @@
+// Scenes of a file's Preview (docs/design/redesign/files-editor.md 2.11, FE-4): one per row of the
+// viewers' table, in Black and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
+// file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
+// the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
+// (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
+// states; so does the player, which has no file protocol in the mocks. An HTML file previews
+// without the browser only where the engine shows no pages (`browser-off`).
+
+import { findInChat, mock, pause } from "./lib.mjs";
+
+/** The floating bar of a viewer (DS: radius 12, 40 high, padding 0 6). */
+const BAR = {
+  "the viewer bar": {
+    at: "[data-file-preview] [data-viewer-bar]",
+    h: 40,
+    radius: 12,
+    pad: "0px 6px",
+  },
+};
+
+/** Opens `file` of docs/previews from the chat, takes its Preview where it opens in Edit, waits for `wait`. */
+const open =
+  (file, wait, more = async () => {}) =>
+  async (page) => {
+    await pause(page, 900);
+    const span = await findInChat(
+      page,
+      page
+        .locator("[data-path-link]")
+        .filter({ hasText: `docs/previews/${file}` }),
+    );
+    await span.click();
+    await page
+      .locator("[data-file-preview], [data-file-edit]")
+      .first()
+      .waitFor({ timeout: 15_000 });
+    await preview(page);
+    await page.locator(wait).first().waitFor({ timeout: 15_000 });
+    await pause(page, 700);
+    await more(page);
+    await pause(page, 400);
+  };
+
+/** A text file shows its tree, rendering or grid behind the Preview chip. */
+const preview = async (page) => {
+  const chip = page.getByRole("tab", { name: "Preview" });
+  if (
+    (await chip.count()) > 0 &&
+    (await chip.getAttribute("aria-selected")) !== "true"
+  )
+    await chip.click();
+};
+
+/** The scene in Black and in Fog; `more` adds flags of the mocks. */
+const both = (name, run, sizes, more = "") => {
+  const at = ["demo,previews,open:m1", more].filter(Boolean).join(",");
+  return {
+    [name]: {
+      ...mock(at, run),
+      ...(sizes ? { sizes } : {}),
+    },
+    [`${name}-light`]: {
+      ...mock(`${at},theme:light`, run),
+      ...(sizes ? { sizes } : {}),
+    },
+  };
+};
+
+const VIEWERS = [
+  ["image", "chart.png", '[data-image-viewer="image"] img', BAR],
+  ["svg", "logo.svg", '[data-image-viewer="svg"] img', BAR],
+  ["picture", "scan.tiff", '[data-image-viewer="picture"] img', BAR],
+  ["media", "intro.mp4", "[data-media-viewer] [data-state-view]"],
+  ["markdown", "guide.md", "[data-markdown-viewer] article"],
+  ["tree", "package.json", '[data-json-viewer="ok"] [role="treeitem"]', BAR],
+  ["yaml", "ci.yaml", '[data-json-viewer="ok"]', BAR],
+  ["csv", "files.csv", '[data-table-viewer] [role="gridcell"]'],
+  ["log", "server.log", "[data-lines-viewer] [data-line]", BAR],
+  ["bytes", "tool.bin", "[data-hex-viewer] [data-byte]", BAR],
+  ["pdf", "spec.pdf", "[data-pdf-viewer] [data-viewer-unavailable]"],
+  ["sheet", "budget.xlsx", '[data-data-viewer="ok"] [role="gridcell"]'],
+  ["sqlite", "people.sqlite", '[data-data-viewer="ok"] [role="gridcell"]'],
+  ["parquet", "events.parquet", '[data-data-viewer="ok"] [role="gridcell"]'],
+  ["archive", "source.zip", "[data-archive-entry]", BAR],
+  ["document", "plan.docx", '[data-document-viewer="ok"]', BAR],
+  ["slides", "review.pptx", "[data-slide]", BAR],
+  ["old-office", "old.doc", "[data-office-viewer] [data-state-view]"],
+  ["locked", "locked.docx", '[data-preview-problem="encrypted"]'],
+  ["epub", "book.epub", "[data-epub-viewer] [data-viewer-unavailable]"],
+  ["notebook", "weekly.ipynb", '[data-notebook-viewer="ok"]'],
+  ["font", "sans.ttf", '[data-font-viewer]:not([data-font-viewer="loading"])'],
+  ["model", "bracket.stl", "[data-model-viewer] [data-viewer-unavailable]"],
+  ["cad", "part.step", '[data-cad-viewer="installed"]'],
+];
+
+export const scenes = {
+  ...Object.fromEntries(
+    VIEWERS.flatMap(([name, file, wait, sizes, more]) =>
+      Object.entries(
+        both(
+          `viewer-${name}`,
+          open(file, wait, more ?? (async () => {})),
+          sizes,
+        ),
+      ),
+    ),
+  ),
+
+  // HTML where the browser shows no pages (2.12): its Preview is the static viewer, which here, as
+  // the other frames, shows its state.
+  ...both(
+    "viewer-html",
+    open("page.html", "[data-html-viewer] [data-viewer-unavailable]"),
+    undefined,
+    "browser-off",
+  ),
+
+  // What a viewer's bar does and shows, a step further than opening.
+  ...both(
+    "viewer-tree-filter",
+    open(
+      "package.json",
+      '[data-json-viewer="ok"] [role="treeitem"]',
+      async (page) => {
+        await page
+          .locator("[data-json-filter] input, input[data-json-filter]")
+          .first()
+          .fill("deep");
+        await pause(page, 700);
+      },
+    ),
+    BAR,
+  ),
+  ...both(
+    "viewer-bytes-inspector",
+    open("tool.bin", "[data-hex-viewer] [data-byte]", async (page) => {
+      await page.locator('[data-hex-viewer] [data-byte="20"]').first().click();
+      await pause(page, 300);
+    }),
+    BAR,
+  ),
+  ...both(
+    "viewer-archive-entry",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      const folder = page.locator('[data-archive-entry="src"]');
+      if ((await folder.count()) > 0) await folder.click();
+      await page.locator('[data-archive-entry="src/main.rs"]').click();
+      await page
+        .locator('[data-archive-entry-view="text"]')
+        .waitFor({ timeout: 5000 });
+    }),
+    BAR,
+  ),
+  ...both(
+    "viewer-document-contents",
+    open("plan.docx", '[data-document-viewer="ok"]', async (page) => {
+      await page.locator("[data-document-contents-switch]").click();
+      await page.locator("[data-document-contents]").waitFor({ timeout: 5000 });
+    }),
+    BAR,
+  ),
+  ...both(
+    "viewer-sheet-picker",
+    open(
+      "budget.xlsx",
+      '[data-data-viewer="ok"] [role="gridcell"]',
+      async (page) => {
+        const picker = page.locator("[data-data-table]");
+        if ((await picker.count()) > 0) {
+          await picker.click();
+          await pause(page, 300);
+        }
+      },
+    ),
+  ),
+  ...both(
+    "viewer-facts",
+    open("files.csv", '[data-table-viewer] [role="gridcell"]', async (page) => {
+      await page.locator("[data-file-name]").first().click();
+      await page
+        .locator('[data-fact="viewer.fact.rows"]')
+        .waitFor({ timeout: 5000 });
+    }),
+  ),
+};

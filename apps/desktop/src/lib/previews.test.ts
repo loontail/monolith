@@ -108,6 +108,8 @@ describe('the new code builds no HTML string and loads KaTeX lazily', () => {
       './katex.ts',
       './components/markdown/*.svelte',
       './components/workspace/**/*.svelte',
+      './components/viewers/*.svelte',
+      './components/file/*.svelte',
       './components/chat/PathLink.svelte',
       './components/chat/PathMenu.svelte',
       './components/chat/rows/cards/*.svelte',
@@ -135,15 +137,15 @@ describe('the new code builds no HTML string and loads KaTeX lazily', () => {
         /innerHTML|outerHTML|DOMParser|\{@html|insertAdjacentHTML|createContextualFragment/u,
       );
       // The one frame element is W4-01's viewer frame host (checked below).
-      if (file !== './components/workspace/ViewerFrames.svelte')
+      if (file !== './components/viewers/ViewerFrames.svelte')
         expect(c, file).not.toMatch(/<object\b|<embed\b|<iframe\b|<svg\b[^>]*\bxmlns:xlink/u);
     }
-    const host = code(sources['./components/workspace/ViewerFrames.svelte'] ?? '');
+    const host = code(sources['./components/viewers/ViewerFrames.svelte'] ?? '');
     expect(host.match(/<iframe\b/gu)?.length).toBe(1);
     expect(host).toContain('sandbox="allow-scripts allow-same-origin"');
     expect(host).toContain('src={PAGE_URL[lease.page]}');
     // The image viewer shows SVG as a picture, from the root's file address.
-    const image = sources['./components/workspace/viewers/ImageViewer.svelte'] ?? '';
+    const image = sources['./components/viewers/ImageViewer.svelte'] ?? '';
     expect(image).toMatch(/<img\b/u);
     expect(image).toContain('fileUrl(root, target.path)');
   });

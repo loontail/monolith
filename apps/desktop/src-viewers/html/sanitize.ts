@@ -50,6 +50,9 @@ const DROP = [
   'param',
 ];
 
+/** Px after a document's end, where the host's bar floats. */
+export const BAR_ROOM = 72;
+
 /** The policy the nested document gets in addition to the page's (it can only narrow it). */
 export const DOC_CSP =
   "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; media-src data:; form-action 'none'";
@@ -361,6 +364,11 @@ export async function prepare(doc: Document, resolve: Resolve): Promise<Prepared
   meta.setAttribute('http-equiv', 'Content-Security-Policy');
   meta.setAttribute('content', DOC_CSP);
   head.insertBefore(meta, head.firstChild);
+  // Room after the end for the host's floating bar (files-editor.md 2.11), after the document's
+  // own styles so it is not taken back.
+  const room = doc.createElement('style');
+  room.textContent = `html::after { content: ''; display: block; height: ${BAR_ROOM}px; }`;
+  head.append(room);
 
   return {
     html: `<!doctype html>\n${doc.documentElement.outerHTML}`,

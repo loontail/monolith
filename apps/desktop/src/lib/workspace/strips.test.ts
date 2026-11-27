@@ -25,7 +25,7 @@ const CALM: StripState = {
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
 
-/** The table of files-editor.md 2.7, without the rows of FE-3 (5, 7's Ctrl+S) and FE-4 (12 to 14). */
+/** The table of files-editor.md 2.7, without the rows of FE-3 (5, 7's Ctrl+S). */
 const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [
     { conflict: 'changed', isDirty: true },
@@ -46,6 +46,15 @@ const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [{ access: 'linked' }, { id: 'linked', tone: null, actions: ['reveal'] }],
   [{ access: 'readOnlyRoot' }, { id: 'root', tone: null, actions: [] }],
   [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: ['openDefault'] }],
+  [
+    { server: { kind: 'stopped', name: 'rust-analyzer' } },
+    { id: 'serverStopped', tone: null, params: { server: 'rust-analyzer' }, actions: ['output', 'restart'] },
+  ],
+  [{ server: { kind: 'untrusted' } }, { id: 'untrusted', tone: null, actions: ['trust'] }],
+  [
+    { server: { kind: 'review', name: 'rust-analyzer' } },
+    { id: 'review', tone: null, params: { server: 'rust-analyzer' }, actions: ['review'] },
+  ],
 ];
 
 describe('the strip', () => {
@@ -74,7 +83,10 @@ describe('the strip', () => {
   });
 
   it('is the first that applies', () => {
-    const both = TABLE.filter(([s]) => s.status === undefined);
+    // One language server state at a time: the first of them is the one that matters here.
+    const both = TABLE.filter(([s]) => s.status === undefined).filter(
+      ([s], i, all) => s.server === undefined || all.findIndex(([o]) => o.server !== undefined) === i,
+    );
     for (let i = 0; i + 1 < both.length; i++) {
       const [first, model] = both[i] as (typeof TABLE)[number];
       const later = Object.assign({}, ...both.slice(i + 1).map(([s]) => s)) as Partial<StripState>;
@@ -103,6 +115,14 @@ describe('the strip', () => {
       for (const [state, model] of TABLE.slice(0, 4))
         expect(strip({ ...state, mode, isDirty: true })?.id).toBe(model.id);
     }
+  });
+
+  it('of the language server shows only in Edit, below what keeps the file from being written', () => {
+    const stopped: Partial<StripState> = { server: { kind: 'stopped', name: 'gopls' } };
+    for (const mode of ['preview', 'diff', 'blame'] as const) expect(strip({ ...stopped, mode })).toBeNull();
+    expect(strip({ ...stopped, access: 'linked' })?.id).toBe('linked');
+    expect(strip({ ...stopped, lossy: true })?.id).toBe('lossy');
+    expect(strip({ server: null })).toBeNull();
   });
 
   it('has words for everything it says and does', () => {

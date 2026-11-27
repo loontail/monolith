@@ -112,6 +112,12 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/sans.ttf': 'font',
   'docs/previews/scan.tiff': CHART,
   'docs/previews/ci.yaml': 'name: ci\n',
+  // FE-4: what the viewer frames and the player show; without the core's viewer origin and the
+  // file protocol the mocks show their states (frames not available, a file that does not play).
+  'docs/previews/intro.mp4': 'mp4',
+  'docs/previews/spec.pdf': '%PDF-1.7',
+  'docs/previews/bracket.stl': 'solid bracket\nendsolid bracket\n',
+  'docs/previews/part.step': 'ISO-10303-21;',
 };
 
 /** `data:` addresses for the mock images (the real app serves them through `monolith-fs`). */
