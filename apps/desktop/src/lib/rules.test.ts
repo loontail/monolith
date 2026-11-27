@@ -121,9 +121,13 @@ describe('a selected row', () => {
 });
 
 describe('a primary button', () => {
-  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button.
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button,
+  // also the mark of a done task in Markdown.
   it('answers the pointer wherever it is drawn', () => {
-    const drawn = components.filter(({ path }) => path !== 'lib/components/ui/Checkbox.svelte');
+    const drawn = components.filter(
+      ({ path }) =>
+        path !== 'lib/components/ui/Checkbox.svelte' && path !== 'lib/components/markdown/Blocks.svelte',
+    );
     const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
@@ -271,7 +275,7 @@ describe('the focus', () => {
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
     // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree and `Textarea` (their border is in the next string),
-    // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
+    // the panels of a dialog and of the settings window, a pick list
     // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'composer/PromptBox.svelte',
@@ -283,8 +287,6 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/FileTree.svelte',
-      'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.

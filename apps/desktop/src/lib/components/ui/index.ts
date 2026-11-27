@@ -13,6 +13,7 @@ export { default as Spinner } from './Spinner.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
 export { default as Chips } from './Chips.svelte';
+export { default as ChipToggle } from './ChipToggle.svelte';
 export { default as ColorDots } from './ColorDots.svelte';
 export { default as Radio } from './Radio.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
@@ -56,6 +57,7 @@ export { PickControl, type PickOptions } from './pick.svelte';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';
+export { default as Lightbox } from './Lightbox.svelte';
 export { default as Window } from './Window.svelte';
 
 export { default as AddRow } from './AddRow.svelte';

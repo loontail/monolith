@@ -10,7 +10,7 @@
   import { errorOf } from '$lib/git/errors';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import AuthorRing from './AuthorRing.svelte';
+  import AuthorMark from '../git-profiles/AuthorMark.svelte';
 
   interface Props {
     repoId: string;
@@ -149,7 +149,7 @@
             data-git-history-row={row.id}
           >
             <span class="min-w-0 flex-1 truncate">{visibleText(row.subject)}</span>
-            <AuthorRing name={row.author.name} email={row.author.email} />
+            <AuthorMark name={row.author.name} email={row.author.email} />
             <Tip text={fullTime(row.at)}>
               {#snippet children({ props })}
                 <span {...props} class="w-[52px] shrink-0 text-right text-faint tabular-nums">

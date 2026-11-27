@@ -19,7 +19,7 @@
   import type { GitError } from '$lib/git/api';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { RootInfo } from '$lib/ipc/bindings';
-  import RefusedFolder from '../workspace/RefusedFolder.svelte';
+  import RefusedFolder from '../files/RefusedFolder.svelte';
 
   interface Props {
     state: GitFileState;

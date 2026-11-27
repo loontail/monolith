@@ -1,0 +1,39 @@
+<script lang="ts">
+  // The rows of a profile menu (docs/design/redesign/git-profiles.md 2.0): it only picks. Rich, 322
+  // wide, with the name and e-mail under each profile; compact, 230 wide, with the label alone. The
+  // current row has the check; picking it again writes it again.
+  import { Menu } from '$lib/components/ui';
+  import type { MenuRow } from '$lib/git-profiles/model';
+  import GitProfileMark from './GitProfileMark.svelte';
+
+  interface Props {
+    form: 'rich' | 'compact';
+    rows: readonly MenuRow[];
+    current: string | null;
+    onpick: (value: string) => void;
+    /** The words over the rows: "Commit and push as". */
+    head?: string;
+    /** The last row, under a line. */
+    add?: { label: string; run: () => void };
+  }
+
+  let { form, rows, current, onpick, head, add }: Props = $props();
+</script>
+
+{#if head}<Menu.Label>{head}</Menu.Label>{/if}
+<Menu.Picks value={current} label={head}>
+  {#each rows as row (row.value)}
+    <Menu.Pick
+      value={row.value}
+      detail={form === 'rich' ? row.detail : undefined}
+      tone={row.tone}
+      onselect={() => onpick(row.value)}
+    >
+      {#snippet leading()}
+        <GitProfileMark letters={row.letters} color={row.color} size={form === 'rich' ? 28 : 24} />
+      {/snippet}
+      {row.label}
+    </Menu.Pick>
+  {/each}
+</Menu.Picks>
+{#if add}<Menu.Add onselect={add.run}>{add.label}</Menu.Add>{/if}

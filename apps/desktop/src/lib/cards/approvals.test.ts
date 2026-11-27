@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import DiffView from '$lib/components/cards/DiffView.svelte';
 import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
-import { foldsIntoRow } from '$lib/chat/view';
+import { recordOf } from '$lib/chat/records';
+import { stepAnswer, stepMark } from '$lib/chat/steps';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
 import { chatEvent } from '$lib/chat/events';
 import {
@@ -36,8 +37,6 @@ import {
   cardHeadline,
   countdown,
   folderSuggestion,
-  keyedOptions,
-  keyOption,
   optionGroups,
   permissionPayload,
   planApproval,
@@ -134,7 +133,7 @@ describe('cards say why they ask (P23, B13, G12)', () => {
 describe('requires_user_interaction (P23)', () => {
   const request = interactionCard('s1', NOW);
 
-  it('has no Enter approve and no session or always option', () => {
+  it('opens on Deny and has no session or always option', () => {
     const guard = cardGuard(request);
     expect(guard).toEqual({ keyApprove: false, denyFirst: true, why: 'interaction' });
     // Even when a session or always option slipped through, the view leaves it out.
@@ -154,15 +153,9 @@ describe('requires_user_interaction (P23)', () => {
     };
     const groups = optionGroups(withAlways, { onlyOnce: true });
     expect(groups.always).toEqual([]);
-    expect(keyOption('Enter', groups, guard)).toBeNull();
-    expect(keyOption('1', groups, guard)).toBeNull();
-    // Esc still denies.
-    expect(keyOption('Escape', groups, guard)?.option.id).toBe('deny');
     const out = html(entry(withAlways));
     expect(out).not.toContain('data-always-option');
-    expect(out).toContain('data-key-approve="false"');
     expect(out).toContain('data-opens-on="deny"');
-    expect(out).not.toMatch(/Allow once<kbd[^>]*>Enter/);
     // Deny comes first and is the default button.
     expect(out.indexOf('data-option="deny"')).toBeLessThan(out.indexOf('data-option="allow-once"'));
     expect(out).toMatch(/data-option="deny" data-default-option=""/);
@@ -260,26 +253,14 @@ describe('big diffs (CU-21)', () => {
   });
 });
 
-describe('keys only with focus (ux-audit P0-4)', () => {
-  const request = permissionCard('s1', NOW);
-  const groups = optionGroups(request);
-  const guard = cardGuard(request);
-
-  it('Enter allows once, Esc denies, 1-4 pick the approve options in order', () => {
-    expect(guard.keyApprove).toBe(true);
-    expect(keyOption('Enter', groups, guard)?.option.id).toBe('allow-once');
-    expect(keyOption('Escape', groups, guard)?.option.id).toBe('deny');
-    expect(keyedOptions(groups).map((v) => v.option.id)).toEqual(['allow-once', 'always-0']);
-    expect(keyOption('2', groups, guard)?.option.id).toBe('always-0');
-    expect(keyOption('3', groups, guard)).toBeNull();
-    expect(keyOption('a', groups, guard)).toBeNull();
-  });
-
-  it('are handled on the card itself, never on the window or the document', async () => {
-    // The card's own keydown only sees keys while focus is inside it (the source has no
-    // global key listener).
+describe('no bare key answers a card (chat.md H5)', () => {
+  it('a key answers only on one of its buttons, never on the card, the window or the document', async () => {
+    const out = html(entry(permissionCard('s1', NOW)));
+    expect(out).not.toContain('aria-keyshortcuts');
+    expect(out).not.toContain('data-key-approve');
+    expect(out).not.toContain('<kbd');
     const source = (await import('$lib/components/cards/InteractionCard.svelte?raw')).default as string;
-    expect(source).toContain('{onkeydown}');
+    expect(source).not.toContain('{onkeydown}');
     expect(source).not.toMatch(/<svelte:(window|document|body)/);
     expect(source).not.toMatch(/addEventListener\(/);
   });
@@ -490,8 +471,8 @@ describe('a card without the CLI’s own sentence reads well (F16)', () => {
   });
 });
 
-describe('an answered card folds into its tool row (ux-audit P0-4)', () => {
-  it('only when it was answered and its call is a top-level row', () => {
+describe('an answered permission stands in the step of its call (chat.md 2.19)', () => {
+  it('as how it was answered, and never as a record of its own', () => {
     const t = new ChatTimeline((run) => run());
     const ev = (kind: string, payload: SessionEvent['payload'], seq: number) => {
       const e = chatEvent({
@@ -517,13 +498,18 @@ describe('an answered card folds into its tool row (ux-audit P0-4)', () => {
       ),
       ...ev('interactionOpened', { request: request as never }, 2),
     ]);
-    const card = t.items.find((i) => i.kind === 'card');
-    if (!card) throw new Error('no card row');
-    const rowOf = (key: string) => t.get(key);
-    expect(foldsIntoRow(card, () => entry(request), rowOf)).toBe(false);
-    expect(
-      foldsIntoRow(card, () => entry(request, { status: 'answered', answeredWith: 'allow-once' }), rowOf),
-    ).toBe(true);
-    expect(foldsIntoRow(card, () => entry(request, { status: 'expired' }), rowOf)).toBe(false);
+    const call = t.get('bash1');
+    if (call?.kind !== 'tool') throw new Error('no call');
+    const step = { kind: 'call' as const, key: 'bash1', item: call };
+    const open = entry(request);
+    expect(stepMark(step, open)).toBe('waits');
+    expect(recordOf(open)).toBeNull();
+    const allowed = entry(request, { status: 'answered', answeredWith: 'allow-once' });
+    expect(stepAnswer(allowed)).toBe('allowOnce');
+    expect(recordOf(allowed)).toBeNull();
+    const denied = entry(request, { status: 'answered', answeredWith: 'deny' });
+    expect(stepAnswer(denied)).toBe('deny');
+    expect(stepMark(step, denied)).toBe('denied');
+    expect(stepAnswer(entry(request, { status: 'expired' }))).toBeNull();
   });
 });

@@ -8,7 +8,7 @@
   import type { BlameCommit } from '$lib/git/api';
   import { openCommit } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
-  import AuthorRing from './AuthorRing.svelte';
+  import AuthorMark from '../git-profiles/AuthorMark.svelte';
 
   interface Props {
     repoId: string;
@@ -43,7 +43,7 @@
     <div class="flex flex-col gap-2.5">
       <p class="font-semibold wrap-anywhere">{visibleText(commit.summary)}</p>
       <div class="flex min-w-0 items-center gap-2">
-        <AuthorRing name={commit.author.name} email={commit.author.email} bare />
+        <AuthorMark name={commit.author.name} email={commit.author.email} bare />
         <span class="min-w-0 truncate">{visibleText(commit.author.name || commit.author.email)}</span>
       </div>
       <span class="text-muted">{fullTime(commit.time)}</span>

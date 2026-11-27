@@ -9,8 +9,8 @@ import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { resolveAccount } from '$lib/accounts/resolve';
 import { chatEvent } from '$lib/chat/events';
-import { ChatTimeline, NoticeItem } from '$lib/chat/timeline.svelte';
-import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
+import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
+import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 import RefusalCard from '$lib/components/session/RefusalCard.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
@@ -26,7 +26,7 @@ const ACCOUNT_ACTIONS =
 /** Labels of accounts other than the chat's own ("Work"). */
 const OTHER_ACCOUNTS = /Personal|Client project|Old laptop/u;
 const buttons = (markup: string): string[] =>
-  [...markup.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)]
+  [...markup.matchAll(/<button(?:"[^"]*"|[^>"])*>([\s\S]*?)<\/button>/gu)]
     .map((m) =>
       (m[1] ?? '')
         .replace(/<[^>]+>/gu, '')
@@ -97,10 +97,23 @@ describe('R1: refusals and limit notices offer no account', () => {
       ev('warning', { code: 'creditsRequired', message: 'The plan’s included usage is used up.' }),
       ev('turnFailed', { subtype: 'error_during_execution', message: 'usage limit reached' }),
     ];
-    const notice = show(NoteRow, {
-      item: new NoticeItem('n1', 'notification', 'The plan’s included usage is used up.', 'warning'),
+    const failure = {
+      cause: 'limit' as const,
+      subtype: 'error_during_execution',
+      message: 'usage limit reached',
+      limit: { resetsAt: null, window: 'credits' },
+      reason: null,
+      details: '',
+    };
+    const notice = show(TurnLineRow, {
+      line: { kind: 'failed', item: new FailedItem('turn:9', 1, null, failure) },
+      account: 'Work',
+      model: 'opus',
+      movedTo: 'Personal',
+      act: () => {},
     });
     expect(notice).toContain('used up');
+    expect(notice).not.toMatch(OTHER_ACCOUNTS);
     expect(notice).not.toMatch(ACCOUNT_ACTIONS);
     expect(buttons(notice)).toEqual([]);
     const timeline = new ChatTimeline((run) => run());
@@ -148,14 +161,15 @@ describe('R1-R5: where an account can change (source scan)', () => {
     const limitUi = Object.keys(SOURCES).filter(
       (p) =>
         p.startsWith('components/') &&
-        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|Inbox/u.test(p.split('/').pop() ?? '') &&
+        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|TurnLine|Inbox/u.test(p.split('/').pop() ?? '') &&
         p.endsWith('.svelte'),
     );
     expect(limitUi).toEqual(
       expect.arrayContaining([
         'components/session/RefusalCard.svelte',
         'components/session/CapRefusal.svelte',
-        'components/chat/rows/NoteRow.svelte',
+        'components/chat/rows/TurnLineRow.svelte',
+        'components/chat/dock/ComposerNotice.svelte',
         'components/chat/panel/UsageTab.svelte',
         'components/composer/WarningBanner.svelte',
         'components/inbox/InboxView.svelte',

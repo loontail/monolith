@@ -175,6 +175,15 @@ export interface ChipsProps<V extends string> extends Root {
   onchange?: (value: V) => void;
 }
 
+export interface ChipToggleProps extends RootButton {
+  pressed?: boolean;
+  /** Its words. */
+  label: string;
+  /** Key caps in its tooltip. */
+  keys?: readonly string[];
+  onchange?: (pressed: boolean) => void;
+}
+
 export interface ColorDotsProps extends Root {
   /** #rrggbb */
   value?: string;
@@ -198,6 +207,8 @@ export interface SelectProps<V extends string> extends RootButton {
   empty?: string;
   /** The button's width in px, where there is room. */
   width?: number;
+  /** The menu's width in px, where the design gives one; else it fits its rows. */
+  menuWidth?: number;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -253,6 +264,10 @@ export interface SearchFieldProps extends Omit<
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
+  /** What is typed cannot be used: the border says so. */
+  invalid?: boolean;
+  /** Key caps in the clear button's tooltip: the key that clears too. */
+  clearKeys?: readonly string[];
   onclear?: () => void;
 }
 
@@ -602,6 +617,8 @@ export interface PickItemProps {
   more?: boolean;
   /** It is no match ("Show more"). */
   muted?: boolean;
+  /** The label is code, a query or a pattern: in the mono face. */
+  mono?: boolean;
   disabled?: boolean;
   onselect: () => void;
 }
@@ -680,6 +697,21 @@ export interface ConfirmDialogProps {
   children?: Snippet;
 }
 
+export interface LightboxProps {
+  open: boolean;
+  /** What the picture is. */
+  label: string;
+  /** Its address; null while it is found. */
+  src: string | null;
+  /** Why there is none. */
+  failed?: string | undefined;
+  onprev?: (() => void) | undefined;
+  onnext?: (() => void) | undefined;
+  onclose: () => void;
+  /** What can be done with it: icon buttons. */
+  actions?: Snippet;
+}
+
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
   /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
@@ -730,6 +762,8 @@ export interface SettingRowProps extends Plain {
   struck?: boolean;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** Its two lines close together, as a host of a Git profile has them. */
+  tight?: boolean;
   icon?: IconComponent;
   leading?: Snippet;
   value?: string;
@@ -1018,6 +1052,8 @@ export interface CodeBlockProps extends Plain {
   runs?: readonly (readonly { text: string; cls: string | null }[])[];
   /** Copies it; without it the block does. */
   oncopy?: () => void;
+  /** Under the code, inside the block. */
+  foot?: Snippet | undefined;
 }
 
 export type DiffLine =

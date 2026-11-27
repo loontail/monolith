@@ -41,6 +41,11 @@ describe('event parser registry (W2-00b)', () => {
         // W2-02f: a queued message Claude reads now (E5).
         'messagesStarted',
         'messagesRetracted',
+        // CH-1: a message from outside, and a chat that changed its account.
+        'userMessage',
+        'accountMoved',
+        'accountMoveUndone',
+        'handedOff',
         'agentThinkingProgress',
         'outputProgress',
         'toolCallStarted',

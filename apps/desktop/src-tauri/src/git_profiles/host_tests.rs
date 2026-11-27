@@ -361,6 +361,27 @@ fn a_host_row_changes_and_the_profiles_repositories_follow() {
     assert!(view.get("commitEmails").is_some() && view.get("accountEmail").is_some(), "{view}");
 }
 
+/// "Default key" of an SSH host: the key it was given goes, SSH chooses again.
+#[test]
+fn an_ssh_host_goes_back_to_the_key_ssh_chooses() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let key = monolith_core::SshKeyRef { path: "C:/keys/id_ed25519_work".into(), fingerprint: "SHA256:k".into() };
+    let row = GitHost {
+        ssh: Some(monolith_core::SshAuth { user: "git".into(), port: Some(2222), key: Some(key) }),
+        checked_at: Some(Timestamp(1)),
+        ..host_row(&work, HostKind::Ssh, "git.example.com", SignInMethod::SshKey, false)
+    };
+    h.put(&row);
+    let git = h.git();
+    let patch = GitHostPatch { key_id: Some(String::new()), ..Default::default() };
+    let saved = h.ids.update_host(&git, &h.f.view, &row.id, &patch).unwrap();
+    let ssh = saved.profile.hosts[0].host.ssh.clone().unwrap();
+    assert_eq!((ssh.user.as_str(), ssh.port, ssh.key), ("git", Some(2222), None));
+    // The next look is due: the sign-in is another one now.
+    assert_eq!(h.row(&row.id).checked_at, None);
+}
+
 #[test]
 fn a_look_at_a_sign_in_comes_at_most_every_five_minutes() {
     let Some(h) = Hosted::new() else { return };

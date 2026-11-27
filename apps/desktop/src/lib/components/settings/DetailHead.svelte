@@ -16,6 +16,7 @@
     rename,
     renaming = $bindable(false),
     menu,
+    menuLabel,
   }: {
     media: Snippet;
     title: string;
@@ -33,6 +34,8 @@
     renaming?: boolean;
     /** Its rows. */
     menu?: Snippet;
+    /** The name of the menu's button, where "More" says too little. */
+    menuLabel?: string;
   } = $props();
 
   const t = i18n.t;
@@ -61,7 +64,10 @@
     if (!renaming || !rename) return;
     value = rename.value;
     problem = null;
-    void tick().then(() => field?.select());
+    void tick().then(() => {
+      field?.focus();
+      field?.select();
+    });
   });
 
   /** The field closes; after Enter or Esc the focus goes back, before the field is gone. */
@@ -116,7 +122,7 @@
   }
 </script>
 
-<div bind:this={head} class="flex min-w-0 items-center gap-3" data-detail-head>
+<div bind:this={head} class="flex min-w-0 items-center gap-2" data-detail-head>
   <span class="flex shrink-0">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
@@ -154,7 +160,7 @@
     <Menu.Root kind="action">
       <Menu.Trigger>
         {#snippet child({ props })}
-          <IconButton {...props} label={t('ui.more')} icon={Ellipsis} iconSize={16} />
+          <IconButton {...props} label={menuLabel ?? t('ui.more')} icon={Ellipsis} iconSize={16} />
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="end">{@render menu()}</Menu.Content>
