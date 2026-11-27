@@ -2,7 +2,7 @@
   // A table's rows as a grid (W3-06b, W5-05; files-editor.md 2.11): CSV and TSV, sheets, database
   // tables. Only the rows in view are in the page, so millions of rows scroll like a few. Cells are
   // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text.
-  import { fullText } from '$lib/components/ui';
+  import { fullText, scrollStop } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
@@ -49,8 +49,9 @@
 </script>
 
 <div
-  class="relative min-h-0 flex-1 overflow-auto font-mono text-caption"
+  class="relative min-h-0 flex-1 overflow-auto font-mono text-caption focus-inset"
   bind:clientHeight={height}
+  {@attach scrollStop}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   role="grid"
   aria-rowcount={total + 1}
