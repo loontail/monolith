@@ -71,9 +71,9 @@ pub struct ChatOptions {
     /// `foldersChanged` event) and shrinks through `session_remove_folder`.
     #[serde(default)]
     pub add_dirs: Option<Vec<String>>,
-    /// The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
-    /// written into every launch's generated settings; changed only through
-    /// `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+    /// The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+    /// into every launch's generated settings; changed only through
+    /// `session_extensions_choose` (`None`: none).
     #[serde(default)]
     pub extensions: Option<monolith_core::ExtensionChoices>,
 }
@@ -260,10 +260,8 @@ pub async fn session_apply_settings(
     });
     Ok(SettingsResult {
         applied: result.applied.as_str().to_string(),
-        effective: result.effective.map(|EffectiveSettings { effort, ultracode, ultracode_available }| EffectiveView {
-            effort,
-            ultracode,
-            ultracode_available,
+        effective: result.effective.map(|EffectiveSettings { effort, ultracode, ultracode_available, .. }| {
+            EffectiveView { effort, ultracode, ultracode_available }
         }),
         options,
     })

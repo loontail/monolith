@@ -5,7 +5,7 @@
   // In a narrow composer it is the percentage only, the sentence in its tooltip: Send and Stop never
   // leave the box (2.9).
   import { Button, Tip } from '$lib/components/ui';
-  import { CONTEXT_LOW, contextFill, contextLeft } from '$lib/chat/usage';
+  import { contextUse } from '$lib/context/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -15,12 +15,10 @@
   const t = i18n.t;
   const width = composerWidth();
 
-  let usage = $derived(session.timeline.usage);
-  let left = $derived(
-    usage ? contextLeft(contextFill(usage, session.timeline.contextReport?.report ?? null)) : null,
-  );
-  let shown = $derived(left !== null && left <= CONTEXT_LOW && !session.timeline.compacting);
-  let percent = $derived(Math.round((left ?? 0) * 100));
+  // The Context panel's own figure (its Usage bar), so both say the same.
+  let use = $derived(contextUse(session.timeline.usage, session.timeline.contextReport));
+  let shown = $derived(use?.low === true && !session.timeline.compacting);
+  let percent = $derived(Math.round((use?.left ?? 0) * 100));
   let words = $derived(t('composer.contextLeft', { percent }));
   let short = $derived(width() < NARROW.context);
 </script>

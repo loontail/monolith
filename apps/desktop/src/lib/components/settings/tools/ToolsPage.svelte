@@ -1,0 +1,192 @@
+<script lang="ts">
+  // Settings, Tools (docs/design/redesign/context-tools.md 2.7): an account's MCP servers, skills,
+  // plugins and hooks, each with its switch and its menu, and Add. The rows are read from the files
+  // when the page opens; Claude Code runs only for a click. Until the accounts are known it says so,
+  // and where they could not be read, why. A file that cannot be read stands above the groups (a
+  // `.mcp.json` in MCP servers); what was read of the others is listed.
+  import { untrack } from 'svelte';
+  import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
+  import { visibleLine } from '$lib/cards/visibleText';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { FileProblem } from '$lib/runtime/types';
+  import { accounts, settingsAccount, tools, ui } from '$lib/stores';
+  import { fileName, problemText, refusalText } from '$lib/tools/file';
+  import { GROUP_EMPTY, GROUP_LABEL, GROUPS, grouped } from '$lib/tools/model';
+  import { problemKey } from '$lib/tools/store.svelte';
+  import AccountSelect from '../../accounts/AccountSelect.svelte';
+  import Late from '../Late.svelte';
+  import RowState from '../RowState.svelte';
+  import SettingsPage from '../SettingsPage.svelte';
+  import AddDialog from './add/AddDialog.svelte';
+  import PluginOptionsDialog from './PluginOptionsDialog.svelte';
+  import RemoveDialog from './RemoveDialog.svelte';
+  import ServerSignInDialog from './ServerSignInDialog.svelte';
+  import ToolRow from './ToolRow.svelte';
+  import UpdateDialog from './UpdateDialog.svelte';
+
+  const t = i18n.t;
+
+  // A link may name the account ("Manage tools" of the Context panel).
+  $effect(() => {
+    const asked = ui.settings.focus?.account;
+    if (asked === undefined) return;
+    settingsAccount.pick(asked);
+    ui.focusTaken();
+  });
+
+  let id = $derived(settingsAccount.current?.profile.id ?? null);
+  $effect(() => {
+    const account = id;
+    if (account === null) return;
+    untrack(() => void tools.open(account));
+  });
+  $effect(() => () => tools.close());
+
+  let groups = $derived(grouped(tools.view));
+  /** The first read of the account; later ones leave the rows. */
+  let reading = $derived(tools.view === null && tools.error === null);
+  let fileProblems = $derived((tools.view?.problems ?? []).filter((p) => p.file.kind !== 'mcpJson'));
+  let serverProblems = $derived((tools.view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson'));
+  let retrying = $state(false);
+  const STATE = 'in-data-card:min-h-[53px] in-data-card:px-3.5';
+  /** A row of its own in a group: as high as a tool's. */
+  const ROW = 'min-h-[53px]';
+
+  async function readAccounts(): Promise<void> {
+    retrying = true;
+    await accounts.load();
+    retrying = false;
+  }
+</script>
+
+<SettingsPage title={t('settings.nav.tools')}>
+  {#snippet actions()}
+    {#if id !== null}
+      <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} />
+      <Button variant="primary" onclick={() => tools.startAdd()} data-tools-add>{t('tools.add')}</Button>
+    {/if}
+  {/snippet}
+  {#if id === null}
+    {#if !accounts.ready}
+      <Late><LoadingState scale="page" /></Late>
+    {:else if accounts.failed !== null}
+      <CardList density="settings" data-tools-accounts>
+        <RowState
+          label={t('settings.nav.aiAccounts')}
+          busy={retrying}
+          failed={accounts.failed.message}
+          onretry={() => void readAccounts()}
+        />
+      </CardList>
+    {:else}
+      <CardList density="settings" data-tools-accounts>
+        <SettingRow label={t('tools.noAccounts')}>
+          <Button size="sm" onclick={() => ui.showSection('aiAccounts')}>{t('tools.addAccount')}</Button>
+        </SettingRow>
+      </CardList>
+    {/if}
+  {:else}
+    {#if tools.error}
+      <CardList density="settings" data-tools-error>
+        <ErrorState
+          scale="row"
+          class={STATE}
+          text={t('tools.notRead', { reason: tools.error.message })}
+          actions={[{ label: t('ui.tryAgain'), busy: tools.reading, onclick: () => void tools.read() }]}
+        />
+      </CardList>
+    {/if}
+    {#if fileProblems.length > 0}
+      <CardList density="settings" data-tools-problems>
+        {#each fileProblems as problem (problemKey(problem))}
+          {@render unreadable(problem)}
+        {/each}
+      </CardList>
+    {/if}
+    <!-- Not read at all: nothing is said of the groups. -->
+    {#each tools.error && !tools.view ? [] : GROUPS as group (group)}
+      <CardList
+        label={t(GROUP_LABEL[group])}
+        density="settings"
+        data-tools-group={group}
+        data-setting-row="tools-{group}"
+      >
+        {#if reading}
+          <LoadingState scale="row" class={STATE} text={t('tools.reading')} />
+        {:else}
+          {#if group === 'server'}
+            {#each serverProblems as problem (problemKey(problem))}
+              {@render unreadable(problem)}
+            {/each}
+            {#if tools.view && tools.view.serversCheckedAt === null}
+              {@render unchecked()}
+            {/if}
+          {/if}
+          {#each groups[group] as row (row.id)}
+            <ToolRow {row} rows={groups[group]} />
+          {/each}
+          {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
+            <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
+          {/if}
+        {/if}
+      </CardList>
+    {/each}
+    {#if tools.view?.truncated}
+      <p class="text-label text-muted" data-tools-truncated>{t('tools.truncated')}</p>
+    {/if}
+  {/if}
+</SettingsPage>
+
+<RemoveDialog />
+<PluginOptionsDialog />
+<UpdateDialog />
+<ServerSignInDialog />
+<AddDialog />
+
+{#snippet unchecked()}
+  <!-- As high as a tool's row, and its button stays while the check runs (the focus stays on it). -->
+  <SettingRow
+    label={tools.checking ? t('tools.checking') : t('tools.notChecked')}
+    tone={tools.checking ? 'fg' : 'muted'}
+    detail={tools.checkError ? tools.checkError.message : undefined}
+    detailTone="error"
+    class={ROW}
+    data-tools-unchecked
+  >
+    <Button
+      variant="quiet"
+      size="sm"
+      busy={tools.checking}
+      onclick={(event) => void tools.check(event)}
+      data-tools-check
+    >
+      {t('tools.check')}
+    </Button>
+  </SettingRow>
+{/snippet}
+
+{#snippet unreadable(problem: FileProblem)}
+  {@const managed = problem.scope.kind === 'managed'}
+  {@const ofAccount = problem.scope.kind === 'user'}
+  {@const failed = tools.problemErrors.get(problemKey(problem))}
+  <SettingRow
+    label={problemText(t, problem)}
+    tip={visibleLine(problem.place)}
+    tone="error"
+    detail={failed ? refusalText(t, problem, failed) : undefined}
+    detailTone="error"
+    class={ROW}
+    data-file-problem={problem.code}
+  >
+    {#if !managed}
+      <Button
+        variant="quiet"
+        size="sm"
+        aria-label={`${t(ofAccount ? 'tools.file.showInFolder' : 'tools.file.open')}: ${fileName(t, problem)}`}
+        onclick={(event) => void tools.showProblem(problem, event)}
+      >
+        {t(ofAccount ? 'tools.file.showInFolder' : 'tools.file.open')}
+      </Button>
+    {/if}
+  </SettingRow>
+{/snippet}

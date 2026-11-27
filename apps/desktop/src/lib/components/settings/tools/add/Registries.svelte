@@ -1,0 +1,80 @@
+<script lang="ts">
+  // The registries a search may ask (context-tools.md 2.8): a small menu beside the field. Each is off
+  // until the user turns it on; the user's own can be added and removed. Turning one on contacts
+  // nothing: a registry is asked only by a search.
+  import { Button, IconButton, Input, Popover, Switch } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
+  import { visibleLine } from '$lib/cards/visibleText';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { ServerAdd } from '$lib/tools/add.svelte';
+  import { failureText } from '$lib/tools/errors';
+
+  let { flow }: { flow: ServerAdd } = $props();
+
+  const t = i18n.t;
+  let open = $state(false);
+  let url = $state('');
+
+  $effect(() => {
+    if (open && flow.registries === null) void flow.loadRegistries();
+  });
+
+  async function add(event: MouseEvent): Promise<void> {
+    if (await flow.addRegistry('', url.trim(), event)) url = '';
+  }
+</script>
+
+<Popover.Root bind:open>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <Button {...props} variant="ghost" size="sm" chevron data-tools-registries>
+        {t('tools.server.registries')}
+      </Button>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content width={320} pad="info" align="end" label={t('tools.server.registries')}>
+    <div class="grid gap-2" data-tools-registries-list>
+      {#each flow.registries ?? [] as registry (registry.id)}
+        {@const name = visibleLine(registry.name)}
+        <div class="flex min-h-8 min-w-0 items-center gap-2" data-registry={registry.id}>
+          <span class="min-w-0 flex-1 truncate">{name}</span>
+          <Switch
+            checked={registry.on}
+            label={t('tools.registries.use', { name })}
+            busy={flow.savingRegistry}
+            onchange={(on, event) => void flow.setRegistry(registry.id, on, event)}
+          />
+          {#if registry.custom}
+            <IconButton
+              icon={X}
+              iconSize={15}
+              size="sm"
+              label={t('tools.registries.remove', { name })}
+              onclick={(event) => void flow.removeRegistry(registry.id, event)}
+            />
+          {/if}
+        </div>
+      {/each}
+      <div class="flex min-w-0 items-center gap-2">
+        <Input
+          size="sm"
+          class="min-w-0 flex-1"
+          bind:value={url}
+          aria-label={t('tools.registries.url')}
+          placeholder={t('tools.registries.url')}
+          spellcheck="false"
+        />
+        <Button
+          size="sm"
+          disabled={url.trim() === '' || flow.savingRegistry}
+          onclick={(e: MouseEvent) => void add(e)}
+        >
+          {t('tools.registries.add')}
+        </Button>
+      </div>
+      {#if flow.registriesError}
+        <p class="text-error wrap-anywhere" role="alert">{failureText(t, null, flow.registriesError)}</p>
+      {/if}
+    </div>
+  </Popover.Content>
+</Popover.Root>

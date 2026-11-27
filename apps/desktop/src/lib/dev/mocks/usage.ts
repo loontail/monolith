@@ -1,11 +1,12 @@
-// DEV ONLY. Context usage (W3-05) and the accounts' plan limits (AS-2): an open Usage view's reads (D1)
-// answer with the context breakdown and the applied effort, once per finished turn of the chat, as the
-// runtime bounds them; "Check" answers with fresh plan windows. Nothing here is real data; paths use
-// placeholders.
+// DEV ONLY. Context usage (W3-05) and the accounts' plan limits (AS-2): an open Context panel's
+// reads (D1) answer with the context breakdown and the applied effort, once per finished turn of the
+// chat, as the runtime bounds them; "Check" answers with fresh plan windows. Nothing here is real
+// data; paths use placeholders.
 
 import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
 import type { AccountLimits, PlanWindow, ProfileId } from '$lib/runtime/types';
+import { refBreakdown } from './context';
 import { fail, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import type { MockSession, MockWorld } from './world';
@@ -125,10 +126,13 @@ function record(world: MockWorld, id: ProfileId): AccountLimits | null {
 
 /** Per chat, the finished turns at the last view read (the runtime's bound, D1). */
 const lastRead = new Map<string, number>();
+/** Chats whose last breakdown read was refused: Try again may read it once more. */
+const refused = new Set<string>();
 
 export const usage: MockArea = {
   flags: {
-    'usage-high': "m1's context is at 92% of its window (the ring turns amber)",
+    'usage-high': "m1's context is at 92% of its window (Used turns amber)",
+    'usage-refuse': 'Claude Code answers the Context panel’s read of the context with an error',
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
     'acc-limits-none': 'no plan windows were reported',
     'acc-limits-old': 'the plan windows are a day old, and one has reset since',
@@ -138,7 +142,7 @@ export const usage: MockArea = {
     'acc-limits-unreported': 'Claude Code reports no plan windows when they are checked',
     'acc-limits-checking': '"Check" never ends',
     'usage-report': 'm1 ends with typed /context and /usage answers (tables)',
-    'usage-read': "m1's history holds a context breakdown an earlier Usage view read",
+    'usage-read': "m1's history holds a context breakdown an earlier read of the Context panel",
   },
   seed: (world) => {
     const f = world.flags;
@@ -230,20 +234,39 @@ export const usage: MockArea = {
       usage: {
         // D1: one breakdown and one settings read on open and per finished turn, as the
         // runtime bounds them; nothing while the chat does not run.
-        view: async (sessionId) => {
+        view: async (sessionId, again) => {
           const s = world.sessions.get(sessionId);
-          if (!s?.running) return ok([]);
+          if (!s?.running) return ok({ asked: [], failed: [] });
           const turns = turnsOf(s);
-          if (lastRead.get(sessionId) === turns) return ok([]);
+          if (lastRead.get(sessionId) === turns && !(again && refused.has(sessionId)))
+            return ok({ asked: [], failed: [] });
           lastRead.set(sessionId, turns);
           await wait(180);
-          s.emit('contextUsageReported', breakdown(Math.max(1_200, contextOf(s) - 20_000)));
+          // `usage-refuse`: Claude Code answers the breakdown with an error, every time.
+          if (world.flags.has('usage-refuse')) {
+            refused.add(sessionId);
+            return ok({
+              asked: ['get_context_usage'],
+              failed: [
+                {
+                  subtype: 'get_context_usage',
+                  error: { kind: 'refused', code: 'controlRequestRefused', message: 'not available' },
+                },
+              ],
+            });
+          }
+          refused.delete(sessionId);
+          s.emit(
+            'contextUsageReported',
+            world.flags.has('ref') ? refBreakdown() : breakdown(Math.max(1_200, contextOf(s) - 20_000)),
+          );
           const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
           s.emit('settingsReported', {
             effort: capped ? 'high' : (s.options.effort ?? 'medium'),
             ultracode: false,
+            sources: ['account', 'project', 'local'],
           });
-          return ok(['get_context_usage', 'get_settings']);
+          return ok({ asked: ['get_context_usage', 'get_settings'], failed: [] });
         },
         limits: async () => {
           if (world.flags.has('acc-limits-loading')) await new Promise(() => {});

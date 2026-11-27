@@ -339,7 +339,8 @@ impl ClaudeAdapter {
             commands: Mutex::new(stream::extensions::CommandFold::default()),
             outputs: Mutex::new(HashMap::new()),
             read_rates: Mutex::new(HashMap::new()),
-            mcp_last: Mutex::new(None),
+            servers: Mutex::new(Default::default()),
+            probe: req.probe,
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -380,6 +381,38 @@ impl ChatShared {
             }
         }
         self.launch_now().await
+    }
+
+    /// Waits (at most `chat_ready_wait`) until the process is ready; refused when it was refused or
+    /// ended meanwhile.
+    async fn settled_launch(&self, proc: &Proc) -> Result<(), CoreError> {
+        if !*proc.ready.borrow() {
+            let mut rx = proc.ready.subscribe();
+            let mut exited = proc.exited.clone();
+            let _ = tokio::time::timeout(self.options.chat_ready_wait, async {
+                loop {
+                    if *rx.borrow() || *exited.borrow() {
+                        break;
+                    }
+                    tokio::select! {
+                        r = rx.changed() => if r.is_err() { break },
+                        r = exited.changed() => if r.is_err() { break },
+                    }
+                }
+            })
+            .await;
+        }
+        {
+            let st = lock(&self.state);
+            if st.hold_error {
+                let reason = st.reason.clone().unwrap_or_else(|| "notRunning".into());
+                return Err(policy(&reason, "the chat's process was refused or ended before it could take anything"));
+            }
+        }
+        if *proc.exited.borrow() {
+            return Err(policy("notRunning", "the chat's process ended before it could take anything"));
+        }
+        Ok(())
     }
 
     async fn launch_now(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
@@ -517,6 +550,7 @@ impl ChatShared {
         extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
+        let tools_epoch = self.adapter.tools_epoch(&req.start.profile.id);
         let prepared = self.adapter.prepare(&req, &extra, settings_ultracode, Some(&choices)).await?;
         let own_hooks = self.own_hook_events(prepared.hook_route, &req.start.profile, report.items).await;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
@@ -607,6 +641,7 @@ impl ChatShared {
         };
         let proc = Arc::new(Proc {
             generation,
+            started_at: now(),
             pid,
             child: Arc::clone(&child),
             stdin: Mutex::new(stdin),
@@ -622,7 +657,7 @@ impl ChatShared {
             files_checked_at: Mutex::new(now()),
             tampered: AtomicBool::new(false),
             initialize_id: self.next_id("init"),
-            launch_readback: AtomicBool::new(false),
+            launch_reads: Mutex::new(Default::default()),
             view_reads: Mutex::new(Default::default()),
             mcp_watch: Mutex::new(Default::default()),
             capabilities: Mutex::new(None),
@@ -633,6 +668,7 @@ impl ChatShared {
             tool_env,
             tool_env_changed: AtomicBool::new(false),
             choices: Mutex::new(choices.clone()),
+            tools_epoch,
             fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone(), moved }),
             fork_checked: AtomicBool::new(false),
         });
@@ -661,7 +697,6 @@ impl ChatShared {
             return Err(AdapterError::Io(e.to_string()));
         }
 
-        let ts = now();
         let mut initial = vec![app_event(
             &session_id,
             EventKind::ProcessStarted,
@@ -686,14 +721,13 @@ impl ChatShared {
                 "bypass": bypass.payload(),
                 // W3-07: the plugin's Elicitation hook was registered (else no plugin).
                 "elicitationHook": hook_route,
-                // W3-02b: how many extension choices this launch wrote.
+                // How many extension choices this launch wrote.
                 "extensionChoices": choices.count(),
                 // A fork launch: a branch's parent (W3-12), or a moved chat's conversation in
                 // this account's copy (`move`, accounts-settings.md 6.6.3).
                 "fork": fork.as_ref().map(|source| json!({ "source": source, "move": moved })),
             }),
         )];
-        initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
         initial.extend(policy_events);
         *lock(&self.policy) = Some(policy);
         self.publish(initial);
@@ -761,7 +795,7 @@ impl ChatShared {
 
     /// An init that loaded plugins: the hook events they handle too are theirs as well.
     async fn note_plugin_hooks(&self, events: &[Event]) {
-        let init = events.iter().find(|e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "init");
+        let init = stream::init_event(events).filter(|e| e.kind == EventKind::VendorSessionStarted);
         let Some(plugins) = init.and_then(|e| e.payload["loadedPlugins"].as_array()) else { return };
         let paths: Vec<PathBuf> = plugins.iter().filter_map(|p| p["path"].as_str()).map(PathBuf::from).collect();
         let own = lock(&self.mapper).own_hook_events().to_vec();
@@ -799,14 +833,21 @@ impl ChatShared {
         lock(&self.commands).take(&mut events, ts);
         self.keep_attachments(mapped.attachments, &mut events).await;
         self.note_plugin_hooks(&events).await;
+        self.note_init_servers(proc, &events);
+        let quiet = match &mapped.control {
+            Some(ControlIn::Response { request_id, .. }) => {
+                lock(&proc.outgoing).get(request_id).is_some_and(|request| request.quiet)
+            }
+            _ => stream::hooks::is_frame(&v),
+        };
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
         let mut settings_lost: Option<String> = None;
         let mut fork_failed = false;
         {
             let mut st = lock(&self.state);
-            // Hooks that run in an idle chat keep its process up no longer.
-            if !stream::hooks::is_frame(&v) {
+            // Hooks that run in an idle chat and the launch's reads keep its process up no longer.
+            if !quiet {
                 st.last_activity = ts;
             }
             for sig in &mapped.signals {
@@ -1012,7 +1053,7 @@ impl ChatShared {
                 && !proc.refused.load(Ordering::Acquire),
             turn: st.turn_running,
             open_cards: st.pending.len(),
-            control_requests: lock(&proc.outgoing).len(),
+            control_requests: lock(&proc.outgoing).values().filter(|request| !request.quiet).count(),
             background_tasks: st.background,
             ambient_tasks: st.ambient,
             running_tasks: st.running_tasks,
@@ -1327,8 +1368,8 @@ async fn finish(
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
     lock(&shared.progress).clear();
     out.extend(lock(&shared.commands).flush(ts));
-    for (_, tx) in lock(&proc.outgoing).drain() {
-        let _ = tx.send(Err(ControlError::Ended));
+    for (_, request) in lock(&proc.outgoing).drain() {
+        let _ = request.answer.send(Err(ControlError::Ended));
     }
     hub.unsubscribe(&shared.id);
     proc.child.terminate();
@@ -1387,6 +1428,19 @@ impl ChatSession {
         self.shared.ensure_running().await.map(|_| ())
     }
 
+    /// Starts the chat's process without a message, on the user's click (Start in the Context
+    /// panel): the launch of a send, with its refusals. Nothing is written but the launch's own
+    /// requests; the idle ceiling ends the process like any other.
+    pub async fn wake(&self, by: &UserAction) -> Result<(), CoreError> {
+        let _one = self.shared.launch_lock.lock().await;
+        tracing::info!(session = %self.id, by = by.command(), "waking the chat");
+        if lock(&self.shared.state).faulted {
+            return Err(policy("internalError", "Monolith hit an internal error in this chat"));
+        }
+        let proc = self.shared.ensure_running().await?;
+        self.shared.settled_launch(&proc).await
+    }
+
     /// Waits up to `timeout` until no process runs.
     pub async fn wait_stopped(&self, timeout: Duration) -> bool {
         let Some(proc) = self.shared.current() else { return true };
@@ -1421,39 +1475,11 @@ impl ChatSession {
         if lock(&self.shared.state).faulted {
             return Ok(SentMessage { outcome: SendOutcome::Held("internalError".into()), item_id: None });
         }
-        // A process launched before the bypass opt-in changed restarts now, if it may close
-        // (ADR 0011: "restarts at the next message").
-        self.shared.restart_for_bypass().await;
+        // A process launched before its bypass opt-in, its choices or the account's tools
+        // changed restarts now, if it may close.
+        self.shared.restart_if_needed().await;
         let proc = self.shared.ensure_running().await?;
-        if !*proc.ready.borrow() {
-            let mut rx = proc.ready.subscribe();
-            let mut exited = proc.exited.clone();
-            let _ = tokio::time::timeout(self.shared.options.chat_ready_wait, async {
-                loop {
-                    if *rx.borrow() || *exited.borrow() {
-                        break;
-                    }
-                    tokio::select! {
-                        r = rx.changed() => if r.is_err() { break },
-                        r = exited.changed() => if r.is_err() { break },
-                    }
-                }
-            })
-            .await;
-        }
-        {
-            let st = lock(&self.shared.state);
-            if st.hold_error {
-                let reason = st.reason.clone().unwrap_or_else(|| "notRunning".into());
-                return Err(policy(
-                    &reason,
-                    "the chat's process was refused or ended before the message could be sent",
-                ));
-            }
-        }
-        if *proc.exited.borrow() {
-            return Err(policy("notRunning", "the chat's process ended before the message could be sent"));
-        }
+        self.shared.settled_launch(&proc).await?;
         let uuid = uuid::Uuid::new_v4().to_string();
         let queued = {
             let mut st = lock(&self.shared.state);

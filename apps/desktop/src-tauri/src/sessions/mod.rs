@@ -47,6 +47,7 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
 pub(crate) mod options;
+pub(crate) mod servers;
 pub(crate) mod tasks;
 pub(crate) mod usage;
 
@@ -200,6 +201,9 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
         // The profile's plan limits (W3-05): they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
+    }
+    if e.kind == EventKind::McpStatusChanged {
+        servers::remember(rt, live.chat.profile_id(), &live.id, &e);
     }
     if matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)
         && let Some(at) = e.payload["credentialExpiresAt"].as_i64().filter(|t| *t > 0)
@@ -426,8 +430,9 @@ mod tests {
     /// Hard constraint 4: everything that writes to a chat's CLI (or creates the proof of a
     /// user action, `UserAction::clicked`) is called only from a `#[tauri::command]`
     /// handler, i.e. from the user's action in the window (`app_quit` is the user's
-    /// confirmed quit). The adapter's `user_actions_come_only_from_user_entry_points` pins
-    /// the other half.
+    /// confirmed quit), or from a function that is handed that proof (`&UserAction`, which
+    /// only `UserAction::clicked` makes and nothing copies). The adapter's
+    /// `user_actions_come_only_from_user_entry_points` pins the other half.
     #[test]
     fn user_actions_come_only_from_click_handlers() {
         let guarded = [
@@ -457,17 +462,16 @@ mod tests {
             ".chat.cancel_queued(",
             ".chat.set_bypass_opt_in(",
             ".chat.mcp_view(",
-            ".chat.mcp_toggle(",
+            ".chat.mcp_enable(",
             ".chat.mcp_reconnect(",
             ".chat.choose(",
-            ".chat.reload_extensions(",
-            ".chat.restart_for_choices(",
+            ".chat.reload_plugins(",
+            ".chat.wake(",
             // W4-06: every library call that runs the CLI.
             ".adapter.ext_change(",
             ".adapter.ext_save_options(",
             ".adapter.ext_options(",
             ".adapter.ext_lists(",
-            ".adapter.ext_mcp_list(",
             ".adapter.ext_probe(",
             // AS-2: an account's limits on the click, and its chats ended by a sign-out.
             ".adapter.usage_probe(",
@@ -478,6 +482,11 @@ mod tests {
             "registries.search(",
             // CT-3: every edit of a settings file.
             "settings_files::edit(",
+            // CT-4: a hook kept out of its file, and a skill made, copied or removed.
+            ".park_hook(",
+            "skills_admin::create(",
+            "skills_admin::import(",
+            "skills_admin::remove(",
             // "Check for updates": the one request to a feed.
             "updates.check(",
             "start_sign_in(&rt",
@@ -502,7 +511,16 @@ mod tests {
                     .map(|j| lines[j].trim())
                     .take_while(|l| l.starts_with("#[") || l.starts_with("///"))
                     .any(|l| l == "#[tauri::command]");
-                assert!(command, "{} is not in a #[tauri::command] handler ({path}:{})", line.trim(), i + 1);
+                // Its signature, up to the body: a function handed the proof of the click.
+                let end = (at..lines.len()).find(|&j| lines[j].trim_end().ends_with('{')).unwrap_or(at);
+                let handed = lines[at..=end].iter().any(|l| l.contains("&UserAction"));
+                let makes = line.contains("UserAction::clicked(");
+                assert!(
+                    command || (handed && !makes),
+                    "{} is not in a #[tauri::command] handler nor handed its click ({path}:{})",
+                    line.trim(),
+                    i + 1
+                );
                 seen += 1;
             }
         }

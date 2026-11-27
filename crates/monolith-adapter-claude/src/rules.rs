@@ -138,18 +138,20 @@ fn look(p: &ProjectFolder) -> Folder {
 }
 
 /// Every folder looked at on a thread of its own, in their order; `None` where none answered in
-/// `wait`. A look that is late ends on its own and holds nothing.
-fn look_all<F>(projects: &[ProjectFolder], wait: Duration, look: F) -> Vec<Option<Folder>>
+/// `wait`. A look that is late ends on its own and holds nothing (Settings, Tools reads its
+/// projects the same way, [`crate::tools`]).
+pub(crate) fn look_all<T, F>(projects: &[ProjectFolder], wait: Duration, look: F) -> Vec<Option<T>>
 where
-    F: Fn(&ProjectFolder) -> Folder + Send + Sync + 'static,
+    T: Send + 'static,
+    F: Fn(&ProjectFolder) -> T + Send + Sync + 'static,
 {
     let look = Arc::new(look);
     let (tx, rx) = mpsc::channel();
-    let mut out: Vec<Option<Folder>> = projects.iter().map(|_| None).collect();
+    let mut out: Vec<Option<T>> = projects.iter().map(|_| None).collect();
     let mut asked = 0;
     for (i, p) in projects.iter().enumerate() {
         let (tx, p, mine) = (tx.clone(), p.clone(), Arc::clone(&look));
-        let spawned = std::thread::Builder::new().name("rules-folder".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("settings-folder".into()).spawn(move || {
             let _ = tx.send((i, mine(&p)));
         });
         match spawned {
@@ -169,7 +171,7 @@ where
 }
 
 /// A folder that did not answer in time, named by its shared file.
-fn unavailable(p: &ProjectFolder) -> FileProblem {
+pub(crate) fn unavailable(p: &ProjectFolder) -> FileProblem {
     FileProblem {
         file: SettingsPlace::Project { project_id: p.id.clone() },
         scope: ToolScope::project(ToolScopeKind::Project, p.id.clone(), &p.name),
@@ -181,18 +183,23 @@ fn unavailable(p: &ProjectFolder) -> FileProblem {
 
 /// A managed source that cannot be read.
 fn add_note(view: &mut RulesView, index: usize, note: &PolicyNote) {
+    view.problems.push(managed_problem(index, note));
+}
+
+/// What a managed source that cannot be read is called.
+pub(crate) fn managed_problem(index: usize, note: &PolicyNote) -> FileProblem {
     let code = match note.problem {
         PolicyProblem::TooLarge | PolicyProblem::TooMany => "settingsTooLarge",
         PolicyProblem::Invalid | PolicyProblem::NotAnObject => "settingsInvalid",
         PolicyProblem::Unreadable => "denied",
     };
-    view.problems.push(FileProblem {
+    FileProblem {
         file: SettingsPlace::Managed { index: number(index) },
         scope: ToolScope::managed(),
         place: note.source.location.clone(),
         code: code.into(),
         line: None,
-    });
+    }
 }
 
 /// Every rule in order: the organization's, the account's, then each project's by its name, its

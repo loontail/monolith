@@ -1,4 +1,4 @@
-//! W3-05 end to end against fake-claude: the context ring's figures come from the turns
+//! W3-05 end to end against fake-claude: the context's figures come from the turns
 //! (no request); an open view's reads (decision D1 (a), ADR 0009) are bounded, counted on
 //! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out on the user's
 //! click, and for an account view at most once a minute (AS-2); the plan's rate limits; the
@@ -47,16 +47,25 @@ fn view() -> ViewOpen {
     ViewOpen::visible("session_usage_view")
 }
 
+/// The answers of the launch's own reads are in.
+async fn launch_settled(rec: &mut Recorder) {
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    rec.wait("usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() {
+async fn the_figures_come_from_the_turns_and_the_composer_alone_writes_no_reads() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
-    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    // The launch the user started: its handshake and its one settings readback.
+    launch_settled(&mut rec).await;
+    // The launch the user started: its handshake and its reads.
     let launch = control_subtypes(&h);
-    assert_eq!(launch, vec!["initialize", "get_settings"]);
-    // Five turns with only the composer on screen: the ring reads each turn's usage.
+    let mut kinds = launch.clone();
+    kinds.sort();
+    assert_eq!(kinds, LAUNCH_REQUESTS);
+    // Five turns with only the composer on screen.
     let mut last = 0;
     for n in 1..=5 {
         let from = rec.mark();
@@ -75,9 +84,7 @@ async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() 
     // The stdin-write counter: five messages and no read-only request of any kind.
     assert_eq!(user_lines(&h), 5);
     assert_eq!(control_subtypes(&h), launch, "no get_context_usage or get_settings across five turns");
-    assert!(h.log_events("get_context_usage").is_empty());
-    assert_eq!(h.log_events("get_settings").len(), 1, "only the launch's readback");
-    assert!(!rec.seen.iter().any(|e| e.kind == EventKind::ContextUsageReported));
+    assert_eq!(rec.count(&EventKind::ContextUsageReported), 1, "only the launch's");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -86,6 +93,7 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    launch_settled(&mut rec).await;
     let from = rec.mark();
     chat.send(text("hello")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -93,7 +101,10 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
 
     // The tab opens: one request of each kind.
     let from = rec.mark();
-    assert_eq!(chat.view_reads(&view()).await, vec![ControlSubtype::GetContextUsage, ControlSubtype::GetSettings]);
+    assert_eq!(
+        chat.view_reads(&view(), false).await.asked,
+        vec![ControlSubtype::GetContextUsage, ControlSubtype::GetSettings]
+    );
     let report = rec.next_kind(from, EventKind::ContextUsageReported).await;
     rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
     let after_open = control_subtypes(&h);
@@ -116,13 +127,13 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     assert_eq!(p["skills"]["included"], 2);
     assert_eq!(p["skills"]["items"][1]["pluginName"], "issue-kit");
     assert_eq!(p["agents"][0]["agentType"], "reviewer");
-    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown", "pluginId"] {
+    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown"] {
         assert!(!p.to_string().contains(dropped), "{dropped}");
     }
 
     // The view stays open and calls again before a turn ends: nothing more is written.
     for _ in 0..3 {
-        assert!(chat.view_reads(&view()).await.is_empty());
+        assert!(chat.view_reads(&view(), false).await.asked.is_empty());
     }
     assert_eq!(control_subtypes(&h), after_open);
 
@@ -131,11 +142,11 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     chat.send(text("quick")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     let written = control_subtypes(&h);
-    assert!(chat.view_reads(&view()).await.is_empty(), "within the floor");
+    assert!(chat.view_reads(&view(), false).await.asked.is_empty(), "within the floor");
     assert_eq!(control_subtypes(&h), written, "nothing written");
     past_the_floor().await;
-    assert_eq!(chat.view_reads(&view()).await.len(), 2, "still this turn's one read");
-    assert!(chat.view_reads(&view()).await.is_empty());
+    assert_eq!(chat.view_reads(&view(), false).await.asked.len(), 2, "still this turn's one read");
+    assert!(chat.view_reads(&view(), false).await.asked.is_empty());
 
     // A turn ends while it is open: at most one more of each.
     for n in 0..2 {
@@ -143,8 +154,8 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
         chat.send(text(&format!("next {n}"))).await.unwrap();
         rec.next_kind(from, EventKind::TurnCompleted).await;
         past_the_floor().await;
-        let first = chat.view_reads(&view()).await;
-        let second = chat.view_reads(&view()).await;
+        let first = chat.view_reads(&view(), false).await.asked;
+        let second = chat.view_reads(&view(), false).await.asked;
         assert_eq!(first.len(), 2, "one of each after the turn");
         assert!(second.is_empty());
     }
@@ -155,15 +166,15 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
         rec.next_kind(from, EventKind::TurnCompleted).await;
     }
     past_the_floor().await;
-    assert_eq!(chat.view_reads(&view()).await.len(), 2);
-    assert!(chat.view_reads(&view()).await.is_empty());
+    assert_eq!(chat.view_reads(&view(), false).await.asked.len(), 2);
+    assert!(chat.view_reads(&view(), false).await.asked.is_empty());
     let all = control_subtypes(&h);
     let turns = 1 + 1 + 2 + 2;
-    assert_eq!(count(&all, "get_context_usage"), 5, "open, three turns, reopen: {all:?}");
-    assert!(count(&all, "get_context_usage") <= turns, "never more than one per turn");
+    assert_eq!(count(&all, "get_context_usage"), 6, "the launch, open, three turns, reopen: {all:?}");
+    assert!(count(&all, "get_context_usage") <= 1 + turns, "never more than one per turn");
     // Every one in its `summary` detail: no token-count API calls.
     let details: Vec<Value> = h.log_events("get_context_usage").into_iter().map(|l| l["detail"].clone()).collect();
-    assert_eq!(details, vec![json!("summary"); 5]);
+    assert_eq!(details, vec![json!("summary"); 6]);
     assert_eq!(count(&all, "get_usage"), 0, "never from a view");
 
     // No process: nothing to read, nothing written.
@@ -171,14 +182,14 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     chat.stop().await.unwrap();
     rec.next_kind(from, EventKind::ProcessExited).await;
     let stopped = control_subtypes(&h);
-    assert!(chat.view_reads(&view()).await.is_empty());
+    assert!(chat.view_reads(&view(), false).await.asked.is_empty());
     assert_eq!(control_subtypes(&h), stopped);
     // A new process starts its own count: its first view read goes out again.
     let from = rec.mark();
     chat.send(text("again")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     past_the_floor().await;
-    assert_eq!(chat.view_reads(&view()).await.len(), 2);
+    assert_eq!(chat.view_reads(&view(), false).await.asked.len(), 2);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -194,7 +205,7 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let launch = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
     assert_eq!(
         launch.payload,
-        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true, "sources": ["account", "chat"] }),
         "capped at high"
     );
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--effort").as_deref(), Some("max"));
@@ -203,13 +214,9 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     past_the_floor().await;
     let from = rec.mark();
-    chat.view_reads(&view()).await;
+    chat.view_reads(&view(), false).await;
     let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(
-        read.payload,
-        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
-        "only `applied.effort` (and Ultracode)"
-    );
+    assert_eq!(read.payload, launch.payload, "only `applied.effort` (and Ultracode), and the sources' names");
     // The reply carries env values (effective and per source): none reaches an event.
     rec.drain().await;
     for e in &rec.seen {
@@ -243,7 +250,7 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
         weekly["windows"].as_array().unwrap().iter().map(|w| w["window"].as_str().unwrap()).collect();
     assert_eq!(windows, ["five_hour", "seven_day"]);
     // Turns and an open view never ask for plan usage.
-    chat.view_reads(&view()).await;
+    chat.view_reads(&view(), false).await;
     assert_eq!(count(&control_subtypes(&h), "get_usage"), 0);
     assert!(h.log_events("get_usage").is_empty());
 
@@ -280,6 +287,8 @@ async fn typed_context_and_usage_commands_carry_their_reports() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    launch_settled(&mut rec).await;
+    let launch = control_subtypes(&h);
     let from = rec.mark();
     chat.send(text("/context")).await.unwrap();
     let answer = rec.next_kind(from, EventKind::AgentText).await;
@@ -297,25 +306,41 @@ async fn typed_context_and_usage_commands_carry_their_reports() {
     assert_eq!(limits[1]["percent"], 91.0);
     assert_eq!(limits[2]["scope"], "Fable");
     // Typed commands are the user's own messages: Monolith wrote no request for them.
-    assert_eq!(control_subtypes(&h), vec!["initialize", "get_settings"]);
+    assert_eq!(control_subtypes(&h), launch);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refused_context_read_is_reported_and_still_counts_for_the_turn() {
+async fn a_refused_context_read_is_reported_and_only_try_again_asks_once_more() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CONTEXT_USAGE", "refuse")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    // The launch's own read says nothing: no view asked for it.
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    assert!(!rec.seen.iter().any(|e| is_other(e, "controlRequestRefused")));
     let from = rec.mark();
-    assert_eq!(chat.view_reads(&view()).await.len(), 2);
+    let reads = chat.view_reads(&view(), false).await;
+    assert_eq!(reads.asked.len(), 2);
+    // The view learns which kind Claude Code did not answer, and why.
+    let failed: Vec<_> = reads.failed.iter().map(|(s, e)| (*s, error_code(e))).collect();
+    assert_eq!(failed, vec![(ControlSubtype::GetContextUsage, Some("controlRequestRefused"))]);
     let refused = rec
         .wait_from(from, "refused", |e| {
             is_other(e, "controlRequestRefused") && e.payload["subtype"] == "get_context_usage"
         })
         .await;
     assert_eq!(refused.payload["reason"], "cliError");
-    assert!(chat.view_reads(&view()).await.is_empty(), "no retry: the next one waits for a finished turn");
-    assert_eq!(count(&control_subtypes(&h), "get_context_usage"), 1);
+    // The view's own next call waits for a finished turn.
+    let next = chat.view_reads(&view(), false).await;
+    assert!(next.asked.is_empty() && next.failed.is_empty(), "no retry of its own");
+    // The user's Try again reads once more what was not answered, and only that.
+    past_the_floor().await;
+    let again = chat.view_reads(&view(), true).await;
+    assert_eq!(again.asked, vec![ControlSubtype::GetContextUsage]);
+    assert_eq!(again.failed.len(), 1);
+    let all = control_subtypes(&h);
+    assert_eq!(count(&all, "get_context_usage"), 3, "the launch's, the view's and Try again's");
+    assert_eq!(count(&all, "get_settings"), 2, "the launch's and the view's");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

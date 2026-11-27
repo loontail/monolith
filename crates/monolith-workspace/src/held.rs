@@ -45,6 +45,19 @@ pub fn open(_folder: &Path, _rel: &[&str], _cap: u64) -> Result<HeldFile, HeldEr
 #[cfg(windows)]
 pub use imp::HeldFile;
 
+/// Moves `rel` below `folder` (a folder or a file, never a link or a second name of a file) to the
+/// Recycle Bin, with its folders held while it goes: a skill's folder, a command's file (Settings,
+/// Tools). `Unavailable` where the volume has no Recycle Bin, `InUse` while a program holds it.
+#[cfg(windows)]
+pub fn recycle(folder: &Path, rel: &[&str]) -> Result<(), HeldError> {
+    imp::recycle(folder, rel)
+}
+
+#[cfg(not(windows))]
+pub fn recycle(_folder: &Path, _rel: &[&str]) -> Result<(), HeldError> {
+    Err(HeldError::Code(FsErrorCode::Unavailable))
+}
+
 /// Nothing is held where this is not built for yet.
 #[cfg(not(windows))]
 pub enum HeldFile {}
@@ -141,6 +154,40 @@ mod imp {
             held.was = Some(bytes);
         }
         Ok(held)
+    }
+
+    pub(super) fn recycle(folder: &Path, rel: &[&str]) -> Result<(), HeldError> {
+        let Some((name, dirs)) = rel.split_last().filter(|_| rel.iter().all(|p| plain(p))) else {
+            return Err(HeldError::Code(FsErrorCode::Invalid));
+        };
+        let given = paths::verbatim(folder).ok_or(FsErrorCode::Invalid)?;
+        let handle = win::open_meta(&given, false).map_err(|e| io(&e))?;
+        let folder = win::final_path(&handle).map_err(|e| io(&e))?;
+        drop(handle);
+        let chain = hold_below(&folder, dirs)?;
+        let target = chain.child(name);
+        let handle = win::open_meta(&target, true).map_err(|e| io(&e))?;
+        if win::link_target(&handle).map_err(|e| io(&e))?.is_some() {
+            return Err(HeldError::Link);
+        }
+        let info = win::info(&handle).map_err(|e| io(&e))?;
+        if !info.is_dir() && info.links > 1 {
+            return Err(HeldError::Link);
+        }
+        let real = win::final_path(&handle).map_err(|e| io(&e))?;
+        if paths::comps(&real) != paths::comps(&target) {
+            return Err(HeldError::Code(FsErrorCode::Denied));
+        }
+        drop(handle);
+        if !ww::recycle_bin_available(&folder) {
+            return Err(HeldError::Code(FsErrorCode::Unavailable));
+        }
+        ww::recycle(&[paths::display(&target)], 0).map_err(|e| match e.raw_os_error() {
+            Some(32 | 33) => HeldError::Code(FsErrorCode::InUse),
+            _ => HeldError::Code(FsErrorCode::Unavailable),
+        })?;
+        drop(chain);
+        Ok(())
     }
 
     /// What lies at `path`, not followed; `None` when nothing does.
@@ -438,5 +485,24 @@ mod tests {
         let meta = std::fs::metadata(&file).unwrap();
         assert_eq!(meta.file_attributes() & 0x2, 0x2, "hidden");
         assert_eq!(meta.creation_time(), created);
+    }
+
+    /// Only a plain entry goes to the Recycle Bin: never a link, nor what lies behind one, nor a
+    /// name that leaves the folder. (What goes is not tested here: it would land in the user's own
+    /// Recycle Bin.)
+    #[test]
+    fn only_a_plain_entry_is_recycled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let skill = tmp.path().join("skills").join("real");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(skill.join("SKILL.md"), "# real").unwrap();
+        junction(&tmp.path().join("skills").join("linked"), &skill);
+        junction(&tmp.path().join("through"), &tmp.path().join("skills"));
+        assert_eq!(recycle(tmp.path(), &["skills", "linked"]), Err(HeldError::Link));
+        assert_eq!(recycle(tmp.path(), &["through", "real"]), Err(HeldError::Link));
+        assert_eq!(recycle(tmp.path(), &["skills", ".."]), Err(HeldError::Code(FsErrorCode::Invalid)));
+        assert_eq!(recycle(tmp.path(), &[]), Err(HeldError::Code(FsErrorCode::Invalid)));
+        assert_eq!(recycle(tmp.path(), &["skills", "gone"]), Err(HeldError::Code(FsErrorCode::NotFound)));
+        assert!(skill.join("SKILL.md").is_file(), "nothing went");
     }
 }

@@ -161,7 +161,8 @@ const IGNORED = new Set(['target']);
 /** Files that are no text by their name. */
 const BINARY_NAME = /\.(png|jpe?g|gif|webp|avif|bmp|ico|bin|exe|dll)$/iu;
 
-function rootOf(world: MockWorld, projectId: string): RootInfo | null {
+/** A project's root, as the mocks' workspace lists it. */
+export function rootOf(world: MockWorld, projectId: string): RootInfo | null {
   const project = world.project(projectId);
   if (!project) return null;
   return {

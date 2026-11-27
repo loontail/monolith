@@ -1,24 +1,23 @@
-// W3-05: context, usage and effective settings in the UI. The ring's figure comes from the
-// turns (no request); an open Usage view asks on open and at most once per finished turn
-// (D1, ADR 0009) and nothing else asks; the effort cap; plan windows per account, greyed
-// after a reset; the parsers of the new events; the cost estimate hidden by default; the
-// `/context` and `/usage` answers as tables; C5 (limits inform).
+// W3-05: context, usage and effective settings. How much context is left (one function for the
+// chat and the Context panel); the effort cap; plan limits are the account's (a chat's limit
+// events make no item of it, "Check" is Settings'); no cost in a turn's footer; the `/context`
+// and `/usage` answers as tables. The Context panel's own: context/*.test.ts.
 
 import { render } from 'svelte/server';
-import { en } from '$lib/i18n/en';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import WorkEnd from '$lib/components/chat/rows/WorkEnd.svelte';
 import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
-import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextLeft from '$lib/components/chat/dock/ContextLeft.svelte';
+import contextLeftSource from '$lib/components/chat/dock/ContextLeft.svelte?raw';
+import { contextUse } from '$lib/context/usage';
 import { settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import { chatEvent, contextReportOf, type ChatEvent } from './events';
+import { chatEvent, type ChatEvent } from './events';
 import { ChatTimeline, TextItem } from './timeline.svelte';
-import { CONTEXT_LOW, contextFill, contextLeft, CONTEXT_WARN, effortGap, UsageReads } from './usage';
+import { CONTEXT_LOW, contextLeft, effortGap } from './usage';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): SessionEvent {
@@ -44,9 +43,7 @@ const turn = (contextTokens: number, contextWindow: number | null = 200_000) =>
     usage: { input: 100, output: 300, cacheRead: 40, cacheWrite: 0, thinking: 120 },
     contextTokens,
     ...(contextWindow === null ? {} : { contextWindow }),
-    costUsd: 0.31,
   });
-
 const BREAKDOWN = {
   model: 'claude-opus-5-5',
   totalTokens: 42_000,
@@ -64,117 +61,6 @@ const BREAKDOWN = {
   skills: { total: 4, included: 3, tokens: 600, items: [{ name: 'release', source: 'plugin', tokens: 200 }] },
 };
 
-describe('the context figure (no request; chat.md 2.12)', () => {
-  it('fills from the last turn against the main model window', () => {
-    const t = new ChatTimeline((run) => run());
-    t.apply([parse(ev('usageUpdated', { contextTokens: 41_200, model: 'm' })), parse(turn(42_000))]);
-    const fill = contextFill(t.usage, null);
-    expect(fill).toMatchObject({ tokens: 42_000, window: 200_000, warn: false, autoCompactAt: null });
-    expect(fill?.share).toBeCloseTo(0.21);
-    // A later response's usage moves it; at 90% it warns.
-    t.apply([parse(ev('usageUpdated', { contextTokens: 180_000, model: 'm' }))]);
-    expect(contextFill(t.usage, null)).toMatchObject({ tokens: 180_000, warn: true });
-    expect(CONTEXT_WARN).toBe(0.9);
-    // Before any usage there is nothing to show; without a window only the tokens.
-    expect(contextFill(new ChatTimeline().usage, null)).toBeNull();
-    const plain = new ChatTimeline((run) => run());
-    plain.apply([parse(turn(5_000, null))]);
-    expect(contextFill(plain.usage, null)).toMatchObject({ window: null, share: null, warn: false });
-    // A breakdown a Usage view read gives the window and where auto-compact starts.
-    const report = contextReportOf(BREAKDOWN);
-    expect(contextFill(plain.usage, report)).toMatchObject({ window: 200_000, autoCompactAt: 167_000 });
-  });
-
-  it('is what is left of where the CLI compacts, else of the window', () => {
-    expect(CONTEXT_LOW).toBe(0.2);
-    const fill = (tokens: number, window: number | null, autoCompactAt: number | null = null) =>
-      ({ tokens, window, share: null, warn: false, autoCompactAt }) as const;
-    expect(contextLeft(fill(160_000, 200_000))).toBeCloseTo(0.2);
-    expect(contextLeft(fill(150_000, 200_000, 167_000))).toBeCloseTo(17 / 167, 3);
-    expect(contextLeft(fill(190_000, 200_000, 167_000))).toBe(0);
-    expect(contextLeft(fill(5_000, null))).toBeNull();
-    expect(contextLeft(null)).toBeNull();
-  });
-
-  it('shows only at 20 % or less, and not while the context is compacted', () => {
-    const session = new LiveSession('s1', (run) => run());
-    session.timeline.apply([parse(turn(150_000))]);
-    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
-    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
-    const low = render(ContextLeft, { props: { session } }).body;
-    expect(low).toContain('data-context-left');
-    expect(low).toContain('12% context left');
-    session.timeline.compacting = true;
-    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
-    // No usage yet: nothing.
-    const fresh = new LiveSession('s2', (run) => run());
-    expect(render(ContextLeft, { props: { session: fresh } }).body).not.toContain('data-context-left');
-  });
-});
-
-describe('D1: when a Usage view asks (UsageReads)', () => {
-  it('with only the composer on screen nothing asks across five turns', () => {
-    const ask = vi.fn();
-    const ring = new UsageReads(ask);
-    // The ring's popover stays closed: the view is not open.
-    for (let turns = 0; turns <= 5; turns++) expect(ring.update('s1', false, true, turns)).toBe(false);
-    expect(ask).not.toHaveBeenCalled();
-  });
-
-  it('asks on open and at most once after each finished turn while open', () => {
-    const ask = vi.fn();
-    const tab = new UsageReads(ask);
-    expect(tab.update('s1', true, true, 2)).toBe(true);
-    // Re-renders, the same turn: no more.
-    for (let i = 0; i < 4; i++) expect(tab.update('s1', true, true, 2)).toBe(false);
-    expect(tab.update('s1', true, true, 3)).toBe(true);
-    expect(tab.update('s1', true, true, 3)).toBe(false);
-    // Hidden (closed tab, minimized window): nothing; open again: once.
-    expect(tab.update('s1', false, true, 4)).toBe(false);
-    expect(tab.update('s1', false, true, 5)).toBe(false);
-    expect(tab.update('s1', true, true, 5)).toBe(true);
-    expect(ask.mock.calls).toEqual([['s1'], ['s1'], ['s1']]);
-  });
-
-  it('a view opened on a stopped chat waits for the next finished turn; another chat opens anew', () => {
-    const ask = vi.fn();
-    const tab = new UsageReads(ask);
-    expect(tab.update('s1', true, false, 4)).toBe(false);
-    // The user sends: the process runs, no turn finished yet.
-    expect(tab.update('s1', true, true, 4)).toBe(false);
-    expect(tab.update('s1', true, true, 5)).toBe(true);
-    // The panel now shows another chat: its view opens.
-    expect(tab.update('s2', true, true, 9)).toBe(true);
-    expect(tab.update(null, true, true, 9)).toBe(false);
-    expect(ask.mock.calls).toEqual([['s1'], ['s2']]);
-  });
-
-  it('only the Usage view calls it', () => {
-    const sources = import.meta.glob('../**/*.{svelte,ts}', {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    }) as Record<string, string>;
-    const production = Object.entries(sources).filter(
-      ([f]) => !f.endsWith('.test.ts') && !f.includes('/dev/'),
-    );
-    const calls = (needle: string) => production.filter(([, code]) => code.includes(needle)).map(([f]) => f);
-    expect(calls('usage.viewReads(')).toEqual(['../components/usage/usageReads.svelte.ts']);
-    expect(calls('trackUsageReads(').sort()).toEqual([
-      '../components/chat/panel/UsageTab.svelte',
-      '../components/usage/usageReads.svelte.ts',
-    ]);
-    // The tab asks only while it is the shown tab; the composer's figure never asks.
-    expect(sources['../components/chat/dock/ContextLeft.svelte']).not.toMatch(/usage\.|trackUsageReads/u);
-    const tab = sources['../components/chat/panel/UsageTab.svelte'] ?? '';
-    expect(tab).toMatch(/open = \$derived\(layout\.panelShown === 'context' && /u);
-    const panel = sources['../components/shell/panels/ContextPanel.svelte'] ?? '';
-    expect(panel).toMatch(/\{#if view === 'usage'\}\s*<UsageTab /u);
-    // "Check" of an account's limits only from its button in Settings.
-    expect(calls('limits.check(').sort()).toEqual(['../components/accounts/LimitsCard.svelte']);
-  });
-});
-
 describe('effective effort', () => {
   it('reads "capped" when the CLI applies less than the pick', () => {
     expect(effortGap('max', false, { effort: 'high', ultracode: false })).toEqual({
@@ -190,57 +76,57 @@ describe('effective effort', () => {
     expect(effortGap(null, false, { effort: 'medium', ultracode: null })).toBeNull();
     expect(effortGap('max', false, null)).toBeNull();
   });
+});
 
-  it('the Usage tab shows "capped at" from settingsReported (applied only)', () => {
+describe('what is left of the context (CH 2.12, the Usage bar)', () => {
+  it('is the share left of where the CLI compacts, else of the window', () => {
+    expect(CONTEXT_LOW).toBe(0.2);
+    expect(contextLeft(160_000, 200_000, null)).toBeCloseTo(0.2);
+    expect(contextLeft(150_000, 200_000, 167_000)).toBeCloseTo(17 / 167, 3);
+    expect(contextLeft(190_000, 200_000, 167_000)).toBe(0);
+    expect(contextLeft(5_000, null, null)).toBeNull();
+    // The Usage bar takes the attention tone exactly when the chat shows the figure.
+    const use = (contextTokens: number) =>
+      contextUse({ contextTokens, contextWindow: 200_000, contextAt: 1 }, null);
+    expect(use(160_000)).toMatchObject({ left: 0.2, low: true });
+    expect(use(159_000)?.low).toBe(false);
+  });
+
+  it('shows in the chat only at 20 % or less, and not while the context is compacted', () => {
     const session = new LiveSession('s1', (run) => run());
-    session.running = true;
-    session.timeline.apply([parse(turn(42_000))]);
-    session.options = { ...session.options, effort: 'max' };
-    session.effective = { effort: 'high', ultracode: false };
-    const html = render(UsageTab, { props: { session, cwd: null } }).body;
-    expect(html).toContain('capped at High');
-    expect(html).toContain('data-effort-gap="capped"');
-    // F9: which model's window it is (plan mode on Haiku answers with two models).
-    expect(html).toContain(en['usage.contextNote']);
+    session.timeline.apply([parse(turn(150_000))]);
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
+    const low = render(ContextLeft, { props: { session } }).body;
+    expect(low).toContain('data-context-left');
+    expect(low).toContain('12% context left');
+    session.timeline.compacting = true;
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    // No usage yet: nothing.
+    const fresh = new LiveSession('s2', (run) => run());
+    expect(render(ContextLeft, { props: { session: fresh } }).body).not.toContain('data-context-left');
+    // It never asks the runtime: the figure is the turns' and the reports' that came.
+    expect(contextLeftSource).not.toMatch(/usage\.|trackUsageReads|runtime/u);
   });
 });
 
 describe('plan limits are the account’s', () => {
-  it('a chat’s rate limit events make no item of the chat; the Usage tab has no limits', () => {
+  it('a chat’s rate limit events make no item of the chat', () => {
     for (const kind of ['rateLimitUpdated', 'planUsageReported'])
       expect(chatEvent(ev(kind, { rateLimitType: 'five_hour', windows: [] }))).toBeNull();
-    const session = new LiveSession('s1', (run) => run());
-    session.timeline.apply([parse(turn(42_000))]);
-    const html = render(UsageTab, { props: { session, cwd: null } }).body;
-    expect(html).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
   });
-});
 
-describe('the Usage tab breakdown', () => {
-  it('lists categories, instruction files with tokens, MCP tools, skills and agents', () => {
-    const session = new LiveSession('s1', (run) => run());
-    session.running = true;
-    session.timeline.apply([parse(turn(42_000)), parse(ev('contextUsageReported', BREAKDOWN))]);
-    expect(session.timeline.contextReport?.report.memoryFiles[0]?.tokens).toBe(812);
-    const html = render(UsageTab, { props: { session, cwd: null } }).body;
-    for (const text of [
-      'Where it goes',
-      'Messages',
-      'Instruction files',
-      'app\\CLAUDE.md',
-      '812',
-      'MCP tools',
-      'search',
-      'issues',
-      'Skills',
-      '3 of 4 listed',
-      'release',
-      'Agents',
-      'reviewer',
-      'auto-compact at 167k',
-    ]) {
-      expect(html, text).toContain(text);
-    }
+  it('“Check” of an account’s limits runs only from its button in Settings', () => {
+    const sources = import.meta.glob('../**/*.{svelte,ts}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const calls = (needle: string) =>
+      Object.entries(sources)
+        .filter(([f, code]) => !f.endsWith('.test.ts') && !f.includes('/dev/') && code.includes(needle))
+        .map(([f]) => f);
+    expect(calls('limits.check(')).toEqual(['../components/accounts/LimitsCard.svelte']);
   });
 });
 

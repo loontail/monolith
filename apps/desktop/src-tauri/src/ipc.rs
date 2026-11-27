@@ -284,26 +284,32 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::usage::profiles_limits,
             crate::sessions::usage::profiles_limits_refresh,
             crate::sessions::usage::profile_limits_check,
-            // ---- Extensions (extensions.rs; W3-02a) ----
+            // ---- The Context panel (context.rs, extensions.rs, sessions/lifecycle.rs) ----
+            crate::context::session_context_files,
+            crate::context::context_open_file,
+            crate::sessions::lifecycle::session_wake,
             crate::extensions::session_extensions_view,
-            crate::extensions::session_mcp_toggle,
+            crate::extensions::session_extensions_choose,
+            crate::extensions::session_extensions_reload,
+            crate::extensions::session_mcp_enable,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
-            // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
-            crate::extensions::session_extensions_choose,
-            crate::extensions::session_extensions_plugins,
-            crate::extensions::session_extensions_reload,
-            crate::extensions::session_extensions_restart,
-            // ---- Extension library (library.rs; W4-06) ----
-            crate::library::library_open,
+            // ---- Settings, Tools (tools.rs) ----
+            crate::tools::tools_open,
+            crate::tools::tools_set,
+            crate::tools::tools_remove,
+            crate::tools::tools_hook_read,
+            crate::tools::tools_hook_save,
+            crate::tools::tools_skill_create,
+            crate::tools::tools_skill_import,
+            crate::tools::tools_open_file,
+            crate::tools::tools_server_read,
+            // ---- The CLI's commands behind Settings, Tools (library.rs, mcp_library.rs) ----
             crate::library::library_lists,
             crate::library::library_preview,
             crate::library::library_run,
             crate::library::library_options,
             crate::library::library_options_save,
-            crate::library::library_official_dismiss,
-            crate::library::library_reload_chats,
-            crate::library::library_mcp_list,
             crate::library::library_mcp_probe,
             // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----
             crate::mcp_library::library_mcp_plan,
@@ -311,7 +317,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::mcp_library::library_mcp_remove_plan,
             crate::mcp_library::library_mcp_remove,
             crate::mcp_library::library_mcp_sign_in,
-            crate::mcp_library::library_mcp_reconnect,
             crate::registry::registries_list,
             crate::registry::registry_set,
             crate::registry::registry_add,
@@ -513,6 +518,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)
+        // The hook events Settings, Tools offers, and whether a matcher selects within them.
+        .constant("HOOK_EVENTS", monolith_core::tools::HOOK_EVENTS)
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()

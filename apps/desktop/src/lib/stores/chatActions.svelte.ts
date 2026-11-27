@@ -303,7 +303,7 @@ export class ChatActionsStore {
 
   // ---- Context, goal, queue ----
 
-  /** Compact now…: opens the dialog; nothing is sent before its button. */
+  /** Context, Usage, "Compact now": opens the dialog; nothing is sent before its button. */
   askCompact(id: SessionId): void {
     this.compacting = { id, focus: '' };
   }

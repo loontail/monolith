@@ -41,16 +41,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.delete.text': '{agent} keeps its own copy of the conversation until its cleanup removes it.',
   'lifecycle.delete.confirm': 'Delete',
 
-  // Compact (Context, Usage).
-  'lifecycle.cancel': 'Cancel',
-  'lifecycle.compact.title': 'Compact the conversation',
-  'lifecycle.compact.body':
-    'Claude Code summarizes the conversation so far, so it fills less of the context. You can say what the summary should keep.',
-  'lifecycle.compact.focus': 'What to keep (optional)',
-  'lifecycle.compact.placeholder': 'For example: the API decisions and the open questions',
-  'lifecycle.compact.sends': 'Sends {text} as your message.',
-  'lifecycle.compact.confirm': 'Compact',
-
   'goal.title': 'Goal',
   'goal.clear': 'Clear',
 });

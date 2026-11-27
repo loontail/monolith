@@ -500,7 +500,8 @@ export interface MenuItemProps {
    * line. Unlike `busy` the row stays usable: it leads there.
    */
   working?: boolean;
-  onselect: (event: Event) => void;
+  /** `user`: whether the user's own pointer or key chose it (a click a store may take). */
+  onselect: (event: Event, user: UserEvent) => void;
 }
 
 export interface MenuPicksProps {
@@ -828,6 +829,8 @@ export interface ItemRowProps extends Plain {
   source?: string;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** The lines the second line may take before it is cut (a result's description: 2). */
+  detailLines?: 1 | 2;
   value?: string;
   status?: { text: string; tone: Tone };
   /** Marks at the right; controls only in a row without `onclick`. */

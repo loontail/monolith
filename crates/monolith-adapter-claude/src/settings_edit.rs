@@ -1001,6 +1001,30 @@ pub fn apply(file: &SettingsFile, known: Known<'_>, op: &SettingsOp) -> Result<A
     Ok(Applied { was: was.etag, etag: etag_of(&bytes), undo, created, before: was.text, after: text })
 }
 
+/// What an operation would do to a file, worked out without writing it ([`plan`]).
+#[derive(Debug)]
+pub struct Planned {
+    /// The file it was worked out on.
+    pub etag: String,
+    /// The change that takes it back; `None` when it would write nothing.
+    pub undo: Option<SettingsOp>,
+}
+
+/// What `op` would do to `file` as it is now, written nowhere (blocking). [`apply`] with
+/// `Known::Etag(&planned.etag)` does exactly this, or nothing ([`SettingsError::Changed`]), so what
+/// takes a change back can be kept before the file changes.
+pub fn plan(file: &SettingsFile, known: Known<'_>, op: &SettingsOp) -> Result<Planned, SettingsError> {
+    let was = file.read()?;
+    if let Known::Etag(etag) = known
+        && was.etag != etag
+    {
+        return Err(SettingsError::Changed);
+    }
+    let (text, undo) = edit(&was.text, op)?;
+    let undo = if text == was.text { None } else { undo };
+    Ok(Planned { etag: was.etag, undo })
+}
+
 /// One change at a time per file.
 #[derive(Debug, Default)]
 pub(crate) struct SettingsLocks {

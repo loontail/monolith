@@ -56,6 +56,7 @@ async fn a_sent_image_and_a_screenshot_are_kept_and_resolve_after_a_restart() {
                 add_dirs: Vec::new(),
                 bypass_opt_in: false,
                 extensions: Default::default(),
+                probe: false,
             })
             .unwrap()
     };

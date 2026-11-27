@@ -72,6 +72,7 @@ impl ClaudeAdapter {
             add_dirs: Vec::new(),
             bypass_opt_in: false,
             extensions: Default::default(),
+            probe: true,
         })
     }
 

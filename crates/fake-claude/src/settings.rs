@@ -1,6 +1,9 @@
-//! Loads `--settings` (file or inline JSON) and every `--plugin-dir`. fake-claude never
-//! reads user, project, local or managed settings: its configuration is exactly what the
-//! command line names, so tests stay hermetic.
+//! Loads `--settings` (file or inline JSON) and every `--plugin-dir`. fake-claude reads no
+//! user, project, local or managed settings, so tests stay hermetic, unless
+//! `FAKE_CLAUDE_SETTINGS_LAYERS=1`: then the extension keys of the account's `settings.json` and
+//! the project's `.claude\settings.json` and `settings.local.json` come first, as the real CLI
+//! layers them: `enabledPlugins` and `skillOverrides` per key (the later file wins), the server
+//! lists `deniedMcpServers` and `disabledMcpjsonServers` together, and every file's `hooks`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -85,6 +88,55 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// `FAKE_CLAUDE_SETTINGS_LAYERS`.
+pub const LAYERS_KNOB: crate::knobs::Knob = crate::knobs::knob(
+    "FAKE_CLAUDE_SETTINGS_LAYERS",
+    "1",
+    "none",
+    "the account's and the project's settings files' enabledPlugins, skillOverrides, deniedMcpServers, disabledMcpjsonServers and hooks are read under --settings, as the real CLI layers them",
+);
+
+/// The extension keys of the settings files, in the CLI's order (with the layers knob), the
+/// `--settings` file's over them.
+fn layered(cwd: &Path, config_dir: &Path, flag: Map<String, Value>) -> (Map<String, Value>, Vec<Value>) {
+    let on = std::env::var(LAYERS_KNOB.name).ok().is_some_and(|v| v.trim() == "1");
+    if !on {
+        return (flag, Vec::new());
+    }
+    let files = [
+        config_dir.join("settings.json"),
+        cwd.join(".claude").join("settings.json"),
+        cwd.join(".claude").join("settings.local.json"),
+    ];
+    let mut out = Map::new();
+    let mut hooks = Vec::new();
+    let layers = files.iter().filter_map(|f| read_json(f).ok()).filter_map(|v| v.as_object().cloned());
+    for layer in layers.chain(std::iter::once(flag.clone())) {
+        for key in ["enabledPlugins", "skillOverrides"] {
+            if let Some(Value::Object(m)) = layer.get(key) {
+                let merged = out.entry(key).or_insert_with(|| Value::Object(Map::new()));
+                if let Value::Object(into) = merged {
+                    into.extend(m.clone());
+                }
+            }
+        }
+        for key in ["deniedMcpServers", "disabledMcpjsonServers"] {
+            if let Some(Value::Array(items)) = layer.get(key) {
+                let merged = out.entry(key).or_insert_with(|| Value::Array(Vec::new()));
+                if let Value::Array(into) = merged {
+                    into.extend(items.iter().cloned());
+                }
+            }
+        }
+    }
+    for layer in files.iter().filter_map(|f| read_json(f).ok()) {
+        hooks.extend(layer.get("hooks").cloned());
+    }
+    let mut settings = flag;
+    settings.extend(out);
+    (settings, hooks)
+}
+
 pub fn load(p: &Parsed, cwd: &Path, config_dir: &Path) -> Loaded {
     let mut out = Loaded::default();
     if let Some(arg) = p.value("settings") {
@@ -92,6 +144,11 @@ pub fn load(p: &Parsed, cwd: &Path, config_dir: &Path) -> Loaded {
             Ok(m) => out.settings = m,
             Err(e) => out.settings_error = Some(e),
         }
+    }
+    let (settings, file_hooks) = layered(cwd, config_dir, std::mem::take(&mut out.settings));
+    out.settings = settings;
+    for h in &file_hooks {
+        out.hooks.add(h, "settings", None, None, &mut out.warnings);
     }
     if let Some(h) = out.settings.get("hooks").cloned() {
         out.hooks.add(&h, "settings", None, None, &mut out.warnings);

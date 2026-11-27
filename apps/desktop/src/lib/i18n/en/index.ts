@@ -15,6 +15,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { context } from './context';
 import { documents } from './documents';
 import { editor } from './editor';
 import { extensions } from './extensions';
@@ -25,12 +26,9 @@ import { home } from './home';
 import { inbox } from './inbox';
 import { intel } from './intel';
 import { layout } from './layout';
-import { library } from './library';
 import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { mark } from './mark';
-import { mcp } from './mcp';
-import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
@@ -56,7 +54,6 @@ export const EN_AREAS = {
   composer,
   chat,
   session,
-  panel,
   usage,
   trust,
   policy,
@@ -66,12 +63,11 @@ export const EN_AREAS = {
   agents,
   bypass,
   extensions,
+  context,
   lifecycle,
   tools,
   layout,
   editor,
-  library,
-  mcp,
   intel,
   previews,
   documents,

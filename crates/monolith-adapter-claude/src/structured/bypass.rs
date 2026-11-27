@@ -1,13 +1,11 @@
 //! Bypass permissions in a chat (ADR 0011, roadmap W3-03, W3-03b): the per-chat opt-in, the pick
-//! check, what a launch does with the chat's last pick, the restart at the next message
-//! after the opt-in changed, and the end of a bypass chat whose runtime files changed. The
-//! place, policy and flag rules are [`crate::bypass`]'s.
+//! check, what a launch does with the chat's last pick, and the end of a bypass chat whose runtime
+//! files changed. The place, policy and flag rules are [`crate::bypass`]'s; the restart after the
+//! opt-in changed is [`super::restart`]'s.
 
+use super::restart::APPROVALS_ASKED_AGAIN;
 use super::*;
 use crate::bypass::{BYPASS_MODE, Block, BypassLaunch};
-
-/// Every restart or close of a chat's process that Monolith performs says this (L21).
-const APPROVALS_ASKED_AGAIN: &str = "Approvals you gave in this chat will be asked again.";
 
 /// What turning the opt-in on or off did ([`ChatSession::set_bypass_opt_in`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,42 +94,6 @@ impl ChatShared {
     /// option) only while the process has the opt-in's flag and the chat is still opted in.
     pub(super) fn bypass_live(&self, proc: &Proc) -> bool {
         proc.bypass.flag && lock(&self.state).bypass_opt_in
-    }
-
-    /// The restart at the next message (the caller is the user's send and holds
-    /// `launch_lock`): a process launched with the other opt-in than the chat's now ends
-    /// when the close predicate holds (stdin closes, an end of input; nothing is written;
-    /// the job ends it after `stop_grace`), so the send launches a new one with the new
-    /// flags. A busy process keeps running and takes the message; the restart waits for a
-    /// later one.
-    pub(super) async fn restart_for_bypass(&self) {
-        let Some(proc) = self.current() else { return };
-        let (wanted, may_close) = {
-            let st = lock(&self.state);
-            (st.bypass_opt_in, self.close_facts(&st, &proc).may_close())
-        };
-        if proc.bypass.opted_in == wanted || !may_close {
-            return;
-        }
-        proc.stop_requested.store(true, Ordering::Release);
-        let state = if wanted { "on" } else { "off" };
-        tracing::info!(session = %self.id, state, "restarting the chat for the bypass opt-in");
-        self.publish(vec![notice(
-            &self.id,
-            "bypassRestart",
-            "notice",
-            format!("Restarting this chat: Bypass permissions was turned {state}. {APPROVALS_ASKED_AGAIN}"),
-        )]);
-        self.close_input(&proc, self.options.stop_grace);
-        let mut rx = proc.exited.clone();
-        let _ = tokio::time::timeout(self.options.close_wait(), async {
-            while !*rx.borrow() {
-                if rx.changed().await.is_err() {
-                    break;
-                }
-            }
-        })
-        .await;
     }
 
     /// The runtime files of a process launched with the opt-in's flag changed: almost

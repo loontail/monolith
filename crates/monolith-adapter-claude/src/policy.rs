@@ -680,6 +680,14 @@ pub fn managed_hook_events(config: &PolicyConfig, wanted: &[&'static str]) -> st
         .collect()
 }
 
+/// The managed settings in force with their places, the strongest last (blocking; read like
+/// [`read_view`]; [`crate::context_files`]).
+pub(crate) fn managed_values(config: &PolicyConfig) -> Vec<(String, Value)> {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader).applied;
+    managed.into_iter().map(|d| (d.source.location, d.value)).collect()
+}
+
 /// The permission rules of one managed document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManagedRuleDoc {

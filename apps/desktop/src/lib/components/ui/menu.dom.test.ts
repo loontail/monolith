@@ -1,7 +1,7 @@
 // Menus (design-system.md 2.10): a menu that picks only picks.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, focused, press, settle, show } from './dom';
+import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Menus from './fixtures/Menus.svelte';
 
 let seen: string[] = [];
@@ -200,6 +200,26 @@ describe('a menu of actions', () => {
     await click(row('Find in page'));
     expect(seen).toEqual(['find']);
     expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it("says whether the user's own pointer or key chose a row, and not of a script's click", async () => {
+    show(Menus, { log });
+    await click('#action');
+    await click(row('Delete'));
+    await click('#action');
+    await trusted(row('Delete'));
+    await click('#action');
+    row('Delete').focus();
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      code: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(enter, 'isTrusted', { value: true });
+    row('Delete').dispatchEvent(enter);
+    await settle();
+    expect(seen).toEqual(['delete', 'delete by the user', 'delete by the user']);
   });
 
   it('steps a value with the arrows, the buttons and Enter, and stays open', async () => {

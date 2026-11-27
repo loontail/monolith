@@ -9,7 +9,7 @@
 //!   [`crate::trust`] layers). Frontmatter is read with the trust gate's bounded parser.
 //! - **Settings.** The account's `settings.json` and the project's `.claude\settings.json`
 //!   and `settings.local.json`: the extension keys only ([`SWITCH_FLAGS`] and the maps below),
-//!   and per event how many hook commands a file declares (the program's name, no arguments).
+//!   and per event how many hook commands a file declares (the script's name, no arguments).
 //! - **Never** `.claude.json`, `.credentials.json` or another brief §3.2 name (the trust
 //!   gate's `protected` check), a plugin's internal files, or anything behind a link: a
 //!   linked entry is listed with the flag `link` and not opened.
@@ -305,8 +305,8 @@ impl Reader {
             if commands.is_empty() {
                 continue;
             }
-            let program =
-                commands.first().and_then(|h| h.get("command").and_then(Value::as_str)).and_then(program_name);
+            let command = commands.first().and_then(|h| h.get("command").and_then(Value::as_str));
+            let program = command.and_then(|c| crate::command_line::script_label(c, &[])).map(|(name, _)| name);
             self.out.hooks.push(HookGroup {
                 scope: scope.into(),
                 event: clean_line(event, 64),
@@ -315,23 +315,6 @@ impl Reader {
             });
         }
     }
-}
-
-/// The program's own name in a hook command line: no path, no arguments (which can hold
-/// secrets). A word that assigns a variable (`TOKEN=x run`) gives nothing.
-fn program_name(command: &str) -> Option<String> {
-    let c = command.trim_start();
-    let first = if let Some(rest) = c.strip_prefix('"') {
-        rest.split('"').next().unwrap_or("")
-    } else {
-        c.split_whitespace().next().unwrap_or("")
-    };
-    if first.contains('=') {
-        return None;
-    }
-    let name = first.rsplit(['\\', '/']).next().unwrap_or(first);
-    let name = clean_line(name, 64);
-    (!name.is_empty()).then_some(name)
 }
 
 /// Reads the inventory's files (blocking): the account's config folder, and the project
@@ -516,7 +499,7 @@ mod tests {
         assert_eq!(auto_update(&f), [("acme".to_string(), true)].into());
         let stop = f.hooks.iter().find(|h| h.event == "Stop").unwrap();
         assert_eq!((stop.count, stop.program.as_deref(), stop.scope.as_str()), (2, Some("notify.exe"), "user"));
-        assert_eq!(f.hooks.iter().find(|h| h.event == "PreToolUse").unwrap().program, None);
+        assert_eq!(f.hooks.iter().find(|h| h.event == "PreToolUse").unwrap().program.as_deref(), Some("run"));
     }
 
     #[test]

@@ -26,11 +26,10 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use monolith_core::{
-    CommandSpec, CoreError, Event, EventKind, EventSource, InstallCandidate, Installation, Paths, PolicyEffect,
-    PolicyView, Profile, ProfileId, ProjectId, Session, SessionId, StartSession, ToolEnv, ToolEnvChange, Worktree,
+    CommandSpec, CoreError, InstallCandidate, Installation, Paths, PolicyEffect, PolicyView, Profile, ProfileId,
+    ProjectId, Session, SessionId, StartSession, ToolEnv, ToolEnvChange, Worktree,
 };
 use monolith_pty::{EventSink, PtyConfig, PtySession};
-use serde_json::json;
 
 use crate::auth::{self, AuthError, IdentityMismatch};
 use crate::console::{self, ConptyPreference, ConsoleInfo};
@@ -317,6 +316,9 @@ pub struct ClaudeAdapter {
     /// The "Checklist" setting, for every account: structured launches carry
     /// [`plugin::CHECKLIST_ENV`] in the settings env while it is on.
     checklist: AtomicBool,
+    /// How often Monolith changed each account's MCP servers or plugins in this run
+    /// ([`ClaudeAdapter::tools_epoch`]).
+    tools_epochs: std::sync::Mutex<std::collections::HashMap<ProfileId, u64>>,
     /// The folders a project gives its chats, read at every launch.
     project_folders: RwLock<Option<ProjectFolders>>,
     /// The marketplace-declared commands the UI was given to show (W4-06).
@@ -365,6 +367,7 @@ impl ClaudeAdapter {
             cli_reports: CliReports::default(),
             thinking_summaries: AtomicBool::new(false),
             checklist: AtomicBool::new(false),
+            tools_epochs: std::sync::Mutex::default(),
             project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
@@ -413,6 +416,19 @@ impl ClaudeAdapter {
     /// Whether chats start with the agent's task tools.
     pub fn checklist(&self) -> bool {
         self.checklist.load(Ordering::Acquire)
+    }
+
+    /// The account's MCP servers and plugins, as a number that moves when Monolith changes them:
+    /// a chat's process launched under another one restarts at the next message.
+    pub fn tools_epoch(&self, profile: &ProfileId) -> u64 {
+        let epochs = self.tools_epochs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        epochs.get(profile).copied().unwrap_or(0)
+    }
+
+    /// Monolith changed the account's MCP servers or plugins.
+    pub fn tools_changed(&self, profile: &ProfileId) {
+        let mut epochs = self.tools_epochs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *epochs.entry(profile.clone()).or_default() += 1;
     }
 
     /// Where the folders of a project come from (the desktop's settings).
@@ -848,34 +864,21 @@ impl ClaudeAdapter {
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
         // W3-07 (ADR "Elicitation route"): a chat registers the plugin's Elicitation hook only
-        // while the option is on and the policy leaves the hook to run (`noHookRoute`);
-        // otherwise it loads no plugin and gets no bridge address or token, and MCP
+        // while the option is on and the hook would run: the policy leaves it (`noHookRoute`) and
+        // the account's own settings do not turn every hook off, which stays the user's word
+        // (CT-1). Otherwise it loads no plugin and gets no bridge address or token, and MCP
         // elicitations come as control requests on its own stdin.
-        let hook_route = self.config.elicitation_hook && !policy.has(PolicyEffect::NoHookRoute);
+        let hooks_off = {
+            let config_dir = self.account_config_dir(&profile);
+            join(
+                tokio::task::spawn_blocking(move || crate::hooks_config::account_hooks_off(config_dir.as_deref()))
+                    .await,
+            )?
+        };
+        let hook_route = self.config.elicitation_hook && !policy.has(PolicyEffect::NoHookRoute) && !hooks_off;
         let bridge_port = hook_route.then(|| hub.port());
         // Only while the setting is on.
         let checklist = self.checklist();
-        // W3-02b: a plugin the chat turned on is written `true` only when the CLI lists it as
-        // installed now (a `true` would make the CLI fetch it): `plugin list --json` with
-        // the profile's environment in the chat's folder, under the CLI lock this launch
-        // holds. A failed list leaves every turned-on plugin out; a list that outlives the
-        // wait refuses the launch like a slow `auth status`.
-        let choices = choices.filter(|c| !c.is_empty());
-        let installed = match choices {
-            Some(c) if c.plugins.values().any(|on| *on) => {
-                let me = Arc::clone(self);
-                let (exe, p, dir, handle) = (cli.exe.clone(), profile.clone(), cwd.clone(), cli_hold.handle());
-                match join(tokio::task::spawn_blocking(move || me.plugin_list_held(&exe, &p, &dir, handle)).await)? {
-                    Ok(list) => Some(crate::choices::ids(&list)),
-                    Err(e @ AdapterError::Auth(_)) => return Err(e),
-                    Err(e) => {
-                        tracing::info!(session = %session_id, error = %e, "the plugin list failed; plugins turned on are left out");
-                        None
-                    }
-                }
-            }
-            _ => None,
-        };
         let generated = {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
@@ -901,7 +904,6 @@ impl ClaudeAdapter {
                     in_settings: !policy.has(PolicyEffect::NoRememberRules),
                 }),
                 choices,
-                installed_plugins: installed.as_ref(),
             };
             plugin::generate_session(&plan)?
         };
@@ -1063,33 +1065,6 @@ fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<Str
 // init guard (structured/init.rs) stops a process that kept `source` and adopts any other id.
 pub fn fork_args(source: &str, own: &str) -> Vec<String> {
     vec!["--resume".into(), source.into(), "--fork-session".into(), "--session-id".into(), own.into()]
-}
-
-/// `Warning` events for the runtime features the generator turned off.
-pub(crate) fn runtime_warnings(
-    session: &SessionId,
-    ts: monolith_core::Timestamp,
-    generated: &plugin::GeneratedSession,
-) -> Vec<Event> {
-    generated
-        .warnings
-        .iter()
-        .map(|code| {
-            let message = match code.as_str() {
-                "pluginChoiceSkipped" => {
-                    "A plugin you turned on for this chat is not installed in this account, so it stays off."
-                }
-                _ => "A runtime feature is off.",
-            };
-            Event::new(
-                session.clone(),
-                ts,
-                EventKind::Warning,
-                EventSource::App,
-                json!({ "code": code, "message": message }),
-            )
-        })
-        .collect()
 }
 
 /// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in

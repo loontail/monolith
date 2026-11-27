@@ -93,6 +93,7 @@ fn open(h: &Harness, profile: &Profile, session: Session) -> (ChatSession, Recor
             add_dirs: vec![],
             bypass_opt_in: false,
             extensions: Default::default(),
+            probe: false,
         })
         .unwrap();
     let rec = Recorder::of(&chat);

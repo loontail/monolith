@@ -109,8 +109,9 @@ pub(super) fn chat_request(
         // the stored one (`open_or_reopen`).
         bypass_opt_in: false,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
-        // W3-02b: what the user chose for this chat's extensions.
+        // What the user turned off for this chat.
         extensions: o.extensions.clone().unwrap_or_default(),
+        probe: false,
     }
 }
 
@@ -367,6 +368,40 @@ pub async fn session_send(
     }
     let sent = sent.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
     Ok(send_result(sent))
+}
+
+/// Starts the chat's process without a message, the user's click on Start in the Context panel.
+/// A chat that runs stays as it is. Refused like a send: `trustRequired`, `chatIdentityChanged`,
+/// `nothingToResume`, the account's and the policy's refusals.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_wake(rt: State<'_, Arc<Runtime>>, session_id: SessionId) -> Result<(), CommandError> {
+    let by = UserAction::clicked("session_wake");
+    let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    let live = open_or_reopen(&rt, &session_id).await?;
+    let profile = live.chat.profile_id().clone();
+    check_launchable_profile(&rt, &profile)?;
+    {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || super::branch::check_pending_fork(&rt, &id))
+            .await
+            .map_err(CommandError::join)??;
+    }
+    let _op = rt.profile_ops.begin(&profile, ProfileOp::Launch)?;
+    rt.check_not_ending()?;
+    // At the profile cap the oldest idle chat of the same account makes room (as for a send).
+    let mut woken = live.chat.wake(&by).await;
+    if is_cap(&woken)
+        && let Some(victim) = eviction_candidate(&rt, &profile, &session_id)
+    {
+        let title = rt.db().ok().and_then(|db| db.get_session(&session_id).ok().flatten()).map(|s| s.title);
+        if victim.chat.evict(&by, &session_id, title.as_deref()).await {
+            victim.wait_exited(rt.adapter.config().session.close_wait()).await;
+            woken = live.chat.wake(&by).await;
+        }
+    }
+    woken.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))
 }
 
 /// A launch the profile cap refused (`profileBusy`).

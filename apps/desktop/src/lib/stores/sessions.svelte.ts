@@ -54,6 +54,7 @@ import { AlertsStore, SessionAlerts } from './alerts.svelte';
 import { BranchStore, type BranchRequest } from './branch.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
+import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
@@ -75,6 +76,7 @@ export class LiveSession {
     options: new SessionOptions(),
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
+    context: new SessionContext(),
     alerts: new SessionAlerts(),
     bypass: new SessionBypass(),
     view: new SessionView(),
@@ -225,8 +227,9 @@ export interface TrustPrompt {
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
    * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
+   * `tools`: a change of Settings, Tools that runs Claude Code's command in the project.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'lsp' | 'settings';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'settings' | 'lsp' | 'tools';
 }
 
 export interface SessionHooks {
@@ -256,6 +259,14 @@ export interface SessionHooks {
   started?(): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
+  /**
+   * The question before a call changes the user's own setup (stores/ownSetup.svelte.ts `run`);
+   * without it the call runs as not confirmed, and the core refuses what needs the question.
+   */
+  ownSetup?<T>(
+    profileId: ProfileId | null,
+    call: (confirmed: boolean) => Promise<Result<T>>,
+  ): Promise<Result<T> | null>;
   /** The first chat of a worktree started, and the worktree's setup is due (git-profiles.md 6.16). */
   setupDue?(worktreeId: WorktreeId, projectId: ProjectId): void;
 }
@@ -289,6 +300,8 @@ export class SessionsStore {
   readonly options: OptionsStore;
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
+  /** The Context panel's part (context-tools.md 5). */
+  readonly context: ContextStore;
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
@@ -325,19 +338,30 @@ export class SessionsStore {
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
+      ownSetup: (id, run) =>
+        hooks.ownSetup ? hooks.ownSetup(hooks.profileOf?.(id) ?? null, run) : run(false),
     };
     this.options = new OptionsStore(ctx);
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
     this.cards = new CardsStore(ctx);
     this.activity = new ActivityStore(ctx);
     this.extensions = new ExtensionsStore(ctx);
+    this.context = new ContextStore(ctx);
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, async (id, mode) => {
       await this.options.setPermissionMode(id, mode);
     });
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
-    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
+    this.#parts = [
+      this.cards,
+      this.bypass,
+      this.options,
+      this.activity,
+      this.extensions,
+      this.context,
+      this.alerts,
+    ];
   }
 
   get available(): boolean {

@@ -27,6 +27,7 @@ mod fts;
 mod git;
 mod git_profiles;
 mod migrations;
+mod parked_hooks;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +48,7 @@ pub use crate::codec::path_key;
 use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_text, split_tagged, to_i64, to_u64};
 pub use crate::git::{CommitOrder, GitFolder, GitFolderOptions, JournalRow, ProjectRepo};
 pub use crate::git_profiles::GitRepoRow;
+pub use crate::parked_hooks::{ParkState, ParkedHook, ParkedOf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -338,7 +340,8 @@ impl Store {
     /// Forgets a project: only Monolith's record goes (with its choice of a browser profile),
     /// never the folder. Refused with [`StoreError::InUse`] while sessions (archived ones
     /// included) belong to it; their history is deleted explicitly with
-    /// [`Store::delete_session`]. Idempotent.
+    /// [`Store::delete_session`]. Refused (`Invalid`) while it keeps a hook that is out of its
+    /// file ([`Store::park_hook`]): it goes back first. Idempotent.
     pub fn delete_project(&self, id: &ProjectId) -> Result<()> {
         self.write(|conn| {
             let sessions: i64 =
@@ -346,6 +349,7 @@ impl Store {
             if sessions > 0 {
                 return Err(StoreError::InUse { what: format!("project {id}"), sessions: to_u64(sessions, "count")? });
             }
+            parked_hooks::check_none_of(conn, id)?;
             conn.execute("DELETE FROM projects WHERE id = ?1", [id.as_str()])?;
             conn.execute("DELETE FROM settings WHERE key = ?1", [browser_profiles::project_key(id.as_str())])?;
             Ok(())

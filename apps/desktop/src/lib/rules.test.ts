@@ -57,7 +57,7 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = ['chat/panel/UsageTab', 'ui/CountBadge', 'ui/ProgressBar'];
+    const filled = ['ui/CountBadge', 'ui/ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -282,8 +282,6 @@ describe('the focus', () => {
     // of the composer (its border says where it is) and of the settings window, a pick list whose
     // highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
-      'extensions/library/CatalogTab.svelte',
-      'extensions/library/mcp/RegistryBrowser.svelte',
       'ui/DecisionFrame.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',

@@ -68,6 +68,7 @@ pub const SCOPES: &[&str] = &["user", "project", "local"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Install,
+    Update,
     Uninstall,
     Enable,
     Disable,
@@ -83,6 +84,7 @@ impl Command {
     pub fn name(self) -> &'static str {
         match self {
             Command::Install => "install",
+            Command::Update => "update",
             Command::Uninstall => "uninstall",
             Command::Enable => "enable",
             Command::Disable => "disable",
@@ -100,6 +102,9 @@ impl Command {
         match self {
             Command::Install => {
                 "Usage: claude plugin install|i [options] <plugin>\n\nInstall a plugin from available marketplaces (use plugin@marketplace for specific marketplace)\n\nOptions:\n  --accept-command <sha256>  Accept the marketplace-declared command whose sha256 a previous --json run reported\n  --config <key=value>       Set a userConfig option declared in the plugin's manifest\n  -h, --help                 Display help for command\n  --json                     Print one machine-readable result line on stdout\n  --marketplace <source>     Install <plugin> from the marketplace at this source\n  -s, --scope <scope>        Installation scope: user, project, or local (default: \"user\")\n  -y, --yes                  Accept the displayed marketplace-declared command"
+            }
+            Command::Update => {
+                "Usage: claude plugin update [options] <plugin>\n\nUpdate a plugin to the latest version (restart required to apply)\n\nOptions:\n  --accept-command <sha256>  Accept the marketplace-declared command whose sha256 a previous --json run reported\n  -h, --help                 Display help for command\n  --json                     Print one machine-readable result line on stdout\n  -s, --scope <scope>        Installation scope: user, project, local, managed (default: auto-detect)\n  -y, --yes                  Accept the displayed marketplace-declared command"
             }
             Command::Uninstall => {
                 "Usage: claude plugin uninstall|remove [options] <plugin>\n\nUninstall an installed plugin\n\nOptions:\n  -h, --help           Display help for command\n  --json               Print one machine-readable result line on stdout (not with --prune)\n  --keep-data          Preserve the plugin's persistent data directory\n  --prune              Also remove auto-installed dependencies that are no longer needed\n  -s, --scope <scope>  Uninstall from scope: user, project, or local (default: \"user\")\n  -y, --yes            Skip the --prune confirmation prompt"
@@ -496,6 +501,40 @@ pub struct Library {
 }
 
 impl Library {
+    /// `enabledPlugins[id]` of the scope's settings file, as the real CLI writes it on install,
+    /// enable and disable (`None`: the entry goes, on uninstall). Only under an explicit
+    /// `CLAUDE_CONFIG_DIR`, as the rest of the state.
+    fn enabled_setting(&self, scope: &str, id: &str, on: Option<bool>) {
+        if !self.explicit {
+            return;
+        }
+        let file = match scope {
+            "project" => self.cwd.join(".claude").join("settings.json"),
+            "local" => self.cwd.join(".claude").join("settings.local.json"),
+            _ => self.config.join("settings.json"),
+        };
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let mut settings: Map<String, Value> =
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
+        let plugins = settings.entry("enabledPlugins").or_insert_with(|| json!({}));
+        let Some(plugins) = plugins.as_object_mut() else { return };
+        match on {
+            Some(on) => {
+                plugins.insert(id.to_string(), Value::Bool(on));
+            }
+            None => {
+                plugins.remove(id);
+            }
+        }
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let text = serde_json::to_string_pretty(&settings).unwrap_or_default();
+        if std::fs::write(&file, format!("{text}\n")).is_err() {
+            log("library_settings_unwritten", json!({ "scope": scope }));
+        }
+    }
+
     /// The state of the profile (`CLAUDE_CONFIG_DIR`), the knobs and the cwd.
     pub fn load() -> Library {
         let (config, explicit) = paths::config_dir();
@@ -845,6 +884,7 @@ fn dispatch(
 ) -> Outcome {
     match command {
         Command::Install => install(lib, p, f),
+        Command::Update => update(lib, p, f),
         Command::Uninstall => uninstall(lib, p, f),
         Command::Enable => switch(lib, p, true, f),
         Command::Disable => switch(lib, p, false, f),
@@ -1048,6 +1088,7 @@ fn install(lib: &mut Library, p: &Parsed, f: &mut Map<String, Value>) -> Outcome
         version: entry.version.into(),
         installed_at: crate::time::now_iso(),
     });
+    lib.enabled_setting(&scope, &id, Some(true));
     let unset = unset_required(lib, &id, entry);
     let mut extra = json!({ "pluginId": id, "scope": scope, "unsetOptionCount": unset });
     if printed {
@@ -1115,6 +1156,7 @@ fn uninstall(lib: &mut Library, p: &Parsed, f: &mut Map<String, Value>) -> Outco
         );
     };
     remove_install(lib, &inst);
+    lib.enabled_setting(&scope, &inst.id, None);
     let mut out = ok(
         c,
         format!("Successfully uninstalled plugin: {} (scope: {scope})", inst.name()),
@@ -1122,6 +1164,43 @@ fn uninstall(lib: &mut Library, p: &Parsed, f: &mut Map<String, Value>) -> Outco
     );
     out.changed = true;
     out
+}
+
+/// `plugin update <plugin> [--scope <s>]`: the install takes its catalog entry's version; one that
+/// has it already is left as it is.
+fn update(lib: &mut Library, p: &Parsed, f: &mut Map<String, Value>) -> Outcome {
+    let c = Command::Update;
+    let Some(arg) = first(p).map(str::to_string) else {
+        return usage_error("error: missing required argument 'plugin'");
+    };
+    f.insert("plugin".into(), json!(arg));
+    if let Some(s) = p.value("scope") {
+        f.insert("scope".into(), json!(s));
+    }
+    let inst = match find_install(lib, &arg, p.value("scope")) {
+        Ok(i) => i,
+        Err((code, message)) => return failed(c, &code, message, json!({})),
+    };
+    network("github.com", "plugin-update");
+    let latest = inst.entry.map(|e| e.version);
+    let rec = lib.state.installs.iter_mut().find(|i| i.id == inst.id && i.scope == inst.scope);
+    match (rec, latest) {
+        (Some(rec), Some(latest)) if rec.version != latest => {
+            let was = std::mem::replace(&mut rec.version, latest.to_string());
+            let mut out = ok(
+                c,
+                format!("Plugin \"{}\" updated from {was} to {latest}. Restart to apply.", inst.name()),
+                json!({ "pluginId": inst.id, "scope": inst.scope }),
+            );
+            out.changed = true;
+            out
+        }
+        _ => ok(
+            c,
+            format!("Plugin \"{}\" is already at the latest version", inst.name()),
+            json!({ "pluginId": inst.id, "scope": inst.scope, "alreadyInGoalState": true }),
+        ),
+    }
 }
 
 /// Removes one install; its options go with its last install.
@@ -1197,6 +1276,7 @@ fn switch(lib: &mut Library, p: &Parsed, on: bool, f: &mut Map<String, Value>) -
         );
     }
     set_enabled(lib, &inst, on);
+    lib.enabled_setting(&inst.scope, &inst.id, Some(on));
     let mut out = ok(
         c,
         format!("Successfully {word} plugin: {} (scope: {})", inst.name(), inst.scope),

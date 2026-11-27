@@ -12,10 +12,12 @@ import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
 import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 import RefusalNotice from '$lib/components/chat/dock/RefusalNotice.svelte';
+import UsageTab from '$lib/components/context/UsageTab.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
 import { REFUSAL_CODES } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { LiveSession } from '$lib/stores/sessions.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
@@ -92,8 +94,10 @@ describe('R1: refusals and limit notices offer no account', () => {
     }
   });
 
-  it('a limit and a creditsRequired notice in the chat offer no account', () => {
+  it('a limit, the Usage tab and a creditsRequired notice in the chat offer no account', () => {
+    const session = new LiveSession('s1');
     const events = [
+      ev('usageUpdated', { input: 10, output: 20, contextTokens: 1200 }),
       ev('rateLimitUpdated', {
         status: 'rejected',
         rateLimitType: 'five_hour',
@@ -104,6 +108,15 @@ describe('R1: refusals and limit notices offer no account', () => {
       ev('warning', { code: 'creditsRequired', message: 'The plan’s included usage is used up.' }),
       ev('turnFailed', { subtype: 'error_during_execution', message: 'usage limit reached' }),
     ];
+    session.timeline.apply(events.map(chatEvent).filter((e) => e !== null));
+    session.timeline.flush();
+    const usage = show(UsageTab, { session });
+    expect(usage).toContain('Tokens by model');
+    expect(usage).not.toMatch(ACCOUNT_ACTIONS);
+    expect(usage).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
+    // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
+    expect(usage.split('<button').length - 1).toBe(1);
+    expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
     const failure = {
       cause: 'limit' as const,
       subtype: 'error_during_execution',
@@ -176,7 +189,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
         'components/chat/dock/RefusalNotice.svelte',
         'components/chat/rows/TurnLineRow.svelte',
         'components/chat/dock/ComposerNotice.svelte',
-        'components/chat/panel/UsageTab.svelte',
+        'components/context/UsageTab.svelte',
         'components/inbox/InboxView.svelte',
       ]),
     );

@@ -185,14 +185,14 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
+    pub rule_undos: crate::permission_rules::RuleUndos,
     /// When each account's plan usage was last asked for (sessions/usage.rs).
     pub usage_reads: crate::sessions::usage::UsageReads,
     /// The account being linked (link.rs).
     pub links: crate::link::Links,
     /// What the UI is told of accounts and their limits (accounts.rs).
     pub account_events: crate::accounts::AccountEvents,
-    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
-    pub rule_undos: crate::permission_rules::RuleUndos,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -330,10 +330,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
-            rule_undos: crate::permission_rules::RuleUndos::default(),
         });
         // Moves to another account the last run left half done (accounts-settings.md 6.6.4).
         crate::sessions::continue_in::recover(&rt);
@@ -366,10 +366,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
-            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 

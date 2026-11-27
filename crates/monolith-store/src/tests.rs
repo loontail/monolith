@@ -1469,3 +1469,88 @@ fn attachments_follow_chat_deletion_and_retention() -> TestResult {
     assert_eq!(count(&store, "SELECT count(*) FROM attachments"), 1);
     Ok(())
 }
+
+fn parked(id: &str, of: ParkedOf) -> ParkedHook {
+    ParkedHook {
+        id: id.into(),
+        of,
+        event: "PreToolUse".into(),
+        matcher: Some("Bash".into()),
+        label: "check-path.ps1".into(),
+        kind: "command".into(),
+        entry: r#"{"at":{},"entry":{}}"#.into(),
+        state: ParkState::Parked,
+        parked_at: Timestamp(id.len() as i64),
+    }
+}
+
+fn of_account(id: &str) -> ParkedOf {
+    ParkedOf::Account(ProfileId::new(id))
+}
+
+fn of_project(id: &str, shared: bool) -> ParkedOf {
+    ParkedOf::Project { project_id: ProjectId::new(id), shared }
+}
+
+#[test]
+fn parked_hooks_are_the_accounts_or_their_projects() -> TestResult {
+    let store = Store::open_in_memory()?;
+    store.upsert_profile(&profile("ab12cd34", "Work", 1))?;
+    store.upsert_profile(&profile("ef56ab78", "Home", 2))?;
+    store.upsert_project(&project("p1", r"D:\monolith-test\p1"))?;
+    store.park_hook(&parked("h1", of_account("ab12cd34")))?;
+    store.park_hook(&parked("h22", of_project("p1", false)))?;
+    store.park_hook(&parked("h333", of_project("p1", true)))?;
+    // An account or project that is not there is refused by its key.
+    assert!(store.park_hook(&parked("w", of_account("00000000"))).is_err());
+    assert!(store.park_hook(&parked("v", of_project("nope", false))).is_err());
+    // A project's hooks are every account's; the account's own file's are its own.
+    let ids = |p: &str| -> Vec<String> {
+        store.parked_hooks(&ProfileId::new(p)).unwrap().into_iter().map(|h| h.id).collect()
+    };
+    assert_eq!(ids("ab12cd34"), ["h1", "h22", "h333"]);
+    assert_eq!(ids("ef56ab78"), ["h22", "h333"]);
+    assert_eq!(store.parked_hook("h333")?.map(|h| h.of), Some(of_project("p1", true)));
+    assert_eq!(store.account_parked_hooks(&ProfileId::new("ab12cd34"))?.len(), 1);
+    assert_eq!(store.project_parked_hooks(&ProjectId::new("p1"))?.len(), 2);
+    assert!(!format!("{:?}", store.parked_hook("h1")?).contains("entry"));
+    // Where a change stands.
+    assert!(store.set_parked_state("h22", ParkState::Returning)?);
+    assert_eq!(store.parked_hook("h22")?.map(|h| h.state), Some(ParkState::Returning));
+    assert!(!store.set_parked_state("gone", ParkState::Parked)?);
+    // A project is not forgotten while it keeps one; the account's go with it.
+    assert!(matches!(store.delete_project(&ProjectId::new("p1")), Err(StoreError::Invalid(_))));
+    assert!(store.get_project(&ProjectId::new("p1"))?.is_some());
+    store.delete_profile(&ProfileId::new("ab12cd34"))?;
+    assert!(store.parked_hook("h1")?.is_none());
+    assert_eq!(ids("ef56ab78"), ["h22", "h333"], "a project's hooks stay with their project");
+    assert!(store.unpark_hook("h22")? && store.unpark_hook("h333")? && !store.unpark_hook("h333")?);
+    store.delete_project(&ProjectId::new("p1"))?;
+    assert!(store.get_project(&ProjectId::new("p1"))?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_parked_hooks_owner_matches_its_file() -> TestResult {
+    let store = Store::open_in_memory()?;
+    store.upsert_profile(&profile("ab12cd34", "Work", 1))?;
+    store.upsert_project(&project("p1", r"D:\monolith-test\p1"))?;
+    // What the type cannot say, the table refuses: an account's file with a project, a project's
+    // file with an account, an unknown file or state.
+    let conn = store.lock();
+    for (profile, project, file, state) in [
+        (Some("ab12cd34"), Some("p1"), "user", "parked"),
+        (Some("ab12cd34"), Some("p1"), "local", "parked"),
+        (None, None, "user", "parked"),
+        (None, Some("p1"), "managed", "parked"),
+        (None, Some("p1"), "local", "gone"),
+    ] {
+        let insert = conn.execute(
+            "INSERT INTO parked_hooks (id, profile_id, project_id, file, event, label, kind, entry, state, parked_at)
+             VALUES ('x', ?1, ?2, ?3, 'Stop', '', 'command', '{}', ?4, 1)",
+            rusqlite::params![profile, project, file, state],
+        );
+        assert!(insert.is_err(), "{profile:?} {project:?} {file} {state}");
+    }
+    Ok(())
+}

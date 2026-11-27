@@ -15,13 +15,11 @@ import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
+import { context } from './context';
 import { continueIn } from './continue';
-import { extensions } from './extensions';
 import { git } from './git';
 import { gitProfilesMocks } from './gitProfiles';
-import { library } from './library';
 import { lsp } from './lsp';
-import { mcpLibrary } from './mcpLibrary';
 import { notices } from './notices';
 import { policy } from './policy';
 import { previews } from './previews';
@@ -29,6 +27,7 @@ import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
 import { rules } from './rules';
+import { tools } from './tools';
 import { running } from './running';
 import { projects } from './projects';
 import { search } from './search';
@@ -73,8 +72,9 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   bypass,
   // After chat: it adds to m1's seeded history.
   usage,
-  // After chat: it adds m1's extension lists and MCP servers (W3-02a).
-  extensions,
+  // After chat: it adds m1's extension lists, MCP servers and hook runs; with `ref`, after
+  // reference, the Context panel's parts of its pictures.
+  context,
   // W3-08: archived chats, a goal, a queued message; Send now, Edit and Remove.
   lifecycle,
   // What was written in the chats, for Search.
@@ -94,10 +94,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   branch,
   // The languages and their servers (their own port, $lib/lsp/port).
   lsp,
-  // W4-06: the extension library of an account (its own port, $lib/library/port).
-  library,
-  // W4-07: its MCP servers and registries (their own port, $lib/library/mcpPort).
-  mcpLibrary,
+  // Settings, Tools: an account's servers, skills, plugins and hooks (its own port, $lib/tools/port).
+  tools,
   // W4-08b: the browser pane (its own port, $lib/browser/port).
   browser: browserMocks,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).

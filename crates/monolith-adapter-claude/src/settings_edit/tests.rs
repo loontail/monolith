@@ -733,6 +733,25 @@ fn a_file_that_changed_is_not_written() {
     assert!(!file.path().exists());
 }
 
+/// A plan writes nothing, and the change made on its etag is the one it planned.
+#[cfg(windows)]
+#[test]
+fn a_plan_is_the_change_that_is_made_on_its_etag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = account(&tmp, HOOK_FILE);
+    let take = SettingsOp::TakeHook { hook: hook("PreToolUse", 0, 1, &command("node b.js")) };
+    let planned = plan(&file, Known::Now, &take).unwrap();
+    assert_eq!(std::fs::read_to_string(file.path()).unwrap(), HOOK_FILE, "nothing written");
+    assert_eq!(planned.etag, file.read().unwrap().etag);
+    let done = apply(&file, Known::Etag(&planned.etag), &take).unwrap();
+    assert_eq!(done.undo, planned.undo);
+    assert!(planned.undo.is_some());
+    // On another file it is refused; an operation that changes nothing has nothing to take back.
+    assert_eq!(plan(&file, Known::Etag(&planned.etag), &take).unwrap_err(), SettingsError::Changed);
+    let off = SettingsOp::SkillOverride { name: "pdf".into(), off: false };
+    assert!(plan(&file, Known::Now, &off).unwrap().undo.is_none());
+}
+
 #[cfg(windows)]
 #[test]
 fn an_undo_takes_the_file_as_it_is_now() {

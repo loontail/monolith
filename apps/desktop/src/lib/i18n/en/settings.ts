@@ -6,7 +6,7 @@
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const settings = area(['settings.', 'cli.'], {
+export const settings = area(['settings.'], {
   'settings.title': 'Settings',
   'settings.sections': 'Settings sections',
 
@@ -208,7 +208,4 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.editor.shell.wsl': 'WSL',
   'settings.editor.shell.distribution': '{name} (WSL)',
   'settings.editor.shell.gone': 'Not found',
-
-  // Pages of areas that have not been drawn anew yet.
-  'settings.tools.none': 'No AI account yet',
 });

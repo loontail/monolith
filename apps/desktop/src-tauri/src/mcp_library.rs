@@ -1,6 +1,7 @@
-//! MCP servers of the extension library (W4-07; docs/design/extensions.md "MCP servers and
-//! registries"; D5): add, sign in to and remove a server, each through the CLI's own command,
-//! on a click, after showing what will run.
+//! MCP servers of Settings, Tools (W4-07; docs/design/redesign/context-tools.md 2.7, 2.8; D5): add,
+//! sign in to and remove a server, each through the CLI's own command, on a click, after showing
+//! what will run. What was added or removed is kept with the account's known servers
+//! (`sessions/servers.rs`), and a project's trust follows a change of its `.mcp.json`.
 //!
 //! - `library_mcp_plan` and `library_mcp_remove_plan` say exactly what a click would run (no
 //!   process). The run commands refuse anything else than the plan that was shown
@@ -22,7 +23,7 @@ use monolith_adapter_claude::structured::UserAction;
 use monolith_core::library::LibraryScope;
 use monolith_core::mcp_library::{McpAddRequest, McpDraft, McpOutcome, McpPlan, McpRemoval};
 use monolith_core::{Profile, ProfileId, ProjectId, SessionHandle};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -31,6 +32,8 @@ use crate::library::{account, folder};
 use crate::ops::ProfileOp;
 use crate::registry::Registries;
 use crate::runtime::{CommandError, Runtime};
+use crate::sessions::servers;
+use crate::settings_files::{Expected, layer_part, own_change};
 use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
 
 async fn blocking<T: Send + 'static>(
@@ -115,13 +118,36 @@ pub async fn library_mcp_add(
 ) -> Result<McpOutcome, CommandError> {
     let by = UserAction::clicked("library_mcp_add");
     let (rt, registries) = (Arc::clone(&rt), Arc::clone(&registries));
-    let (profile, folder) = plan(&rt, &profile_id, scoped(request.scope(), project_id)).await?;
+    let project = scoped(request.scope(), project_id);
+    let (profile, folder) = plan(&rt, &profile_id, project.clone()).await?;
     let draft = {
         let (rt, registries) = (Arc::clone(&rt), Arc::clone(&registries));
         blocking(move || draft(&rt, &registries, request)).await?
     };
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    Ok(rt.adapter.ext_mcp_add(&by, &profile, &folder, &draft, share, own_setup_confirmed).await?)
+    let add = async { Ok(rt.adapter.ext_mcp_add(&by, &profile, &folder, &draft, share, own_setup_confirmed).await?) };
+    let done = shared_change(&rt, draft.scope, project.as_ref(), &draft.name, add).await?;
+    if done.ok {
+        rt.adapter.tools_changed(&profile_id);
+        servers::changed(&rt, &profile_id, &draft.name, draft.scope.as_str(), project.as_ref(), true);
+    }
+    Ok(done)
+}
+
+/// A change of `.mcp.json` (the project scope) is part of what the folder is trusted for: the
+/// trust follows the one server the CLI added or removed ([`crate::settings_files::own_change`]).
+async fn shared_change(
+    rt: &Arc<Runtime>,
+    scope: LibraryScope,
+    project: Option<&ProjectId>,
+    name: &str,
+    run: impl std::future::Future<Output = Result<McpOutcome, CommandError>>,
+) -> Result<McpOutcome, CommandError> {
+    if scope != LibraryScope::Project {
+        return run.await;
+    }
+    let expected = Expected::Parts(vec![layer_part(".mcp.json", name)]);
+    own_change(rt, project, expected, run).await
 }
 
 /// Exactly what removing a server would run (no process).
@@ -156,53 +182,17 @@ pub async fn library_mcp_remove(
 ) -> Result<McpOutcome, CommandError> {
     let by = UserAction::clicked("library_mcp_remove");
     let rt = Arc::clone(&rt);
-    let (profile, folder) = plan(&rt, &profile_id, scoped(removal.scope, project_id)).await?;
+    let project = scoped(removal.scope, project_id);
+    let (profile, folder) = plan(&rt, &profile_id, project.clone()).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    Ok(rt.adapter.ext_mcp_remove(&by, &profile, &folder, &removal, share, own_setup_confirmed).await?)
-}
-
-/// What "Reconnect in open chats" did.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct McpReconnectView {
-    /// Chats whose server was reconnected.
-    pub reconnected: u32,
-    /// Running chats that do not know the server yet: they get it at their next start.
-    pub next_start: u32,
-    /// Chats that refused or failed.
-    pub failed: u32,
-}
-
-/// "Reconnect in open chats", the user's click: `mcp_reconnect` in every running chat of the
-/// account that reported the server. A chat that did not gets it at its next start.
-#[tauri::command]
-#[specta::specta]
-pub async fn library_mcp_reconnect(
-    rt: State<'_, Arc<Runtime>>,
-    profile_id: ProfileId,
-    server: String,
-) -> Result<McpReconnectView, CommandError> {
-    let by = UserAction::clicked("library_mcp_reconnect");
-    let rt = Arc::clone(&rt);
-    check_server_name(&server)?;
-    let mut out = McpReconnectView::default();
-    for live in rt.sessions.all() {
-        if live.chat.profile_id() != &profile_id || !live.chat.is_running() {
-            continue;
-        }
-        if live.chat.mcp_server(&server).is_none() {
-            out.next_start += 1;
-            continue;
-        }
-        match live.chat.mcp_reconnect(&by, &server).await {
-            Ok(_) => out.reconnected += 1,
-            Err(e) => {
-                tracing::info!(profile = %profile_id, error = %e, "a chat did not reconnect its server");
-                out.failed += 1;
-            }
-        }
+    let remove =
+        async { Ok(rt.adapter.ext_mcp_remove(&by, &profile, &folder, &removal, share, own_setup_confirmed).await?) };
+    let done = shared_change(&rt, removal.scope, project.as_ref(), &removal.name, remove).await?;
+    if done.ok || done.state == "notFound" {
+        rt.adapter.tools_changed(&profile_id);
+        servers::changed(&rt, &profile_id, &removal.name, removal.scope.as_str(), project.as_ref(), false);
     }
-    Ok(out)
+    Ok(done)
 }
 
 /// Checks that a sign-in may start, and where it runs (blocking).

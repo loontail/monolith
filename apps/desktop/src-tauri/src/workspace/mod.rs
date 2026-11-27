@@ -8,7 +8,8 @@
 //!   it has options of its own (New chat's `@` list: the worktree, its cwd when deeper, the
 //!   project's added folders). `ws_refused_roots` says which folders of a scope were left out
 //!   and why.
-//! - **The deny rules** come from here: the data root (worktrees aside), `%APPDATA%\Anthropic`,
+//! - **The deny rules** come from here: the data root (the worktrees and the accounts' own skills,
+//!   commands, agents, rules and instructions aside), `%APPDATA%\Anthropic`,
 //!   `%USERPROFILE%\.claude` and every profile's config folder (with the adapter's skip
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
 //! - **Reads** (`fs_*`, `fs.rs`) take a root id and a relative path; the protocol
@@ -48,6 +49,9 @@ pub mod ops;
 pub mod preview;
 pub mod search;
 
+/// What of an account's config folder in the data root is the user's own text.
+const ACCOUNT_FILES: &[&str] = &["skills", "commands", "agents", "rules", "CLAUDE.md"];
+
 /// The deny rules for this user and data root.
 pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
     let env_dir = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -59,9 +63,11 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
     config_dirs.extend(env_dir("CLAUDE_CONFIG_DIR"));
     config_dirs.sort();
     config_dirs.dedup();
+    let accounts = profiles.iter().filter(|p| p.id.is_valid()).map(|p| paths.profile_config_dir(&p.id));
+    let texts = accounts.flat_map(|dir| ACCOUNT_FILES.iter().map(move |name| dir.join(name)));
     DenyRulesSpec {
         data_root: paths.root.clone(),
-        data_root_allowed: vec![paths.worktrees()],
+        data_root_allowed: std::iter::once(paths.worktrees()).chain(texts).collect(),
         denied_trees: env_dir("APPDATA").map(|a| a.join("Anthropic")).into_iter().collect(),
         config_dirs,
         user_home,

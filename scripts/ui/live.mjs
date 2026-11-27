@@ -215,109 +215,44 @@ export const scenes = {
     await pause(page, 400);
   },
 
-  // W3-05 live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): four
-  // more turns with only the composer on screen fill the ring and write no read; opening
-  // the Usage tab writes one get_context_usage and one get_settings.
-  // W3-02a: the Extensions tab of a live chat (fake-claude; the scratch project's .mcp.json
-  // has a stdio and an HTTP server, pending for a few seconds), the tab closed again, and
-  // Turn off on the first server that offers it.
-  'live-ext-tab': async (page) => {
+  // CT-1 live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): Loaded on a
+  // chat whose servers start (since, started in), the panel closed again (nothing more is asked),
+  // "Turn off here" then a message (one restart, the server off), the sign-in in place, Usage, Log.
+  'live-ctx-loaded': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, 'context', 'Loaded');
     await pause(page, 6500);
   },
-  'live-ext-close': async (page) => {
+  'live-ctx-close': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, 'context', 'Loaded');
     await pause(page, 3000);
-    // Everything the chat's stdin gets after this moment came after the tab closed.
-    console.log(`ui-snapshot: Extensions tab closed at ${Date.now()}`);
+    // Everything the chat's stdin gets after this moment came after the panel closed.
+    console.log(`ui-snapshot: Context panel closed at ${Date.now()}`);
     await openPanel(page, 'changes');
     await pause(page, 16000);
   },
-  'live-ext-toggle': async (page) => {
+  'live-ctx-turn-off': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, 'context', 'Loaded');
     await pause(page, 2500);
-    await page.locator('[data-server-action="turnOff"]').first().click();
+    await page.locator('[data-item^="server:"]').first().click();
+    await page.locator('[data-server-action="turnOffHere"]').click();
     await pause(page, 1500);
   },
-
-  // W3-02b live (fake-claude with FAKE_CLAUDE_EXTENSIONS=rich and FAKE_CLAUDE_MCP=mixed, passed
-  // through clean-env.ps1). Run once each, in this order, after live-start: each step starts
-  // from the chat's stored state (the choices replay from `extensionChoicesChanged`). The
-  // switches after a turn; a plugin turned off (Claude Code holds the reload); Reload, held
-  // again, then "Apply now"; a skill off and an agent off (the pending bar); the restart
-  // dialog; the restart and a turn after it.
-  'live-choices': async (page) => {
+  'live-ctx-turn-off-applied': async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'hello');
-    await pause(page, 2500);
-    await openPanel(page, 'context', 'Extensions');
-    await pause(page, 1400);
-    await pause(page, 1600);
-  },
-  'live-choices-held': async (page) => {
-    await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
-    await pause(page, 1400);
-    await pause(page, 1600);
-    await page.locator('[data-choice-switch="issue-kit@market"]').click();
-    await pause(page, 2500);
-  },
-  'live-choices-applied': async (page) => {
-    await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
-    await pause(page, 1400);
-    await pause(page, 1600);
-    await page.locator('[data-reload="plugins"]').click();
-    await pause(page, 1500);
-    await page.locator('[data-held-now]').click();
-    await pause(page, 2000);
-    await page.locator('[data-skill-select="triage"]').selectOption('off');
-    await pause(page, 1500);
-    await page.locator('[data-choice-switch="agent:reviewer"]').click();
-    await pause(page, 1500);
-    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
-    await pause(page, 300);
-  },
-
-  // After an app restart: a message starts the chat with its stored choices (issue-kit,
-  // triage and reviewer stay off), then an output style waits for the next start.
-  'live-choices-style': async (page) => {
-    await openLatestChat(page);
-    await typeInComposer(page, 'started again with my choices');
-    await pause(page, 3000);
-    await openPanel(page, 'context', 'Extensions');
-    await pause(page, 1400);
-    await pause(page, 1600);
-    await page.locator('[data-style-select]').selectOption('Explanatory');
-    await pause(page, 1500);
-    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
-    await pause(page, 300);
-  },
-  'live-choices-restart': async (page) => {
-    await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
-    await pause(page, 1400);
-    await pause(page, 1600);
-    await page.locator('[data-apply-now]').click();
+    await typeInComposer(page, 'after turning a server off');
+    await pause(page, 4000);
+    await openPanel(page, 'context', 'Log');
     await pause(page, 600);
   },
-  'live-choices-restarted': async (page) => {
-    await scenes['live-choices-restart'](page);
-    await page.locator('[data-restart-now]').click();
-    await pause(page, 4000);
-    await typeInComposer(page, 'after the restart');
-    await pause(page, 3000);
-    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  },
-  'live-ext-signin': async (page) => {
+  'live-ctx-signin': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, 'context', 'Loaded');
     await pause(page, 2500);
-    await page.locator('[data-server-action="signIn"]').first().click();
+    await page.locator('[data-item^="server:"]', { hasText: 'Sign in again' }).first().click();
+    await page.locator('[data-server-action="signIn"]').click();
     await pause(page, 4000);
   },
   'live-perm-card': async (page) => {
@@ -383,18 +318,25 @@ export const scenes = {
     await page.keyboard.type('/');
     await pause(page, 400);
   },
-  'live-usage-ring': async (page) => {
+  // Five turns with the Context panel closed: the chat's stdin gets no read.
+  'live-ctx-five-turns': async (page) => {
     await openLatestChat(page);
-    for (let i = 1; i <= 4; i++) {
+    await openPanel(page, 'changes');
+    for (let i = 1; i <= 5; i++) {
       await typeInComposer(page, `Turn ${i}: a short answer please`);
       await pause(page, 2500);
     }
     await pause(page, 500);
   },
-  'live-usage-tab': async (page) => {
+  'live-ctx-usage': async (page) => {
     await openLatestChat(page);
     await openPanel(page, 'context', 'Usage');
     await pause(page, 2500);
+  },
+  'live-ctx-log': async (page) => {
+    await openLatestChat(page);
+    await openPanel(page, 'context', 'Log');
+    await pause(page, 1500);
   },
 
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch

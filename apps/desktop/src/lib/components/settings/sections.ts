@@ -86,7 +86,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   tools: {
     group: 2,
     label: 'settings.nav.tools',
-    view: () => import('./hosted/ToolsHost.svelte'),
+    view: () => import('./tools/ToolsPage.svelte'),
   },
   permissions: {
     group: 2,

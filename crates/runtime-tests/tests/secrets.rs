@@ -92,6 +92,7 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
             add_dirs: vec![],
             bypass_opt_in: false,
             extensions: Default::default(),
+            probe: false,
         })
         .unwrap();
     let mut moved_rec = Recorder::of(&moved);

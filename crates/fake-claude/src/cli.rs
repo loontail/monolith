@@ -139,6 +139,13 @@ const PLUGIN_INSTALL: &[Spec] = &[
     flag(&["-y", "--yes"], "yes"),
     flag(&["-h", "--help"], "help"),
 ];
+const PLUGIN_UPDATE: &[Spec] = &[
+    val(&["--accept-command"], "accept-command", "<sha256>"),
+    flag(&["--json"], "json"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-y", "--yes"], "yes"),
+    flag(&["-h", "--help"], "help"),
+];
 const PLUGIN_UNINSTALL: &[Spec] = &[
     flag(&["--json"], "json"),
     flag(&["--keep-data"], "keep-data"),
@@ -495,6 +502,7 @@ fn plugin_spec(action: &str) -> Option<Grammar> {
     use crate::library::Command;
     Some(match action {
         "install" | "i" => grammar(Command::Install, PLUGIN_INSTALL, 1, 1, "plugin"),
+        "update" => grammar(Command::Update, PLUGIN_UPDATE, 1, 1, "plugin"),
         "uninstall" | "remove" | "rm" => grammar(Command::Uninstall, PLUGIN_UNINSTALL, 1, 1, "plugin"),
         "enable" => grammar(Command::Enable, PLUGIN_ENABLE, 1, 1, "plugin"),
         "disable" => grammar(Command::Disable, PLUGIN_DISABLE, 0, 1, "plugin"),

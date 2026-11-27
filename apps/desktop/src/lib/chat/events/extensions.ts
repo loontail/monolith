@@ -44,8 +44,11 @@ export interface McpServerView {
   source: string | null;
   scope: string | null;
   transport: string | null;
-  /** The program's basename and argument count, or the URL's origin. */
+  /** The program's basename and the script it runs, or the URL's origin. */
   program: string | null;
+  script: string | null;
+  /** Its arguments, only when every one of them may be shown; how many it has besides the script. */
+  args: string[] | null;
   argCount: number | null;
   origin: string | null;
   envNames: string[];
@@ -53,6 +56,11 @@ export interface McpServerView {
   hasHeadersHelper: boolean;
   serverInfo: { name: string | null; version: string | null } | null;
   error: string | null;
+  /** Why it failed: its process's exit code and what it said, as far as either is known. */
+  failure: { exitCode: number | null; reason: string | null } | null;
+  /** Since when it is connected, and how long it took to start where that was seen (ms). */
+  connectedAt: number | null;
+  startedInMs: number | null;
   tools: McpTool[];
 }
 
@@ -60,6 +68,9 @@ export interface LoadedPlugin {
   name: string;
   /** Monolith's own bridge (observe-only). */
   own: boolean;
+  /** What settings files call it (`name@marketplace`), and the marketplace of it. */
+  id: string | null;
+  marketplace: string | null;
   path: string | null;
 }
 
@@ -95,56 +106,33 @@ export interface SessionCatalog {
   fastModeState: string | null;
 }
 
-/** How a skill is offered in one chat (the CLI's `skillOverrides` states; W3-02b). */
-export type SkillState = 'on' | 'name-only' | 'user-invocable-only' | 'off';
-
-export const SKILL_STATES: readonly SkillState[] = ['on', 'name-only', 'user-invocable-only', 'off'];
-
 /**
- * A chat's own extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"):
- * restrictions and selections of what the account has, written into each launch's settings.
+ * What the user turned off for one chat (docs/design/extensions.md "Per-chat choices"), written into
+ * each launch's settings.
  */
 export interface ExtensionChoices {
-  /** Plugins off (false) or on (true) for this chat, by id (`name@marketplace`). */
-  plugins: Readonly<Record<string, boolean>>;
-  skills: Readonly<Record<string, SkillState>>;
-  /** MCP servers off for this chat (true: a project `.mcp.json` server). */
+  /** Plugins, by id (`name@marketplace`). */
+  pluginsOff: readonly string[];
+  skillsOff: readonly string[];
+  /** MCP servers (true: one of the project's `.mcp.json`). */
   serversOff: Readonly<Record<string, boolean>>;
-  connectorsOff: boolean;
-  agentsOff: readonly string[];
-  outputStyle: string | null;
 }
 
 export const EMPTY_CHOICES: Readonly<ExtensionChoices> = Object.freeze({
-  plugins: {},
-  skills: {},
+  pluginsOff: [],
+  skillsOff: [],
   serversOff: {},
-  connectorsOff: false,
-  agentsOff: [],
-  outputStyle: null,
 });
 
 /** A chat's choices from an event or an answer (unknown entries dropped). */
 export function choicesOf(v: Value | undefined): ExtensionChoices {
   const o = obj(v);
   if (!o) return EMPTY_CHOICES;
-  const record = <T>(raw: Value | undefined, keep: (x: Value) => T | null): Record<string, T> => {
-    const r = obj(raw);
-    const out: Record<string, T> = {};
-    if (r)
-      for (const [k, x] of Object.entries(r)) {
-        const kept = keep(x);
-        if (kept !== null) out[k] = kept;
-      }
-    return out;
-  };
+  const servers = Object.entries(obj(o.serversOff) ?? {}).filter(([, x]) => typeof x === 'boolean');
   return {
-    plugins: record(o.plugins, (x) => (typeof x === 'boolean' ? x : null)),
-    skills: record(o.skills, (x) => (SKILL_STATES.includes(x as SkillState) ? (x as SkillState) : null)),
-    serversOff: record(o.serversOff, (x) => (typeof x === 'boolean' ? x : null)),
-    connectorsOff: o.connectorsOff === true,
-    agentsOff: strings(o.agentsOff),
-    outputStyle: str(o.outputStyle),
+    pluginsOff: strings(o.pluginsOff),
+    skillsOff: strings(o.skillsOff),
+    serversOff: Object.fromEntries(servers) as Record<string, boolean>,
   };
 }
 
@@ -152,23 +140,18 @@ export type ExtensionsEvent =
   | { type: 'commands'; commands: SlashCommand[] }
   | { type: 'mcpStatus'; servers: McpServerView[]; trigger: string | null }
   | { type: 'catalog'; catalog: SessionCatalog }
-  /** W3-02b: the chat's choices after a click; `applied`: `now`, `nextStart` or `held`. */
+  /** What the chat turned off after a click, and what the click was about. */
   | {
       type: 'extensionChoices';
       choices: ExtensionChoices;
-      applied: string;
+      /** The running process lacks some of them: it restarts at the next message. */
       pending: boolean;
       kind: string | null;
       name: string | null;
+      off: boolean;
     }
-  /** W3-02b: a Reload, or the held dialog's "Apply now"; output styles bring their list. */
-  | {
-      type: 'extensionsReloaded';
-      what: string;
-      held: boolean;
-      outputStyle: string | null;
-      outputStyles: string[] | null;
-    };
+  /** A failed plugin's Reload: what is loaded after it, and how many plugins failed. */
+  | { type: 'pluginsReloaded'; plugins: LoadedPlugin[] | null; errorCount: number };
 
 const bool = (v: Obj | null, key: string): boolean | null =>
   typeof v?.[key] === 'boolean' ? (v[key] as boolean) : null;
@@ -181,14 +164,19 @@ export function initServersOf(v: Value | undefined): McpServer[] {
   });
 }
 
+function pluginsOf(v: Value | undefined): LoadedPlugin[] {
+  return list(v).flatMap((raw) => {
+    const o = obj(raw);
+    const name = str(o?.name);
+    if (!o || !name) return [];
+    return [{ name, own: o.own === true, id: str(o.id), marketplace: str(o.marketplace), path: str(o.path) }];
+  });
+}
+
 /** Init's extension lists (`loadedPlugins`, `pluginErrors`, `skills`, …). */
 export function loadedOf(p: Obj): LoadedInit {
   return {
-    plugins: list(p.loadedPlugins).flatMap((raw) => {
-      const o = obj(raw);
-      const name = str(o?.name);
-      return o && name ? [{ name, own: o.own === true, path: str(o.path) }] : [];
-    }),
+    plugins: pluginsOf(p.loadedPlugins),
     pluginErrors: list(p.pluginErrors).flatMap((raw) => {
       const o = obj(raw);
       const plugin = str(o?.plugin);
@@ -209,6 +197,7 @@ export function serverViewOf(raw: Value | undefined): McpServerView | null {
   if (!s || !name) return null;
   const endpoint = obj(s.endpoint);
   const info = obj(s.serverInfo);
+  const failure = obj(s.failure);
   return {
     name,
     status: text(s.status) || 'other',
@@ -216,6 +205,8 @@ export function serverViewOf(raw: Value | undefined): McpServerView | null {
     scope: str(s.scope),
     transport: str(s.transport),
     program: str(endpoint?.program),
+    script: str(endpoint?.script),
+    args: Array.isArray(endpoint?.args) ? strings(endpoint.args) : null,
     argCount: num(endpoint?.argCount),
     origin: str(endpoint?.origin),
     envNames: strings(s.envNames),
@@ -223,6 +214,9 @@ export function serverViewOf(raw: Value | undefined): McpServerView | null {
     hasHeadersHelper: s.hasHeadersHelper === true,
     serverInfo: info ? { name: str(info.name), version: str(info.version) } : null,
     error: str(s.error),
+    failure: failure ? { exitCode: num(failure.exitCode), reason: str(failure.reason) } : null,
+    connectedAt: num(s.connectedAt),
+    startedInMs: num(s.startedInMs),
     tools: list(s.tools).flatMap((t) => {
       const o = obj(t);
       const tool = str(o?.name);
@@ -290,17 +284,15 @@ export const extensionParsers: EventParsers<ExtensionsEvent> = {
     ...base,
     type: 'extensionChoices',
     choices: choicesOf(p.choices),
-    applied: text(p.applied) || 'nextStart',
     pending: p.pending === true,
     kind: str(p.kind),
     name: str(p.name),
+    off: p.off === true,
   }),
-  extensionsReloaded: ({ p, base }) => ({
+  pluginsReloaded: ({ p, base }) => ({
     ...base,
-    type: 'extensionsReloaded',
-    what: text(p.what),
-    held: p.held === true,
-    outputStyle: str(p.outputStyle),
-    outputStyles: Array.isArray(p.availableOutputStyles) ? strings(p.availableOutputStyles) : null,
+    type: 'pluginsReloaded',
+    plugins: Array.isArray(p.loadedPlugins) ? pluginsOf(p.loadedPlugins) : null,
+    errorCount: num(p.errorCount) ?? 0,
   }),
 };

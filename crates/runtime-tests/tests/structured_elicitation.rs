@@ -40,6 +40,30 @@ fn option_ids(opened: &Event) -> Vec<String> {
     opened.payload["request"]["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().into()).collect()
 }
 
+/// The account's own `disableAllHooks` stays the user's word: the launch does not turn the hooks on
+/// again, so there is no bridge hook either. A project's word is overridden.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_account_that_turns_every_hook_off_keeps_them_off() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let project = h.project.path.join(".claude");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("settings.json"), r#"{ "disableAllHooks": true }"#).unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    assert_eq!(launch_settings(&h.chat_starts().pop().unwrap())["disableAllHooks"], false);
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    let account = h.adapter.account_config_dir(&profile).unwrap();
+    std::fs::write(account.join("settings.json"), r#"{ "disableAllHooks": true }"#).unwrap();
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let start = h.chat_starts().pop().unwrap();
+    assert!(launch_settings(&start).get("disableAllHooks").is_none());
+    assert_eq!(argv_after(&start, "--plugin-dir"), None);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_the_hook_a_structured_chat_registers_no_http_hook_and_passes_no_plugin_dir() {
     let h = Harness::new(no_hook()).await;

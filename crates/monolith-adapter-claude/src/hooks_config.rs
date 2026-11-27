@@ -43,6 +43,12 @@ pub fn handled(hooks: &Value, wanted: &[&'static str]) -> Events {
     wanted.iter().copied().filter(|event| handles(event)).collect()
 }
 
+/// The account's own settings turn every hook off (blocking).
+pub fn account_hooks_off(config_dir: Option<&Path>) -> bool {
+    let settings = config_dir.and_then(|dir| trust::read_settings(&dir.join("settings.json")).ok().flatten());
+    settings.is_some_and(|s| s.get("disableAllHooks") == Some(&Value::Bool(true)))
+}
+
 /// Of `wanted`, what the account, the organization and the project handle (blocking).
 pub fn handled_at_launch(
     wanted: &[&'static str],
@@ -74,15 +80,25 @@ pub fn handled_by_plugins(wanted: &[&'static str], paths: &[PathBuf], roots: &[P
 }
 
 fn plugin_handles(wanted: &[&'static str], plugin: &Path, root: &Path) -> Events {
+    plugin_files(plugin, root).1.iter().flat_map(|(_, hooks)| handled(hooks, wanted)).collect()
+}
+
+/// A plugin's `plugin.json`, and its `hooks` sections with the file each is in (blocking; below
+/// `root` only, module docs).
+pub(crate) fn plugin_files(plugin: &Path, root: &Path) -> (Option<Value>, Vec<(String, Value)>) {
+    const MANIFEST: &str = r".claude-plugin\plugin.json";
     let read = |file: &Path| {
         if !is_plain(file, root) {
             return None;
         }
         trust::read_settings(file).ok().flatten()
     };
-    let in_file =
-        |file: &Path| read(file).and_then(|v| v.get("hooks").map(|hooks| handled(hooks, wanted))).unwrap_or_default();
-    let mut out = in_file(&plugin.join("hooks").join("hooks.json"));
+    let in_file = |file: &Path, shown: &str| {
+        let hooks = read(file)?.get("hooks")?.clone();
+        Some((shown.to_string(), hooks))
+    };
+    let mut out: Vec<(String, Value)> = Vec::new();
+    out.extend(in_file(&plugin.join("hooks").join("hooks.json"), r"hooks\hooks.json"));
     let manifest = read(&plugin.join(".claude-plugin").join("plugin.json"));
     let declared = manifest.as_ref().and_then(|m| m.get("hooks"));
     let entries = match declared {
@@ -92,12 +108,15 @@ fn plugin_handles(wanted: &[&'static str], plugin: &Path, root: &Path) -> Events
     };
     for entry in entries.into_iter().take(MAX_HOOK_FILES) {
         match entry {
-            Value::String(file) if path_inside(&plugin.join(file), plugin) => out.extend(in_file(&plugin.join(file))),
-            Value::Object(_) => out.extend(handled(entry, wanted)),
+            Value::String(file) if path_inside(&plugin.join(file), plugin) => {
+                let shown = file.trim_start_matches("./").replace('/', "\\");
+                out.extend(in_file(&plugin.join(file), &shown));
+            }
+            Value::Object(_) => out.push((MANIFEST.to_string(), entry.clone())),
             _ => {}
         }
     }
-    out
+    (manifest, out)
 }
 
 /// `file` lies below `root`, names no parent folder, and nothing on the way from `root` is a

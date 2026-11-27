@@ -1,0 +1,216 @@
+// When the Context panel asks the chat's CLI for anything (context-tools.md 2.4; D1, ADR 0009): one
+// schedule for Loaded and Usage, nothing on the Log tab, nothing while the panel is closed or the
+// window hidden, and only the panel's reads and its buttons call the runtime.
+
+import { describe, expect, it, vi } from 'vitest';
+import type { McpRead } from '$lib/runtime';
+import { ContextReads, type Clock, type ContextView } from './reads';
+
+/** A clock the test moves by hand. */
+function fakeClock() {
+  let now = 0;
+  let timers: { at: number; run: () => void; id: number }[] = [];
+  let id = 0;
+  const clock: Clock = {
+    set: (run, ms) => {
+      timers.push({ at: now + ms, run, id: ++id });
+      return id;
+    },
+    clear: (handle) => (timers = timers.filter((x) => x.id !== handle)),
+  };
+  return {
+    clock,
+    pending: () => timers.length,
+    async advance(ms: number) {
+      const until = now + ms;
+      for (;;) {
+        const next = timers.filter((x) => x.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        timers = timers.filter((x) => x !== next);
+        now = next.at;
+        next.run();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      now = until;
+    },
+  };
+}
+
+function setup(answer: McpRead = { asked: true, nextInMs: null }) {
+  const time = fakeClock();
+  const files = vi.fn<(id: string) => void>();
+  const mcp = vi.fn<(id: string, opened: boolean) => Promise<McpRead | null>>(async () => answer);
+  const usage = vi.fn<(id: string) => void>();
+  const reads = new ContextReads({ files, mcp, usage }, time.clock);
+  let view: ContextView = {
+    id: 's1',
+    open: true,
+    tab: 'loaded',
+    ready: true,
+    process: 1,
+    turns: 0,
+    focus: 0,
+  };
+  const show = async (patch: Partial<ContextView> = {}) => {
+    view = { ...view, ...patch };
+    reads.update(view);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  return { reads, files, mcp, usage, show, time };
+}
+
+describe('the Context panel’s reads (2.4)', () => {
+  it('a closed panel or a hidden window asks nothing across five turns', async () => {
+    const s = setup();
+    for (let turns = 0; turns < 5; turns++) await s.show({ open: false, turns });
+    expect([s.files.mock.calls.length, s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([
+      0, 0, 0,
+    ]);
+  });
+
+  it('Loaded: the files and mcp_status once on open; again on focus, a turn’s end, another process or chat', async () => {
+    const s = setup();
+    await s.show();
+    expect(s.files.mock.calls).toEqual([['s1']]);
+    expect(s.mcp.mock.calls).toEqual([['s1', true]]);
+    // Re-rendering with nothing new asks nothing.
+    await s.show();
+    expect(s.mcp).toHaveBeenCalledTimes(1);
+    await s.show({ turns: 1 });
+    expect(s.mcp).toHaveBeenCalledTimes(2);
+    expect(s.files).toHaveBeenCalledTimes(1);
+    await s.show({ focus: 1 });
+    expect([s.files.mock.calls.length, s.mcp.mock.calls.length]).toEqual([2, 3]);
+    await s.show({ process: 2 });
+    expect([s.files.mock.calls.length, s.mcp.mock.calls.length]).toEqual([3, 4]);
+    await s.show({ id: 's2' });
+    expect(s.files.mock.calls.at(-1)).toEqual(['s2']);
+    expect(s.mcp.mock.calls.at(-1)).toEqual(['s2', true]);
+    expect(s.usage).not.toHaveBeenCalled();
+  });
+
+  it('a chat whose process does not run reads the files only, and asks when it is ready', async () => {
+    const s = setup();
+    await s.show({ ready: false });
+    expect([s.files.mock.calls.length, s.mcp.mock.calls.length]).toEqual([1, 0]);
+    await s.show({ ready: true });
+    expect(s.mcp.mock.calls).toEqual([['s1', true]]);
+  });
+
+  it('follows a pending server every 5 s as the answer asks, and stops when the tab or the panel goes', async () => {
+    const s = setup({ asked: true, nextInMs: 5_000 });
+    await s.show();
+    await s.time.advance(5_000);
+    await s.time.advance(5_000);
+    expect(s.mcp.mock.calls).toEqual([
+      ['s1', true],
+      ['s1', false],
+      ['s1', false],
+    ]);
+    await s.show({ tab: 'log' });
+    expect(s.time.pending()).toBe(0);
+    await s.time.advance(30_000);
+    expect(s.mcp).toHaveBeenCalledTimes(3);
+    await s.show({ tab: 'loaded' });
+    expect(s.mcp.mock.calls.at(-1)).toEqual(['s1', true]);
+    await s.show({ open: false });
+    await s.time.advance(30_000);
+    expect(s.mcp).toHaveBeenCalledTimes(4);
+  });
+
+  it('a click’s answer schedules the next read of an open Loaded tab only', async () => {
+    const s = setup();
+    await s.show();
+    s.reads.after({ asked: true, nextInMs: 2_000 });
+    await s.time.advance(2_000);
+    expect(s.mcp.mock.calls.at(-1)).toEqual(['s1', false]);
+    await s.show({ tab: 'usage' });
+    s.reads.after({ asked: true, nextInMs: 2_000 });
+    expect(s.time.pending()).toBe(0);
+  });
+
+  it('Usage: the breakdown once on open and once per finished turn; the Log tab asks nothing', async () => {
+    const s = setup();
+    await s.show({ tab: 'usage' });
+    await s.show({ tab: 'usage' });
+    expect(s.usage.mock.calls).toEqual([['s1']]);
+    await s.show({ turns: 1 });
+    await s.show({ turns: 1 });
+    expect(s.usage).toHaveBeenCalledTimes(2);
+    expect(s.mcp).not.toHaveBeenCalled();
+    // Opened while nothing runs: the open is used up, the next finished turn asks.
+    const stopped = setup();
+    await stopped.show({ tab: 'usage', ready: false });
+    expect(stopped.usage).not.toHaveBeenCalled();
+    await stopped.show({ ready: true, turns: 1 });
+    expect(stopped.usage).toHaveBeenCalledTimes(1);
+    const log = setup();
+    await log.show({ tab: 'log' });
+    for (let turns = 1; turns <= 5; turns++) await log.show({ turns });
+    expect([log.mcp.mock.calls.length, log.usage.mock.calls.length]).toEqual([0, 0]);
+  });
+});
+
+describe('who calls the runtime (C4)', () => {
+  const sources = Object.entries(
+    import.meta.glob<string>(['../**/*.{svelte,ts}', '!../**/*.test.ts', '!../dev/**'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  );
+  const calls = (needle: string) =>
+    sources
+      .filter(([, code]) => code.includes(needle))
+      .map(([f]) => f)
+      .sort();
+
+  it('only the panel’s reads and its "Try again" buttons read; the actions only from their buttons', () => {
+    expect(calls('trackContextReads(')).toEqual([
+      '../components/context/ContextView.svelte',
+      './reads.svelte.ts',
+    ]);
+    expect(calls('extensions.viewRead(')).toEqual([
+      '../components/context/LoadedTab.svelte',
+      './reads.svelte.ts',
+    ]);
+    expect(calls('usage.viewReads(')).toEqual([
+      '../components/context/LoadedTab.svelte',
+      '../components/context/UsageTab.svelte',
+      './reads.svelte.ts',
+    ]);
+    expect(calls('context.readFiles(')).toEqual([
+      '../components/context/LoadedTab.svelte',
+      './reads.svelte.ts',
+    ]);
+    expect(calls('extensions.view(')).toEqual(['../stores/extensions.svelte.ts']);
+    expect(calls('extensions.files(')).toEqual(['../stores/context.svelte.ts']);
+    // Each of these from a button of the panel only.
+    for (const [action, at] of [
+      [
+        'extensions.choose(',
+        [
+          '../components/context/PluginDetail.svelte',
+          '../components/context/ServerDetail.svelte',
+          '../components/context/SkillDetail.svelte',
+        ],
+      ],
+      ['extensions.reconnect(', ['../components/context/ServerDetail.svelte']],
+      ['extensions.enable(', ['../components/context/ServerDetail.svelte']],
+      [
+        'extensions.signIn(',
+        ['../components/context/ServerDetail.svelte', '../components/context/SignInInline.svelte'],
+      ],
+      ['extensions.reload(', ['../components/context/PluginDetail.svelte']],
+      ['context.wake(', ['../components/context/LoadedTab.svelte']],
+    ] as const)
+      expect(calls(`sessions.${action}`), action).toEqual(at);
+    // Every such call sits in a click handler.
+    for (const [file, code] of sources.filter(([f]) => f.startsWith('../components/context/')))
+      for (const line of code.split('\n'))
+        if (/sessions\.(extensions\.(choose|reconnect|enable|signIn|reload)|context\.wake)\(/u.test(line))
+          expect(line, file).toMatch(/onclick|=>|await sessions|void sessions/u);
+  });
+});

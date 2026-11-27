@@ -84,7 +84,9 @@
 
 <SettingsPage title={t('settings.nav.permissions')}>
   {#snippet actions()}
-    {#if id !== null}<AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} />{/if}
+    {#if id !== null}
+      <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} data-settings-account />
+    {/if}
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}

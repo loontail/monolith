@@ -109,6 +109,8 @@
         <Menu.Item onselect={() => log('ignore folder')}>This folder</Menu.Item>
       </Menu.SubContent>
     </Menu.Sub>
-    <Menu.Item danger onselect={() => log('delete')}>Delete…</Menu.Item>
+    <Menu.Item danger onselect={(_, user) => log(user.isTrusted ? 'delete by the user' : 'delete')}>
+      Delete…
+    </Menu.Item>
   </Menu.Content>
 </Menu.Root>

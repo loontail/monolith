@@ -20,7 +20,6 @@ import {
 } from '$lib/runtime/types';
 import NewChat from '$lib/components/NewChat.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
 import ComposerNotice from '$lib/components/chat/dock/ComposerNotice.svelte';
 import EffortMenu from '$lib/components/composer/EffortMenu.svelte';
 import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
@@ -480,10 +479,9 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
     const markups = [
       show(ChatComposer, { session: s }),
       show(NewChat),
-      render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body,
       show(ComposerNotice, { chat: listItem('s1', 'p1'), session: s, onSignIn: () => {} }),
     ];
-    expect(markups[3]).toContain('data-warning-banner="runtimeFilesChanged"');
+    expect(markups[2]).toContain('data-warning-banner="runtimeFilesChanged"');
     for (const markup of markups) {
       for (const b of buttons(markup)) expect(b, b).not.toMatch(CREDITS_ACTION);
       expect(markup).not.toMatch(/href=/u);
@@ -542,35 +540,6 @@ describe('the BT-05 banner', () => {
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     expect(store.get('s1')?.parts.alerts.banner).toBeNull();
-  });
-});
-
-describe('the Session popover and the account chip', () => {
-  it('lists the init’s servers with their status, the tools and the chat’s own account', () => {
-    const s = new LiveSession('s1');
-    s.running = true;
-    s.init = {
-      model: 'claude-opus-5-5',
-      permissionMode: 'default',
-      cwd: 'C:\\src\\p1',
-      commands: [],
-      tools: ['Read', 'Edit', 'Bash'],
-      mcpServers: [
-        { name: 'issue-tracker', status: 'connected', source: 'project' },
-        { name: 'docs-search', status: 'failed', source: null },
-      ],
-      effort: null,
-    };
-    const markup = render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body;
-    const shown = text(markup);
-    expect(markup).toContain('data-server="issue-tracker"');
-    expect(markup).toContain('data-server="docs-search"');
-    // W3-02a: the statuses read as words, from init until a view read the details.
-    expect(shown).toContain('issue-tracker Connected');
-    expect(shown).toContain('docs-search Failed');
-    expect(shown).toContain('3 tools');
-    expect(shown).toContain('Work');
-    expect(shown).not.toMatch(ACCOUNT_ACTIONS);
   });
 });
 

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::{ProjectFolders, normalize_cwd};
+use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{Project, ProjectId, Session, SessionId};
 use monolith_store::SessionFilter;
 use monolith_workspace::Workspace;
@@ -231,14 +232,17 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(f).await.map_err(CommandError::join)?
 }
 
-/// Forgets every chat of the project, then the project with all that is kept about it.
+/// Forgets every chat of the project, then the project with all that is kept about it. The hooks it
+/// keeps out of its files go back into them first (`hookNotBack` when one cannot: nothing is
+/// forgotten).
 async fn remove(
     rt: &Arc<Runtime>,
     lsp: &Arc<LspState>,
+    by: UserAction,
     id: &ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
-    let (found, places, folder) = {
+    let (found, places, project) = {
         let (rt, id) = (Arc::clone(rt), id.clone());
         blocking(move || {
             let project = project_of(&rt, &id)?;
@@ -246,7 +250,7 @@ async fn remove(
             if !delete_chats && !chats.is_empty() {
                 return Err(CommandError::refused("hasChats", "this project has chats"));
             }
-            Ok((chats, places(&rt, &project)?, project.path))
+            Ok((chats, places(&rt, &project)?, project))
         })
         .await?
     };
@@ -256,6 +260,8 @@ async fn remove(
     }
     let (rt, lsp, id) = (Arc::clone(rt), Arc::clone(lsp), id.clone());
     blocking(move || {
+        crate::tools::put_back_project(&rt, &by, &project)?;
+        let folder = project.path;
         lsp.stop_in(&places);
         for chat in &found {
             crate::sessions::manage::forget(&rt, &chat.profile_id, &chat.id)?;
@@ -394,7 +400,8 @@ pub async fn project_remove(
     project_id: ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
-    remove(&rt, &lsp, &project_id, delete_chats).await?;
+    let by = UserAction::clicked("project_remove");
+    remove(&rt, &lsp, by, &project_id, delete_chats).await?;
     git.forget_project(&project_id);
     let drafts = Arc::clone(&drafts);
     let forgotten = blocking(move || Ok(drafts.forget_project(&project_id))).await?;
@@ -717,9 +724,13 @@ mod tests {
         // Chats that are not open do not run.
         assert_eq!(running_in(&w.rt, &w.id).unwrap(), 0);
         assert!(running_in(&w.rt, &ProjectId::new("gone")).is_err());
-        assert_eq!(code(remove(&w.rt, &w.lsp, &w.id, false).await).as_deref(), Some("hasChats"), "archived ones count");
+        assert_eq!(
+            code(remove(&w.rt, &w.lsp, by(), &w.id, false).await).as_deref(),
+            Some("hasChats"),
+            "archived ones count"
+        );
         assert_eq!(chats(&w.rt, &w.id).unwrap().len(), 2);
-        remove(&w.rt, &w.lsp, &w.id, true).await.unwrap();
+        remove(&w.rt, &w.lsp, by(), &w.id, true).await.unwrap();
         assert!(w.rt.store.get_project(&w.id).unwrap().is_none());
         for chat in [&a, &b] {
             assert!(w.rt.db().unwrap().get_session(&chat.id).unwrap().is_none());
@@ -730,12 +741,16 @@ mod tests {
         assert!(path.join("kept.txt").is_file(), "the folder and its files stay");
         assert_eq!(w.repos(), [other], "Git profiles forget only what they saw in the project's folder");
         // Once more: there is no such project.
-        assert!(remove(&w.rt, &w.lsp, &w.id, true).await.is_err());
+        assert!(remove(&w.rt, &w.lsp, by(), &w.id, true).await.is_err());
         // Without chats nothing has to be said.
         for chat in chats(&w.rt, &ProjectId::new("xp1")).unwrap() {
             crate::sessions::manage::forget(&w.rt, &chat.profile_id, &chat.id).unwrap();
         }
-        remove(&w.rt, &w.lsp, &ProjectId::new("xp1"), false).await.unwrap();
+        remove(&w.rt, &w.lsp, by(), &ProjectId::new("xp1"), false).await.unwrap();
         assert!(w.rt.store.list_projects().unwrap().is_empty());
+    }
+
+    fn by() -> UserAction {
+        UserAction::clicked("test")
     }
 }

@@ -6,6 +6,7 @@ export { default as RawIcon } from './RawIcon.svelte';
 export type { IconProps } from './types';
 
 // Ours.
+export { default as Booklet } from './Booklet.svelte';
 export { default as BottomPanel } from './BottomPanel.svelte';
 export { default as Branch } from './Branch.svelte';
 export { default as Git } from './Git.svelte';
@@ -14,6 +15,7 @@ export { default as PanelChanges } from './PanelChanges.svelte';
 export { default as PanelContext } from './PanelContext.svelte';
 export { default as PanelFiles } from './PanelFiles.svelte';
 export { default as Pop } from './Pop.svelte';
+export { default as Servers } from './Servers.svelte';
 export { default as SideBar } from './SideBar.svelte';
 export { default as Sliders } from './Sliders.svelte';
 export { default as SplitView } from './SplitView.svelte';

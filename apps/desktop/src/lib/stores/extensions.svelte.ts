@@ -1,14 +1,8 @@
-// What a chat's CLI has loaded, a sub-store of the session store (W2-00b; W3-02a,
-// docs/design/extensions.md): the `/` menu's commands (`commandsChanged`), init's plugins,
-// load errors, skills and agents, the `initialize` catalog, and the MCP servers as the
-// latest `mcp_status` reported them. Shown only; nothing here runs on its own (C4):
-// `viewRead` is called only by an open, visible Extensions view (`McpReads`), the MCP
-// actions only from their buttons.
-//
-// W3-02b: the chat's own extension choices (from `extensionChoicesChanged`, which the chat's
-// history replays), the plugins its account has installed (read once when the tab opens),
-// and the two dialogs a choice may open: a plugin reload Claude Code held ("Apply now" or "At
-// the next start") and the restart for choices only a launch applies. Every change is a click.
+// What a chat's CLI has loaded, a sub-store of the session store (docs/design/extensions.md): the
+// `/` menu's commands (`commandsChanged`), init's plugins, load errors, skills and agents, the
+// `initialize` catalog, the MCP servers as the latest `mcp_status` reported them, and what the user
+// turned off for this chat. Nothing here runs on its own (C4): `viewRead` is called only by an open,
+// visible Context panel (`ContextReads`), everything else only from its button.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import {
@@ -19,50 +13,43 @@ import {
   type McpServerView,
   type SessionCatalog,
 } from '$lib/chat/events';
-import { loadedNames, type LoadedNames } from '$lib/extensions/model';
-import { Gate, READ_MS, type UserEvent } from '$lib/gate.svelte';
 import { call } from '$lib/runtime';
 import type {
-  CacheImpact,
-  ChoiceAnswer,
   CommandError,
   ExtensionChange,
-  InstalledPlugin,
   McpRead,
   McpSignInEvent,
-  ReloadWhat,
   Result,
   SessionId,
+  TerminalSize,
+  TerminalSource,
 } from '$lib/runtime';
 import { emptyInit, type SessionPart, type SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
-/** One chat's MCP sign-in, as its dialog shows it. */
+/**
+ * One chat's MCP sign-in (the CLI's own, `claude mcp login`), as its server's detail shows it, from
+ * the click until the chat reconnected the server (then it is gone) or how it failed. `ended`: the
+ * CLI ended with 0 and the reconnect, part of the same click, runs.
+ */
 export interface McpSignIn {
-  server: string;
-  /** `ownSetup`: the adopted default login asks once more before anything starts (D5). */
-  phase: 'starting' | 'ownSetup' | 'browser' | 'ended' | 'reconnected' | 'failed';
-  exitCode: number | null;
-  /** The server's status after the reconnect. */
-  status: string | null;
-  error: CommandError | null;
-  /** The user confirmed that it changes their own setup. */
-  confirmed: boolean;
-  /** The question's button: a double-click never answers it. */
-  gate: Gate;
+  readonly server: string;
+  readonly phase: 'starting' | 'browser' | 'console' | 'ended' | 'failed';
+  readonly exitCode: number | null;
+  readonly error: CommandError | null;
 }
 
-/** A server's switch that waits for "This changes your own Claude Code setup" (D5). */
-export interface McpToggleAsk {
-  readonly server: string;
-  readonly enabled: boolean;
-  /** The question's button: a double-click never answers it. */
-  readonly gate: Gate;
-}
+/** A sign-in's reconnect finished: what an open Context view follows (`ContextReads.after`). */
+export type SignInReconnected = (id: SessionId, read: McpRead) => void;
+
+/** The thing a click is about, as `busy` and `errors` know it (and the panel: context/model.ts). */
+export const serverKey = (name: string): string => `server:${name}`;
+export const skillKey = (name: string): string => `skill:${name}`;
+export const pluginKey = (id: string): string => `plugin:${id}`;
 
 /** One chat's extension state (`session.parts.extensions`). */
 export class SessionExtensions {
-  /** Init's plugins, load errors, skills, agents and output style (the latest init). */
+  /** Init's plugins, load errors, skills and agents (the latest init). */
   loaded = $state.raw<LoadedInit | null>(null);
   /** When the latest init came (its MCP servers are `session.init.mcpServers`). */
   initAt = $state(0);
@@ -71,47 +58,24 @@ export class SessionExtensions {
   /** The latest `mcp_status` rows, and when they came (null before any). */
   servers = $state.raw<McpServerView[] | null>(null);
   serversAt = $state<number | null>(null);
-  /** Servers with a click on its way (Turn off, Reconnect). */
+  /** The panel's read is on its way. */
+  viewing = $state(false);
+  /** Why the panel's last read was not answered. */
+  viewError = $state.raw<CommandError | null>(null);
+  /** Things with a click on its way. */
   readonly busy = new SvelteSet<string>();
-  /** Why a server's last click failed. */
+  /** Why a thing's last click failed. */
   readonly errors = new SvelteMap<string, CommandError>();
-  /** The MCP sign-in of this chat, while its dialog is open. */
+  /** The MCP sign-in of this chat, while it runs or says how it ended. */
   signIn = $state.raw<McpSignIn | null>(null);
-  /** The question a server's switch asks on the adopted default login, while it is open. */
-  toggleAsk = $state.raw<McpToggleAsk | null>(null);
-  /** W3-02b: the chat's own extension choices (what its next start writes). */
+  /** The sign-in's console, while the user drives it there. */
+  signInConsole = $state.raw<TerminalSource | null>(null);
+  /** What the user turned off for this chat (what its next start writes). */
   choices = $state.raw<ExtensionChoices>(EMPTY_CHOICES);
-  /** The running process lacks some choices ("Apply now" restarts it). */
+  /** What of it the latest process was launched with. */
+  launched = $state.raw<ExtensionChoices>(EMPTY_CHOICES);
+  /** The running process lacks some of the choices: it restarts at the next message. */
   pending = $state(false);
-  /** The plugins the account has installed (`plugin list --json`), once read; null before. */
-  installed = $state.raw<InstalledPlugin[] | null>(null);
-  installedError = $state.raw<CommandError | null>(null);
-  /** A plugin reload Claude Code held: the dialog asks "Apply now" or "At the next start". */
-  held = $state.raw<CacheImpact | null>(null);
-  /** The restart dialog ("Apply now" for choices only a launch applies) is open. */
-  restartAsk = $state(false);
-  /** Choices with a click on its way (`plugin:<id>`, `skill:<name>`, …). */
-  readonly choosing = new SvelteSet<string>();
-  /** Why the last click of a choice, a reload or the restart failed. */
-  choiceError = $state.raw<CommandError | null>(null);
-  /** A reload or the restart is on its way. */
-  working = $state<ReloadWhat | 'restart' | null>(null);
-  /** What the chat's first init in this window listed (rule 11's "new in this chat" marks). */
-  baseline = $state.raw<LoadedNames | null>(null);
-}
-
-/** The key of a choice in `choosing`. */
-export function choiceKey(change: ExtensionChange): string {
-  switch (change.kind) {
-    case 'plugin':
-      return `plugin:${change.id}`;
-    case 'connectors':
-      return 'connectors';
-    case 'outputStyle':
-      return 'outputStyle';
-    default:
-      return `${change.kind}:${change.name}`;
-  }
 }
 
 export class ExtensionsStore implements SessionPart {
@@ -119,246 +83,185 @@ export class ExtensionsStore implements SessionPart {
   /** Cancels the running browser sign-in per chat. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not shown
   readonly #cancel = new Map<SessionId, () => void>();
-  readonly #now: (() => number) | undefined;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, not shown
+  readonly #reconnected = new Set<SignInReconnected>();
 
-  /** `now`: a clock in ms (tests pass their own). */
-  constructor(ctx: SessionsContext, now?: () => number) {
+  constructor(ctx: SessionsContext) {
     this.#ctx = ctx;
-    this.#now = now;
   }
 
   /**
-   * The read of an open Extensions view (D1): `opened` when it opens, then the follow-ups the
-   * answer's `nextInMs` asks for. Only `McpReads` calls it, for a view the user opened and sees.
+   * The read of an open Context panel (D1): `opened` when it opens, its window comes back or a turn
+   * ended, else a follow-up the answer's `nextInMs` asked for. Only `ContextReads` calls it.
    */
   async viewRead(id: SessionId, opened: boolean): Promise<McpRead | null> {
+    const asking = this.#ctx.live.get(id)?.parts.extensions;
+    if (asking) asking.viewing = true;
     const result = await call(() => this.#ctx.rt().extensions.view(id, opened));
+    const part = this.#ctx.live.get(id)?.parts.extensions;
+    if (part) {
+      part.viewing = false;
+      part.viewError = result.status === 'ok' ? null : result.error;
+    }
     return result.status === 'ok' ? result.data : null;
   }
 
-  /**
-   * Turn off / Turn on, the user's click: the server off or on for this chat (W3-02b), and in
-   * the running CLI while `MCP_TOGGLE_LIVE` (`mcp_toggle`). Returns the open view's next read. On
-   * the adopted default login the core refuses it until the user confirmed it (`confirmToggle`).
-   */
-  toggle(session: LiveSession, server: string, enabled: boolean): Promise<McpRead | null> {
-    return this.#toggle(session, server, enabled, false);
+  /** "Turn off here" or "Turn on here", the user's click. */
+  async choose(session: LiveSession, key: string, change: ExtensionChange): Promise<boolean> {
+    const answer = await this.#click(session, key, () =>
+      this.#ctx.rt().extensions.choose(session.id, change),
+    );
+    if (!answer) return false;
+    session.parts.extensions.choices = answer.choices;
+    session.parts.extensions.pending = answer.pending;
+    return true;
   }
 
-  /** "This changes your own Claude Code setup outside Monolith": yes (its own click). */
-  async confirmToggle(session: LiveSession, event: UserEvent): Promise<McpRead | null> {
-    const part = session.parts.extensions;
-    const ask = part.toggleAsk;
-    if (!ask?.gate.takes(event)) return null;
-    part.toggleAsk = null;
-    return this.#toggle(session, ask.server, ask.enabled, true);
+  /** A failed plugin's Reload, the user's click: the chat's plugins are loaded again. */
+  async reload(session: LiveSession, key: string): Promise<boolean> {
+    return (await this.#click(session, key, () => this.#ctx.rt().extensions.reload(session.id))) !== null;
   }
 
-  /** The question closed without an answer: nothing changed. */
-  closeToggle(session: LiveSession): void {
-    session.parts.extensions.toggleAsk = null;
+  /** Reconnect or Restart (`mcp_reconnect`), the user's click: when the panel may read again. */
+  reconnect(session: LiveSession, server: string): Promise<McpRead | null> {
+    return this.#click(session, serverKey(server), () =>
+      this.#ctx.rt().extensions.reconnect(session.id, server),
+    );
   }
 
-  async #toggle(
+  /** "Turn on" for a server that Claude Code keeps off for the project, the user's click. */
+  enable(session: LiveSession, server: string): Promise<McpRead | null> {
+    return this.#click(session, serverKey(server), () =>
+      this.#ctx.ownSetup(session.id, (confirmed) =>
+        this.#ctx.rt().extensions.enable(session.id, server, confirmed),
+      ),
+    );
+  }
+
+  /** One click on a thing: one at a time, its failure kept with it; null: refused, or not confirmed. */
+  async #click<T>(
     session: LiveSession,
-    server: string,
-    enabled: boolean,
-    confirmed: boolean,
-  ): Promise<McpRead | null> {
+    key: string,
+    run: () => Promise<Result<T> | null>,
+  ): Promise<T | null> {
     const part = session.parts.extensions;
-    return this.#click(session, server, async () => {
-      const r = await this.#ctx.rt().extensions.toggle(session.id, server, enabled, confirmed);
-      if (r.status === 'ok') {
-        this.#took(session, r.data);
-        return { status: 'ok', data: r.data.mcp ?? null };
-      }
-      if (confirmed || r.error.code !== 'ownSetupConfirm') return r;
-      const gate = new Gate(READ_MS, this.#now);
-      gate.show();
-      part.toggleAsk = { server, enabled, gate };
-      return { status: 'ok', data: null };
-    });
-  }
-
-  /** The chat's choices after an answer (the event that follows says the same). */
-  #took(session: LiveSession, answer: ChoiceAnswer): void {
-    const part = session.parts.extensions;
-    part.choices = answer.choices;
-    part.pending = answer.pending;
-    if (answer.applied === 'held')
-      part.held = answer.cacheImpact ?? { serversAdded: [], serversRemoved: [], lspToolChange: null };
-  }
-
-  /**
-   * One per-chat choice, the user's click (W3-02b). A plugin reload Claude Code holds opens
-   * the held dialog (`part.held`); nothing else happens until the user picks there.
-   */
-  async choose(session: LiveSession, change: ExtensionChange): Promise<ChoiceAnswer | null> {
-    const part = session.parts.extensions;
-    const key = choiceKey(change);
-    if (part.choosing.has(key)) return null;
-    part.choosing.add(key);
-    part.choiceError = null;
-    const result = await call(() => this.#ctx.rt().extensions.choose(session.id, change));
-    part.choosing.delete(key);
-    if (result.status === 'error') {
-      part.choiceError = result.error;
+    if (part.busy.has(key)) return null;
+    part.busy.add(key);
+    part.errors.delete(key);
+    try {
+      const result = await run();
+      if (result?.status === 'error') part.errors.set(key, result.error);
+      return result?.status === 'ok' ? (result.data ?? (true as T)) : null;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      part.errors.set(key, { kind: 'platform', code: null, message });
       return null;
+    } finally {
+      part.busy.delete(key);
     }
-    this.#took(session, result.data);
-    return result.data;
   }
 
-  /** The installed plugins, read when an Extensions view opens (once per open). */
-  async loadInstalled(session: LiveSession): Promise<void> {
+  // ---- Sign in ----
+
+  /** "Sign in", the user's click: the CLI's own `claude mcp login`, in the browser. */
+  async signIn(session: LiveSession, server: string): Promise<boolean> {
     const part = session.parts.extensions;
-    const result = await call(() => this.#ctx.rt().extensions.plugins(session.id));
-    if (result.status === 'error') {
-      part.installedError = result.error;
-      return;
-    }
-    part.installedError = null;
-    part.installed = result.data;
-  }
-
-  /** Reload, the user's click (plugins hold: a reload that costs the cache asks first). */
-  async reload(session: LiveSession, what: ReloadWhat): Promise<boolean> {
-    return this.#reload(session, what, what === 'plugins');
-  }
-
-  async #reload(session: LiveSession, what: ReloadWhat, hold: boolean): Promise<boolean> {
-    const part = session.parts.extensions;
-    if (part.working) return false;
-    part.working = what;
-    part.choiceError = null;
-    const result = await call(() => this.#ctx.rt().extensions.reload(session.id, what, hold));
-    part.working = null;
-    if (result.status === 'error') {
-      part.choiceError = result.error;
+    this.cancelSignIn(session);
+    const started: McpSignIn = { server, phase: 'starting', exitCode: null, error: null };
+    part.signIn = started;
+    const result = await this.#ctx.ownSetup(session.id, (confirmed) =>
+      call(() =>
+        this.#ctx
+          .rt()
+          .extensions.signIn(session.id, server, confirmed, (event) =>
+            this.onSignInEvent(session, server, event),
+          ),
+      ),
+    );
+    if (result?.status === 'ok') this.#cancel.set(session.id, () => result.data.cancel());
+    // It was cancelled, or another one was started meanwhile.
+    if (part.signIn?.server !== server || part.signIn.phase !== 'starting') {
+      if (part.signIn === null) this.cancelSignIn(session);
       return false;
     }
-    if (result.data.held)
-      part.held = result.data.cacheImpact ?? { serversAdded: [], serversRemoved: [], lspToolChange: null };
-    return true;
+    if (result === null) part.signIn = null;
+    else if (result.status === 'error') part.signIn = { ...started, phase: 'failed', error: result.error };
+    else part.signIn = { ...started, phase: 'browser' };
+    return result?.status === 'ok';
+  }
+
+  /** "In a console", the user's click: the same sign-in, in a console the user drives. */
+  async signInConsole(session: LiveSession, server: string, size: TerminalSize): Promise<boolean> {
+    const part = session.parts.extensions;
+    this.cancelSignIn(session);
+    const started: McpSignIn = { server, phase: 'console', exitCode: null, error: null };
+    part.signIn = started;
+    const result = await this.#ctx.ownSetup(session.id, (confirmed) =>
+      call(() => this.#ctx.rt().extensions.signInConsole(session.id, server, confirmed, size)),
+    );
+    if (part.signIn !== started) {
+      if (result?.status === 'ok') result.data.close();
+      return false;
+    }
+    if (result?.status === 'ok') {
+      part.signInConsole = result.data;
+      return true;
+    }
+    part.signIn = result === null ? null : { ...started, phase: 'failed', error: result.error };
+    return false;
   }
 
   /**
-   * The held dialog's answer, the user's click: "Apply now" reloads without the hold (the next
-   * message re-reads the conversation without its cache); "At the next start" leaves it there.
+   * The sign-in's events (the browser's, or the console's terminal events). After the reconnect it
+   * is over: the detail shows the server as the reconnect's `mcp_status` reported it, with its own
+   * buttons again, and an open Context view follows a server that is still pending.
    */
-  async answerHeld(session: LiveSession, now: boolean): Promise<void> {
-    const part = session.parts.extensions;
-    if (!now) {
-      part.held = null;
-      return;
-    }
-    if (await this.#reload(session, 'plugins', false)) part.held = null;
-  }
-
-  /** "Apply now" for choices only a launch applies: the restart dialog's click. */
-  async restart(session: LiveSession): Promise<boolean> {
-    const part = session.parts.extensions;
-    if (part.working) return false;
-    part.working = 'restart';
-    part.choiceError = null;
-    const result = await call(() => this.#ctx.rt().extensions.restart(session.id));
-    part.working = null;
-    if (result.status === 'error') {
-      part.choiceError = result.error;
-      return false;
-    }
-    part.restartAsk = false;
-    part.pending = false;
-    return true;
-  }
-
-  /** Reconnect (`mcp_reconnect`), the user's click. */
-  async reconnect(session: LiveSession, server: string): Promise<McpRead | null> {
-    return this.#click(session, server, () => this.#ctx.rt().extensions.reconnect(session.id, server));
-  }
-
-  async #click(
-    session: LiveSession,
-    server: string,
-    run: () => Promise<Result<McpRead | null>>,
-  ): Promise<McpRead | null> {
-    const part = session.parts.extensions;
-    if (part.busy.has(server)) return null;
-    part.busy.add(server);
-    part.errors.delete(server);
-    const result = await call(run);
-    part.busy.delete(server);
-    if (result.status === 'error') {
-      part.errors.set(server, result.error);
-      return null;
-    }
-    return result.data;
-  }
-
-  /**
-   * "Sign in" (the user's click): the CLI's own `claude mcp login` in the browser. On the adopted
-   * default login the core refuses it until the user confirmed it (`confirmSignIn`).
-   */
-  signIn(session: LiveSession, server: string): Promise<boolean> {
-    return this.#signIn(session, server, false);
-  }
-
-  /** "This changes your own Claude Code setup outside Monolith": yes (its own click). */
-  async confirmSignIn(session: LiveSession, event: UserEvent): Promise<boolean> {
-    const current = session.parts.extensions.signIn;
-    if (current?.phase !== 'ownSetup' || !current.gate.takes(event)) return false;
-    return this.#signIn(session, current.server, true);
-  }
-
-  async #signIn(session: LiveSession, server: string, confirmed: boolean): Promise<boolean> {
-    const part = session.parts.extensions;
-    this.#cancel.get(session.id)?.();
-    const gate = new Gate(READ_MS, this.#now);
-    const fresh = { server, exitCode: null, status: null, error: null, confirmed, gate };
-    part.signIn = { ...fresh, phase: 'starting' };
-    const onEvent = (event: McpSignInEvent): void => this.onSignInEvent(session, server, event);
-    const result = await call(() => this.#ctx.rt().extensions.signIn(session.id, server, confirmed, onEvent));
-    if (result.status === 'error') {
-      // The dialog was closed meanwhile: nothing to ask.
-      if (part.signIn?.gate !== gate) return false;
-      const asks = !confirmed && result.error.code === 'ownSetupConfirm';
-      if (asks) gate.show();
-      part.signIn = asks
-        ? { ...fresh, phase: 'ownSetup' }
-        : { ...fresh, phase: 'failed', error: result.error };
-      return false;
-    }
-    this.#cancel.set(session.id, () => result.data.cancel());
-    if (part.signIn?.server === server && part.signIn.phase === 'starting')
-      part.signIn = { ...part.signIn, phase: 'browser' };
-    return true;
-  }
-
-  /** The sign-in's events (the browser's, or the console's terminal events). */
   onSignInEvent(session: LiveSession, server: string, event: McpSignInEvent): void {
     const part = session.parts.extensions;
     const current = part.signIn;
     if (!current || current.server !== server) return;
     if (event.type === 'exited') {
       this.#cancel.delete(session.id);
-      part.signIn = {
-        ...current,
-        phase: event.exitCode === 0 ? 'ended' : 'failed',
-        exitCode: event.exitCode,
-      };
-    } else part.signIn = { ...current, phase: 'reconnected', status: event.status };
+      const phase = event.exitCode === 0 ? 'ended' : 'failed';
+      part.signIn = { ...current, phase, exitCode: event.exitCode };
+      return;
+    }
+    this.cancelSignIn(session);
+    const read: McpRead = { asked: true, nextInMs: event.nextInMs };
+    for (const listener of this.#reconnected) listener(session.id, read);
   }
 
-  /** Cancel, or the switch to the console: the browser sign-in ends. */
+  /** Calls `listener` after every sign-in's reconnect; the returned function stops that. */
+  onSignInReconnected(listener: SignInReconnected): () => void {
+    this.#reconnected.add(listener);
+    return () => this.#reconnected.delete(listener);
+  }
+
+  /** Cancel, or the console closed: the sign-in ends. */
   cancelSignIn(session: LiveSession): void {
+    const part = session.parts.extensions;
     this.#cancel.get(session.id)?.();
     this.#cancel.delete(session.id);
+    part.signInConsole?.close();
+    part.signInConsole = null;
+    part.signIn = null;
   }
 
-  /** The dialog closed. */
-  closeSignIn(session: LiveSession): void {
-    this.cancelSignIn(session);
-    session.parts.extensions.signIn = null;
+  /**
+   * The console's Cancel, Close or Esc. While its CLI runs the sign-in ends. After a 0 the
+   * reconnect's word could only come through the console's view: the sign-in is over, and the row
+   * shows the server as the reconnect's `mcp_status` reports it. After a failure what it said
+   * stays with the row.
+   */
+  closeConsole(session: LiveSession): void {
+    const part = session.parts.extensions;
+    const phase = part.signIn?.phase;
+    if (phase === 'console' || phase === 'ended') {
+      this.cancelSignIn(session);
+      return;
+    }
+    part.signInConsole?.close();
+    part.signInConsole = null;
   }
 
   onEvent(session: LiveSession, event: ChatEvent): void {
@@ -368,9 +271,9 @@ export class ExtensionsStore implements SessionPart {
         session.init = { ...(session.init ?? emptyInit()), commands: event.commands };
         break;
       case 'init':
+        if (event.reset) break;
         part.loaded = event.loaded;
         part.initAt = event.ts;
-        part.baseline ??= loadedNames(event.loaded, event.mcpServers);
         break;
       case 'catalog':
         part.catalog = event.catalog;
@@ -378,20 +281,23 @@ export class ExtensionsStore implements SessionPart {
       case 'extensionChoices':
         part.choices = event.choices;
         part.pending = event.pending;
+        // A skill goes to the running process at once.
+        part.launched = { ...part.launched, skillsOff: event.choices.skillsOff };
         break;
       case 'processStarted':
         // A launch writes every choice: nothing is pending for the new process.
+        part.launched = part.choices;
         part.pending = false;
         break;
-      case 'extensionsReloaded':
-        if (event.what === 'plugins' && !event.held) part.pending = false;
-        if (event.what === 'outputStyles' && part.catalog && event.outputStyles)
-          part.catalog = {
-            ...part.catalog,
-            outputStyle: event.outputStyle,
-            outputStyles: event.outputStyles,
-          };
+      case 'pluginsReloaded': {
+        const plugins = event.plugins;
+        if (!part.loaded || !plugins) break;
+        const failed = part.loaded.pluginErrors.filter(
+          (e) => event.errorCount > 0 && !plugins.some((p) => p.name === e.plugin || p.id === e.plugin),
+        );
+        part.loaded = { ...part.loaded, plugins, pluginErrors: failed };
         break;
+      }
       case 'mcpStatus':
         part.servers = event.servers;
         part.serversAt = event.ts;

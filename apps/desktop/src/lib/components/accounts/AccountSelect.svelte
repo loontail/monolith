@@ -8,7 +8,12 @@
   import { accounts } from '$lib/stores';
   import AccountMark from './AccountMark.svelte';
 
-  let { value, onchange }: { value: ProfileId | null; onchange: (id: ProfileId) => void } = $props();
+  let {
+    value,
+    onchange,
+    ...rest
+  }: { value: ProfileId | null; onchange: (id: ProfileId) => void; [data: `data-${string}`]: unknown } =
+    $props();
 
   const t = i18n.t;
   let current = $derived(accounts.live.find((view) => view.profile.id === value));
@@ -25,6 +30,7 @@
         class="max-w-[260px]"
         aria-label={current ? t('account.chip', { account: current.profile.label }) : t('account.account')}
         data-account-select={value}
+        {...rest}
       >
         {#snippet leading()}
           {#if current}<AccountMark account={current} size={18} />{/if}

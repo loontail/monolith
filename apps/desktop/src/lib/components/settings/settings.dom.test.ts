@@ -222,12 +222,22 @@ describe('the index of Search', () => {
     const keys = SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`);
     expect(new Set(keys).size).toBe(keys.length);
     await windowOptions.load();
-    for (const hit of SETTINGS_INDEX) {
-      if (!hit.row) continue;
-      ui.openSettings(hit.section);
-      const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
-      const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
-      expect(words, hit.row).toContain(en[hit.label]);
+    // Tools draws its groups for an account; the accounts of this file are read only later.
+    const listed = await runtime().profiles.list();
+    const live = vi
+      .spyOn(accounts, 'live', 'get')
+      .mockReturnValue(listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : []);
+    try {
+      for (const hit of SETTINGS_INDEX) {
+        if (!hit.row) continue;
+        ui.openSettings(hit.section);
+        const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
+        const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
+        expect(words, hit.row).toContain(en[hit.label]);
+      }
+    } finally {
+      live.mockRestore();
+      ui.closeSettings();
     }
   }, 30_000);
 });
@@ -545,18 +555,18 @@ describe('Tools', () => {
       await new Promise((done) => setTimeout(done, 200));
       await settle();
       expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
-      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
       await accounts.load();
       await settle();
       expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
-      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
       const again = $('[data-tools-accounts] button');
       expect(again.textContent?.trim()).toBe('Try again');
       await click(again);
       await settle();
       expect(list).toHaveBeenCalledTimes(2);
       expect(accounts.failed).toBeNull();
-      expect($('[data-settings-page]').textContent).toContain('No AI account yet');
+      expect($('[data-settings-page]').textContent).toContain('No AI accounts');
     } finally {
       live.mockRestore();
       list.mockRestore();

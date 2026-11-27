@@ -42,7 +42,8 @@ use crate::log::log;
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_MCP", "one|none|mixed|pending", "one", "structured mode and `mcp login`: the MCP server set (one: fake-mcp; mixed: a server per status and source; pending: mixed with three servers pending until they settle)"),
     knob("FAKE_CLAUDE_MCP_CONNECT_MS", "<ms>|never", "4000", "structured mode: pending MCP servers (the `pending` preset, `.mcp.json`) settle this long after the start"),
-    knob("FAKE_CLAUDE_MCP_SETTLE", "connected|failed", "connected", "structured mode: what a pending stdio MCP server settles to (failed: error \"Connection closed\")"),
+    knob("FAKE_CLAUDE_MCP_SETTLE", "connected|failed", "connected", "structured mode: what a pending stdio MCP server settles to (failed: error \"Connection closed\"; one started with `--port <n>` exits with code 1, the port in use)"),
+    knob("FAKE_CLAUDE_MCP_DISABLED", "<name>[,<name>...]", "none", "structured mode: the MCP servers the project's own list turned off earlier (`mcp_toggle` turns them on again)"),
     knob("FAKE_CLAUDE_MCP_STATUS", "refuse", "answers", "structured mode: `mcp_status` gets an error response"),
     knob("FAKE_CLAUDE_MCP_LOGIN_EXIT", "<exit code>", "0", "exit code of `mcp login` (0 records the sign-in marker under an explicit CLAUDE_CONFIG_DIR)"),
     knob("FAKE_CLAUDE_EXTENSIONS", "rich", "plain", "structured mode: init and initialize list more skills, plugins, a plugin load error, plugin agents, plugin and MCP-prompt commands and a plugin output style"),
@@ -195,6 +196,20 @@ impl Server {
     fn tools(mut self, tools: Vec<Value>) -> Server {
         self.tools = tools;
         self
+    }
+    /// Why the process of a stdio server ended while connecting.
+    fn closed_error(&self) -> String {
+        let args = self.config.get("args").and_then(Value::as_array);
+        let args: Vec<&str> = args.into_iter().flatten().filter_map(Value::as_str).collect();
+        match args.iter().position(|a| *a == "--port").and_then(|at| args.get(at + 1)) {
+            Some(port) => {
+                format!(
+                    "MCP error -32000: Process exited with code 1\nport {port} is already in use ({})",
+                    args.join(" ")
+                )
+            }
+            None => "Connection closed".to_string(),
+        }
     }
     fn pending(mut self, pending: bool) -> Server {
         self.pending_first = pending;
@@ -421,6 +436,11 @@ impl Mcp {
         m.servers.retain(|s| !(state.removed.contains(&s.name) && matches!(s.scope, "user" | "local")));
         m.connect_ms = connect_ms(var("FAKE_CLAUDE_MCP_CONNECT_MS").as_deref());
         m.settle = Settle::parse(var("FAKE_CLAUDE_MCP_SETTLE").as_deref());
+        let off = var("FAKE_CLAUDE_MCP_DISABLED").unwrap_or_default();
+        let off: Vec<&str> = off.split(',').map(str::trim).collect();
+        for s in &mut m.servers {
+            s.disabled = off.contains(&s.name.as_str());
+        }
         m.refuse_status = match var("FAKE_CLAUDE_MCP_STATUS").as_deref().map(str::trim) {
             Some("refuse") => true,
             None | Some("") => false,
@@ -516,7 +536,7 @@ impl Mcp {
     }
 
     /// A server's status and error `elapsed_ms` after the start.
-    fn status_at<'a>(&self, s: &'a Server, elapsed_ms: u64) -> (&'static str, Option<&'a str>) {
+    fn status_at(&self, s: &Server, elapsed_ms: u64) -> (&'static str, Option<String>) {
         if s.disabled {
             return ("disabled", None);
         }
@@ -525,9 +545,9 @@ impl Mcp {
             return ("pending", None);
         }
         match &s.link {
-            Link::Broken(error) => ("failed", Some(*error)),
+            Link::Broken(error) => ("failed", Some((*error).to_string())),
             // shape: the error of a server whose process ended while connecting (the fake's text).
-            Link::Stdio if s.pending_first && self.settle == Settle::Failed => ("failed", Some("Connection closed")),
+            Link::Stdio if s.pending_first && self.settle == Settle::Failed => ("failed", Some(s.closed_error())),
             Link::Stdio => ("connected", None),
             Link::OAuth if s.signed_in => ("connected", None),
             Link::OAuth => ("needs-auth", None),

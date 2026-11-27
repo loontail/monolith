@@ -7,7 +7,7 @@ import ContinueDialog from '../accounts/ContinueDialog.svelte';
 import HandOffDialog from '../accounts/HandOffDialog.svelte';
 import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
-import CompactDialog from '../chat/CompactDialog.svelte';
+import CompactDialog from '../context/CompactDialog.svelte';
 import ChatWorkDialog from '../chat/lifecycle/ChatWorkDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
@@ -30,7 +30,6 @@ export interface AppDialog {
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: SearchDialog },
   { id: 'settings', component: SettingsWindow },
-  { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'link-account', component: LinkAccountDialog },
@@ -46,4 +45,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'delete-chat', component: DeleteChatDialog },
   { id: 'chat-work', component: ChatWorkDialog },
   { id: 'compact', component: CompactDialog },
+  // Over the dialogs that ask for a change of the user's own setup.
+  { id: 'own-setup', component: OwnSetup },
 ];

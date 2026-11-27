@@ -9,13 +9,12 @@
 //!   [`UserRequest`] and sent only with the [`UserAction`] proof of the user's click.
 //! - [`ControlClass::ReadOnly`]: reads, changes nothing, starts no model turn; built only as
 //!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, the launch's
-//!   one settings readback per process, or a view the user opened while it is visible
+//!   budget per process ([`super::launch_reads`]), or a view the user opened while it is visible
 //!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
 //!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
-//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); an
-//!   Extensions view's `mcp_status` by its schedule: on open, then at 2, 5 and 15 s while a
-//!   server is pending (`McpWatch`, W3-02a); an account's limits (`get_usage`) at most once a
-//!   minute, for the account menu or the account's page the user opened.
+//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); a Context
+//!   view's `mcp_status` by its schedule (`McpWatch`); an account's limits (`get_usage`) at most
+//!   once a minute, for the account menu or the account's page the user opened.
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
@@ -29,6 +28,8 @@
 //! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
 //! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
 //! have no [`ControlSubtype`] variant, so they cannot be built at all.
+
+use std::collections::HashSet;
 
 use super::*;
 
@@ -261,7 +262,7 @@ impl ViewOpen {
 pub const VIEW_READS: &[ControlSubtype] = &[ControlSubtype::GetContextUsage, ControlSubtype::GetSettings];
 
 /// Why a read-only request may be sent now (module docs): the user's action, the launch's
-/// settings readback (once per process), or a visible view the user opened (D1 (a)).
+/// budget, or a visible view the user opened (D1 (a)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadGrant(ReadOrigin);
 
@@ -285,10 +286,10 @@ impl From<&ViewOpen> for ReadGrant {
 }
 
 impl ReadGrant {
-    /// The launch's one read-only readback after `initialize` (`get_settings`): `Some`
-    /// once per process, `None` after.
-    pub(super) fn launch(proc: &Proc) -> Option<ReadGrant> {
-        (!proc.launch_readback.swap(true, Ordering::AcqRel)).then_some(ReadGrant(ReadOrigin::Launch))
+    /// The launch's reads after `initialize`: `Some` while the process's budget for `subtype`
+    /// lasts ([`super::launch_reads::LaunchReads`]).
+    pub(super) fn launch(proc: &Proc, subtype: ControlSubtype) -> Option<ReadGrant> {
+        lock(&proc.launch_reads).take(subtype).then_some(ReadGrant(ReadOrigin::Launch))
     }
 }
 
@@ -298,6 +299,8 @@ impl ReadGrant {
 pub(super) struct ViewLedger {
     turns: u64,
     last: HashMap<ControlSubtype, u64>,
+    /// The kinds whose last read Claude Code did not answer.
+    failed: HashSet<ControlSubtype>,
 }
 
 impl ViewLedger {
@@ -321,13 +324,38 @@ impl ViewLedger {
     fn release(&mut self, subtype: ControlSubtype) {
         self.last.remove(&subtype);
     }
+
+    /// How the read of `subtype` went: an unanswered one may go out again on the user's Try again.
+    fn answered(&mut self, subtype: ControlSubtype, answered: bool) {
+        if answered {
+            self.failed.remove(&subtype);
+        } else {
+            self.failed.insert(subtype);
+        }
+    }
+
+    /// The user's Try again: the kinds Claude Code did not answer may be read once more this turn.
+    fn again(&mut self) {
+        for subtype in self.failed.drain() {
+            self.last.remove(&subtype);
+        }
+    }
+}
+
+/// What a Usage view's call did ([`ChatSession::view_reads`]).
+#[derive(Debug, Default)]
+pub struct ViewReads {
+    /// The kinds written now (one refused before a write is not).
+    pub asked: Vec<ControlSubtype>,
+    /// The kinds Claude Code did not answer: refused or timed out after the write, or not
+    /// offered by this CLI. The user's Try again may read them once more.
+    pub failed: Vec<(ControlSubtype, CoreError)>,
 }
 
 /// The keys `apply_flag_settings` may carry (cli-features.md §3.2). `permissions`, `env`,
 /// `hooks` and every other key would replace the generated `--settings` file's own and
 /// are refused.
-pub const FLAG_SETTINGS_KEYS: &[&str] =
-    &["effortLevel", "ultracode", "fastMode", "skillOverrides", "enabledPlugins", "agent"];
+pub const FLAG_SETTINGS_KEYS: &[&str] = &["effortLevel", "ultracode", "fastMode", "skillOverrides", "agent"];
 
 /// The `settings` of an `apply_flag_settings` request, checked against
 /// [`FLAG_SETTINGS_KEYS`].
@@ -352,17 +380,9 @@ impl FlagSettings {
         FlagSettings(m)
     }
 
-    /// A chat's plugin choices (W3-02b): the FULL `enabledPlugins` map, since the flag layer
-    /// is replaced per top-level key ([`crate::choices::plugin_map`]: the bridge entry while
-    /// the process loaded it, `false` for plugins turned off, `true` only for installed ones).
-    pub fn plugins(map: serde_json::Map<String, Value>) -> FlagSettings {
-        let mut m = serde_json::Map::new();
-        m.insert("enabledPlugins".into(), Value::Object(map));
-        FlagSettings(m)
-    }
-
-    /// A chat's skill states (W3-02b): the FULL `skillOverrides` map (documented live; it
-    /// applies from the next turn, `pages/agent-sdk__typescript.md:778`).
+    /// The skills a chat turned off: the FULL `skillOverrides` map, since the flag layer is
+    /// replaced per top-level key (documented live; it applies from the next turn,
+    /// `pages/agent-sdk__typescript.md:778`).
     pub fn skills(map: serde_json::Map<String, Value>) -> FlagSettings {
         let mut m = serde_json::Map::new();
         m.insert("skillOverrides".into(), Value::Object(map));
@@ -433,27 +453,20 @@ pub enum UserRequest {
     CancelAsyncMessage {
         message_uuid: String,
     },
-    /// Turns one MCP server off or on in the running CLI (W3-02a, Turn off / Turn on).
-    McpToggle {
+    /// Turns on one MCP server that the CLI keeps off for the project (`mcp_toggle`). There is
+    /// no request that turns one off: the CLI records it per project, for every chat of it.
+    McpEnable {
         server: String,
-        enabled: bool,
     },
-    /// Connects one MCP server again (W3-02a, Reconnect, and after a sign-in).
+    /// Connects one MCP server again (Reconnect, Restart, and after a sign-in).
     McpReconnect {
         server: String,
     },
-    /// Reloads the chat's plugins after a plugin choice (W3-02b). With
-    /// `hold_on_cache_impact` a reload that would invalidate the prompt cache is held and
-    /// described instead (the user then picks "Apply now" or "At the next start");
-    /// `refuse_if_busy` (where offered) keeps it from landing in a running turn.
+    /// Loads the chat's plugins again (a failed plugin's Reload); `refuse_if_busy` (where
+    /// offered) keeps it from landing in a running turn.
     ReloadPlugins {
-        hold_on_cache_impact: bool,
         refuse_if_busy: bool,
     },
-    /// Rescans the skill files (W3-02b, Reload on a click).
-    ReloadSkills,
-    /// Rescans the output style files (W3-02b, Reload on a click).
-    ReloadOutputStyles,
 }
 
 impl UserRequest {
@@ -467,11 +480,9 @@ impl UserRequest {
             UserRequest::StopTask { .. } => ControlSubtype::StopTask,
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
-            UserRequest::McpToggle { .. } => ControlSubtype::McpToggle,
+            UserRequest::McpEnable { .. } => ControlSubtype::McpToggle,
             UserRequest::McpReconnect { .. } => ControlSubtype::McpReconnect,
             UserRequest::ReloadPlugins { .. } => ControlSubtype::ReloadPlugins,
-            UserRequest::ReloadSkills => ControlSubtype::ReloadSkills,
-            UserRequest::ReloadOutputStyles => ControlSubtype::ReloadOutputStyles,
         }
     }
 
@@ -501,26 +512,17 @@ impl UserRequest {
                 json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
             // shape: the Python SDK's `mcp_toggle` / `mcp_reconnect` (extensions.md §1.5).
-            UserRequest::McpToggle { server, enabled } => {
-                json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": enabled })
+            UserRequest::McpEnable { server } => {
+                json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": true })
             }
             UserRequest::McpReconnect { server } => json!({ "subtype": "mcp_reconnect", "serverName": server }),
             // shape: sdk.d.ts `reload_plugins` (extensions research 1.5;
-            // `pages/agent-sdk__typescript.md` SDKControlReloadPluginsResponse). A field that is
-            // off is left out (without the hold, the reload applies).
-            UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy } => {
-                let mut body = json!({ "subtype": "reload_plugins" });
-                if *hold_on_cache_impact {
-                    body["hold_on_cache_impact"] = Value::Bool(true);
-                }
-                if *refuse_if_busy {
-                    body["refuse_if_busy"] = Value::Bool(true);
-                }
-                body
+            // `pages/agent-sdk__typescript.md` SDKControlReloadPluginsResponse). Without the hold
+            // on cache impact the reload applies.
+            UserRequest::ReloadPlugins { refuse_if_busy: true } => {
+                json!({ "subtype": "reload_plugins", "refuse_if_busy": true })
             }
-            // shape: sdk.d.ts, no fields (the responses are undocumented).
-            UserRequest::ReloadSkills => json!({ "subtype": "reload_skills" }),
-            UserRequest::ReloadOutputStyles => json!({ "subtype": "reload_output_styles" }),
+            UserRequest::ReloadPlugins { refuse_if_busy: false } => json!({ "subtype": "reload_plugins" }),
         }
     }
 }
@@ -545,8 +547,8 @@ pub enum ReadRequest {
     GetTaskOutput {
         task_id: String,
     },
-    /// The MCP servers with their status, tools and errors (W3-02a): an open Extensions
-    /// view on its schedule (`McpWatch`), or a click's follow-up read.
+    /// The MCP servers with their status, tools and errors: an open Context view on its
+    /// schedule (`McpWatch`), a click's follow-up read, or the launch's watch.
     McpStatus,
 }
 
@@ -701,15 +703,13 @@ impl ControlClient<'_> {
                 tracing::debug!(session = %self.shared.id, "cancel_queued is not offered; a plain interrupt");
                 UserRequest::Interrupt { cancel_queued: false }
             }
-            UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy: true }
-                if !self.offers(RELOAD_REFUSE_IF_BUSY_CAPABILITY) =>
-            {
-                UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy: false }
+            UserRequest::ReloadPlugins { refuse_if_busy: true } if !self.offers(RELOAD_REFUSE_IF_BUSY_CAPABILITY) => {
+                UserRequest::ReloadPlugins { refuse_if_busy: false }
             }
             other => other,
         };
         tracing::debug!(session = %self.shared.id, command = by.command(), subtype = request.subtype().wire(), "control request");
-        self.send(request.subtype(), request.body(), timeout).await
+        self.send(request.subtype(), request.body(), timeout, false).await
     }
 
     /// A read-only request, with its grant. A view's grant, and any `get_task_output`, is
@@ -738,7 +738,9 @@ impl ControlClient<'_> {
             rates.insert(key, now);
         }
         tracing::debug!(session = %self.shared.id, ?grant, subtype = subtype.wire(), "control request");
-        self.send(subtype, request.body(), timeout).await
+        // The launch's reads are no activity of the chat.
+        let quiet = grant.0 == ReadOrigin::Launch;
+        self.send(subtype, request.body(), timeout, quiet).await
     }
 
     /// Whether the running CLI lists `capability`: in this process's latest init, or
@@ -775,8 +777,15 @@ impl ControlClient<'_> {
     }
 
     /// Writes one request and waits for its response. A subtype the CLI does not offer is
-    /// refused before anything is written, with a `controlRequestRefused` event.
-    async fn send(&self, subtype: ControlSubtype, body: Value, timeout: Duration) -> Result<Value, ControlError> {
+    /// refused before anything is written, with a `controlRequestRefused` event. A `quiet` one
+    /// is no activity of the chat.
+    async fn send(
+        &self,
+        subtype: ControlSubtype,
+        body: Value,
+        timeout: Duration,
+        quiet: bool,
+    ) -> Result<Value, ControlError> {
         if let Err(requirement) = self.offered(subtype) {
             tracing::info!(session = %self.shared.id, subtype = subtype.wire(), requirement, "control request not offered; not sent");
             self.shared.publish(vec![app_event(
@@ -792,9 +801,14 @@ impl ControlClient<'_> {
         {
             c.settings_request(&id);
         }
-        let (tx, rx) = oneshot::channel();
-        lock(&self.proc.outgoing).insert(id.clone(), tx);
-        if let Err(e) = self.shared.write(self.proc, &stream::control_request(&id, body)).await {
+        let (answer, rx) = oneshot::channel();
+        lock(&self.proc.outgoing).insert(id.clone(), Outgoing { answer, quiet });
+        let line = stream::control_request(&id, body);
+        let written = match quiet {
+            true => self.shared.write_quiet(self.proc, &line).await,
+            false => self.shared.write(self.proc, &line).await,
+        };
+        if let Err(e) = written {
             lock(&self.proc.outgoing).remove(&id);
             return Err(ControlError::NotSent(e.to_string()));
         }
@@ -817,8 +831,8 @@ impl ChatShared {
                     self.on_initialized(proc, result).await;
                     return;
                 }
-                if let Some(tx) = lock(&proc.outgoing).remove(&request_id) {
-                    let _ = tx.send(result.map_err(ControlError::Refused));
+                if let Some(request) = lock(&proc.outgoing).remove(&request_id) {
+                    let _ = request.answer.send(result.map_err(ControlError::Refused));
                 }
             }
             ControlIn::Cancel { request_id } => {
@@ -1149,15 +1163,20 @@ impl ChatSession {
     /// (`ReadGrant::from(&ViewOpen)`, its [`ControlSubtype::min_interval`] floor) and only
     /// when the process's [`ViewLedger`] allows it: once on open and once after each
     /// finished turn, however often the view calls. Nothing goes out while no process is
-    /// ready. Returns the kinds written now (one refused before a write is not).
-    pub async fn view_reads(&self, by: &ViewOpen) -> Vec<ControlSubtype> {
-        let Some(proc) = self.ready_proc() else { return Vec::new() };
+    /// ready. `again`: the user's Try again after a read Claude Code did not answer, which may
+    /// read those kinds once more this turn. Returns the kinds written now (one refused before a
+    /// write is not) and those that were not answered.
+    pub async fn view_reads(&self, by: &ViewOpen, again: bool) -> ViewReads {
+        let Some(proc) = self.ready_proc() else { return ViewReads::default() };
         let due: Vec<ControlSubtype> = {
             let mut ledger = lock(&proc.view_reads);
+            if again {
+                ledger.again();
+            }
             VIEW_READS.iter().copied().filter(|s| ledger.take(*s)).collect()
         };
         if due.is_empty() {
-            return due;
+            return ViewReads::default();
         }
         tracing::debug!(session = %self.id, view = by.view(), ?due, "view reads");
         let timeout = self.shared.options.chat_control_timeout;
@@ -1174,32 +1193,42 @@ impl ChatSession {
         };
         let (context, settings) = tokio::join!(read(ReadRequest::GetContextUsage), read(ReadRequest::GetSettings));
         let mut out = Vec::new();
-        let mut written = Vec::new();
+        let mut reads = ViewReads::default();
         for (subtype, result) in [(ControlSubtype::GetContextUsage, context), (ControlSubtype::GetSettings, settings)] {
-            match result {
-                None => {}
+            let answered = match result {
+                None => continue,
                 Some(Ok(v)) => {
-                    written.push(subtype);
+                    reads.asked.push(subtype);
                     out.push(if subtype == ControlSubtype::GetContextUsage {
                         app_event(&self.id, EventKind::ContextUsageReported, stream::usage::context_usage(&v))
                     } else {
                         let e = effective_settings(&v);
                         app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload())
                     });
+                    true
                 }
                 // Refused by the floor before a write: this turn's read may go out later.
-                Some(Err(ControlError::TooSoon)) => lock(&proc.view_reads).release(subtype),
-                // Refused before a write; `controlRequestRefused` is out.
-                Some(Err(ControlError::NotOffered(_))) => {}
+                Some(Err(ControlError::TooSoon)) => {
+                    lock(&proc.view_reads).release(subtype);
+                    continue;
+                }
+                // Refused before a write; `controlRequestRefused` is out. This CLI never answers it.
+                Some(Err(e @ ControlError::NotOffered(_))) => {
+                    reads.failed.push((subtype, self.refusal(subtype, e)));
+                    false
+                }
                 Some(Err(e)) => {
-                    written.push(subtype);
+                    reads.asked.push(subtype);
                     let e = self.refusal(subtype, e);
                     tracing::debug!(session = %self.id, error = %e, subtype = subtype.wire(), "view read failed");
+                    reads.failed.push((subtype, e));
+                    false
                 }
-            }
+            };
+            lock(&proc.view_reads).answered(subtype, answered);
         }
         self.shared.publish(out);
-        written
+        reads
     }
 
     /// The account's plan usage (`get_usage`): on the user's click, or for an account view the
@@ -1332,13 +1361,10 @@ mod tests {
             UserRequest::BackgroundTasks { tool_use_id: None },
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
             UserRequest::CancelAsyncMessage { message_uuid: "u1".into() },
-            UserRequest::McpToggle { server: "docs".into(), enabled: false },
+            UserRequest::McpEnable { server: "docs".into() },
             UserRequest::McpReconnect { server: "docs".into() },
-            UserRequest::ApplyFlagSettings(FlagSettings::plugins(serde_json::Map::new())),
             UserRequest::ApplyFlagSettings(FlagSettings::skills(serde_json::Map::new())),
-            UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: true },
-            UserRequest::ReloadSkills,
-            UserRequest::ReloadOutputStyles,
+            UserRequest::ReloadPlugins { refuse_if_busy: true },
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
@@ -1430,7 +1456,16 @@ mod tests {
         for k in FLAG_SETTINGS_KEYS {
             assert!(one(k).is_ok(), "{k}");
         }
-        for k in ["permissions", "env", "hooks", "apiKeyHelper", "model", "outputStyle", "enableAllProjectMcpServers"] {
+        for k in [
+            "permissions",
+            "env",
+            "hooks",
+            "apiKeyHelper",
+            "model",
+            "outputStyle",
+            "enabledPlugins",
+            "enableAllProjectMcpServers",
+        ] {
             let e = one(k).unwrap_err();
             assert!(e.contains(k), "{e}");
         }
@@ -1438,10 +1473,7 @@ mod tests {
         mixed.insert("effortLevel".into(), json!("high"));
         mixed.insert("permissions".into(), json!({ "allow": ["Bash"] }));
         assert!(FlagSettings::new(mixed).is_err(), "one bad key refuses the whole request");
-        assert_eq!(
-            FLAG_SETTINGS_KEYS,
-            ["effortLevel", "ultracode", "fastMode", "skillOverrides", "enabledPlugins", "agent"]
-        );
+        assert_eq!(FLAG_SETTINGS_KEYS, ["effortLevel", "ultracode", "fastMode", "skillOverrides", "agent"]);
     }
 
     /// Every control request sent before the ControlClient keeps its bytes on the wire.
@@ -1518,14 +1550,14 @@ mod tests {
             wire("r1", ReadRequest::GetUsage.body()),
             "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W3-02a: the MCP status, and a server off and on again (the Python SDK's names).
+        // The MCP status, and a server on again (the Python SDK's names).
         assert_eq!(
             wire("r1", ReadRequest::McpStatus.body()),
             "{\"request\":{\"subtype\":\"mcp_status\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         assert_eq!(
-            wire("r1", UserRequest::McpToggle { server: "docs".into(), enabled: false }.body()),
-            "{\"request\":{\"enabled\":false,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+            wire("r1", UserRequest::McpEnable { server: "docs".into() }.body()),
+            "{\"request\":{\"enabled\":true,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         assert_eq!(
             wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
@@ -1545,25 +1577,20 @@ mod tests {
             wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
             "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W3-02b: plugin choices (the full map), the held reload, and the rescans.
-        let mut plugins = serde_json::Map::new();
-        plugins.insert("monolith-bridge@inline".into(), json!(true));
-        plugins.insert("ship@market".into(), json!(false));
+        // A chat's skills off (the full map), and the reload of its plugins.
+        let mut skills = serde_json::Map::new();
+        skills.insert("triage".into(), json!("off"));
         assert_eq!(
-            wire("r1", UserRequest::ApplyFlagSettings(FlagSettings::plugins(plugins)).body()),
-            "{\"request\":{\"settings\":{\"enabledPlugins\":{\"monolith-bridge@inline\":true,\"ship@market\":false}},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+            wire("r1", UserRequest::ApplyFlagSettings(FlagSettings::skills(skills)).body()),
+            "{\"request\":{\"settings\":{\"skillOverrides\":{\"triage\":\"off\"}},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         assert_eq!(
-            wire("r1", UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: true }.body()),
-            "{\"request\":{\"hold_on_cache_impact\":true,\"refuse_if_busy\":true,\"subtype\":\"reload_plugins\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+            wire("r1", UserRequest::ReloadPlugins { refuse_if_busy: true }.body()),
+            "{\"request\":{\"refuse_if_busy\":true,\"subtype\":\"reload_plugins\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         assert_eq!(
-            wire("r1", UserRequest::ReloadPlugins { hold_on_cache_impact: false, refuse_if_busy: false }.body()),
+            wire("r1", UserRequest::ReloadPlugins { refuse_if_busy: false }.body()),
             "{\"request\":{\"subtype\":\"reload_plugins\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
-        );
-        assert_eq!(
-            wire("r1", UserRequest::ReloadSkills.body()),
-            "{\"request\":{\"subtype\":\"reload_skills\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
     }
 
@@ -1573,18 +1600,13 @@ mod tests {
     /// builds the request only through those builders.
     #[test]
     fn permissions_are_never_sent_live() {
-        let builders = [
-            FlagSettings::effort(Some("high"), true),
-            FlagSettings::plugins(serde_json::Map::new()),
-            FlagSettings::skills(serde_json::Map::new()),
-        ];
+        let builders = [FlagSettings::effort(Some("high"), true), FlagSettings::skills(serde_json::Map::new())];
         for f in &builders {
             assert!(f.keys().iter().all(|k| FLAG_SETTINGS_KEYS.contains(k)), "{:?}", f.keys());
             let body = UserRequest::ApplyFlagSettings(f.clone()).body();
             assert!(body["settings"].get("permissions").is_none());
             assert!(body["settings"].get("outputStyle").is_none(), "not a live key");
         }
-        assert_eq!(FlagSettings::plugins(serde_json::Map::new()).keys(), ["enabledPlugins"]);
         assert_eq!(FlagSettings::skills(serde_json::Map::new()).keys(), ["skillOverrides"]);
         assert!(!FLAG_SETTINGS_KEYS.contains(&"permissions"));
         let mut m = serde_json::Map::new();
@@ -1613,9 +1635,7 @@ mod tests {
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [
-            UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: false },
-            UserRequest::ReloadSkills,
-            UserRequest::ReloadOutputStyles,
+            UserRequest::ReloadPlugins { refuse_if_busy: false },
             UserRequest::Interrupt { cancel_queued: true },
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
@@ -1689,7 +1709,7 @@ mod tests {
                 ],
             ),
             (".send_initialize(", &["spawn"]),
-            ("ReadGrant::launch(", &["on_initialized"]),
+            ("ReadGrant::launch(", &["launch_reads", "launch_usage", "launch_watch"]),
             ("stream::control_request(", &["send_initialize", "send"]),
             // The view grant: only the desktop's click handlers create the proof; the adapter
             // only converts it (D1 (a)).

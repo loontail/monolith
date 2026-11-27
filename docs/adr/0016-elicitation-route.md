@@ -50,6 +50,8 @@ Chosen option: B.
 * Unit tests: `plugin::tests::a_structured_session_without_the_hook_loads_no_plugin`, `structured::interactions::tests` (the card and its answers, web addresses only, caps), `stream::system::tests::elicitation_complete_is_stored_and_signalled`.
 * V2 (W3-09) Q17: with and without the hook, whether the CLI sends the control request, what it does on `elicitation_complete` with the request open, and the request's exact fields. Then the lead sets `STRUCTURED_ELICITATION_HOOK = false`.
 
+**Note (CT-1, 2026-11-25).** The generated settings no longer set `disableAllHooks: false` when the account's own settings file turns every hook off (`hooks_config::account_hooks_off`): that would have overridden the user's own choice. Such a chat has no hook route, as with a policy's `noHookRoute`; elicitations then arrive only as stream requests.
+
 ## Pros and Cons of the Options
 
 ### A. The hook only

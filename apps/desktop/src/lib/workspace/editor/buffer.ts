@@ -438,7 +438,8 @@ export class Buffer implements BufferHandle {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // Format on save, where it is on (W4-10). What fails there costs the formatting, never the save.
+    // Format on save, where it is on (W4-10): the user's own Ctrl+S and Save All, and the save when
+    // the focus leaves the file. What fails there costs the formatting, never the save.
     if (options.format)
       for (const service of BUFFER_SERVICES)
         try {

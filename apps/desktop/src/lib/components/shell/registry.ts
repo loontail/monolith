@@ -36,8 +36,8 @@ import FilesPanel from '../files/FilesPanel.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
-import ContextPanel from './panels/ContextPanel.svelte';
-import { contextMark } from './panels/marks';
+import { contextMark } from '$lib/context/model';
+import ContextView from '../context/ContextView.svelte';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
@@ -188,7 +188,7 @@ export interface PanelEntry {
   tip?(): string | null;
 }
 
-/** In the order of their buttons. A panel area replaces its line (CT-1). */
+/** In the order of their buttons. */
 export const PANELS: readonly PanelEntry[] = [
   {
     id: 'agents',
@@ -207,11 +207,5 @@ export const PANELS: readonly PanelEntry[] = [
     view: FilesPanel,
     tip: () => filesPanel.rootPath,
   },
-  {
-    id: 'context',
-    label: 'shell.panel.context',
-    icon: ContextIcon,
-    view: ContextPanel,
-    mark: contextMark,
-  },
+  { id: 'context', label: 'shell.panel.context', icon: ContextIcon, view: ContextView, mark: contextMark },
 ];

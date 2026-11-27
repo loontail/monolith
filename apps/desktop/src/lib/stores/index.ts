@@ -9,12 +9,12 @@ import { continueSource } from '$lib/accounts/moves';
 import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
-import { libraryPort } from '$lib/library/port';
-import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspStore } from '$lib/lsp/store.svelte';
 import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
+import { toolsPort } from '$lib/tools/port';
+import { ToolsStore } from '$lib/tools/store.svelte';
 import type { ProfileId } from '$lib/runtime/types';
 import { WorktreeSetupStore } from '$lib/worktrees/setup.svelte';
 import { AccountsStore, CliStore } from './accounts.svelte';
@@ -77,9 +77,13 @@ export const sessions = new SessionsStore(runtime, {
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+  ownSetup: (profileId, call) => ownSetup.run(profileId, call),
   started: () => void accounts.reload(),
   setupDue: (worktreeId, projectId) => worktrees.setupDue(worktreeId, projectId),
 });
+/** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
+// As the core asks (extcli::is_own_setup): an account without a folder of its own.
+export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
 /** What each project gives its new worktrees (Settings, Projects). */
 export const worktreeSetup = new WorktreeSetupStore(() => api);
 /** What Settings, Projects shows of each project. */
@@ -215,11 +219,6 @@ export const settingsAccount = new SettingsAccountStore({
   accounts: () => accounts.live,
   chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
 });
-/**
- * "Change your own setup?", once per account and run: for an account without a folder of its own, as
- * the core asks (extcli::is_own_setup).
- */
-export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
 /** Settings, Permissions: the rules of the settings files. */
 export const rules = new RulesStore({
   rt: runtime,
@@ -281,11 +280,25 @@ export const browserPane = new PaneController({
   shown: (tab) => browser.shown(tab),
   cutouts: () => browser.status?.capabilities.cutouts === true,
 });
-/** The extension library of one account (W4-06): Settings › Tools. */
-export const library = new LibraryStore({
-  port: libraryPort,
-  chatRuns: (profileId) =>
-    [...sessions.live].some(([id, live]) => live.running && app.chat(id)?.session.profileId === profileId),
+/** Settings, Tools: the MCP servers, skills, plugins and hooks of one account. */
+export const tools = new ToolsStore({
+  port: toolsPort,
+  ownSetup,
+  openFile: (file, projectId) => {
+    void Promise.all([import('$lib/workspace/open'), import('$lib/workspace/roots')]).then(
+      ([{ openFile }, { accountFile }]) => {
+        const scope = { kind: 'project' as const, id: projectId ?? '' };
+        const target =
+          file.root.kind === 'account'
+            ? accountFile(scope, file.root, file.path)
+            : { scope, base: file.root.path, path: file.path };
+        openFile(target, null, { mode: 'edit', keep: true });
+        ui.closeSettings();
+      },
+    );
+  },
+  openLink: (url) => void links.request(url),
+  askTrust: (projectId, resume) => sessions.askTrust(projectId, 'tools', resume),
 });
 export const worktrees = new WorktreesStore(runtime, {
   askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),
