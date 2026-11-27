@@ -244,11 +244,38 @@ fn read_lines(file: File, tx: mpsc::Sender<Line>) {
     }
 }
 
-/// Keeps the last stderr lines (blocking thread); nothing is logged.
-fn read_stderr(file: File, tail: Arc<Mutex<Tail>>) {
-    let reader = BufReader::new(file.take(64 << 20));
-    for line in reader.split(b'\n') {
-        let Ok(line) = line else { break };
+/// The bytes of one stderr line that are kept; the tail cuts its lines shorter still.
+const STDERR_LINE_BYTES: usize = 8 << 10;
+
+/// Keeps the last stderr lines (blocking thread); nothing is logged. It reads to the end however
+/// much the CLI writes, keeping only the start of each line: a pipe nobody reads any more would
+/// stall the CLI's next write or fail it.
+fn read_stderr(file: impl Read, tail: Arc<Mutex<Tail>>) {
+    let mut reader = BufReader::with_capacity(1 << 16, file);
+    let mut line: Vec<u8> = Vec::new();
+    let keep = |line: &mut Vec<u8>, part: &[u8]| {
+        let room = STDERR_LINE_BYTES.saturating_sub(line.len());
+        line.extend_from_slice(&part[..part.len().min(room)]);
+    };
+    loop {
+        let chunk = match reader.fill_buf() {
+            Ok([]) | Err(_) => break,
+            Ok(c) => c,
+        };
+        let read = chunk.len();
+        for part in chunk.split_inclusive(|b| *b == b'\n') {
+            match part.strip_suffix(b"\n") {
+                Some(done) => {
+                    keep(&mut line, done);
+                    lock(&tail).push(String::from_utf8_lossy(&line).trim_end().to_string());
+                    line.clear();
+                }
+                None => keep(&mut line, part),
+            }
+        }
+        reader.consume(read);
+    }
+    if !line.is_empty() {
         lock(&tail).push(String::from_utf8_lossy(&line).trim_end().to_string());
     }
 }
@@ -1725,6 +1752,49 @@ mod tests {
         let tail = Tail { lines: ["x".into(), "Authorization: Bearer abcdefabcdef".into()].into_iter().collect() };
         let e = tail.excerpt().unwrap();
         assert!(!e.contains("abcdefabcdef"), "{e}");
+    }
+
+    /// Endless stderr: `total` bytes of one long line, then lines of their own.
+    struct Noise {
+        left: usize,
+        rest: std::io::Cursor<Vec<u8>>,
+    }
+
+    impl Read for Noise {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.left == 0 {
+                return self.rest.read(buf);
+            }
+            let n = buf.len().min(self.left);
+            buf[..n].fill(b'x');
+            self.left -= n;
+            Ok(n)
+        }
+    }
+
+    /// A CLI that writes far more to stderr than is kept is still read to the end (its pipe
+    /// never stalls it), and the tail holds its last lines, each cut short.
+    #[test]
+    fn stderr_is_read_to_the_end_and_only_its_tail_is_kept() {
+        let tail = Arc::new(Mutex::new(Tail::default()));
+        let last = (0..60).map(|i| format!("line {i}\n")).collect::<String>() + "the end without a newline";
+        let mut noise = Noise { left: 80 << 20, rest: std::io::Cursor::new(last.into_bytes()) };
+        read_stderr(&mut noise, Arc::clone(&tail));
+        assert_eq!(noise.left, 0);
+        assert_eq!(noise.rest.position(), noise.rest.get_ref().len() as u64, "everything was read");
+        let tail = lock(&tail);
+        assert_eq!(tail.lines.len(), STDERR_LINES);
+        assert_eq!(tail.lines.back().map(String::as_str), Some("the end without a newline"));
+        assert_eq!(tail.lines.front().map(String::as_str), Some("line 21"));
+        assert!(tail.excerpt().unwrap().ends_with("line 59\nthe end without a newline"));
+
+        // One long line is kept only in part.
+        let tail = Arc::new(Mutex::new(Tail::default()));
+        read_stderr(Noise { left: 1 << 20, rest: std::io::Cursor::new(b"\nnext\n".to_vec()) }, Arc::clone(&tail));
+        let tail = lock(&tail);
+        assert_eq!(tail.lines.len(), 2);
+        assert!(tail.lines[0].len() <= STDERR_LINE_BYTES && tail.lines[0].bytes().all(|b| b == b'x'));
+        assert_eq!(tail.lines[1], "next");
     }
 
     #[test]
