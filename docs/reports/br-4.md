@@ -10,7 +10,7 @@ Date: 2026-11-25. Branch `task/br-4` from `main` 49cf3d2, with `task/br-3` 0fd36
 - **Focus** (2.0 rule 6, 9 row 7): `win.followEngine(() => browser.focusedTab !== null)`: a page with the keyboard keeps the title bar undimmed and the chat beside it seen. The core's check (`notifications::in_front`, GetForegroundWindow) was already AI-4's.
 - **Keys** (2.12): a key from a page never matches a chat action in `keymap.match` (`fromPage`), whatever it is bound to; the chat's Esc acts beside a page only in the chat's column (`keys/column.ts`), so an Esc in the browser's bar no longer stops a turn.
 - **Removed:** `BrowserSettings`, `BrowserSection`, `BrowserProfiles`, `SiteAnswers`, `hosted/BrowserHost`, the old `browser.setting.*`, `browser.sites.*`, `browser.clear/remove.*`, `link.*` words; `LinkDialog` and `BrowserProfiles` left `ui-debt.json`. Grep of spec §3's names over crates, app and scripts: empty. Old identities card: void (R10, R20).
-- **Merges:** the problems store of SH-2 (in BR-3) and of AS-1 (in GP-3) were two: SH-2's stays, AS-1's About page reads `problems.about` and the settings store's reasons.
+- **Merges:** the problems store of SH-2 (in BR-3) and of AS-1 (in GP-3) were two: SH-2's stays, AS-1's About page reads `problems.about` and the settings store's reasons. Since the merge of 2026-11-27 (below) the store, the strip, About's problems and their tests are SH-3's as landed.
 - **Mocks and scenes:** `link:` flag, the reference's two allowed sites; `ref:webu`, `ref:sweb`, `ref:webs` (chat column 491 px) in both themes; link dialog forms, the profiles section, a refused write; BP-1's scenes moved to the new section; live scenes `live-browser-profiles`, `live-browser-settings`.
 - **Docs:** `docs/design/browser.md`, `settings.md`, ADR 0023 amended.
 
@@ -24,6 +24,23 @@ Date: 2026-11-25. Branch `task/br-4` from `main` 49cf3d2, with `task/br-3` 0fd36
 | New tests | settings pages (19), link dialog (7) and prompt (3), beside the chat keys (5), window focus (3), keymap page keys; ported BP-1 tests |
 | Scenes over the mocks (Vite 1510) | `ref:` and `ref-light:` `webu sweb webs` pass their sizes, looked at beside the pictures (scrim pixel-equal); profiles, link and settings scenes pass |
 | Real core (dev app, fake-claude, `Monolith-dev\br-4`, CDP 9301) | `live-browser-profiles` and `live-browser-settings` pass: made, kept, renamed, moved, removed; search and SmartScreen stored and read back |
+
+## Merge of 2026-11-27 (early review, step 1)
+
+`task/gp-3` fe7aaf87 (which held `main` a3a44263) merged in one step, then `main` c41cdbf1 (GP-3 landed; only its report differed). Merging `main` first would have set the old GP-3 commits in this branch against `main` in 30 files; with GP-3's tip the bases match and 16 conflicted.
+
+- **Kept from both:** the chat's Esc keeps its column rule beside a page and reads `link.kind` (AS-2's link flow) where it read `accounts.flow`; the keymap keeps `main`'s file-only keys before the page rule; "Manage profiles" keeps the identity menu's leading column of 24 and opens Browser profiles; Search's rows hold the editor's and the browser's; the dev mocks keep `link:` beside `git-prompt:` and `git-publish:`; `docs/design/browser.md` adds `main`'s Esc rule of a loading page to the keys beside a chat.
+- **Taken from `main`:** the problems' store, strip, About's group and both their tests (SH-3's superset of this branch's About test); `ui-debt.json` without `LinkDialog` and `BrowserProfiles` (135); `app.*` words without `main`'s moved `warning.*`, `palette.*`, `cmd.*` and this branch's moved `link.*`.
+- **Adapted:** the first steps' test no longer resets `win.engineFocused`, which follows the pane now; the profiles page's refused move says BR-3's "This profile was removed" without its full stop.
+- Nothing of this package waited for GP-3: the Browser profiles section stands after Git profiles in group 1 as built. No Rust changes, so `bindings.ts` is `main`'s (`cargo test -p monolith-desktop bindings` passes without an update).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | all PASS (fmt, clippy, lint, svelte-check, npm-licenses, gitleaks, scan-sensitive, plugin-validate) |
+| vitest: browser, settings, i18n, keys, links, shell, stores, accounts, chat, Git profiles, mocks | 857 pass (the profiles page's one failure was the full stop, fixed) |
+| `node --test scripts/*.test.mjs` | 79 pass |
+| Scenes over the mocks (Vite 1590) | `ref:` and `ref-light:` `webu sweb webs`, `browser-link*`, `browser-profiles-section*`, `browser-settings*`, `browser-manage*`, `browser-remove`, `browser-profiles-long` pass; `browser-link` timed out once on a cold first load and passed alone |
+| Spec §3 names over crates, app and scripts | grep empty |
 
 ## Deviations
 
