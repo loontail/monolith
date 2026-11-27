@@ -8,6 +8,7 @@
   import { layout } from '$lib/stores';
   import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
+  import { keepsClear } from './notices';
 
   const terminalPanel = () => import('../terminal/TerminalPanel.svelte');
 
@@ -56,7 +57,7 @@
     style:height="{shown}px"
     data-measure="terminal"
     data-terminal-place
-    data-keep-clear
+    {@attach keepsClear}
     data-own-esc
   >
     <ResizeHandle

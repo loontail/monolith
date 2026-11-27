@@ -24,14 +24,12 @@
     NOTICE_WIDTH,
     noticePlace,
     openDialog,
+    whatMoves,
     wholeFoot,
     type NoticePlace,
   } from './notices';
 
   let { place }: { place: NoticePlaceName } = $props();
-
-  /** What is under the stack moves by itself (a composer that grows): looked at this often. */
-  const LOOK_MS = 250;
 
   let stack: HTMLElement | undefined = $state();
   let spot = $state<NoticePlace | null>(null);
@@ -82,13 +80,32 @@
     void keepNewest();
   }
 
-  // Only while it holds a notice: an empty stack has nothing to place, and the window stays idle.
+  // Placed again when what it stands beside may have moved, and only then: a notice comes or goes,
+  // another view or a dialog shows, something to keep clear comes or goes, it or what holds it changes
+  // its size (a composer that grows, the terminal dragged), a dialog has zoomed in. No timer: the
+  // window stays idle while an error waits to be closed. Only while it holds a notice.
   $effect(() => {
     if (!floating || !here || !stack || notices.items.length === 0) return;
-    void [notices.items, layout.active, layout.terminalOpen, layout.panelShown, overlays.list];
+    void [notices.items, layout.active, layout.beside, layout.terminalOpen, layout.panelShown, overlays.list];
+    const moving = whatMoves();
     placeAgain();
-    const looking = setInterval(placeAgain, LOOK_MS);
-    return () => clearInterval(looking);
+    // Once a frame at most, after the sizes it reads were laid out.
+    let frame = 0;
+    const soon = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        placeAgain();
+      });
+    };
+    const sizes = new ResizeObserver(soon);
+    for (const el of [stack, ...moving]) sizes.observe(el);
+    const dialog = openDialog();
+    dialog?.addEventListener('animationend', soon);
+    return () => {
+      sizes.disconnect();
+      dialog?.removeEventListener('animationend', soon);
+      cancelAnimationFrame(frame);
+    };
   });
 
   // A new notice, and the stack that takes them over, show the newest.

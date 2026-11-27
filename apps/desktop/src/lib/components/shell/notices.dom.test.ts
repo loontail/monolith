@@ -8,11 +8,51 @@ import { layout, notices } from '$lib/stores';
 import { NOTICE_MS } from '$lib/stores/notices.svelte';
 import Settling from '../ui/fixtures/Settling.svelte';
 import Notices from './Notices.svelte';
-import { keepClear, NOTICE_EDGE, NOTICE_ROOM, noticePlace, wholeFoot, type Box } from './notices';
+import {
+  keepClear,
+  keepsClear,
+  NOTICE_EDGE,
+  NOTICE_ROOM,
+  noticePlace,
+  whatMoves,
+  wholeFoot,
+  type Box,
+} from './notices';
 
 const cards = () => all('[data-notice]');
 const clear = () => notices.items.forEach((n) => notices.dismiss(n.id));
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** What the test marked as the composer marks itself (`{@attach keepsClear}`), until the end. */
+let unmark: (() => void)[] = [];
+const mark = (el: HTMLElement) => unmark.push(keepsClear(el));
+
+/** The browser's ResizeObserver, fired by hand: what it watches, and a change of their sizes. */
+class Sizes {
+  static all: Sizes[] = [];
+  readonly seen = new Set<Element>();
+  constructor(readonly fire: () => void) {
+    Sizes.all.push(this);
+  }
+  observe(el: Element) {
+    this.seen.add(el);
+  }
+  unobserve(el: Element) {
+    this.seen.delete(el);
+  }
+  disconnect() {
+    this.seen.clear();
+    Sizes.all = Sizes.all.filter((s) => s !== this);
+  }
+}
+/** What the stack's observer watches (a card's overlay has one of its own). */
+const watched = (stack: Element) => new Set(Sizes.all.find((s) => s.seen.has(stack))?.seen);
+/** A size changed: the observers that watch `el` are told, and the stack places itself a frame later. */
+async function resized(el: Element): Promise<void> {
+  for (const s of Sizes.all.filter((o) => o.seen.has(el))) s.fire();
+  await new Promise((done) => requestAnimationFrame(done));
+  await settle();
+}
 
 beforeEach(clear);
 afterEach(async () => {
@@ -20,6 +60,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   clear();
+  for (const done of unmark) done();
+  unmark = [];
+  Sizes.all = [];
   layout.setSideBar(true);
   await cleanup();
 });
@@ -147,7 +190,7 @@ describe('the stack', () => {
     expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
   });
 
-  it('looks where to stand only while it holds a notice: an empty stack keeps the window idle', async () => {
+  it('sets no timer, empty or with an error that stays: the window stays idle', async () => {
     vi.useFakeTimers();
     layout.setSideBar(false);
     await vi.advanceTimersByTimeAsync(0);
@@ -155,13 +198,83 @@ describe('the stack', () => {
     show(Notices, { place: 'floating' });
     await vi.advanceTimersByTimeAsync(1000);
     expect(vi.getTimerCount()).toBe(before);
-    // An error stays until it is closed: the stack's look is its only timer.
+    const stack = $('[data-notices="floating"]');
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 60 });
+    const looks = vi.spyOn(stack, 'getBoundingClientRect');
     notices.push('error', 'The folder could not be opened');
     await vi.advanceTimersByTimeAsync(0);
-    expect(vi.getTimerCount()).toBe(before + 1);
-    clear();
-    await vi.advanceTimersByTimeAsync(0);
+    const placed = looks.mock.calls.length;
+    expect(placed).toBeGreaterThan(0);
+    // An hour of an error that waits to be closed: no timer, no look.
+    await vi.advanceTimersByTimeAsync(3_600_000);
     expect(vi.getTimerCount()).toBe(before);
+    expect(looks.mock.calls.length).toBe(placed);
+  });
+
+  it('places itself again when what it keeps clear, or what holds that, changes its size', async () => {
+    vi.stubGlobal('ResizeObserver', Sizes);
+    document.body.innerHTML =
+      '<div data-measure="title-bar"></div><section id="chat"><div id="dock"><div id="composer"></div></div></section>';
+    vi.spyOn($('[data-measure="title-bar"]'), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 900, 44),
+    );
+    const composer = $('#composer');
+    let top = 440;
+    vi.spyOn(composer, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(70, top, 760, 544 - top),
+    );
+    mark(composer);
+    vi.stubGlobal('innerHeight', 560);
+    layout.setSideBar(false);
+    show(Notices, { place: 'floating' });
+    await settle();
+    const stack = $('[data-notices="floating"]');
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 52 });
+    Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 52 });
+    vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 0, 320, 52));
+    notices.push('error', 'The folder could not be opened');
+    await settle();
+    expect(stack.style.bottom).toBe(`${560 - 440 + NOTICE_EDGE}px`);
+    // It watches the stack, the composer and what holds it: the page's frame, not the body.
+    expect(watched(stack)).toEqual(new Set([stack, composer, $('#dock'), $('#chat')]));
+    expect(whatMoves()).toEqual(new Set([composer, $('#dock'), $('#chat')]));
+    // The draft grows to ten lines.
+    top = 340;
+    await resized(composer);
+    expect(stack.style.bottom).toBe(`${560 - 340 + NOTICE_EDGE}px`);
+    // What holds it gets lower (the terminal opens under the chat): the composer moves with it.
+    top = 240;
+    await resized($('#chat'));
+    expect(stack.style.bottom).toBe(`${560 - 240 + NOTICE_EDGE}px`);
+    // Without a notice nothing is watched.
+    clear();
+    await settle();
+    expect(watched(stack)).toEqual(new Set());
+  });
+
+  it('stands clear of what must not be covered as soon as that comes', async () => {
+    vi.stubGlobal('ResizeObserver', Sizes);
+    document.body.innerHTML = '<div data-measure="title-bar"></div><div id="commit"></div>';
+    vi.spyOn($('[data-measure="title-bar"]'), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 900, 44),
+    );
+    vi.spyOn($('#commit'), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 300, 36));
+    vi.stubGlobal('innerHeight', 560);
+    layout.setSideBar(false);
+    show(Notices, { place: 'floating' });
+    await settle();
+    const stack = $('[data-notices="floating"]');
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 52 });
+    Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 52 });
+    vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 0, 320, 52));
+    notices.push('error', 'Push failed');
+    await settle();
+    expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
+    // The Git tab's commit button is drawn once its repository was read.
+    mark($('#commit'));
+    await settle();
+    expect(stack.style.bottom).toBe(`${560 - 500 + NOTICE_EDGE}px`);
+    expect(watched(stack).has($('#commit'))).toBe(true);
   });
 
   it('shows the newest when one comes', async () => {
@@ -179,11 +292,12 @@ describe('the stack', () => {
   });
 
   it('of ten errors stays under the title bar and over the composer, and scrolls', async () => {
-    document.body.innerHTML = '<div data-measure="title-bar"></div><div data-keep-clear id="composer"></div>';
+    document.body.innerHTML = '<div data-measure="title-bar"></div><div id="composer"></div>';
     vi.spyOn($('[data-measure="title-bar"]'), 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 900, 44),
     );
     vi.spyOn($('#composer'), 'getBoundingClientRect').mockReturnValue(new DOMRect(70, 440, 760, 104));
+    mark($('#composer'));
     vi.stubGlobal('innerHeight', 560);
     layout.setSideBar(false);
     show(Notices, { place: 'floating' });
@@ -242,14 +356,17 @@ describe('without a side bar or over a dialog', () => {
   });
 
   it('only what shows is kept clear; over a dialog only the dialog', () => {
-    document.body.innerHTML = `<div inert><p data-keep-clear id="behind"></p></div>
-      <p data-keep-clear id="shown"></p><p data-keep-clear id="hidden"></p>`;
+    document.body.innerHTML = `<div inert><p id="behind"></p></div>
+      <p id="shown"></p><p id="hidden"></p><p id="unmarked"></p>`;
     const sized = (id: string, width: number) =>
       vi.spyOn($(`#${id}`), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, width));
     sized('behind', 100);
     sized('shown', 100);
     sized('hidden', 0);
-    expect(keepClear()).toHaveLength(1);
+    sized('unmarked', 100);
+    for (const id of ['behind', 'shown', 'hidden']) mark($(`#${id}`));
+    expect(keepClear()).toEqual([new DOMRect(0, 0, 100, 100)]);
+    expect(whatMoves()).toEqual(new Set([$('#shown'), $('#hidden')]));
     document.body.insertAdjacentHTML(
       'beforeend',
       `<div data-overlay="dialog" data-state="open"><div role="dialog" aria-modal="true" data-state="open" id="panel"></div></div>
@@ -258,6 +375,7 @@ describe('without a side bar or over a dialog', () => {
     vi.spyOn($('#panel'), 'getBoundingClientRect').mockReturnValue(new DOMRect(190, 130, 520, 300));
     sized('going', 400);
     expect(keepClear()).toEqual([new DOMRect(190, 130, 520, 300)]);
+    expect(whatMoves()).toEqual(new Set([$('#panel'), $('#panel').parentElement]));
     document.body.innerHTML = '';
   });
 });
@@ -270,7 +388,7 @@ describe('what they never cover', () => {
       eager: true,
     });
     const marked = Object.entries(sources)
-      .filter(([, text]) => /\sdata-keep-clear(?![\w-])/u.test(text))
+      .filter(([, text]) => /\{@attach keepsClear\}/u.test(text))
       .map(([path]) => path.replace('/src/lib/components/', ''))
       .sort();
     expect(marked).toEqual([

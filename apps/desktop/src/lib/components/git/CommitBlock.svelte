@@ -10,6 +10,7 @@
   import { continueWhy } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
+  import { keepsClear } from '../shell/notices';
 
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
@@ -52,7 +53,11 @@
 
 <CardList label={t('git.commit.label')}>
   <!-- The box's own padding is the text's: a press anywhere in the cell is one in the box. -->
-  <label class="block min-h-[92px] cursor-text px-3.5 py-[11px]" data-measure="git-message" data-keep-clear>
+  <label
+    class="block min-h-[92px] cursor-text px-3.5 py-[11px]"
+    data-measure="git-message"
+    {@attach keepsClear}
+  >
     <span class="sr-only">{t('git.commit.message')}</span>
     {#if given === null}
       <Textarea
@@ -98,7 +103,7 @@
   onclick={commit}
   data-measure="git-commit"
   data-git-commit
-  data-keep-clear
+  {@attach keepsClear}
 >
   {repo.amend ? t('git.commit.amend') : t('git.commit.label')}
 </Button>
