@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { problems } from '$lib/workspace/lsp/problems.svelte';
+import { NO_MARKS } from '$lib/workspace/treeMarks';
 import ResultList from './ResultList.svelte';
 
 const BASE = 'C:\\src\\p';
@@ -27,7 +28,7 @@ describe('the problem and reference lists', () => {
       range: { start: { line: 2, character: 4 } },
     };
     problems.publish(source, 'file:///C:/src/p/src/a.rs', [diagnostic as never]);
-    show(ResultList as never, { list: 'problems', projectId: 'p1' });
+    show(ResultList as never, { list: 'problems', projectId: 'p1', marks: NO_MARKS });
     await settle();
     expect($('[data-problem] span.flex-1').textContent?.trim()).toBe(`unused: ${SHOWN}`);
   });
@@ -40,7 +41,7 @@ describe('the problem and reference lists', () => {
       items: [{ target, line: 3, columns: [4, 6], text: CODE }],
       retry: null,
     };
-    show(ResultList as never, { list: 'references', projectId: 'p1' });
+    show(ResultList as never, { list: 'references', projectId: 'p1', marks: NO_MARKS });
     await settle();
     expect(document.querySelector('h2')?.textContent).toContain('o⟨U+200B⟩k');
     const line = $('[data-reference="3"]');
