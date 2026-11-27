@@ -192,7 +192,7 @@ The + is a tab-shaped button after the last tab: 37 x 30, icon `plus` 15, label 
 | Inbox | `inbox`; right the count: 12 bold, min-width 20, padding 0 6, line-height 18, radius 10, `onAttention` on `attentionFill`; accessible name "Inbox, 2 chats need you" | number of **chats** that need the user, "99+" above 99, absent at 0; on while Inbox is on screen |
 | "Projects" | padding 14 4 4 10, bold, 48 high | + 30 x 30, icon 15, "Add project": folder picker; the new project opens expanded and becomes New chat's project when New chat is on screen |
 | List | flex 1, scrolls (thin), gap 1 | |
-| Project | 30 high, padding 0 2 0 8; button: chevron 13 (`down`/`chev`), gap 9, name bold `text`; hover underlines the name (offset 3) | click folds; collapsed: one mark at the right (margin-right 8) |
+| Project | 30 high, padding 0 2 0 8; button: chevron 13 (`down`/`chev`, `textMuted`), gap 9, name bold `textNav`, `text` under the pointer; hover underlines the name (offset 3) | click folds; collapsed: one mark at the right (margin-right 8) |
 | Chat | row with padding-left 30: mark 12, title, avatar 16 (radius 5, letter 12/700 white) | on = the chat tab is active (or the browser beside this chat) and shows this chat |
 | "Show all" / "Show fewer" | 30 high, padding-left 51, `textMuted`, no number | only when chats are hidden |
 | Foot | border-top 1 px `line`, padding-top 8: Settings (`gear`) | on while the Settings window is open |
