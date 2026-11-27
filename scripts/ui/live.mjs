@@ -950,6 +950,174 @@ export const scenes = {
     await redactUser(page);
   },
 
+  // Every kind of conflict on real git, on clicks (after live-project; UI_SNAPSHOT_PROJECT a repository
+  // with one branch per kind against main: k/both-changed text.txt, k/deleted-by-us ours-gone.txt,
+  // k/deleted-by-them theirs-gone.txt, k/added-by-both both.txt, k/rename-delete renamed.txt, k/binary
+  // logo.bin). Each is merged into main, its file opened in the conflict view and settled there, and
+  // the merge committed; one is aborted first. What git holds after each is checked outside.
+  'live-git-conflict-kinds': async (page, { shot }) => {
+    const project = process.env.UI_SNAPSHOT_PROJECT;
+    if (!project) throw new Error('set UI_SNAPSHOT_PROJECT to the repository of the kinds');
+    const git = (...args) => execFileSync('git', ['-C', project, ...args], { encoding: 'utf8' }).trim();
+    const tab = await gitTabOfOne(page);
+    const strip = tab.locator('[data-git-strip="unfinished"]');
+    const picture = async (name) => {
+      await pause(page, 600);
+      await redactUser(page);
+      await shot(name);
+    };
+    // A control that waits for what runs says so and does nothing: it is clicked once it is on.
+    const press = async (locator) => {
+      await locator.and(page.locator(':not([aria-disabled="true"]):not(:disabled)')).waitFor({ timeout: 20_000 });
+      await locator.click();
+    };
+    const merge = async (branch, file) => {
+      await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+      const row = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file }).first();
+      await row.waitFor({ timeout: 20_000 });
+      await strip.waitFor({ timeout: 20_000 });
+      return row;
+    };
+    const settle = async (branch, file, how, check) => {
+      const row = await merge(branch, file);
+      await row.locator('button').first().click();
+      const view = tab.locator('[data-git-conflict]');
+      await view.waitFor({ timeout: 20_000 });
+      await pause(page, 600);
+      await picture(`live-git-conflict-kinds-${branch.slice(2)}-0-view`);
+      if (how === 'text current' || how === 'text incoming') {
+        const side = how === 'text current' ? 'Take all current' : 'Take all incoming';
+        await press(view.getByRole('button', { name: side, exact: true }));
+        await press(view.locator('[data-git-resolve]'));
+      } else await press(view.getByRole('button', { name: how, exact: true }));
+      await row.waitFor({ state: 'detached', timeout: 20_000 });
+      await press(tab.locator('[data-git-commit]'));
+      await strip.waitFor({ state: 'detached', timeout: 20_000 });
+      await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
+      const left = git('status', '--porcelain');
+      if (left !== '') throw new Error(`${branch}: the merge left ${left}`);
+      check();
+      await picture(`live-git-conflict-kinds-${branch.slice(2)}-1-merged`);
+    };
+    const text = (file) => git('show', `HEAD:${file}`);
+    const gone = (file) => git('ls-tree', '--name-only', 'HEAD', '--', file) === '';
+    // Aborted first: nothing of it stays.
+    const before = git('rev-parse', 'HEAD');
+    await merge('k/both-changed', 'text.txt');
+    await picture('live-git-conflict-kinds-abort-0-stopped');
+    await press(strip.getByRole('button', { name: 'Abort', exact: true }));
+    await strip.waitFor({ state: 'detached', timeout: 20_000 });
+    if (git('rev-parse', 'HEAD') !== before || git('status', '--porcelain') !== '')
+      throw new Error('the abort left something');
+    await settle('k/both-changed', 'text.txt', 'text current', () => {
+      if (text('text.txt') !== 'mine') throw new Error('text.txt is not mine');
+    });
+    await settle('k/deleted-by-us', 'ours-gone.txt', 'Keep', () => {
+      if (text('ours-gone.txt') !== 'changed by them') throw new Error('ours-gone.txt was not kept');
+    });
+    await settle('k/deleted-by-them', 'theirs-gone.txt', 'Delete', () => {
+      if (!gone('theirs-gone.txt')) throw new Error('theirs-gone.txt is still there');
+    });
+    await settle('k/added-by-both', 'both.txt', 'text incoming', () => {
+      if (text('both.txt') !== 'added by them') throw new Error('both.txt is not theirs');
+    });
+    await settle('k/rename-delete', 'renamed.txt', 'Delete', () => {
+      if (!gone('renamed.txt') || !gone('moved.txt')) throw new Error('the moved file is still there');
+    });
+    await settle('k/binary', 'logo.bin', 'Take incoming', () => {
+      if (!text('logo.bin').endsWith('IHDRtheirs')) throw new Error('logo.bin is not theirs');
+    });
+    await pause(page, 800);
+    await redactUser(page);
+  },
+
+  // Worktrees on real git, on clicks (after live-git-conflict-kinds; UI_SNAPSHOT_PROJECT the same
+  // repository): New worktree from k/binary's row (the project folder's trust first: git runs its
+  // hooks), its new branch opened in the Git tab, its removal refused while a file in it has changes
+  // nobody committed, and removed once it has none; its branch stays.
+  'live-git-worktrees': async (page, { shot }) => {
+    const project = process.env.UI_SNAPSHOT_PROJECT;
+    if (!project) throw new Error('set UI_SNAPSHOT_PROJECT to the repository of the kinds');
+    const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+    const picture = async (name) => {
+      await pause(page, 600);
+      await redactUser(page);
+      await shot(name);
+    };
+    const on = (locator) => locator.and(page.locator(':not([aria-disabled="true"]):not(:disabled)'));
+    const listed = () =>
+      git(project, 'worktree', 'list', '--porcelain')
+        .split('\n')
+        .filter((l) => l.startsWith('worktree '))
+        .map((l) => l.slice('worktree '.length));
+    const tab = await gitTabOfOne(page);
+    const before = listed();
+    await tab.locator('[data-ref-row="local k/binary"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'New worktree', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'New worktree' });
+    const review = dialog.getByRole('button', { name: 'Review folder…', exact: true });
+    const create = dialog.getByRole('button', { name: 'Create', exact: true });
+    // An untrusted project asks first; a trusted one goes on.
+    await review.or(on(create)).first().waitFor({ timeout: 20_000 });
+    if (await review.isVisible()) {
+      await picture('live-git-worktrees-0-trust-first');
+      await review.click();
+      await page.getByRole('button', { name: 'Trust', exact: true }).click();
+    }
+    await on(create).waitFor({ timeout: 30_000 });
+    await picture('live-git-worktrees-1-new');
+    await create.click();
+    await dialog.waitFor({ state: 'detached', timeout: 30_000 });
+    const made = listed().find((p) => !before.includes(p));
+    if (!made) throw new Error(`no worktree was made: ${listed().join(', ')}`);
+    const branch = git(made, 'rev-parse', '--abbrev-ref', 'HEAD');
+    if (git(made, 'rev-parse', 'HEAD') !== git(project, 'rev-parse', 'k/binary'))
+      throw new Error('the worktree does not start at k/binary');
+    // Made, it is open in the Git tab: its checkout, its branch.
+    await tab.locator('[data-git-branch]', { hasText: branch }).waitFor({ timeout: 20_000 });
+    await picture('live-git-worktrees-2-made');
+    // Back in the project's checkout, its Worktrees open it again.
+    await tab.locator('[data-git-repository]').click();
+    await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
+    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    const name = branch.split('/').at(-1);
+    const row = tab.locator('[data-ref-group="worktrees"] [data-ref-row]').filter({ hasText: name }).first();
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open', exact: true }).click();
+    await tab.locator('[data-git-branch]', { hasText: branch }).waitFor({ timeout: 20_000 });
+    await picture('live-git-worktrees-3-open');
+    await tab.locator('[data-git-repository]').click();
+    await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
+    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    // A change nobody committed refuses the removal, with the file.
+    appendFileSync(join(made, 'README.md'), 'work in the worktree\n');
+    const ask = page.locator('[data-worktree-remove]');
+    const remove = page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true });
+    const askRemoval = async () => {
+      await row.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Remove', exact: true }).click();
+      await ask.locator('[data-worktree-check]').first().waitFor({ timeout: 20_000 });
+      await pause(page, 600);
+    };
+    await askRemoval();
+    await picture('live-git-worktrees-4-refused');
+    if (await on(remove).count()) throw new Error('a worktree with changes could be removed');
+    await page.keyboard.press('Escape');
+    await ask.waitFor({ state: 'detached', timeout: 10_000 });
+    git(made, 'checkout', '--', 'README.md');
+    await askRemoval();
+    // What Monolith cannot see is the user's to say.
+    for (const tick of await ask.locator('[data-state="unknown"] [role="checkbox"]').all()) await tick.click();
+    await picture('live-git-worktrees-5-ask');
+    await on(remove).click();
+    await row.waitFor({ state: 'detached', timeout: 30_000 });
+    if (listed().includes(made)) throw new Error(`the worktree is still listed: ${made}`);
+    if (git(project, 'branch', '--list', branch) === '') throw new Error(`${branch} went with it`);
+    await pause(page, 800);
+    await redactUser(page);
+  },
+
   // GT-3 live: what reaches a remote, on clicks (UI_SNAPSHOT_PROJECT: a repository whose origin is a
   // bare repository on disk and whose main is one commit ahead of it; UI_SNAPSHOT_OTHER: another
   // clone of that bare repository, where somebody else pushes). Push main; fetch and pull what the
