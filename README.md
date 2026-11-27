@@ -33,7 +33,6 @@ A Windows-first desktop cockpit for Claude Code: many chats at once, across proj
 - Write to a chat without your action: no timers, retries or auto-continue, and no answer chosen for you.
 - Switch accounts by itself, or offer another account when one hits a limit or fails.
 - Work around a managed policy: what the organization turns off stays off.
-- Send telemetry or check for updates on its own, or call any AI vendor's endpoints.
 
 ## Not affiliated
 

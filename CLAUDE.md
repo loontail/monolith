@@ -26,7 +26,6 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 9. Observe-only bridge: fixed embedded template; events returned unmodified; decisions only as hook responses after a user click.
 10. Workspace trust: never accept trust for the user.
 11. Same-user rule: nothing arriving on a bridge endpoint can approve, prompt, write to a PTY or change settings.
-12. Network: no telemetry or update checks without opt-in; never call Anthropic or OpenAI endpoints; integrations the user connected (Git hosts, other linked services) may use the network for their features.
 
 ## Agent rules
 - Never run `claude auth login` or `/login`, never touch credential files, never script prompts or keystrokes into an interactive real `claude`.
