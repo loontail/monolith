@@ -117,6 +117,7 @@
   disabled={!sessions.available}
   autofocus={takesFocus}
   focus={session.parts.view.focus}
+  onFocused={() => (session.parts.view.focus = null)}
   {commands}
   {mentions}
   queued={queued !== undefined && session.running}

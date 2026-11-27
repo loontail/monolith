@@ -11,6 +11,7 @@ const box = () => one('textarea[aria-label="Message"]') as HTMLTextAreaElement;
 
 function mount(over: Record<string, unknown> = {}) {
   const calls = {
+    focused: vi.fn(),
     send: vi.fn(),
     input: vi.fn<(text: string) => void>(),
     edit: vi.fn(),
@@ -34,6 +35,7 @@ function mount(over: Record<string, unknown> = {}) {
     onProblem: calls.problem,
     onSend: calls.send,
     onEditQueued: calls.edit,
+    onFocused: calls.focused,
     ...over,
   });
   show(PromptBox, props);
@@ -112,5 +114,20 @@ describe('the message box', () => {
     await settle();
     expect(calls.problem).toHaveBeenCalledWith('photo.bmp: images, PDFs and text files only');
     expect(calls.attach).toHaveBeenCalledWith([expect.objectContaining({ name: 'notes.md' })]);
+  });
+
+  it('takes a focus request once: what is typed after it stays where it is typed', async () => {
+    const calls = mount({ value: 'hello', focus: { caret: 2, n: 1 } });
+    await settle();
+    expect(document.activeElement).toBe(box());
+    expect(box().selectionStart).toBe(2);
+    expect(calls.focused).toHaveBeenCalledTimes(1);
+    // Typing at the end: each key is the user's text, not a new request for the old place.
+    for (const text of ['hello ', 'hello a', 'hello ab']) {
+      await type(text);
+      expect(box().selectionStart).toBe(text.length);
+    }
+    expect(calls.input).toHaveBeenLastCalledWith('hello ab');
+    expect(calls.focused).toHaveBeenCalledTimes(1);
   });
 });

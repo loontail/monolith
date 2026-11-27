@@ -61,6 +61,7 @@
     onProblem,
     onSend,
     onEditQueued,
+    onFocused,
     chips,
     end,
   }: {
@@ -74,7 +75,7 @@
     disabled?: boolean;
     /** The box takes the focus when it comes, unless something else has it. */
     autofocus?: boolean;
-    /** A request for the focus, the caret at a place (Edit of a queued message). */
+    /** A request for the focus, the caret at a place (Edit of a queued message): taken once. */
     focus?: { caret: number; n: number } | null;
     /** The `/` list; null: none. */
     commands?: Commands | null;
@@ -90,6 +91,8 @@
     /** The send key (the caller decides whether it sends). */
     onSend: () => void;
     onEditQueued?: () => void;
+    /** The focus request was taken: the caller lets it go. */
+    onFocused?: () => void;
     /** After Attach: the chips. */
     chips?: Snippet;
     /** At the right: the context figure, Stop, Send. */
@@ -126,14 +129,21 @@
     });
   });
 
+  // A request is taken once: what is typed after it is no new request, nor is the box coming back.
+  let focusTaken: object | null = null;
   $effect(() => {
-    if (!focus || !box) return;
+    const request = focus;
     const el = box;
-    const at = Math.min(focus.caret, value.length);
-    queueMicrotask(() => {
-      el.focus({ preventScroll: true });
-      el.setSelectionRange(at, at);
-      caret = at;
+    if (!request || !el || request === focusTaken) return;
+    focusTaken = request;
+    untrack(() => {
+      const to = Math.min(request.caret, value.length);
+      queueMicrotask(() => {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(to, to);
+        caret = to;
+        onFocused?.();
+      });
     });
   });
 
