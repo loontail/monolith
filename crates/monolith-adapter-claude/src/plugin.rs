@@ -448,8 +448,8 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
 
 /// The §9.4 restriction-only deny rules: every other profile's `profiles\<id>\` and
 /// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
-/// default login), the session's own account files, and all of `archive\`, `runtime\`,
-/// `db\`, `browser\`, `git\` and `bin\` (Monolith's own programs). Never allow rules, never Bash
+/// default login), the session's own account files, and all of `runtime\`, `db\`,
+/// `browser\`, `git\` and `bin\` (Monolith's own programs). Never allow rules, never Bash
 /// rules (B2 SET-27).
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
@@ -479,7 +479,7 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
         rule_pair(&mut out, &permission_path(&file)?);
     }
     let paths = plan.paths;
-    for dir in [paths.archive(), paths.runtime(), paths.db(), paths.browser(), paths.git(), paths.bin()] {
+    for dir in [paths.runtime(), paths.db(), paths.browser(), paths.git(), paths.bin()] {
         rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
     }
     out.dedup();
@@ -644,7 +644,6 @@ mod tests {
             format!("{root}/profiles/ab12cd34/claude/.credentials.json"),
             format!("{root}/profiles/ab12cd34/claude/.claude.json"),
             format!("{root}/profiles/ab12cd34/claude/.config.json"),
-            format!("{root}/archive/**"),
             format!("{root}/runtime/**"),
             format!("{root}/db/**"),
             format!("{root}/browser/**"),

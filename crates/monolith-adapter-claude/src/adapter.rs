@@ -635,32 +635,22 @@ impl ClaudeAdapter {
             .and_then(|v| vendor::session_id(&v.vendor_session_id))
     }
 
-    /// A `--resume` target: a resumable conversation id ([`Self::is_resumable`]), or the
-    /// absolute path of an existing transcript in the profile's own `projects\` folder or
-    /// its archive folder (no UNC, device or other paths). Returns the command-line value
-    /// and the conversation id the lock keys on.
+    /// A `--resume` target: a resumable conversation id ([`Self::is_resumable`]); never a path.
+    /// Returns the command-line value and the conversation id the lock keys on (the same).
     pub fn check_resume_target(
         &self,
         target: &str,
         session: &Session,
         profile: &Profile,
     ) -> Result<(String, String), AdapterError> {
-        if let Some(id) = vendor::session_id(target) {
-            if !self.is_resumable(session, profile, &id) {
-                return Err(AdapterError::Refused(
-                    "this conversation id was not started by Monolith and has no transcript in the profile's folder"
-                        .into(),
-                ));
-            }
-            return Ok((id.clone(), id));
+        let id = vendor::session_id(target)
+            .ok_or_else(|| AdapterError::Invalid("resume needs a conversation id, never a path".into()))?;
+        if !self.is_resumable(session, profile, &id) {
+            return Err(AdapterError::Refused(
+                "this conversation id was not started by Monolith and has no transcript in the profile's folder".into(),
+            ));
         }
-        let archive = self.config.paths.archive().join(profile.id.as_str());
-        match vendor::resume_path(target, self.account_config_dir(profile).as_deref(), &archive) {
-            Some((path, id)) => Ok((path.display().to_string(), id)),
-            None => Err(AdapterError::Invalid(
-                "resume needs a conversation id or an existing transcript in the profile's own folder".into(),
-            )),
-        }
+        Ok((id.clone(), id))
     }
 
     /// The conversation a fork launch continues: a conversation id (never a path), other than

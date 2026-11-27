@@ -157,12 +157,6 @@ impl BrowserProfileId {
 #[serde(transparent)]
 pub struct Timestamp(pub i64);
 
-impl Timestamp {
-    pub fn from_unix_seconds(s: i64) -> Timestamp {
-        Timestamp(s.saturating_mul(1000))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

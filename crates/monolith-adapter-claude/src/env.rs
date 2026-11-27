@@ -363,11 +363,6 @@ impl ChildEnv {
         &self.removed
     }
 
-    /// Removed provider and credential variables to tell the user about once (B.2).
-    pub fn provider_notice(&self) -> Vec<String> {
-        self.notices.provider.clone()
-    }
-
     pub fn notices(&self) -> &EnvNotices {
         &self.notices
     }
@@ -800,7 +795,7 @@ mod tests {
         assert_eq!(env.get("userprofile"), Some(r"C:\Users\u"));
         assert!(!env.contains("OTEL_LOG_USER_PROMPTS"));
         assert_eq!(
-            env.provider_notice(),
+            env.notices().provider,
             vec![
                 "ANTHROPIC_API_KEY".to_string(),
                 "ANTHROPIC_BASE_URL".into(),

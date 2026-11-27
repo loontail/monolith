@@ -29,9 +29,6 @@ impl Paths {
     pub fn profiles(&self) -> PathBuf {
         self.root.join("profiles")
     }
-    pub fn archive(&self) -> PathBuf {
-        self.root.join("archive")
-    }
     pub fn attachments(&self) -> PathBuf {
         self.root.join("attachments")
     }
@@ -73,16 +70,7 @@ impl Paths {
 
     /// Folders created with a protected DACL (current user + SYSTEM, inheritance off; 9.4).
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
-        vec![
-            self.profiles(),
-            self.archive(),
-            self.attachments(),
-            self.runtime(),
-            self.db(),
-            self.browser(),
-            self.git(),
-            self.drafts(),
-        ]
+        vec![self.profiles(), self.attachments(), self.runtime(), self.db(), self.browser(), self.git(), self.drafts()]
     }
 
     /// `git\<id>\`: the `gh` and `glab` folders of a Git profile.
@@ -101,9 +89,6 @@ impl Paths {
     /// CLAUDE_CODE_TMPDIR of a profile (5.1, 9.4).
     pub fn profile_tmp_dir(&self, id: &ProfileId) -> PathBuf {
         self.profile_root(id).join("tmp")
-    }
-    pub fn profile_archive(&self, id: &ProfileId) -> PathBuf {
-        self.archive().join(id.as_str())
     }
     pub fn session_attachments(&self, profile: &ProfileId, session: &SessionId) -> PathBuf {
         self.attachments().join(profile.as_str()).join(session.as_str())
@@ -130,7 +115,8 @@ mod tests {
         let id = ProfileId::new("ab12cd34");
         assert_eq!(p.profile_config_dir(&id), home.join("profiles").join("ab12cd34").join("claude"));
         assert_eq!(p.git_profile_dir(&GitProfileId::new("ab12cd34")), home.join("git").join("ab12cd34"));
-        assert_eq!(p.protected_dirs().len(), 8);
+        assert_eq!(p.protected_dirs().len(), 7);
+        assert!(!p.protected_dirs().iter().any(|d| d.ends_with("archive")), "no transcript archive");
         assert!(p.protected_dirs().contains(&p.git()));
         assert_eq!(p.drafts(), home.join("drafts"));
         assert!(p.protected_dirs().contains(&p.drafts()), "unsaved text is the user's own");
