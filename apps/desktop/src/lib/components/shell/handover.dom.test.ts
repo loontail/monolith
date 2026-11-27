@@ -1,5 +1,6 @@
-// The keys in the window's own parts (docs/design/redesign/shell.md 2.3): a chat picked in the side bar
-// while another chat shows takes them in its new column, never in the one on its way out.
+// The keys in the window's own parts (docs/design/redesign/shell.md 2.3, 2.8): a chat picked in the side
+// bar while another chat shows takes them in its new column, never in the one on its way out; and the
+// terminal hidden hands them into the tab on screen when the composer cannot take them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
@@ -8,13 +9,17 @@ import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
+import { shellPanel } from '$lib/terminal';
+import { shellPort, useShellPort, type ShellPort } from '$lib/terminal/shells';
 import { chat, project } from '$lib/testing';
 import Centre from './fixtures/Centre.svelte';
 import { trackKeys } from './focus';
 import SideBar from './SideBar.svelte';
+import TerminalPlace from './TerminalPlace.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const before = runtime();
+const beforeShells = shellPort();
 const CHATS = ['a', 'b', 'c'];
 
 let stopKeys = () => {};
@@ -43,6 +48,10 @@ afterEach(async () => {
   stopKeys();
   await cleanup();
   vi.restoreAllMocks();
+  for (const tab of [...shellPanel.tabs]) shellPanel.close(tab.id);
+  shellPanel.detected = null;
+  layout.setTerminal(false);
+  useShellPort(beforeShells);
   for (const id of CHATS) sessions.live.delete(id);
   layout.forget();
   ui.expanded.clear();
@@ -116,5 +125,61 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
     } finally {
       undo();
     }
+  });
+});
+
+/** A port whose shells never finish starting: the panel shows its head and a tab. */
+function shells(): ShellPort {
+  const starting = () => new Promise<never>(() => {});
+  return {
+    available: true,
+    detect: vi.fn(async () =>
+      ok({
+        shells: [{ kind: 'windowsPowerShell' as const, program: 'powershell.exe' }],
+        default: 'windowsPowerShell' as const,
+      }),
+    ),
+    list: async () => ok([]),
+    open: vi.fn(starting),
+    attach: vi.fn(starting),
+    start: vi.fn(starting),
+  };
+}
+
+describe('the terminal hidden', { timeout: 20_000 }, () => {
+  it('hands the keys into the tab on screen when its composer cannot take them', async () => {
+    useShellPort(shells());
+    ui.openChat('a', 'p1');
+    layout.openGit('p1');
+    const strip = document.createElement('div');
+    strip.dataset.tabStrip = '';
+    strip.innerHTML = `<div role="tab" tabindex="-1" data-tab-id="${layout.active.id}">Git</div>`;
+    document.body.append(strip);
+    show(Centre, {});
+    show(TerminalPlace, { centre: 800 });
+    layout.setTerminal(true);
+    await settle();
+    const inPanel = $('[data-terminal-place] [role="tab"], [data-terminal-place] button');
+    inPanel.focus();
+    expect($('[data-terminal-place]').contains(document.activeElement)).toBe(true);
+    layout.setTerminal(false);
+    await looked();
+    expect(document.activeElement).toBe(strip.firstElementChild);
+  });
+
+  it('gives them to the card of the chat on screen, which stands in the composer’s place', async () => {
+    useShellPort(shells());
+    ui.openChat('b', 'p1');
+    show(Centre, {});
+    show(TerminalPlace, { centre: 800 });
+    await settle();
+    // The keys were nowhere when the terminal opened: nothing to go back to.
+    (document.activeElement as HTMLElement | null)?.blur();
+    layout.setTerminal(true);
+    await settle();
+    $('[data-terminal-place] [role="tab"], [data-terminal-place] button').focus();
+    layout.setTerminal(false);
+    await looked();
+    expect(document.activeElement).toBe($('[data-chat-view="b"] [data-dock] [data-decision]'));
   });
 });
