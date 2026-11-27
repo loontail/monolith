@@ -41,6 +41,8 @@ export class GitUi {
   message = $state<string | null>(null);
   /** How Pull brings the commits together (Settings, General). */
   pull = $state<'merge' | 'rebase' | null>(null);
+  /** Diffs of the Git tab show the two sides beside each other (kept in `GitStorage`). */
+  split = $state(false);
   /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */
   aimed: string | null = null;
 

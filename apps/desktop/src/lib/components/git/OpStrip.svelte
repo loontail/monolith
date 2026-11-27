@@ -7,7 +7,7 @@
   import { git, gitDialogs, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
-  import { openRepo, openWorktree } from '$lib/git/open';
+  import { openConflict, openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -153,9 +153,8 @@
         const [first] = repo.groups.conflicts;
         repo.select({ kind: 'work' });
         repo.dismiss();
-        if (first) repo.open({ kind: 'conflict', path: first.path });
-        // The panel has no centre of its own: the Git tab shows them.
-        if (look === 'notice') openRepo(projectId, repo, true);
+        // From the panel the file's tab shows its conflicts beside the chat; from the strip, the Git tab.
+        if (first) openConflict(projectId, repo, first.path, look === 'notice' ? 'panel' : 'tab');
         break;
       }
       case 'longPaths':

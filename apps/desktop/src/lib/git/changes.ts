@@ -105,6 +105,28 @@ export function sourceOf(e: ChangeEntry): DiffSource {
   return e.untracked ? { kind: 'untracked', path } : { kind: 'unstaged', path, from };
 }
 
+/** Git does not track the file: it is listed, or a folder of it is (untracked folders are one row). */
+export function isUntracked(files: readonly ChangeEntry[], path: string): boolean {
+  return files.some(
+    (e) => e.untracked && (e.path === path || (e.path.endsWith('/') && path.startsWith(e.path))),
+  );
+}
+
+/**
+ * The diff a view of `source` shows as the checkout is now (null: not read yet). A file that was shown
+ * as untracked and that git holds now is the work tree against the index; the work tree against HEAD of
+ * a file git does not track is that file, all added, and its lines are staged as such.
+ */
+export function liveSource(source: DiffSource, files: readonly ChangeEntry[] | null): DiffSource {
+  if (files === null) return source;
+  const { path } = source;
+  if (source.kind === 'untracked')
+    return isUntracked(files, path) ? source : { kind: 'unstaged', path, from: null };
+  const staged = () => files.some((e) => e.group === 'staged' && e.path === path);
+  if (source.kind === 'work' && isUntracked(files, path) && !staged()) return { kind: 'untracked', path };
+  return source;
+}
+
 /** Both are the diff of one file. */
 export function sameSource(a: DiffSource, b: DiffSource): boolean {
   if (a.kind !== b.kind || a.path !== b.path) return false;
