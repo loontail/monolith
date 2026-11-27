@@ -783,7 +783,7 @@ export const scenes = {
     same(
       'the notice',
       (await page.locator('[data-overlay="notice"]').first().textContent())?.includes(
-        'Some files are still held. They are deleted when Monolith starts again.',
+        'Some files are still held. They go when Monolith starts again.',
       ),
       true,
     );
