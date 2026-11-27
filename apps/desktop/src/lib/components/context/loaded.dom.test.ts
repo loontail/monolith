@@ -189,6 +189,73 @@ describe('a server’s sign-in in place (2.2)', () => {
   });
 });
 
+describe('a detail that opens, and Show all (2.11)', () => {
+  it('a detail comes into view under its row; one that closes moves nothing', async () => {
+    const s = running([server({ name: 'docs', status: 'connected', connectedAt: 1 })], 'none');
+    const seen: string[] = [];
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+      how?: boolean | ScrollIntoViewOptions,
+    ) {
+      const at = this as HTMLElement;
+      const block = typeof how === 'object' ? how.block : how;
+      seen.push(`${at.dataset['detail'] ? 'detail' : at.dataset['item'] ? 'row' : '?'} ${block}`);
+    });
+    try {
+      show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+      await click('[data-item="server:docs"]');
+      await settle();
+      expect(all('[data-detail="server:docs"]')).toHaveLength(1);
+      // The detail first, then the row: where both do not fit, the row stays in view.
+      expect(seen).toEqual(['detail nearest', 'row nearest']);
+      await click('[data-item="server:docs"]');
+      await settle();
+      expect(all('[data-detail="server:docs"]')).toHaveLength(0);
+      expect(seen).toHaveLength(2);
+    } finally {
+      into.mockRestore();
+    }
+  });
+
+  it('the skills’ Show all gives the focus to the first skill it showed', async () => {
+    const s = running([], 'none');
+    const names = Array.from({ length: 10 }, (_, i) => `skill-${String(i).padStart(2, '0')}`);
+    if (s.parts.extensions.loaded)
+      s.parts.extensions.loaded = { ...s.parts.extensions.loaded, skills: names };
+    layout.setContext({ open: ['skills'] });
+    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    const rows = () => all('[data-group="skills"] [data-item]');
+    expect(rows()).toHaveLength(8);
+    $('[data-show-all]').focus();
+    await click('[data-show-all]');
+    await settle();
+    expect(rows()).toHaveLength(10);
+    expect(all('[data-show-all]')).toHaveLength(0);
+    expect(document.activeElement).toBe(rows()[8]);
+  });
+
+  it('a server’s Show all gives the focus to the first tool it showed', async () => {
+    const tools = Array.from({ length: 14 }, (_, i) => ({ name: `tool_${String(i).padStart(2, '0')}` }));
+    const s = running(
+      [server({ name: 'docs', status: 'connected', connectedAt: 1, tools: tools as unknown as Value })],
+      'server:docs',
+    );
+    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    const rows = () => all('[data-detail="server:docs"] [data-tool]');
+    expect(rows()).toHaveLength(12);
+    const more = all('[data-detail="server:docs"] [data-tools] button').at(-1);
+    if (!more) throw new Error('no Show all');
+    expect(more.textContent?.trim()).toBe('Show all');
+    more.focus();
+    await click(more);
+    await settle();
+    expect(rows()).toHaveLength(14);
+    expect(document.activeElement).toBe(rows()[12]);
+    // The rows are no tab stops of their own.
+    expect(rows().map((r) => r.tabIndex)).toEqual(Array.from({ length: 14 }, () => -1));
+  });
+});
+
 describe('the focus after a choice (2.11)', () => {
   it('Turn off here keeps it while it runs, then gives it to Turn on here where the row went', async () => {
     let answer: (r: Result<ChoiceAnswer>) => void = () => {};

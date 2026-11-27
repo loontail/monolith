@@ -13,6 +13,7 @@
   import type { PanelContext } from '../shell/registry';
   import LoadedTab from './LoadedTab.svelte';
   import LogTab from './LogTab.svelte';
+  import { showDetail } from './refocus';
   import UsageTab from './UsageTab.svelte';
 
   let { context }: { context: PanelContext } = $props();
@@ -43,10 +44,17 @@
     const group = GROUP[item.split(':')[0] ?? ''];
     if (!group) return;
     if (!layout.context.open.includes(group)) layout.setContext({ open: [...layout.context.open, group] });
-    if (group !== 'session') s.parts.context.openItem = item;
+    if (group === 'session') {
+      await tick();
+      body?.querySelector('[data-group="session"]')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    s.parts.context.openItem = item;
     await tick();
-    const at = item === 'session' ? `[data-group="session"]` : `[data-item="${CSS.escape(item)}"]`;
-    body?.querySelector(at)?.scrollIntoView({ block: 'nearest' });
+    // A skill past the first ones stands behind "Show all".
+    if (group === 'skills' && !body?.querySelector(`[data-item="${CSS.escape(item)}"]`))
+      s.parts.context.showAll = true;
+    await showDetail(item);
   }
 
   $effect(() => {
