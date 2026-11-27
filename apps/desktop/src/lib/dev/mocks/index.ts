@@ -122,6 +122,13 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   },
   /** `draft:atlas/<path>`: edits of that file kept from last time; `draft:atlas/untitled`: Untitled's text. */
   draft: (value, world) => seedDraft(world, value),
+  /** `git-prompt:host`: SSH asks that of what reaches a remote; `git-publish:none`. */
+  'git-prompt': (kind) => {
+    gitMockValues.prompt = kind;
+  },
+  'git-publish': (state) => {
+    gitMockValues.publish = state;
+  },
   /** `settings:<section>`, `settings:<section>=<row>`. */
   settings: (value) =>
     queueMicrotask(() => {

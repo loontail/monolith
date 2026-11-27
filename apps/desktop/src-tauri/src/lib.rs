@@ -220,6 +220,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .setup(move |app| {
             specta.mount_events(app);
             git_profiles::tell(app.handle(), &profiles.0, &profiles.1);
+            // Off unless the user turned it on; then only while the user is at the window.
+            let at_window = app.handle().clone();
+            git::fetcher::start(&profiles.0, &profiles.1, Box::new(move || notifications::in_front(&at_window)));
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");

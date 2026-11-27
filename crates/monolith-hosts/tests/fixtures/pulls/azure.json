@@ -1,0 +1,63 @@
+{
+  "count": 5,
+  "value": [
+    {
+      "pullRequestId": 57,
+      "title": "Git hunks",
+      "status": "active",
+      "isDraft": false,
+      "mergeStatus": "succeeded",
+      "creationDate": "2026-11-25T09:40:00.1234567Z",
+      "sourceRefName": "refs/heads/task/git-hunks",
+      "targetRefName": "refs/heads/main",
+      "createdBy": { "displayName": "Kim", "uniqueName": "kim@example.com" },
+      "reviewers": [{ "displayName": "Sam Reed", "vote": 0 }],
+      "repository": { "name": "atlas", "project": { "name": "web" } }
+    },
+    {
+      "pullRequestId": 55,
+      "title": "Usage ring",
+      "status": "active",
+      "isDraft": false,
+      "mergeStatus": "succeeded",
+      "creationDate": "2026-11-25T08:10:00Z",
+      "sourceRefName": "refs/heads/task/usage-ring",
+      "createdBy": { "displayName": "Sam Reed" },
+      "reviewers": [{ "vote": 5 }]
+    },
+    {
+      "pullRequestId": 54,
+      "title": "Portability audit",
+      "status": "active",
+      "isDraft": true,
+      "mergeStatus": "conflicts",
+      "creationDate": "2026-11-24T18:00:00Z",
+      "sourceRefName": "refs/heads/task/portability",
+      "createdBy": { "displayName": "Kim" },
+      "reviewers": [{ "vote": -10 }]
+    },
+    {
+      "pullRequestId": 53,
+      "title": "Read on the async pool",
+      "status": "active",
+      "isDraft": false,
+      "mergeStatus": "succeeded",
+      "creationDate": "2026-11-24T12:00:00Z",
+      "sourceRefName": "refs/heads/async-pool",
+      "createdBy": { "displayName": "Outside" },
+      "forkSource": { "name": "refs/heads/async-pool", "repository": { "name": "atlas-fork" } },
+      "reviewers": [{ "vote": 10 }, { "vote": -10 }]
+    },
+    {
+      "pullRequestId": 52,
+      "title": "Sandbox the viewer frames",
+      "status": "active",
+      "isDraft": false,
+      "mergeStatus": "conflicts",
+      "creationDate": "2026-11-23T12:00:00Z",
+      "sourceRefName": "refs/heads/viewer-frames",
+      "createdBy": { "displayName": "Sam Reed" },
+      "reviewers": [{ "vote": 10 }]
+    }
+  ]
+}
