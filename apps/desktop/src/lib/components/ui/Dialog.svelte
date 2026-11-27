@@ -12,6 +12,7 @@
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
+  import { scrollStop } from './scroll';
   import { focusables, giveBack, openers } from './focus';
   import { tv } from './tv';
   import type { DialogProps } from './types';
@@ -66,30 +67,6 @@
   let footer = $state<HTMLElement>();
   let back: HTMLElement[] = [];
 
-  /**
-   * The body holds more than it shows: it is a tab stop, so the keys scroll what has no control in
-   * it (a list of what a folder runs). Its size and its children's are followed.
-   */
-  let scrolls = $state(false);
-  $effect(() => {
-    const el = body;
-    if (!el || placement === 'top') return;
-    const look = () => (scrolls = el.scrollHeight > el.clientHeight + 1);
-    const sizes = new ResizeObserver(look);
-    const follow = () => {
-      sizes.disconnect();
-      sizes.observe(el);
-      for (const child of el.children) sizes.observe(child);
-      look();
-    };
-    const kids = new MutationObserver(follow);
-    kids.observe(el, { childList: true });
-    follow();
-    return () => {
-      kids.disconnect();
-      sizes.disconnect();
-    };
-  });
   /** Px from the window's top where a steady dialog stays; null while it is centred. */
   let top = $state<number | null>(null);
 
@@ -194,11 +171,10 @@
               <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
             {:else}
               <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
-                body that scrolls is a tab stop, so the keys reach what has no control (WCAG 2.1.1). -->
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                body that scrolls is a tab stop, so the keys reach what has no control. -->
               <div
                 bind:this={body}
-                tabindex={scrolls ? 0 : undefined}
+                {@attach scrollStop}
                 class="-mx-[22px] -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] py-1 focus-inset"
                 data-dialog-body
               >

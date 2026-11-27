@@ -101,5 +101,6 @@ export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
 export { copied, type Copied } from './copied.svelte';
+export { scrollStop } from './scroll';
 export { fullText } from './text';
 export type * from './types';
