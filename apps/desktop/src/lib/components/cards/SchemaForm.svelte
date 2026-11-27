@@ -103,6 +103,8 @@
               {id}
               aria-describedby={describedby}
               {label}
+              width="full"
+              placeholder={t('form.choose')}
               value={text(field) || null}
               items={field.choices.map((c) => ({
                 value: c.value,

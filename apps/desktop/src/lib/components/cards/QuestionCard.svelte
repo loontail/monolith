@@ -133,7 +133,7 @@
 
 {#snippet own(question: Question)}
   <Input
-    bare
+    bare="line"
     size="sm"
     value={d.own}
     placeholder={t('card.question.own')}

@@ -1,9 +1,10 @@
 <script lang="ts">
   // A server's request for input (docs/design/redesign/chat.md 2.18): its title, its message as plain
   // text, its form in the server's order, Submit and Decline. In address mode the address stands in
-  // full and Open answers and hands it to the link dialog (never opened directly); the transcript then
-  // waits for the server to confirm. A form this build cannot show in full offers only Decline. What
-  // is typed into the form goes to the server alone: it is in no event, log or record.
+  // full and Open hands it to the link dialog (never opened directly): the card is answered only once
+  // the user opened it there, and stays open on Cancel; the transcript then waits for the server to
+  // confirm. A form this build cannot show in full offers only Decline. What is typed into the form
+  // goes to the server alone: it is in no event, log or record.
   import { untrack } from 'svelte';
   import { Button, DecisionBox, DecisionFrame } from '$lib/components/ui';
   import { serverName } from '$lib/cards/decision';
@@ -49,19 +50,24 @@
 
   async function send(): Promise<void> {
     if (!submit || partial || entry.status !== 'open') return;
-    const values = url ? null : toFormValues(form.fields, draft.values);
-    if (!url && Object.keys(errors).length > 0) {
+    if (url) {
+      // The address opens only through the link dialog, after the user's own click there; that
+      // click answers the card (it may have left the dock by then: nothing of it is read again).
+      const requestId = request.id;
+      const accept = answerFor(submit, null, '');
+      links.request(url, { then: () => void sessions.answer(requestId, accept) });
+      return;
+    }
+    if (Object.keys(errors).length > 0) {
       showErrors = true;
       return;
     }
     pressed = 'submit';
-    const ok = await sessions.answer(request.id, answerFor(submit, values, ''));
-    if (!ok) {
-      pressed = null;
-      return;
-    }
-    // The address opens only through the link dialog, after the user's own click there.
-    if (url) links.request(url);
+    const ok = await sessions.answer(
+      request.id,
+      answerFor(submit, toFormValues(form.fields, draft.values), ''),
+    );
+    if (!ok) pressed = null;
   }
 
   async function refuseNow(): Promise<void> {

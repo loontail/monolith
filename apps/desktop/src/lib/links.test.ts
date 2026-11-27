@@ -49,6 +49,35 @@ function fakeApi(result: Awaited<ReturnType<LinkApi['openExternalUrl']>> = { sta
 }
 
 describe('LinkPrompt', () => {
+  it('runs what opening goes on to do only once the address opened, never on Cancel', async () => {
+    const { api, openExternalUrl } = fakeApi();
+    const prompt = new LinkPrompt(api);
+    const then = vi.fn();
+    prompt.request('https://tracker.example.com/connect', { then });
+    prompt.cancel();
+    expect(then).not.toHaveBeenCalled();
+    // A failed open does nothing either; the next request without `then` forgets it.
+    const failing = new LinkPrompt(
+      fakeApi({ status: 'error', error: { kind: 'platform', message: 'no' } }).api,
+    );
+    failing.request('https://tracker.example.com/connect', { then });
+    expect(await failing.confirm()).toBe(false);
+    expect(then).not.toHaveBeenCalled();
+    prompt.request('https://tracker.example.com/connect', { then });
+    prompt.request('https://other.example.com/');
+    await prompt.confirm();
+    expect(then).not.toHaveBeenCalled();
+    prompt.request('https://tracker.example.com/connect', { then });
+    expect(await prompt.confirm()).toBe(true);
+    expect(openExternalUrl).toHaveBeenCalledWith('https://tracker.example.com/connect');
+    expect(then).toHaveBeenCalledTimes(1);
+    // In Monolith's browser too.
+    prompt.pane = { open: vi.fn() };
+    prompt.request('https://tracker.example.com/connect', { then });
+    expect(prompt.confirmPane()).toBe(true);
+    expect(then).toHaveBeenCalledTimes(2);
+  });
+
   it('opens nothing until the user confirms, then exactly the shown address', async () => {
     const { api, openExternalUrl } = fakeApi();
     const prompt = new LinkPrompt(api);
