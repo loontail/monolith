@@ -1,7 +1,7 @@
 // DEV ONLY. Settings, Projects in the dev mocks: the system's folder picker answers at once, and a
 // project's folders, trust and removal are the world's. Paths use placeholders.
 
-import type { ProjectItem, ProjectSettings, TrustSummary } from '$lib/ipc/client';
+import type { ProjectItem, ProjectSettings, SessionStatus, TrustSummary } from '$lib/ipc/client';
 import { okData, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -14,7 +14,7 @@ const FOLDERS = ['C:\\src\\shared-protocol', 'D:\\datasets\\terminal-recordings'
 const GRANTED = 'C:\\Users\\<user>\\Documents\\notes';
 
 /** The states of a chat that its removal waits for (the core asks what a quit would lose). */
-const RUNS: ReadonlySet<string> = new Set(['starting', 'working', 'blocked', 'background']);
+const RUNS: ReadonlySet<SessionStatus['state']> = new Set(['starting', 'working', 'blocked']);
 
 /** What a project's page shows of its trust (mocks/trust.ts has the list of what it runs). */
 function trustOf(world: MockWorld, id: string): TrustSummary {
