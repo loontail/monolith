@@ -343,7 +343,7 @@ describe('Settings › Browser profiles', () => {
     await pick('w', 'Clear data…');
     await trusted(dialogButton('Clear data'));
     expect(text('[data-profile-row="w"] [role="alert"]')).toEqual([
-      'Some files are still held. They are deleted when Monolith starts again.',
+      'Some files are still held. They go when Monolith starts again.',
     ]);
     expect(notices.items).toEqual([]);
   });
@@ -358,7 +358,7 @@ describe('Settings › Browser profiles', () => {
     expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['p']);
     expect(all('[data-browser-profiles] [role="alert"]')).toEqual([]);
     expect(notices.items.map((n) => n.text)).toEqual([
-      'Some files are still held. They are deleted when Monolith starts again.',
+      'Some files are still held. They go when Monolith starts again.',
     ]);
   });
 

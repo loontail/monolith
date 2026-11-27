@@ -165,7 +165,7 @@ export const browser = area(['browser.'], {
   'browser.error.noTab': 'This page is no longer open',
   'browser.error.fileGone': 'This file is no longer there',
   'browser.error.download': 'The file could not be saved',
-  'browser.error.notCleared': 'Some files are still held. They are deleted when Monolith starts again.',
+  'browser.error.notCleared': 'Some files are still held. They go when Monolith starts again.',
   'browser.error.notStored': 'The answer could not be stored. It counts until Monolith closes.',
   'browser.error.profileGone': 'This profile was removed',
   'browser.error.profileLast': 'The last profile stays',
