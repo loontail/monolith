@@ -1,42 +1,12 @@
-// What a chat's MCP servers are, as the timeline's rows and the account's library show them: pure
-// helpers over the extensions sub-store's data. The Context panel builds on them
-// ($lib/context/model). Nothing here acts or reaches the runtime.
+// What a chat's MCP servers are, as the timeline's rows show them: pure helpers over the extensions
+// sub-store's data. The Context panel builds on them ($lib/context/model). Nothing here acts or
+// reaches the runtime.
 
 import type { McpServer, McpServerView } from '$lib/chat/events';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 
 /** The account's connector settings: a link-out after the full URL is shown (C12). */
 export const CONNECTOR_SETTINGS_URL = 'https://claude.ai/customize/connectors';
-
-export type ServerTone = 'ok' | 'pending' | 'attention' | 'error' | 'off';
-
-export function serverTone(status: string): ServerTone {
-  switch (status) {
-    case 'connected':
-      return 'ok';
-    case 'pending':
-      return 'pending';
-    case 'needs-auth':
-      return 'attention';
-    case 'disabled':
-      return 'off';
-    default:
-      return 'error';
-  }
-}
-
-const STATUS: Readonly<Record<string, MessageKey>> = {
-  connected: 'extensions.status.connected',
-  pending: 'extensions.status.pending',
-  'needs-auth': 'extensions.status.needsAuth',
-  failed: 'extensions.status.failed',
-  disabled: 'extensions.status.disabled',
-};
-
-/** A status's label key; an unknown status shows as the CLI named it (null here). */
-export function statusKey(status: string): MessageKey | null {
-  return STATUS[status] ?? null;
-}
 
 const SOURCE: Readonly<Record<string, MessageKey>> = {
   project: 'extensions.source.project',

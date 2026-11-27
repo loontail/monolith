@@ -8,7 +8,6 @@ import type {
   McpServerDef,
   McpTransport,
   RegistryEntry,
-  RegistryInput,
   RegistryOption,
   ServerDraft,
 } from './port';
@@ -364,14 +363,6 @@ export function inputsFor(
     if (v !== undefined) out[i.id] = v;
   }
   return out;
-}
-
-/** Required inputs that are still empty. */
-export function missingInputs(
-  option: RegistryOption | null,
-  typed: Readonly<Record<string, string>>,
-): RegistryInput[] {
-  return (option?.inputs ?? []).filter((i) => i.required && !(typed[i.id] ?? (i.secret ? null : i.default)));
 }
 
 const NOTE: Readonly<Record<string, MessageKey>> = {
