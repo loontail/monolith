@@ -68,7 +68,7 @@
           {#snippet child({ props })}
             <Button
               {...props}
-              variant="outline"
+              variant="select"
               size="sm"
               chevron
               {busy}
@@ -78,7 +78,7 @@
             >
               <span class="flex min-w-0 items-center gap-2">
                 {#if current}<BrowserProfileMark label={current.label} color={current.color} size={18} />{/if}
-                <span class="truncate font-normal">{label}</span>
+                <span class="truncate">{label}</span>
               </span>
             </Button>
           {/snippet}

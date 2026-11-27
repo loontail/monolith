@@ -66,7 +66,7 @@
       <Button
         bind:ref
         {...mergeProps(rest, props)}
-        variant="outline"
+        variant="select"
         size={width === 'full' ? 'md' : 'sm'}
         icon={current?.icon}
         leading={current?.leading}
@@ -74,8 +74,9 @@
         {why}
         {busy}
         aria-label={shown === null ? label : `${label}: ${shown}`}
+        data-select
         class={cn(
-          'max-w-full min-w-0 shrink gap-2 font-normal',
+          'max-w-full min-w-0 shrink gap-2',
           width !== undefined && 'justify-start',
           width === 'full' && 'w-full',
           className,

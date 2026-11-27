@@ -108,7 +108,7 @@
 </Row>
 
 <Row name="new, composer">
-  <span class="flex flex-wrap items-center gap-0.5 rounded-md border border-line-strong surface-card p-2">
+  <span class="flex flex-wrap items-center gap-0.5 rounded-md border border-edge surface-card p-2">
     <IconButton label="Attach" icon={Paperclip} />
     <Button variant="outline" size="chip" icon={Folder} chevron data-measure="drawn-project">atlas</Button>
     <Button variant="outline" size="chip" chevron data-measure="drawn-new-account">

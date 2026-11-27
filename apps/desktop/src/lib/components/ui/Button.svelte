@@ -23,6 +23,9 @@
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
         outline:
           'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected',
+        // The button of a select: a field among fields, so it has a field's edge (C9), and its
+        // choice is written in 400.
+        select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         danger:
           'border-line-strong text-error over:bg-error/10 down:veil-pressed aria-expanded:bg-error/10 [--spinner-head:var(--error-text)]',
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',

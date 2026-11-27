@@ -2,8 +2,9 @@
   import { tv } from './tv';
 
   // A line of text to type (design-system.md 2.10). `--field` is the ground: `card`, in popovers
-  // `ground`. Its edge has 3:1 on every surface (C9). The focus is the border, without an outline. `bare`: without a box, in a strip that is
-  // the field; `bare="line"`: without a box among other controls, the focus a line under the text.
+  // `ground`. Its edge has 3:1 on every surface (C9). The focus is the border, without an outline.
+  // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
+  // controls, the focus a line under the text.
   const look = tv({
     base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-fg has-[input:disabled]:opacity-45',
     variants: {

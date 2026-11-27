@@ -121,9 +121,9 @@
       data-walk="textarea"
     />
   </span>
-  <!-- The focus of a bare field is its card's. -->
+  <!-- A bare field's edge and focus are its card's. -->
   <span
-    class="grid w-[300px] rounded-md border border-line px-3.5 py-[11px] surface-card transition-colors focus-within:border-fg"
+    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-fg"
   >
     <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
   </span>

@@ -22,8 +22,8 @@
 
 <script lang="ts">
   // A label and a bordered list under it (design-system.md 2.10): what panels, pages and settings
-  // are made of. The rows are split by a line; what belongs to the row above it is not. A bare text
-  // area in it shows the focus on the card's border.
+  // are made of. The rows are split by a line; what belongs to the row above it is not. A card that
+  // holds a bare text area is that field: its border is a field's edge (C9) and shows the focus.
   import { cn } from '$lib/utils';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
@@ -93,7 +93,7 @@
     <div
       id="{id}-card"
       data-card
-      class="overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:focus]:border-fg [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
+      class="overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-fg [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
     >
       {@render children()}
     </div>

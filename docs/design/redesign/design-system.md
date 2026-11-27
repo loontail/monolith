@@ -135,7 +135,7 @@ CSS variable, Tailwind name (`bg-`, `text-`, `border-`, ...), values. C1-C5 mark
 | `--pressed` | `pressed` | rgb(255 255 255/10%) | rgb(0 0 0/9%) | Mouse down on ghost controls |
 | `--line` | `line` | #232323 | #d0d6db | Card borders, dividers, header lines |
 | `--line-strong` | `line-strong` | #3a3a3a | #adb6bf | Popover, dialog borders; tree lines |
-| `--edge` | `edge` | **#6b6b6b** C9 | **#6e7882** C9 | The edge that makes a control: field and text area borders, checkbox box, radio ring, switch off |
+| `--edge` | `edge` | **#6b6b6b** C9 | **#6e7882** C9 | The edge that makes a control: field and text area borders (the composer, the card of a bare text area), a select's button, checkbox box, radio ring, switch off |
 | `--fg` | `fg` | #f5f5f5 | #14181c | Text |
 | `--fg-nav` | `nav` | #d4d4d4 | #2a3138 | Rows of the side bar, tree, refs, settings menu |
 | `--fg-muted` | `muted` | #b0b0b0 | #48515a | Second lines, ghost buttons, icons |
@@ -242,7 +242,7 @@ Lowest contrast of each text token over all its surfaces (ground, side, card, se
 | C6 | Settings cards, theme tiles and refs tiles measure 10 px | the text says 8 px for cards | 8 px |
 | C7 | Letters in a 44 px avatar or ring are 12 px | a copy of the small size | `max(12, round(size * .42))` (44 → 18), radius 6 up to 28 px, 8 above |
 | C8 | Checkbox border and switch-off track 1.7-1.9:1 | as drawn | Replaced by C9 |
-| C9 | Field borders, the checkbox's box, the radio's ring and the switch-off track are `line-strong`: 1.5-1.9:1 on every surface | under the 3:1 of a control's edge (quality.md 1.2, WCAG 1.4.11) | Their own token `--edge` (3.1-3.9:1 on every surface a control stands on, the switch's `ground` knob on it 3.9:1); popover, dialog and card borders keep `line-strong` |
+| C9 | Field borders, the checkbox's box, the radio's ring and the switch-off track are `line-strong`: 1.5-1.9:1 on every surface | under the 3:1 of a control's edge (quality.md 1.2, WCAG 1.4.11) | Their own token `--edge` (3.1-3.9:1 on every surface a control stands on, the switch's `ground` knob on it 3.9:1), and so do the other fields: the composer, the card that is a bare text area's box (the commit message) and a select's button (`Button select`, also where an area builds a select on `Menu`), which stands among fields in a form or a row. Popover, dialog and card borders keep `line-strong`, and so do buttons, `outline` and `danger` (their words make them controls), the chips of New chat (chips, as the composer's ghost ones) and the composer's state bar (`ComposerBar`: nothing to type there). The gallery checks it (`design:gallery`) |
 
 ### 2.5 Type
 
@@ -404,7 +404,7 @@ Example (Settings, General, and the profile picker at the commit button):
 
 ```ts
 interface ButtonProps extends HTMLButtonAttributes {
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';  // quiet
+  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'link';  // quiet
   size?: 'md' | 'sm' | 'strip' | 'chip';                                    // md
   icon?: IconComponent; leading?: Snippet;   // before the label
   chevron?: boolean;                         // opens a menu
@@ -427,7 +427,8 @@ interface ButtonProps extends HTMLButtonAttributes {
 | `primary` | `primary`, `on-primary` | `primary-hover` | Commit, Send, Allow once, Continue |
 | `quiet` | `selected`, `fg` | + 6 % of `fg` | account chip, Always allow…, Push when there is something to push |
 | `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open, unless `steady` (the browser's identity chip, `webp`) | Stop all, Cancel, branch picker, composer chips |
-| `outline` | inset 1 px `line-strong`, `fg` | `hover` | pickers (weight 400), Stop, project and account in New chat |
+| `outline` | inset 1 px `line-strong`, `fg` | `hover` | Stop, project and account in New chat |
+| `select` | inset 1 px `edge` (C9), `fg`, weight 400 | `hover` | the button of `Select`, and of the selects built on `Menu` (a repository's Git profile, a project's browser profile) |
 | `danger` | inset 1 px `line-strong`, `error` | `error` 10 % | Deny, Stop this agent, Disconnect |
 | `link` | `fg`, no padding | underline, offset 3 | links inside cards |
 
@@ -459,7 +460,7 @@ Git toolbar (built in `components/git` from `Pressable`, git.md 5.2): tool min-w
 | `ChoiceTiles` | `value` (bindable), `items: { value, label, icon?, leading?, preview?: Snippet }[]`, `columns = 2`, `label` | radiogroup; tile padding 10 12, gap 12, radius 8, 1 px `line`, hover `line-strong`, on `fg`; `preview` form: padding 8 8 10, picture 92 high radius 6, on adds a 1 px ring (`slook`). Grid gap 8 (previews 12) |
 | `Segmented` | `value` (bindable), `items: { value, label }[]`, `label` | track `selected` radius 6 padding 2, height 30; item padding 3 11, 12.5/20, radius 5, `muted`; on: `ground`, 1 px `line-strong` ring, `fg` |
 | `Chips` | `value` (bindable), `items`, `role: 'tabs' \| 'radio'`, `label` | pills 22 high, padding 2 9, 12/18, radius full, inset 1 px `line`, `muted`; on: `selected`, inset `line-strong`, `fg`; gap 6. Edit / Diff / Blame, Unified / Split, All / Problems, search scopes |
-| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?` | trigger `Button outline sm` weight 400, gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll |
+| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?` | trigger `Button select sm` (edge `edge`, weight 400), gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll |
 | `Slider` | `value`, `min`, `max`, `step`, `label` | track 4 `selected`, fill `muted`, thumb 14 `primary` (previews only) |
 
 All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing applies at once; there are no Apply buttons in Settings.
@@ -471,7 +472,7 @@ All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing a
 | `Field` | `label`, `error?`, `hint?`, `for?`, children | stacked form: label base, gap 6, error 12.5 `error` with `role="alert"` |
 | `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `edge`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
 | `SearchField` | `value` (bindable), `placeholder`, `size?: 'md' \| 'pop'` (30 / 34), `toggles?: Snippet`, `onclear?`, `onkeydown?` | `Input` with `search` 14; a clear button (`xs`) when not empty; `FieldToggle { label; pressed; text }` 24 x 22, radius 6, mono 12.5, `muted`, on `selected` + `fg` (Aa, ab, .*) |
-| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `edge`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
+| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `edge`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer), the box around it draws the edge; grows with its content |
 | `FilePick` | `accept`, `multiple`, `onpick(files)`, children (trigger) | hidden file input |
 
 #### Menus and popovers
@@ -786,7 +787,7 @@ Only what differs from the defaults above.
 - A row whose action runs: its control is `busy`; the row stays.
 - A control blocked by a managed policy: `why` with the policy's words ("Set by your organization"); the control keeps its place.
 - A switch that could not be saved returns to its old place and the row's second line says why in `error`, with "Try again".
-- Drag over a drop target: 1 px dashed `line-strong`, `hover`.
+- Drag over a drop target: its 1 px border dashed (the composer's `edge`), `hover`.
 - Long menus: max height 60 % of the window, scroll inside.
 - Windows under 1100 px: `shell.md` 2.13; dialogs and the settings window clamp to window − 48 px, the settings menu stays 216.
 - Offline fonts: the fallbacks keep every row height.

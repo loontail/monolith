@@ -62,7 +62,8 @@ export interface SpinnerProps {
 }
 
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';
+  /** `select`: the button of a select (`Select`, and the selects built on `Menu`). */
+  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in

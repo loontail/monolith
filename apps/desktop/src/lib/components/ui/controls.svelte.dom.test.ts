@@ -562,6 +562,14 @@ describe('a select', () => {
     expect(one(gone, 'span').classList.contains('text-faint')).toBe(false);
   });
 
+  it('has the edge of a field, and writes its choice in 400', () => {
+    // It stands among fields (C9): an outline button's 1.7:1 edge would not match theirs.
+    const button = one(show(Select, { label: 'Keep for', items: CHOICES, value: 'b' }), 'button');
+    expect(button.classList).toContain('border-edge');
+    expect(button.classList).toContain('font-normal');
+    for (const lost of ['border-line-strong', 'font-medium']) expect(button.classList).not.toContain(lost);
+  });
+
   it('opens on its choice, and a pick chooses', async () => {
     const value = $state<{ value: string | null }>({ value: 'b' });
     const { menu } = await open(bind('value', value));
