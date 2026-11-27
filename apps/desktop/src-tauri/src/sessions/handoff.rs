@@ -10,7 +10,7 @@
 //!   organization gate (A5); the source gets the `handedOff` divider, which opens the new chat, and
 //!   the new chat's lineage names the source without any of its events.
 
-use std::path::Path;
+use std::path::{Component, Path};
 
 use monolith_adapter_claude::stream::clean_text;
 use monolith_core::{ForkKind, ForkOrigin};
@@ -109,24 +109,30 @@ fn written(name: &str, input: &serde_json::Value) -> Option<String> {
     input.get(key).and_then(serde_json::Value::as_str).map(str::to_string)
 }
 
-/// `path` relative to the project folder `root`, or `None` when it is outside it.
+/// `path` relative to the project folder `root`, or `None` when it is outside it. The two compare
+/// one component at a time, regardless of case; what is left is the path's own components, as the
+/// agent named them (a lowercased copy may differ in length, so nothing indexes the original by it).
 fn in_project(path: &str, root: &Path) -> Option<String> {
     let path = Path::new(path);
-    let rel = if path.is_absolute() {
-        let lower = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
-        let root_text = lower(root);
-        let text = lower(path);
-        let rest = text.strip_prefix(&format!("{}\\", root_text.trim_end_matches('\\')))?;
-        let skip = path.to_string_lossy().len() - rest.len();
-        path.to_string_lossy()[skip..].to_string()
-    } else {
-        path.to_string_lossy().into_owned()
-    };
-    let rel = rel.replace('\\', "/");
-    if rel.is_empty() || rel.split('/').any(|part| part == "..") {
-        return None;
+    let name = |c: Component<'_>| c.as_os_str().to_string_lossy().to_lowercase();
+    let mut parts = path.components();
+    if path.is_absolute() {
+        for want in root.components().filter(|c| !matches!(c, Component::CurDir)) {
+            let have = parts.by_ref().find(|c| !matches!(c, Component::CurDir))?;
+            if name(have) != name(want) {
+                return None;
+            }
+        }
     }
-    Some(rel)
+    let mut rel = Vec::new();
+    for c in parts {
+        match c {
+            Component::Normal(part) => rel.push(part.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (!rel.is_empty()).then(|| rel.join("/"))
 }
 
 impl Facts {
@@ -477,6 +483,16 @@ mod tests {
         assert_eq!(in_project(r"src\lib.rs", root()).as_deref(), Some("src/lib.rs"));
         assert_eq!(in_project(r"..\other\x.rs", root()), None);
         assert_eq!(in_project(r"C:\src\atlas-other\x.rs", root()), None);
+        assert_eq!(in_project("C:/src/atlas/a/b.rs", root()).as_deref(), Some("a/b.rs"));
+        assert_eq!(in_project(r"C:\src\atlas", root()), None, "the folder itself is no file of it");
+        assert_eq!(in_project(r"C:\src\atlas\a\..\..\x.rs", root()), None);
+        // Names whose lowercase is longer or shorter than they are (KELVIN SIGN, dotted I): the
+        // agent's own name comes back, whole.
+        assert_eq!(in_project("C:\\src\\atlas\\\u{212A}.rs", root()).as_deref(), Some("\u{212A}.rs"));
+        assert_eq!(in_project("C:\\src\\atlas\\\u{130}x.rs", root()).as_deref(), Some("\u{130}x.rs"));
+        let turkish = Path::new("C:\\src\\\u{130}zmir");
+        assert_eq!(in_project("C:\\SRC\\\u{130}ZMIR\\a.rs", turkish).as_deref(), Some("a.rs"));
+        assert_eq!(in_project("C:\\src\\\u{130}zmir2\\a.rs", turkish), None);
         assert_eq!(first_sentence("One. Two.", 200), "One.");
         assert_eq!(first_sentence("v1.2 is out", 200), "v1.2 is out");
     }
