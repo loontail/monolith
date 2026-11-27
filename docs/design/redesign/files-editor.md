@@ -560,6 +560,19 @@ Search across line breaks, workspace symbols, inlay hints, editor modes (vim, em
 a git gutter, word-level tints in diffs, a file history in the file tab (it is in the Git tab). None is drawn; the search core and
 the editor registry leave room for them.
 
+### 2.18 Where the code differs (kept, quality round)
+
+- DS sizes: Recent rows are `PickList.Item` (36), the name box `Input xs` (26), small icon buttons `IconButton xs` (20); the
+  clear button stands before the toggles (`SearchField`). Tree icons are the DS lucide `folder` and `file` (DS 2.9).
+- A folder with marks below has its dot at every depth (the `files` picture leaves it out on `crates`).
+- Find in files says more than 2.2 lists: cloud-only files left out, "Nothing was replaced" (changed or not written),
+  files that could not be written; `ws_replace` takes up to 100,000 files; a bad filter opens its row; Replace all is
+  off while every result is dismissed.
+- A picture has its Diff chip only when the window draws it itself (not TIFF, PSD and the like).
+- `.codex/config.toml` is not guarded (plan R12). Stored tabs are not converted and there is no `migrate.ts` (plan R20).
+- `lsp_confirm_start` refuses a launch whose program is not in the folder (`notNeeded`) instead of recording it.
+- The trust dialog says in one line that the language servers that are on start too and can run the folder's code.
+
 ---
 
 ## 3 Remove
