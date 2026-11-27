@@ -2,36 +2,75 @@
   // Who a commit is made as (docs/design/redesign/git-profiles.md 2.3, 2.4): a chip in the foot of
   // the commit card with the profile of the repository in view, and a menu over it to pick another.
   // A pick is written into the repository's own settings by the core; it shows at once and goes
-  // back when it could not be written.
+  // back when it could not be written. Without a repository (`value`: Clone, git.md 2.9) it only
+  // picks a profile for what is made, and a profile made from its menu is picked.
   import { Button, Menu } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
-  import { chipFace, drifted, menuRows } from '$lib/git-profiles/model';
+  import { chipFace, drifted, menuRows, type ChipFace, type MenuRow } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import GitProfileMark from './GitProfileMark.svelte';
   import ProfileMenu from './ProfileMenu.svelte';
 
-  let { repo }: { repo: RepoState } = $props();
+  type Props =
+    | {
+        repo: RepoState;
+        value?: undefined;
+        onpick?: undefined;
+        disabled?: boolean;
+        /** The card the menu's right edge stands on (2.3); without it the chip's left edge. */
+        anchor?: HTMLElement | null;
+      }
+    | {
+        repo?: undefined;
+        /** The profile picked; null: none; undefined: not known yet. */
+        value: string | null | undefined;
+        onpick: (id: string) => void;
+        disabled?: boolean;
+        anchor?: undefined;
+      };
+
+  let { repo, value, onpick, disabled = false, anchor = null }: Props = $props();
   const t = i18n.t;
+  /** The menu's width, px (2.3). */
+  const WIDTH = 322;
 
   void gitProfiles.ensure();
 
   let open = $state(false);
-  let identity = $derived(gitProfiles.identityOf(repo));
-  let face = $derived(chipFace(identity, gitProfiles.profiles, gitProfiles.listed));
-  let writing = $derived(gitProfiles.writing.has(repo.id));
-  let menu = $derived(
-    menuRows(
-      identity,
-      gitProfiles.profiles,
-      {
-        changed: t('gitProfiles.picker.changed'),
-        notWritten: t('gitProfiles.picker.notWritten'),
-        signIn: (host) => t('gitProfiles.picker.signIn', { host }),
-      },
-      gitProfiles.listed,
-    ),
-  );
+  let identity = $derived(repo ? gitProfiles.identityOf(repo) : null);
+  let picked = $derived(repo ? undefined : gitProfiles.view(value));
+  let face = $derived.by((): ChipFace => {
+    if (repo) return chipFace(identity, gitProfiles.profiles, gitProfiles.listed);
+    if (picked) return { kind: 'profile', profile: picked };
+    return gitProfiles.listed && value !== undefined ? { kind: 'none' } : { kind: 'unknown' };
+  });
+  let writing = $derived(repo ? gitProfiles.writing.has(repo.id) : false);
+  let menu = $derived.by((): { rows: MenuRow[]; current: string | null } => {
+    if (repo)
+      return menuRows(
+        identity,
+        gitProfiles.profiles,
+        {
+          changed: t('gitProfiles.picker.changed'),
+          notWritten: t('gitProfiles.picker.notWritten'),
+          signIn: (host) => t('gitProfiles.picker.signIn', { host }),
+        },
+        gitProfiles.listed,
+      );
+    // Nothing is made yet: each profile with the name and e-mail it gives.
+    return {
+      rows: gitProfiles.profiles.map((p) => ({
+        value: p.id,
+        label: p.label,
+        letters: p.initials,
+        color: p.color,
+        detail: `${p.authorName}, ${p.authorEmail}`,
+        tone: 'faint' as const,
+      })),
+      current: picked?.id ?? null,
+    };
+  });
   let label = $derived(
     face.kind === 'profile'
       ? face.profile.label
@@ -45,36 +84,65 @@
    * Who commits there, or the profile it names, is on its way. Where the list of profiles failed the
    * chip opens on the failure and its Try again.
    */
-  let waiting = $derived(face.kind === 'unknown' && !(identity !== null && gitProfiles.listFailed));
+  let waiting = $derived(
+    face.kind === 'unknown' && !((identity !== null || !repo) && gitProfiles.listFailed),
+  );
   /** A write runs in the repository, or it waits. */
-  let off = $derived(repo.running.length > 0 || waiting);
+  let off = $derived(disabled || (repo?.running.length ?? 0) > 0 || waiting);
+
+  let chip = $state<HTMLButtonElement | null>(null);
+  /** Px from the chip's left edge to the menu's: its right edge on the card's, whatever is around. */
+  let shift = $state(8);
+
+  function place(): void {
+    if (!anchor || !chip) return;
+    shift = Math.round(anchor.getBoundingClientRect().right - WIDTH - chip.getBoundingClientRect().left);
+  }
+
+  /** Opens or closes the menu; it opens in its place. */
+  function show(next: boolean): void {
+    if (next) place();
+    open = next;
+  }
+
+  // The card grows or shrinks with the panel or the window while the menu is open.
+  $effect(() => {
+    if (!open || !anchor) return;
+    const seen = new ResizeObserver(place);
+    seen.observe(anchor);
+    return () => seen.disconnect();
+  });
 
   // A failure's "Choose" opens it.
   $effect(() => {
-    if (gitProfiles.pickerFor !== repo.id) return;
+    if (!repo || gitProfiles.pickerFor !== repo.id) return;
     gitProfiles.pickerFor = null;
-    open = true;
+    show(true);
   });
 
-  function pick(value: string): void {
+  function pick(id: string): void {
     open = false;
-    void gitProfiles.setIdentity(repo, value === 'own' ? { kind: 'own' } : { kind: 'profile', id: value });
+    if (!repo) onpick?.(id);
+    else void gitProfiles.setIdentity(repo, id === 'own' ? { kind: 'own' } : { kind: 'profile', id });
   }
 
   function add(): void {
     open = false;
+    // Over Clone, which stays: the new profile is its pick.
+    if (!repo) return gitProfiles.openNew(undefined, (id) => onpick?.(id));
     if (face.kind === 'own' && identity) gitProfiles.openNew({ name: identity.name, email: identity.email });
     else gitProfiles.openNew();
     gitProfiles.openSettings(null, 'newGitProfile');
   }
 </script>
 
-<Menu.Root kind="pick" bind:open>
+<Menu.Root kind="pick" bind:open={() => open, show}>
   <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
       <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. -->
       <Button
         {...props}
+        bind:ref={chip}
         variant="ghost"
         size="sm"
         chevron
@@ -107,10 +175,10 @@
   </Menu.Trigger>
   <Menu.Content
     width={322}
-    side="top"
+    side={repo ? 'top' : 'bottom'}
     align="start"
-    offset={11}
-    alignOffset={8}
+    offset={repo ? 11 : 4}
+    alignOffset={repo ? shift : 0}
     label={t('gitProfiles.picker.head')}
   >
     {#if gitProfiles.listFailed}

@@ -3,11 +3,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { longAge, shortAge } from '$lib/age';
+import { gitProfiles } from '$lib/git-profiles';
+import type { GitProfileView } from '$lib/git-profiles/contract';
 import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
-import { change, refsView, repoBrief, repoDetail } from './fake';
+import { change, refsView, repoBrief, repoDetail, repoIdentity, repoView } from './fake';
 import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
@@ -55,6 +57,25 @@ describe('the lists of changed files', () => {
     expect(joined.staged.map((e) => [e.path, e.added, e.removed])).toEqual([['x.rs', 5, 5]]);
     const gone = [change('y.rs', { group: 'staged', letter: 'A' }), change('y.rs', { letter: 'D' })];
     expect(withMoves(gone, [{ to: 'staged', paths: ['y.rs'] }])).toEqual([]);
+  });
+
+  it('moves five thousand files at once, each at its place among the ones that are there', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => change(`d${Math.floor(i / 100)}/f${i % 100}.rs`));
+    const there = [change('d0/f0.rs', { group: 'staged' }), change('d9/zz.rs', { group: 'staged' })];
+    const all = [...there, ...many];
+    const paths = many.map((e) => e.path);
+    const staged = groupsOf(withMoves(all, [{ to: 'staged', paths }])).staged.map((e) => e.path);
+    expect(staged).toHaveLength(5001);
+    expect(staged).toEqual([...staged].sort());
+    expect(staged.indexOf('d9/zz.rs')).toBe(staged.indexOf('d9/f99.rs') + 1);
+    const back = groupsOf(
+      withMoves(all, [
+        { to: 'staged', paths },
+        { to: 'unstaged', paths },
+      ]),
+    );
+    expect(back.changes).toHaveLength(5000);
+    expect(names(back.staged)).toEqual(['d9/zz.rs']);
   });
 
   it('is what the core said again once the move is taken back', () => {
@@ -250,6 +271,37 @@ describe('the words of Git (5.6)', () => {
     expect(failureCode('gitBusy')).toBe('indexLocked');
     expect(failureCode('somethingNew')).toBe('failed');
     expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
+  });
+
+  it('names what it does not know with a capital only where the sentence starts with it', () => {
+    const repo = { detail: repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) }), view: repoView() };
+    expect(failureText(fail('authNeeded'), { op: 'push' }, repo)).toBe(
+      'This Git profile is not signed in to the host.',
+    );
+    expect(failureText(fail('hostUnreachable'), { op: 'fetch', remote: null }, repo)).toBe(
+      'The host could not be reached.',
+    );
+    expect(failureText(fail('authDenied'), { op: 'push' }, null)).toBe(
+      'The host did not accept the sign-in of this Git profile.',
+    );
+    expect(failureText(fail('readOnly'), null, null)).toBe('A file cannot be written.');
+  });
+
+  it('names the Git profile a sign-in belongs to, not the author of its commits', () => {
+    gitProfiles.profiles = [{ id: 'work', label: 'Work' } as GitProfileView];
+    const identity = repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' });
+    const repo = { detail: repoDetail({ identity }), view: repoView() };
+    const host = { subject: 'github.work.example' };
+    expect(failureText(fail('authNeeded', host), { op: 'push' }, repo)).toBe(
+      'Work is not signed in to github.work.example.',
+    );
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to Work.',
+    );
+    gitProfiles.profiles = [];
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to this Git profile.',
+    );
   });
 
   it('says what runs for every operation, without a hole', () => {
