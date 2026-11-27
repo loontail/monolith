@@ -91,3 +91,12 @@ Deviations added: the two "Nothing was replaced" notices (the spec has only "Rep
 | `check.ps1 -Only js-test` | pass (2573 tests in 204 files, viewers 92) |
 
 The timeout is recorded as a flake under load (AS-1's test, not touched by this package); the test is not changed.
+
+## Integration gate on main c41cdbf1 (GT-3 and GP-3 landed)
+
+`main` 5314e26a..c41cdbf1 merged in 229b97f7 with no conflicts; both sides touched `ipc.rs`, `acl_commands.rs`, `shell/commands.ts`, `ui/types.ts`, the English `index.ts` and `shell.ts` and `scripts/ui/live.mjs`, so the full gate ran. `bindings.ts` regenerated from the merged Rust code and came out unchanged. The store migrations (0001, 0003 to 0007) and ADR numbers have no doubles; this package adds neither. No file this package deleted is named by the new code. The old product name does not appear in the tree.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass; the file unchanged |
+| `check.ps1` (full) | 12 passed, 0 failed, 0 skipped (js-test 2659 tests in 211 files, viewers 92) |
