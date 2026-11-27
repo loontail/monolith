@@ -195,6 +195,17 @@ function shells(): ShellPort {
   };
 }
 
+/**
+ * A control of the terminal panel once it is there: the panel is a lazy import, whose first load in a
+ * busy run takes longer than a settle.
+ */
+async function panelControl(): Promise<HTMLElement> {
+  await settle();
+  return vi.waitFor(() => $('[data-terminal-place] [role="tab"], [data-terminal-place] button'), {
+    timeout: 5000,
+  });
+}
+
 describe('the terminal hidden', { timeout: 20_000 }, () => {
   it('hands the keys into the tab on screen when its composer cannot take them', async () => {
     useShellPort(shells());
@@ -207,8 +218,7 @@ describe('the terminal hidden', { timeout: 20_000 }, () => {
     show(Centre, {});
     show(TerminalPlace, { centre: 800 });
     layout.setTerminal(true);
-    await settle();
-    const inPanel = $('[data-terminal-place] [role="tab"], [data-terminal-place] button');
+    const inPanel = await panelControl();
     inPanel.focus();
     expect($('[data-terminal-place]').contains(document.activeElement)).toBe(true);
     layout.setTerminal(false);
@@ -225,8 +235,7 @@ describe('the terminal hidden', { timeout: 20_000 }, () => {
     // The keys were nowhere when the terminal opened: nothing to go back to.
     (document.activeElement as HTMLElement | null)?.blur();
     layout.setTerminal(true);
-    await settle();
-    $('[data-terminal-place] [role="tab"], [data-terminal-place] button').focus();
+    (await panelControl()).focus();
     layout.setTerminal(false);
     await looked();
     expect(document.activeElement).toBe($('[data-chat-view="b"] [data-dock] [data-decision]'));
