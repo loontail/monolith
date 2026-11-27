@@ -5,6 +5,7 @@
 // through in their order; a question's own words go with Answer; a plan goes on in the mode picked,
 // and its feedback is never lost.
 
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import { elicitationUrlCard, hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
@@ -297,10 +298,12 @@ describe('several cards', { timeout: 20_000 }, () => {
     expect($('[data-decision]').dataset.decision).toBe('permission');
     const [prev, next] = [...document.querySelectorAll<HTMLButtonElement>('[data-card-pager] button')];
     expect(prev?.disabled).toBe(true);
+    await settled();
+    // A card that came or changed settles again. The key follows the page at once: on a busy
+    // machine, waiting for the frames in between could take the whole 700 ms.
     next?.click();
-    await settle();
+    flushSync();
     expect($('[data-decision]').dataset.decision).toBe('plan');
-    // A card that came or changed settles again.
     await ctrl('Enter');
     expect(answer).not.toHaveBeenCalled();
     document.querySelectorAll<HTMLButtonElement>('[data-card-pager] button')[0]?.click();
@@ -309,6 +312,10 @@ describe('several cards', { timeout: 20_000 }, () => {
     sessions.requestFocus('mr-plan');
     await settle();
     expect(session.parts.cards.current?.request.id).toBe('mr-plan');
+    // Once it was on screen long enough, the key answers the card that was asked for.
+    await settled();
+    await ctrl('Enter');
+    expect(answers().map((a) => [a.optionId, a.formValues])).toEqual([['approve', null]]);
   });
 });
 
