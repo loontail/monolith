@@ -14,11 +14,19 @@ type Stat = Pick<FsStat, 'kind' | 'size'> | null;
 const ALL: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame'];
 const TEXT: readonly FileMode[] = ['edit', 'diff', 'blame'];
 
-/** The views of a file, in the order of the chips; one that is not text has its preview only. */
-export function modesOf(name: string, stat: Stat): readonly FileMode[] {
+/** A picture the window draws itself: its Diff is the old and the new one side by side (git.md 2.7). */
+export function isPicture(name: string, stat: Stat): boolean {
+  return viewerOf(name, stat) === 'image';
+}
+
+/**
+ * The views of a file, in the order of the chips; one that is not text has its preview only, and a
+ * picture a repository holds (`held`) its Diff beside it.
+ */
+export function modesOf(name: string, stat: Stat, held = false): readonly FileMode[] {
   const viewer = viewerOf(name, stat);
   const text = viewer === null || (viewer !== 'cad' && hasSource(viewer, name));
-  if (!text) return ['preview'];
+  if (!text) return held && viewer === 'image' ? ['preview', 'diff'] : ['preview'];
   // Read line by line, never as a whole.
   if ((stat?.size ?? 0) > LARGE_TEXT) return ['edit'];
   return viewer !== null || hasTree(name, stat?.size) ? ALL : TEXT;
@@ -49,11 +57,13 @@ export function fileView(of: {
   /** What reading its text came to. */
   status: DocStatus;
   asked: FileMode | undefined;
+  /** A repository holds the file (a picture has its Diff then). */
+  held?: boolean;
 }): FileView {
   // The text turned out to be bytes, or too long to edit.
   if (of.status === 'binary') return { mode: 'preview', modes: ['preview'] };
   if (of.status === 'tooLarge') return { mode: 'edit', modes: ['edit'] };
-  const modes = modesOf(of.name, of.stat);
+  const modes = modesOf(of.name, of.stat, of.held);
   const kind = defaultMode(of.name, of.stat, false);
   const mode = of.asked ?? (kind === 'browser' ? 'edit' : kind);
   // Text that is asked for where only a preview is offered ("Open as text").
