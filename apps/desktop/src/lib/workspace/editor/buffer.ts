@@ -415,7 +415,8 @@ export class Buffer implements BufferHandle {
         doc.conflict = null;
         doc.askOverwrite = false;
         this.pending = null;
-        if (options.overwriteReadOnly) doc.access = 'writable';
+        // The attribute is gone; a guarded file stays guarded.
+        if (options.overwriteReadOnly && doc.access === 'readOnlyAttribute') doc.access = 'writable';
         this.#refreshDirty();
         // The text is on disk: the draft that held it goes.
         if (!doc.isDirty && doc.draft) this.store.drafts.drop(doc);

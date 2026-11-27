@@ -118,6 +118,51 @@ describe('a strip’s Close tab', () => {
   });
 });
 
+describe('a strip’s Overwrite', () => {
+  it('is the user’s own save: a guarded file with the read-only attribute is written, and stays guarded', async () => {
+    const writes: { overwrite: boolean; guardedOk: boolean }[] = [];
+    const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
+    const version = { size: 3, mtimeMs: 1, tag: 't1', sha256: null };
+    const meta = {
+      encoding: 'UTF-8',
+      source: 'utf8',
+      bom: false,
+      eol: 'lf',
+      finalNewline: true,
+      lossy: false,
+    };
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ok([ROOT]),
+      watchRoot: async () => 1,
+      wsUnwatch: async () => ok(null),
+      fsOpenText: async () => ok(openedTextBody({ text: '{}\n', meta, version, access: 'guarded' } as never)),
+      fsWriteText: async (_root, _path, _text, _encoding, _expected, overwrite, guardedOk) => {
+        writes.push({ overwrite, guardedOk });
+        if (!overwrite)
+          return { status: 'error', error: { kind: 'refused', code: 'readOnly', message: '' } } as never;
+        return ok({ ...version, tag: 't2' });
+      },
+    } as WorkspaceApi);
+    const { tab, doc } = await tabOf('.mcp.json');
+    const buffer = doc.buffer as Buffer;
+    buffer.apply({ changes: { from: 0, insert: ' ' }, userEvent: 'input.type' });
+    // Ctrl+S meets the attribute.
+    expect(await buffer.save({ format: true, byUser: true })).toBe('readOnly');
+    show(FileStrip, { tab, doc, mode: 'edit' });
+    await settle();
+    expect($('[data-file-strip]').dataset.fileStrip).toBe('readOnly');
+    await click('[data-strip-do="overwrite"]');
+    await settle();
+    expect(writes).toEqual([
+      { overwrite: false, guardedOk: true },
+      { overwrite: true, guardedOk: true },
+    ]);
+    expect([doc.isDirty, doc.askOverwrite, doc.access, doc.guarded]).toEqual([false, false, 'guarded', true]);
+    expect($('[data-file-strip]').dataset.fileStrip, 'strip 7 again').toBe('guarded');
+  });
+});
+
 describe('the popover of a file', () => {
   it('goes to a line without typing a line break into the text', async () => {
     const { tab, doc } = await tabOf('src/a.rs');
