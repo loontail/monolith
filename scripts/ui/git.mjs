@@ -299,6 +299,15 @@ export const scenes = {
     await page.locator('[data-ref-row="prsSignIn"]').hover();
     await pause(page, 900);
   }),
+  // The row signs in to the host of the requests for the repository's profile (git-profiles.md 2.2).
+  'git-prs-signin-click': tab('git-prs:signin', async (page) => {
+    await page.locator('[data-ref-row="prsSignIn"]').click();
+    const dialog = page.locator('[role="dialog"]');
+    await dialog.waitFor({ timeout: 5000 });
+    await pause(page, 500);
+    const text = await dialog.innerText();
+    if (!/Sign in to GitHub/u.test(text)) throw new Error(`the dialog says ${text}`);
+  }),
   'git-clean-panel': panel('git-clean'),
   'git-local-panel': panel('git-local'),
   'git-worktree-panel': panel('git-worktree'),
