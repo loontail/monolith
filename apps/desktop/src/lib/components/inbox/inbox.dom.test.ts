@@ -274,10 +274,11 @@ describe('"Stop all"', () => {
   it('asks first, then interrupts each turn and stops each agent, never the dev server', async () => {
     const ids = await inbox();
     await click('[data-inbox-stop-all]');
+    // As the Agents panel lists them; the Stops below go to what an agent started first.
     expect(rows('[data-stop-all-rows] > *')).toEqual([
       'Map the session runtime atlas',
-      'Read the manifests atlas',
       'Trace how a session starts atlas',
+      'Read the manifests atlas',
       'Nightly audit billing-api',
     ]);
     expect(calls).toEqual([]);
@@ -288,8 +289,13 @@ describe('"Stop all"', () => {
     await click('[data-stop-all-confirm]');
     expect(calls).toEqual([`interrupt:${ids.agents}`, 'stopTask:a2', 'stopTask:a1', `interrupt:${ids.turn}`]);
     expect(document.querySelector('[data-stop-all]')).toBeNull();
-    // Each agent reads "Stopping…" until its end.
+    // Each agent reads "Stopping…" until its end, and a second question leaves it out.
     expect(text('[data-inbox-agent="a1"]')).toContain('Stopping…');
+    await click('[data-inbox-stop-all]');
+    expect(rows('[data-stop-all-rows] > *')).toEqual([
+      'Map the session runtime atlas',
+      'Nightly audit billing-api',
+    ]);
   });
 
   it('keeps a turn whose interrupt would end its background commands, and says so', async () => {

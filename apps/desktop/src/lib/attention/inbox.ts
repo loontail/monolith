@@ -4,7 +4,7 @@
 // agents that work for it, and what "Stop all" ends of them. Chats, not cards, and archived ones
 // never. Pure: nothing here writes anything.
 
-import { agentsView, subtree, type AgentNode, type AgentsSource } from '$lib/agents/model';
+import { agentsView, subtree, treeRows, type AgentNode, type AgentsSource } from '$lib/agents/model';
 import type { ChatItem } from '$lib/chat/timeline.svelte';
 import { chatsByProject, lastActivity } from '$lib/chats';
 import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
@@ -122,23 +122,35 @@ export function runRows(
   );
 }
 
-/** What "Stop all" ends in one chat: its turn, then its agents with a task, children first. */
+/** What "Stop all" ends in one chat: its turn, then its agents with a task. */
 export interface StopTarget {
   readonly chatId: SessionId;
-  /** Its turn runs and is interrupted. */
+  /** Its turn runs, is not stopping already, and is interrupted. */
   readonly turn: boolean;
+  /** As the Agents panel lists them: each agent before what it started. */
   readonly agents: readonly AgentNode[];
+  /** The order their Stops go in: what an agent started before the agent. */
+  readonly taskIds: readonly string[];
 }
 
 /**
- * What "Stop all" ends: per chat its turn when one runs, then every agent, workflow, MCP task and
- * cloud session that works for it, children before their parents. Background commands, watchers and
- * schedules are none of it.
+ * What "Stop all" ends: per chat its turn when one runs (`turnRuns`: and its interrupt has not gone
+ * out), then every agent, workflow, MCP task and cloud session that works for it and whose Stop has
+ * not gone out already. Background commands, watchers and schedules are none of it.
  */
 export function stopTargets(rows: readonly RunRow[], turnRuns: (id: SessionId) => boolean): StopTarget[] {
-  return rows.map((row) => ({
-    chatId: row.chat.session.id,
-    turn: turnRuns(row.chat.session.id),
-    agents: row.agents.flatMap(subtree).filter((node) => node.taskId !== null),
-  }));
+  return rows.map((row) => {
+    const agents = treeRows(row.agents)
+      .map(({ node }) => node)
+      .filter((node) => node.taskId !== null && !node.stopping);
+    const asked = new Set(agents);
+    return {
+      chatId: row.chat.session.id,
+      turn: turnRuns(row.chat.session.id),
+      agents,
+      taskIds: row.agents
+        .flatMap(subtree)
+        .flatMap((node) => (asked.has(node) && node.taskId !== null ? [node.taskId] : [])),
+    };
+  });
 }

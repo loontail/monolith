@@ -42,7 +42,11 @@
   let running = $derived(
     visible && read ? runRows(app.sessions, app.projects, (id) => sessions.get(id)) : [],
   );
-  const turnRuns = (id: SessionId) => sessions.get(id)?.working ?? false;
+  /** Its turn runs and no interrupt or Stop of it is on its way. */
+  const turnRuns = (id: SessionId) => {
+    const session = sessions.get(id);
+    return !!session?.working && session.pending !== 'interrupt' && session.pending !== 'stop';
+  };
   /** Something of what runs can be stopped from here. */
   let stoppable = $derived(
     stopTargets(running, turnRuns).some((target) => target.turn || target.agents.length > 0),
@@ -99,11 +103,7 @@
 
   async function stop(): Promise<StopResult> {
     const result = await sessions.stopAllRunning(
-      asked.map((target) => ({
-        chatId: target.chatId,
-        turn: target.turn,
-        taskIds: target.agents.flatMap((node) => (node.taskId ? [node.taskId] : [])),
-      })),
+      asked.map(({ chatId, turn, taskIds }) => ({ chatId, turn, taskIds })),
     );
     const code = result.error?.code;
     const own = code ? REASONS[code] : undefined;

@@ -120,10 +120,13 @@ const liveTask = (task: BackgroundTask): LiveTask => ({
   parentTaskId: task.parentTaskId,
 });
 
-/** A chat whose events are read: its tasks, what its CLI says runs, its tokens and its cards. */
+/**
+ * A chat whose events are read: its tasks, what its CLI says runs, its tokens, its cards and the tasks
+ * whose Stop went out.
+ */
 function facts(
   tasks: readonly BackgroundTask[] = [],
-  { tokens = 0, cards = {} as Record<string, number | null> } = {},
+  { tokens = 0, cards = {} as Record<string, number | null>, stopping = [] as string[] } = {},
 ): RunFacts & WaitFacts {
   const open = live(cards);
   return {
@@ -132,7 +135,7 @@ function facts(
         tasks: new Map(tasks.map((x) => [x.taskId, x])),
         liveTasks: tasks.filter((x) => x.status === 'running').map(liveTask),
         schedule: [],
-        stopping: [],
+        stopping,
         agentUsage: new Map(),
       },
     },
@@ -158,18 +161,16 @@ describe('the rows of the Inbox', () => {
     chat('gone', 'p1', { ...working, archived: true }, 100),
     chat('busy', 'p1', working, 600),
   ];
+  const agentTasks = [
+    agentTask({ taskId: 'trace', title: 'Trace how a session starts' }),
+    agentTask({ taskId: 'manifests', parentTaskId: 'trace', depth: 2 }),
+    agentTask({ taskId: 'callers', title: 'Check resize callers', startedAt: 2000 }),
+    agentTask({ taskId: 'old', status: 'completed' }),
+    agentTask({ taskId: 'dev', kind: 'shell', title: 'npm run dev' }),
+  ];
   const all: Record<string, RunFacts & WaitFacts> = {
     turn: facts([], { tokens: 61_000 }),
-    agents: facts(
-      [
-        agentTask({ taskId: 'trace', title: 'Trace how a session starts' }),
-        agentTask({ taskId: 'manifests', parentTaskId: 'trace', depth: 2 }),
-        agentTask({ taskId: 'callers', title: 'Check resize callers', startedAt: 2000 }),
-        agentTask({ taskId: 'old', status: 'completed' }),
-        agentTask({ taskId: 'dev', kind: 'shell', title: 'npm run dev' }),
-      ],
-      { tokens: 214_000 },
-    ),
+    agents: facts(agentTasks, { tokens: 214_000 }),
     server: facts([agentTask({ taskId: 'dev', kind: 'shell', title: 'npm run dev' })]),
     // One of its agents asks, the others work: it is under Needs you only.
     both: facts([agentTask({ taskId: 'asks' })], { cards: { r1: 50 } }),
@@ -211,11 +212,20 @@ describe('the rows of the Inbox', () => {
   it('stop every turn that runs and every agent, children first, never a command', () => {
     const rows = runRows(chats, PROJECTS, of);
     const targets = stopTargets(rows, (id) => id !== 'agents');
-    expect(targets.map((x) => [x.chatId, x.turn, x.agents.map((a) => a.taskId)])).toEqual([
-      ['busy', true, []],
-      ['agents', false, ['manifests', 'trace', 'callers']],
-      ['turn', true, []],
+    // Listed as the Agents panel lists them; the Stops go to what an agent started first.
+    expect(targets.map((x) => [x.chatId, x.turn, x.agents.map((a) => a.taskId), x.taskIds])).toEqual([
+      ['busy', true, [], []],
+      ['agents', false, ['trace', 'manifests', 'callers'], ['manifests', 'trace', 'callers']],
+      ['turn', true, [], []],
     ]);
+  });
+
+  it('leave out what stops already', () => {
+    const stopping: typeof all = { ...all, agents: facts(agentTasks, { stopping: ['trace'] }) };
+    const rows = runRows(chats, PROJECTS, (id) => stopping[id]);
+    const target = stopTargets(rows, () => false).find((x) => x.chatId === 'agents');
+    expect(target?.agents.map((a) => a.taskId)).toEqual(['manifests', 'callers']);
+    expect(target?.taskIds).toEqual(['manifests', 'callers']);
   });
 });
 
