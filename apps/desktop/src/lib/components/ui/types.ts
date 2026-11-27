@@ -252,7 +252,8 @@ export interface FieldProps extends Root {
 export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'children' | 'value'> {
   ref?: HTMLInputElement | null;
   value?: string;
-  size?: 'md' | 'sm' | 'xs';
+  /** `page`: at the size and height of a page's title (with `bare="line"`, a title renamed in place). */
+  size?: 'md' | 'sm' | 'xs' | 'page';
   mono?: boolean;
   /**
    * Without a box: in a strip that is the field and shows its focus. `line`: without a box among
@@ -772,6 +773,8 @@ export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   open: boolean;
   title: string;
   label: string;
+  /** The name of its close button, in the sentence case of the app ("Close settings"); else "Close". */
+  closeLabel?: string;
   nav: Snippet;
   children: Snippet;
   onclose: (reason: CloseReason) => void;

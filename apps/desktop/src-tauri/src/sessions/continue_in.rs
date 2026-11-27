@@ -83,9 +83,16 @@ pub(crate) fn not_allowed(from_label: &str) -> CommandError {
     CommandError::refused("continueNotAllowed", format!("chats of {from_label} do not continue in that account"))
 }
 
+/// One edit of the switches at a time: two that overlapped would each write the map they read,
+/// and the second would take the first one's switch back without a word.
+fn editing(rt: &Runtime) -> std::sync::MutexGuard<'_, ()> {
+    rt.continue_edits.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// An account goes: no chat continues in it any more, and with `own` its own switches go too (a
 /// removed account whose chats stay readable keeps the switches for them).
 pub(crate) fn forget_rules(rt: &Runtime, id: &ProfileId, own: bool) -> Result<(), CommandError> {
+    let _edit = editing(rt);
     let mut rules = continue_rules(rt);
     let before = rules.clone();
     if own {
@@ -115,17 +122,21 @@ fn set_rule(rt: &Runtime, from: &ProfileId, to: &ProfileId, on: bool) -> Result<
             format!("{} is no organization's account; its chats continue anywhere", profile.label),
         ));
     }
-    let mut rules = continue_rules(rt);
-    let list = rules.entry(from.clone()).or_default();
-    list.retain(|t| t != to);
-    if on {
-        list.push(to.clone());
-    }
-    let now = list.clone();
-    if now.is_empty() {
-        rules.remove(from);
-    }
-    save_rules(rt, &rules)?;
+    let now = {
+        let _edit = editing(rt);
+        let mut rules = continue_rules(rt);
+        let list = rules.entry(from.clone()).or_default();
+        list.retain(|t| t != to);
+        if on {
+            list.push(to.clone());
+        }
+        let now = list.clone();
+        if now.is_empty() {
+            rules.remove(from);
+        }
+        save_rules(rt, &rules)?;
+        now
+    };
     rt.account_events.account(from);
     Ok(now)
 }
@@ -1486,6 +1497,56 @@ mod tests {
         set_rule(rt, &w.work.id, &w.personal.id, true).unwrap();
         forget_rules(rt, &w.personal.id, true).unwrap();
         assert!(continue_to(rt, &w.work.id).is_empty());
+    }
+
+    /// Switches the user turns at once (the IPC runs each on a thread of its own) are all kept: an
+    /// edit never writes back a map that another one changed meanwhile.
+    #[test]
+    fn switches_turned_at_once_are_all_kept() {
+        let w = world();
+        let targets: Vec<Profile> = (0..6)
+            .map(|i| {
+                account(
+                    &w.rt,
+                    w.tmp.path(),
+                    &format!("trgt{i:04}"),
+                    &format!("Target {i}"),
+                    "pro",
+                    pin("org-t", "hash-t"),
+                )
+            })
+            .collect();
+        for round in 0..8 {
+            let on = round % 2 == 0;
+            let start = std::sync::Barrier::new(targets.len());
+            std::thread::scope(|s| {
+                for target in &targets {
+                    let (rt, from, start) = (&w.rt, &w.work.id, &start);
+                    s.spawn(move || {
+                        start.wait();
+                        set_rule(rt, from, &target.id, on).unwrap();
+                    });
+                }
+            });
+            let mut now = continue_to(&w.rt, &w.work.id);
+            now.sort();
+            let want: Vec<ProfileId> = if on { targets.iter().map(|t| t.id.clone()).collect() } else { Vec::new() };
+            assert_eq!(now, want, "round {round}");
+        }
+        // An account that goes while a switch changes takes only its own.
+        set_rule(&w.rt, &w.work.id, &targets[1].id, true).unwrap();
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                start.wait();
+                set_rule(&w.rt, &w.work.id, &targets[0].id, true).unwrap();
+            });
+            s.spawn(|| {
+                start.wait();
+                forget_rules(&w.rt, &targets[1].id, true).unwrap();
+            });
+        });
+        assert_eq!(continue_to(&w.rt, &w.work.id), vec![targets[0].id.clone()]);
     }
 
     /// A removed organization's account whose chats stay readable is still an organization's: its

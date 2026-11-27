@@ -38,18 +38,19 @@
   let reason = $derived(settings.failed.get('ui.theme'));
 </script>
 
-<!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is. -->
-{#snippet picture(theme: Theme)}
+<!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is. Only Black's
+     side bar has an edge, as drawn: Fog's and System's strips meet without one. -->
+{#snippet picture(theme: Theme, edge: boolean)}
   <span class="flex h-full" data-theme={theme}>
-    <span class="w-[30%] border-r border-line surface-side"></span>
+    <span class={['w-[30%] surface-side', edge && 'border-r border-line']}></span>
     <span class="flex-1 surface-ground"></span>
   </span>
 {/snippet}
-{#snippet dark()}{@render picture('dark')}{/snippet}
-{#snippet light()}{@render picture('light')}{/snippet}
+{#snippet dark()}{@render picture('dark', true)}{/snippet}
+{#snippet light()}{@render picture('light', false)}{/snippet}
 {#snippet system()}
   <span class="relative block h-full">
-    {@render picture('dark')}
+    {@render picture('dark', false)}
     <span
       class="absolute inset-0 surface-ground [clip-path:polygon(74%_0,100%_0,100%_100%,55.1%_100%)]"
       data-theme="light"

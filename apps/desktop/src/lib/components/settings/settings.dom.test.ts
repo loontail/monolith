@@ -4,11 +4,13 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
+import { api, bindings, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
+import { ACCOUNT } from '$lib/dev/mocks/reference';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
-import { SETTINGS_INDEX } from '$lib/settings';
+import { lspPort } from '$lib/lsp/port';
+import { accountFacts, hitText, projectFacts, settingsIndex } from '$lib/settings/index';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
 import { settingRows } from '$lib/search/all';
@@ -55,7 +57,9 @@ beforeAll(async () => {
     CALLS.map((key) => [key, vi.fn(api[key] as (...args: never[]) => unknown)]),
   );
   Object.assign(core, seen);
-  useApi(seen as unknown as Api);
+  // The other calls stay the mocks' (Projects reads its cards with them).
+  const mocked = Object.fromEntries(Object.keys(bindings).map((key) => [key, api[key as keyof Api]]));
+  useApi({ ...mocked, ...seen } as unknown as Api);
   await Promise.all([settings.load(), app.load(), cli.load(), cli.loadRuntime(), keymap.load()]);
   // Every page once, so that a test waits for none.
   await Promise.all(SETTINGS.map((entry) => entry.view()));
@@ -127,7 +131,7 @@ describe('the window', () => {
     expect(isOpen()).toBe(false);
     expect(focused()).toBe('opener');
     await page('general');
-    await click($('[data-settings] button[aria-label^="Close"]'));
+    await click($('[data-settings] button[aria-label="Close settings"]'));
     expect(isOpen()).toBe(false);
     expect(focused()).toBe('opener');
     await page('general');
@@ -171,17 +175,17 @@ describe('the window', () => {
       detect: () => new Promise((resolve) => (answer = (data) => resolve({ status: 'ok', data }))),
     });
     try {
-      await page('editor', 'shell');
-      await there('[data-setting-row="shell"]');
+      await page('editor', 'terminal-shell');
+      await there('[data-setting-row="terminal-shell"]');
       await settle();
-      expect(row('shell').hasAttribute('data-lit')).toBe(true);
-      expect(row('shell').contains(document.activeElement)).toBe(false);
+      expect(row('terminal-shell').hasAttribute('data-lit')).toBe(true);
+      expect(row('terminal-shell').contains(document.activeElement)).toBe(false);
       answer({
         shells: [{ kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' }],
         default: 'pwsh',
       });
       await settle();
-      expect(row('shell').contains(document.activeElement)).toBe(true);
+      expect(row('terminal-shell').contains(document.activeElement)).toBe(true);
     } finally {
       useShellPort(port);
     }
@@ -216,32 +220,221 @@ describe('the window', () => {
   });
 });
 
-describe('the index of Search', () => {
-  it('has every section, and rows that are on their pages', async () => {
-    expect(SETTINGS_INDEX.filter((hit) => !hit.row).map((hit) => hit.section)).toEqual(
-      SETTINGS.map((s) => s.id),
-    );
-    const keys = SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`);
-    expect(new Set(keys).size).toBe(keys.length);
-    await windowOptions.load();
-    // Tools draws its groups for an account; the accounts of this file are read only later.
-    const listed = await runtime().profiles.list();
-    const live = vi
-      .spyOn(accounts, 'live', 'get')
-      .mockReturnValue(listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : []);
+describe('Tools', () => {
+  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
+    // No account has been read in this file yet.
+    expect(accounts.ready).toBe(false);
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
+    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
+    });
     try {
-      for (const hit of SETTINGS_INDEX) {
+      await page('tools');
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
+      await accounts.load();
+      await settle();
+      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
+      const again = $('[data-tools-accounts] button');
+      expect(again.textContent?.trim()).toBe('Try again');
+      await click(again);
+      await settle();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(accounts.failed).toBeNull();
+      expect($('[data-settings-page]').textContent).toContain('No AI accounts');
+    } finally {
+      live.mockRestore();
+      list.mockRestore();
+    }
+  });
+});
+
+describe('the index of Search', () => {
+  /** The world of the reference as the pages have it: the languages, accounts and projects. */
+  const world = async () => {
+    // The accounts of this file are read only later.
+    const listed = await runtime().profiles.list();
+    const views = listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : [];
+    const overview = await lspPort().overview();
+    return {
+      views,
+      index: settingsIndex({
+        languages: overview.status === 'ok' ? overview.data.languages.map((l) => l.id) : null,
+        accounts: views.map(accountFacts),
+        projects: app.projects.map((p) => projectFacts(p, undefined, false)),
+      }),
+    };
+  };
+  /** What a row is called on its page: its own words, its controls' names, its card's label. */
+  const named = (row: HTMLElement) => {
+    const card = row.closest('section[aria-labelledby]');
+    const label = card ? document.getElementById(card.getAttribute('aria-labelledby') ?? '') : null;
+    const names = [...row.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
+    return `${row.textContent} ${names.join(' ')} ${label?.textContent ?? ''}`;
+  };
+
+  it('has every section, and rows that are on their pages, each opened at a thing that has it', async () => {
+    await windowOptions.load();
+    const { views, index } = await world();
+    expect(index.filter((hit) => !hit.row).map((hit) => hit.section)).toEqual(SETTINGS.map((s) => s.id));
+    const keys = index.map((hit) => `${hit.section}/${hit.row ?? ''}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    // The cards of AI accounts and Projects: each is on the page of some account or project here.
+    const rows = (section: SettingsSection) =>
+      index.filter((hit) => hit.section === section && hit.row).map((hit) => hit.row);
+    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'continue-in']);
+    expect(rows('projects')).toEqual(['git-profile', 'copy-files', 'run', 'browser-profile', 'trust']);
+    // Tools draws its groups for an account.
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
+    try {
+      for (const hit of index) {
         if (!hit.row) continue;
-        ui.openSettings(hit.section);
+        await page(hit.section, hit.row);
         const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
-        const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
-        expect(words, hit.row).toContain(en[hit.label]);
+        expect(named(found), hit.row).toContain(hitText(hit, (key) => en[key]));
+        ui.closeSettings();
+        await settle();
       }
     } finally {
       live.mockRestore();
       ui.closeSettings();
     }
+  }, 60_000);
+
+  it('opens a card at an account or a project that has it, the one shown when it does', async () => {
+    const { views } = await world();
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
+    const head = () => $('[data-settings-section] [data-detail-head] h3').textContent;
+    const item = (section: SettingsSection, id: string) =>
+      there(`[data-settings-section="${section}"] [data-item="${id}"]`);
+    try {
+      // Claude Personal is no organization's account: Claude Work is.
+      ui.openSettings('aiAccounts');
+      await click(await item('aiAccounts', 'refpersonal'));
+      expect(head()).toBe('Claude Personal');
+      ui.openSettings('aiAccounts', { row: 'continue-in' });
+      await there('[data-setting-row="continue-in"]');
+      expect(head()).toBe('Claude Work');
+      // Limits: Claude Work has them, it stays.
+      ui.openSettings('aiAccounts', { row: 'limits' });
+      await there('[data-setting-row="limits"]');
+      expect(head()).toBe('Claude Work');
+      // atlas and billing-api are in a repository, loontail-launcher is in none: New worktree of
+      // the one shown when it is, else of the first, each after it was read.
+      ui.openSettings('projects');
+      await click(await item('projects', 'billing-api'));
+      expect(head()).toBe('billing-api');
+      ui.openSettings('projects', { row: 'copy-files' });
+      await there('[data-setting-row="copy-files"]');
+      expect(head()).toBe('billing-api');
+      await click(await item('projects', 'loontail-launcher'));
+      expect(head()).toBe('loontail-launcher');
+      ui.openSettings('projects', { row: 'run' });
+      await there('[data-setting-row="run"]');
+      expect(head()).toBe('atlas');
+      // Trust: every project whose folder is there has it.
+      await click(await item('projects', 'web-admin'));
+      ui.openSettings('projects', { row: 'trust' });
+      await there('[data-setting-row="trust"]');
+      expect(head()).toBe('web-admin');
+    } finally {
+      live.mockRestore();
+    }
   }, 30_000);
+
+  it('finds the words of the cards of AI accounts and Projects', async () => {
+    const { index } = await world();
+    const found = (...words: string[]) =>
+      settingRows(
+        index,
+        words,
+        (hit) => hitText(hit, (key) => en[key]),
+        (hit) => en[entryOf(hit.section).label],
+      ).map((r) => `${r.item.section}/${r.item.row ?? ''}`);
+    expect(found('limits')).toEqual(['aiAccounts/limits']);
+    expect(found('sign-in')).toEqual(['aiAccounts/sign-in']);
+    expect(found('continue')[0]).toBe('aiAccounts/continue-in');
+    expect(found('organization')).toEqual(['aiAccounts/', 'aiAccounts/continue-in']);
+    expect(found('copy', 'files')).toEqual(['projects/copy-files']);
+    expect(found('new', 'worktree')).toEqual(['projects/copy-files', 'projects/run']);
+    expect(found('commits')).toEqual(['projects/git-profile']);
+    expect(found('add', 'folder')).toEqual(['projects/']);
+    expect(found('rename')).toEqual(['aiAccounts/', 'projects/']);
+  });
+
+  it('finds every row of the pages that are the same for everyone', async () => {
+    const { index } = await world();
+    const indexed = new Set(index.map((hit) => `${hit.section}/${hit.row ?? ''}`));
+    for (const id of ['general', 'appearance', 'keyboard', 'editor', 'about'] as const) {
+      await page(id);
+      // Rows that read what they show come a moment later.
+      await there(`[data-settings-section="${id}"] [data-setting-row]`);
+      for (let i = 0; i < 20; i++) await settle();
+      const rows = all(`[data-settings-section="${id}"] [data-setting-row]`).map(
+        (el) => el.dataset.settingRow,
+      );
+      expect(rows.length, id).toBeGreaterThan(0);
+      expect(
+        rows.filter((r) => !indexed.has(`${id}/${r}`)),
+        id,
+      ).toEqual([]);
+      ui.closeSettings();
+      await settle();
+    }
+  }, 30_000);
+});
+
+describe('AI accounts', () => {
+  const open = async (id: string) => {
+    ui.openSettings('aiAccounts', { account: id });
+    await there(`[data-settings-section="aiAccounts"] [data-item="${id}"][aria-selected="true"]`);
+    await settle();
+  };
+  const more = () => click($('[data-detail-head] button[aria-haspopup="menu"]'));
+
+  it('the head’s menu: Rename, Sign out, and Remove last, after a line', async () => {
+    await open(ACCOUNT.P);
+    await more();
+    const rows = all('[data-overlay="menu"] [role="menuitem"], [data-overlay="menu"] [role="separator"]');
+    expect(
+      rows.map((el) => (el.getAttribute('role') === 'separator' ? '-' : el.textContent?.trim())),
+    ).toEqual(['Rename', 'Sign out', '-', 'Remove']);
+    await press('Escape');
+  });
+
+  it('a name another account has stays in the field with what is wrong, also when the focus left it', async () => {
+    await open(ACCOUNT.P);
+    await more();
+    const rename = all('[data-overlay="menu"] [role="menuitem"]').find(
+      (el) => el.textContent?.trim() === 'Rename',
+    );
+    await click(rename as HTMLElement);
+    const field = (await there('[data-detail-head] input')) as HTMLInputElement;
+    field.value = 'claude work';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+    field.blur();
+    await settle();
+    expect($('[data-detail-head] [role="alert"]').textContent).toBe(
+      'There is already an account with this name',
+    );
+    expect(($('[data-detail-head] input') as HTMLInputElement).value).toBe('claude work');
+    field.focus();
+    await press('Escape');
+    expect($('[data-detail-head] h3').textContent).toBe('Claude Personal');
+  });
+
+  it('an organization’s rule says where it comes from to the keyboard too', async () => {
+    await open(ACCOUNT.W);
+    const rule = await there('[data-org-rule]');
+    expect(rule.tabIndex).toBe(0);
+    expect(rule.getAttribute('aria-description')).toContain('Managed settings file');
+    expect(rule.hasAttribute('data-tip')).toBe(true);
+  });
 });
 
 describe('General', () => {
@@ -308,7 +501,9 @@ describe('General', () => {
   });
 
   it('is found by Search at its Git rows', () => {
-    const git = SETTINGS_INDEX.filter((hit) => hit.row?.startsWith('git-'));
+    // Without a language, an account or a project: the rows that are the same for everyone.
+    const index = settingsIndex({ languages: null, accounts: [], projects: [] });
+    const git = index.filter((hit) => hit.row?.startsWith('git-'));
     expect(git.map((hit) => [hit.section, hit.row, en[hit.label]])).toEqual([
       ['general', 'git-pull', 'Pull'],
       ['general', 'git-background-fetch', 'Fetch in the background'],
@@ -316,7 +511,7 @@ describe('General', () => {
     // Each row by its own words: a way to pull finds Pull and nothing else.
     const found = (word: string) =>
       settingRows(
-        SETTINGS_INDEX,
+        index,
         [word],
         (hit) => en[hit.label],
         (hit) => en[entryOf(hit.section).label],
@@ -371,13 +566,16 @@ describe('Keyboard', () => {
     await record('search');
     await press('`', { code: 'Backquote', ctrlKey: true });
     expect(row('key-search').textContent).toContain('Used by Terminal');
-    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl K', 'Ctrl `']);
+    // The keys that were pressed show, the ones Replace would take; Cancel brings the old ones back.
+    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl `', 'Ctrl `']);
+    expect(keymap.overrides).toEqual({});
     const action = (text: string) =>
       [...row('key-search').querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === text,
       ) as HTMLElement;
     await click(action('Cancel'));
     expect(row('key-search').textContent).not.toContain('Used by');
+    expect(caps('search')).toBe('Ctrl K');
     // What went away hands the focus to the row's keys.
     expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
     expect(row('key-search').contains(document.activeElement)).toBe(true);
@@ -590,39 +788,6 @@ describe('About', () => {
   });
 });
 
-describe('Tools', () => {
-  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
-    // No account has been read in this file yet.
-    expect(accounts.ready).toBe(false);
-    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
-    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
-      status: 'error',
-      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
-    });
-    try {
-      await page('tools');
-      await new Promise((done) => setTimeout(done, 200));
-      await settle();
-      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
-      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
-      await accounts.load();
-      await settle();
-      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
-      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
-      const again = $('[data-tools-accounts] button');
-      expect(again.textContent?.trim()).toBe('Try again');
-      await click(again);
-      await settle();
-      expect(list).toHaveBeenCalledTimes(2);
-      expect(accounts.failed).toBeNull();
-      expect($('[data-settings-page]').textContent).toContain('No AI accounts');
-    } finally {
-      live.mockRestore();
-      list.mockRestore();
-    }
-  });
-});
-
 describe('a list and the thing chosen in it', () => {
   let seen: string[] = [];
   const log = (what: string) => void seen.push(what);
@@ -680,6 +845,50 @@ describe('a list and the thing chosen in it', () => {
     await press('Enter');
     expect(seen.at(-1)).toBe('save Omega');
     expect($('[data-detail-head] h3').textContent).toBe('Omega');
+  });
+
+  it('leaving the field saves; a name that is wrong or was refused keeps the field and says why', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    tabs()[0]?.focus();
+    await press('F2');
+    const field = () => $('[data-detail-head] input') as HTMLInputElement;
+    const type = async (text: string) => {
+      field().value = text;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    };
+    const leave = async () => {
+      field().focus();
+      field().blur();
+      await settle();
+    };
+    const alert = () => all('[data-detail-head] [role="alert"]').map((el) => el.textContent);
+    await type('taken');
+    await leave();
+    expect([alert(), field().value]).toEqual([['Taken'], 'taken']);
+    expect(seen).not.toContain('save taken');
+    await type('locked');
+    expect(alert()).toEqual([]);
+    await leave();
+    expect([alert(), field().value, seen.at(-1)]).toEqual([['The disk is full'], 'locked', 'save locked']);
+    await type('Omega');
+    await leave();
+    expect([all('[data-detail-head] input'), $('[data-detail-head] h3').textContent]).toEqual([[], 'Omega']);
+  });
+
+  it('a name or a path that is cut shows whole on hover', async () => {
+    const long = 'Alpha of the western office team and of the shared libraries';
+    show(Things, { log, things: [{ id: 'a', name: long }] });
+    await settle();
+    const h3 = $('[data-detail-head] h3');
+    const path = $('[data-detail-head] button span');
+    for (const el of [h3, path]) {
+      vi.spyOn(el, 'scrollWidth', 'get').mockReturnValue(600);
+      vi.spyOn(el, 'clientWidth', 'get').mockReturnValue(300);
+      el.dispatchEvent(new PointerEvent('pointerenter'));
+    }
+    expect([h3.title, path.title]).toEqual([long, 'C:\\things\\a']);
   });
 
   it('says what is missing: nothing yet, or why the list could not be read', async () => {

@@ -227,7 +227,10 @@
       <EmptyState
         title={t('shell.terminal.noShell')}
         actions={[
-          { label: t('shell.terminal.settings'), onclick: () => ui.openSettings('editor', { row: 'shell' }) },
+          {
+            label: t('shell.terminal.settings'),
+            onclick: () => ui.openSettings('editor', { row: 'terminal-shell' }),
+          },
         ]}
       />
     {/if}

@@ -63,7 +63,7 @@ Aligned with the sibling specs as they stood when this one was closed. Theirs, u
 | `components/ProfileAvatar` (26), `sidebar/AccountAvatar` (26) | Round initials | Replace: `AccountAvatar` (square, one letter) |
 | `components/RemoveProjectDialog` (44), `RenameDialog` | From Settings and the side bar | Replace: inline rename, new dialog |
 | `components/chat/TrustDialog.svelte` (318) | What a folder runs, "Trust this folder" | Chat area (CH-2) restyles; AS-4 adds "Stop trusting" |
-| `components/worktrees/WorktreeChip`, `CreateWorktreeDialog` | Home chip, create dialog | Chip removed (2.14); dialog stays |
+| `components/worktrees/WorktreeChip`, `CreateWorktreeDialog` | Home chip, create dialog | Both removed: the chip (2.14), the dialog for GT-2's `NewWorktreeDialog` |
 
 ### 1.2 Stores and state
 
@@ -113,7 +113,7 @@ TS: `accounts/{accounts 437, c5 203, home 115, resolve 319}.test.ts`, `attention
 | Part | Size, colour, words |
 |---|---|
 | Scrim, window | DS `Window`: scrim over the whole window, title bar too; 1040 x 720 centred, `min(1040px, 100vw - 48px)` x `min(720px, 100vh - 48px)`; `ground`, border 1 `lineStrong`, radius 14, shadow `0 24px 70px rgb(0 0 0/45%)`; appears without motion; overlay kind `sheet` (the browser freezes) |
-| Menu | 216 wide, `side`, right border 1 `line`, padding 18 10. "Settings" 17/600, -0.01em, padding 2 10 16. Rows 30, radius 6, padding 0 10, gap 9, icon 15, `textNav`; hover `hover`; open section `selected` + `text`. Rows 1 px apart, groups 14 px apart |
+| Menu | 216 wide, `side`, right border 1 `line`, padding 18 10. "Settings" 17/600, -0.01em, padding 2 10 16. Rows 30, radius 6, padding 0 10, gap 9, icon 15, `textNav`; hover `hover`; open section `selected` + `text`. Rows 1 px apart, groups 15 px apart (14 and the 1 px between rows, as drawn) |
 | Groups | General `gear`, Appearance `sun`, Keyboard `list` / AI accounts `spark`, Git profiles `branch` / Projects `folder`, Tools `plug`, Permissions `shield` / Editor and terminal `term`, Browser `globe`, About `book` |
 | Head of the content | 48 high, padding 0 12, right: X 30 x 30, icon 17, `textMuted`, "Close settings" |
 | Page | padding 0 34 10, own scroll, inner gap 22, padding-bottom 30. h3 21/600, -0.015em; actions of the page right of it, the head as high as the tallest of them (26 or 32, `actionSize`), also while they are not there yet |
@@ -155,7 +155,7 @@ Behaviour:
 
 - Head action `gh2` small "Reset" (disabled without changes; back to defaults at once, notice "Shortcuts reset" + Undo).
 - Cards "Everywhere" (New chat, Search, Left side, Right side, Terminal, Git, Browser, Find a file, Next chat that needs you) and "In a chat" (Send, New line, Allow once, Deny, Stop): the groups of `keys/actions.ts`, in its order. Caps: 12/500, 20 high, padding 0 7, min-width 22, r4, `selected`, inset bottom line `lineStrong`, gap 4, labels from `keyboard.getLayoutMap()` (physical key, the user's letter).
-- A click (or Enter) on the caps starts recording: "Press keys" in `textMuted` with a 1 px `lineStrong` border; Esc ends, Backspace clears ("None"), any other chord goes to `keymap.set`. Conflict: second line "Used by Terminal" `attentionText` + `gh2` "Replace" (the other becomes None) and "Cancel". Refused: "Needs Ctrl or Alt" / "Windows keeps this one". Changed rows show no mark; Reset is the one way back.
+- A click (or Enter) on the caps starts recording: "Press keys" in `textMuted` with a 1 px `lineStrong` border; Esc ends, Backspace clears ("None"), any other chord goes to `keymap.set`. Conflict: second line "Used by Terminal" `attentionText` + `gh2` "Replace" (the other becomes None) and "Cancel"; the caps show the keys that were pressed until then, Cancel brings the old ones back. Refused: "Needs Ctrl or Alt" / "Windows keeps this one". Changed rows show no mark; Reset is the one way back.
 - While recording nothing else acts on keys (`keymap.recording = true`).
 - Terminal rule and fixed aliases are the shell's; not shown.
 
@@ -165,11 +165,11 @@ List: accounts by creation (avatar 28, name), then "Link account". Detail of the
 
 | Part | States |
 |---|---|
-| Head | avatar 44; label; sub line "Claude Max" (provider and plan; provider alone while the plan is unknown); dots menu: Rename, Sign out, Remove. Rename edits the h3 in place (Enter or blur saves, Esc cancels; "There is already an account with this name" below in `errorText`) |
-| Sign-in | "Signed in until Dec 24" (the earlier of the CLI's date and that date minus 3 days; from 10 days before in `attentionText`), "Signed in" without a date (Codex); `se` "Sign in again". Second line (U9) "Same sign-in as Claude Work". Signed out or never: "Signed out" `attentionText` + `pr` "Sign in". Wrong kind: "Signed in with an API key, not a subscription" `attentionText` + "Sign in again". Other person: "This is another account now" `attentionText` + `se` "Use it" (dialog: "Claude Personal is signed in as another account now. Its earlier chats stay readable and cannot continue here." Cancel, "Use it") and `gh2` "Sign in again". Running: the steps of 2.6 inside the card. Check failed: "The sign-in could not be checked" + reason + "Try again". Program missing or too old: PC's card "Program" (2.7.4). Adopted default: second line "Shared with your terminal" |
+| Head | avatar 44; label; sub line "Claude Max" (provider and plan; provider alone while the plan is unknown); dots menu: Rename, Sign out, Remove. Rename edits the h3 in place, at its size (Enter or blur saves, Esc cancels; "There is already an account with this name" or "Not saved: <reason>" in `errorText` in the place of the sub line, the field staying open with it until the next change) |
+| Sign-in | "Signed in until Dec 24" (a date in another year with its year, "Nov 24, 2027"; the earlier of the CLI's date and that date minus 3 days; from 10 days before in `attentionText`), "Signed in" without a date (Codex); `se` "Sign in again". Second line (U9) "Same sign-in as Claude Work". Signed out or never: "Signed out" `attentionText` + `pr` "Sign in". Wrong kind: "Signed in with an API key, not a subscription" `attentionText` + "Sign in again". Other person: "This is another account now" `attentionText` + `se` "Use it" (dialog: "Claude Personal is signed in as another account now. Its earlier chats stay readable and cannot continue here." Cancel, "Use it") and `gh2` "Sign in again". Running: the steps of 2.6 inside the card. Check failed: "The sign-in could not be checked" + reason + "Try again". Program missing or too old: PC's card "Program" (2.7.4). Adopted default: second line "Shared with your terminal" |
 | Limits | one row per window in the order 5 hours, Week, then scoped ones ("Week, Opus"), "Extra usage". `ProgressBar` 120, fill `textMuted`, over 80 % `attentionFill`; value 42 px right, tabular. Second line only over 80 % or at the limit: "Resets at 21:00" (today), "Resets on Friday" (within 6 days), "Resets on Dec 24". No figure but allowed: bar empty, value "-". Reset passed since: bar empty, "-", second line "Reset on Friday". Nothing stored: two skeleton rows while reading, then "Not reported yet" + `se` "Check". Figures older than 6 h or with a passed reset add a last row "Last seen at 19:40" + `gh2` "Check" (spinner while asking). Failed: "Limits could not be read: <reason>" + "Try again". Signed out: the card is hidden. Provider without limits: "Not reported by <program>" |
 | Program, Windows sandbox | only while something is wrong or not set up: PC 2.7 (4, 5) |
-| Organization rules | only when a managed policy applies: one row per rule, words of 6.5 (5), e.g. "Auto mode and bypass are off"; sources as tooltip; a blocked version in `errorText` |
+| Organization rules | only when a managed policy applies: one row per rule, words of 6.5 (5), e.g. "Auto mode and bypass are off"; sources as tooltip (a row with sources is a stop of Tab that shows it on focus); a blocked version in `errorText` |
 | Chats may continue in | only for organization accounts: the other accounts (avatar 22, name, switch, off); none: row "No other account" |
 
 States: no account at all: list has only "Link account", detail shows "No AI account yet" `textMuted`. A signed-out account has "Signed out" 12.5 under its name in the list. While a chat of the account runs, opening the page reads fresh figures through it, at most once a minute (Codex: its app-server, by view proof).
@@ -184,7 +184,7 @@ Frame: `Dialog sm`; tiles (`ChoiceTiles`, 2 columns, gap 8, padding 10 12, gap 1
 |---|---|
 | Program looked for, missing, too old | in place of the Name card: PC 2.5 ("Codex is not installed" + `se` "How to install", "Choose a file"); Sign in disabled |
 | Waiting | spinner 16, "Finish signing in in your browser"; after 20 s a second line "The browser did not open?" with `gh2` "Open again" and "Use a console" (Claude) or "Use a code" (Codex). Button: Cancel |
-| Console | dialog 820 wide, terminal 776 x 420 (DS terminal theme), "Finish the sign-in here"; never recorded or parsed; Cancel |
+| Console | dialog 820 wide, terminal 776 x 420 (DS terminal theme), "Finish the sign-in here"; never recorded or parsed; Cancel. The console has the focus and every key but Esc, which cancels as Cancel does |
 | Code, port taken, timed out | PC 2.5 |
 | Checking | spinner, "Checking the sign-in"; Cancel |
 | Not finished | "The sign-in did not finish" + `pr` "Try again", `gh2` "Use a console" / "Use a code" |
@@ -224,7 +224,7 @@ Language row: not installed → `se` "Install" → dialog (440) "Install basedpy
 ### 2.9 `sdata`: About
 
 - Head row, gap 16: mark 46; "Monolith 0.1.0" 17/600; "Not affiliated with the AI providers it works with" `textMuted`; `se` 32 "Check for updates". Debug builds add "Development build" to the sub line. Check: spinner + "Checking"; sub line becomes "This is the newest version" / "0.2.0 is available" (button "Open the download page" → link dialog) / "No answer: <reason>" `errorText` (button "Try again"). No feed in the build: no button (A18).
-- Programs: Claude Code, Codex, Git, GitHub CLI, GitLab CLI (48 px rows with a button, else 42). Version right, `textMuted` tabular, tooltip = path. Missing: `se` "How to install" (link dialog with the vendor's page). Too old: "0.160.0, needs 0.171.0" `attentionText` + "How to update". Found but silent: "Version unknown". Provider rows have a dots menu "Choose a file", "Use the found one", "Show in folder" (PC 2.7). Read again each time the page opens (spinner in the value's place).
+- Programs: Claude Code, Codex, Git, GitHub CLI, GitLab CLI (48 px rows with a button, else 42). Version right, `textMuted` tabular, tooltip = path (the version is a stop of Tab that shows it). Missing: `se` "How to install" (link dialog with the vendor's page). Too old: "0.160.0, needs 0.171.0" `attentionText` + "How to update". Found but silent: "Version unknown". Provider rows have a dots menu "Choose a file", "Use the found one", "Show in folder" (PC 2.7). Read again each time the page opens (spinner in the value's place).
 - Folders: "Chats and settings", "Logs", "Third-party licenses" (U3); `gh2` "Open".
 - Problems (U5): one row per problem of `stores/problems` level `about` (and `dev` in debug builds), with its one action.
 
@@ -350,7 +350,7 @@ i18n keys go with their last user; AS-2 adds a test that every key of `accounts.
 | `components/settings/SettingsWindow.svelte` | DS `Window` + menu + page host, Esc and outside rules, focus return; mounted by `APP_DIALOGS` while `ui.settings.open` |
 | `SettingsNav.svelte` `{ section, onselect }`, `SettingsPage.svelte` `{ title, actions?, actionSize?, children }`, `MasterDetail.svelte` `{ items, selected, onselect, add: { label, run }, item, detail, empty }`, `DetailHead.svelte` `{ media, title, sub?, mono?, rename?: { value, max, validate, save }, menu }`, `RowState.svelte` (busy, failed + "Try again" in a `SettingRow`) | on DS primitives; used by Git profiles, Projects, AI accounts |
 | `components/settings/sections.ts` | `SETTINGS: readonly { id, group: 0 \| 1 \| 2 \| 3, icon, label, view: () => Promise<Component>, list?: boolean }[]` (lazy; other areas replace one line); test: order, ids, every id has a view |
-| `lib/settings/index.ts` | `SETTINGS_INDEX: readonly { section, row?, label, words? }[]` for Search |
+| `lib/settings/index.ts` | `settingsIndex(world): { section, row?, label, name?, place?, words? }[]` for Search: every row of the pages that are the same for everyone (General, Appearance, Keyboard, the terminal's shell as `terminal-shell`, About's programs and folders), a row per language the manager reports, and the cards of AI accounts and Projects while some account or project has them, each opened at one that has it |
 | `components/settings/{general/GeneralPage, AppearancePage, KeyboardPage, KeyRecorder, accounts/AccountsPage, projects/ProjectsPage, EditorPage, LanguageRow, AboutPage, ProgramRow}.svelte` | 2.2-2.9 |
 
 `stores/settings.svelte.ts`:

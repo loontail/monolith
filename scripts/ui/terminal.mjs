@@ -82,12 +82,12 @@ export const scenes = {
       ['true', 'No shell was found'],
     );
     await page.locator('[data-terminal-place]').getByRole('button', { name: 'Editor and terminal' }).click();
-    await page.locator('[data-setting-row="shell"]').waitFor();
+    await page.locator('[data-setting-row="terminal-shell"]').waitFor();
     await pause(page, 300);
     same(
       'Settings at the shell',
       await page.evaluate(() => {
-        const row = document.querySelector('[data-setting-row="shell"]');
+        const row = document.querySelector('[data-setting-row="terminal-shell"]');
         const tab = document.querySelector('[data-settings] [role="tab"][aria-selected="true"]');
         return [tab?.textContent?.trim(), row?.contains(document.activeElement), row?.hasAttribute('data-lit')];
       }),

@@ -3,8 +3,9 @@
 // chats; each area adds what it shows of these in its own `reference` hook (registry.ts): Git
 // its repositories, Files its trees, Context its servers, the browser its pages.
 //
-// The picture's clock reads about 19:30: scripts/ui sets it, so "until 21:00" and "20:15" are
-// ahead of it. Nothing here is real data; paths use placeholders.
+// The picture's clock reads about 19:30 on a Tuesday: scripts/ui sets the day and the time
+// (`CLOCK`), so "until 21:00" and "20:15" are ahead of it and the next Friday is within the week
+// ("Resets on Friday"). Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
 import type { AccountPlan, InteractionRequest, PlanWindow, TaskOutputView } from '$lib/runtime/types';

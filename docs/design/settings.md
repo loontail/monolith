@@ -11,7 +11,7 @@ Built by AS-1 from [redesign/accounts-settings.md](redesign/accounts-settings.md
 - **A row of one setting** is `SettingSwitch` or `SettingChoice { setting, row, label }`: optimistic, back on a failed save, second line "Not saved: <reason>" until the next change. Rows of General that are settings and nothing else are entries in `lib/settings/general.ts`; a row is there once its effect is.
 - **A page about an account** (Tools, Permissions) has `AccountSelect` (`components/accounts`) beside its title and reads `settingsAccount.current`; `focus.account` picks it. What changes the user's own setup (an account without a folder of its own, as `extcli::is_own_setup` says) asks first: `ownSetup.allows(id)`, then pass `ownSetupConfirmed`. Settings files are edited only through the core's `settings_files::edit` (ADR 0032).
 - **A row of data the page reads itself** is `RowState`: a spinner after 150 ms, "<what> could not be read" with the reason and "Try again", busy while it reads again; once read, its control, or the first one of its card, takes the focus "Try again" had.
-- **Search** reads `lib/settings/index.ts` `SETTINGS_INDEX`; a test opens every row of it.
+- **Search** reads `lib/settings/index.ts` `settingsIndex(world)`: the sections (with the words of their heads' menus), every row of the pages that are the same for everyone (General, Appearance, each rebindable key of Keyboard, the terminal's shell as `terminal-shell`, About's programs and folders), a row per language the manager reports on this PC (`lsp_overview`, read when Search opens; by its own name with "Languages" beside it), and the cards of AI accounts (Sign-in, Limits, Chats may continue in) and of Projects (Git profile, Copy files, Run, Browser profile, Trust) while some account or project has them. Such a row opens at the account or project shown when it has the card, else at the first that has it (`accountWith`, `projectHas`; whether a project is in a repository is read first). A test opens every row of the reference's world, one finds every row of the pages that are the same for everyone in it. Git profiles are found by their section.
 
 ## The values
 
@@ -24,7 +24,6 @@ The core's list is `settings.rs` `SettingKey` (`ALL`, `validate`, `default_flag`
 | `ui.theme`, `ui.textSize`, `ui.codeFont`, `ui.keymap` | theme.svelte.ts, keys/actions.ts | `dark`, `normal`, `geistMono`, `{}` |
 | `chat.defaultPermission` | `default`, `acceptEdits`, `plan`, `auto`, never bypass | `default` |
 | `chat.thinkingSummaries`, `chat.checklist` | bool | off, on |
-| `chat.archiveAfterDays` (CH-4) | 0, 7, 30, 90 | 30 |
 | `git.pull` (GT-3), `git.backgroundFetch` (GT-3) | `merge` or `rebase`; bool | `rebase`, off |
 | `editor.autosave`, `editor.formatOnSave` (AS-4; ADR 0031) | bool | on, off |
 | `terminal.defaultShell` | `auto` or a shell kind | `auto` |

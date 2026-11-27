@@ -53,7 +53,7 @@ export function signInRow(view: View, now: number): SignInRow {
       const until = signedInUntil(view);
       if (until === null) return row('account.signIn.in', { tone: 'fg' });
       return row('account.signIn.until', {
-        params: { date: date(until) },
+        params: { date: date(until, now) },
         until,
         tone: now >= until - WARN_MS ? 'attention' : 'fg',
       });

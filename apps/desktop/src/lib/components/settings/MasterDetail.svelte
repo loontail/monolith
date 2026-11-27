@@ -110,7 +110,7 @@
 </script>
 
 {#snippet rows()}
-  <!-- Beside the list of tabs, which holds tabs only. -->
+  <!-- The bars stand beside the list of tabs, which holds tabs only. -->
   {#if loading && items.length === 0}
     <Late>
       <div class="px-2.5 py-3" data-master-loading><Skeleton lines={3} label={t('ui.loading')} /></div>

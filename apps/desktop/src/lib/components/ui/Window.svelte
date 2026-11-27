@@ -16,6 +16,7 @@
     open = $bindable(false),
     title,
     label,
+    closeLabel,
     nav,
     children,
     onclose,
@@ -94,7 +95,7 @@
               <!-- The last stop of the Tab key, above the page. -->
               <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
                 <IconButton
-                  label={`${t('ui.close')} ${title}`}
+                  label={closeLabel ?? t('ui.close')}
                   icon={X}
                   tip="left"
                   onclick={() => onclose('button')}

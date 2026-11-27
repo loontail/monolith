@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
 import { SETTINGS_SECTIONS, isSection, type SettingsSection } from '$lib/settings/sections';
 import { entryOf, SETTINGS, SETTINGS_ICONS } from './sections';
@@ -57,6 +57,13 @@ describe('the sections of Settings', () => {
 
   // One test a page: each import has its own time, so a busy machine's cold transform of one
   // page's graph does not spend the others' (the import of all ten in one test timed out under load).
+  // The stores every page reads are a graph of their own, the largest: they are transformed first,
+  // with the time a busy machine takes for them (the first page alone ran out of its 30 s in a full
+  // run with other slots at work).
+  beforeAll(async () => {
+    await import('$lib/stores');
+  }, 120_000);
+
   it.each(SETTINGS.map((entry) => [entry.id, entry] as const))(
     'load the page of %s',
     async (_id, entry) => {

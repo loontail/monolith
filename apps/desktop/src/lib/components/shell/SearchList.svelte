@@ -34,8 +34,8 @@
   import type { FileRow } from '$lib/search/files';
   import { FileFinder } from '$lib/search/finder.svelte';
   import { MessageFinder } from '$lib/search/messages.svelte';
-  import { SETTINGS_INDEX, type SettingsHit } from '$lib/settings/index';
-  import { app, keymap, layout, sessions, ui } from '$lib/stores';
+  import { accountFacts, hitText, projectFacts, settingsIndex, type SettingsHit } from '$lib/settings/index';
+  import { accounts, app, keymap, layout, lsp, sessions, ui, worktreeSetup } from '$lib/stores';
   import { SEARCH_SCOPES, type SearchScope } from '$lib/stores/ui.svelte';
   import { openFile } from '$lib/workspace/open';
   import { entryOf, SETTINGS_ICONS } from '../settings/sections';
@@ -168,10 +168,22 @@
   let shownCommandRows = $derived(commands.slice(0, cap));
 
   const sectionOf = (hit: SettingsHit) => t(entryOf(hit.section).label);
+  // The rows the pages have now: the languages the manager reports (a local read), the cards of the
+  // accounts and projects there are.
+  void lsp.ensure();
+  let index = $derived(
+    settingsIndex({
+      languages: lsp.overview?.languages.map((l) => l.id) ?? null,
+      accounts: accounts.live.map(accountFacts),
+      projects: app.projects.map((p) =>
+        projectFacts(p, worktreeSetup.of(p.id), worktreeSetup.failed.has(p.id)),
+      ),
+    }),
+  );
   let settings = $derived(
     !looksIn('settings') || (empty && scope === 'all')
       ? []
-      : settingRows(SETTINGS_INDEX, words, (hit) => t(hit.label), sectionOf),
+      : settingRows(index, words, (hit) => hitText(hit, t), sectionOf),
   );
   let shownSettings = $derived(settings.slice(0, cap));
 
@@ -371,11 +383,13 @@
           <PickList.Item
             value={`setting:${item.section}/${item.row ?? ''}`}
             icon={SETTINGS_ICONS[item.section]}
-            label={t(item.label)}
+            label={hitText(item, t)}
             {match}
             onselect={() => ui.openSettings(item.section, item.row ? { row: item.row } : null)}
           >
-            {#snippet right()}{#if item.row}<span>{sectionOf(item)}</span>{/if}{/snippet}
+            {#snippet right()}{#if item.row}<span>
+                  {item.place ? t(item.place) : sectionOf(item)}
+                </span>{/if}{/snippet}
           </PickList.Item>
         {/each}
         {#if scope === 'all' && settings.length > shownSettings.length}{@render more('settings')}{/if}

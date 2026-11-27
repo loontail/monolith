@@ -137,7 +137,10 @@
     value: project.name,
     max: MAX_NAME,
     validate: nameProblem,
-    save: (name) => projects.rename(project.id, name, true),
+    save: async (name) => {
+      const refused = await projects.rename(project.id, name, true);
+      return refused === null ? null : t('settings.state.notSaved', { reason: refused });
+    },
   }}
 >
   {#snippet media()}<Folder size={30} />{/snippet}

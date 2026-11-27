@@ -5,8 +5,12 @@
 
 /** The window the pictures show, without the one pixel of border around it. */
 export const WINDOW = { width: 1440, height: 900 };
-/** What the clock reads in them: "until 21:00" and "20:15" are ahead of it. */
-export const CLOCK = { hours: 19, minutes: 30 };
+/**
+ * What the clock reads in them, the day too, so that a scene says the same on any day: "until
+ * 21:00" and "20:15" are ahead of it, the week's "Resets on Friday" is within six days of the
+ * Tuesday, "Signed in until Dec 24" more than ten days ahead.
+ */
+export const CLOCK = { year: 2026, month: 11, day: 24, hours: 19, minutes: 30 };
 
 // ---- What the window shows in them: flags of the dev mocks, besides `ref` ----
 

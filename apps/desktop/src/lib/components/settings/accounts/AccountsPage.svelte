@@ -15,6 +15,8 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
   import type { ProfileView } from '$lib/runtime/types';
+  import { accountFacts, accountWith } from '$lib/settings/index';
+  import type { SettingsFocus } from '$lib/settings/sections';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
   import AccountMark from '../../accounts/AccountMark.svelte';
   import ContinueRules from '../../accounts/ContinueRules.svelte';
@@ -55,6 +57,24 @@
   });
 
   let shown = $derived((rows.find((row) => row.id === chosen) ?? rows[0])?.id ?? null);
+
+  // Opened at a card not every account has (Search): at an account that has it, once.
+  let placed: SettingsFocus | null = null;
+  $effect(() => {
+    const focus = ui.settings.focus;
+    if (!focus?.row || focus.account || focus === placed) return;
+    const id = accountWith(
+      focus.row,
+      untrack(() => shown),
+      rows.map((row) => ({ id: row.id, facts: accountFacts(row.view) })),
+    );
+    if (id === undefined) return;
+    placed = focus;
+    untrack(() => {
+      if (id !== shown) choose(id);
+    });
+  });
+
   $effect(() => {
     if (shown !== null) void policy.ensure(shown);
   });
@@ -81,7 +101,9 @@
   async function rename(id: string, label: string): Promise<string | null> {
     const refused = await accounts.rename(id, label);
     if (refused === null) return null;
-    return refused.code === 'labelTaken' ? t('account.label.takenHere') : refused.message;
+    return refused.code === 'labelTaken'
+      ? t('account.label.takenHere')
+      : t('settings.state.notSaved', { reason: refused.message });
   }
 
   const from = (rule: OrgRule): string =>
@@ -132,6 +154,7 @@
         {#if view.signIn !== 'signedOut' && view.signIn !== 'needsSignIn'}
           <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.signOut')}</Menu.Item>
         {/if}
+        <Menu.Divider />
         <Menu.Item danger onselect={() => accounts.ask('remove', id)}>{t('account.remove')}</Menu.Item>
       {/snippet}
     </DetailHead>
@@ -172,12 +195,15 @@
         data-settings-group="organization-rules"
       >
         {#each rules as rule (rule.text)}
+          <!-- Where it comes from: on hover, and for the keyboard on the row's focus. -->
           <Tip text={from(rule)} off={rule.sources.length === 0}>
             {#snippet children({ props })}
               <SettingRow
                 {...props}
                 label={t(rule.text, rule.params)}
                 tone={rule.tone}
+                tabindex={rule.sources.length > 0 ? 0 : undefined}
+                class="focus-inset"
                 data-org-rule={rule.text}
               />
             {/snippet}

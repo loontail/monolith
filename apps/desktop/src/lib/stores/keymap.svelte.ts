@@ -173,7 +173,12 @@ export class KeymapStore {
   /** The caps to show for an action (an empty list: it has no chord). */
   caps(id: ActionId): string[] {
     const bound = this.chord(id);
-    return bound ? capsOf(bound, this.#labels) : [];
+    return bound ? this.chordCaps(bound) : [];
+  }
+
+  /** The caps of any chord (one that was pressed), with the user's letters. */
+  chordCaps(pressed: Chord): string[] {
+    return capsOf(pressed, this.#labels);
   }
 
   /** Something is bound differently than it came. */

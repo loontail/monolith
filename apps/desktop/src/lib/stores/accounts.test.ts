@@ -37,6 +37,41 @@ function world(views: ProfileView[]) {
   return { store, profiles, link, reloadSessions };
 }
 
+describe('reading the accounts', () => {
+  it('shows the answer of the last read: an earlier one that comes later is no news', async () => {
+    const w = world([]);
+    const answers: ((views: ProfileView[]) => void)[] = [];
+    w.profiles.list.mockImplementation(
+      () => new Promise((resolve) => answers.push((views) => resolve(ok(views)))),
+    );
+    // Two switches turned at once: each change is followed by a read.
+    let firstDone = false;
+    const first = w.store.reload().then(() => (firstDone = true));
+    const second = w.store.reload();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.([view('work1234', { continueTo: ['home5678', 'clnt9012'] })]);
+    await second;
+    answers[0]?.([view('work1234', { continueTo: ['home5678'] })]);
+    await first;
+    expect(firstDone).toBe(true);
+    expect(w.store.view('work1234')?.continueTo).toEqual(['home5678', 'clnt9012']);
+  });
+
+  it('a read from before a rename does not put the old name back', async () => {
+    const w = world([view('work1234')]);
+    await w.store.load();
+    let answer: (views: ProfileView[]) => void = () => undefined;
+    w.profiles.list.mockImplementationOnce(() => new Promise((resolve) => (answer = (v) => resolve(ok(v)))));
+    const read = w.store.reload();
+    const renamed = { ...view('work1234'), profile: { id: 'work1234', label: 'Claude Work' } } as ProfileView;
+    vi.spyOn(w.profiles, 'rename').mockResolvedValueOnce(ok(renamed));
+    expect(await w.store.rename('work1234', 'Claude Work')).toBeNull();
+    answer([view('work1234')]);
+    await read;
+    expect(w.store.view('work1234')?.profile.label).toBe('Claude Work');
+  });
+});
+
 describe('the account dialogs', () => {
   it('stop the running chats only with "Yes"', async () => {
     const w = world([view('work1234', { runningSessions: 2 })]);

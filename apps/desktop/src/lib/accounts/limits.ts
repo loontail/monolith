@@ -18,7 +18,7 @@ export type LimitState =
 /** From here on a window is worth a word, %. */
 export const LOW = 80;
 /** Figures this old are said to be, ms. */
-export const OLD_MS = 6 * 60 * 60 * 1000;
+const OLD_MS = 6 * 60 * 60 * 1000;
 
 const MODEL_WINDOWS: ReadonlySet<string> = new Set(['seven_day_opus', 'seven_day_sonnet', 'model_scoped']);
 /** What other programs use of the account: no chat waits for it. */
@@ -30,7 +30,7 @@ const isGeneral = (w: PlanWindow): boolean =>
   !isExtra(w) && !MODEL_WINDOWS.has(w.window) && w.window !== APPS_WINDOW;
 
 /** The window has reset since it was reported: its figure says nothing any more. */
-export const isPast = (w: PlanWindow, now: number): boolean => w.resetsAt !== null && w.resetsAt <= now;
+const isPast = (w: PlanWindow, now: number): boolean => w.resetsAt !== null && w.resetsAt <= now;
 
 /** The CLI refuses: it said so, or an answer without a status says that all is used. */
 export const refuses = (w: PlanWindow): boolean =>
@@ -65,7 +65,7 @@ export function limitText(state: LimitState, now: number, t: Translate): string 
   const near = nearness(until, now);
   if (near === 'today') return t('limit.until', { time: clock(until) });
   if (near === 'week') return t('limit.until', { time: `${weekday(until, 'short')} ${clock(until)}` });
-  return t('limit.until', { time: date(until) });
+  return t('limit.until', { time: date(until, now) });
 }
 
 // ---- The rows of Settings ----
@@ -114,7 +114,7 @@ function windowName(w: PlanWindow, t: Translate): string {
 function moment(ts: number, now: number, at: MessageKey, on: MessageKey, t: Translate): string {
   const near = nearness(ts, now);
   if (near === 'today') return t(at, { time: clock(ts) });
-  return t(on, { day: near === 'week' ? weekday(ts, 'long') : date(ts) });
+  return t(on, { day: near === 'week' ? weekday(ts, 'long') : date(ts, now) });
 }
 
 /** A figure that is not all never reads as all. */

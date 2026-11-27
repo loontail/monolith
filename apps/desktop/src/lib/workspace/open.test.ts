@@ -12,7 +12,7 @@ import { loadDoc } from './editor/buffer';
 import { BUFFER_SERVICES } from './editor/services';
 import { files } from './files';
 import type { Resolved } from './links';
-import { jumps, nameOf, openFile, openResolved } from './open';
+import { jumps, nameOf, openFile, openPicked, openResolved } from './open';
 import { recentFiles } from './quickOpen';
 
 const target = (path: string, base = 'C:\\src\\p1'): TabTarget => ({
@@ -102,6 +102,33 @@ describe('a file', () => {
   it('is named by its own last part, also when it was picked', () => {
     expect(nameOf(target('src/a.rs'))).toBe('a.rs');
     expect(nameOf(target('', 'D:\\notes\\todo.txt'))).toBe('todo.txt');
+  });
+
+  it('that was picked opens anew where its tab of an earlier run said it was gone', async () => {
+    const licences = {
+      id: 'r9',
+      kind: 'pick',
+      name: 'THIRD-PARTY.txt',
+      path: 'C:\\Program Files\\Monolith\\THIRD-PARTY.txt',
+      readOnly: true,
+      isFile: true,
+      fileBase: '',
+      thumbBase: '',
+    } as RootInfo;
+    // The tab came back with the layout, before its root was there.
+    const id = openFile(target('', licences.path), null, { keep: true }) ?? '';
+    const stale = files.open(layout.active);
+    if (!stale) throw new Error('no doc');
+    stale.status = 'gone';
+    await openPicked(licences, 'p1');
+    const fresh = files.open(layout.active);
+    expect(layout.active.id).toBe(id);
+    expect(layout.tabs.filter((t) => t.id === id)).toHaveLength(1);
+    expect(fresh).not.toBe(stale);
+    expect(fresh?.status).toBe('loading');
+    // A tab that shows the file stays as it is.
+    await openPicked(licences, 'p1');
+    expect(files.open(layout.active)).toBe(fresh);
   });
 });
 

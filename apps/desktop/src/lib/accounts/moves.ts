@@ -23,7 +23,7 @@ export interface MovedRow<M extends MoveLike> {
  * The chat's last move while it can be taken back: pending, no message followed it (`answered`:
  * the conversation shows one after it), and the account it came from is still there.
  */
-export function pendingMove<M extends MoveLike>(
+function pendingMove<M extends MoveLike>(
   row: MovedRow<M>,
   there: (id: ProfileId) => boolean,
   answered = false,

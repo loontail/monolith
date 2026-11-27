@@ -50,6 +50,7 @@
   labelTone="plain"
   density="settings"
   data-settings-group="limits"
+  data-setting-row="limits"
   data-limits={rows.length}
 >
   {#if !limits.loaded}

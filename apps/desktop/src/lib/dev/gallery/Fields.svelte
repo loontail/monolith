@@ -61,6 +61,8 @@
     aria-label="Bare, among controls"
     placeholder="or say what to do instead"
   />
+  <!-- A page's title renamed in place (a thing's head in Settings). -->
+  <Input bare="line" size="page" class="w-[220px]" aria-label="Title, renamed" value="Claude Personal" />
   <Input class="w-[220px]" aria-label="Address" value="localhost:5173">
     {#snippet leading()}<Globe size={15} class="shrink-0 text-muted" />{/snippet}
     {#snippet trailing()}<span class="text-label text-muted">Web</span>{/snippet}
