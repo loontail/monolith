@@ -15,7 +15,7 @@
   } from '$lib/components/ui';
   import { Copy, ExternalLink, File, FolderOpen, RotateCcw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { ExternalTarget } from '$lib/ipc/bindings';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainPlace } from '$lib/layout/title';
@@ -32,12 +32,12 @@
     languageText,
     positionText,
     relativeOf,
+    serverRowText,
   } from '$lib/workspace/fileFacts';
   import { reopenDoc } from '$lib/workspace/files';
   import type { Indentation } from '$lib/workspace/indent';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { servedLanguage } from '$lib/workspace/lsp/languages';
-  import type { LspServer } from '$lib/workspace/lsp/server.svelte';
   import { openFile } from '$lib/workspace/open';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { filePath } from '../shell/paths';
@@ -159,15 +159,6 @@
 
   // ---- The language server ----
 
-  const SERVER: Readonly<Record<LspServer['status'], MessageKey | null>> = {
-    starting: 'file.pop.server.starting',
-    restarting: 'file.pop.server.starting',
-    running: null,
-    crashed: 'file.pop.server.stopped',
-    failed: 'file.pop.server.stopped',
-    stopped: 'file.pop.server.stopped',
-  };
-
   let clients = $derived(activeLsp.clients);
   let entry = $derived(clients?.entryKeyOf(doc.key) ?? null);
   let served = $derived(clients?.stateOf(doc.key) ?? null);
@@ -175,27 +166,7 @@
   /** The catalog's language of the file, and what the manager says of it (Settings). */
   let catalogLanguage = $derived(servedLanguage(doc.name)?.language ?? null);
   let view = $derived(catalogLanguage ? lsp.language(catalogLanguage) : null);
-  let serverText = $derived.by((): string | null => {
-    if (!catalogLanguage || !view) return null;
-    if (view.state === 'notInstalled' || served?.kind === 'notConfigured')
-      return t('file.pop.server.missing');
-    if (!view.on || served?.kind === 'off') return t('file.pop.server.off');
-    if (!served) return null;
-    if (server) {
-      const key = SERVER[server.status];
-      return key ? t(key) : server.name;
-    }
-    switch (served.kind) {
-      case 'checking':
-        return t('file.pop.server.starting');
-      case 'untrusted':
-        return t('file.pop.server.untrusted');
-      case 'needsReview':
-        return served.preview.launch.name;
-      default:
-        return t('file.pop.server.stopped');
-    }
-  });
+  let serverText = $derived(serverRowText(view, served));
 
   /** Settings, Editor and terminal, at the file's language. */
   function languageSettings(): void {

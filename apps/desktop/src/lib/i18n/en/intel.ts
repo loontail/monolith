@@ -51,6 +51,7 @@ export const intel = area(['intel.', 'lsp.', 'problems.', 'references.'], {
   'lsp.msg.actionsFailed': 'Code actions failed: {reason}',
   'lsp.msg.noActions': 'No code actions here.',
   'lsp.msg.notRunning': 'The language server is not running.',
+  'lsp.msg.startFailed': '{server} did not start: {reason}',
   'lsp.rename.label': 'Rename to',
   'lsp.rename.preview': 'Preview',
 

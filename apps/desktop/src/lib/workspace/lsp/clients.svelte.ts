@@ -53,8 +53,8 @@ export type FolderState =
   | { kind: 'untrusted'; preview: LaunchPreview }
   /** Its program lies in the folder: it waits for the user's Review (strip 14). */
   | { kind: 'needsReview'; preview: LaunchPreview }
-  /** It could not be looked at or started; `name` is its server's where it is known. */
-  | { kind: 'error'; code: string; message: string; name: string | null }
+  /** It could not be looked at, or its Start failed: it never ran. */
+  | { kind: 'error'; code: string; message: string }
   | { kind: 'server'; server: LspServer };
 
 /** States that are looked at again after an install, a switch or a trust. */
@@ -83,6 +83,8 @@ interface Attached {
 }
 
 const notConfiguredCodes = new Set(['notInstalled', 'unknownLanguage', 'runtimeMissing']);
+/** A Review's Start refused for these: the folder is looked at again (`#evaluate`). */
+const lookedAtAnew = new Set(['launchChanged', 'notNeeded', 'trustRequired', 'switchedOff']);
 
 const t = i18n.t;
 
@@ -255,7 +257,7 @@ export class LspClients {
           ? { kind: 'off' }
           : notConfiguredCodes.has(code)
             ? { kind: 'notConfigured', message: r.error.message }
-            : { kind: 'error', code, message: r.error.message, name: null },
+            : { kind: 'error', code, message: r.error.message },
       );
       return;
     }
@@ -276,16 +278,18 @@ export class LspClients {
     const r = await hostPort().confirm(entry.served.language, entry.folder, state.preview.fingerprint);
     if (r.status === 'error') {
       const code = r.error.code ?? r.error.kind;
-      // What it would run changed, needs nothing any more, or the folder lost its trust: anew.
-      if (code === 'launchChanged' || code === 'notNeeded' || code === 'trustRequired')
+      // What it would run changed, needs nothing any more, the folder lost its trust, the language
+      // was switched off or its server is gone meanwhile: it is looked at anew, and says so itself.
+      if (lookedAtAnew.has(code) || notConfiguredCodes.has(code)) {
         await this.#evaluate(entry);
-      else
-        this.states.set(entryKey, {
-          kind: 'error',
-          code,
-          message: r.error.message,
-          name: state.preview.launch.name,
-        });
+        return;
+      }
+      // The confirmation could not be recorded: the user's Start says why.
+      this.states.set(entryKey, { kind: 'error', code, message: r.error.message });
+      notices.push(
+        'error',
+        t('lsp.msg.startFailed', { server: state.preview.launch.name, reason: r.error.message }),
+      );
       return;
     }
     await this.#launch(entry, r.data);

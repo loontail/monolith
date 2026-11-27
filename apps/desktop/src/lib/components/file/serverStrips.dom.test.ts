@@ -119,6 +119,12 @@ describe('the strips of a language server', () => {
     show(FileStrip, { tab, doc, mode: 'edit' });
     expect(strip()).toBeNull();
   });
+
+  it('a Start that failed after the Review is not "stopped": that server never ran', () => {
+    state = { kind: 'error', code: 'storage', message: 'the database is locked' };
+    show(FileStrip, { tab, doc, mode: 'edit' });
+    expect(strip()).toBeNull();
+  });
 });
 
 describe('the Review', () => {

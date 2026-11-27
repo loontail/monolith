@@ -265,6 +265,42 @@ describe('starting language servers', () => {
     expect(world.port.starts).toBe(0);
   });
 
+  it('a Start refused because the language went off meanwhile is Off, and says nothing', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
+    port.confirm = async () => ({
+      status: 'error',
+      error: { kind: 'refused', code: 'switchedOff', message: 'off' },
+    });
+    world.errorCode = 'switchedOff';
+    await clients.review(key, { isTrusted: true });
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('off');
+    expect([world.port.starts, fakes.notes]).toEqual([0, []]);
+  });
+
+  it('a Start whose confirmation cannot be kept says why, once: the server never ran', async () => {
+    const clients = setup({ local: true });
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    const key = clients.entryKeyOf(b.doc.key) ?? '';
+    const port = world.port as unknown as { confirm: LspHostPort['confirm'] };
+    port.confirm = async () => ({
+      status: 'error',
+      error: { kind: 'storage', code: null, message: 'the database is locked' },
+    });
+    await clients.review(key, { isTrusted: true });
+    expect(clients.stateOf(b.doc.key)).toEqual({
+      kind: 'error',
+      code: 'storage',
+      message: 'the database is locked',
+    });
+    expect(fakes.notes).toEqual(['rust-analyzer did not start: the database is locked']);
+    expect(world.port.starts).toBe(0);
+  });
+
   it('starts nothing in an untrusted folder; Trust this folder asks, and a trust starts it', async () => {
     const clients = setup({ trusted: false });
     const b = buffer('main.rs');

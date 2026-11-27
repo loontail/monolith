@@ -22,12 +22,11 @@
   let server = $derived.by((): ServerStrip | null => {
     const state = activeLsp.clients?.stateOf(doc.key);
     switch (state?.kind) {
+      // Strip 12 is for a server that ran and stopped; one that never started has the popover's row.
       case 'server':
         return state.server.status === 'crashed' || state.server.status === 'failed'
           ? { kind: 'stopped', name: state.server.name }
           : null;
-      case 'error':
-        return state.name ? { kind: 'stopped', name: state.name } : null;
       case 'untrusted':
         return { kind: 'untrusted' };
       case 'needsReview':
