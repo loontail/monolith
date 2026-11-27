@@ -264,6 +264,7 @@
         disabled={starting}
         autofocus
         commands={known.length > 0 ? { items: known } : null}
+        lists="bottom"
         {mentions}
         onInput={(text) => home.editDraft(text)}
         onAttach={(added) => home.addAttachments(added)}

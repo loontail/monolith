@@ -52,6 +52,7 @@
     disabled = false,
     autofocus = false,
     focus = null,
+    lists = 'top',
     commands = null,
     mentions = null,
     queued = false,
@@ -77,6 +78,8 @@
     autofocus?: boolean;
     /** A request for the focus, the caret at a place (Edit of a queued message): taken once. */
     focus?: { caret: number; n: number } | null;
+    /** Where the `/` and `@` lists open: above the box in a chat, below it in New chat when they fit. */
+    lists?: 'top' | 'bottom';
     /** The `/` list; null: none. */
     commands?: Commands | null;
     /** Where the `@` list's matches come from; null: no list. */
@@ -107,6 +110,8 @@
   provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
   let caret = $state(0);
   let dragging = $state(false);
+  /** The lists stay inside the tab's view: they never cover the tab strip. */
+  let bounds = $derived(card?.closest('[data-tab-view]') ?? null);
   /** The next paste comes from Ctrl+Shift+V: its picture attaches. */
   let pasteAsImage = false;
 
@@ -278,6 +283,21 @@
     if (box) caret = box.selectionStart;
   }
 
+  /**
+   * The focus left the box for another control (Tab, a click elsewhere): the open lists close. A
+   * press in a list keeps the focus in the box; the window losing the focus is no leaving.
+   */
+  function onblur(): void {
+    if (!document.hasFocus()) return;
+    if (slashOpen) slashDone = slashWord;
+    if (atOpen) atDone = atWord?.query ?? null;
+  }
+
+  /** A press in a list never takes the focus from the box. */
+  function keepFocus(e: MouseEvent): void {
+    e.preventDefault();
+  }
+
   // ---- Files ----
 
   /** Images, PDFs and text files the user picked, pasted or dropped. */
@@ -379,6 +399,7 @@
       onkeyup={where}
       onclick={where}
       onselect={where}
+      {onblur}
       {@attach slash.field}
       {@attach at.field}
     />
@@ -407,10 +428,12 @@
   <Popover.Content
     label={t('composer.slash')}
     width="anchor"
-    side="top"
+    side={lists}
     offset={6}
     initialFocus="none"
     anchor={card}
+    boundary={bounds}
+    onmousedown={keepFocus}
   >
     <SlashList
       control={slash}
@@ -426,10 +449,12 @@
   <Popover.Content
     label={t('composer.mention')}
     width="anchor"
-    side="top"
+    side={lists}
     offset={6}
     initialFocus="none"
     anchor={card}
+    boundary={bounds}
+    onmousedown={keepFocus}
   >
     <MentionList
       control={at}

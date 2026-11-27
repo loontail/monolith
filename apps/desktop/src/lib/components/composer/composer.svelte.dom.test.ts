@@ -1,6 +1,7 @@
 // The message box (docs/design/redesign/chat.md 2.9, 2.11): the keymap's Send and New line, an IME
-// that keeps its keys, the `/` list that owns Esc whether it matches or not, Up that edits the last
-// queued message, and files that cannot be attached.
+// that keeps its keys, the `/` list that owns Esc whether it matches or not and closes when the box
+// is left, Up that edits the last queued message, a focus request that is taken once, and files that
+// cannot be attached.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $ as one, all, cleanup, press, settle, show } from '$lib/components/ui/dom';
@@ -129,5 +130,21 @@ describe('the message box', () => {
     }
     expect(calls.input).toHaveBeenLastCalledWith('hello ab');
     expect(calls.focused).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes an open list when the focus leaves the box, and keeps it closed for that word', async () => {
+    mount();
+    const other = document.createElement('button');
+    document.body.append(other);
+    await type('/zz');
+    expect(document.querySelector('[data-slash-list]')).not.toBeNull();
+    other.focus();
+    await settle();
+    expect(document.querySelector('[data-slash-list]')).toBeNull();
+    box().focus();
+    await settle();
+    expect(document.querySelector('[data-slash-list]')).toBeNull();
+    await type('/re');
+    expect(document.querySelector('[data-slash-list]')).not.toBeNull();
   });
 });
