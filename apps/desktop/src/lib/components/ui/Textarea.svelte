@@ -45,7 +45,7 @@
     mono ? 'font-mono text-code' : 'text-base',
     bare ? 'bg-transparent' : 'rounded-md border surface-ground px-[13px] py-[11px] transition-colors',
     // The border says what is wrong; the focus is a ring around it then.
-    !bare && (invalid ? 'border-error focus:ring-1 focus:ring-fg' : 'border-line-strong focus:border-fg'),
+    !bare && (invalid ? 'border-error focus:ring-1 focus:ring-fg' : 'border-edge focus:border-fg'),
     className,
   )}
   style:field-sizing="content"

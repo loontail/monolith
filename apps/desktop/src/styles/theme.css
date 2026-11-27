@@ -18,6 +18,7 @@
   --color-pressed: var(--pressed);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-edge: var(--edge);
   --color-fg: var(--fg);
   --color-nav: var(--fg-nav);
   --color-muted: var(--fg-muted);
@@ -349,6 +350,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --card: Canvas;
     --line: CanvasText;
     --line-strong: CanvasText;
+    --edge: CanvasText;
     --fg: CanvasText;
     --fg-nav: CanvasText;
     --fg-muted: CanvasText;

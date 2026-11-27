@@ -236,6 +236,19 @@ describe('contrast', () => {
     }
   });
 
+  it('the edge of a control has 3:1 on every ground it stands on, and so has a switch’s knob on it', () => {
+    // A field's border, a box, a ring and a switch's track (C9); a selected row holds no field.
+    for (const theme of themes) {
+      const t = TOKENS[theme];
+      expectReadable(t.edge, grounds(t), 3, `edge (${theme})`);
+      expect(contrast(rgb(t.ground), rgb(t.edge)), `a switch's knob (${theme})`).toBeGreaterThanOrEqual(3);
+      // What draws a control's edge from the line of a card would be lost again.
+      expect(contrast(rgb(t.edge), rgb(t.card))).toBeGreaterThan(
+        contrast(rgb(t['line-strong']), rgb(t.card)),
+      );
+    }
+  });
+
   it('a selected row is seen on its surface, and more than a hovered one', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];
@@ -269,6 +282,8 @@ describe('contrast', () => {
       expect(contrast(rgb(strong['line-strong'] as string), rgb(TOKENS[theme].card))).toBeGreaterThanOrEqual(
         3,
       );
+      const edge = contrast(rgb(TOKENS[theme].edge), rgb(TOKENS[theme].card));
+      expect(contrast(rgb(strong.edge as string), rgb(TOKENS[theme].card))).toBeGreaterThan(edge);
     }
   });
 });

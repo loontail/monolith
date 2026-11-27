@@ -134,7 +134,8 @@ CSS variable, Tailwind name (`bg-`, `text-`, `border-`, ...), values. C1-C5 mark
 | `--hover` | `hover` | rgb(255 255 255/6%) | rgb(0 0 0/5%) | Hover, highlighted menu row |
 | `--pressed` | `pressed` | rgb(255 255 255/10%) | rgb(0 0 0/9%) | Mouse down on ghost controls |
 | `--line` | `line` | #232323 | #d0d6db | Card borders, dividers, header lines |
-| `--line-strong` | `line-strong` | #3a3a3a | #adb6bf | Field, popover, dialog borders; tree lines; switch off |
+| `--line-strong` | `line-strong` | #3a3a3a | #adb6bf | Popover, dialog borders; tree lines |
+| `--edge` | `edge` | **#6b6b6b** C9 | **#6e7882** C9 | The edge that makes a control: field and text area borders, checkbox box, radio ring, switch off |
 | `--fg` | `fg` | #f5f5f5 | #14181c | Text |
 | `--fg-nav` | `nav` | #d4d4d4 | #2a3138 | Rows of the side bar, tree, refs, settings menu |
 | `--fg-muted` | `muted` | #b0b0b0 | #48515a | Second lines, ghost buttons, icons |
@@ -239,7 +240,8 @@ Lowest contrast of each text token over all its surfaces (ground, side, card, se
 | C5 | Account teal #12877d with white | 4.39:1 | #108178 for avatars; the Git ring keeps #12877d |
 | C6 | Settings cards, theme tiles and refs tiles measure 10 px | the text says 8 px for cards | 8 px |
 | C7 | Letters in a 44 px avatar or ring are 12 px | a copy of the small size | `max(12, round(size * .42))` (44 → 18), radius 6 up to 28 px, 8 above |
-| C8 | Checkbox border and switch-off track 1.7-1.9:1 | as drawn | kept; stronger under `prefers-contrast: more` (2.8) |
+| C8 | Checkbox border and switch-off track 1.7-1.9:1 | as drawn | Replaced by C9 |
+| C9 | Field borders, the checkbox's box, the radio's ring and the switch-off track are `line-strong`: 1.5-1.9:1 on every surface | under the 3:1 of a control's edge (quality.md 1.2, WCAG 1.4.11) | Their own token `--edge` (3.1-3.9:1 on every surface a control stands on, the switch's `ground` knob on it 3.9:1); popover, dialog and card borders keep `line-strong` |
 
 ### 2.5 Type
 
@@ -298,7 +300,7 @@ Motion: colours 120 ms, overlays in 120 ms (fade and scale from .98) and out 80 
 - `::selection`: ground `--fg` 22 %, text `--fg`. Chrome is not selectable, content opts in with `select-text`.
 - Cursor: default on controls, `text` in fields, `pointer` only on links inside text.
 - Targets: at least 24 x 24; the 20 px tab close has a 24 px hit area (`::after` inset -2 px).
-- `prefers-contrast: more`: `--line` #4d4d4d / #8d98a3, `--line-strong` #8a8a8a / #5f6a75, `--fg-muted` and `--fg-faint` one step up (#c8c8c8, #a8a8a8 / #343c44, #404a54).
+- `prefers-contrast: more`: `--line` #4d4d4d / #8d98a3, `--line-strong` and `--edge` #8a8a8a / #5f6a75, `--fg-muted` and `--fg-faint` one step up (#c8c8c8, #a8a8a8 / #343c44, #404a54).
 - `forced-colors: active`: marks, avatars, rings, bars, lanes get `forced-color-adjust: none`; selected rows get a 1 px `Highlight` outline; focus outline `CanvasText`.
 - Every control has a name; a mark has `role="img"` and a name; colour is never the only carrier (dot + position + name; status letter; `+`/`−`).
 - Esc layers, top first: menu or popover, dialog, settings window, panel, composer list. Below that Esc does nothing: Stop is a button and Ctrl+. (chat.md H10). Overlays, pick lists and decision cards carry `data-own-esc`, so Esc in them never reaches the chat.
@@ -450,9 +452,9 @@ Git toolbar (built in `components/git` from `Pressable`, git.md 5.2): tool min-w
 
 | Component | Props | Looks and keys |
 |---|---|---|
-| `Switch` | `checked` (bindable), `label` or `labelledby`, `describedby?`, `disabled?`, `busy?`, `onchange(checked)` | 34 x 20, radius 10; off `line-strong` with a 16 px `ground` knob at 2; on `primary`, knob `on-primary` at 16. bits-ui `Switch`; Space, Enter |
-| `Checkbox` | `checked` (bindable, `'mixed'` allowed), `size?: 'md' \| 'sm'`, `disabled?`, children = label | 17 (radius 4) / 15 (radius 3), border 1.5 `line-strong`; on: `primary` with a check 12 / 10, stroke 2.4, `on-primary`; label gap 10, `sm` label 12.5. The whole label is the target |
-| `RadioGroup`, `Radio` | `value` (bindable), `label`; `Radio { value, disabled?, detail?, children }` | 16 px ring 1.5 `line-strong`; on: 5 px `primary` ring. Used in question cards and dialogs; rows may be `ItemRow as="radio"` |
+| `Switch` | `checked` (bindable), `label` or `labelledby`, `describedby?`, `disabled?`, `busy?`, `onchange(checked)` | 34 x 20, radius 10; off `edge` with a 16 px `ground` knob at 2; on `primary`, knob `on-primary` at 16. bits-ui `Switch`; Space, Enter |
+| `Checkbox` | `checked` (bindable, `'mixed'` allowed), `size?: 'md' \| 'sm'`, `disabled?`, children = label | 17 (radius 4) / 15 (radius 3), border 1.5 `edge`; on: `primary` with a check 12 / 10, stroke 2.4, `on-primary`; label gap 10, `sm` label 12.5. The whole label is the target |
+| `RadioGroup`, `Radio` | `value` (bindable), `label`; `Radio { value, disabled?, detail?, children }` | 16 px ring 1.5 `edge`; on: 5 px `primary` ring. Used in question cards and dialogs; rows may be `ItemRow as="radio"` |
 | `ChoiceTiles` | `value` (bindable), `items: { value, label, icon?, leading?, preview?: Snippet }[]`, `columns = 2`, `label` | radiogroup; tile padding 10 12, gap 12, radius 8, 1 px `line`, hover `line-strong`, on `fg`; `preview` form: padding 8 8 10, picture 92 high radius 6, on adds a 1 px ring (`slook`). Grid gap 8 (previews 12) |
 | `Segmented` | `value` (bindable), `items: { value, label }[]`, `label` | track `selected` radius 6 padding 2, height 30; item padding 3 11, 12.5/20, radius 5, `muted`; on: `ground`, 1 px `line-strong` ring, `fg` |
 | `Chips` | `value` (bindable), `items`, `role: 'tabs' \| 'radio'`, `label` | pills 22 high, padding 2 9, 12/18, radius full, inset 1 px `line`, `muted`; on: `selected`, inset `line-strong`, `fg`; gap 6. Edit / Diff / Blame, Unified / Split, All / Problems, search scopes |
@@ -466,9 +468,9 @@ All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing a
 | Component | Props | Looks |
 |---|---|---|
 | `Field` | `label`, `error?`, `hint?`, `for?`, children | stacked form: label base, gap 6, error 12.5 `error` with `role="alert"` |
-| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
+| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `edge`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
 | `SearchField` | `value` (bindable), `placeholder`, `size?: 'md' \| 'pop'` (30 / 34), `toggles?: Snippet`, `onclear?`, `onkeydown?` | `Input` with `search` 14; a clear button (`xs`) when not empty; `FieldToggle { label; pressed; text }` 24 x 22, radius 6, mono 12.5, `muted`, on `selected` + `fg` (Aa, ab, .*) |
-| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `line-strong`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
+| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `edge`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
 | `FilePick` | `accept`, `multiple`, `onpick(files)`, children (trigger) | hidden file input |
 
 #### Menus and popovers
@@ -861,7 +863,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --ground: #000000; --side: #0a0a0a; --card: #101010;
   --selected-base: #1c1c1c; --selected-side: #1c1c1c;
   --hover: rgb(255 255 255 / 6%); --pressed: rgb(255 255 255 / 10%);
-  --line: #232323; --line-strong: #3a3a3a;
+  --line: #232323; --line-strong: #3a3a3a; --edge: #6b6b6b;
   --fg: #f5f5f5; --fg-nav: #d4d4d4; --fg-muted: #b0b0b0; --fg-faint: #8c8c8c;
   --primary: #f5f5f5; --primary-hover: #d8d8d8; --on-primary: #000000;
   --attention-text: #f0b03f; --attention-fill: #f0b03f; --edge-attention: transparent;
@@ -880,7 +882,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --ground: #eef0f2; --side: #e2e6e9; --card: #f8f9fa;
   --selected-base: #dde2e6; --selected-side: #d0d7dd;
   --hover: rgb(0 0 0 / 5%); --pressed: rgb(0 0 0 / 9%);
-  --line: #d0d6db; --line-strong: #adb6bf;
+  --line: #d0d6db; --line-strong: #adb6bf; --edge: #6e7882;
   --fg: #14181c; --fg-nav: #2a3138; --fg-muted: #48515a; --fg-faint: #525c66;
   --primary: #14181c; --primary-hover: #33363a; --on-primary: #eef0f2;
   --attention-text: #825200; --attention-fill: #e8a51f; --edge-attention: #b0770e;
@@ -926,7 +928,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --color-*: initial;            /* DS-4; until then Tailwind's white/black stay for old code */
   --color-ground: var(--ground); --color-side: var(--side); --color-card: var(--card);
   --color-selected: var(--selected); --color-hover: var(--hover); --color-pressed: var(--pressed);
-  --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-line: var(--line); --color-line-strong: var(--line-strong); --color-edge: var(--edge);
   --color-fg: var(--fg); --color-nav: var(--fg-nav); --color-muted: var(--fg-muted); --color-faint: var(--fg-faint);
   --color-primary: var(--primary); --color-primary-hover: var(--primary-hover); --color-on-primary: var(--on-primary);
   --color-attention: var(--attention-text); --color-attention-fill: var(--attention-fill); --color-on-attention: var(--on-attention);
@@ -1103,7 +1105,7 @@ New i18n area `ui` (`i18n/en/ui.ts`, prefix `ui.`; no key uses it today): `ui.cl
 
 ### 5.12 Tests
 
-- `palette.test.ts`: parses `tokens.css`, compares with `palette.ts`, and asserts 4.5:1 for every text, syntax and ANSI token on its surfaces (list in 2.4), 4.5:1 for lanes, 4.5:1 for white on refs and avatars, 3:1 for rings and for marks with their edge, `selected-side` at least 1.15 against `side`, hover weaker than selected.
+- `palette.test.ts`: parses `tokens.css`, compares with `palette.ts`, and asserts 4.5:1 for every text, syntax and ANSI token on its surfaces (list in 2.4), 4.5:1 for lanes, 4.5:1 for white on refs and avatars, 3:1 for rings and for marks with their edge, 3:1 for `--edge` on every surface a control stands on and for the switch's knob on it, `selected-side` at least 1.15 against `side`, hover weaker than selected.
 - `utils.test.ts`: the twMerge cases of 5.5.
 - `theme.test.ts`: `applyLook` (system, sizes, fonts), no size under 12 px in any text size.
 - `identity.test.ts`: colour mapping, ink, initials, hostile colours, host letters.
