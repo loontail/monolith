@@ -65,6 +65,8 @@ export class HomeStore {
   worktreePick = $state.raw<{ id: WorktreeId; projectId: ProjectId } | null>(null);
   /** The user picked a model or an effort for this draft: the remembered defaults do not apply. */
   #picked = false;
+  /** The remembered defaults were applied to this draft: a later change of a setting is no pick. */
+  #defaulted = false;
 
   readonly #ctx: SessionsContext;
   readonly #markFable: (id: SessionId) => void;
@@ -121,9 +123,13 @@ export class HomeStore {
     this.setOptions({ effort, ultracode });
   }
 
-  /** The model and effort the last new chat used, unless this draft picked its own already. */
+  /**
+   * The model and effort the last new chat used, once per draft, unless it picked its own already.
+   * A model the account does not offer was dropped since: it does not come back.
+   */
   useDefaults(defaults: { model: string | null; effort: Effort | null; ultracode: boolean }): void {
-    if (this.#picked) return;
+    if (this.#picked || this.#defaulted) return;
+    this.#defaulted = true;
     this.setOptions(defaults);
   }
 
@@ -210,10 +216,13 @@ export class HomeStore {
         this.fableConfirmed = false;
         this.fableAsk = null;
         this.setOptions({ permissionMode: null });
-        // The picks were this draft's; the next draft resolves its account again.
+        // The picks were this draft's; the next draft resolves its account again and starts
+        // from the remembered model and effort.
         this.accountPick = null;
         this.worktreePick = null;
         this.modelDropped = null;
+        this.#picked = false;
+        this.#defaulted = false;
         onStarted?.(id);
       },
     };

@@ -74,10 +74,9 @@
 
   // ---- Model, permission, effort ----
 
-  // What the last new chat picked, unless this draft picked already.
+  // What the last new chat picked, once the settings are read, unless this draft picked already.
   $effect(() => {
-    const defaults = settings.get('chat.defaults.claude');
-    if (settings.loaded) untrack(() => home.useDefaults(defaults));
+    if (settings.loaded) untrack(() => home.useDefaults(settings.get('chat.defaults.claude')));
   });
   let options = $derived(home.options);
   let profileId = $derived(profile?.id ?? null);
@@ -88,10 +87,11 @@
     const id = profileId;
     if (id) untrack(() => void sessions.loadProfileModels(id));
   });
-  // A model the chosen account does not offer falls back to its default, and that is said.
+  // A model the chosen account does not offer falls back to its default, and that is said: also
+  // the remembered one, which may come after the catalog.
   $effect(() => {
     const label = profile?.label;
-    const model = untrack(() => home.options.model);
+    const model = home.options.model;
     if (label && model && !modelOffered(catalog, model))
       untrack(() => home.dropModel(label, modelName(model) ?? model));
   });

@@ -214,4 +214,20 @@ describe('New chat’s draft (chat.md 2.1)', () => {
     home.useDefaults({ model: 'sonnet', effort: 'max', ultracode: true });
     expect(home.options).toMatchObject({ model: 'opus', effort: 'low', ultracode: false });
   });
+
+  it('applies the defaults once per draft: a dropped model stays dropped when a setting changes', () => {
+    const { store } = setup();
+    const home = store.home;
+    home.useDefaults({ model: 'fable', effort: null, ultracode: false });
+    home.dropModel('Work', 'Fable 5.2');
+    expect(home.options.model).toBeNull();
+    // Another setting was saved (the theme): the defaults are read again, and change nothing.
+    home.useDefaults({ model: 'fable', effort: null, ultracode: false });
+    expect(home.options.model).toBeNull();
+    expect(home.modelDropped).toEqual({ account: 'Work', model: 'Fable 5.2' });
+    // The chat started: the next draft starts from the remembered ones again.
+    home.draftRequest('p1', 'a1', 'default').onStarted?.('s9');
+    home.useDefaults({ model: 'fable', effort: 'high', ultracode: false });
+    expect(home.options).toMatchObject({ model: 'fable', effort: 'high' });
+  });
 });
