@@ -1,8 +1,8 @@
 // Unsaved files, saving and drafts (files-editor.md 2.13, FE-3): edits that do not save themselves
 // are kept as drafts and come back after the app was killed; a quit keeps them without asking; a
 // guarded file changes only by the user's own save; an unsaved new file saves into its project and
-// its tab becomes the file's. The core is an in-memory disk and drafts folder that outlive the
-// window, as the real ones outlive a process.
+// its tab becomes the file's; what is typed into a conflict view waits in a draft too. The core is an
+// in-memory disk and drafts folder that outlive the window, as the real ones outlive a process.
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -378,6 +378,71 @@ describe('a quit', () => {
     await later();
     expect(w.store.unsafe).toBe(1);
     expect(await w.store.flushForQuit()).toEqual([doc]);
+  });
+});
+
+describe('what is typed into a conflict view (git.md 2.10)', () => {
+  const VERSION: FileVersion = { size: 44, mtimeMs: 1, tag: 't1', sha256: 'h1' };
+  const FILE = '<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> side\n';
+  const place = { project: 'p1', folder: 'C:\\proj', path: 'src/a.rs' };
+  const typed = (text: string) => ({ text, version: VERSION, encoding: { encoding: 'UTF-8', bom: false } });
+
+  it('is a draft half a second after the last change, back in the next run over the same version', async () => {
+    const c = core({});
+    const one = run();
+    one.drafts.conflicts.keep(place, typed('mine\n'), FILE);
+    await later(300);
+    expect(c.drafts.size, 'the last change was 300 ms ago').toBe(0);
+    await later(300);
+    const [draft] = [...c.drafts.values()];
+    expect([draft?.text, draft?.info.of.merge, draft?.info.of.base, draft?.info.of.path]).toEqual([
+      'mine\n',
+      true,
+      'C:\\proj',
+      'src/a.rs',
+    ]);
+    expect(draft?.baseVersion).toEqual(VERSION);
+    // Killed: the next start opens no tab for it, and the view of the file finds it.
+    one.stop();
+    const two = run();
+    await two.drafts.reopen();
+    expect(two.tabs).toEqual([]);
+    expect(await two.drafts.conflicts.find(place, VERSION)).toBe('mine\n');
+    // The file changed before the view came again: last time's text goes.
+    two.stop();
+    const three = run();
+    expect(await three.drafts.conflicts.find(place, { ...VERSION, mtimeMs: 2 })).toBeNull();
+    expect(c.drafts.size).toBe(0);
+  });
+
+  it('goes once it is the file again, or the file is marked resolved', async () => {
+    const c = core({});
+    const w = run();
+    w.drafts.conflicts.keep(place, typed('mine\n'), FILE);
+    await later();
+    expect(c.drafts.size).toBe(1);
+    w.drafts.conflicts.keep(place, typed(FILE), FILE);
+    await later();
+    expect(c.drafts.size).toBe(0);
+    expect(await w.drafts.conflicts.find(place, VERSION)).toBeNull();
+    w.drafts.conflicts.keep(place, typed('theirs\n'), FILE);
+    await later();
+    expect(c.drafts.size).toBe(1);
+    w.drafts.conflicts.drop(place);
+    await w.drafts.settled([]);
+    expect(c.drafts.size).toBe(0);
+    expect(await w.drafts.conflicts.find(place, VERSION)).toBeNull();
+  });
+
+  it('is written at once by a quit; of a checkout no project lists, it is kept for the run', async () => {
+    const c = core({});
+    const w = run();
+    w.drafts.conflicts.keep(place, typed('mine\n'), FILE);
+    const elsewhere = { project: null, folder: 'D:\\other', path: 'b.rs' };
+    w.drafts.conflicts.keep(elsewhere, typed('ours\n'), FILE);
+    expect(await w.store.flushForQuit()).toEqual([]);
+    expect([...c.drafts.values()].map((d) => d.text)).toEqual(['mine\n']);
+    expect(await w.drafts.conflicts.find(elsewhere, VERSION)).toBe('ours\n');
   });
 });
 

@@ -1,5 +1,6 @@
 // The app's open-files store, wired to the sessions store, the tab strip and the drafts.
 
+import { useConflictKeeper } from '$lib/git/conflict/kept';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { app, layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
@@ -34,6 +35,8 @@ export const drafts: Drafts = new Drafts(files, {
 });
 files.drafts = drafts;
 drafts.follow();
+// What is typed into a conflict view is one of them (git.md 2.10).
+useConflictKeeper(drafts.conflicts);
 
 // The tab strip asks before it closes a file with unsaved edits, and says when one closed.
 layout.closeHooks = {

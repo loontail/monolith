@@ -1,27 +1,17 @@
 // Scenes of a file's tab (docs/design/redesign/files-editor.md 2.5 to 2.10, FE-1): the drawn screen,
 // its header, popover, strips, find bar, menu, modes and states, over the dev mocks' world `ref`.
 
-import { mock, pause, ref } from "./lib.mjs";
+import { mock, pause, ref } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
-const HEADER = {
-  "the header of a file": {
-    at: '[data-file-tab] [data-measure="header"]',
-    h: 46,
-    pad: "0px 18px",
-  },
-};
+const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 46, pad: '0px 18px' } };
 const FILE = {
   ...HEADER,
-  "the chips": { at: '[data-file-tab] [data-measure="chips"] > *', h: 22 },
-  "a line of code": { at: "[data-file-tab] .cm-line", h: 21 },
-  "a number": {
-    at: "[data-file-tab] .cm-lineNumbers .cm-gutterElement:not(:first-child)",
-    w: 24,
-    h: 21,
-  },
+  'the chips': { at: '[data-file-tab] [data-measure="chips"] > *', h: 22 },
+  'a line of code': { at: '[data-file-tab] .cm-line', h: 21 },
+  'a number': { at: '[data-file-tab] .cm-lineNumbers .cm-gutterElement:not(:first-child)', w: 24, h: 21 },
 };
-const SESSION = "crates/runtime/src/session.rs";
+const SESSION = 'crates/runtime/src/session.rs';
 const at = (path) => `ref,open:working,tabs:git=atlas+file=atlas/${path}`;
 const FLAGS = at(SESSION);
 /** An unsaved new file of the project (the + menu's New file). */
@@ -29,34 +19,29 @@ const UNTITLED = "ref,open:working,tabs:git=atlas+untitled=atlas";
 
 /** The text of the file on screen, once it is there. */
 const editor = async (page) => {
-  await page
-    .locator("[data-file-tab] .cm-content")
-    .first()
-    .waitFor({ timeout: 15_000 });
+  await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
   await pause(page, 400);
 };
 /** The drawn lines in view, 86 to 97 as in the picture: line 86 stands where line 1 did. */
 const toDrawn = async (page) => {
   await editor(page);
   await page.evaluate(() => {
-    const scroller = document.querySelector("[data-file-tab] .cm-scroller");
-    const line = document.querySelector("[data-file-tab] .cm-line");
-    if (scroller && line)
-      scroller.scrollTop = 85 * line.getBoundingClientRect().height;
+    const scroller = document.querySelector('[data-file-tab] .cm-scroller');
+    const line = document.querySelector('[data-file-tab] .cm-line');
+    if (scroller && line) scroller.scrollTop = 85 * line.getBoundingClientRect().height;
   });
   await pause(page, 300);
 };
 const type = async (page, text) => {
-  await page.locator("[data-file-tab] .cm-content").first().click();
-  await page.keyboard.press("Control+End");
+  await page.locator('[data-file-tab] .cm-content').first().click();
+  await page.keyboard.press('Control+End');
   await page.keyboard.type(text);
 };
-const strip = (id) => (page) =>
-  page.locator(`[data-file-strip="${id}"]`).waitFor({ timeout: 10_000 });
+const strip = (id) => (page) => page.locator(`[data-file-strip="${id}"]`).waitFor({ timeout: 10_000 });
 
 export const scenes = {
-  ...ref("file", {
-    flags: "panel:files",
+  ...ref('file', {
+    flags: 'panel:files',
     run: async (page) => {
       await toDrawn(page);
       await page.mouse.move(700, 600);
@@ -64,161 +49,143 @@ export const scenes = {
     },
     sizes: FILE,
   }),
-  ...ref("chd", {
+  ...ref('chd', {
     run: async (page) => {
-      await page.getByRole("tab", { name: "Diff" }).click();
-      await page
-        .locator("[data-file-tab] [data-git-diff] [data-diff]")
-        .first()
-        .waitFor({ timeout: 10_000 });
+      await page.getByRole('tab', { name: 'Diff' }).click();
+      await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
       await pause(page, 400);
     },
     sizes: {
       ...HEADER,
-      "a row of a diff": {
-        at: "[data-file-tab] [data-git-diff] [data-diff]",
-        h: 21,
-        pad: "0px 18px",
-      },
+      'a row of a diff': { at: '[data-file-tab] [data-git-diff] [data-diff]', h: 21, pad: '0px 18px' },
     },
   }),
 
   // The popover of the name: the facts of the text, and a choice of one.
-  "file-popover": mock(FLAGS, async (page) => {
+  'file-popover': mock(FLAGS, async (page) => {
     await editor(page);
-    await page.locator("[data-file-name]").click();
+    await page.locator('[data-file-name]').click();
     await page.locator('[data-file-popover="facts"]').waitFor();
     await pause(page, 300);
   }),
-  "file-popover-encoding": mock(FLAGS, async (page) => {
+  'file-popover-encoding': mock(FLAGS, async (page) => {
     await editor(page);
-    await page.locator("[data-file-name]").click();
+    await page.locator('[data-file-name]').click();
     await page.locator('[data-fact="encoding"]').click();
-    await page.getByRole("menuitem", { name: "Save with" }).click();
+    await page.getByRole('menuitem', { name: 'Save with' }).click();
     await page.locator('[data-file-popover="saveWith"]').waitFor();
-    await page.keyboard.type("cyr");
+    await page.keyboard.type('cyr');
     await pause(page, 300);
   }),
-  "file-popover-preview": mock(at("README.md"), async (page) => {
-    await page
-      .locator('[data-file-preview="markdown"]')
-      .waitFor({ timeout: 15_000 });
-    await page.locator("[data-file-name]").click();
+  'file-popover-preview': mock(at('README.md'), async (page) => {
+    await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
+    await page.locator('[data-file-name]').click();
     await page.locator('[data-file-popover="facts"]').waitFor();
     await pause(page, 300);
   }),
-  "file-findbar": mock(FLAGS, async (page) => {
+  'file-findbar': mock(FLAGS, async (page) => {
     await toDrawn(page);
-    await page.locator("[data-file-tab] .cm-content").first().click();
-    await page.keyboard.press("Control+KeyH");
-    await page.keyboard.type("size");
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("Enter");
+    await page.locator('[data-file-tab] .cm-content').first().click();
+    await page.keyboard.press('Control+KeyH');
+    await page.keyboard.type('size');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
     await pause(page, 400);
-    const count = await page.locator("[data-find-count]").innerText();
-    if (!/^\d+ of \d+$/.test(count.trim()))
-      throw new Error(`the find bar says "${count}"`);
-    if (
-      (await page.locator("[data-find-bar] input").first().inputValue()) !==
-      "size"
-    )
-      throw new Error("the find bar lost what was typed");
+    const count = await page.locator('[data-find-count]').innerText();
+    if (!/^\d+ of \d+$/.test(count.trim())) throw new Error(`the find bar says "${count}"`);
+    if ((await page.locator('[data-find-bar] input').first().inputValue()) !== 'size')
+      throw new Error('the find bar lost what was typed');
   }),
-  "file-menu": mock(FLAGS, async (page) => {
+  'file-menu': mock(FLAGS, async (page) => {
     await toDrawn(page);
-    const line = page.locator("[data-file-tab] .cm-line", {
-      hasText: "pub fn resize",
-    });
+    const line = page.locator('[data-file-tab] .cm-line', { hasText: 'pub fn resize' });
     await line.dblclick();
-    await line.click({ button: "right" });
+    await line.click({ button: 'right' });
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 300);
   }),
-  "file-preview": mock(at("README.md"), async (page) => {
-    await page
-      .locator('[data-file-preview="markdown"]')
-      .waitFor({ timeout: 15_000 });
+  'file-preview': mock(at('README.md'), async (page) => {
+    await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
     await pause(page, 600);
   }),
-  "file-blame": mock(FLAGS, async (page) => {
-    await page.getByRole("tab", { name: "Blame" }).click();
-    await page
-      .locator("[data-file-tab] [data-git-blame-lines]")
-      .waitFor({ timeout: 10_000 });
+  'file-blame': mock(FLAGS, async (page) => {
+    await page.getByRole('tab', { name: 'Blame' }).click();
+    await page.locator('[data-file-tab] [data-git-blame-lines]').waitFor({ timeout: 10_000 });
     await pause(page, 400);
   }),
-  "file-diff-none": mock(
-    at("crates/runtime/src/lifecycle.rs"),
-    async (page) => {
-      await page.getByRole("tab", { name: "Diff" }).click();
-      await page
-        .locator('[data-file-mode="diff"] [data-state-view]')
-        .waitFor({ timeout: 10_000 });
-      await pause(page, 300);
-    },
-  ),
+  'file-diff-none': mock(at('crates/runtime/src/lifecycle.rs'), async (page) => {
+    await page.getByRole('tab', { name: 'Diff' }).click();
+    await page.locator('[data-file-mode="diff"] [data-state-view]').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  }),
+  // No repository: git.md 2.3's state, whose Create repository makes the project's folder one.
+  'file-diff-norepo': mock(`${FLAGS},git-none`, async (page) => {
+    await page.getByRole('tab', { name: 'Diff' }).click();
+    await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Create repository' }).click();
+    // The file is looked up again: the new repository's diff of it shows.
+    await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
-  "file-narrow": mock(`${FLAGS},panel:files`, async (page, { resize }) => {
+  'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize }) => {
     await resize(1100, 760);
     await editor(page);
-    if (
-      await page.locator('[data-file-tab] [data-measure="file-folder"]').count()
-    )
-      throw new Error("the folder shows in a narrow header");
+    if (await page.locator('[data-file-tab] [data-measure="file-folder"]').count())
+      throw new Error('the folder shows in a narrow header');
     // A wider panel leaves less.
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
-    if (!edge) throw new Error("no panel");
+    if (!edge) throw new Error('no panel');
     await page.mouse.move(edge.x + 1, edge.y + 300);
     await page.mouse.down();
     await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
     // One chip as the others are: 22 high and round, with `down`.
-    const chip = page.locator("[data-file-tab] [data-chips-one]");
+    const chip = page.locator('[data-file-tab] [data-chips-one]');
     const box = await chip.boundingBox();
-    if (!box || Math.round(box.height) !== 22)
-      throw new Error(`the one chip is ${box?.height} px high`);
+    if (!box || Math.round(box.height) !== 22) throw new Error(`the one chip is ${box?.height} px high`);
     await chip.click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 300);
   }),
 
   // The strips (files-editor.md 2.7).
-  "file-conflict": mock(`${FLAGS},file-changes`, async (page) => {
+  'file-conflict': mock(`${FLAGS},file-changes`, async (page) => {
     await editor(page);
-    await type(page, "\n// mine");
-    await strip("changed")(page);
+    await type(page, '\n// mine');
+    await strip('changed')(page);
     await page.locator('[data-strip-do="compare"]').click();
-    await page.locator("[data-compare-view]").waitFor();
+    await page.locator('[data-compare-view]').waitFor();
     await pause(page, 500);
   }),
-  "file-deleted": mock(`${FLAGS},file-deleted`, async (page) => {
+  'file-deleted': mock(`${FLAGS},file-deleted`, async (page) => {
     await editor(page);
-    await type(page, "\n// mine");
-    await strip("deleted")(page);
+    await type(page, '\n// mine');
+    await strip('deleted')(page);
   }),
-  "file-readonly": mock(`${FLAGS},file-readonly`, async (page) => {
+  'file-readonly': mock(`${FLAGS},file-readonly`, async (page) => {
     await editor(page);
-    await type(page, "\n// mine");
-    await page.keyboard.press("Control+KeyS");
-    await strip("readOnly")(page);
+    await type(page, '\n// mine');
+    await page.keyboard.press('Control+KeyS');
+    await strip('readOnly')(page);
   }),
-  "file-not-saved": mock(`${FLAGS},write-fails`, async (page) => {
+  'file-not-saved': mock(`${FLAGS},write-fails`, async (page) => {
     await editor(page);
-    await type(page, "\n// mine");
-    await page.keyboard.press("Control+KeyS");
-    await strip("notSaved")(page);
+    await type(page, '\n// mine');
+    await page.keyboard.press('Control+KeyS');
+    await strip('notSaved')(page);
   }),
-  "file-lossy": mock(`${FLAGS},file-lossy`, async (page) => {
+  'file-lossy': mock(`${FLAGS},file-lossy`, async (page) => {
     await editor(page);
-    await strip("lossy")(page);
+    await strip('lossy')(page);
   }),
-  "file-guarded": mock(at(".mcp.json"), async (page) => {
+  'file-guarded': mock(at('.mcp.json'), async (page) => {
     await editor(page);
-    await strip("guarded")(page);
+    await strip('guarded')(page);
   }),
-  "file-linked": mock(`${FLAGS},file-linked`, async (page) => {
+  'file-linked': mock(`${FLAGS},file-linked`, async (page) => {
     await editor(page);
-    await strip("linked")(page);
+    await strip('linked')(page);
   }),
   // Unsaved files, saving and drafts (files-editor.md 2.13, FE-3).
   "file-untitled": mock(UNTITLED, async (page) => {
@@ -300,18 +267,13 @@ export const scenes = {
   ),
 
   // Leaving the text saves what was typed: Diff and Blame show the file as it is on disk.
-  "file-leave-edit": mock(FLAGS, async (page) => {
+  'file-leave-edit': mock(FLAGS, async (page) => {
     await editor(page);
-    await type(page, "\n// mine");
-    await page.locator("[data-tab-dirty]").waitFor();
-    await page.getByRole("tab", { name: "Diff" }).click();
-    await page
-      .locator("[data-file-tab] [data-git-diff]")
-      .waitFor({ timeout: 10_000 });
-    await page
-      .locator("[data-tab-dirty]")
-      .waitFor({ state: "detached", timeout: 5_000 });
-    if (await page.locator("[data-file-strip]").count())
-      throw new Error("a strip over a saved file");
+    await type(page, '\n// mine');
+    await page.locator('[data-tab-dirty]').waitFor();
+    await page.getByRole('tab', { name: 'Diff' }).click();
+    await page.locator('[data-file-tab] [data-git-diff]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-tab-dirty]').waitFor({ state: 'detached', timeout: 5_000 });
+    if (await page.locator('[data-file-strip]').count()) throw new Error('a strip over a saved file');
   }),
 };

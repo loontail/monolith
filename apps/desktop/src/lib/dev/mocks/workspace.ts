@@ -156,6 +156,8 @@ const TREES: Record<string, Record<string, string | null>> = {
 };
 
 const IGNORED = new Set(['target']);
+/** Files that are no text by their name. */
+const BINARY_NAME = /\.(png|jpe?g|gif|webp|avif|bmp|ico|bin|exe|dll)$/iu;
 
 /** A project's root, as the mocks' workspace lists it. */
 export function rootOf(world: MockWorld, projectId: string): RootInfo | null {
@@ -258,7 +260,7 @@ export function seedDraft(world: MockWorld, arg: string): void {
         id,
         savedAt: now,
         bytes: text.length,
-        of: { project, chat: null, untitled: 1, name: '', base: null, path: null },
+        of: { project, chat: null, untitled: 1, name: '', base: null, path: null, merge: false },
       },
       encoding: 'UTF-8',
       bom: false,
@@ -277,7 +279,15 @@ export function seedDraft(world: MockWorld, arg: string): void {
       id,
       savedAt: now,
       bytes: text.length,
-      of: { project, chat: null, untitled: null, name: path.split('/').pop() ?? path, base, path },
+      of: {
+        project,
+        chat: null,
+        untitled: null,
+        name: path.split('/').pop() ?? path,
+        base,
+        path,
+        merge: false,
+      },
     },
     encoding: 'UTF-8',
     bom: false,
@@ -589,6 +599,8 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     fsOpenText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
+      // The pictures and builds the Git mocks list are no text, as the core reads them.
+      if (typeof text !== 'string' && BINARY_NAME.test(path)) return fail('binary');
       if (typeof text !== 'string') return fail('notFound');
       later(world, root, path);
       return okData(

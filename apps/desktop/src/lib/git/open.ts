@@ -5,7 +5,7 @@ import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
-import { openFile as openFileTab } from '$lib/workspace/open';
+import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
 import { sourceOf } from './changes';
@@ -51,7 +51,8 @@ function kindOf(entry: ChangeEntry): DiffSourceKind {
 
 /**
  * A changed file's diff: in place of the graph from the Git tab; from the Changes panel in the file's own
- * tab, in Diff (a file outside the project's folder shows in the Git tab all the same).
+ * tab, in Diff, in the tab the next preview replaces, beside the chat (2.4). What is not there as a file
+ * (deleted, a submodule) or lies outside the project's folder shows in the Git tab all the same.
  */
 export function openDiff(
   projectId: ProjectId,
@@ -59,13 +60,13 @@ export function openDiff(
   entry: ChangeEntry,
   where: 'tab' | 'panel' = 'tab',
 ): void {
-  const target = where === 'panel' ? fileTarget(projectId, repo.view, entry.path) : null;
+  const target = where === 'panel' ? changedFile(projectId, repo.view, entry) : null;
   if (!target) {
     openCentre(projectId, repo, sourceOf(entry));
     return;
   }
   git.setDiffSource(targetId('file', target), { kind: kindOf(entry), from: entry.from });
-  openFileTab(target, null, { mode: 'diff' });
+  openFile(target, true, 'diff');
 }
 
 /** A file in conflict, in its view. */
@@ -156,12 +157,18 @@ export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTa
   return worktree.worktreeId === null ? null : { scope, base: worktree.path, path: '' };
 }
 
+/** The file a changed row stands for where a file's tab can open it: not a folder, deleted or a submodule. */
+export function changedFile(projectId: ProjectId, view: RepoView, entry: ChangeEntry): TabTarget | null {
+  const target = fileTarget(projectId, view, entry.path);
+  return target && entry.letter !== 'D' && !entry.folder && entry.submodule === null ? target : null;
+}
+
 /**
  * A file's tab, as its kind opens it or in `mode`; `preview`: in the tab the next preview replaces,
  * until it is kept.
  */
 export function openFile(target: TabTarget, preview = false, mode?: FileMode): void {
-  openFileTab(target, null, { keep: !preview, ...(mode ? { mode } : {}) });
+  openTab(target, null, { keep: !preview, ...(mode ? { mode } : {}) });
 }
 
 /** A file or a folder in Explorer. */

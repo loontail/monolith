@@ -465,6 +465,7 @@ export class LspClients {
   /** Before a save that formats: the server formats the file (Settings, Format on save). */
   async beforeSave(buffer: Buffer): Promise<void> {
     const a = this.#attached.get(buffer);
+    // A guarded file is written only as the user typed it: no server edit reaches it.
     if (!a?.entry || !settings.get('editor.formatOnSave') || !buffer.doc.writable || buffer.doc.guarded)
       return;
     const state = this.states.get(a.entry);

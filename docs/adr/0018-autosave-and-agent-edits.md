@@ -37,7 +37,7 @@ On by default: 1 s after the last edit, and at once when the editor loses focus 
 * for an unsaved new file, which has no place until the user's save gives it one, and for edits that came back from a draft until the user saves or discards them;
 * after a failed save, until the next edit or an explicit save.
 
-Settings › Editor and terminal turns it off ("Save automatically", `editor.autosave`; ADR 0031); then only the user saves, and closing an edited tab asks. Whatever it does not save, a draft holds (ADR 0035): written 500 ms after the last change and at a quit, back after a restart, deleted once the text is saved or discarded.
+The switch to turn it off is Settings, Editor and terminal, Save automatically (`editor.autosave`; ADR 0031); then only the user saves, and closing an edited tab asks. Whatever it does not save, a draft holds (ADR 0035): written 500 ms after the last change and at a quit, back after a restart, deleted once the text is saved or discarded.
 
 ### Outside changes
 

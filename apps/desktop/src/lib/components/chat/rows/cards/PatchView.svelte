@@ -7,9 +7,9 @@
   import FilePen from '@lucide/svelte/icons/file-pen';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import { firstChangedLine, patchCounts, patchRows, type EditFacts, type Hunk } from '$lib/chat/cards';
+  import { againstHead, hasDiff } from '$lib/git/diff/changed';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { hasDiff } from '$lib/workspace/gitDiff';
   import VisibleText from '../../../cards/VisibleText.svelte';
   import PathLink from '../../PathLink.svelte';
   import { chatPaths, clickOptions } from '../../paths';
@@ -43,6 +43,7 @@
     const resolved = await paths.resolve(path);
     if (!resolved) return;
     const shows = diff && (await hasDiff(resolved.root, resolved.target.path));
+    if (shows) againstHead(resolved.target);
     paths.open(resolved, shows ? null : line, { ...how, mode: shows ? 'diff' : diff ? 'edit' : undefined });
   }
 </script>

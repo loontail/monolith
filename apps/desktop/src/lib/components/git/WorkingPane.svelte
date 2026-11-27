@@ -15,7 +15,7 @@
   import { Check, Minus, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
-  import { diffShown, fileTarget, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -51,18 +51,13 @@
     else if (event.shiftKey) picked.extend(entry, order);
     else {
       picked.only(entry);
+      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel (2.4).
       if (!entry.folder) openDiff(projectId, repo, entry, where);
     }
   }
 
-  /** The file a row stands for, where it is one. */
-  function fileOf(entry: ChangeEntry) {
-    const target = fileTarget(projectId, repo.view, entry.path);
-    return target && entry.letter !== 'D' && !entry.folder && entry.submodule === null ? target : null;
-  }
-
   function edit(entry: ChangeEntry) {
-    const target = fileOf(entry);
+    const target = changedFile(projectId, repo.view, entry);
     if (target) openFile(target);
   }
 

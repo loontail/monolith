@@ -7,7 +7,7 @@
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import type { DiffSource, FileDiff, GitApi, GitError, GitResult, OpResult, Picks } from '../api';
-import { sameSource } from '../changes';
+import { liveSource, sameSource } from '../changes';
 import { errorOf } from '../errors';
 import type { RepoState } from '../repo.svelte';
 import { blocksOf, linesOf, type Block, type Line } from './rows';
@@ -60,6 +60,11 @@ export class DiffDoc {
 
   readonly lines: Line[] = $derived(this.diff ? linesOf(this.diff) : []);
   readonly blocks: Block[] = $derived(blocksOf(this.lines));
+  /** The diff that shows: the source as the checkout's state has it now (`liveSource`). */
+  readonly source: DiffSource = $derived.by(() => {
+    const repo = this.#deps.repo();
+    return liveSource(this.#deps.source(), repo?.detail ? repo.files : null);
+  });
 
   readonly #deps: DiffDocDeps;
   /** This source is too large to be read whole. */
@@ -80,7 +85,7 @@ export class DiffDoc {
   /** Follows the source, the checkout's reads and the view's visibility. Call it in a component. */
   follow(): void {
     $effect(() => {
-      const source = this.#deps.source();
+      const source = this.source;
       untrack(() => this.#switch(source));
     });
     $effect(() => {
@@ -146,7 +151,7 @@ export class DiffDoc {
 
   async #once(): Promise<void> {
     const repo = this.#deps.repo();
-    const source = this.#deps.source();
+    const source = this.source;
     if (!repo) return;
     const turn = this.#turn;
     const timer = setTimeout(() => {
@@ -216,8 +221,7 @@ export class DiffDoc {
 
   /** What the view may do with lines of its source. */
   actions(): LineActions {
-    const { diff } = this;
-    const source = this.#deps.source();
+    const { diff, source } = this;
     const repo = this.#deps.repo();
     if (!diff || diff.what !== 'text') return 'none';
     switch (source.kind) {
@@ -244,7 +248,7 @@ export class DiffDoc {
     if (!repo || !diff || this.busy !== null) return null;
     const picks = this.picks(lines);
     if (nothingPicked(picks)) return null;
-    const source = this.#deps.source();
+    const { source } = this;
     this.busy = op;
     let result: OpResult | null;
     try {

@@ -1,10 +1,13 @@
-// A file's tab in a DOM (files-editor.md 2.6 to 2.8): what its strip, its popover and its find bar do
-// with the keys and the clicks. The scenes of scripts/ui/file.mjs show how they look.
+// A file's tab in a DOM (files-editor.md 2.6 to 2.10): what its strip, its popover, its find bar and
+// the Git area's Diff and Blame in it, with their states, do with the keys and the clicks. The scenes
+// of scripts/ui/file.mjs show how they look.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
+import { fakeGitApi, fileDiff, ok as gitOk, repoDetail } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
@@ -16,9 +19,13 @@ import { findWords } from '$lib/workspace/editor/findWords.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import CodeEditor from './CodeEditor.svelte';
+import FileBlame from './FileBlame.svelte';
+import FileDiff from './FileDiff.svelte';
 import FilePopover from './FilePopover.svelte';
 import FileStrip from './FileStrip.svelte';
+import FileTab from './FileTab.svelte';
 import FindBar from './FindBar.svelte';
+import GitState from './GitState.svelte';
 
 const ROOT = { id: 'r1', kind: 'project', name: 'p1', path: 'C:\\src\\p1', readOnly: false } as RootInfo;
 const TEXT = 'one size\ntwo\nthree size\nfour\nfive\n';
@@ -186,5 +193,139 @@ describe('the find bar', () => {
     await settle();
     expect(document.activeElement).toBe(field());
     findWords.text = '';
+  });
+});
+
+describe('the tab of a file', () => {
+  it('keeps its one watch of the project’s Git while what Git reads changes', async () => {
+    const calls = { watch: 0, unwatch: 0 };
+    useGitApi(
+      fakeGitApi({
+        gitWatch: () => gitOk(++calls.watch),
+        gitUnwatch: () => {
+          calls.unwatch++;
+          return gitOk(null);
+        },
+      }),
+    );
+    // An effect that followed what Git reads would attach again and again without end (and the
+    // window would stop answering): the twentieth attach ends the case instead.
+    const attach = git.attach.bind(git);
+    let attaches = 0;
+    vi.spyOn(git, 'attach').mockImplementation((id, need) => {
+      if (++attaches > 20) throw new Error('the tab attaches without end');
+      return attach(id, need);
+    });
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    mountOf(FileTab, { tab, visible: true });
+    await settle();
+    const before = { ...calls };
+    expect(before.watch - before.unwatch, 'the tab watches').toBe(1);
+    // The list is read again: the tab neither lets its watch go nor starts another.
+    await git.rescan('p1');
+    await settle();
+    expect(calls).toEqual(before);
+  });
+});
+
+describe('Diff and Blame of a file', () => {
+  it('go through the lines with the keys, and Enter opens one in Edit', async () => {
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitDiff: (_repo, source) =>
+          gitOk(
+            fileDiff({
+              path: source.path,
+              what: 'text',
+              rev: 'r1',
+              hunks: [
+                {
+                  oldStart: 1,
+                  newStart: 1,
+                  section: '',
+                  lines: [
+                    { kind: 'context', old: 1, new: 1, text: 'one size', noNewline: false },
+                    { kind: 'del', old: 2, new: null, text: 'TWO', noNewline: false },
+                    { kind: 'add', old: null, new: 2, text: 'two', noNewline: false },
+                    { kind: 'context', old: 3, new: 3, text: 'three size', noNewline: false },
+                  ],
+                },
+              ],
+            }),
+          ),
+      }),
+    );
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileDiff, { tab, doc, visible: true });
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-diff] [data-diff]')).toHaveLength(4));
+    // The rows are one stop of Tab, the keys move through them.
+    const list = $('[data-git-diff] [role="listbox"]');
+    expect(list.tabIndex).toBe(0);
+    list.focus();
+    await press('End');
+    await press('ArrowUp');
+    await press('Enter');
+    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 2 } });
+  });
+
+  it('Blame keeps the line the keys are at in focus, opens it in Edit, and its card on Space', async () => {
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () =>
+          gitOk({
+            lines: [0, 0, 0, 0, 0],
+            truncated: false,
+            commits: [
+              {
+                id: 'a'.repeat(40),
+                author: { name: 'Sam Doe', email: 'sam@example.invalid' },
+                time: Date.now() - 3 * 86_400_000,
+                summary: 'Add the five lines',
+                uncommitted: false,
+              },
+            ],
+          }),
+      }),
+    );
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileBlame, { tab, doc, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-blame-lines="5"]')).not.toBeNull());
+    const list = $('[data-git-blame-lines]');
+    // One stop of Tab: the "who" cell is pressed with the pointer, not reached by Tab.
+    expect([list.tabIndex, $('[data-git-blame-who]').tabIndex]).toEqual([0, -1]);
+    list.focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-line')).toBe('2');
+    expect(list.tabIndex).toBe(-1);
+    await press('Home');
+    await press(' ');
+    await settle();
+    const card = $('[data-git-blame-card]');
+    expect(card.contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-line')).toBe('1');
+    await press('End');
+    expect(document.activeElement?.getAttribute('data-line')).toBe('5');
+    await press('Enter');
+    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 5 } });
+  });
+
+  it('offer to make the project’s folder a repository, only where that holds the file', async () => {
+    const made = vi.spyOn(git, 'createRepository').mockResolvedValue(true);
+    const onretry = vi.fn();
+    const state = { kind: 'folder' as const, folder: { state: 'none' as const } };
+    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'project' }, onretry });
+    expect(document.body.textContent).toContain('No repository in this folder');
+    await click($('[data-state-view] button'));
+    expect(made).toHaveBeenCalledWith('p1');
+    expect(onretry).toHaveBeenCalled();
+    await cleanup();
+    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'worktree' }, onretry });
+    expect(document.querySelector('[data-state-view] button')).toBeNull();
   });
 });

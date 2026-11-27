@@ -9,11 +9,22 @@
 // its text with it: a file's edits over the file as it is now with strip 5, or as a conflict
 // (strip 1) when the file changed in between; an unsaved new file's text silently.
 //
+// The text typed into a conflict view and not marked resolved (git.md 2.10) is kept the same way
+// (`conflicts`): it opens no tab, and comes back when the view of that file opens again over the
+// version it was typed on; over another one it goes.
+//
 // Nothing of a draft goes anywhere but the core's folder: no log, no notice, no chat.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import type { DraftInfo, DraftOf, ProjectId } from '$lib/ipc/bindings';
+import {
+  conflictKey,
+  sameVersion,
+  type ConflictKeeper,
+  type ConflictPlace,
+  type ConflictText,
+} from '$lib/git/conflict/kept';
+import type { DraftInfo, DraftOf, FileVersion, ProjectId } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
 import { type TabRef, type TabTarget, targetId, untitledId } from '$lib/layout/strip';
 import { workspace } from '$lib/workspace';
@@ -48,6 +59,35 @@ interface Track {
   chain: Promise<void>;
 }
 
+/** A conflict view's text and its draft. */
+interface Typed extends ConflictText {
+  /** Whose it is; null: no project lists the checkout, so it is kept for the run only. */
+  of: DraftOf | null;
+  /** The draft that holds it. */
+  id: string | null;
+  /** The draft holds the text as it is now. */
+  written: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Counts the drops: a write that ends after one is undone. */
+  generation: number;
+  /** One write or delete at a time, in order. */
+  chain: Promise<void>;
+}
+
+/** Whose a conflict view's text is, as a draft names it. */
+function typedOf(place: ConflictPlace): DraftOf | null {
+  if (!place.project) return null;
+  return {
+    project: place.project,
+    chat: null,
+    untitled: null,
+    name: place.path.split('/').pop() || place.path,
+    base: place.folder,
+    path: place.path,
+    merge: true,
+  };
+}
+
 /** Whose text a doc is, as a draft names it; null: it cannot be kept (no project). */
 export function draftOf(doc: FileDoc): DraftOf | null {
   const scope = doc.target.scope;
@@ -61,11 +101,13 @@ export function draftOf(doc: FileDoc): DraftOf | null {
     name: untitled === null ? doc.name : doc.title,
     base: untitled === null ? doc.target.base : null,
     path: untitled === null ? doc.target.path : null,
+    merge: false,
   };
 }
 
-/** The tab a draft belongs to. */
+/** The tab a draft belongs to; null for a conflict view's text, which opens none. */
 export function tabOf(of: DraftOf, knowsChat: (id: SessionId) => boolean): DraftTab | null {
+  if (of.merge) return null;
   const untitled = of.untitled ?? null;
   if (untitled !== null)
     return { id: untitledId(untitled), kind: 'file', title: of.name, projectId: of.project, untitled };
@@ -91,8 +133,21 @@ export class Drafts implements DraftKeeper {
   readonly #tracks = new WeakMap<FileDoc, Track>();
   /** The docs whose last draft could not be written (too large, full, the core did not answer). */
   readonly #failed = new SvelteSet<FileDoc>();
+  /** The conflict views' texts, by `conflictKey` (bookkeeping, never rendered). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #typed = new Map<string, Typed>();
+  /** Last time's conflict texts that no view has taken yet, by `conflictKey`. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #typedFound = new Map<string, DraftInfo>();
   #listed: Promise<void> | null = null;
   #stop: (() => void) | null = null;
+
+  /** Keeps what is typed into conflict views (lib/git/conflict/kept.ts). */
+  readonly conflicts: ConflictKeeper = {
+    find: (place, version) => this.#findTyped(place, version),
+    keep: (place, typed, file) => this.#keepTyped(place, typed, file),
+    drop: (place) => this.#dropTyped(conflictKey(place.folder, place.path)),
+  };
 
   constructor(files: FilesStore, deps: DraftsDeps, ms = DRAFT_MS) {
     this.#files = files;
@@ -111,6 +166,8 @@ export class Drafts implements DraftKeeper {
       const r = await workspace.draftList();
       if (r.status !== 'ok') return;
       for (const info of r.data) {
+        const { base, path } = info.of;
+        if (info.of.merge && base && path) this.#typedFound.set(conflictKey(base, path), info);
         const tab = tabOf(info.of, this.#deps.knowsChat);
         if (tab) this.#found.set(tab.id, info);
       }
@@ -289,16 +346,22 @@ export class Drafts implements DraftKeeper {
     return !this.#failed.has(doc) && draftOf(doc) !== null;
   }
 
-  /** A quit: the drafts of `docs` are written now. */
+  /** A quit: the drafts of `docs`, and of the conflict views' texts, are written now. */
   async flush(docs: readonly FileDoc[]): Promise<void> {
-    await Promise.all(
-      docs.map((doc) => {
+    const typed = [...this.#typed.values()].map((entry) => {
+      if (entry.timer !== null) clearTimeout(entry.timer);
+      entry.timer = null;
+      return entry.written || !entry.of ? entry.chain : this.#putTyped(entry);
+    });
+    await Promise.all([
+      ...docs.map((doc) => {
         const track = this.#track(doc);
         if (track.timer !== null) clearTimeout(track.timer);
         track.timer = null;
         return this.holds(doc) ? track.chain : this.#put(doc);
       }),
-    );
+      ...typed,
+    ]);
   }
 
   /** The doc's edits are saved or discarded, or its tab closed: its draft goes. */
@@ -321,6 +384,142 @@ export class Drafts implements DraftKeeper {
 
   /** Writes and deletes that have not ended yet (tests). */
   async settled(docs: readonly FileDoc[]): Promise<void> {
-    await Promise.all(docs.map((doc) => this.#tracks.get(doc)?.chain));
+    await Promise.all([
+      ...docs.map((doc) => this.#tracks.get(doc)?.chain),
+      ...[...this.#typed.values()].map((entry) => entry.chain),
+    ]);
+  }
+
+  // ---- The conflict views' texts ----
+
+  async #findTyped(place: ConflictPlace, version: FileVersion): Promise<string | null> {
+    const key = conflictKey(place.folder, place.path);
+    const kept = this.#typed.get(key);
+    if (kept) {
+      if (sameVersion(kept.version, version)) return kept.text;
+      // The file changed since: what was typed was over another conflict.
+      this.#dropTyped(key);
+      return null;
+    }
+    if (!place.project) return null;
+    await this.ready;
+    const info = this.#typedFound.get(key);
+    if (!info) return null;
+    this.#typedFound.delete(key);
+    try {
+      const r = await workspace.draftRead(info.id);
+      if (r.status !== 'ok') return null;
+      const base = r.data.baseVersion ?? null;
+      // Typed over another version, or into a view that came meanwhile: last time's text goes.
+      if (!base || !sameVersion(base, version) || this.#typed.has(key)) {
+        await workspace.draftDelete([info.id]).catch(() => undefined);
+        return null;
+      }
+      this.#typed.set(key, {
+        of: typedOf(place),
+        text: r.data.text,
+        version: base,
+        encoding: { encoding: r.data.encoding, bom: r.data.bom },
+        id: info.id,
+        written: true,
+        timer: null,
+        generation: 0,
+        chain: Promise.resolve(),
+      });
+      return r.data.text;
+    } catch {
+      return null;
+    }
+  }
+
+  #keepTyped(place: ConflictPlace, typed: ConflictText, file: string): void {
+    const key = conflictKey(place.folder, place.path);
+    if (typed.text === file) {
+      this.#dropTyped(key);
+      return;
+    }
+    let entry = this.#typed.get(key);
+    if (entry) {
+      entry.text = typed.text;
+      entry.version = typed.version;
+      entry.encoding = typed.encoding;
+      entry.written = false;
+    } else {
+      entry = {
+        ...typed,
+        of: typedOf(place),
+        id: null,
+        written: false,
+        timer: null,
+        generation: 0,
+        chain: Promise.resolve(),
+      };
+      this.#typed.set(key, entry);
+    }
+    if (!entry.of) return;
+    const kept = entry;
+    if (kept.timer !== null) clearTimeout(kept.timer);
+    kept.timer = setTimeout(() => {
+      kept.timer = null;
+      void this.#putTyped(kept);
+    }, this.#ms);
+  }
+
+  /** Writes a conflict view's draft as its text is now. */
+  #putTyped(entry: Typed): Promise<void> {
+    const generation = entry.generation;
+    const run = async (): Promise<void> => {
+      const of = entry.of;
+      if (generation !== entry.generation || entry.written || !of) return;
+      const { text, version } = entry;
+      // The view reads the file as text; one it could not tell the encoding of is kept as UTF-8.
+      const encoding = entry.encoding ?? { encoding: 'UTF-8', bom: false };
+      const put = (id: string | null) =>
+        workspace.draftPut({
+          id,
+          of,
+          encoding: encoding.encoding,
+          bom: encoding.bom,
+          baseVersion: version,
+          text,
+        });
+      try {
+        let r = await put(entry.id);
+        // The draft went meanwhile (its age): a new one.
+        if (r.status === 'error' && r.error.code === 'notFound' && entry.id) r = await put(null);
+        // Not written (a full folder, the core did not answer): the next change, or a quit, tries again.
+        if (r.status !== 'ok') return;
+        if (generation !== entry.generation) {
+          await workspace.draftDelete([r.data.id]).catch(() => undefined);
+          return;
+        }
+        entry.id = r.data.id;
+        entry.written = entry.text === text;
+      } catch {
+        // As above: the text stays here for the run.
+      }
+    };
+    entry.chain = entry.chain.then(run, run);
+    return entry.chain;
+  }
+
+  /** Marked resolved, or the file changed: the text and its drafts go, this run's and last time's. */
+  #dropTyped(key: string): void {
+    const found = this.#typedFound.get(key);
+    this.#typedFound.delete(key);
+    const entry = this.#typed.get(key);
+    this.#typed.delete(key);
+    if (entry) {
+      if (entry.timer !== null) clearTimeout(entry.timer);
+      entry.timer = null;
+      entry.generation++;
+    }
+    const ids = [entry?.id, found?.id].filter((id): id is string => typeof id === 'string');
+    if (ids.length === 0) return;
+    const run = async () => {
+      await workspace.draftDelete(ids).catch(() => undefined);
+    };
+    if (entry) entry.chain = entry.chain.then(run, run);
+    else void run();
   }
 }

@@ -13,16 +13,18 @@
     EmptyState,
     ErrorState,
     LoadingState,
+    Notice,
     Pressable,
   } from '$lib/components/ui';
   import type { DiffLine as RowLine } from '$lib/components/ui';
-  import { Maximize2 } from '$lib/components/ui/icons';
+  import { Ban, Maximize2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
-  import { gitApi, type DiffSource } from '$lib/git/api';
+  import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
   import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
   import { blockAt, editLine, nextBlock } from '$lib/git/diff/selection';
+  import { failureText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabTarget } from '$lib/layout/strip';
   import { copyText } from '$lib/workspace/external';
@@ -43,17 +45,20 @@
     onopen?: (line: number) => void;
     /** Another diff of the same file is asked for ("Show unstaged"). */
     onsource?: (source: DiffSource) => void;
+    /** What the diff that was read is (text, a picture, a submodule …); null while there is none. */
+    what?: DiffWhat | null;
   }
 
   let {
     repoId,
-    source,
+    source: asked,
     layout = 'unified',
     tools = 'none',
     visible = true,
     target = null,
     onopen,
     onsource,
+    what = $bindable(null),
   }: Props = $props();
   const t = i18n.t;
   const id = $props.id();
@@ -70,10 +75,12 @@
   const doc = new DiffDoc({
     api: gitApi,
     repo: () => repo,
-    source: () => source,
+    source: () => asked,
     visible: () => visible,
   });
   doc.follow();
+  /** What shows: the asked source as the checkout is now (a new file that was staged meanwhile …). */
+  let source = $derived(doc.source);
 
   // The checkout is kept fresh while its diff shows.
   $effect(() => {
@@ -81,6 +88,9 @@
   });
 
   let diff = $derived(doc.diff);
+  $effect(() => {
+    what = diff?.what ?? null;
+  });
   let all = $derived(
     diff && diff.what === 'text' ? rowsOf(diff, doc.lines, { layout, open: doc.open, whole: doc.whole }) : [],
   );
@@ -137,16 +147,20 @@
         : doc.lines.filter((l) => l.kind === 'context' || l.kind === (side === 'old' ? 'del' : 'add')),
       isHidden,
     );
+  /** How wide a half of the two sides is with its widest line. */
+  const half = (n: number) => `calc(46px + ${gutter(digits)} + ${n}ch)`;
+  let halves = $derived({ old: half(widest('old')), new: half(widest('new')) });
+  /**
+   * Unified: as wide as the longest line. Split: the halves share what is seen of the list, and the list
+   * scrolls sideways as far as the wider half reaches past its own; both halves move together.
+   */
   let width = $derived.by(() => {
-    const g = gutter(digits);
-    if (layout === 'unified') return `max(100%, calc(56px + 2 * ${g} + ${widest('both')}ch))`;
-    return `max(100%, calc(92px + 2 * ${g} + ${widest('old') + widest('new')}ch))`;
+    if (layout === 'unified') return `max(100%, calc(56px + 2 * ${gutter(digits)} + ${widest('both')}ch))`;
+    return `max(100%, calc(50% + ${half(Math.max(widest('old'), widest('new')))}))`;
   });
-  let columns = $derived.by(() => {
-    const g = gutter(digits);
-    const side = (n: number) => `minmax(calc(46px + ${g} + ${n}ch), 1fr)`;
-    return `${side(widest('old'))} ${side(widest('new'))}`;
-  });
+  /** What is seen of the list, px: a split row stays in it while the list scrolls sideways. */
+  let seen = $state(0);
+  let left = $state(0);
 
   // ---- What a row is ----
 
@@ -157,7 +171,7 @@
     text: line.text,
   });
 
-  /** The line of a row a click or a key means; a split row's side by its number. */
+  /** The line of a row a click or a key means; a split row's side by its number or its half. */
   function lineOf(row: Row | undefined, side: 'old' | 'new' | null = null): Line | null {
     if (!row) return null;
     if (row.kind === 'line') return row.line;
@@ -262,11 +276,18 @@
 
   let dragging = $state<'old' | 'new' | null>(null);
 
-  function sideOf(target: EventTarget | null): 'old' | 'new' | null {
-    const cell = target instanceof Element ? target.closest<HTMLElement>('[data-diff-number]') : null;
-    const side = cell?.dataset.diffNumber;
+  /** The side of the element of `target` that carries it in `key` (`data-diff-number`, `data-diff-half`). */
+  function sideIn(target: EventTarget | null, key: 'diffNumber' | 'diffHalf'): 'old' | 'new' | null {
+    const attribute = key === 'diffNumber' ? '[data-diff-number]' : '[data-diff-half]';
+    const el = target instanceof Element ? target.closest<HTMLElement>(attribute) : null;
+    const side = el?.dataset[key];
     return side === 'old' || side === 'new' ? side : null;
   }
+  /** A number cell: there lines are picked. */
+  const numberOf = (target: EventTarget | null) => sideIn(target, 'diffNumber');
+  /** The side a split row's element is on, its number or its text. */
+  const sideOf = (target: EventTarget | null) =>
+    layout === 'split' ? (numberOf(target) ?? sideIn(target, 'diffHalf')) : null;
 
   const indexOf = (target: EventTarget | null): number => {
     const el = target instanceof Element ? target.closest<HTMLElement>('[data-row]') : null;
@@ -279,11 +300,11 @@
     const row = rows[i];
     if (!row) return;
     if (row.kind === 'fold') return;
-    const side = sideOf(event.target);
+    const side = numberOf(event.target);
     cursor = i;
     if (side === null) {
       // A click on the text: its run of changes is the current one; text is selected as usual.
-      const line = lineOf(row);
+      const line = lineOf(row, sideOf(event.target));
       const own = line ? blockAt(doc.blocks, doc.lines, line.at) : null;
       if (own) doc.current = own.id;
       return;
@@ -311,35 +332,42 @@
     dragging = null;
   }
 
-  /** The menu of lines: the line under the pointer is picked unless it is one of the picked. */
+  /**
+   * The menu of lines: the changed line under the pointer is picked unless it is one of the picked. On an
+   * unchanged line while none is picked the menu only copies that line. Shift+F10 and the menu key open
+   * it on the list itself: then it is the line of the keys.
+   */
   function oncontextmenucapture(event: MouseEvent): void {
-    const row = rows[indexOf(event.target)];
-    const line =
-      row && row.kind !== 'fold' ? lineOf(row, layout === 'split' ? sideOf(event.target) : null) : null;
+    const own = indexOf(event.target);
+    const i = own >= 0 ? own : event.target === scroller ? (cursor < 0 ? start() : cursor) : -1;
+    const row = rows[i];
+    const line = row && row.kind !== 'fold' ? lineOf(row, own >= 0 ? sideOf(event.target) : null) : null;
+    unchanged = null;
     if (!line) {
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (!doc.picked.has(line.at) && line.kind !== 'context') doc.pick(line.at);
-    else if (line.kind === 'context' && doc.picked.size === 0) contextLine = line.at;
+    cursor = i;
+    if (line.kind === 'context') {
+      if (doc.picked.size === 0) unchanged = line.at;
+    } else if (!doc.picked.has(line.at)) doc.pick(line.at);
   }
 
-  /** An unchanged line the menu was opened on: Copy copies it. */
-  let contextLine: number | null = null;
+  /** The unchanged line the menu was opened on while none is picked: it copies that line, nothing else. */
+  let unchanged = $state<number | null>(null);
+  /** What the menu acts on: the picked lines, else the current run, else nothing. */
+  let menuActs = $derived(unchanged === null ? actions : 'none');
 
   const NEWLINE = String.fromCharCode(10);
 
   /** The text of some lines, one under the other. */
-  function textOf(lines: readonly number[]): string {
-    const picked = lines.length > 0 ? lines : contextLine === null ? [] : [contextLine];
-    contextLine = null;
-    return picked.map((at) => doc.lines[at]?.text ?? '').join(NEWLINE);
-  }
+  const textOf = (lines: readonly number[]): string =>
+    lines.map((at) => doc.lines[at]?.text ?? '').join(NEWLINE);
 
   function ondblclick(event: MouseEvent): void {
     const row = rows[indexOf(event.target)];
-    if (row && row.kind !== 'fold') open(lineOf(row, layout === 'split' ? sideOf(event.target) : null));
+    if (row && row.kind !== 'fold') open(lineOf(row, sideOf(event.target)));
   }
 
   // ---- Keys (2.13) ----
@@ -443,6 +471,18 @@
   );
   let busy = $derived(doc.busy);
   let label = $derived(t('git.diff.label', { file: visibleText(source.path) }));
+
+  /**
+   * A line action of the bar that failed: the file tab says why itself, where no strip of the checkout
+   * may show (2.12). It is the checkout's failure: closed here, it is gone there too.
+   */
+  let failed = $derived.by(() => {
+    const at = repo?.failure;
+    if (tools !== 'bar' || !at) return null;
+    const { op } = at;
+    const lines = op.op === 'stageLines' || op.op === 'unstageLines' || op.op === 'discardLines';
+    return lines && op.source.path === source.path ? at : null;
+  });
 </script>
 
 {#snippet text(value: string)}<VisibleText text={value} />{/snippet}
@@ -495,6 +535,13 @@
   {#if tools === 'strip' && actions !== 'none' && (actions !== 'showUnstaged' || onsource)}
     <LineStrip>{@render lineButtons(true)}</LineStrip>
   {/if}
+  {#if failed}
+    <div class="shrink-0 px-[18px] pt-2.5">
+      <Notice icon={Ban} tone="error" role="alert" onclose={() => repo?.dismiss()} data-git-lines-failed>
+        {visibleText(failureText(failed.failure, failed.op, repo))}
+      </Notice>
+    </div>
+  {/if}
   {#if diff === null && doc.error}
     <div class="px-[18px] py-2.5">
       <ErrorState
@@ -541,14 +588,18 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={height}
+            bind:clientWidth={seen}
             class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
-            style="--diff-gutter: {gutter(digits)}"
+            style="--diff-gutter: {gutter(digits)}; --diff-x: {left}px"
             tabindex="0"
             role="listbox"
             aria-multiselectable="true"
             aria-label={label}
             aria-activedescendant={active}
-            onscroll={(e) => (top = e.currentTarget.scrollTop)}
+            onscroll={(e) => {
+              top = e.currentTarget.scrollTop;
+              left = e.currentTarget.scrollLeft;
+            }}
             {onkeydown}
             {onfocus}
             {oncontextmenucapture}
@@ -590,18 +641,26 @@
                   {#if row.kind === 'line'}
                     <DiffRow row={rowLine(row.line)} selected={marked(row.line)} {text} />
                   {:else if row.kind === 'pair'}
-                    <div class="grid" style="grid-template-columns: {columns}">
-                      {#each [row.left, row.right] as half, side (side)}
-                        {#if half}
-                          <DiffRow
-                            row={rowLine(half)}
-                            gutter={side === 0 ? 'old' : 'new'}
-                            selected={marked(half)}
-                            {text}
-                          />
-                        {:else}
-                          <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
-                        {/if}
+                    <!-- In what is seen of the list; each half's lines move by what it was scrolled. -->
+                    <div
+                      class="sticky left-0 grid grid-cols-2"
+                      style="width: {seen > 0 ? `${seen}px` : '100%'}"
+                    >
+                      {#each [row.left, row.right] as line, side (side)}
+                        {@const name = side === 0 ? 'old' : 'new'}
+                        <div class="min-w-0 overflow-hidden" data-diff-half={name}>
+                          {#if line}
+                            <div
+                              style="width: max(calc(100% + var(--diff-x)), {halves[
+                                name
+                              ]}); transform: translateX(calc(-1 * var(--diff-x)))"
+                            >
+                              <DiffRow row={rowLine(line)} gutter={name} selected={marked(line)} {text} />
+                            </div>
+                          {:else}
+                            <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
+                          {/if}
+                        </div>
                       {/each}
                     </div>
                   {:else if row.openable}
@@ -640,15 +699,18 @@
         {/snippet}
       </ContextMenu.Trigger>
       <ContextMenu.Content label={t('git.lines.menu')}>
-        {#if actions === 'work'}
+        {#if menuActs === 'work'}
           <ContextMenu.Item onselect={() => act('stage')}>{t('git.lines.stage')}</ContextMenu.Item>
-        {:else if actions === 'staged'}
+        {:else if menuActs === 'staged'}
           <ContextMenu.Item onselect={() => act('unstage')}>{t('git.lines.unstage')}</ContextMenu.Item>
         {/if}
-        <ContextMenu.Item keys="Ctrl C" onselect={() => void copyText(textOf(doc.these()))}>
+        <ContextMenu.Item
+          keys="Ctrl C"
+          onselect={() => void copyText(textOf(unchanged === null ? doc.these() : [unchanged]))}
+        >
           {t('git.lines.copy')}
         </ContextMenu.Item>
-        {#if actions === 'work'}
+        {#if menuActs === 'work'}
           <ContextMenu.Divider />
           <ContextMenu.Item danger keys="Del" onselect={() => act('discard')}>
             {t('git.lines.discard')}

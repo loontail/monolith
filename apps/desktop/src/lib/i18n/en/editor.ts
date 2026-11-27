@@ -140,7 +140,8 @@ export const editor = area(['file.', 'files.'], {
 
   'file.diff.reading': 'Reading the diff',
   'file.blame.reading': 'Reading the history',
-  'file.git.none': 'This file is in no repository.',
+  'file.git.none': 'No repository in this folder',
+  'file.git.create': 'Create repository',
   'file.git.notTrusted': 'Its repository belongs to another Windows user.',
   'file.git.missing': 'Git is not installed.',
   'file.git.old': 'Git is too old.',

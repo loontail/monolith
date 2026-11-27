@@ -278,13 +278,11 @@ export const git = area(['git.'], {
   'git.blame.binary': 'This file is not text.',
   'git.blame.failed': 'Blame could not be read: {reason}',
   'git.blame.openCommit': 'Open commit',
-  'git.blame.who': '{name} {age}',
   'git.history.label': 'History of {file}',
   'git.history.reading': 'Reading the history',
   'git.history.none': 'No commit changed this file.',
   'git.history.failed': 'The history could not be read: {reason}',
   'git.history.more': 'Show more',
-  'git.history.back': 'Back to the history',
 
   // A file in conflict.
   'git.conflict.label': 'Conflicts of {file}',
@@ -304,6 +302,7 @@ export const git = area(['git.'], {
   'git.conflict.takeBoth': 'Take both',
   'git.conflict.edit': 'Edit',
   'git.conflict.deletedFile': '{file} was deleted on one side',
+  'git.conflict.deletedBoth': '{file} was deleted on both sides',
   'git.conflict.addedFile': 'Both sides added {file}',
   'git.conflict.notText': '{file} is not text',
   'git.conflict.keep': 'Keep',

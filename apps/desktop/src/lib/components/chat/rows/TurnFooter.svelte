@@ -15,8 +15,8 @@
   import { baseName } from '$lib/chat/tools';
   import { buildTurns, firstAdded, firstLine, type TurnFile } from '$lib/chat/turnFiles';
   import { Button, Menu, StatusLetter } from '$lib/components/ui';
+  import { againstHead, hasDiff } from '$lib/git/diff/changed';
   import { sessions } from '$lib/stores';
-  import { hasDiff } from '$lib/workspace/gitDiff';
   import type { Resolved } from '$lib/workspace/links';
   import { KIND_LABEL } from '../../activity/kinds';
   import { chatPaths } from '../paths';
@@ -58,6 +58,7 @@
     const resolved = found.get(file.key) ?? (await paths?.resolve(file.path));
     if (!resolved || !paths) return;
     if (await hasDiff(resolved.root, resolved.target.path)) {
+      againstHead(resolved.target);
       paths.open(resolved, null, { mode: 'diff', keep: true });
       return;
     }

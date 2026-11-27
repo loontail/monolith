@@ -65,6 +65,9 @@
     if (keep && mine !== undefined) buffer?.applyText(mine);
   }
 
+  /** A Save clicked in the strip is the user's own, as Ctrl+S is. */
+  const BY_USER = { format: true, byUser: true } as const;
+
   /** Over the read-only attribute: the save that met it, in the encoding it was in. */
   async function overwrite(): Promise<void> {
     if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
@@ -72,11 +75,8 @@
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ format: true, byUser: true });
+    else await buffer?.save(BY_USER);
   }
-
-  /** The user's own save, from the strip. */
-  const save = () => void buffer?.save({ format: true, byUser: true });
 
   function away(target: 'explorer' | 'default'): void {
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
@@ -105,12 +105,12 @@
       doc.triedEncoding = null;
     },
     overwrite: () => void overwrite(),
-    retry: () => void buffer?.retrySave({ format: true, byUser: true }),
+    retry: () => void buffer?.retrySave(BY_USER),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
     discard: () => void buffer?.discardRestored(),
-    save,
+    save: () => void buffer?.save(BY_USER),
   };
 </script>
 

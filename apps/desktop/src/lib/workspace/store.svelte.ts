@@ -220,7 +220,7 @@ export interface DraftKeeper {
   find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null>;
   /** That draft is the doc's now (`restored`: its edits came back over the file as it is). */
   claim(doc: FileDoc, id: string, restored: boolean): void;
-  /** Writes the drafts of `docs` now, and waits for them. */
+  /** Writes the drafts of `docs`, and the conflict views' texts, now, and waits for them. */
   flush(docs: readonly FileDoc[]): Promise<void>;
   /** A draft holds the doc's text as it is now. */
   holds(doc: FileDoc): boolean;
@@ -410,8 +410,8 @@ export class FilesStore {
 
   /** The root a tab target lies in (by its folder), or the picked file it is. */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
-    const picked = pickedRoot(target);
-    if (picked) return picked;
+    const pick = pickedRoot(target);
+    if (pick) return pick;
     const find = (list: RootInfo[]) =>
       list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
     return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));
@@ -525,7 +525,8 @@ export class FilesStore {
       await within(Promise.allSettled(docs.map(settle)), until - Date.now());
     }
     const left = this.dirtyDocs();
-    if (left.length > 0) await within(this.drafts.flush(left), QUIT_DRAFT_MS);
+    // What was typed into a conflict view is written too, with or without files left.
+    await within(this.drafts.flush(left), QUIT_DRAFT_MS);
     return left.filter((doc) => doc.isDirty && !this.drafts.holds(doc));
   }
 
@@ -607,7 +608,8 @@ export class FilesStore {
     const close: string[] = [];
     await Promise.all(
       dirty.map(async (d) => {
-        const saves = this.autosave.enabled && d.doc.blocker() === null;
+        // Autosave off blocks it too ('off').
+        const saves = d.doc.blocker() === null;
         if (saves && (await d.doc.save(true)) === 'saved' && !d.doc.isDirty) close.push(d.tab.id);
         else ask.push(d);
       }),

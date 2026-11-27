@@ -171,7 +171,7 @@ export const settings: MockArea = {
       'chat.thinkingSummaries': false,
       'chat.checklist': !world.flags.has('wf-off'),
       'git.backgroundFetch': false,
-      'editor.autosave': true,
+      'editor.autosave': !world.flags.has('autosave-off'),
       // The picture's switch is on.
       'editor.formatOnSave': world.flags.has('ref'),
       'notifications.needsYou': true,

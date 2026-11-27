@@ -65,7 +65,7 @@ export const commands = {
 	/**
 	 *  Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 	 *  dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
-	 *  removed (`chatsRunning`).
+	 *  removed (`chatsRunning`). Its drafts of unsaved text go with it (files-editor.md 6.2).
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
 	/**
@@ -2763,9 +2763,17 @@ export type DraftOf_Deserialize = {
 	untitled?: number | null,
 	/**  The tab's name: a file's name, or the name an unsaved new file is suggested to get. */
 	name: string,
-	/**  The root's folder and the path in it, with `/` (none for an unsaved new file). */
+	/**
+	 *  The root's folder and the path in it, with `/` (none for an unsaved new file). For the
+	 *  text of a conflict view, the checkout's folder and the file's path in the repository.
+	 */
 	base?: string | null,
 	path?: string | null,
+	/**
+	 *  The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+	 *  opens no tab, and comes back when that view opens again over the same version.
+	 */
+	merge: boolean,
 };
 
 /**  Whose text a draft is. */
@@ -2777,9 +2785,17 @@ export type DraftOf_Serialize = {
 	untitled: number | null,
 	/**  The tab's name: a file's name, or the name an unsaved new file is suggested to get. */
 	name: string,
-	/**  The root's folder and the path in it, with `/` (none for an unsaved new file). */
+	/**
+	 *  The root's folder and the path in it, with `/` (none for an unsaved new file). For the
+	 *  text of a conflict view, the checkout's folder and the file's path in the repository.
+	 */
 	base: string | null,
 	path: string | null,
+	/**
+	 *  The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+	 *  opens no tab, and comes back when that view opens again over the same version.
+	 */
+	merge: boolean,
 };
 
 /**

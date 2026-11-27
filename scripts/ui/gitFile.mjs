@@ -3,43 +3,35 @@
 // Blame and its card, a file's history, the conflict view in the Git tab and in a file's tab, and how a
 // 20 000-line diff scrolls.
 
-import { mock, pause, ref } from "./lib.mjs";
+import { mock, pause, ref } from './lib.mjs';
 
-const TABS = "ref,open:working,tabs:git=atlas";
-const PANELS = "ref,open:done,tabs:git=atlas+chat,panel:changes";
+const TABS = 'ref,open:working,tabs:git=atlas';
+const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 
 /** A scene of the Git tab. */
 const tab = (flags, run) =>
-  mock([TABS, flags].filter(Boolean).join(","), async (page, tools) => {
-    await page
-      .locator('[data-git-pane="tab"] [data-file-row]')
-      .first()
-      .waitFor({ timeout: 10_000 });
+  mock([TABS, flags].filter(Boolean).join(','), async (page, tools) => {
+    await page.locator('[data-git-pane="tab"] [data-file-row]').first().waitFor({ timeout: 10_000 });
     await pause(page, 500);
     await run(page, tools);
   });
 /** A scene of the Changes panel beside a chat. */
 const panel = (flags, run) =>
-  mock([PANELS, flags].filter(Boolean).join(","), async (page, tools) => {
-    await page
-      .locator('[data-git-pane="panel"] [data-file-row]')
-      .first()
-      .waitFor({ timeout: 10_000 });
+  mock([PANELS, flags].filter(Boolean).join(','), async (page, tools) => {
+    await page.locator('[data-git-pane="panel"] [data-file-row]').first().waitFor({ timeout: 10_000 });
     await pause(page, 500);
     await run(page, tools);
   });
 
 const fileRow = (page, where, name) =>
-  page
-    .locator(`[data-git-pane="${where}"] [data-file-row]`, { hasText: name })
-    .first();
+  page.locator(`[data-git-pane="${where}"] [data-file-row]`, { hasText: name }).first();
 /** Opens a changed file's diff from a pane. */
 const open = async (page, where, name) => {
-  await fileRow(page, where, name).locator("button").first().click();
-  await page.locator("[data-git-diff]").first().waitFor({ timeout: 10_000 });
+  await fileRow(page, where, name).locator('button').first().click();
+  await page.locator('[data-git-diff]').first().waitFor({ timeout: 10_000 });
   await pause(page, 500);
 };
-const lines = (page) => page.locator("[data-git-diff] [data-diff]");
+const lines = (page) => page.locator('[data-git-diff] [data-diff]');
 function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
@@ -47,275 +39,246 @@ function same(what, is, should) {
 const groupOf = async (page, where, group) =>
   (
     await page
-      .locator(
-        `[data-git-pane="${where}"] [data-git-files="${group}"] [data-file-row]`,
-      )
+      .locator(`[data-git-pane="${where}"] [data-git-files="${group}"] [data-file-row]`)
       .allInnerTexts()
-  ).map((t) => t.replace(/\s+/gu, " ").trim());
+  ).map((t) => t.replace(/\s+/gu, ' ').trim());
 
 export const scenes = {
   // The file's tab in Diff beside the panel, with the message the picture has (2.4).
-  ...ref("chd", {
+  ...ref('chd', {
     run: async (page) => {
-      const box = page.locator(
-        '[data-git-pane="panel"] textarea[data-git-message]',
-      );
-      await box.fill("Update the README");
+      const box = page.locator('[data-git-pane="panel"] textarea[data-git-message]');
+      await box.fill('Update the README');
       await box.blur();
       await pause(page, 200);
     },
   }),
   // The line strip and the rows of the drawn diff (2.7).
-  ...ref("gitd", {
+  ...ref('gitd', {
     sizes: {
-      "git-linebar": { h: 39, pad: "6px 14px" },
-      "a row of the diff": {
-        at: "[data-git-tab] [data-git-diff] [data-diff]",
+      'git-linebar': { h: 39, pad: '6px 14px' },
+      'a row of the diff': {
+        at: '[data-git-tab] [data-git-diff] [data-diff]',
         h: 21,
-        pad: "0px 18px",
+        pad: '0px 18px',
       },
-      "the header of the file": {
+      'the header of the file': {
         at: '[data-git-tab] [data-measure="git-diff-head"]',
         h: 46,
-        pad: "0px 18px",
+        pad: '0px 18px',
       },
     },
   }),
 
-  "git-diff-split": tab("", async (page) => {
-    await open(page, "tab", "session.rs");
-    await page.getByRole("radio", { name: "Split" }).click();
+  'git-diff-split': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
+    await page.getByRole('radio', { name: 'Split' }).click();
     await pause(page, 500);
-    same(
-      "pairs",
-      await page.locator('[data-git-diff] [role="option"]').count(),
-      9,
-    );
+    same('pairs', await page.locator('[data-git-diff] [role="option"]').count(), 9);
   }),
-  "git-diff-fold": tab("", async (page, { shot }) => {
-    await open(page, "tab", "lib.rs");
-    same("folds", await page.locator("[data-git-fold]").count(), 3);
-    await shot("shut");
-    await page.locator("[data-git-fold]").first().click();
+  'git-diff-fold': tab('', async (page, { shot }) => {
+    await open(page, 'tab', 'lib.rs');
+    same('folds', await page.locator('[data-git-fold]').count(), 3);
+    await shot('shut');
+    await page.locator('[data-git-fold]').first().click();
     await pause(page, 400);
-    same(
-      "open",
-      await page
-        .locator("[data-git-fold]")
-        .first()
-        .getAttribute("aria-expanded"),
-      "true",
-    );
+    same('open', await page.locator('[data-git-fold]').first().getAttribute('aria-expanded'), 'true');
   }),
   // Lines picked on their numbers go to the index; the next run is current, the panel has both sides.
-  "git-diff-pick": tab("", async (page, { shot }) => {
-    await open(page, "tab", "session.rs");
+  'git-diff-pick': tab('', async (page, { shot }) => {
+    await open(page, 'tab', 'session.rs');
     await lines(page).locator('[data-diff-number="old"]').first().click();
     await page
       .locator('[data-git-diff] [data-diff="add"]', {
-        hasText: "last_size.store",
+        hasText: 'last_size.store',
       })
       .locator('[data-diff-number="new"]')
-      .click({ modifiers: ["Shift"] });
+      .click({ modifiers: ['Shift'] });
     await pause(page, 300);
-    same(
-      "picked",
-      await page.locator('[data-git-diff] [aria-selected="true"]').count(),
-      3,
-    );
-    await shot("picked");
+    same('picked', await page.locator('[data-git-diff] [aria-selected="true"]').count(), 3);
+    await shot('picked');
     await page.locator('[data-git-lines="stage"]').click();
     await page
       .locator('[data-git-files="Staged"] [data-file-row]', {
-        hasText: "session.rs",
+        hasText: 'session.rs',
       })
       .waitFor();
     await pause(page, 600);
     same(
-      "staged",
-      (await groupOf(page, "tab", "Staged")).find((r) =>
-        r.includes("session.rs"),
-      ),
-      "M session.rs crates/runtime/src +2 −1",
+      'staged',
+      (await groupOf(page, 'tab', 'Staged')).find((r) => r.includes('session.rs')),
+      'M session.rs crates/runtime/src +2 −1',
     );
     same(
-      "left",
-      (await groupOf(page, "tab", "Changes")).find((r) =>
-        r.includes("session.rs"),
-      ),
-      "M session.rs crates/runtime/src +2 −1",
+      'left',
+      (await groupOf(page, 'tab', 'Changes')).find((r) => r.includes('session.rs')),
+      'M session.rs crates/runtime/src +2 −1',
     );
   }),
   // The keys of a diff (2.13): J to the next run, Enter stages it, Esc back to the graph.
-  "git-diff-keys": tab("", async (page) => {
-    await open(page, "tab", "session.rs");
+  'git-diff-keys': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-diff] [role="listbox"]').focus();
-    await page.keyboard.press("j");
-    await page.keyboard.press("Enter");
+    await page.keyboard.press('j');
+    await page.keyboard.press('Enter');
     await page
       .locator('[data-git-files="Staged"] [data-file-row]', {
-        hasText: "session.rs",
+        hasText: 'session.rs',
       })
       .waitFor();
     await pause(page, 400);
     await page.locator('[data-git-diff] [role="listbox"]').focus();
-    await page.keyboard.press("Escape");
-    await page.locator("[data-git-rows]").waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-git-rows]').waitFor();
   }),
   // The file's own tab from the panel: a bar over the picked lines.
-  "git-diff-bar": panel("", async (page, { shot }) => {
-    await open(page, "panel", "session.rs");
+  'git-diff-bar': panel('', async (page, { shot }) => {
+    await open(page, 'panel', 'session.rs');
     await page
       .locator('[data-git-diff] [data-diff="add"]', {
-        hasText: "last_size.store",
+        hasText: 'last_size.store',
       })
       .locator('[data-diff-number="new"]')
       .click();
-    await page.locator("[data-git-linebar-float]").waitFor();
-    await shot("bar");
-    await page
-      .locator('[data-git-linebar-float] [data-git-lines="stage"]')
-      .click();
+    await page.locator('[data-git-linebar-float]').waitFor();
+    await shot('bar');
+    await page.locator('[data-git-linebar-float] [data-git-lines="stage"]').click();
     await page
       .locator('[data-git-files="Staged"] [data-file-row]', {
-        hasText: "session.rs",
+        hasText: 'session.rs',
       })
       .waitFor();
     await pause(page, 400);
   }),
-  "git-diff-menu": tab("", async (page) => {
-    await open(page, "tab", "session.rs");
-    await lines(page).nth(1).click({ button: "right" });
+  'git-diff-menu': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
+    await lines(page).nth(1).click({ button: 'right' });
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 300);
   }),
-  "git-diff-image": tab("git-diff-states", async (page) => {
-    await open(page, "tab", "logo.png");
+  'git-diff-image': tab('git-diff-states', async (page) => {
+    await open(page, 'tab', 'logo.png');
     await page.locator('[data-git-image-side="new"] img').waitFor();
     await pause(page, 400);
   }),
-  "git-diff-submodule": tab("git-diff-states", async (page) => {
-    await fileRow(page, "tab", "proto").locator("button").first().click();
-    await page.locator("[data-git-submodule]").waitFor();
+  'git-diff-submodule': tab('git-diff-states', async (page) => {
+    await fileRow(page, 'tab', 'proto').locator('button').first().click();
+    await page.locator('[data-git-submodule]').waitFor();
     await pause(page, 300);
   }),
-  "git-diff-binary": tab("git-diff-states", async (page) => {
-    await fileRow(page, "tab", "build.bin").locator("button").first().click();
-    await page.getByText("This file is not text.").waitFor();
+  'git-diff-binary': tab('git-diff-states', async (page) => {
+    await fileRow(page, 'tab', 'build.bin').locator('button').first().click();
+    await page.getByText('This file is not text.').waitFor();
     await pause(page, 300);
   }),
 
-  "git-blame": tab("", async (page, { shot }) => {
-    await open(page, "tab", "session.rs");
+  'git-blame': tab('', async (page, { shot }) => {
+    await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-centre="blame"]').click();
-    await page.locator("[data-git-blame-who]").first().waitFor();
-    await shot("lines");
-    await page.locator("[data-git-blame-who]").first().hover();
-    await page.locator("[data-git-blame-card]").waitFor();
+    await page.locator('[data-git-blame-who]').first().waitFor();
+    await shot('lines');
+    await page.locator('[data-git-blame-who]').first().hover();
+    await page.locator('[data-git-blame-card]').waitFor();
     await pause(page, 300);
   }),
-  "git-history": tab("", async (page, { shot }) => {
-    await open(page, "tab", "session.rs");
+  'git-history': tab('', async (page, { shot }) => {
+    await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-centre="history"]').click();
-    await page.locator("[data-git-history-row]").first().waitFor();
-    await shot("list");
-    await page.locator("[data-git-history-row]").nth(1).click();
-    await page.locator("[data-git-diff] [data-diff]").first().waitFor();
+    await page.locator('[data-git-history-row]').first().waitFor();
+    await shot('list');
+    await page.locator('[data-git-history-row]').nth(1).click();
+    await page.locator('[data-git-diff] [data-diff]').first().waitFor();
     await pause(page, 300);
   }),
 
   // A merge with two files in conflict, resolved with clicks and keys only, then committed.
   // A merge with five files in conflict, resolved with clicks and keys only, then committed (GT-4).
-  "git-conflict-resolve": tab("git-conflict", async (page, { shot }) => {
-    const blocks = () => page.locator("[data-git-conflict-block]").count();
+  'git-conflict-resolve': tab('git-conflict', async (page, { shot }) => {
+    const blocks = () => page.locator('[data-git-conflict-block]').count();
     const resolve = async (name) => {
       same(`blocks left in ${name}`, await blocks(), 0);
-      await page.locator("[data-git-resolve]").click();
+      await page.locator('[data-git-resolve]').click();
       await pause(page, 500);
     };
-    const showing = (name) =>
-      page
-        .locator(`[data-git-conflict$="${name}"]`)
-        .waitFor({ timeout: 10_000 });
+    const showing = (name) => page.locator(`[data-git-conflict$="${name}"]`).waitFor({ timeout: 10_000 });
     // session.rs: the first block takes its side by a click, the last both by the keys.
-    await fileRow(page, "tab", "session.rs").locator("button").first().click();
-    await page
-      .locator("[data-git-conflict-block]")
-      .first()
-      .waitFor({ timeout: 10_000 });
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
     await pause(page, 400);
-    await shot("cards");
+    await shot('cards');
     await page
       .locator('[data-git-conflict-block="0"]')
-      .getByRole("button", { name: "Take", exact: true })
+      .getByRole('button', { name: 'Take', exact: true })
       .first()
       .click();
-    await page.locator(".cm-content").click();
-    await page.keyboard.press("Control+End");
-    await page.keyboard.press("Shift+F7");
-    await page.keyboard.press("Alt+3");
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Shift+F7');
+    await page.keyboard.press('Alt+3');
     await pause(page, 300);
-    await resolve("session.rs");
+    await resolve('session.rs');
     // README.md comes next: F7 to its block, Alt+2 takes what comes in.
-    await showing("README.md");
-    await page.locator("[data-git-conflict-block]").first().waitFor();
-    await page.locator(".cm-content").click();
-    await page.keyboard.press("Control+Home");
-    await page.keyboard.press("F7");
-    await page.keyboard.press("Alt+2");
+    await showing('README.md');
+    await page.locator('[data-git-conflict-block]').first().waitFor();
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('F7');
+    await page.keyboard.press('Alt+2');
     await pause(page, 300);
-    await resolve("README.md");
+    await resolve('README.md');
     // The picture has no markers: one side.
-    await showing("logo.png");
-    await page
-      .getByRole("button", { name: "Take current", exact: true })
-      .click();
+    await showing('logo.png');
+    await page.getByRole('button', { name: 'Take current', exact: true }).click();
     await pause(page, 500);
     // lifecycle.rs: all of what comes in at once.
-    await showing("lifecycle.rs");
-    await page.locator("[data-git-conflict-block]").first().waitFor();
-    await page
-      .getByRole("button", { name: "Take all incoming", exact: true })
-      .click();
+    await showing('lifecycle.rs');
+    await page.locator('[data-git-conflict-block]').first().waitFor();
+    await page.getByRole('button', { name: 'Take all incoming', exact: true }).click();
     await pause(page, 300);
-    await resolve("lifecycle.rs");
+    await resolve('lifecycle.rs');
     // The file deleted on one side is kept.
-    await showing("0030.md");
-    await page.getByRole("button", { name: "Keep", exact: true }).click();
-    await page.locator("[data-git-rows]").waitFor({ timeout: 10_000 });
-    same(
-      "conflicts left",
-      await page.locator('[data-git-files="Conflicts"]').count(),
-      0,
-    );
+    await showing('0030.md');
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await page.locator('[data-git-rows]').waitFor({ timeout: 10_000 });
+    same('conflicts left', await page.locator('[data-git-files="Conflicts"]').count(), 0);
     await page.locator('[data-git-pane="tab"] [data-git-commit]').click();
-    await page
-      .getByText("Merging task/git-hunks into main")
-      .waitFor({ state: "detached", timeout: 10_000 });
+    await page.getByText('Merging task/git-hunks into main').waitFor({ state: 'detached', timeout: 10_000 });
     await pause(page, 600);
   }),
-  "git-conflict-file": panel("git-conflict", async (page) => {
-    await fileRow(page, "panel", "session.rs")
-      .locator("button")
+  'git-conflict-file': panel('git-conflict', async (page) => {
+    await fileRow(page, 'panel', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    same('chip', await page.getByRole('tab', { name: 'Merge' }).count(), 1);
+    await pause(page, 300);
+  }),
+  // What is typed into a conflict and not marked resolved waits in a draft (FE-3): it is there again
+  // when the file's tab shows Merge after Edit.
+  'git-conflict-kept': panel('git-conflict', async (page) => {
+    const blocks = () => page.locator('[data-git-conflict-block]').count();
+    await fileRow(page, 'panel', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    const before = await blocks();
+    await page
+      .locator('[data-git-conflict-block="0"]')
+      .getByRole('button', { name: 'Take', exact: true })
       .first()
       .click();
-    await page
-      .locator("[data-git-conflict-block]")
-      .first()
-      .waitFor({ timeout: 10_000 });
-    same("chip", await page.getByRole("tab", { name: "Merge" }).count(), 1);
+    await pause(page, 700);
+    same('blocks after Take', await blocks(), before - 1);
+    await page.getByRole('tab', { name: 'Edit' }).click();
+    await page.locator('[data-file-mode="edit"] .cm-content').waitFor({ timeout: 10_000 });
+    await page.getByRole('tab', { name: 'Merge' }).click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    same('blocks when Merge shows again', await blocks(), before - 1);
     await pause(page, 300);
   }),
 
   // A diff of 20 000 lines (6.18): rows in the page, scrolling, tints as wide as the longest line.
-  "git-diff-perf": tab("git-diff-big", async (page, { out }) => {
-    const { writeFileSync } = await import("node:fs");
-    await open(page, "tab", "session.rs");
+  'git-diff-perf': tab('git-diff-big', async (page, { out }) => {
+    const { writeFileSync } = await import('node:fs');
+    await open(page, 'tab', 'session.rs');
     await page.waitForFunction(
-      () =>
-        Number(
-          document.querySelector("[data-git-diff-rows]")?.dataset.gitDiffRows,
-        ) >= 20_000,
+      () => Number(document.querySelector('[data-git-diff-rows]')?.dataset.gitDiffRows) >= 20_000,
       undefined,
       { timeout: 15_000 },
     );
@@ -328,7 +291,7 @@ export const scenes = {
         box.scrollTop += 140;
         if (i % 40 === 0) box.scrollLeft = box.scrollWidth;
         const start = performance.now();
-        box.dispatchEvent(new Event("scroll"));
+        box.dispatchEvent(new Event('scroll'));
         await Promise.resolve();
         void box.offsetHeight;
         times.push(performance.now() - start);
@@ -344,7 +307,7 @@ export const scenes = {
         scroll: box.scrollWidth,
       };
     });
-    writeFileSync(out("git-diff-perf.json"), JSON.stringify(result, null, 2));
+    writeFileSync(out('git-diff-perf.json'), JSON.stringify(result, null, 2));
     console.log(
       `ui-snapshot: git-diff-perf: scroll p95 ${result.p95.toFixed(1)} ms, at most ${result.most} rows, tint ${Math.round(result.width)} of ${result.scroll} px`,
     );

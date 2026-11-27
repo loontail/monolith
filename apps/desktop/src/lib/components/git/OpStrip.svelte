@@ -129,6 +129,7 @@
         const [first] = repo.groups.conflicts;
         repo.select({ kind: 'work' });
         repo.dismiss();
+        // From the panel the file's tab shows its conflicts beside the chat; from the strip, the Git tab.
         if (first) openConflict(projectId, repo, first.path, look === 'notice' ? 'panel' : 'tab');
         break;
       }

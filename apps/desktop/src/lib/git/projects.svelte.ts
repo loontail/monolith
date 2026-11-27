@@ -402,7 +402,10 @@ export class GitProjects {
 
   // ---- The checkout of a file ----
 
-  /** The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there. */
+  /**
+   * The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there in
+   * lower case. Case and the kind of separator do not count, as on Windows.
+   */
   #holding(id: string, path: string): { repo: RepoState; rel: string } | null {
     const file = pathKey(path);
     let best: { view: RepoView; dir: string } | null = null;
@@ -613,18 +616,6 @@ export class GitProjects {
       if (found.length > 0) return found;
     }
     return [];
-  }
-
-  /** A file of any checkout that was read is in conflict; by its absolute path. */
-  conflictAt(path: string): boolean {
-    const key = pathKey(path);
-    for (const repo of [...this.#repos.values(), ...this.#located.values()]) {
-      const top = pathKey(repo.view.path);
-      if (top === '' || !key.startsWith(`${top}/`)) continue;
-      const rel = key.slice(top.length + 1);
-      if (repo.groups.conflicts.some((e) => e.path.toLowerCase() === rel)) return true;
-    }
-    return false;
   }
 
   // ---- A file of a tab (files-editor.md 2.9) ----

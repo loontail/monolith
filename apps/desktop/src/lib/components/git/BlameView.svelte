@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Who wrote each line last (docs/design/redesign/git.md 2.7, files-editor.md 2.10): the saved file's text
-  // (or the text at a commit) with a 104 px cell before the numbers that says "Sam 3 d" on the first line of
-  // each run; lines that are not committed have none. Its card comes on hover after 300 ms, on focus, or on
-  // a click, which puts the focus into it. Only the lines on screen are drawn.
-  import { untrack } from 'svelte';
+  // Who wrote each line last (docs/design/redesign/git.md 2.7, files-editor.md 2.9, 2.10): the saved file's
+  // text (or the text at a commit) with a 104 px cell before the numbers that says "Sam 3 d" on the first
+  // line of each run; lines that are not committed have none. Its card comes on hover after 300 ms, on
+  // focus, or on a click (Space at the line of the keys), which puts the focus into it. The lines are one
+  // stop of Tab: the arrows, Page Up, Page Down, Home and End go through them, and Enter or a double click
+  // opens Edit at one. Only the lines on screen are drawn.
+  import { tick, untrack } from 'svelte';
   import { EmptyState, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -26,12 +28,14 @@
     rev?: string | null;
     /** The file in a root: where the saved text is read. */
     target?: TabTarget | null;
+    /** The encoding the user chose for the saved text; null: as it was found. */
+    encoding?: string | null;
     visible?: boolean;
     /** Opens Edit at a line. */
     onopen?: (line: number) => void;
   }
 
-  let { repoId, path, rev = null, target = null, visible = true, onopen }: Props = $props();
+  let { repoId, path, rev = null, target = null, encoding = null, visible = true, onopen }: Props = $props();
   const t = i18n.t;
 
   /** The editor's own limit: a longer text has no Blame. */
@@ -69,7 +73,7 @@
     }
     const root = target ? await rootOf(target) : null;
     if (!root || !target) return { error: { kind: 'notFound', code: 'gone', message: path } };
-    const r = await workspace.fsOpenText(root.id, target.path, null, MAX_BYTES);
+    const r = await workspace.fsOpenText(root.id, target.path, encoding, MAX_BYTES);
     if (r.status === 'error') {
       if (r.error.code === 'binary') return { said: t('git.blame.binary') };
       if (r.error.code === 'tooLarge') return { said: t('git.blame.long') };
@@ -122,11 +126,16 @@
     }
   }
 
-  /** What makes the blame another: the commit, HEAD, and this file's entries in the state. */
+  /**
+   * What makes the blame another: the commit, HEAD, this file's entries in the state, its encoding; and
+   * while the saved file differs from HEAD, every read of the state, since a write may keep its counts.
+   */
   let key = $derived.by(() => {
     const entries = repo?.detail?.files.filter((e) => e.path === path) ?? [];
     const head = repo?.detail?.brief.head.oid ?? '';
-    return `${rev ?? ''}|${head}|${entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join()}`;
+    const changes = entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join();
+    const written = rev === null && entries.length > 0 ? (repo?.version ?? 0) : '';
+    return `${rev ?? ''}|${head}|${changes}|${written}|${encoding ?? ''}`;
   });
   let readKey: string | null = null;
   let readPath: string | null = null;
@@ -139,6 +148,7 @@
         readPath = p;
         got = { kind: 'reading' };
         top = 0;
+        current = 0;
         if (scroller) scroller.scrollTop = 0;
       }
       if (!shown || k === readKey) return;
@@ -171,6 +181,60 @@
     if (line > 0) onopen?.(line);
   }
 
+  // ---- The keys ----
+
+  /** The line the keys are at (1-based); 0: none yet. It is drawn on its own, so it keeps the focus. */
+  let current = $state(0);
+  /** The focus is in the lines: the list is no stop of Tab of its own then. */
+  let inside = $state(false);
+  let at = $derived(current > 0 ? lines[current - 1] : undefined);
+
+  /** The "who" cell of the line of the keys, where its card hangs. */
+  const cellOf = () =>
+    scroller?.querySelector<HTMLElement>('[data-current-line] [data-git-blame-cell]') ?? null;
+
+  async function focusLine(n: number): Promise<void> {
+    if (!scroller || lines.length === 0) return;
+    const line = Math.min(Math.max(1, n), lines.length);
+    current = line;
+    const y = PAD + (line - 1) * lh;
+    if (y < scroller.scrollTop) scroller.scrollTop = y;
+    else if (y + lh > scroller.scrollTop + height) scroller.scrollTop = y + lh - height;
+    top = scroller.scrollTop;
+    await tick();
+    scroller.querySelector<HTMLElement>('[data-current-line]')?.focus({ preventScroll: true });
+    // The first line of a run is its "who" cell, focused: its card comes as on hover.
+    const shown = lines[line - 1];
+    const cell = cellOf();
+    if (shown?.first && shown.commit && cell) soon(shown.commit, cell);
+    else hide();
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (!at) return;
+      event.preventDefault();
+      const cell = cellOf();
+      if (event.key === 'Enter') onopen?.(at.line);
+      else if (at.commit && cell) show(at.commit, cell, true);
+      return;
+    }
+    const page = Math.max(1, Math.floor(height / lh) - 1);
+    const steps: Record<string, number> = {
+      ArrowDown: current + 1,
+      ArrowUp: current - 1,
+      PageDown: current + page,
+      PageUp: current - page,
+      Home: 1,
+      End: lines.length,
+    };
+    const to = steps[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    void focusLine(to);
+  }
+
   // ---- The card ----
 
   let card = $state.raw<{ commit: BlameCommit; anchor: HTMLElement; focus: boolean } | null>(null);
@@ -200,8 +264,38 @@
     }, HOVER_MS);
   }
 
+  /** The keys left the run: a card that came as on hover goes at once. */
+  function hide(): void {
+    stop();
+    if (card && !card.focus) cardOpen = false;
+  }
+
   $effect(() => () => stop());
 </script>
+
+{#snippet blameLine(line: BlameLine)}
+  {#if line.first && line.commit}
+    {@const commit = line.commit}
+    <Pressable
+      inset
+      tabindex={-1}
+      class="w-[104px] shrink-0 truncate rounded-xs text-left font-sans text-label text-faint over:text-fg"
+      onpointerenter={(e) => soon(commit, e.currentTarget)}
+      onpointerleave={leave}
+      onclick={(e) => show(commit, e.currentTarget, true)}
+      data-git-blame-cell
+      data-git-blame-who={commit.id}
+    >
+      {whoOf(commit, minute.now)}
+    </Pressable>
+  {:else}
+    <span class="w-[104px] shrink-0" data-git-blame-cell></span>
+  {/if}
+  <span class="w-(--digits) shrink-0 text-right text-faint tabular-nums select-none" aria-hidden="true">
+    {line.line}
+  </span>
+  <span class="text-fg"><VisibleText text={line.text} /></span>
+{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-blame={path}>
   {#if got.kind === 'reading'}
@@ -219,13 +313,22 @@
       />
     </div>
   {:else}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the lines are one stop of Tab; the pointer's double click and Enter open one in Edit) -->
     <div
       bind:this={scroller}
       bind:clientHeight={height}
-      class="min-h-0 flex-1 overflow-auto font-mono text-code select-text"
+      class="min-h-0 flex-1 overflow-auto font-mono text-code select-text focus-inset"
       style="--digits: max(24px, {digits}ch)"
+      tabindex={inside ? -1 : 0}
       onscroll={(e) => (top = e.currentTarget.scrollTop)}
       {ondblclick}
+      {onkeydown}
+      onfocusin={(e) => (inside = e.target !== e.currentTarget)}
+      onfocusout={(e) => {
+        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+        inside = false;
+        leave();
+      }}
       role="group"
       aria-label={t('git.blame.label', { file: visibleText(path) })}
       data-git-blame-lines={lines.length}
@@ -237,37 +340,30 @@
       >
         <div class="absolute inset-x-0" style="top: {PAD + from * lh}px">
           {#each lines.slice(from, to) as line (line.line)}
-            <div
-              class="flex h-(--lh-code) items-center gap-2.5 px-[18px] whitespace-pre"
-              data-line={line.line}
-            >
-              {#if line.first && line.commit}
-                {@const commit = line.commit}
-                <Pressable
-                  inset
-                  class="w-[104px] shrink-0 truncate rounded-xs text-left font-sans text-label text-faint over:text-fg"
-                  onpointerenter={(e) => soon(commit, e.currentTarget)}
-                  onpointerleave={leave}
-                  onfocus={(e) => soon(commit, e.currentTarget)}
-                  onblur={leave}
-                  onclick={(e) => show(commit, e.currentTarget, true)}
-                  data-git-blame-who={commit.id}
-                >
-                  {whoOf(commit, minute.now)}
-                </Pressable>
-              {:else}
-                <span class="w-[104px] shrink-0"></span>
-              {/if}
-              <span
-                class="w-(--digits) shrink-0 text-right text-faint tabular-nums select-none"
-                aria-hidden="true"
+            {#if line.line === current}
+              <div class="h-(--lh-code)" aria-hidden="true"></div>
+            {:else}
+              <div
+                class="flex h-(--lh-code) items-center gap-2.5 px-[18px] whitespace-pre"
+                data-line={line.line}
               >
-                {line.line}
-              </span>
-              <span class="text-fg"><VisibleText text={line.text} /></span>
-            </div>
+                {@render blameLine(line)}
+              </div>
+            {/if}
           {/each}
         </div>
+        {#if at}
+          <!-- The line of the keys, in its place: the same element wherever the list is scrolled. -->
+          <div
+            class="absolute inset-x-0 flex h-(--lh-code) items-center gap-2.5 px-[18px] whitespace-pre focus-inset"
+            style="top: {PAD + (current - 1) * lh}px"
+            tabindex="-1"
+            data-line={at.line}
+            data-current-line
+          >
+            {@render blameLine(at)}
+          </div>
+        {/if}
       </div>
     </div>
   {/if}

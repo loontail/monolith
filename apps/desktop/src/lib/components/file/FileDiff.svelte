@@ -1,8 +1,9 @@
 <script lang="ts">
   // A file's Diff (files-editor.md 2.9): the Git area's diff of the file, against the last commit unless a
   // row of the Changes panel asked for its side; a file in conflict shows the conflict view (its chip reads
-  // Merge). Lines are picked on their numbers and staged, unstaged or discarded from the bar over them;
-  // a double click or Enter opens Edit at the line.
+  // Merge), and what is typed there waits in a draft of the tab's project until it is marked resolved.
+  // Lines are picked on their numbers and staged, unstaged or discarded from the bar over them; a double
+  // click or Enter opens Edit at the line.
   import { LoadingState } from '$lib/components/ui';
   import type { DiffSource } from '$lib/git/api';
   import { git } from '$lib/git';
@@ -74,6 +75,7 @@
     <ConflictView
       repoId={found.repo.id}
       path={found.path}
+      project={tab.projectId}
       {visible}
       onresolved={() => git.setDiffSource(tab.id, null)}
     />
@@ -93,5 +95,11 @@
       })}
   />
 {:else}
-  <GitState state={shown} reading={t('file.diff.reading')} onretry={() => void file.find()} />
+  <GitState
+    state={shown}
+    reading={t('file.diff.reading')}
+    projectId={tab.projectId}
+    root={doc.root}
+    onretry={() => void file.find()}
+  />
 {/if}

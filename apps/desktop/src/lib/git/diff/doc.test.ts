@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DiffLine, DiffSource, FileDiff, GitApi, OpResult } from '../api';
+import { liveSource } from '../changes';
 import { change, fakeGitApi, fileDiff, ok, refused, repoDetail, repoView } from '../fake';
 import { GitOps } from '../ops.svelte';
 import { RepoState } from '../repo.svelte';
@@ -159,6 +160,52 @@ describe('acting on lines (6.8)', () => {
     expect(await of({ kind: 'work', path: 'a.rs', from: null })).toBe('work');
     expect(await of({ kind: 'work', path: 'a.rs', from: null }, true)).toBe('showUnstaged');
     expect(await of({ kind: 'commit', id: 'a'.repeat(40), path: 'a.rs', from: null })).toBe('none');
+  });
+
+  it('reads a file by its state now: a new file staged since is the rest, one git does not track is all added', async () => {
+    const asked: DiffSource[] = [];
+    const sent: unknown[] = [];
+    const api: Partial<GitApi> = {
+      gitDiff: (_r, s) => {
+        asked.push(s);
+        return ok(text(TWO, 'r1'));
+      },
+      gitOp: (_r, op) => {
+        sent.push(op);
+        return ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null });
+      },
+    };
+    const untracked: DiffSource = { kind: 'untracked', path: 'a.rs' };
+    const { doc, repo } = setup(api, untracked);
+    // Nothing is known of the checkout yet: as asked.
+    expect(doc.source).toEqual(untracked);
+    repo.take(repoDetail({ files: [change('a.rs', { untracked: true, letter: 'A' })] }));
+    await doc.read();
+    expect(asked.at(-1)).toEqual(untracked);
+    expect(doc.actions()).toBe('work');
+    // Staged and committed meanwhile: it is not shown all added, and no line of it is staged as new.
+    repo.take(repoDetail({ files: [change('a.rs', { group: 'staged', letter: 'A' })] }));
+    expect(doc.source).toEqual({ kind: 'unstaged', path: 'a.rs', from: null });
+    await doc.read();
+    expect(asked.at(-1)).toEqual({ kind: 'unstaged', path: 'a.rs', from: null });
+
+    // The work tree against HEAD of a file git does not track: its lines are staged as a new file's.
+    const work: DiffSource = { kind: 'work', path: 'b.rs', from: null };
+    const head = setup(api, work);
+    head.repo.take(repoDetail({ files: [change('b.rs', { untracked: true, letter: 'A' })] }));
+    expect(head.doc.source).toEqual({ kind: 'untracked', path: 'b.rs' });
+    await head.doc.read();
+    head.doc.pick(2);
+    await head.doc.act('stage');
+    expect(sent.at(-1)).toMatchObject({ op: 'stageLines', source: { kind: 'untracked', path: 'b.rs' } });
+    // In an untracked folder too; with a staged side it stays the work tree against HEAD.
+    const folder = [change('b/', { untracked: true, letter: 'A', folder: true })];
+    expect(liveSource({ kind: 'work', path: 'b/c.rs', from: null }, folder)).toEqual({
+      kind: 'untracked',
+      path: 'b/c.rs',
+    });
+    const both = [change('b.rs', { untracked: true }), change('b.rs', { group: 'staged', letter: 'D' })];
+    expect(liveSource(work, both)).toBe(work);
   });
 
   it('picks ranges, single lines and the current run, never an unchanged line', async () => {
