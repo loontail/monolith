@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { remember } from '$lib/workspace/find/history';
 import type { FoundFile } from '$lib/workspace/find/merge';
 import { FindSession } from '$lib/workspace/find/session.svelte';
@@ -12,6 +13,7 @@ import { TreeState } from '$lib/workspace/treeState.svelte';
 import FileTree from './FileTree.svelte';
 import FindField from './FindField.svelte';
 import FindResults from './FindResults.svelte';
+import ResultList from './ResultList.svelte';
 
 const ROOT = {
   id: 'r1',
@@ -302,6 +304,33 @@ describe('the results by the mouse and as they stream', () => {
     } finally {
       if (high) Object.defineProperty(HTMLElement.prototype, 'clientHeight', high);
     }
+  });
+});
+
+describe('References', () => {
+  afterEach(() => {
+    filesPanel.refs = null;
+  });
+
+  it('has Git’s letter on a file row, and its back row goes back', async () => {
+    const target = { scope: SCOPE, base: ROOT.path, path: 'src/a.rs' };
+    filesPanel.refs = {
+      symbol: 'size',
+      status: 'ready',
+      items: [{ target, line: 3, columns: [4, 8], text: 'let size = 1;' }],
+      retry: null,
+    };
+    const marks = {
+      ...NO_MARKS,
+      empty: false,
+      letter: (p: string) => (p.endsWith('a.rs') ? ('M' as const) : null),
+    };
+    let back = 0;
+    show(ResultList as never, { list: 'references', projectId: 'p1', marks, onback: () => back++ });
+    await settle();
+    expect(all('[data-references] [data-status]').map((el) => el.dataset.status)).toEqual(['M']);
+    await click('[data-list-back]');
+    expect(back).toBe(1);
   });
 });
 
