@@ -404,7 +404,8 @@ Review (14) opens a `Dialog lg` "Start {server}?" with the program and arguments
   `textFaint` (grows with the digits), gap 10. No active-line tint, no indent guides, no fold arrows at rest (as drawn).
   Fold arrows show in the gap while the pointer is over the gutter and stay on folded lines (also Ctrl Shift [ and ]); lint
   marks (8 px dot) sit in the left 18 px, the message card opens on hover and with F8. Change bars after a reload go; the flash of changed or revealed lines stays (`--editor-flash`, 700 ms). Caret
-  `text` 1.5 px. Colours `--syn-*`, `--editor-*` (`--editor-line` and `--editor-guide*` are not used any more).
+  `text` 1.5 px. Colours `--syn-*`, `--editor-*` (`--editor-line` and `--editor-guide*` are not used any more). The text
+  scrolls on until its last line is at the top, as `file` draws it (line 86 at the top, nothing after 97).
 - **Find bar** (Ctrl F, Ctrl H): floats at the top right of the text, 8 px from the top, 18 px from the right, 360 px
   wide, `card` with `lineStrong` border, radius 8, padding 6. Row 1: `Input sm` (26) with the toggles Aa, ab, `.*`; the
   words "3 of 12" / "None" 12.5 `textMuted`; previous and next (Shift Enter, Enter); close. Row 2 with Ctrl H: Replace field

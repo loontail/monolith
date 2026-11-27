@@ -22,7 +22,10 @@ const editor = async (page) => {
   await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
   await pause(page, 400);
 };
-/** The drawn lines in view, 86 to 97 as in the picture: line 86 stands where line 1 did. */
+/**
+ * The drawn lines in view, 86 to 97 as in the picture: line 86 stands where line 1 did, and the text
+ * scrolls past its end, so nothing follows 97.
+ */
 const toDrawn = async (page) => {
   await editor(page);
   await page.evaluate(() => {
