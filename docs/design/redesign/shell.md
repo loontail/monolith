@@ -195,7 +195,7 @@ The + is a tab-shaped button after the last tab: 37 x 30, icon `plus` 15, label 
 | Project | 30 high, padding 0 2 0 8; button: chevron 13 (`down`/`chev`, `textMuted`), gap 9, name bold `textNav`, `text` under the pointer; hover underlines the name (offset 3) | click folds; collapsed: one mark at the right (margin-right 8) |
 | Chat | row with padding-left 30: mark 12, title, avatar 16 (radius 5, letter 12/700 white) | on = the chat tab is active (or the browser beside this chat) and shows this chat |
 | "Show all" / "Show fewer" | 30 high, padding-left 51, `textMuted`, no number | only when chats are hidden |
-| Foot | border-top 1 px `line`, padding-top 8: Settings (`gear`) | on while the Settings window is open |
+| Foot | border-top 1 px `line`, padding-top 8: Settings (`gear`) | a plain row, also while the Settings window is open (it stands over the app; the row is not a place in it) |
 
 - **Which chats are listed:** the five most recent of the project, plus every chat that needs the user, works, or is the open one, in activity order. Archived chats are not listed; Search finds them.
 - **Marks** (12 px column; DS `StateMark`): working = spinner 12 (2 px `lineStrong`, top `primary`, 1.1 s); needs the user = dot 8 `attentionFill`; new result = dot 8 `okFill`; failed or interrupted = dot 8 `errorText`; else empty. Every mark has a tooltip and a screen-reader name ("Working", "Needs you", "New result", "Failed", "Interrupted: Monolith closed during its turn").
