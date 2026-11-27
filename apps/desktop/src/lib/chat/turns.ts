@@ -197,7 +197,7 @@ function blocksOf(turn: ViewTurn, f: TurnFacts): Block[] {
         break;
       case 'card': {
         const entry = f.card(item.requestId);
-        const record = entry ? recordOf(entry, f.confirmed(entry)) : null;
+        const record = entry ? recordOf(entry, f.confirmed(entry), f.running) : null;
         if (record) row({ kind: 'record', key: item.key, space: 'block', record, requestId: item.requestId });
         break;
       }

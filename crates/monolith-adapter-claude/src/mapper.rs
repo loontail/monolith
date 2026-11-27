@@ -12,8 +12,9 @@
 //! `additionalContext` or rewritten tool arguments (hard constraint 9).
 
 use monolith_core::{
-    Event, EventKind, EventSource, InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest,
-    OptionKind, RequestId, SessionId, Timestamp,
+    AnswerRecord, ChosenAnswer, ElicitationOutcome, Event, EventKind, EventSource, InteractionAnswer, InteractionKind,
+    InteractionOption, InteractionRequest, OptionKind, PermissionOutcome, QuestionAnswer, RequestId, SessionId,
+    Timestamp,
 };
 use serde_json::{Map, Value, json};
 
@@ -84,6 +85,7 @@ pub const MAX_FREE_TEXT: usize = 4000;
 #[derive(Clone, Debug, PartialEq)]
 struct QuestionSpec {
     question: String,
+    header: Option<String>,
     labels: Vec<String>,
     multi: bool,
 }
@@ -143,7 +145,7 @@ fn destination_phrase(dest: &str) -> Option<&'static str> {
 /// A permission mode as the UI names it.
 fn mode_label(mode: &str) -> &str {
     match mode {
-        "default" => "Manual",
+        "default" => "Ask first",
         "acceptEdits" => "Accept edits",
         "plan" => "Plan",
         "auto" => "Auto",
@@ -257,6 +259,7 @@ fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
             }
             Some(QuestionSpec {
                 question: s(q, "question")?.to_string(),
+                header: s(q, "header").map(str::to_string),
                 labels,
                 multi: q.get("multiSelect").and_then(Value::as_bool).unwrap_or(false),
             })
@@ -266,10 +269,10 @@ fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
 
 /// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question, one of
 /// the offered labels or the user's own words (`anyOf` of the label enum and a bounded string).
+/// None is required: the user may skip a question (its answer is left out).
 fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
     let raw = input.get("questions").and_then(Value::as_array);
     let mut props = Map::new();
-    let mut required = Vec::new();
     for (i, q) in questions.iter().enumerate() {
         let raw_q = raw.and_then(|r| r.get(i));
         let descriptions: Vec<Value> = raw_q
@@ -294,9 +297,8 @@ fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
         }
         prop["x-optionDescriptions"] = Value::Array(descriptions);
         props.insert(format!("q{i}"), prop);
-        required.push(Value::String(format!("q{i}")));
     }
-    json!({ "type": "object", "properties": props, "required": required, "additionalProperties": false })
+    json!({ "type": "object", "properties": props, "additionalProperties": false })
 }
 
 /// Maps a decision hook (`PermissionRequest`, `Elicitation`) to a card. Returns `None`
@@ -321,6 +323,27 @@ fn request(ctx: &DecisionContext<'_>, kind: InteractionKind, title: String, payl
         form: None,
         expires_at: ctx.expires_at,
     }
+}
+
+/// What a permission card asks for, the word its title and body go by (chat.md 2.13): `bash`,
+/// `edit`, `write`, `read`, `search`, `web`, `mcp`, `task`, `skill`, `workflow`; `None` for any
+/// other tool (the card names it).
+fn tool_kind(tool: &str, mcp: bool) -> Option<&'static str> {
+    if mcp || tool.starts_with("mcp__") {
+        return Some("mcp");
+    }
+    Some(match tool {
+        "Bash" | "PowerShell" => "bash",
+        "Edit" | "MultiEdit" | "NotebookEdit" => "edit",
+        "Write" => "write",
+        "Read" => "read",
+        "Grep" | "Glob" => "search",
+        "WebFetch" | "WebSearch" => "web",
+        "Task" | "Agent" => "task",
+        "Skill" => "skill",
+        "Workflow" => "workflow",
+        _ => return None,
+    })
 }
 
 fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInteraction> {
@@ -395,6 +418,9 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             Some(PendingInteraction { request: req, origin: Origin::Plan { tool_input: input, mode_options } })
         }
         _ => {
+            if let Some(kind) = tool_kind(&tool, payload.contains_key("mcpServer")) {
+                payload.insert("toolKind".into(), Value::String(kind.into()));
+            }
             let mut req = request(ctx, InteractionKind::Permission, tool, Value::Object(payload));
             req.options.push(option("allow-once", "Allow once".into(), OptionKind::AllowOnce, None, None));
             let mut offered: Vec<(String, Value)> = Vec::new();
@@ -525,23 +551,17 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                     answer.form_values.as_ref().and_then(Value::as_object).ok_or(AnswerError::MissingFormValues)?;
                 let mut answers = Map::new();
                 for (i, q) in questions.iter().enumerate() {
-                    let v = values.get(&format!("q{i}")).ok_or(AnswerError::MissingFormValues)?;
-                    let chosen: Vec<&str> = match (q.multi, v) {
-                        (false, Value::String(one)) => vec![one.as_str()],
-                        (true, Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
-                        (true, Value::String(one)) => vec![one.as_str()],
-                        _ => return Err(AnswerError::Invalid(format!("q{i} has the wrong type"))),
-                    };
+                    let chosen = chosen_answers(q, values.get(&format!("q{i}")))
+                        .map_err(|why| AnswerError::Invalid(format!("q{i} {why}")))?;
+                    // A skipped question has no answer; at least one is answered.
                     if chosen.is_empty() {
-                        return Err(AnswerError::Invalid(format!("q{i} has no answer")));
-                    }
-                    for c in chosen.iter().filter(|c| !q.labels.iter().any(|l| l == **c)) {
-                        if c.trim().is_empty() || c.chars().count() > MAX_FREE_TEXT {
-                            return Err(AnswerError::Invalid(format!("the answer to q{i} is empty or too long")));
-                        }
+                        continue;
                     }
                     // Multi-select answers join labels with commas (hooks.md AskUserQuestion).
                     answers.insert(q.question.clone(), Value::String(chosen.join(", ")));
+                }
+                if answers.is_empty() {
+                    return Err(AnswerError::Invalid("no question was answered".into()));
                 }
                 permission_output(json!({
                     "behavior": "allow",
@@ -582,6 +602,160 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
         },
     };
     Ok(Some(body))
+}
+
+/// What the user chose for one question: none (skipped), one label or own words, or several of
+/// them where the question takes several. An own answer is not empty and at most
+/// [`MAX_FREE_TEXT`] characters.
+fn chosen_answers<'v>(q: &QuestionSpec, v: Option<&'v Value>) -> Result<Vec<&'v str>, &'static str> {
+    let chosen: Vec<&str> = match (q.multi, v) {
+        (_, None | Some(Value::Null)) => Vec::new(),
+        (false, Some(Value::String(one))) => vec![one.as_str()],
+        (true, Some(Value::Array(many))) => many.iter().filter_map(Value::as_str).collect(),
+        (true, Some(Value::String(one))) => vec![one.as_str()],
+        _ => return Err("has the wrong type"),
+    };
+    for c in chosen.iter().filter(|c| !q.labels.iter().any(|l| l == **c)) {
+        if c.trim().is_empty() || c.chars().count() > MAX_FREE_TEXT {
+            return Err("is empty or too long");
+        }
+    }
+    Ok(chosen)
+}
+
+/// A record keeps this many characters of a text, this many questions, this many answers each.
+pub const RECORD_TEXT: usize = 2000;
+const RECORD_QUESTIONS: usize = 10;
+const RECORD_CHOSEN: usize = 20;
+/// The longest server name a record keeps.
+const RECORD_SERVER: usize = 200;
+
+/// A text of the CLI's or the user's for a record: controls removed, trimmed, capped in characters.
+fn record_text(text: &str, max: usize) -> String {
+    let cleaned = crate::stream::clean_text(text);
+    let trimmed = cleaned.trim();
+    match trimmed.char_indices().nth(max) {
+        Some((end, _)) => trimmed[..end].trim_end().to_string(),
+        None => trimmed.to_string(),
+    }
+}
+
+fn record_note(message: Option<&str>) -> Option<String> {
+    message.map(|m| record_text(m, RECORD_TEXT)).filter(|m| !m.is_empty())
+}
+
+/// What a suggestion saves, in a few words: its rules (`Bash(npm test:*)`) or its folders; a mode
+/// is [`suggestion_mode`].
+fn suggestion_text(sugg: &Value) -> Option<String> {
+    let text = match s(sugg, "type")? {
+        "addRules" | "replaceRules" | "removeRules" => rules_text(sugg),
+        "addDirectories" | "removeDirectories" => sugg
+            .get("directories")
+            .and_then(Value::as_array)?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => return None,
+    };
+    Some(record_text(&text, RECORD_TEXT)).filter(|t| !t.is_empty())
+}
+
+/// The permission mode a `setMode` suggestion switches to (`acceptEdits`), for the record to say in
+/// the words the card used.
+fn suggestion_mode(sugg: &Value) -> Option<String> {
+    if s(sugg, "type")? != "setMode" {
+        return None;
+    }
+    Some(record_text(s(sugg, "mode")?, RECORD_SERVER)).filter(|m| !m.is_empty())
+}
+
+/// What the user answered on `pending`, for the conversation (docs/design/redesign/chat.md 6.1):
+/// built only from the card and the answer the user's click sent. Texts are cleaned and capped
+/// ([`RECORD_TEXT`] characters, 10 questions, 20 answers each); an elicitation's form values are
+/// never in it. `None` for an answer the card could not have taken.
+pub fn answer_record(pending: &PendingInteraction, answer: &InteractionAnswer) -> Option<AnswerRecord> {
+    let option = answer.option_id.as_deref();
+    if let Some(id) = option
+        && !pending.request.options.iter().any(|o| o.id == id)
+    {
+        return None;
+    }
+    let note = record_note(answer.message.as_deref());
+    match &pending.origin {
+        Origin::Permission { suggestions } => {
+            let (outcome, rule, mode, scope) = match option {
+                None | Some("deny") => (PermissionOutcome::Deny, None, None, None),
+                Some("allow-once") => (PermissionOutcome::AllowOnce, None, None, None),
+                Some(id) => {
+                    let sugg = suggestions.iter().find(|(o, _)| o == id).map(|(_, s)| s)?;
+                    let offered = pending.request.options.iter().find(|o| o.id == id);
+                    let scope = answer
+                        .destination
+                        .as_deref()
+                        .filter(|d| offered.is_some_and(|o| o.scopes.iter().any(|x| x == d)))
+                        .or_else(|| s(sugg, "destination"))
+                        .map(str::to_string);
+                    let outcome = if scope.as_deref() == Some("session") {
+                        PermissionOutcome::AllowSession
+                    } else {
+                        PermissionOutcome::AllowAlways
+                    };
+                    (outcome, suggestion_text(sugg), suggestion_mode(sugg), scope)
+                }
+            };
+            let note = if outcome == PermissionOutcome::Deny { note } else { None };
+            Some(AnswerRecord::Permission { outcome, rule, mode, scope, note })
+        }
+        Origin::Question { questions, .. } => {
+            let values = answer.form_values.as_ref().and_then(Value::as_object);
+            let submitted = option == Some("submit") && values.is_some();
+            let answers: Vec<QuestionAnswer> = questions
+                .iter()
+                .enumerate()
+                .take(RECORD_QUESTIONS)
+                .map(|(i, q)| {
+                    let chosen = if submitted {
+                        chosen_answers(q, values.and_then(|v| v.get(&format!("q{i}")))).unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    QuestionAnswer {
+                        question: record_text(&q.question, RECORD_TEXT),
+                        header: q.header.as_deref().map(|h| record_text(h, RECORD_TEXT)).filter(|h| !h.is_empty()),
+                        chosen: chosen
+                            .into_iter()
+                            .take(RECORD_CHOSEN)
+                            .map(|c| ChosenAnswer {
+                                text: record_text(c, RECORD_TEXT),
+                                own: !q.labels.iter().any(|l| l == c),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect();
+            let skipped = answers.iter().all(|a| a.chosen.is_empty());
+            Some(AnswerRecord::Question { answers, skipped, note: if submitted { None } else { note } })
+        }
+        Origin::Plan { mode_options, .. } => match option {
+            Some("approve") => Some(AnswerRecord::Plan { approved: true, mode: None, note: None }),
+            None | Some("keep-planning") => Some(AnswerRecord::Plan { approved: false, mode: None, note }),
+            Some(id) => {
+                let sugg = mode_options.iter().find(|(o, _)| o == id).map(|(_, s)| s)?;
+                let mode = s(sugg, "mode").map(|m| record_text(m, RECORD_SERVER));
+                Some(AnswerRecord::Plan { approved: true, mode, note: None })
+            }
+        },
+        Origin::Elicitation { .. } => {
+            let outcome = match option {
+                Some("accept") => ElicitationOutcome::Accepted,
+                Some("open-url") => ElicitationOutcome::Opened,
+                Some("decline") => ElicitationOutcome::Declined,
+                _ => ElicitationOutcome::Cancelled,
+            };
+            Some(AnswerRecord::Elicitation { outcome, server: record_text(&pending.request.title, RECORD_SERVER) })
+        }
+    }
 }
 
 /// Fields no Monolith hook response may ever contain (B2 CLN-53, CLO-13).
@@ -697,5 +871,192 @@ mod tests {
         assert_eq!(answer_body(&p, &InteractionAnswer::default()), Ok(None));
         assert!(map_decision("Stop", &json!({}), &d).is_none());
         assert!(map_decision("PermissionRequest", &json!({}), &d).is_none());
+    }
+
+    fn card(event: &str, body: Value) -> PendingInteraction {
+        let sid = SessionId::new("s1");
+        let rid = RequestId::new("r1");
+        let d = DecisionContext {
+            map: ctx(&sid),
+            request: &rid,
+            expires_at: None,
+            managed_rules_only: false,
+            bypass_available: false,
+        };
+        map_decision(event, &body, &d).unwrap()
+    }
+
+    fn pick(id: &str) -> InteractionAnswer {
+        InteractionAnswer { option_id: Some(id.into()), ..Default::default() }
+    }
+
+    #[test]
+    fn a_permission_card_says_what_kind_of_thing_it_asks_for() {
+        let kind = |tool: &str, server: Option<Value>| {
+            let mut body = json!({ "tool_name": tool, "tool_input": {} });
+            if let Some(s) = server {
+                body["mcp_server"] = s;
+            }
+            card("PermissionRequest", body).request.payload.get("toolKind").cloned()
+        };
+        assert_eq!(kind("Bash", None), Some(json!("bash")));
+        assert_eq!(kind("PowerShell", None), Some(json!("bash")));
+        assert_eq!(kind("MultiEdit", None), Some(json!("edit")));
+        assert_eq!(kind("Write", None), Some(json!("write")));
+        assert_eq!(kind("Glob", None), Some(json!("search")));
+        assert_eq!(kind("WebSearch", None), Some(json!("web")));
+        assert_eq!(kind("Agent", None), Some(json!("task")));
+        assert_eq!(kind("mcp__tracker__create", None), Some(json!("mcp")));
+        assert_eq!(kind("create_issue", Some(json!({ "name": "tracker" }))), Some(json!("mcp")));
+        assert_eq!(kind("Workflow", None), Some(json!("workflow")));
+        assert_eq!(kind("SomethingNew", None), None);
+        // Questions and plans are cards of their own kind.
+        let q = card("PermissionRequest", json!({ "tool_name": "ExitPlanMode", "tool_input": {} }));
+        assert!(q.request.payload.get("toolKind").is_none());
+    }
+
+    fn questions() -> PendingInteraction {
+        card(
+            "PermissionRequest",
+            json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": [
+                { "question": "Which color?", "header": "Color", "options": [{ "label": "Blue" }, { "label": "Red" }], "multiSelect": false },
+                { "question": "Which sizes?", "options": [{ "label": "S" }, { "label": "M" }, { "label": "L" }], "multiSelect": true },
+                { "question": "Anything else?", "options": [{ "label": "No" }], "multiSelect": false }
+            ] } }),
+        )
+    }
+
+    #[test]
+    fn a_permission_record_says_how_it_was_answered_and_what_an_always_answer_saved() {
+        let sugg = json!([
+            { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": "localSettings" },
+            { "type": "addDirectories", "directories": ["C:\\notes"], "destination": "session" },
+            { "type": "setMode", "mode": "acceptEdits", "destination": "session" }
+        ]);
+        let p = card(
+            "PermissionRequest",
+            json!({ "tool_name": "Bash", "tool_input": { "command": "npm test" }, "permission_suggestions": sugg }),
+        );
+        let record = |a: &InteractionAnswer| serde_json::to_value(answer_record(&p, a).unwrap()).unwrap();
+        assert_eq!(
+            record(&pick("allow-once")),
+            json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "mode": null, "scope": null, "note": null })
+        );
+        assert_eq!(
+            record(&pick("always-0")),
+            json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "mode": null, "scope": "localSettings", "note": null })
+        );
+        // The scope the user picked, when the card offered it; another one is not believed.
+        let to = |d: &str| InteractionAnswer { destination: Some(d.into()), ..pick("always-0") };
+        assert_eq!(record(&to("session"))["outcome"], "allowSession");
+        assert_eq!(record(&to("session"))["scope"], "session");
+        assert_eq!(record(&to("cliArg"))["scope"], "localSettings");
+        assert_eq!(record(&pick("always-1"))["rule"], "C:\\notes");
+        assert_eq!(record(&pick("always-1"))["outcome"], "allowSession");
+        // A mode is the mode, for the step to say in the card's words; it saved no rule.
+        assert_eq!(
+            record(&pick("always-2")),
+            json!({ "kind": "permission", "outcome": "allowSession", "rule": null, "mode": "acceptEdits", "scope": "session", "note": null })
+        );
+        // A deny keeps its reason; an allow never carries one.
+        let deny = InteractionAnswer { message: Some("  run only the unit tests\u{7} ".into()), ..pick("deny") };
+        assert_eq!(record(&deny)["note"], "run only the unit tests");
+        assert_eq!(record(&InteractionAnswer { message: Some("x".into()), ..pick("allow-once") })["note"], json!(null));
+        assert_eq!(record(&InteractionAnswer::default())["outcome"], "deny");
+        assert!(answer_record(&p, &pick("nope")).is_none());
+    }
+
+    #[test]
+    fn a_question_record_keeps_every_answer_with_the_users_own_words_and_skips() {
+        let p = questions();
+        let answer = InteractionAnswer {
+            form_values: Some(json!({ "q0": "Teal, the logo's", "q1": ["S", "L"] })),
+            ..pick("submit")
+        };
+        let r = serde_json::to_value(answer_record(&p, &answer).unwrap()).unwrap();
+        assert_eq!(r["kind"], "question");
+        assert_eq!(r["skipped"], false);
+        assert_eq!(
+            r["answers"][0],
+            json!({ "question": "Which color?", "header": "Color", "chosen": [{ "text": "Teal, the logo's", "own": true }] })
+        );
+        assert_eq!(r["answers"][1]["chosen"], json!([{ "text": "S", "own": false }, { "text": "L", "own": false }]));
+        assert_eq!(r["answers"][2]["chosen"], json!([]), "a skipped question has no answer");
+        // What reaches the CLI leaves the skipped one out.
+        let body = answer_body(&p, &answer).unwrap().unwrap();
+        assert_eq!(
+            body["hookSpecificOutput"]["decision"]["updatedInput"]["answers"],
+            json!({ "Which color?": "Teal, the logo's", "Which sizes?": "S, L" })
+        );
+        // Nothing answered is no answer; the card's Skip declines.
+        assert!(answer_body(&p, &InteractionAnswer { form_values: Some(json!({})), ..pick("submit") }).is_err());
+        let declined = answer_record(&p, &pick("decline")).unwrap();
+        let AnswerRecord::Question { answers, skipped, .. } = declined else { panic!("a question record") };
+        assert!(skipped && answers.len() == 3 && answers.iter().all(|a| a.chosen.is_empty()));
+    }
+
+    #[test]
+    fn records_are_capped() {
+        let long = "a".repeat(RECORD_TEXT + 50);
+        let many: Vec<Value> = (0..14)
+            .map(|i| json!({ "question": format!("Q{i}"), "options": [{ "label": "x" }], "multiSelect": true }))
+            .collect();
+        let p =
+            card("PermissionRequest", json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": many } }));
+        let own: Vec<String> = (0..30).map(|i| format!("own {i}")).collect();
+        let answer = InteractionAnswer { form_values: Some(json!({ "q0": own })), ..pick("submit") };
+        let AnswerRecord::Question { answers, .. } = answer_record(&p, &answer).unwrap() else { panic!() };
+        assert_eq!(answers.len(), 10);
+        assert_eq!(answers[0].chosen.len(), 20);
+        let deny = InteractionAnswer { message: Some(long), ..pick("deny") };
+        let bash = card("PermissionRequest", json!({ "tool_name": "Bash", "tool_input": {} }));
+        let AnswerRecord::Permission { note, .. } = answer_record(&bash, &deny).unwrap() else { panic!() };
+        assert_eq!(note.unwrap().chars().count(), RECORD_TEXT);
+    }
+
+    #[test]
+    fn a_plan_record_says_approved_or_kept_with_the_feedback() {
+        let p = card(
+            "PermissionRequest",
+            json!({ "tool_name": "ExitPlanMode", "tool_input": { "plan": "# Plan" }, "permission_suggestions": [
+                { "type": "setMode", "mode": "acceptEdits", "destination": "session" }
+            ] }),
+        );
+        let record = |a: &InteractionAnswer| serde_json::to_value(answer_record(&p, a).unwrap()).unwrap();
+        assert_eq!(record(&pick("approve")), json!({ "kind": "plan", "approved": true, "mode": null, "note": null }));
+        assert_eq!(record(&pick("approve-mode-0"))["mode"], "acceptEdits");
+        let keep = InteractionAnswer { message: Some("Split the second step.".into()), ..pick("keep-planning") };
+        assert_eq!(
+            record(&keep),
+            json!({ "kind": "plan", "approved": false, "mode": null, "note": "Split the second step." })
+        );
+    }
+
+    #[test]
+    fn an_elicitation_record_never_holds_what_was_typed() {
+        let p = card(
+            "Elicitation",
+            json!({ "mcp_server_name": "tracker", "mode": "form", "requested_schema": { "type": "object", "properties": { "token": { "type": "string" } } } }),
+        );
+        let answer = InteractionAnswer { form_values: Some(json!({ "token": "s3cret-value" })), ..pick("accept") };
+        let r = answer_record(&p, &answer).unwrap();
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            json!({ "kind": "elicitation", "outcome": "accepted", "server": "tracker" })
+        );
+        assert!(!serde_json::to_string(&r).unwrap().contains("s3cret"));
+        let outcome = |a: &InteractionAnswer| match answer_record(&p, a).unwrap() {
+            AnswerRecord::Elicitation { outcome, .. } => outcome,
+            _ => panic!(),
+        };
+        assert_eq!(outcome(&pick("decline")), ElicitationOutcome::Declined);
+        assert_eq!(outcome(&pick("cancel")), ElicitationOutcome::Cancelled);
+        assert_eq!(outcome(&InteractionAnswer::default()), ElicitationOutcome::Cancelled);
+        let url =
+            card("Elicitation", json!({ "mcp_server_name": "tracker", "mode": "url", "url": "https://x.example" }));
+        assert!(matches!(
+            answer_record(&url, &pick("open-url")),
+            Some(AnswerRecord::Elicitation { outcome: ElicitationOutcome::Opened, .. })
+        ));
     }
 }

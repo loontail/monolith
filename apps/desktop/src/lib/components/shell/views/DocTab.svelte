@@ -1,10 +1,10 @@
 <script lang="ts">
-  // A read-only document of a chat, by its name (`doc:<chat>:<name>`): the plan. The chat's
-  // events are read when the tab first shows, so a restored one finds its text.
+  // A read-only document of a chat, by its name (`doc:<chat>:<name>`): its plan
+  // (docs/design/redesign/chat.md 2.18). A name this build does not know says it is gone.
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, sessions } from '$lib/stores';
-  import PlanTab from '../../chat/panel/PlanTab.svelte';
+  import { app } from '$lib/stores';
+  import PlanDocument from '../../chat/plan/PlanDocument.svelte';
   import HeaderBar from '../HeaderBar.svelte';
   import { chatTitle, tabTitle, type TabViewProps } from '../registry';
 
@@ -12,24 +12,17 @@
   const t = i18n.t;
 
   let chat = $derived(tab.chatId ? app.chat(tab.chatId) : undefined);
-  let session = $derived(chat ? sessions.get(chat.session.id) : undefined);
   let name = $derived(tab.id.split(':').at(-1));
-
-  $effect(() => {
-    if (visible && chat) void sessions.open(chat.session.id);
-  });
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
-  <HeaderBar>
-    <span class="min-w-0 truncate font-semibold">{tabTitle(tab)}</span>
-    <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
-  </HeaderBar>
-  {#if chat && name === 'plan'}
-    <section class="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col" data-doc={name}>
-      <PlanTab {session} cwd={null} />
-    </section>
-  {:else}
+{#if chat && name === 'plan'}
+  <PlanDocument {tab} {visible} />
+{:else}
+  <div class="flex h-full min-h-0 flex-col">
+    <HeaderBar>
+      <span class="min-w-0 truncate font-semibold">{tabTitle(tab)}</span>
+      <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
+    </HeaderBar>
     <EmptyState scale="page" text={t('shell.tab.docGone')} />
-  {/if}
-</div>
+  </div>
+{/if}

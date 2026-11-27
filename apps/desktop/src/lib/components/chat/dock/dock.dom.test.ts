@@ -1,0 +1,162 @@
+// The dock's one place (docs/design/redesign/chat.md 2.13, H6): a card that comes while the user types
+// waits for a pause before it takes the composer's place, takes the focus only from the composer or
+// from nowhere, and gives it back to the composer after the answer.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
+import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
+import { notConnected, runtime, useRuntime } from '$lib/runtime';
+import type { Result } from '$lib/runtime/types';
+import { app, sessions } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
+import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { chat, project } from '$lib/testing';
+import ChatDock from './ChatDock.svelte';
+
+const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
+const before = runtime();
+const wait = async (ms: number) => {
+  await new Promise((done) => setTimeout(done, ms));
+  await settle();
+};
+const card = () => document.querySelector<HTMLElement>('[data-decision]');
+const composer = () => document.querySelector<HTMLElement>('[data-dock] textarea');
+
+beforeEach(() => {
+  useRuntime({
+    ...notConnected,
+    available: true,
+    interactions: { open: vi.fn(async () => ok([])), answer: vi.fn(async () => ok(null)) },
+  });
+  app.projects = [project('p1', 'atlas')];
+  app.sessions = [chat('s1', 'p1')];
+});
+
+afterEach(async () => {
+  await cleanup();
+  sessions.live.delete('s1');
+  app.sessions = [];
+  app.projects = [];
+  useRuntime(before);
+});
+
+describe('a card and the composer', { timeout: 20_000 }, () => {
+  it('waits for a pause in typing, takes the focus from the composer, and gives it back', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    composer()?.focus();
+    // The user types, and the card comes.
+    sessions.editDraft('s1', 'half a sent');
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(200);
+    expect(card()).toBeNull();
+    sessions.editDraft('s1', 'half a sentence');
+    await wait(200);
+    expect(card()).toBeNull();
+    // A pause: the card takes the composer's place and the focus.
+    await wait(1000);
+    expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(card());
+    await wait(750);
+    await trusted('[data-card-allow]');
+    // The answer went; the card leaves and the composer has the focus again, with the text.
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(composer());
+    expect(session.draft).toBe('half a sentence');
+  });
+
+  it('puts the focus on Deny of a card no key may approve', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    (document.activeElement as HTMLElement | null)?.blur();
+    session.cards = [
+      { request: hiddenCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    // The frame first; Deny once it takes a press.
+    expect(document.activeElement).toBe(card());
+    await wait(750);
+    expect(document.activeElement?.hasAttribute('data-card-deny')).toBe(true);
+  });
+
+  it('leaves the focus where it was outside the dock', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    elsewhere.focus();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('gives the composer the focus after a card that was clicked, wherever the focus was when it came', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    elsewhere.focus();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(document.activeElement).toBe(elsewhere);
+    // The mouse presses Allow once (its press takes the focus); the answer goes, the card leaves.
+    await wait(750);
+    await click('[data-card-allow]');
+    expect(document.activeElement?.hasAttribute('data-card-allow')).toBe(true);
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(composer());
+    elsewhere.remove();
+  });
+
+  it('leaves the focus where the user put it while the card was there', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    (document.activeElement as HTMLElement | null)?.blur();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(document.activeElement).toBe(card());
+    // The user goes on elsewhere; the card is answered from another place (the Inbox's chat).
+    elsewhere.focus();
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+});

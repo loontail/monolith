@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionOption, InteractionRequest } from '$lib/runtime/types';
 import { diffCounts, diffLines, editDiffs, foldContext, splitLines } from './diff';
+import { decisionKind } from './decision';
 import {
   answerFor,
   cardHeadline,
   cardKind,
-  isAnswerable,
-  cannotAnswer,
   optionGroups,
   permissionPayload,
   planText,
@@ -62,16 +61,10 @@ describe('card options (brief 8.4)', () => {
     expect(total).toBe(options.length);
   });
 
-  it('names every scope exactly and shows unknown ones verbatim', () => {
-    expect(scopeView('session')?.label).toBe('card.scope.session');
-    expect(scopeView('localSettings')?.label).toBe('card.scope.localSettings');
-    expect(scopeView('projectSettings')).toEqual({
-      raw: 'projectSettings',
-      label: 'card.scope.projectSettings',
-      shared: true,
-    });
-    expect(scopeView('userSettings')?.label).toBe('card.scope.userSettings');
-    expect(scopeView('someNewScope')).toEqual({ raw: 'someNewScope', label: null, shared: false });
+  it('keeps every scope as the runtime sent it; only the repository’s is shared', () => {
+    expect(scopeView('session')).toEqual({ raw: 'session', shared: false });
+    expect(scopeView('projectSettings')).toEqual({ raw: 'projectSettings', shared: true });
+    expect(scopeView('someNewScope')).toEqual({ raw: 'someNewScope', shared: false });
     expect(scopeView(null)).toBeNull();
   });
 
@@ -142,20 +135,14 @@ describe('card options (brief 8.4)', () => {
     });
   });
 
-  it('is answerable only while open and not past its expiry', () => {
-    expect(isAnswerable('open', null, 5)).toBe(true);
-    expect(isAnswerable('open', 10, 5)).toBe(true);
-    expect(isAnswerable('open', 10, 10)).toBe(false);
-    for (const status of ['sending', 'answered', 'closed', 'expired', 'sessionEnded'] as const)
-      expect(isAnswerable(status, null, 0), status).toBe(false);
-  });
-
   it('maps kinds; unknown ones and cards without options cannot be answered here', () => {
     expect(cardKind({ type: 'planApproval' })).toBe('plan');
     expect(cardKind({ type: 'other', value: 'x' })).toBe('other');
-    expect(cannotAnswer(req({ kind: { type: 'auth' }, options: [opt('a', 'allowOnce')] }))).toBe(true);
-    expect(cannotAnswer(req({ options: [] }))).toBe(true);
-    expect(cannotAnswer(req({ options: [opt('a', 'allowOnce')] }))).toBe(false);
+    expect(decisionKind(req({ kind: { type: 'auth' }, options: [opt('a', 'allowOnce')] }))).toBe('unknown');
+    expect(decisionKind(req({ options: [] }))).toBe('unknown');
+    expect(decisionKind(req({ options: [opt('a', 'allowOnce')] }))).toBe('permission');
+    // A question without a form it can show is not a question card.
+    expect(decisionKind(req({ kind: { type: 'question' }, options: [opt('d', 'deny')] }))).toBe('unknown');
   });
 });
 

@@ -4,6 +4,7 @@
   // user; nothing is sent, resumed or answered on its own.
   import { untrack } from 'svelte';
   import { ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import { cardTitle } from '$lib/cards/decision';
   import { ArrowDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -71,6 +72,7 @@
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col"
   aria-label={session?.title ?? chat.session.title}
   {onkeydown}
+  data-chat-column
 >
   <div class="relative min-h-0 flex-1">
     {#if session}
@@ -115,16 +117,16 @@
     {/if}
   </div>
   {#if session}
-    <ChatDock bind:this={dock} {chat} {session} onSignIn={signIn} />
+    <ChatDock bind:this={dock} {chat} {session} {visible} onSignIn={signIn} />
     <StopDialog {session} />
   {/if}
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
     {#if announcement}
       {#key announcement.n}
         <p>
-          {announcement.kind === 'finished'
+          {announcement.kind === 'finished' || !announcement.request
             ? t('chat.announce.finished', { agent: t('line.agent') })
-            : t('chat.announce.card', { tool: announcement.tool })}
+            : cardTitle(announcement.request, t)}
         </p>
       {/key}
     {/if}

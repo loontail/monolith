@@ -102,3 +102,18 @@ export function valueHasHidden(value: unknown, depth = 0): boolean {
     return Object.entries(value).some(([k, v]) => hasHidden(k) || valueHasHidden(v, depth + 1));
   return false;
 }
+
+/** How a token of a hidden character is drawn in a code block's runs (as `VisibleText` draws it). */
+export const HIDDEN_RUN = 'mx-px rounded-xs bg-attention-fill/15 px-0.5 text-attention';
+
+/**
+ * The lines of a text as a code block's runs, every hidden character a marked token: a request's
+ * JSON shown in full, with nothing that reorders or hides a part of it.
+ */
+export function visibleRuns(text: string): { text: string; cls: string | null }[][] {
+  return text
+    .split('\n')
+    .map((line) =>
+      visibleParts(line).map((part) => ({ text: part.text, cls: part.hidden ? HIDDEN_RUN : null })),
+    );
+}

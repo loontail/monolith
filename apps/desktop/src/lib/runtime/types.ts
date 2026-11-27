@@ -351,8 +351,6 @@ export interface TrustStatus {
   blocking: boolean;
   /** The folder was trusted before, for something else: what it runs changed. */
   changed: boolean;
-  /** Trusted under an older gate: Monolith checks more now and asks once more. */
-  gateUpdated: boolean;
   /** The inspected folder. */
   folder: string | null;
 }

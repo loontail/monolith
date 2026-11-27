@@ -9239,11 +9239,6 @@ export type TrustStatus_Deserialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt?: Timestamp | null,
-	/**
-	 *  The folder was trusted before Monolith checked as much as it does now (an older
-	 *  gate): it asks once more, and the dialog says why.
-	 */
-	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };
@@ -9259,11 +9254,6 @@ export type TrustStatus_Serialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt: Timestamp | null,
-	/**
-	 *  The folder was trusted before Monolith checked as much as it does now (an older
-	 *  gate): it asks once more, and the dialog says why.
-	 */
-	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };

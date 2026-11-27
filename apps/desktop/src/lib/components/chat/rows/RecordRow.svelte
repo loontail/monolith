@@ -1,20 +1,24 @@
 <script lang="ts">
-  // What was asked and how it was answered: questions with their answers, a plan, a server's form, or
-  // what nobody answered.
-  import { CardList, Pressable } from '$lib/components/ui';
+  // What was asked and how it was answered: questions with their answers, a plan (which opens its own
+  // version of the plan document), a server's form, or what nobody answered.
+  import { CardList, Pressable, Spinner } from '$lib/components/ui';
   import { Check, ChevronRight, CircleQuestionMark, ClipboardList, Plug } from '$lib/components/ui/icons';
   import type { CardRecord } from '$lib/chat/records';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { layout } from '$lib/stores';
+  import { layout, sessions } from '$lib/stores';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { chatPaths } from '../paths';
 
-  let { record }: { record: CardRecord } = $props();
+  /** `requestId`: the card it records. */
+  let { record, requestId = null }: { record: CardRecord; requestId?: string | null } = $props();
   const t = i18n.t;
   const chatId = chatPaths()?.chatId ?? null;
 
   function openPlan(): void {
-    if (chatId !== null) layout.openDoc(chatId, 'plan', t('record.plan'));
+    if (chatId === null) return;
+    const session = sessions.get(chatId);
+    if (session && requestId !== null) session.parts.view.showPlan(requestId, session.timeline.plans.length);
+    layout.openDoc(chatId, 'plan', t('record.plan'));
   }
 </script>
 
@@ -62,6 +66,11 @@
         </div>
       {/if}
     {/if}
+  {:else if record.kind === 'elicitation' && record.outcome === 'waiting'}
+    <p class="flex min-h-[26px] items-center gap-[9px] text-muted" data-record-waiting>
+      <span class="grid w-[15px] shrink-0 place-items-center"><Spinner /></span>
+      <span>{t('record.elicitation.waiting', { server: record.server })}</span>
+    </p>
   {:else if record.kind === 'elicitation'}
     {@render line(
       Plug,

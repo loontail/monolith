@@ -50,6 +50,12 @@
   <Input size="sm" class="w-[200px]" aria-label="Small" value="In a panel" data-measure="input-sm" />
   <Input size="xs" class="w-[160px]" aria-label="Tiny" value="resize.rs" data-measure="input-xs" />
   <Input bare class="w-[160px]" aria-label="Bare" placeholder="Find in page" />
+  <Input
+    bare="line"
+    class="w-[200px]"
+    aria-label="Bare, among controls"
+    placeholder="or say what to do instead"
+  />
   <Input class="w-[220px]" aria-label="Address" value="localhost:5173">
     {#snippet leading()}<Globe size={15} class="shrink-0 text-muted" />{/snippet}
     {#snippet trailing()}<span class="text-label text-muted">Web</span>{/snippet}
