@@ -61,10 +61,9 @@
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
     >
-      {#if tab.kind === 'chat'}
+      <!-- A mark has the chat's column of 12, also where it stands in for an icon (weba). -->
+      {#if tab.kind === 'chat' || mark}
         <StateMark state={mark ?? 'none'} class="w-3" />
-      {:else if mark}
-        <StateMark state={mark} class="w-[15px]" />
       {:else}
         <Icon size={15} class="shrink-0" />
       {/if}
