@@ -9,16 +9,22 @@
 //!   a program the repository names.
 //! - [`ops`]: operations, as data, on the user's click (hard constraint 4).
 //! - [`folders`]: making a folder a repository, trusting one of another Windows user.
-//! - [`watch`]: what changes, while a view looks.
+//! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).
+//! - [`watch`]: what changes, while a view looks; [`fetcher`]: the fetch in the background the
+//!   user may turn on.
 //!
 //! Nothing here is reachable from a bridge endpoint or an agent.
 
+pub mod fetcher;
 pub mod folders;
 mod journal;
 mod launcher;
 mod local;
+mod net;
 pub mod ops;
 pub(crate) mod programs;
+pub mod prompts;
+pub mod prs;
 pub mod read;
 pub mod registry;
 pub mod state;

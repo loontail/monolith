@@ -2754,6 +2754,7 @@ dependencies = [
  "monolith-hosts",
  "monolith-lsp-manager",
  "monolith-pty",
+ "monolith-relay",
  "monolith-store",
  "monolith-workspace",
  "serde",
@@ -2862,6 +2863,10 @@ dependencies = [
  "tracing",
  "windows",
 ]
+
+[[package]]
+name = "monolith-relay"
+version = "0.1.0"
 
 [[package]]
 name = "monolith-store"
