@@ -121,3 +121,11 @@ Deviations: `addedByUs` / `addedByThem` (one side only) are Keep / Delete with "
 A last fix of the round, 8305dd8: a mapped source is the same object while the checkout is read again, so a picture's sides do not read again and flash on every read.
 
 Left for others: FE-2's Files panel reads the tree marks (`git.marks`, `letter`, `folderMark`, `ghosts`, `attach(project, 'tree')`), which nothing shows yet; FE-3 keeps a file tab's edits of a conflict as drafts (here they last the run); the owner of `scripts/ui/live.mjs` brings `live-signin-done` and `live-start` to AS-2's link flow.
+
+## Integration gate (2026-11-27)
+
+main a3a4426 was already merged (951f82f); nothing was uncommitted, no migration or ADR is added here, `bindings.ts` is current (its test passed in cargo-test), and `git grep -i` for the old product name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 12 PASS (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331), 1677 s |
