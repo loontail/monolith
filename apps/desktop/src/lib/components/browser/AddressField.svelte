@@ -168,12 +168,10 @@
   };
 </script>
 
+<!-- Editing, its edge is in the text colour: drawn by the focus itself, so it is there at once. -->
 <div
   bind:this={box}
-  class={cn(
-    'relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border surface-card pr-[5px] pl-1',
-    editing ? 'border-fg' : 'border-line',
-  )}
+  class="relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-1 has-[[data-browser-address]:focus]:border-fg"
   data-browser-field={site}
   data-measure="browser-field"
 >
