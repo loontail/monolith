@@ -154,6 +154,7 @@
         {#if view.signIn !== 'signedOut' && view.signIn !== 'needsSignIn'}
           <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.signOut')}</Menu.Item>
         {/if}
+        <Menu.Divider />
         <Menu.Item danger onselect={() => accounts.ask('remove', id)}>{t('account.remove')}</Menu.Item>
       {/snippet}
     </DetailHead>
@@ -194,12 +195,15 @@
         data-settings-group="organization-rules"
       >
         {#each rules as rule (rule.text)}
+          <!-- Where it comes from: on hover, and for the keyboard on the row's focus. -->
           <Tip text={from(rule)} off={rule.sources.length === 0}>
             {#snippet children({ props })}
               <SettingRow
                 {...props}
                 label={t(rule.text, rule.params)}
                 tone={rule.tone}
+                tabindex={rule.sources.length > 0 ? 0 : undefined}
+                class="focus-inset"
                 data-org-rule={rule.text}
               />
             {/snippet}

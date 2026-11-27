@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api, bindings, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
+import { ACCOUNT } from '$lib/dev/mocks/reference';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
 import { lspPort } from '$lib/lsp/port';
@@ -379,6 +380,55 @@ describe('the index of Search', () => {
       await settle();
     }
   }, 30_000);
+});
+
+describe('AI accounts', () => {
+  const open = async (id: string) => {
+    ui.openSettings('aiAccounts', { account: id });
+    await there(`[data-settings-section="aiAccounts"] [data-item="${id}"][aria-selected="true"]`);
+    await settle();
+  };
+  const more = () => click($('[data-detail-head] button[aria-haspopup="menu"]'));
+
+  it('the head’s menu: Rename, Sign out, and Remove last, after a line', async () => {
+    await open(ACCOUNT.P);
+    await more();
+    const rows = all('[data-overlay="menu"] [role="menuitem"], [data-overlay="menu"] [role="separator"]');
+    expect(
+      rows.map((el) => (el.getAttribute('role') === 'separator' ? '-' : el.textContent?.trim())),
+    ).toEqual(['Rename', 'Sign out', '-', 'Remove']);
+    await press('Escape');
+  });
+
+  it('a name another account has stays in the field with what is wrong, also when the focus left it', async () => {
+    await open(ACCOUNT.P);
+    await more();
+    const rename = all('[data-overlay="menu"] [role="menuitem"]').find(
+      (el) => el.textContent?.trim() === 'Rename',
+    );
+    await click(rename as HTMLElement);
+    const field = (await there('[data-detail-head] input')) as HTMLInputElement;
+    field.value = 'claude work';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+    field.blur();
+    await settle();
+    expect($('[data-detail-head] [role="alert"]').textContent).toBe(
+      'There is already an account with this name',
+    );
+    expect(($('[data-detail-head] input') as HTMLInputElement).value).toBe('claude work');
+    field.focus();
+    await press('Escape');
+    expect($('[data-detail-head] h3').textContent).toBe('Claude Personal');
+  });
+
+  it('an organization’s rule says where it comes from to the keyboard too', async () => {
+    await open(ACCOUNT.W);
+    const rule = await there('[data-org-rule]');
+    expect(rule.tabIndex).toBe(0);
+    expect(rule.getAttribute('aria-description')).toContain('Managed settings file');
+    expect(rule.hasAttribute('data-tip')).toBe(true);
+  });
 });
 
 describe('General', () => {

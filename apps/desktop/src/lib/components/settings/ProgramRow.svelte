@@ -55,12 +55,15 @@
     <Late><Spinner /></Late>
   {:else if program}
     {#if text !== null}
+      <!-- Where it is: on hover, and for the keyboard on the version's focus. -->
       <Tip text={program.path ?? ''} side="left">
         {#snippet children({ props })}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (a stop of Tab where the keyboard is shown the path) -->
           <span
             {...props}
+            tabindex={program.path ? 0 : undefined}
             class={[
-              'max-w-[60%] min-w-0 truncate tabular-nums',
+              'max-w-[60%] min-w-0 truncate rounded-xs tabular-nums',
               program.state === 'old' ? 'text-attention' : 'text-muted',
             ]}
           >
