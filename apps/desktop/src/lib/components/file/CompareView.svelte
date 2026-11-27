@@ -21,12 +21,14 @@
   let host: HTMLDivElement | undefined = $state();
 
   // The diff's colours (design-system.md 2.3): the disk's side is what goes, the text's what comes;
-  // the changed words stronger. The text keeps the editor's colours on both.
+  // the changed words stronger. The text keeps the editor's colours on both, except on the changed
+  // words: there the strong tint lies over the line's, and only the text colour keeps 4.5:1.
   const theme = EditorView.theme({
     '&.cm-merge-a .cm-changedLine': { backgroundColor: 'var(--diff-del)' },
     '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
     '&.cm-merge-a .cm-changedText': { background: 'var(--diff-del-strong)' },
     '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
+    '.cm-changedText, .cm-changedText *': { color: 'var(--fg)' },
     // The disk's side has no caret: the keys find it by the ring `focus-inset` draws.
     '&.cm-merge-a .cm-content:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: '-2px' },
     '.cm-gapGutter': { width: '10px' },
