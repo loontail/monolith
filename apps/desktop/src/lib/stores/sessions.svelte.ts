@@ -276,6 +276,8 @@ export class SessionsStore {
   #afterTrust: (() => Promise<unknown>) | null = null;
   /** What Cancel in the trust gate keeps of it (a text the user typed elsewhere). */
   #trustCancelled: (() => void) | null = null;
+  /** Told when the user trusted a project's folder, or took the project's trust back (`onTrust`). */
+  readonly #trustListeners: ((projectId: ProjectId, trusted: boolean) => void)[] = [];
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -1008,6 +1010,7 @@ export class SessionsStore {
     this.#afterTrust = null;
     this.#trustCancelled = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, true);
     await resume?.();
     return true;
   }
@@ -1029,8 +1032,21 @@ export class SessionsStore {
   }
 
   /**
+   * Hears every "Trust this folder" and "Stop trusting" of the user, wherever it was clicked (the
+   * editor's language servers start, or end, then).
+   */
+  onTrust(listener: (projectId: ProjectId, trusted: boolean) => void): () => void {
+    this.#trustListeners.push(listener);
+    return () => {
+      const at = this.#trustListeners.indexOf(listener);
+      if (at >= 0) this.#trustListeners.splice(at, 1);
+    };
+  }
+
+  /**
    * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
-   * mods goes. What runs goes on; the next start asks.
+   * mods goes. What runs goes on, except the editor's language servers (`onTrust`); the next start
+   * asks.
    */
   async revokeTrust(): Promise<boolean> {
     const prompt = this.trust;
@@ -1045,6 +1061,7 @@ export class SessionsStore {
     this.#afterTrust = null;
     this.#trustCancelled = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, false);
     await resume?.();
     return true;
   }

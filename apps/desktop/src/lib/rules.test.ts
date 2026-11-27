@@ -133,7 +133,8 @@ describe('a primary button', () => {
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
-    expect(buttons.length).toBeGreaterThan(10);
+    // The scan finds the hand-made ones that are left (the list only gets shorter).
+    expect(buttons.length).toBeGreaterThan(5);
     const still = buttons.filter(
       ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
     );
@@ -289,7 +290,6 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.
     expect(

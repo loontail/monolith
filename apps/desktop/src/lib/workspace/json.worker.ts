@@ -2,7 +2,14 @@
 // view asks for one node's children at a time. Nothing in the text is evaluated. `handle`
 // is the whole job, so tests and the no-worker fallback call it directly.
 
-import { childrenOf, parseJson, type JsonRequest, type JsonResponse } from './jsonTree';
+import {
+  childrenOf,
+  expandAll,
+  filterTree,
+  parseJson,
+  type JsonRequest,
+  type JsonResponse,
+} from './jsonTree';
 
 export interface JsonState {
   root: unknown;
@@ -14,6 +21,8 @@ export function handle(state: JsonState, req: JsonRequest): JsonResponse {
     state.root = parsed.value;
     return { id: req.id, op: 'parse', result: parsed.result };
   }
+  if (req.op === 'expandAll') return { id: req.id, op: 'tree', view: expandAll(state.root) };
+  if (req.op === 'filter') return { id: req.id, op: 'tree', view: filterTree(state.root, req.query) };
   return { id: req.id, op: 'children', page: childrenOf(state.root, req.path, req.start, req.count) };
 }
 

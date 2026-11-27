@@ -6,7 +6,14 @@ import type { FileKind, RootInfo, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import type { EolKind } from './eol';
 import type { Indentation } from './indent';
+import type { FolderState } from './lsp/clients.svelte';
 import type { CursorInfo } from './store.svelte';
+
+/** One row of the file popover that a preview's viewer knows: "Dimensions" "1920 × 1080". */
+export interface ViewerFact {
+  key: MessageKey;
+  value: string;
+}
 
 /** The folder a file is in, as its header names it: relative to its root. */
 export function folderOf(target: TabTarget, root: Pick<RootInfo, 'kind' | 'name'> | null): string {
@@ -84,6 +91,47 @@ const KINDS: Readonly<Record<FileKind, MessageKey>> = {
 
 /** "Image", "Archive". */
 export const kindText = (kind: FileKind): string => i18n.t(KINDS[kind]);
+
+type ServerStatus = Extract<FolderState, { kind: 'server' }>['server']['status'];
+
+const SERVER: Readonly<Record<ServerStatus, MessageKey | null>> = {
+  starting: 'file.pop.server.starting',
+  restarting: 'file.pop.server.starting',
+  running: null,
+  crashed: 'file.pop.server.stopped',
+  failed: 'file.pop.server.stopped',
+  stopped: 'file.pop.server.stopped',
+};
+
+/**
+ * The popover's Language server row (2.6): the server's name only while it runs, else Starting,
+ * Stopped, Off, Not installed or Folder is not trusted. `language` is what Settings says of the file's
+ * language; no row without it.
+ */
+export function serverRowText(
+  language: { state: string; on: boolean } | null,
+  served: FolderState | null,
+): string | null {
+  if (!language) return null;
+  if (language.state === 'notInstalled' || served?.kind === 'notConfigured')
+    return i18n.t('file.pop.server.missing');
+  if (!language.on || served?.kind === 'off') return i18n.t('file.pop.server.off');
+  switch (served?.kind) {
+    case undefined:
+      return null;
+    case 'server': {
+      const key = SERVER[served.server.status];
+      return key ? i18n.t(key) : served.server.name;
+    }
+    case 'checking':
+      return i18n.t('file.pop.server.starting');
+    case 'untrusted':
+      return i18n.t('file.pop.server.untrusted');
+    // Waiting for the Review (the row's action), or a Start that failed: it is not running.
+    default:
+      return i18n.t('file.pop.server.stopped');
+  }
+}
 
 /** The encodings a text can be read and saved in: their names and what they are for. */
 export const ENCODINGS: readonly (readonly [id: string, label: MessageKey])[] = [

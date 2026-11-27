@@ -152,17 +152,11 @@ export const scenes = {
 
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
   // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
-  // PC). The first file shows the L16 card; Start runs the server; then diagnostics,
-  // hover, completion, go to definition and the Problems panel, each a capture.
-  'live-lsp-confirm': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-confirm]').waitFor({ timeout: 15_000 });
-  },
+  // PC). The project is trusted, so the first file starts the server without a question (FE-4);
+  // then diagnostics, hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-start': async (page) => {
     await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-start]').click();
     await waitForServer(page);
-    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
     await pause(page, 600);
   },
   'live-lsp-diagnostics': async (page) => {

@@ -61,6 +61,16 @@ export function noteKey(note: PreviewNote): MessageKey {
   return `preview.note.${note.code}` as MessageKey;
 }
 
+/** Notes of several levels (a file's and its table's) as one each: the counts of a code add up. */
+export function mergeNotes(...lists: readonly (readonly PreviewNote[])[]): PreviewNote[] {
+  const byCode = new Map<string, PreviewNote>();
+  for (const note of lists.flat()) {
+    const have = byCode.get(note.code);
+    byCode.set(note.code, have ? { ...have, count: have.count + note.count } : note);
+  }
+  return [...byCode.values()];
+}
+
 /** Why a file is not shown, from the core's error code. */
 export function problemKey(code: string | null | undefined): MessageKey {
   switch (code) {
@@ -92,15 +102,26 @@ export interface Scroll {
 }
 
 /**
- * Which rows are in view. A table taller than the browser's limit scrolls in proportion: the
- * scroll area is cut to `MAX_SCROLL` and the rows are placed at the view.
+ * Which rows are in view. `view` is the rows' own height on screen (without a header that stays
+ * over them); `room` is the empty space under the last row (a floating bar's), which the scroll area
+ * has after the rows. Scrolled to the end, the last row ends `room` above the bottom. A table taller
+ * than the browser's limit scrolls in proportion: the scroll area is cut to `MAX_SCROLL` and the
+ * rows are placed at the view.
  */
-export function scrollRows(total: number, rowHeight: number, scrollTop: number, view: number): Scroll {
+export function scrollRows(
+  total: number,
+  rowHeight: number,
+  scrollTop: number,
+  view: number,
+  room = 0,
+): Scroll {
   const real = total * rowHeight;
   const height = Math.min(real, MAX_SCROLL);
-  const span = Math.max(1, height - view);
-  const ratio = real > height ? (real - view) / span : 1;
-  const at = Math.min(Math.max(0, scrollTop) * ratio, Math.max(0, real - view));
+  /** How far the rows scroll, and how far the scroll area does. */
+  const end = Math.max(0, real + room - view);
+  const span = Math.max(0, height + room - view);
+  const ratio = real > height && span > 0 ? end / span : 1;
+  const at = Math.min(Math.max(0, scrollTop) * ratio, end);
   const overscan = 10;
   const from = Math.max(0, Math.floor(at / rowHeight) - overscan);
   const to = Math.min(total, Math.ceil((at + view) / rowHeight) + overscan);
@@ -109,24 +130,87 @@ export function scrollRows(total: number, rowHeight: number, scrollTop: number, 
 
 // --- Archives ------------------------------------------------------------------------------
 
-export interface ArchiveRow {
-  entry: ArchiveEntry;
-  /** The folder part, with its `/`. */
-  folder: string;
+/** A folder or a file of an archive's tree; folders are made from the files' paths. */
+export interface ArchiveNode {
+  /**
+   * Unique in the tree: `e` and the entry's index for a file, `d` and the path for a folder. An
+   * archive may hold one path twice (appended to a tar, a zip with a name repeated), or a file and a
+   * folder of one name.
+   */
+  id: string;
+  /** The path in the archive, without a trailing `/`; "" for the top. */
+  path: string;
   name: string;
+  /** Null for a folder. */
+  entry: ArchiveEntry | null;
+  children: ArchiveNode[];
 }
 
-/** The files of a listing (folders that hold none are left out), by path, filtered by name. */
-export function archiveRows(entries: readonly ArchiveEntry[], filter: string): ArchiveRow[] {
+/** The files of a listing as a tree, folders first, each level by name. */
+export function archiveTree(entries: readonly ArchiveEntry[]): ArchiveNode {
+  const top: ArchiveNode = { id: 'd', path: '', name: '', entry: null, children: [] };
+  const folders = new Map<string, ArchiveNode>([['', top]]);
+  const folder = (path: string): ArchiveNode => {
+    const have = folders.get(path);
+    if (have) return have;
+    const cut = path.lastIndexOf('/');
+    const node: ArchiveNode = { id: `d${path}`, path, name: path.slice(cut + 1), entry: null, children: [] };
+    folders.set(path, node);
+    folder(cut < 0 ? '' : path.slice(0, cut)).children.push(node);
+    return node;
+  };
+  for (const entry of entries) {
+    const path = entry.path.replace(/\/+$/u, '');
+    if (!path) continue;
+    if (entry.isDir) {
+      folder(path);
+      continue;
+    }
+    const cut = path.lastIndexOf('/');
+    folder(cut < 0 ? '' : path.slice(0, cut)).children.push({
+      id: `e${entry.index}`,
+      path,
+      name: path.slice(cut + 1) || path,
+      entry,
+      children: [],
+    });
+  }
+  const order = (a: ArchiveNode, b: ArchiveNode) =>
+    Number(a.entry !== null) - Number(b.entry !== null) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  const sort = (node: ArchiveNode) => {
+    node.children.sort(order);
+    for (const child of node.children) if (child.entry === null) sort(child);
+  };
+  sort(top);
+  return top;
+}
+
+export interface ArchiveRow {
+  node: ArchiveNode;
+  depth: number;
+  open: boolean;
+}
+
+/**
+ * The rows the tree shows: the open folders' children, or with a filter the files whose path holds
+ * it (any case) and the folders on the way to them, all open.
+ */
+export function archiveRows(tree: ArchiveNode, open: ReadonlySet<string>, filter: string): ArchiveRow[] {
   const needle = filter.trim().toLowerCase();
   const out: ArchiveRow[] = [];
-  for (const entry of entries) {
-    if (entry.isDir) continue;
-    if (needle && !entry.path.toLowerCase().includes(needle)) continue;
-    const cut = entry.path.lastIndexOf('/') + 1;
-    out.push({ entry, folder: entry.path.slice(0, cut), name: entry.path.slice(cut) || entry.path });
-  }
-  return out.sort((a, b) => (a.entry.path < b.entry.path ? -1 : a.entry.path > b.entry.path ? 1 : 0));
+  /** Whether the node has a file that matches, below it or itself. */
+  const matches = (node: ArchiveNode): boolean =>
+    node.entry !== null ? node.path.toLowerCase().includes(needle) : node.children.some(matches);
+  const walk = (node: ArchiveNode, depth: number) => {
+    for (const child of node.children) {
+      if (needle && !matches(child)) continue;
+      const unfolded = child.entry === null && (needle !== '' || open.has(child.path));
+      out.push({ node: child, depth, open: unfolded });
+      if (unfolded) walk(child, depth + 1);
+    }
+  };
+  walk(tree, 0);
+  return out;
 }
 
 /** Sixteen bytes a row, as text. */
