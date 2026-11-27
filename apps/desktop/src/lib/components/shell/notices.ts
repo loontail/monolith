@@ -1,9 +1,22 @@
 // Where the notices stand (docs/design/redesign/shell.md 2.15) while the side bar is hidden or a
 // dialog is open: at the window's foot on the left, over the terminal panel and clear of what must
-// never be covered: the composer, a commit's message and button (`data-keep-clear`), and over a
-// dialog the dialog. Their stack never grows past the window; what does not fit scrolls. Where not
-// even a card has room beside a dialog they wait for it to close; beside the rest they stand at the
-// foot.
+// never be covered: the composer, a commit's message and button (`keepsClear`), and over a dialog
+// the dialog. Their stack never grows past the window; what does not fit scrolls. Where not even a
+// card has room beside a dialog they wait for it to close; beside the rest they stand at the foot.
+
+import type { Attachment } from 'svelte/attachments';
+import { SvelteSet } from 'svelte/reactivity';
+
+/** What is marked, as it is on the page: the stack looks again when one comes or goes. */
+const marked = new SvelteSet<HTMLElement>();
+
+/** Marks what the notices never cover, where it is drawn: `{@attach keepsClear}`. */
+export const keepsClear = ((element: HTMLElement) => {
+  marked.add(element);
+  return () => {
+    marked.delete(element);
+  };
+}) satisfies Attachment<HTMLElement>;
 
 export interface Box {
   readonly left: number;
@@ -81,12 +94,32 @@ export function openDialog(): HTMLElement | null {
 
 /**
  * What must not be covered now: over a dialog the dialog, since what is behind it does not act;
- * else what shows and is not in a view behind another.
+ * else what is marked and is not in a view behind another. Read in an effect, it runs again when a
+ * marked one comes or goes.
  */
-export function keepClear(): Box[] {
+function kept(): HTMLElement[] {
+  const shown = [...marked].filter((el) => !el.closest('[inert]'));
   const dialog = openDialog();
-  const boxes = dialog
-    ? [dialog]
-    : [...document.querySelectorAll<HTMLElement>('[data-keep-clear]')].filter((el) => !el.closest('[inert]'));
-  return boxes.map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+  return dialog ? [dialog] : shown;
+}
+
+export function keepClear(): Box[] {
+  return kept()
+    .map((el) => el.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0);
+}
+
+/**
+ * What moves what must not be covered: each of them and what holds it, up to the page's body. Each
+ * stands at the foot of what holds it (a dialog in the middle of the window), so it moves only when
+ * a size of its own or of what holds it changes; the window's own size is `resize`.
+ */
+export function whatMoves(): Set<Element> {
+  const found = new Set<Element>();
+  for (const el of kept())
+    for (let at: Element | null = el; at && at !== document.body; at = at.parentElement) {
+      if (found.has(at)) break;
+      found.add(at);
+    }
+  return found;
 }

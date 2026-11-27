@@ -1,13 +1,18 @@
 <script lang="ts">
   // The terminal panel's place under the centre (shell.md 2.8): sized at its top edge, hidden at every
   // start. It is mounted when it is first shown and keeps its state while it is hidden. Opening it
-  // focuses its shell; hiding it gives the focus back.
-  import { ResizeHandle } from '$lib/components/ui';
+  // focuses its shell; hiding it gives the focus back. The panel and its terminal emulator are a chunk
+  // of their own, loaded at that first showing: the start loads neither. A chunk that could not be
+  // loaded says so, and is asked for again.
+  import { ErrorState, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
-  import TerminalPanel from '../terminal/TerminalPanel.svelte';
+  import { keepsClear } from './notices';
+
+  const terminalPanel = () => import('../terminal/TerminalPanel.svelte');
+  let attempt = $state(0);
 
   /** `centre`: the height the panel shares with the tab, px. */
   let { centre }: { centre: number } = $props();
@@ -54,7 +59,7 @@
     style:height="{shown}px"
     data-measure="terminal"
     data-terminal-place
-    data-keep-clear
+    {@attach keepsClear}
     data-own-esc
   >
     <ResizeHandle
@@ -70,7 +75,18 @@
       onend={(height) => layout.setTerminalHeight(height)}
     />
     <div class="min-h-0 flex-1">
-      <TerminalPanel visible={layout.terminalOpen} />
+      {#key attempt}
+        {#await terminalPanel() then { default: TerminalPanel }}
+          <TerminalPanel visible={layout.terminalOpen} />
+        {:catch}
+          <ErrorState
+            scale="panel"
+            text={t('shell.terminal.loadFailed')}
+            actions={[{ label: t('ui.tryAgain'), onclick: () => (attempt += 1) }]}
+            data-terminal-failed
+          />
+        {/await}
+      {/key}
     </div>
   </section>
 {/if}

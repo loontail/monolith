@@ -73,6 +73,12 @@ export class HomeStore {
 
   readonly #ctx: SessionsContext;
   readonly #markFable: (id: SessionId) => void;
+  /**
+   * Every chat's events, for the life of its channel. Made once: a closure made in `launch` would
+   * share that call's scope, and so keep its request, the `onStarted` of the view that sent it and
+   * with it that whole view, for as long as the chat's channel lives.
+   */
+  readonly #onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
 
   constructor(ctx: SessionsContext, markFable: (id: SessionId) => void = () => {}) {
     this.#ctx = ctx;
@@ -280,7 +286,7 @@ export class HomeStore {
   async launch(request: StartRequest): Promise<Result<SessionId>> {
     const worktreeId = request.worktreeId ?? null;
     const handoffFrom = request.handoffFrom ?? null;
-    const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
+    const onEvents = this.#onEvents;
     const sessions = this.#ctx.rt().sessions;
     const result = await call(() =>
       handoffFrom
