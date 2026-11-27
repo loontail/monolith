@@ -220,6 +220,10 @@ export interface DraftKeeper {
   find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null>;
   /** That draft is the doc's now (`restored`: its edits came back over the file as it is). */
   claim(doc: FileDoc, id: string, restored: boolean): void;
+  /** Its file cannot take that draft's edits now: they come back as an unsaved new file. */
+  rehome(doc: FileDoc, draft: { id: string; kept: KeptText }): Promise<void>;
+  /** The doc's file was renamed or moved: its draft names the new place. */
+  moved(doc: FileDoc): void;
   /** Writes the drafts of `docs`, and the conflict views' texts, now, and waits for them. */
   flush(docs: readonly FileDoc[]): Promise<void>;
   /** A draft holds the doc's text as it is now. */
@@ -245,6 +249,8 @@ export const NO_DRAFTS: DraftKeeper = {
   ready: Promise.resolve(),
   find: async () => null,
   claim: () => undefined,
+  rehome: async () => undefined,
+  moved: () => undefined,
   flush: async () => undefined,
   holds: () => false,
   canHold: () => false,
@@ -385,8 +391,9 @@ export class FilesStore {
     doc.key = tab.id;
     doc.target = tab.target;
     this.docs.set(tab.id, doc);
-    // What was about to save still does, under the new name.
+    // What was about to save still does, under the new name; its draft names that too.
     if (saves) this.autosave.edited(doc);
+    this.drafts.moved(doc);
     doc.buffer?.renamed?.(oldKey);
   }
 

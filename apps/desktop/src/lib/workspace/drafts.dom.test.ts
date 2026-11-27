@@ -34,8 +34,24 @@ function core(files: Record<string, string>) {
   const writes = new Map<string, number>();
   const drafts = new Map<string, Draft>();
   const saved: { path: string; text: string; guardedOk: boolean }[] = [];
-  /** What the next drafts do (`tooLarge`, `full`), and where the save dialog points (null: cancel). */
-  const knobs = { draft: null as string | null, place: '' as string | null };
+  /** The encodings the files were written in, in order. */
+  const encodings: string[] = [];
+  /**
+   * What the next drafts do (`tooLarge`, `full`), where the save dialog points (null: cancel), what
+   * a file reads as (an error code, or the encoding its detection tells), whether the project's
+   * folder is there, and how long writes, drafts and the save dialog take.
+   */
+  const knobs = {
+    draft: null as string | null,
+    place: '' as string | null,
+    reads: {} as Record<string, string>,
+    detects: {} as Record<string, string>,
+    roots: true,
+    writeMs: 0,
+    draftMs: 0,
+    dialogMs: 0,
+  };
+  const slow = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
   let ids = 0;
   const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
   const fail = (code: string) =>
@@ -50,7 +66,7 @@ function core(files: Record<string, string>) {
     writes.set(path, (writes.get(path) ?? 1) + 1);
   };
   const api: Partial<WorkspaceApi> = {
-    wsRoots: async () => ok([ROOT]),
+    wsRoots: async () => ok(knobs.roots ? [ROOT] : []),
     fsStat: async (_root, paths) =>
       ok(
         paths.map((p) =>
@@ -59,12 +75,14 @@ function core(files: Record<string, string>) {
             : { stat: null, error: 'notFound' },
         ),
       ),
-    fsOpenText: async (_root, path) => {
+    fsOpenText: async (_root, path, encoding) => {
       const text = disk.get(path);
       if (text === undefined) return fail('notFound');
+      const code = knobs.reads[path];
+      if (code) return fail(code);
       const meta = {
-        encoding: 'UTF-8',
-        source: 'utf8',
+        encoding: encoding ?? knobs.detects[path] ?? 'UTF-8',
+        source: encoding ? 'requested' : 'utf8',
         bom: false,
         eol: 'lf',
         finalNewline: true,
@@ -72,15 +90,18 @@ function core(files: Record<string, string>) {
       };
       return ok(openedTextBody({ text, meta, version: version(path), access: access(path) } as never));
     },
-    fsWriteText: async (_root, path, text, _encoding, expected, _overwrite, guardedOk) => {
+    fsWriteText: async (_root, path, text, encoding, expected, _overwrite, guardedOk) => {
+      await slow(knobs.writeMs);
       if (access(path) === 'guarded' && (!guardedOk || expected === null)) return fail('denied');
       const there = disk.has(path);
       if (expected ? !there || expected.tag !== version(path).tag : there) return fail('conflict');
       write(path, text);
       saved.push({ path, text, guardedOk });
+      encodings.push(encoding.encoding);
       return ok(version(path));
     },
     wsSaveAs: async (_project, _root, name, text) => {
+      await slow(knobs.dialogMs);
       if (knobs.place === null) return ok(null);
       if (knobs.place === 'outside') return fail('outside');
       const path = knobs.place || name;
@@ -89,6 +110,7 @@ function core(files: Record<string, string>) {
       return ok({ root: ROOT, path, version: version(path) });
     },
     draftPut: async (put: DraftPut) => {
+      await slow(knobs.draftMs);
       if (knobs.draft) return fail(knobs.draft);
       if (put.id && !drafts.has(put.id)) return fail('notFound');
       const id = put.id ?? String(++ids).padStart(16, '0');
@@ -112,7 +134,7 @@ function core(files: Record<string, string>) {
     wsUnwatch: async () => ok(null),
   };
   useWorkspace({ ...workspaceBindings, ...api } as WorkspaceApi);
-  return { disk, drafts, saved, knobs, outside: write };
+  return { disk, drafts, saved, encodings, knobs, outside: write };
 }
 
 const target = (path: string): TabTarget => ({
@@ -144,6 +166,12 @@ function windowRun(autosaves = true) {
   const drafts = new Drafts(store, {
     tabs: () => tabs,
     open: (tab) => tabs.push({ ...tab, projectId: tab.projectId ?? null }),
+    untitled: (projectId, name) => {
+      const n = Math.max(0, ...tabs.map((t) => t.untitled ?? 0)) + 1;
+      const tab = untitledTab(n, name);
+      tabs.push({ ...tab, projectId });
+      return tab;
+    },
     knowsChat: () => false,
     load: (doc) => loadDoc(doc, store),
   });
@@ -187,6 +215,11 @@ const stripOf = (doc: FileDoc) =>
     defaultApp: false,
     mode: 'edit',
   })?.id ?? null;
+
+/** Every tab's file is read, those that came back elsewhere too. */
+async function loaded(w: ReturnType<typeof windowRun>): Promise<void> {
+  for (let pass = 0; pass < 4; pass++) await Promise.all(w.tabs.map((t) => w.store.get(t.id)?.loading));
+}
 
 const runs: { stop(): void; autosave: Autosave }[] = [];
 const run = (autosaves = true) => {
@@ -287,6 +320,181 @@ describe('drafts', () => {
     await later();
     expect(c.drafts.size).toBe(3);
     for (const t of two.tabs) expect(two.drafts.holds(doc(t.id)), t.id).toBe(true);
+  });
+
+  it('that came back as a conflict stay one at every start until the user decides', async () => {
+    const c = core({ 'b.rs': 'fn b() {}\n' });
+    const one = run(false);
+    const b = await one.open(fileTab('b.rs'));
+    type(b.buffer, '// mine\n');
+    await later();
+    one.stop();
+    c.outside('b.rs', '// theirs\nfn b() {}\n');
+    const two = run(false);
+    const again = await two.open(fileTab('b.rs'));
+    expect(again.doc.conflict).toBe('changed');
+    // More is typed and the app is killed again, nothing decided.
+    type(again.buffer, '// more\n');
+    await later();
+    expect(
+      [...c.drafts.values()].map((d) => d.baseVersion?.tag),
+      'the version the edits were made on',
+    ).toEqual(['t1']);
+    two.stop();
+    const three = run(false);
+    const third = await three.open(fileTab('b.rs'));
+    expect([third.doc.conflict, stripOf(third.doc), serialize(third.buffer.state)]).toEqual([
+      'changed',
+      'changed',
+      '// more\n// mine\nfn b() {}\n',
+    ]);
+    expect(third.buffer.pending?.text).toBe('// theirs\nfn b() {}\n');
+    expect(await third.buffer.save({ format: true, byUser: true }), 'a save does not decide it').toBe(
+      'conflict',
+    );
+    expect(c.disk.get('b.rs')).toBe('// theirs\nfn b() {}\n');
+    // Keep mine does: over the text the strip showed.
+    expect(await third.buffer.keepMine()).toBe('saved');
+    expect(c.disk.get('b.rs')).toBe('// more\n// mine\nfn b() {}\n');
+  });
+
+  it('of a file that cannot take them come back as an unsaved new file of its project', async () => {
+    const c = core({ 'a.rs': 'fn a() {}\n', 'b.rs': 'fn b() {}\n' });
+    const one = run(false);
+    const a = await one.open(fileTab('a.rs'));
+    type(a.buffer, '// mine\n');
+    const b = await one.open(fileTab('b.rs'));
+    type(b.buffer, '// mine too\n');
+    await later();
+    one.stop();
+    // An agent made one too large to edit, and the other binary.
+    c.knobs.reads = { 'a.rs': 'tooLarge', 'b.rs': 'binary' };
+    const two = run(false);
+    await two.drafts.reopen();
+    await loaded(two);
+    const doc = (id: string) => two.store.get(id) as FileDoc;
+    expect([doc(fileTab('a.rs').id).status, doc(fileTab('b.rs').id).status]).toEqual(['tooLarge', 'binary']);
+    const back = two.tabs.filter((t) => t.untitled !== undefined).map((t) => doc(t.id));
+    const text = (d: FileDoc) => serialize((d.buffer as Buffer).state);
+    expect(back.map((d) => [d.name, text(d), d.isDirty, d.blocker()]).sort()).toEqual([
+      ['a.rs', '// mine\nfn a() {}\n', true, 'untitled'],
+      ['b.rs', '// mine too\nfn b() {}\n', true, 'untitled'],
+    ]);
+    // Their drafts are theirs now; the files' tabs close with nothing to ask or keep.
+    expect([...c.drafts.values()].map((d) => [d.info.of.base, d.info.of.untitled !== null])).toEqual([
+      [null, true],
+      [null, true],
+    ]);
+    two.store.closed([fileTab('a.rs'), fileTab('b.rs')]);
+    await later();
+    expect(c.drafts.size).toBe(2);
+    two.stop();
+    const three = run(false);
+    await three.drafts.reopen();
+    await loaded(three);
+    expect(three.tabs.map((t) => [t.title, t.untitled !== undefined]).sort()).toEqual([
+      ['a.rs', true],
+      ['b.rs', true],
+    ]);
+    expect(c.saved).toEqual([]);
+  });
+
+  it('of a file whose folder is gone come back as an unsaved new file, once', async () => {
+    const c = core({ 'a.rs': 'fn a() {}\n' });
+    const one = run(false);
+    const a = await one.open(fileTab('a.rs'));
+    type(a.buffer, '// mine\n');
+    await later();
+    one.stop();
+    c.knobs.roots = false;
+    const two = run(false);
+    const gone = await two.open(fileTab('a.rs'));
+    await loaded(two);
+    expect(gone.doc.status).toBe('gone');
+    const [tab] = two.tabs.filter((t) => t.untitled !== undefined);
+    const back = two.store.get(tab?.id ?? '') as FileDoc;
+    expect([back.name, serialize((back.buffer as Buffer).state)]).toEqual(['a.rs', '// mine\nfn a() {}\n']);
+    // The file's tab shows again: it reads again, and nothing comes back a second time.
+    await loadDoc(gone.doc, two.store);
+    expect(two.tabs.filter((t) => t.untitled !== undefined)).toHaveLength(1);
+    await later();
+    expect(c.drafts.size).toBe(1);
+  });
+
+  it('of a tab closed while it is read stay for the next start', async () => {
+    const c = core({ 'a.rs': 'fn a() {}\n' });
+    const one = run(false);
+    const a = await one.open(fileTab('a.rs'));
+    type(a.buffer, '// mine\n');
+    await later();
+    one.stop();
+    const two = run(false);
+    const tab = fileTab('a.rs');
+    two.tabs.push(tab);
+    const doc = two.store.open(tab) as FileDoc;
+    const loading = loadDoc(doc, two.store);
+    two.store.closed([tab]);
+    await loading;
+    // Nothing is made of it: no buffer, and no claim of the edits nobody saw.
+    expect([doc.buffer, doc.draft]).toEqual([null, null]);
+    await later();
+    expect(c.drafts.size).toBe(1);
+    const three = run(false);
+    await three.drafts.reopen();
+    expect(three.tabs.map((t) => t.id)).toEqual([tab.id]);
+  });
+
+  it('follow a rename or move of their file', async () => {
+    const c = core({ 'a.rs': 'fn a() {}\n' });
+    const one = run(false);
+    const a = await one.open(fileTab('a.rs'));
+    type(a.buffer, '// mine\n');
+    await later();
+    // Files renames it, and its tab follows; the app is killed before anything else is typed.
+    c.disk.set('b.rs', c.disk.get('a.rs') ?? '');
+    c.disk.delete('a.rs');
+    one.store.retarget(fileTab('a.rs').id, fileTab('b.rs'));
+    await one.drafts.settled([a.doc]);
+    expect([...c.drafts.values()].map((d) => d.info.of.path)).toEqual(['b.rs']);
+    one.stop();
+    const two = run(false);
+    await two.drafts.reopen();
+    await loaded(two);
+    expect(two.tabs.map((t) => t.id)).toEqual([fileTab('b.rs').id]);
+    const doc = two.store.get(fileTab('b.rs').id) as FileDoc;
+    expect([serialize((doc.buffer as Buffer).state), stripOf(doc)]).toEqual([
+      '// mine\nfn a() {}\n',
+      'restored',
+    ]);
+  });
+
+  it('come back in the encoding the file was read in, also when it changed meanwhile', async () => {
+    const c = core({ 'a.txt': 'one\n', 'b.txt': 'two\n' });
+    const one = run(false);
+    // Both were opened with Reopen with windows-1251; the detection tells UTF-8.
+    for (const path of ['a.txt', 'b.txt']) {
+      const tab = fileTab(path);
+      one.tabs.push(tab);
+      const doc = one.store.open(tab) as FileDoc;
+      await loadDoc(doc, one.store, 'windows-1251');
+      type(doc.buffer as Buffer, 'new ');
+    }
+    await later();
+    expect([...c.drafts.values()].map((d) => d.encoding)).toEqual(['windows-1251', 'windows-1251']);
+    one.stop();
+    c.outside('b.txt', 'theirs\n');
+    const two = run(false);
+    const a = await two.open(fileTab('a.txt'));
+    const b = await two.open(fileTab('b.txt'));
+    expect([a.doc.meta?.encoding, stripOf(a.doc), b.doc.meta?.encoding, stripOf(b.doc)]).toEqual([
+      'windows-1251',
+      'restored',
+      'windows-1251',
+      'changed',
+    ]);
+    expect(await a.buffer.save({ format: true, byUser: true })).toBe('saved');
+    expect(await b.buffer.keepMine()).toBe('saved');
+    expect(c.encodings).toEqual(['windows-1251', 'windows-1251']);
   });
 
   it('of a file that was deleted meanwhile come back to be saved again', async () => {
