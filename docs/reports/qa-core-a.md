@@ -45,6 +45,7 @@ Scope (quality.md row qa-core-a): `monolith-adapter-claude`, `-pty`, `-bridge`, 
 
 - `scripts\check.ps1 -Fast`: all PASS (lint re-run after a Prettier fix).
 - `cargo test`: monolith-desktop 688, runtime-tests with core, store, pty, bridge, relay and fake-claude 559, monolith-adapter-claude 423, all pass. vitest: `chat/activity.test.ts`, `src/lib/i18n`.
+- Integration: main 32c3bb3b (qa-changes) merged without conflicts; no migration or ADR numbers collide; the bindings regenerate unchanged. Full `scripts\check.ps1`: every step PASS (plugin-validate against the at-gate CLI); js-test passed on its re-run (257 files, 3112 tests) after three timeouts under machine load in the first run, each of which passed alone three times: `settings/sections.test.ts` "load the page of general" (30 s import), `file/file.dom.test.ts` "has the caret as it opens..." (a 1 s `vi.waitFor`), `settings/projects/cards.dom.test.ts` "shows who commits..." (10 s `beforeEach`).
 
 ## Not verified
 
