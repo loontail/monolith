@@ -56,3 +56,14 @@ Live with the real engine: a blank tab lists `localhost:8765 proj` (a server who
 ## For the merge
 
 `ui/PickListItem.svelte` is also changed on `task/qa-core-b` (`visibleText` on the same lines): the merge keeps both.
+
+## Integration
+
+`main` 9a10c678 (STATUS after qa-changes) merged in without conflicts; no IPC type, migration or ADR number changed.
+
+The first full gate (on b981bd6f, main 32c3bb3) failed only `cargo-test`, with the CPU of the shared machine at 100 %:
+
+- Fixed: `git_profiles::host_tests::publish_makes_the_repository_on_the_profiles_host_and_pushes_there` and `publish_pushes_with_the_profiles_sign_in_at_the_new_address` (`noCredentialManager`). `app_asks_the_fixture` gave the app's own identities the stand-in programs with `Instant::now()`; once a test took longer than `TOOLS_KEPT` (60 s), the app looked again without stand-ins and found this computer's real Credential Manager. With the instant set 61 s back the publish test fails at once; the fixture now keeps them as found an hour from now, and the 20 host tests pass.
+- Load flakes, recorded and not changed: `git::tests::undo::every_operation_is_taken_back_to_the_byte_and_done_again` (`git.pushed` ran over its 2 s limit, which counts as pushed: "this commit is already pushed"), `git::tests::writes::a_cancelled_commit_leaves_anothers_lock_and_a_free_checkout` (the hook did not begin within 20 s) and `git::tests::watching::every_checkout_of_a_project_is_heard_of` (no list within 15 s). Each passed alone three times out of three (the undo test takes over 60 s alone on this machine).
+
+The closing gate on fd321bcd (the fixture's fix with `main` 9a10c678) was stopped before it ended; qa-perf (`main` 6b69fcf7) is not in this branch. The merge train (`task/qa-train`) brings both together and runs the gate on the merged tree.
