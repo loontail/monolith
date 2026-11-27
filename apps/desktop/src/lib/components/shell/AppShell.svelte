@@ -27,7 +27,7 @@
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
   import { APP_DIALOGS } from './dialogs';
-  import { followTab } from './focus';
+  import { followTab, trackKeys } from './focus';
   import Notices from './Notices.svelte';
   import ProblemStrip from './ProblemStrip.svelte';
   import RightPanel from './RightPanel.svelte';
@@ -52,6 +52,7 @@
       // Unreachable core: AppStore.load reports it; the defaults stay.
     });
     const stopWindow = win.init();
+    const stopKeys = trackKeys();
     const dark = window.matchMedia('(prefers-color-scheme: dark)');
     const small = window.matchMedia('(max-width: 1099.98px)');
     const onMedia = () => {
@@ -69,6 +70,7 @@
       small.removeEventListener('change', onMedia);
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
+      stopKeys();
       attention.stop();
       quitFlow.stop();
     };
@@ -117,8 +119,7 @@
   // The keys are never lost when another tab comes on screen (`followTab`).
   $effect(() => {
     const id = layout.active.id;
-    if (!ready()) return;
-    return untrack(() => followTab(id));
+    if (ready()) return untrack(() => followTab(id));
   });
 
   // A new result stays marked while its chat is on screen, and is seen when the user leaves it.

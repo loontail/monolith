@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settle } from '$lib/components/ui/dom';
 import { layout } from '$lib/stores';
-import { focusInto, followTab, handInto } from './focus';
+import { focusInto, followTab, handInto, trackKeys } from './focus';
 
 /** A view of the chat tab with this inside, and the chat's tab in a strip. */
 function chatView(inner: string): HTMLElement {
@@ -18,8 +18,13 @@ function chatView(inner: string): HTMLElement {
   return view;
 }
 
-beforeEach(() => layout.showChat('c1', 'p1'));
+let stopKeys = () => {};
+beforeEach(() => {
+  layout.showChat('c1', 'p1');
+  stopKeys = trackKeys();
+});
 afterEach(() => {
+  stopKeys();
   layout.dropChat('c1');
   document.body.replaceChildren();
 });
@@ -95,5 +100,35 @@ describe('the keys of a chat that comes on screen', () => {
     followTab('chat');
     await settle();
     expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('follow a switch from another tab’s view, also once the page took them back', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    const other = document.createElement('div');
+    other.dataset.tabView = 'git:p1';
+    other.innerHTML = '<button>Fetch</button>';
+    document.body.append(other);
+    const fetch = other.querySelector('button') as HTMLElement;
+    fetch.focus();
+    // The view went: its button lost the keys to the page.
+    fetch.blur();
+    followTab('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('leave them where nothing had them, and in a part that stays, such as the side bar', async () => {
+    chatView('<div data-composer><textarea></textarea></div>');
+    followTab('chat');
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+    const side = document.createElement('aside');
+    side.innerHTML = '<button>Inbox</button>';
+    document.body.append(side);
+    const row = side.querySelector('button') as HTMLElement;
+    row.focus();
+    followTab('chat');
+    await settle();
+    expect(document.activeElement).toBe(row);
   });
 });

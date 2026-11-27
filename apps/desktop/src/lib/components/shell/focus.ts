@@ -71,13 +71,39 @@ export function handInto(id: string): () => void {
   return focusInto(id);
 }
 
+/** What had the keys last; the page itself never counts. */
+let held: Element | null = null;
+
+/** Remembers what has the keys, so a tab that comes on screen knows where they were. */
+export function trackKeys(): () => void {
+  const onfocusin = (event: FocusEvent) => {
+    if (event.target instanceof Element) held = event.target;
+  };
+  document.addEventListener('focusin', onfocusin);
+  return () => {
+    document.removeEventListener('focusin', onfocusin);
+    held = null;
+  };
+}
+
+/** The keys were in what gave way to tab `id`: another tab's view, another tab of the strip, or gone. */
+function gaveWay(at: Element, id: string): boolean {
+  if (!at.isConnected) return true;
+  const view = at.closest('[data-tab-view]');
+  if (view) return view.getAttribute('data-tab-view') !== id;
+  const tab = at.closest('[data-tab-strip]') ? at.closest<HTMLElement>('[data-tab-id]') : null;
+  return tab !== null && tab.dataset.tabId !== id;
+}
+
 /**
- * Tab `id` came on screen: when the keys were in the view that gave way, or on its tab in the strip
- * (a key or a command switched tabs), the new tab takes them. Anywhere else they stay. Returns the
- * cancel.
+ * Tab `id` came on screen: when the keys were in the view that gave way, or on another tab in the
+ * strip (a key or a command switched tabs), the new tab takes them. Anywhere else, and before
+ * anything had them, they stay. Returns the cancel.
  */
 export function followTab(id: string): () => void {
-  const at = document.activeElement;
-  if (at instanceof HTMLElement && at.closest('[data-tab-strip]') && at.dataset.tabId !== id) at.blur();
+  const now = document.activeElement;
+  const at = now instanceof HTMLElement && now !== document.body ? now : held;
+  if (!at || !gaveWay(at, id)) return () => {};
+  if (now instanceof HTMLElement && now !== document.body) now.blur();
   return focusInto(id);
 }
