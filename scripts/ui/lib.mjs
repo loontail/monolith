@@ -378,8 +378,9 @@ export const redactUser = async (page) => {
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode())
       if (n.nodeValue?.includes(user)) n.nodeValue = swap(n.nodeValue);
-    for (const el of document.querySelectorAll('[title]'))
-      el.setAttribute('title', swap(el.getAttribute('title') ?? ''));
+    for (const name of ['title', 'data-tip', 'aria-description'])
+      for (const el of document.querySelectorAll(`[${name}]`))
+        el.setAttribute(name, swap(el.getAttribute(name) ?? ''));
   }, name);
 };
 /** W4-10: the scratch project's file in the editor, from the Files panel. */

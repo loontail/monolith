@@ -104,9 +104,9 @@ export const scenes = {
       fail(`the agents of the working chat are ${agents.join(', ')}, not its two at the top level`);
     // Hovered, the command's line says all of it.
     const whole = await page
-      .locator(`${PAGE} [data-inbox-row="decide"] [title]`)
+      .locator(`${PAGE} [data-inbox-row="decide"] [data-tip-lines]`)
       .first()
-      .getAttribute('title');
+      .getAttribute('data-tip');
     if (whole !== 'Run cargo test -p bridge -- --nocapture?')
       fail(`the tooltip of the command reads "${whole}"`);
   }),
