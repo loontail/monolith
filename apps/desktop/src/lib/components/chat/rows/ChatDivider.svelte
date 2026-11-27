@@ -7,6 +7,7 @@
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
+  import { staysInLog } from '../focus';
 
   interface Props {
     divider: DividerData;
@@ -60,7 +61,16 @@
         data-measure="chat-divider"
       >
         <span class="min-w-0 text-center wrap-anywhere">{words}</span>
-        <Button variant="ghost" size="sm" busy={undoing} onclick={onUndo} data-undo-move>
+        <Button
+          variant="ghost"
+          size="sm"
+          busy={undoing}
+          onclick={(e: MouseEvent) => {
+            staysInLog(e);
+            onUndo?.();
+          }}
+          data-undo-move
+        >
           {t('divider.undo')}
         </Button>
       </div>

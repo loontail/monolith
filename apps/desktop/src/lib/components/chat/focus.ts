@@ -31,12 +31,24 @@ export async function branchAndFocus(
   focusInto(tab);
 }
 
+/** How long a control may wait for the runtime before it goes (a frame's look each time). */
+const GONE_LOOK_MS = 50;
+const GONE_LOOKS = 200;
+
 /**
  * Call it in a click on a control whose action mostly removes it (a message goes out again, the line
- * is no longer the last): once the rows changed, a focus that fell to the page goes to the
- * transcript (docs/design/redesign/chat.md 2.22). A dialog or menu the action opened keeps it.
+ * is no longer the last, a move is undone): once the control went, which may be after the runtime
+ * answered, a focus that fell to the page goes to the transcript (docs/design/redesign/chat.md 2.22).
+ * A dialog or menu the action opened keeps it, and so does a control that stays.
  */
 export function staysInLog(event: Event): void {
-  const log = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('[role="log"]');
-  if (log) void tick().then(() => giveBack(null, [log]));
+  const control = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  const log = control?.closest<HTMLElement>('[role="log"]');
+  if (!control || !log) return;
+  let left = GONE_LOOKS;
+  const look = (): void => {
+    if (control.isConnected && left-- > 0) setTimeout(look, GONE_LOOK_MS);
+    else giveBack(null, [log]);
+  };
+  void tick().then(look);
 }
