@@ -268,3 +268,49 @@ fn no_read_runs_what_a_hostile_repository_names() {
     assert_eq!(trap.ran(), "", "a read of a trusted project ran a program of the repository");
     assert!(!f.repo.join("pwned").exists());
 }
+
+#[test]
+fn names_that_look_like_patterns_or_options_are_taken_by_their_own_name() {
+    use crate::git::views::{ChangeGroup, DiscardFile, OpAnswer};
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    // `[a].txt` read as a pattern takes `a.txt`; `--all` read as an option, everything.
+    let names = ["[a].txt", "-p.txt", "--all", "sub/-n"];
+    for name in names.iter().chain(&["a.txt", "b.txt"]) {
+        f.write(name, "one\n");
+    }
+    let group = |f: &Fixture, g: ChangeGroup| -> Vec<String> {
+        let mut paths: Vec<String> = f.detail(&id).files.into_iter().filter(|c| c.group == g).map(|c| c.path).collect();
+        paths.sort();
+        paths
+    };
+    let done = |r: Result<OpResult, CommandError>| match r.unwrap() {
+        OpResult::Done { .. } => {}
+        other => panic!("{other:?}"),
+    };
+    for name in names {
+        done(f.op(&id, GitOp::Stage { paths: vec![name.into()] }));
+        let staged = DiffSource::Staged { path: name.into(), from: None };
+        assert_eq!(read::file_diff(&f.rt, &f.view, &id, &staged, None).unwrap().hunks.len(), 1, "{name}");
+    }
+    assert_eq!(group(&f, ChangeGroup::Staged), ["--all", "-p.txt", "[a].txt", "sub/-n"]);
+    for name in ["[a].txt", "--all"] {
+        done(f.op(&id, GitOp::Unstage { paths: vec![name.into()] }));
+    }
+    assert_eq!(group(&f, ChangeGroup::Staged), ["-p.txt", "sub/-n"]);
+    done(f.op(&id, GitOp::Commit { message: "odd names".into(), amend: false, skip_hooks: false }));
+    assert_eq!(f.git(&f.repo, &["show", "--format=", "--name-only", "HEAD"]), "-p.txt\nsub/-n");
+    // Read back from the commit, changed in the work tree and discarded again.
+    assert_eq!(read::blame(&f.rt, &f.view, &id, "-p.txt", None).unwrap().lines.len(), 1);
+    assert_eq!(read::history(&f.rt, &f.view, &id, "-p.txt", None, 0).unwrap().rows.len(), 1);
+    let head = BlobSide::Head { path: "-p.txt".into() };
+    assert_eq!(read::blob_bytes(&f.rt, &f.view, &id, &head).unwrap().0, b"one\n");
+    f.write("-p.txt", "two\n");
+    f.write("b.txt", "two\n");
+    let file = DiscardFile { path: "-p.txt".into(), from: None, group: ChangeGroup::Unstaged, untracked: false };
+    let op = GitOp::Discard { files: vec![file] };
+    assert!(matches!(f.op(&id, op.clone()).unwrap(), OpResult::Need { .. }));
+    done(f.answer(&id, op, OpAnswer::Yes));
+    assert_eq!(std::fs::read_to_string(f.repo.join("-p.txt")).unwrap(), "one\n");
+    assert_eq!(std::fs::read_to_string(f.repo.join("b.txt")).unwrap(), "two\n", "only the file named");
+}

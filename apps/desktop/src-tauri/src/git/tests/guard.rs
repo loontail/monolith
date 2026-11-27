@@ -323,7 +323,7 @@ fn files_in_denied_places_are_never_staged_shown_or_committed_from_here() {
 fn paths_and_ids_from_the_webview_are_checked() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
-    for bad in ["../outside.txt", "C:/Windows/win.ini", "-p", "", "a\nb", "/abs"] {
+    for bad in ["../outside.txt", "C:/Windows/win.ini", "", "a\nb", "/abs"] {
         let path = || bad.to_string();
         assert!(diff(&f, &id, &DiffSource::Unstaged { path: path(), from: None }).is_err(), "{bad:?}");
         assert!(diff(&f, &id, &DiffSource::Staged { path: "a".into(), from: Some(path()) }).is_err(), "{bad:?}");

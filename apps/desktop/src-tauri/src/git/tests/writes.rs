@@ -77,7 +77,7 @@ fn stage_unstage_commit_amend_branch_and_switch_on_clicks() {
     assert_eq!(d.head_message.as_deref(), Some("change the lib"));
     assert_eq!(f.git(&f.repo, &["rev-list", "--count", "HEAD"]), "2");
     assert!(f.git(&f.repo, &["remote"]).is_empty());
-    for paths in [&[][..], &["../x"], &["-a"], &["C:/x"]] {
+    for paths in [&[][..], &["../x"], &[".git/config"], &["C:/x"]] {
         assert!(code(f.op(&id, stage(paths))).is_some(), "{paths:?}");
     }
 }
