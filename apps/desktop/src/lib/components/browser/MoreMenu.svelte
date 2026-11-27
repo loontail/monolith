@@ -71,7 +71,10 @@
         {local ? t('browser.more.copyPath') : t('browser.more.copy')}
       </Menu.Item>
       {#if !local}
-        <Menu.Item disabled={system === null} onselect={() => system !== null && links.request(system)}>
+        <Menu.Item
+          disabled={system === null}
+          onselect={() => system !== null && links.request(system, { pane: false })}
+        >
           {t('browser.more.system')}
         </Menu.Item>
       {/if}
