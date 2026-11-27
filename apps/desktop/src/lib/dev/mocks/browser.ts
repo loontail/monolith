@@ -527,7 +527,7 @@ function mockPort(world: MockWorld): BrowserPort {
       if (flags.has('browser-unread')) return refuse('browserFailed', 'the status cannot be read');
       return ok({
         capabilities: {
-          tabs: true,
+          tabs: !flags.has('browser-off'),
           identities: true,
           inPrivate: true,
           localPages: true,
@@ -848,6 +848,7 @@ export const browserMocks: MockArea = {
     'browser-guard': 'the start guard refuses',
     'browser-two': 'a second browser tab as a profile',
     'browser-flat': 'an engine without holes: a picture under menus and popovers too',
+    'browser-off': 'the engine cannot show pages here: an HTML file previews without a browser',
   },
   init: (world) => {
     // The mocks' own tests have no document.

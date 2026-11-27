@@ -3,7 +3,8 @@
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
 // the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
-// states; so does the player, which has no file protocol in the mocks.
+// states; so does the player, which has no file protocol in the mocks. An HTML file previews
+// without the browser only where the engine shows no pages (`browser-off`).
 
 import { findInChat, mock, pause } from "./lib.mjs";
 
@@ -50,17 +51,20 @@ const preview = async (page) => {
     await chip.click();
 };
 
-/** The scene in Black and in Fog. */
-const both = (name, run, sizes) => ({
-  [name]: {
-    ...mock("demo,previews,open:m1", run),
-    ...(sizes ? { sizes } : {}),
-  },
-  [`${name}-light`]: {
-    ...mock("demo,previews,open:m1,theme:light", run),
-    ...(sizes ? { sizes } : {}),
-  },
-});
+/** The scene in Black and in Fog; `more` adds flags of the mocks. */
+const both = (name, run, sizes, more = "") => {
+  const at = ["demo,previews,open:m1", more].filter(Boolean).join(",");
+  return {
+    [name]: {
+      ...mock(at, run),
+      ...(sizes ? { sizes } : {}),
+    },
+    [`${name}-light`]: {
+      ...mock(`${at},theme:light`, run),
+      ...(sizes ? { sizes } : {}),
+    },
+  };
+};
 
 const VIEWERS = [
   ["image", "chart.png", '[data-image-viewer="image"] img', BAR],
@@ -82,7 +86,7 @@ const VIEWERS = [
   ["slides", "review.pptx", "[data-slide]", BAR],
   ["old-office", "old.doc", "[data-office-viewer] [data-state-view]"],
   ["locked", "locked.docx", '[data-preview-problem="encrypted"]'],
-  ["epub", "book.epub", "[data-state-view]"],
+  ["epub", "book.epub", "[data-epub-viewer] [data-viewer-unavailable]"],
   ["notebook", "weekly.ipynb", '[data-notebook-viewer="ok"]'],
   ["font", "sans.ttf", '[data-font-viewer]:not([data-font-viewer="loading"])'],
   ["model", "bracket.stl", "[data-model-viewer] [data-viewer-unavailable]"],
@@ -100,6 +104,15 @@ export const scenes = {
         ),
       ),
     ),
+  ),
+
+  // HTML where the browser shows no pages (2.12): its Preview is the static viewer, which here, as
+  // the other frames, shows its state.
+  ...both(
+    "viewer-html",
+    open("page.html", "[data-html-viewer] [data-viewer-unavailable]"),
+    undefined,
+    "browser-off",
   ),
 
   // What a viewer's bar does and shows, a step further than opening.
