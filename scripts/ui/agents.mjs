@@ -5,6 +5,7 @@
 // when the panel does not do what it must.
 
 import { chatBox, framesP95, mock, openChatMenu, pause, ref, typeInComposer } from './lib.mjs';
+import { WINDOW } from './reference.mjs';
 
 // ---- What the panel measures, as the reference does ----
 
@@ -49,13 +50,16 @@ const LIST = {
 const ONE = {
   'All agents': { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
   'the title': { at: `${PANEL} [data-agent-title]`, h: 22.1 },
+  // The ring stands at the title's edge, the words 8 px after it.
+  'the words of how it stands': { at: `${PANEL} [data-agent-state] > :last-child`, of: PANEL, x: 35 },
   'a fact': {
     at: `${PANEL} [data-agent-facts] [data-card] > :first-child`,
     h: 36,
     pad: '0px 13px',
   },
+  // The second, whose divider is part of its 36 px (the first has none).
   'a step': {
-    at: `${PANEL} [data-agent-step] > :first-child`,
+    at: `${PANEL} [data-agent-step] + [data-agent-step]`,
     h: 36,
     pad: '0px 13px',
   },
@@ -78,11 +82,14 @@ const AT = {
   error: 'ref,attach-failed,open:working,panel:agents',
 };
 
-/** A scene in Black and in Fog (`-light`). */
-const both = (name, flags, run = (page) => pause(page, 900)) => ({
-  [name]: mock(flags, run),
-  [`${name}-light`]: mock(`${flags},theme:light`, run),
-});
+/** A scene in Black and in Fog (`-light`), in the reference's window, to lie beside its pictures. */
+const both = (name, flags, run = (page) => pause(page, 900)) => {
+  const sized = async (page, tools) => {
+    await tools.resize(WINDOW.width, WINDOW.height);
+    await run(page, tools);
+  };
+  return { [name]: mock(flags, sized), [`${name}-light`]: mock(`${flags},theme:light`, sized) };
+};
 
 const fail = (what) => {
   throw new Error(what);

@@ -1,6 +1,8 @@
 <script lang="ts">
   // The top of one agent's, command's or schedule's view (docs/design/redesign/agents-inbox.md 2.2):
-  // "All agents", then its title, which wraps, and how it stands.
+  // "All agents", then its title, which wraps, and how it stands. As drawn, the mark's ring stands at
+  // the title's left edge and the words 8 px after it: its 16 px box sits 2 px further left, 6 px
+  // before them.
   import type { Snippet } from 'svelte';
   import { Button, Tip } from '$lib/components/ui';
   import { ChevronLeft } from '$lib/components/ui/icons';
@@ -30,7 +32,8 @@
       <h3 {...props} class="mb-1 text-title wrap-anywhere select-text" data-agent-title>{title}</h3>
     {/snippet}
   </Tip>
-  <p class="flex min-w-0 items-center gap-2 text-muted" data-agent-state>
-    {@render mark()}<span class="min-w-0 wrap-anywhere">{standing}</span>
+  <p class="flex min-w-0 items-center gap-1.5 text-muted" data-agent-state>
+    <span class="-ml-0.5 flex shrink-0">{@render mark()}</span>
+    <span class="min-w-0 wrap-anywhere">{standing}</span>
   </p>
 </div>

@@ -1,6 +1,7 @@
 // The Agents panel in a page (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): its states, the
 // list and one agent's view by keys and pointer, Stop of a parent and "Stop all" (nothing is written
-// before the click), a command's output read for the click, and "Cancel this schedule".
+// before the click), a command's output read for the click, and "Cancel this schedule". The focus
+// stays in the panel when what holds it gives way, so Esc and the keys go on working.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -201,6 +202,28 @@ describe('the list', () => {
     expect(calls).toEqual([]);
   });
 
+  it('shows the last 50 that ended; "Show all" hands the focus to the first it shows', async () => {
+    const many = (id: string) => [
+      ev(id, 'processStarted', { pid: 1 }),
+      ...Array.from({ length: 52 }, (_, i) => [
+        ev(id, 'taskStarted', {
+          taskId: `t${i}`,
+          kind: 'agent',
+          description: `Audit ${i}`,
+          background: true,
+        }),
+        ev(id, 'taskEnded', { taskId: `t${i}`, status: 'completed', summary: '' }),
+      ]).flat(),
+    ];
+    await panel(many);
+    expect(all('[data-agent-row]')).toHaveLength(50);
+    await click('[data-agents-all]');
+    const rows = all('[data-agent-row]');
+    expect(rows).toHaveLength(52);
+    expect(document.activeElement).toBe(rows[50]);
+    expect(document.querySelector('[data-agents-all]')).toBeNull();
+  });
+
   it('says what it does while the chat is read, when it cannot be read, and when nothing works', async () => {
     attach = () => new Promise(() => {});
     await panel(work, false);
@@ -228,14 +251,15 @@ describe('the list', () => {
 describe('one agent', () => {
   it('Stop writes stop_task only on the click, the child first, and reads "Stopping…" until the end', async () => {
     const { id, emit } = await panel();
-    ui.showAgent(id, 'a1');
-    await settle();
+    await click(row('a1'));
     expect(text('[data-agent-steps]')).toContain('Read crates/lifecycle.rs');
     expect(calls).toEqual([]);
     await click('[data-agent-stop] button');
     expect(calls).toEqual(['stopTask:a2', 'stopTask:a1']);
     const stop = $('[data-agent-stop] button') as HTMLButtonElement;
+    // It cannot be used while it stops: the focus it had is on "All agents".
     expect([stop.textContent?.trim(), stop.disabled]).toEqual(['Stopping…', true]);
+    expect(document.activeElement).toBe($('[data-agents-back]'));
     expect(text('[data-agent-state]')).toBe('Stopping…');
     const end = (taskId: string, call: string) =>
       ev(id, 'taskEnded', { taskId, toolUseId: call, status: 'stopped', summary: 'stopped' });
@@ -243,6 +267,43 @@ describe('one agent', () => {
     await settle();
     expect(text('[data-agent-state]')).toBe('Stopped');
     expect(document.querySelector('[data-agent-stop]')).toBeNull();
+    // Esc goes back to the list, to the row it came from.
+    await press('Escape');
+    expect(document.querySelector('[data-agent-view]')).toBeNull();
+    expect(document.activeElement).toBe(row('a1'));
+  });
+
+  it('shows its steps while it works, "No steps yet" before the first, none once it ended without', async () => {
+    const { id, emit } = await panel();
+    ui.showAgent(id, 'a2');
+    await settle();
+    expect(text('[data-agent-steps]')).toContain('No steps yet');
+    emit([ev(id, 'taskEnded', { taskId: 'a2', toolUseId: 'c2', status: 'completed', summary: '' })]);
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Finished');
+    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+  });
+
+  it('shows the newest 100 steps; "Show all" hands the focus to the first it shows', async () => {
+    const reads = (id: string) =>
+      Array.from({ length: 101 }, (_, i) =>
+        ev(id, 'toolCallStarted', {
+          toolUseId: `s${i}`,
+          name: 'Read',
+          kind: 'read',
+          input: { file_path: `C:\\src\\p1\\f${i}.rs` },
+          parentToolUseId: 'c1',
+        }),
+      );
+    const { id } = await panel((chatId) => [...work(chatId), ...reads(chatId)]);
+    ui.showAgent(id, 'a1');
+    await settle();
+    expect(all('[data-agent-step]')).toHaveLength(100);
+    await click($('[data-agent-steps] [data-card] > :last-child'));
+    const steps = all('[data-agent-step]');
+    // Its own 101 reads, the read of the chat's world and the agent it started.
+    expect(steps).toHaveLength(103);
+    expect(document.activeElement).toBe(steps[100]);
   });
 
   it('a command reads its output for the click, says where it is cut, and stops on the click', async () => {
@@ -267,6 +328,31 @@ describe('one agent', () => {
     expect(calls).toEqual(['send']);
     const cancel = $('[data-agent-cancel]') as HTMLButtonElement;
     expect([cancel.textContent?.trim(), cancel.disabled]).toEqual(['Asked to cancel', true]);
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+  });
+
+  it('a Stop that is gone, or a schedule whose process ended, leaves the focus in the panel', async () => {
+    const { id, emit } = await panel();
+    await click(row('b1'));
+    $('[data-agent-stop] button').focus();
+    // It ends on its own: its Stop is left out, and the focus it had goes to "All agents".
+    emit([ev(id, 'taskEnded', { taskId: 'b1', toolUseId: 'sh', status: 'completed', summary: '' })]);
+    await settle();
+    expect(document.querySelector('[data-agent-stop]')).toBeNull();
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+  });
+
+  it('a schedule whose process ended leaves the focus in the panel', async () => {
+    const { id, emit } = await panel();
+    ui.showAgent(id, 'cron:x');
+    await settle();
+    $('[data-agent-cancel]').focus();
+    emit([ev(id, 'processExited', { exitCode: 0 })]);
+    await settle();
+    // Without a process the button is left out, and the job with it: back to the list.
+    expect(document.querySelector('[data-agent-cancel]')).toBeNull();
+    expect(document.querySelector('[data-agent-view]')).toBeNull();
+    expect(document.activeElement?.hasAttribute('data-agent-row')).toBe(true);
   });
 });
 
@@ -276,9 +362,10 @@ describe('"Stop all"', () => {
     show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
     await settle();
     await click('[data-agents-stop-all]');
+    // As the panel lists them; the Stops go to the children first.
     expect(all('[data-stop-all-rows] > *').map((r) => r.textContent?.trim())).toEqual([
-      'Read the manifests',
       'Trace how a session starts',
+      'Read the manifests',
       'npm run dev',
     ]);
     expect(calls).toEqual([]);
@@ -293,6 +380,8 @@ describe('"Stop all"', () => {
     for (const key of ['a1', 'a2', 'b1'])
       expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
     expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
+    // Everything stops already: nothing is left to stop.
+    expect(document.querySelector('[data-agents-stop-all]')).toBeNull();
   });
 
   it('stands in the list’s header only, not over one agent, command or schedule', async () => {

@@ -2,7 +2,8 @@
   // The Agents panel's list (docs/design/redesign/agents-inbox.md 2.1): Working as a tree by parent
   // on one unbroken line, Background (commands, watchers, then schedules), Finished (the last 50,
   // then "Show all"). A group without rows is not shown. Tokens only, under one column head. Rows
-  // are buttons: Up and Down move between them, Enter opens one.
+  // are buttons: Up and Down move between them, Enter opens one. A row that stops says so where its
+  // number stands, so it keeps its height.
   import {
     FINISHED_MAX,
     firstLine,
@@ -26,6 +27,7 @@
   import { Clock } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { kTokens } from '$lib/usage/tokens';
+  import { focusShown } from './focus.svelte';
 
   interface Props {
     view: AgentsView;
@@ -124,7 +126,7 @@
             <ItemRow
               mark="working"
               title={firstLine(node.command)}
-              detail={node.stopping ? t('agents.now.stopping') : undefined}
+              value={node.stopping ? t('agents.now.stopping') : undefined}
               selected={marked.has(node.key)}
               onclick={() => onopen(node.key)}
               data-agent-row={node.key}
@@ -173,7 +175,11 @@
           <Pressable
             inset
             class="flex min-h-[38px] w-full items-center px-[13px] text-left text-muted over:bg-hover over:text-fg"
-            onclick={() => (all = true)}
+            onclick={(event) => {
+              const group = event.currentTarget.closest('[data-agents-group]');
+              all = true;
+              void focusShown(group, '[data-agent-row]', FINISHED_MAX);
+            }}
             data-agents-all
           >
             {t('ui.showAll')}

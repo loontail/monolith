@@ -47,7 +47,10 @@ export const PER_TASK_STOP_AFFORDANCE = true;
 /** How long a Stop waits for its task's end before the row stops saying "Stopping…". */
 export const STOP_CONFIRM_MS = 10_000;
 
-/** How long "Cancel this schedule" reads "Asked to cancel" while the job is still pending. */
+/**
+ * How long "Cancel this schedule" reads "Asked to cancel" while the job is still pending; then a
+ * click asks again.
+ */
 export const CANCEL_ASKED_MS = 60_000;
 
 /** One task of a chat's CLI. */
@@ -120,9 +123,6 @@ export interface TaskOutputState {
   view: TaskOutputView | null;
   error: CommandError | null;
   loading: boolean;
-  /** When it was read last, and whether the task had ended then (no newer output comes). */
-  at: number;
-  final: boolean;
 }
 
 /** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
@@ -176,7 +176,10 @@ export class SessionActivity {
   // A read-only map replaced as a whole, not mutated in place.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   stopErrors = $state.raw<ReadonlyMap<string, CommandError>>(new Map());
-  /** Jobs the user asked Claude to cancel, by job id, with when. */
+  /**
+   * Jobs the user asked Claude to cancel, by job id, with when: until the job is gone, or for
+   * CANCEL_ASKED_MS.
+   */
   // A read-only map replaced as a whole, not mutated in place.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   askedToCancel = $state.raw<ReadonlyMap<string, number>>(new Map());
@@ -550,14 +553,18 @@ export class ActivityStore implements SessionPart {
     activity.stopErrors = next;
   }
 
-  /** No end of a task came after its Stop: the live set says whether it still runs. */
+  /**
+   * No end of a task came after its Stop: the live set says whether it still runs. A task only the
+   * live set names runs while the set lists it.
+   */
   #stopUnconfirmed(session: LiveSession, taskId: string): void {
     const activity = session.parts.activity;
     if (!activity.stopping.includes(taskId)) return;
     activity.stopping = activity.stopping.filter((t) => t !== taskId);
     const task = activity.tasks.get(taskId);
-    if (!task || task.status !== 'running') return;
-    if (task.background && !activity.live.ids.includes(taskId))
+    const listed = activity.live.ids.includes(taskId);
+    if (task ? task.status !== 'running' : !listed) return;
+    if (task?.background && !listed)
       activity.put({ ...task, status: 'ended', retry: null, endedAt: Date.now() });
     else
       this.#stopError(activity, taskId, {
@@ -607,20 +614,14 @@ export class ActivityStore implements SessionPart {
   async readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
     const activity = session.parts.activity;
     const set = (patch: Partial<TaskOutputState>) => {
-      const known = activity.outputs.get(taskId) ?? {
-        view: null,
-        error: null,
-        loading: false,
-        at: 0,
-        final: false,
-      };
+      const known = activity.outputs.get(taskId) ?? { view: null, error: null, loading: false };
       // A copy published as state, not state itself.
       // eslint-disable-next-line svelte/prefer-svelte-reactivity
       const next = new Map(activity.outputs);
       next.set(taskId, { ...known, ...patch });
       activity.outputs = next;
     };
-    set({ loading: true, at: Date.now(), final: activity.tasks.get(taskId)?.status !== 'running' });
+    set({ loading: true });
     const result = await this.taskOutput(session.id, taskId, visible);
     if (result.status === 'ok') set({ view: result.data, error: null, loading: false });
     // Asked again too soon: the last read stays.
@@ -632,7 +633,8 @@ export class ActivityStore implements SessionPart {
    * "Cancel this schedule" (the user's click): a message that asks Claude to cancel the job goes
    * to the chat as the user's own, visible in the transcript (queued while a turn runs). No
    * control request cancels a cron or a wakeup; Claude does it, or not, and the job stays listed
-   * until the CLI drops it. Only while the chat's process runs (nothing fires without it).
+   * until the CLI drops it. Only while the chat's process runs (nothing fires without it). It is
+   * asked once until the job is gone, or for CANCEL_ASKED_MS: then the click asks again.
    */
   async cancelSchedule(session: LiveSession, job: ScheduledJob): Promise<boolean> {
     const ctx = this.#ctx;
@@ -643,11 +645,18 @@ export class ActivityStore implements SessionPart {
       jobCall(job, (key) => session.timeline.get(key)),
       formatClock,
     );
-    activity.askedToCancel = published([...activity.askedToCancel, [job.id, Date.now()]]);
+    const at = Date.now();
+    activity.askedToCancel = published([...activity.askedToCancel, [job.id, at]]);
+    setTimeout(() => this.#askedNoMore(activity, job.id, at), CANCEL_ASKED_MS);
     const sent = await ctx.send(session, message, []);
-    if (!sent)
-      activity.askedToCancel = published([...activity.askedToCancel].filter(([id]) => id !== job.id));
+    if (!sent) this.#askedNoMore(activity, job.id, at);
     return sent;
+  }
+
+  /** The ask of `at` to cancel a job is over (a later ask stays). */
+  #askedNoMore(activity: SessionActivity, jobId: string, at: number): void {
+    if (activity.askedToCancel.get(jobId) !== at) return;
+    activity.askedToCancel = published([...activity.askedToCancel].filter(([id]) => id !== jobId));
   }
 
   /** Run in background (Ctrl+B parity) on the click. */

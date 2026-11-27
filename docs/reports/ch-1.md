@@ -110,3 +110,17 @@ SH-4: only `ui-debt.json`. It is recomputed after each merge from what both side
 | `check.ps1` (full) on 454b8aa7 (after FE-1) | 12 passed, 0 failed, 0 skipped (1749 s); vitest 2470 and 92, cargo 2178 passed, 8 ignored |
 | `check.ps1` (full) on 2679e4d4 (after SH-3) | 12 passed, 0 failed, 0 skipped (1166 s); vitest 2545 and 92, cargo 2182 passed, 9 ignored |
 | Vite mocks on 1640: every `search*` and `chat*` scene | all get there; `search-archived` lights "host refuses frame" in the transcript, `chat-changed-files` lists the four files; `chat-long` opens 2,000 steps with a longest frame of 30.3 ms, scrolling p95 6.2 ms |
+
+## Integration with main 5314e26a and GT-3 (2026-11-27)
+
+Main 5314e26a (two STATUS commits) merged in 0ea6fddc, main a3a44263 (GT-3) in 340ff556, both without conflicts. GT-3 brings its own IPC commands and ACL entries; this branch changes no IPC type. `bindings.ts`, the store migrations and the ADR numbers are as on main, and `git grep -i` for the old name is empty.
+
+The first full gate failed in cargo-test on two load flakes of packages that landed before:
+- `git::tests::list::a_repository_that_leads_to_another_computer_is_listed_with_the_reason` took 19.7 s of its 19 s bound while 13 cargo processes ran beside it. It passed alone three times of three (1.5 s, 1.3 s, 2.3 s) and in the next full run; the bound is left as it is (it is what tells a network wait apart).
+- The `monolith-browser` live tests that stop an identity and open its folder again at once (`choices_reach_what_is_being_opened`, `every_process_of_the_browser_is_tied`, `identities_are_apart_and_wiped_at_exit`, `a_kept_profile_is_signed_in_after_a_restart`: `0x800700AA` or `FolderInUse`; `a_clear_has_the_folder_alone`, `stopping_an_identity_ends_what_is_being_opened`: files not free within 8 s), the family DS-3 and BP-1 recorded. Timing every stop showed the killed processes took up to 13 s to be gone at full load, while a stop waited 5 s at most and returned with the folder held. f7824643 raises that bound to 30 s (only for a process that never goes) and logs a warning when a stop runs into it. No test was changed; the six then passed three runs of three together and the whole crate once.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on 0ea6fddc | 11 passed, 1 failed (cargo-test, the flakes above), 0 skipped (1473 s) |
+| `check.ps1` (full) on f7824643 | 12 passed, 0 failed, 0 skipped (1285 s); vitest 2568 and 92, cargo 2195 passed, 9 ignored |
+| `check.ps1` (full) on 340ff556 (after GT-3) | 12 passed, 0 failed, 0 skipped (1674 s); vitest 2578 and 92, cargo 2254 passed, 9 ignored |

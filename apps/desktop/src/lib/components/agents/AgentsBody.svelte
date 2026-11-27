@@ -46,16 +46,21 @@
     return view.find(key.key) ?? null;
   });
 
-  // An agent that is gone (a chat cleared, another process) goes back to the list.
-  $effect(() => {
-    const key = ui.agentKey;
-    if (!key || key.chatId !== id || empty || !view || open) return;
-    untrack(() => ui.showAgent(id, null));
-  });
-
   let root: HTMLElement | undefined = $state();
   /** The row a view was opened from: the focus goes back to it. */
   let came: string | null = null;
+
+  // An item that is gone (a schedule cancelled, a chat cleared, another process) goes back to the
+  // list; the focus it had goes with it. Before the DOM changes, while its view still holds it.
+  $effect.pre(() => {
+    const key = ui.agentKey;
+    if (!key || key.chatId !== id || empty || !view || open) return;
+    untrack(() => {
+      const had = !!root?.contains(document.activeElement);
+      ui.showAgent(id, null);
+      if (had) void tick().then(focusList);
+    });
+  });
 
   async function show(key: string): Promise<void> {
     came = key;
@@ -67,6 +72,11 @@
   async function back(): Promise<void> {
     ui.showAgent(id, null);
     await tick();
+    focusList();
+  }
+
+  /** The row the view was opened from, else the first. */
+  function focusList(): void {
     const row = came ? root?.querySelector<HTMLElement>(`[data-agent-row="${CSS.escape(came)}"]`) : null;
     (row ?? root?.querySelector<HTMLElement>('[data-agent-row]'))?.focus({ preventScroll: false });
   }

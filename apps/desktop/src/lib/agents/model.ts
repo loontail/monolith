@@ -180,6 +180,13 @@ const AGENT_KINDS: Readonly<Record<TaskKind, AgentNode['kind'] | null>> = {
 const ended = (status: BackgroundTask['status']): AgentState =>
   status === 'completed' ? 'done' : status === 'failed' ? 'failed' : 'stopped';
 
+/** A task the panel lists: not the CLI's own housekeeping, not a page fetch. */
+function listed(source: AgentsSource, task: BackgroundTask): boolean {
+  if (task.ambient || task.subagentType === 'web-fetch') return false;
+  const call = task.toolUseId ? source.timeline.get(task.toolUseId) : undefined;
+  return !(call?.kind === 'subagent' && isPage(call));
+}
+
 /** The open cards' agents: the task ids and calls they come from. */
 function askers(source: AgentsSource): Set<string> {
   const out = new Set<string>();
@@ -233,11 +240,9 @@ export function agentsView(source: AgentsSource): AgentsView {
   };
 
   for (const task of activity.tasks.values()) {
-    if (task.ambient) continue;
+    if (!listed(source, task)) continue;
     const call = task.toolUseId ? source.timeline.get(task.toolUseId) : undefined;
     const item = call?.kind === 'subagent' ? call : null;
-    if (item && isPage(item)) continue;
-    if (task.subagentType === 'web-fetch') continue;
     if (item) claimed.add(item.key);
     // The agent or command whose call started it.
     const owner = ownerOf(source, call && 'parent' in call ? call.parent : null);
@@ -540,25 +545,49 @@ export function subtree(node: AgentNode): AgentNode[] {
   return out;
 }
 
-/** What "Stop all" stops: every running row of Working and Background that has a task, children first. */
+/**
+ * What "Stop all" stops, as the panel lists it: every running row of Working (its tree) and of
+ * Background that has a task and whose Stop has not gone out already.
+ */
 export function stoppables(view: AgentsView): (AgentNode | CommandNode)[] {
-  const agents = view.working.flatMap(subtree);
+  const agents = treeRows(view.working).map((row) => row.node);
   const commands = view.background.filter((n): n is CommandNode => n.type === 'command');
-  return [...agents, ...commands].filter((n) => n.taskId !== null);
+  return [...agents, ...commands].filter((n) => n.taskId !== null && !n.stopping);
+}
+
+/** The order the Stops of `nodes` go in: what an agent started before the agent, then the commands. */
+export function stopOrder(view: AgentsView, nodes: readonly (AgentNode | CommandNode)[]): string[] {
+  const asked = new Set(nodes);
+  return [...view.working.flatMap(subtree), ...view.background].flatMap((n) =>
+    n.type !== 'schedule' && asked.has(n) && n.taskId !== null ? [n.taskId] : [],
+  );
 }
 
 /**
- * Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command. A
- * watcher alone waits for something to happen, and a schedule for its time: neither works.
+ * Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command, as
+ * the panel lists them. A watcher alone waits for something to happen, and a schedule for its time:
+ * neither works. A subagent a task stands for works as long as its task does (the CLI's live set,
+ * never its start and end, brief §8.5).
  */
 export function agentsBusy(source: AgentsSource): boolean {
   const activity = source.parts.activity;
   if (activity.liveTasks.some((t) => t.kind !== 'monitor')) return true;
+  const claimed = new Set<string>();
   for (const task of activity.tasks.values()) {
-    if (task.status !== 'running' || task.ambient || task.kind === 'monitor') continue;
+    if (!listed(source, task)) continue;
+    claimed.add(task.taskId);
+    if (task.toolUseId) claimed.add(task.toolUseId);
+    if (task.status !== 'running' || task.kind === 'monitor') continue;
     if (task.background || AGENT_KINDS[task.kind] !== null) return true;
   }
-  return source.timeline.agents.some((a) => a.phase === 'running' && !isPage(a));
+  // The agents of the turn itself, which no task stands for.
+  return source.timeline.agents.some(
+    (a) =>
+      a.phase === 'running' &&
+      !isPage(a) &&
+      !claimed.has(a.key) &&
+      !(a.taskId !== null && claimed.has(a.taskId)),
+  );
 }
 
 // ---- What an agent does now (its second line) ----
@@ -630,11 +659,14 @@ export function callWords(item: Pick<ToolItem, 'name' | 'toolKind' | 'input'>): 
     case 'write':
       return { word: 'write', target: name(path) };
     case 'bash':
+      // A shell's output, its stop or a watcher is no command it runs.
+      if (!MOVABLE_TOOLS.has(item.name)) return { word: 'use', target: item.name };
       return { word: 'run', target: firstLine(str(f.command) ?? '') || item.name };
     case 'search':
       if (item.name === 'LS') return { word: 'list', target: path ? baseName(path) : '' };
       if (item.name === 'Glob') return { word: 'glob', target: str(f.pattern) ?? '' };
-      return { word: 'search', target: str(f.pattern) ?? str(f.query) ?? '' };
+      if (item.name === 'Grep') return { word: 'search', target: str(f.pattern) ?? '' };
+      return { word: 'use', target: item.name };
     case 'web':
       if (item.name === 'WebSearch' || item.name === 'web_search')
         return { word: 'webSearch', target: str(f.query) ?? '' };

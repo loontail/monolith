@@ -25,6 +25,7 @@ import {
   FINISHED_MAX,
   nowLine,
   stepsOf,
+  stopOrder,
   stoppables,
   subtree,
   treeRows,
@@ -501,6 +502,14 @@ describe('what an agent does now', () => {
       [call('LS', 'search', { path: 'C:\\src\\atlas\\src' }), 'Listing src'],
       [call('Bash', 'bash', { command: 'cargo test\n--nocapture' }), 'Running cargo test'],
       [call('PowerShell', 'bash', { command: 'Get-ChildItem' }), 'Running Get-ChildItem'],
+      // A shell's output, its stop and a watcher run no command; other searches look for nothing.
+      [call('TaskOutput', 'bash', { task_id: 'bash_1' }), 'Using TaskOutput'],
+      [call('BashOutput', 'bash', { bash_id: 'bash_1' }), 'Using BashOutput'],
+      [call('KillShell', 'bash', { shell_id: 'bash_1' }), 'Using KillShell'],
+      [call('TaskStop', 'bash', { task_id: 'bash_1' }), 'Using TaskStop'],
+      [call('Monitor', 'bash', { command: 'tail -f log' }), 'Using Monitor'],
+      [call('ToolSearch', 'search', { query: 'select:Read,Edit' }), 'Using ToolSearch'],
+      [call('LSP', 'search', { operation: 'hover' }), 'Using LSP'],
       [call('Edit', 'edit', { file_path: '/repo/src/lib.rs' }), 'Editing lib.rs'],
       [call('Write', 'write', { file_path: 'tests/resize.rs' }), 'Writing resize.rs'],
       [call('WebFetch', 'web', { url: 'https://docs.example.org/a' }), 'Opening docs.example.org'],
@@ -587,7 +596,29 @@ describe('Stop', () => {
       ]),
     );
     expect(subtree(view.find('p') as AgentNode).map((n) => n.key)).toEqual(['g', 'c1', 'c2', 'p']);
-    expect(stoppables(view).map((n) => n.key)).toEqual(['g', 'c1', 'c2', 'p', 'q']);
+    // "Stop all" lists them as the panel does; their Stops go out deepest first.
+    const all = stoppables(view);
+    expect(all.map((n) => n.key)).toEqual(['p', 'c1', 'g', 'c2', 'q']);
+    expect(stopOrder(view, all)).toEqual(['g', 'c1', 'c2', 'p', 'q']);
+  });
+
+  it('leaves out of "Stop all" what stops already', () => {
+    const view = agentsView(
+      source(
+        [
+          task({ taskId: 'p', startedAt: 1 }),
+          task({ taskId: 'c', parentTaskId: 'p', startedAt: 2 }),
+          task({ taskId: 'sh', kind: 'shell', startedAt: 3 }),
+        ],
+        { activity: { stopping: ['c', 'sh'] } },
+      ),
+    );
+    const left = stoppables(view);
+    expect(left.map((n) => n.key)).toEqual(['p']);
+    expect(stopOrder(view, left)).toEqual(['p']);
+    expect(
+      stoppables(agentsView(source([task({ taskId: 'p' })], { activity: { stopping: ['p'] } }))),
+    ).toEqual([]);
   });
 
   it('writes stop_task only on the click; the row says "Stopping…" until the task’s end (F10)', async () => {
@@ -654,6 +685,32 @@ describe('Stop', () => {
     }
   });
 
+  it('gives up after 10 s on a task only the live set names: why, while the set still lists it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, calls, emit } = await opened();
+      const activity = session.parts.activity;
+      const live = (ids: string[]) =>
+        ev('backgroundTasksChanged', { tasks: ids.map((taskId) => ({ taskId, kind: 'agent' })), ambient: 0 });
+      emit([live(['a5c2', 'x1', 'x2'])]);
+      expect(agentsView(session).find('x1')).toMatchObject({ taskId: 'x1', startedAt: null });
+      await store.activity.stopMany(session, ['x1', 'x2']);
+      expect(calls).toEqual(['stopTask:x1', 'stopTask:x2']);
+      // The set drops the second: it is gone. The first runs on.
+      emit([live(['a5c2', 'x1'])]);
+      vi.advanceTimersByTime(STOP_CONFIRM_MS + 1);
+      expect(activity.stopping).toEqual([]);
+      expect(activity.stopErrors.get('x1')?.code).toBe('stopUnconfirmed');
+      expect(activity.stopErrors.has('x2')).toBe(false);
+      // The Stop works again.
+      expect(await store.activity.stopTask(session, 'x1')).toBe(true);
+      expect(calls).toEqual(['stopTask:x1', 'stopTask:x2', 'stopTask:x1']);
+      expect(activity.stopErrors.has('x1')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('an interrupt leaves background agents running; the chat’s Stop lists what ends first', async () => {
     const { store, session, calls, emit } = await opened();
     emit([ev('userPrompt', { text: 'and explain it' }), ev('statusChanged', { state: 'working' })]);
@@ -698,6 +755,34 @@ describe('a command', () => {
     expect(session.parts.activity.outputs.get('bash_1')?.view?.text).toContain('ready in 312 ms');
     // Only Bash and PowerShell are commands; a watcher stops at no set time.
     expect(agentsBusy(session)).toBe(true);
+  });
+});
+
+describe('the Agents button spins', () => {
+  it('while the panel lists work: a task decides for its subagent, not the subagent’s end', async () => {
+    const { session, emit } = await opened();
+    expect(agentsBusy(session)).toBe(true);
+    // The live set drops both without their ends: they ended, though the subagent never said so.
+    emit([ev('backgroundTasksChanged', { tasks: [], ambient: 0 })]);
+    const view = agentsView(session);
+    expect(view.working).toEqual([]);
+    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped', 'bash_1:stopped']);
+    expect(session.timeline.agents.map((a) => `${a.key}:${a.phase}`)).toEqual(['task1:running']);
+    expect(agentsBusy(session)).toBe(false);
+    // An agent of the turn itself, which no task stands for, works while its call runs.
+    emit([
+      ev('userPrompt', { text: 'and look again' }),
+      ev('toolCallStarted', { toolUseId: 'f1', name: 'Agent', kind: 'task', input: { description: 'Look' } }),
+      ev('subagentStarted', { toolUseId: 'f1', agentType: 'Explore', description: 'Look' }),
+    ]);
+    expect(agentsView(session).working.map((n) => n.key)).toEqual(['f1']);
+    expect(agentsBusy(session)).toBe(true);
+  });
+
+  it('not for a page fetch, which the panel does not list', () => {
+    const fetch = source([task({ taskId: 'fetch', subagentType: 'web-fetch', background: false })]);
+    expect(agentsView(fetch).working).toEqual([]);
+    expect(agentsBusy(fetch)).toBe(false);
   });
 });
 
