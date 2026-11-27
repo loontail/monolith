@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
-use monolith_core::{HostKind, RootId, Timestamp};
+use monolith_core::{RootId, Timestamp};
 use monolith_git::blame::BlameError;
 use monolith_git::checks::{is_commit_id, plain_path};
 use monolith_git::conflicts::side_names;
@@ -36,9 +36,9 @@ use super::state::{options, set_options};
 use super::views::{
     Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
     ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
-    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PrLabel, PrList,
-    PrState, PublishOptions, PushInfo, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
-    StashRef, SubState, TagRef, Tip, TipKind, Upstream, WorktreeRef,
+    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PushInfo,
+    RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel, StashRef, SubState, TagRef, Tip,
+    TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -1288,41 +1288,4 @@ pub async fn git_locate(
 ) -> Result<Located, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || locate(&rt, &view, &root, &path)).await
-}
-
-/// The open pull requests. Without a connected host there are none to list.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_prs(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-    refresh: bool,
-) -> Result<PrList, CommandError> {
-    let _ = refresh;
-    opened(rt, view, repo, |_, _, o| {
-        let gitlab = |r: &remote_url::Remote| RemoteUrl::parse(&r.fetch.url).kind() == Some(HostKind::Gitlab);
-        let merge_requests = remote_url::remotes(&o.checkout.config).iter().any(gitlab);
-        Ok(PrList {
-            state: PrState::None,
-            label: if merge_requests { PrLabel::MergeRequests } else { PrLabel::PullRequests },
-            host_id: None,
-            items: Vec::new(),
-        })
-    })
-    .await
-}
-
-/// Where the repository can be published, and its name there.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_publish_options(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-) -> Result<PublishOptions, CommandError> {
-    opened(rt, view, repo, |_, _, o| {
-        Ok(PublishOptions { hosts: Vec::new(), name: crate::projects::folder_name(o.dir()) })
-    })
-    .await
 }

@@ -22,7 +22,7 @@ use super::views::{RepoList, RepoProblem};
 use super::{blocking, git_error, invalid, project_of};
 use crate::runtime::{CommandError, Runtime};
 
-fn folder_of(view: &GitView, project: &Project) -> Result<PathBuf, CommandError> {
+pub(super) fn folder_of(view: &GitView, project: &Project) -> Result<PathBuf, CommandError> {
     let folder =
         normalize_cwd(&project.path).map_err(|_| CommandError::refused("gone", "the project folder does not exist"))?;
     if view.ws.folder_refusal(&folder).is_some() {

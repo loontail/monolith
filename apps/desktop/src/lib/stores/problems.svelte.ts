@@ -48,6 +48,8 @@ export const RUNTIME_PROBLEMS: Readonly<Record<string, Place>> = {
   bridgeUnavailable: { level: 'about', key: 'shell.problem.bridgeUnavailable', action: 'logs' },
   identityUnavailable: { level: 'about', key: 'shell.problem.identityUnavailable', action: 'logs' },
   bundledConptyMissing: { level: 'about', key: 'shell.problem.bundledConptyMissing', action: null },
+  relayMissing: { level: 'about', key: 'shell.problem.relayMissing', action: null },
+  relayNotInstalled: { level: 'about', key: 'shell.problem.relayNotInstalled', action: 'logs' },
   providerVariablesIgnored: { level: 'about', key: 'shell.problem.providerVariablesIgnored', action: null },
   parentSessionMarkers: { level: 'about', key: 'shell.problem.parentSessionMarkers', action: null },
   devCliOverride: { level: 'dev', key: 'shell.problem.devCliOverride', action: null },

@@ -4,6 +4,7 @@
 // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan, perm,
 // autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
 
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -29,6 +30,20 @@ import {
   typeInComposer,
   waitForServer,
 } from './lib.mjs';
+
+/**
+ * A repository with hooks asks before Monolith's git runs them: Allow is the user's click here, after
+ * a picture of the question (`name`). Nothing happens when nothing asks.
+ */
+const allowPrograms = async (page, shot, name) => {
+  const ask = page.locator('[role="alertdialog"]');
+  await ask.waitFor({ timeout: 3000 }).catch(() => {});
+  if (!(await ask.isVisible().catch(() => false))) return;
+  await redactUser(page);
+  await shot(name);
+  await pause(page, 600);
+  await ask.getByRole('button', { name: 'Allow' }).click();
+};
 
 /** One model of each format the 3D page reads (scripts/lib/model-fixtures.mjs). */
 const LIVE_MODELS = [
@@ -786,15 +801,7 @@ export const scenes = {
     const tab = page.locator('[data-git-tab]:visible');
     const row = (subject) => tab.locator('[data-git-row]').filter({ hasText: subject });
     const changed = tab.locator('[data-git-pane="tab"] [data-file-row]', { hasText: file });
-    const allow = async (name) => {
-      const ask = page.locator('[role="alertdialog"]');
-      await ask.waitFor({ timeout: 3000 }).catch(() => {});
-      if (!(await ask.isVisible().catch(() => false))) return;
-      await redactUser(page);
-      await shot(name);
-      await pause(page, 600);
-      await ask.getByRole('button', { name: 'Allow' }).click();
-    };
+    const allow = (name) => allowPrograms(page, shot, name);
     await changed.first().getByRole('button', { name: 'Stage', exact: true }).click();
     await tab.locator('[data-git-files="Staged"] [data-file-row]', { hasText: file }).waitFor({ timeout: 20_000 });
     await tab.locator('textarea[data-git-message]').fill('feat(render): clear the frame');
@@ -891,6 +898,80 @@ export const scenes = {
     await tab.locator('[data-git-commit]').click();
     await strip.waitFor({ state: 'detached', timeout: 20_000 });
     await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
+    await pause(page, 1200);
+    await redactUser(page);
+  },
+
+  // GT-3 live: what reaches a remote, on clicks (UI_SNAPSHOT_PROJECT: a repository whose origin is a
+  // bare repository on disk and whose main is one commit ahead of it; UI_SNAPSHOT_OTHER: another
+  // clone of that bare repository, where somebody else pushes). Push main; fetch and pull what the
+  // other clone pushed; push a new branch, which makes it there and follows it; delete it there after
+  // the question; go back to main. Each step writes a picture, and git says what the remote holds.
+  'live-git-remote': async (page, { shot }) => {
+    const project = process.env.UI_SNAPSHOT_PROJECT;
+    const other = process.env.UI_SNAPSHOT_OTHER;
+    if (!project || !other) throw new Error('set UI_SNAPSHOT_PROJECT and UI_SNAPSHOT_OTHER (another clone)');
+    const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+    const there = (ref) => git(other, 'ls-remote', 'origin', ref).split(/\s/)[0] ?? '';
+    const allow = (name) => allowPrograms(page, shot, name);
+    const picture = async (name) => {
+      await pause(page, 600);
+      await redactUser(page);
+      await shot(name);
+    };
+    await openGitTab(page);
+    const tab = page.locator('[data-git-tab]:visible');
+    const main = tab.locator('[data-ref-row="local main"]');
+    const ahead = main.getByRole('img', { name: 'Something to push' });
+    const behind = main.getByRole('img', { name: 'Something to pull' });
+    // Push: main's commit goes to origin.
+    await ahead.waitFor({ timeout: 20_000 });
+    await tab.locator('[data-git-tool="push"]').click();
+    await allow('live-git-remote-0-programs');
+    await ahead.waitFor({ state: 'detached', timeout: 30_000 });
+    if (there('refs/heads/main') !== git(project, 'rev-parse', 'HEAD')) throw new Error('main is not on origin');
+    await picture('live-git-remote-1-pushed');
+    // Somebody else pushes: Fetch shows it, Pull brings it.
+    git(other, 'pull', '-q', '--ff-only');
+    appendFileSync(join(other, 'README.md'), 'One more line from elsewhere.\n');
+    git(other, 'commit', '-q', '-am', 'docs: a line from elsewhere');
+    git(other, 'push', '-q', 'origin', 'main');
+    await tab.locator('[data-git-tool="fetch"]').click();
+    await behind.waitFor({ timeout: 30_000 });
+    await picture('live-git-remote-2-fetched');
+    await tab.locator('[data-git-tool="pull"]').click();
+    await allow('live-git-remote-3-programs');
+    await tab.locator('[data-git-row]').filter({ hasText: 'a line from elsewhere' }).waitFor({ timeout: 30_000 });
+    await behind.waitFor({ state: 'detached', timeout: 30_000 });
+    if (git(project, 'rev-parse', 'HEAD') !== there('refs/heads/main')) throw new Error('main did not take theirs');
+    await picture('live-git-remote-3-pulled');
+    // A new branch: its first push makes it there and follows it.
+    await tab.locator('[data-git-tool="branch"]').click();
+    await page.locator('[data-git-new-branch] input').fill('feature/remote-check');
+    await page.keyboard.press('Enter');
+    await allow('live-git-remote-4-programs');
+    await tab.locator('[data-git-branch]', { hasText: 'feature/remote-check' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-git-tool="push"]').click();
+    const pushed = tab.locator('[data-ref-row="remote origin/feature/remote-check"]');
+    await pushed.waitFor({ timeout: 30_000 });
+    if (!there('refs/heads/feature/remote-check')) throw new Error('the branch is not on origin');
+    if (git(project, 'rev-parse', '--abbrev-ref', '@{upstream}') !== 'origin/feature/remote-check')
+      throw new Error('the branch does not follow what it made there');
+    await picture('live-git-remote-4-branch');
+    // Deleting it there asks first.
+    await pushed.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete from origin', exact: true }).click();
+    const ask = page.locator('[role="alertdialog"]');
+    await ask.waitFor({ timeout: 5000 });
+    await picture('live-git-remote-5-ask');
+    await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+    await pushed.waitFor({ state: 'detached', timeout: 30_000 });
+    if (there('refs/heads/feature/remote-check')) throw new Error('the branch is still on origin');
+    await picture('live-git-remote-6-deleted');
+    // Back to main.
+    await main.dblclick();
+    await allow('live-git-remote-7-programs');
+    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
     await redactUser(page);
   },

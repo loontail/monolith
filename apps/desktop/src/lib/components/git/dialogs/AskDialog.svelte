@@ -161,7 +161,13 @@
     onclose={dismiss}
   />
 {:else if need.kind === 'publish'}
-  <PublishDialog {open} {repo} onpublish={(to) => answer({ kind: 'publish', to })} onclose={dismiss} />
+  <PublishDialog
+    {open}
+    {repo}
+    tried={ask.tried}
+    onpublish={(to) => answer({ kind: 'publish', to })}
+    onclose={dismiss}
+  />
 {:else if need.kind === 'unmerged'}
   <!-- Delete branch: the core always asks, and names the commits only this branch has. -->
   {@const lost = need.subjects.length > 0 || need.more}
