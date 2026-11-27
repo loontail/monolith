@@ -73,8 +73,17 @@
         }
         problem = null;
         listing = r.data as ArchiveListing;
-        // What was picked is shown again from the new version, where it is still there.
-        const again = untrack(() => picked && listing?.entries.find((e) => e.path === picked?.path));
+        // What was picked is shown again from the new version, where it is still there (the same
+        // place in the listing first: a path may be there twice).
+        const again = untrack(() => {
+          const was = picked;
+          const entries = listing?.entries ?? [];
+          if (!was) return null;
+          return (
+            entries.find((e) => e.index === was.index && e.path === was.path) ??
+            entries.find((e) => e.path === was.path)
+          );
+        });
         if (again) void pick(again);
         else untrack(() => clearPick());
       })
@@ -96,6 +105,8 @@
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
   let to = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + 8));
   let visible = $derived(rows.slice(from, to));
+  /** A row's element id: its node's id, which is unique where paths are not. */
+  const domId = (row: ArchiveRow) => `archive-${encodeURIComponent(row.node.id)}`;
 
   $effect(() => {
     if (!listing) return onfacts?.([]);
@@ -241,7 +252,7 @@
         tabindex="0"
         role="tree"
         aria-label={target.path}
-        aria-activedescendant={rows[focus] ? `archive-${rows[focus]?.node.path}` : undefined}
+        aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
         data-archive-tree
       >
         {#if !listing}
@@ -250,11 +261,11 @@
           <EmptyState scale="row" text={t('preview.archive.noMatch')} />
         {:else}
           <div class="relative" style:height="{rows.length * ROW + 72}px">
-            {#each visible as row, k (row.node.path)}
+            {#each visible as row, k (row.node.id)}
               {@const entry = row.node.entry}
               {@const at = from + k}
               <TreeRow
-                id="archive-{row.node.path}"
+                id={domId(row)}
                 class="absolute inset-x-0"
                 style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
                 depth={row.depth}

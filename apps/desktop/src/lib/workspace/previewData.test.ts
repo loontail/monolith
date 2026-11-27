@@ -213,6 +213,30 @@ describe('archives', () => {
     expect(archiveRows(tree, new Set(), 'nothing')).toEqual([]);
   });
 
+  it('a path that is there twice, or a file and a folder of one name, keep rows of their own', () => {
+    // A tar appended to twice, and a zip that names `doc` as a file and as a folder.
+    const tree = archiveTree([
+      entry('file.txt', { index: 0 }),
+      entry('file.txt', { index: 1 }),
+      entry('doc', { index: 2 }),
+      entry('doc/a.md', { index: 3 }),
+      entry('my dir/b.md', { index: 4 }),
+    ]);
+    const rows = archiveRows(tree, new Set(['doc', 'my dir']), '');
+    expect(rows.map((r) => [r.node.id, r.node.path])).toEqual([
+      ['ddoc', 'doc'],
+      ['e3', 'doc/a.md'],
+      ['dmy dir', 'my dir'],
+      ['e4', 'my dir/b.md'],
+      ['e2', 'doc'],
+      ['e0', 'file.txt'],
+      ['e1', 'file.txt'],
+    ]);
+    expect(new Set(rows.map((r) => r.node.id)).size).toBe(rows.length);
+    // A filter lists both copies too.
+    expect(archiveRows(tree, new Set(), 'file').map((r) => r.node.id)).toEqual(['e0', 'e1']);
+  });
+
   it('bytes in rows of sixteen', () => {
     const dump = hexDump(new Uint8Array([0x41, 0, 0xff, ...new Array(14).fill(0x7a)]));
     const [a, b] = dump.split('\n');

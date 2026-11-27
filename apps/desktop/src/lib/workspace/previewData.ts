@@ -111,6 +111,12 @@ export function scrollRows(total: number, rowHeight: number, scrollTop: number, 
 
 /** A folder or a file of an archive's tree; folders are made from the files' paths. */
 export interface ArchiveNode {
+  /**
+   * Unique in the tree: `e` and the entry's index for a file, `d` and the path for a folder. An
+   * archive may hold one path twice (appended to a tar, a zip with a name repeated), or a file and a
+   * folder of one name.
+   */
+  id: string;
   /** The path in the archive, without a trailing `/`; "" for the top. */
   path: string;
   name: string;
@@ -121,13 +127,13 @@ export interface ArchiveNode {
 
 /** The files of a listing as a tree, folders first, each level by name. */
 export function archiveTree(entries: readonly ArchiveEntry[]): ArchiveNode {
-  const top: ArchiveNode = { path: '', name: '', entry: null, children: [] };
+  const top: ArchiveNode = { id: 'd', path: '', name: '', entry: null, children: [] };
   const folders = new Map<string, ArchiveNode>([['', top]]);
   const folder = (path: string): ArchiveNode => {
     const have = folders.get(path);
     if (have) return have;
     const cut = path.lastIndexOf('/');
-    const node: ArchiveNode = { path, name: path.slice(cut + 1), entry: null, children: [] };
+    const node: ArchiveNode = { id: `d${path}`, path, name: path.slice(cut + 1), entry: null, children: [] };
     folders.set(path, node);
     folder(cut < 0 ? '' : path.slice(0, cut)).children.push(node);
     return node;
@@ -141,6 +147,7 @@ export function archiveTree(entries: readonly ArchiveEntry[]): ArchiveNode {
     }
     const cut = path.lastIndexOf('/');
     folder(cut < 0 ? '' : path.slice(0, cut)).children.push({
+      id: `e${entry.index}`,
       path,
       name: path.slice(cut + 1) || path,
       entry,
