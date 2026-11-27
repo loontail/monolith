@@ -11,6 +11,8 @@ export interface SwitchRow {
   readonly row: string;
   readonly setting: SettingsOf<boolean>;
   readonly label: MessageKey;
+  /** Other words Search finds it by. */
+  readonly words?: string;
   /** It works only with a CLI that takes a flag. */
   readonly flag?: 'thinkingDisplay';
 }
@@ -20,6 +22,8 @@ export interface ChoiceRow<K extends SettingKey = SettingKey> {
   readonly row: string;
   readonly setting: K;
   readonly label: MessageKey;
+  /** Other words Search finds it by. */
+  readonly words?: string;
   readonly items: readonly {
     readonly value: SettingValue<K>;
     readonly label: MessageKey;
@@ -38,18 +42,21 @@ export const NOTIFY_ROWS: readonly SwitchRow[] = [
     row: 'notify-needs-you',
     setting: 'notifications.needsYou',
     label: 'notify.needsYou',
+    words: 'notifications notify',
   },
   {
     kind: 'switch',
     row: 'notify-finished',
     setting: 'notifications.finished',
     label: 'notify.finished',
+    words: 'notifications notify',
   },
   {
     kind: 'switch',
     row: 'notify-limit-resets',
     setting: 'notifications.limitResets',
     label: 'notify.limitResets',
+    words: 'notifications notify',
   },
 ];
 
@@ -98,6 +105,7 @@ export const GIT_ROWS: readonly GeneralRow[] = [
     row: 'git-pull',
     setting: 'git.pull',
     label: 'settings.general.pull',
+    words: 'git rebase merge',
     items: [
       { value: 'merge', label: 'settings.general.pull.merge' },
       { value: 'rebase', label: 'settings.general.pull.rebase' },
@@ -108,5 +116,6 @@ export const GIT_ROWS: readonly GeneralRow[] = [
     row: 'git-background-fetch',
     setting: 'git.backgroundFetch',
     label: 'settings.general.backgroundFetch',
+    words: 'git remote fetch',
   },
 ];

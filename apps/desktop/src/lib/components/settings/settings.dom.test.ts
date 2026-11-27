@@ -11,6 +11,7 @@ import { en } from '$lib/i18n/en';
 import { SETTINGS_INDEX } from '$lib/settings';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
+import { settingRows } from '$lib/search/all';
 import { accounts, app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
 import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
 import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
@@ -312,6 +313,18 @@ describe('General', () => {
       ['general', 'git-pull', 'Pull'],
       ['general', 'git-background-fetch', 'Fetch in the background'],
     ]);
+    // Each row by its own words: a way to pull finds Pull and nothing else.
+    const found = (word: string) =>
+      settingRows(
+        SETTINGS_INDEX,
+        [word],
+        (hit) => en[hit.label],
+        (hit) => en[entryOf(hit.section).label],
+      ).map((r) => r.item.row ?? r.item.section);
+    expect(found('rebase')).toEqual(['git-pull']);
+    expect(found('merge')).toEqual(['git-pull']);
+    expect(found('fetch')).toEqual(['git-background-fetch']);
+    expect(found('notify')).toEqual(['notify-needs-you', 'notify-finished', 'notify-limit-resets']);
   });
 });
 
