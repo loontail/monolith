@@ -636,12 +636,12 @@ pub async fn profile_remove(
     profile_id: ProfileId,
     stop_chats: bool,
 ) -> Result<(), CommandError> {
+    let by = UserAction::clicked("profile_remove");
     let (profile, op) = begin_remove(&rt, &profile_id)?;
     if stop_chats {
-        let by = UserAction::clicked("profile_remove");
         stop_for_account(&rt, &by, &profile_id).await?;
     }
-    remove_profile(&rt, profile, op).await
+    remove_profile(&rt, by, profile, op).await
 }
 
 /// The removal's guard, once nothing but running chats would refuse it.
@@ -652,10 +652,16 @@ fn begin_remove(rt: &Runtime, id: &ProfileId) -> Result<(Profile, OpGuard), Comm
     Ok((profile, op))
 }
 
-async fn remove_profile(rt: &Arc<Runtime>, profile: Profile, op: OpGuard) -> Result<(), CommandError> {
+async fn remove_profile(rt: &Arc<Runtime>, by: UserAction, profile: Profile, op: OpGuard) -> Result<(), CommandError> {
     let profile_id = profile.id.clone();
     chats_running(rt, &profile_id)?;
-    if !profile.id.is_default() {
+    if profile.id.is_default() {
+        // Its folder stays the user's own: the hooks Monolith keeps out of its file go back first.
+        let (rt, profile) = (Arc::clone(rt), profile.clone());
+        tauri::async_runtime::spawn_blocking(move || crate::tools::put_back_account(&rt, &by, &profile))
+            .await
+            .map_err(CommandError::join)??;
+    } else {
         let out = rt.adapter.logout(&profile).await?;
         if !out.signed_out {
             return Err(still_signed_in());
@@ -665,6 +671,10 @@ async fn remove_profile(rt: &Arc<Runtime>, profile: Profile, op: OpGuard) -> Res
     tauri::async_runtime::spawn_blocking(move || {
         rt2.adapter.remove_profile_files(&profile)?;
         let db = rt2.db()?;
+        // What was kept of its own file is gone with the file (or went back into it above).
+        for kept in db.account_parked_hooks(&profile_id)? {
+            db.unpark_hook(&kept.id)?;
+        }
         let sessions = db.list_sessions(&SessionFilter {
             profile_id: Some(profile_id.clone()),
             include_archived: true,
@@ -861,7 +871,7 @@ mod tests {
         drop(check);
         // Forgetting runs no CLI (there is none here) and deletes only profiles\default.
         let (p, op) = begin_remove(&rt, &default).unwrap();
-        tauri::async_runtime::block_on(remove_profile(&rt, p, op)).unwrap();
+        tauri::async_runtime::block_on(remove_profile(&rt, UserAction::clicked("test"), p, op)).unwrap();
         assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
     }
@@ -934,7 +944,7 @@ mod tests {
         let err = tauri::async_runtime::block_on(logout_profile(&rt, p, op)).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("sessionsRunning"));
         let (p, op) = begin_remove(&rt, &work).unwrap();
-        let err = tauri::async_runtime::block_on(remove_profile(&rt, p, op)).unwrap_err();
+        let err = tauri::async_runtime::block_on(remove_profile(&rt, UserAction::clicked("test"), p, op)).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("sessionsRunning"));
         let (_, sign_in) = begin_sign_in(&rt, &work).unwrap();
         assert_eq!(code_of(rt.profile_ops.begin(&work, ProfileOp::Launch)).as_deref(), Some("signInRunning"));

@@ -880,6 +880,11 @@ pub fn find_handler<'v>(settings: &'v Map<String, Value>, hook: &HookRef) -> Opt
     (hook_digest(handler) == hook.digest).then_some(handler)
 }
 
+/// Whether a file's `hooks` hold a handler of `event` whose [`hook_digest`] is `digest`.
+pub fn has_handler(settings: &Map<String, Value>, event: &str, digest: &str) -> bool {
+    handlers(settings).iter().any(|h| h.hook.event == event && h.hook.digest == digest)
+}
+
 /// A command handler with `command` as its new command, the rest of it as it was.
 pub fn with_command(handler: &Value, command: &str) -> Value {
     let mut next = handler.clone();
