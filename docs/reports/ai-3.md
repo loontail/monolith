@@ -49,3 +49,33 @@ Branch `task/ai-3` (slot s12): `task/ai-2` ae3db966 (with CH-1 and SH-2), then `
 - AI-2/CH-1: AS-1 made the checklist one setting in General. With ChecklistSection gone, the chat says nowhere that it is off or comes at the next start.
 - AI-2/CH-1 merged with AS-1 here; their own merge of main should resolve the same way (deviation 6).
 - The Inbox's Running group reads tokens only of chats this run attached; running chats are attached at start (SH-1), so none is missing today.
+
+## Early review, step 1
+
+`task/ai-2` (first 09401565, then its newer tips d8e4cc16, with the review fixes and CH-1, and 8a3effbe) and `main` (a3a44263 with GT-3, then c41cdbf1 with GP-3) merged. Conflicts went to AI-2's side, which already held main up to 5314e26a and CH-1's resolutions, except where this package's own work stands: the Inbox's words stay in their own i18n area (`app.ts` no longer owns `inbox.`), the background status stays out of `chats.test.ts` and `activity.md`. The command palette, with its `is:background`, went on main with SH-3. No Rust, IPC or binding change of this package.
+
+Adapted to what came:
+
+- **Loading.** The shell now has no tabs while the window loads (shell.md 2.17), so the Inbox is never on screen before the first read: `inbox-loading` waited for a "Loading…" that cannot show. The scene now shows the Inbox's loading that can: after the chats did not load, Try again is busy until they come (new dev mock `reread-slow`, a read after the first never answers), as in the side bar. The label of Needs you spun beside that busy button; it spins now only for a read while the lists show.
+- **Stop all** follows AI-2's fix of its panel: the question lists each chat's agents as the panel shows them (each before what it started), the Stops still go children first (`StopTarget.taskIds`), and an agent whose Stop went out or a turn whose interrupt or Stop is on its way is not asked again, so the button goes once all of it stops.
+- **Focus** follows AI-2's other fix: a row that goes (a turn that ends, a card answered in its chat) hands the keyboard's focus to the row in its place, and "Stop all", once gone, to the first chat that works (`StopAllDialog` passes the Dialog's `focusBack` through).
+- `inbox.mjs` in the app's Prettier style, as the other scene files on main; `attention.md` no longer names `background` among the live statuses.
+
+Nothing of this package had waited for a dependency: the report's follow-ups were AI-2's and CH-1's (the Checklist setting's scene `activity-checklist-off` is AI-2's now).
+
+| What | Result |
+|---|---|
+| `scripts\check.ps1 -Fast` (final tree) | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` | up to date |
+| `cargo test -p monolith-core -p monolith-store -p monolith-desktop` | 46, 54 and 617 passed (before GP-3 came); after it `-p monolith-desktop git_profiles` 48 passed |
+| `pnpm -C apps/desktop test` (final tree) | 2695 and 92 passed. One run before it timed out once in `chat.test.ts` highlighting (5.4 s under load; alone 23 of 23 pass) |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| New tests | `attention/inbox.test.ts`: the panel's order and the Stops' order, what stops already left out. `inbox.dom.test.ts`: Try again busy without a second spinner, the label spinning for a read over shown lists, a second question without what stops, the focus after "Stop all" goes and after a row goes (both fail without the fix) |
+| Scenes over the mocks (Vite 1550) | `ref:inbox`, `ref-light:inbox` and every `inbox-*` pass (the done scene now also checks the focus); `side-keys`, `needs-you-next`, `tray-inbox`, `start-failed`, `window-loading`, `agents-list`, `agents-stop-all`, `agents-stop-all-done` pass. Looked at beside the reference in both themes: the same but the 1 px window border |
+
+Deviation: during "Try again" the rows keep "The chats did not load" and the button is busy (the side bar's way, and the focus stays on it); spec 2.3 reads `app.loading` before `app.chatsRead` as a "Loading…" row.
+
+Follow-ups:
+
+- AI-2: `StopAllDialog` now takes `focusBack` (this branch). The panel's header "Stop all" also goes once all it asked about stops, so `AgentsStopAll` could pass it the same way.
+- AI-2: home start never sets `loaded` (its report) is still open; the Inbox and the marks do not read it.
