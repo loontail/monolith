@@ -286,7 +286,7 @@ describe('Settings › Browser profiles', () => {
     // Refused: back where it was, and why under the row.
     wrong = 'profileGone';
     await press('ArrowUp');
-    expect(text('[data-profile-row]')).toEqual(['Work Default', 'Personal This profile was removed.']);
+    expect(text('[data-profile-row]')).toEqual(['Work Default', 'Personal This profile was removed']);
   });
 
   it('asks before anything is deleted, and the last one stays', async () => {
