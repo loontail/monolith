@@ -114,15 +114,28 @@
           {/if}
         {:else}
           <Button variant="ghost" data-safe onclick={() => tools.closeAdd()}>{t('ui.cancel')}</Button>
-          <Button
-            variant="primary"
-            busy={s.phase === 'planning'}
-            disabled={s.phase !== 'form' || s.name.trim() === ''}
-            onclick={(e: MouseEvent) => void s.review(e)}
-            data-tools-review
-          >
-            {t('tools.server.review')}
-          </Button>
+          {#if s.phase === 'find'}
+            <!-- While the field holds search words, the primary searches them. -->
+            <Button
+              variant="primary"
+              busy={s.searching}
+              disabled={s.query.trim() === ''}
+              onclick={(e: MouseEvent) => void s.search(e)}
+              data-tools-search
+            >
+              {t('tools.server.search')}
+            </Button>
+          {:else}
+            <Button
+              variant="primary"
+              busy={s.phase === 'planning'}
+              disabled={s.phase !== 'form' || s.name.trim() === ''}
+              onclick={(e: MouseEvent) => void s.review(e)}
+              data-tools-review
+            >
+              {t('tools.server.review')}
+            </Button>
+          {/if}
         {/if}
       {:else if flow.segment === 'skill'}
         <Button

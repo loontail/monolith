@@ -231,6 +231,33 @@ describe('a row', () => {
 });
 
 describe('Add', () => {
+  it('of an MCP server: typing stays in the field, a paste fills the form, Search searches', async () => {
+    await open();
+    await trusted($('[data-tools-add]'));
+    const field = $('[data-tools-find] input') as HTMLInputElement;
+    field.focus();
+    for (const typed of ['p', 'py', 'pyt', 'python']) {
+      field.value = typed;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      expect(document.activeElement, typed).toBe(field);
+      expect(tools.add?.server.phase).toBe('find');
+    }
+    const search = vi.fn(port.search);
+    port.search = search;
+    await trusted($('[data-tools-search]'));
+    await vi.waitFor(() => expect(tools.add?.server.asking || search.mock.calls.length > 0).toBe(true));
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: () => 'npx -y @example/tracker-mcp' },
+    });
+    field.dispatchEvent(paste);
+    await settle();
+    expect(paste.defaultPrevented).toBe(true);
+    expect(tools.add?.server.phase).toBe('form');
+    expect(tools.add?.server.form.command).toBe('npx');
+  });
+
   it('opens on MCP server; Skill makes one and the editor opens it', async () => {
     await open();
     await trusted($('[data-tools-add]'));

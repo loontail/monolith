@@ -371,7 +371,7 @@ describe('Add', () => {
     store.startAdd();
     const s = store.add?.server;
     if (!s) throw new Error('no Add');
-    s.type('npx -y @example/tracker-mcp');
+    expect(s.paste('npx -y @example/tracker-mcp')).toBe(true);
     expect(s.phase).toBe('form');
     expect(s.name).toBe('tracker');
     s.addRow('env');
@@ -394,6 +394,73 @@ describe('Add', () => {
     expect(s.phase).toBe('added');
     expect(s.request).toBeNull();
     expect(JSON.stringify(s.form)).not.toContain('not-a-real-value');
+  });
+
+  it('of a server: typing is search words key by key; only a paste, Enter or Search reads it', async () => {
+    await store.open('work');
+    const registry = {
+      id: 'official',
+      name: 'MCP Registry',
+      url: 'https://r.example.invalid',
+      on: true,
+      custom: false,
+    };
+    port.registries.mockResolvedValue(ok([registry]));
+    const page = {
+      registryId: 'official',
+      entries: [],
+      nextCursor: null,
+      asOf: 0,
+      cached: false,
+      skipped: 0,
+    };
+    port.search.mockImplementation((_, query) => Promise.resolve(ok({ ...page, query })));
+    store.startAdd();
+    const s = store.add?.server;
+    if (!s) throw new Error('no Add');
+    for (const typed of ['python', 'https://mcp.linear.app/sse', 'docker run -i mcp/fetch', 'github/mcp']) {
+      s.type('');
+      for (let i = 1; i <= typed.length; i += 1) {
+        s.type(typed.slice(0, i));
+        expect(s.phase, typed.slice(0, i)).toBe('find');
+      }
+    }
+    // Search words are searched, by Enter or the primary alike.
+    s.type('python');
+    await s.search(CLICK);
+    expect(port.search).toHaveBeenLastCalledWith('official', 'python', null, false);
+    s.type('github/mcp');
+    await s.search(CLICK);
+    expect(port.search).toHaveBeenLastCalledWith('official', 'github/mcp', null, false);
+    // A command or an address typed whole fills the form on Enter.
+    s.type('https://mcp.linear.app/sse');
+    await s.search(CLICK);
+    expect([s.phase, s.form.url]).toEqual(['form', 'https://mcp.linear.app/sse']);
+  });
+
+  it('of a server never sends a command line or a key to a registry', async () => {
+    await store.open('work');
+    port.registries.mockResolvedValue(
+      ok([
+        { id: 'official', name: 'MCP Registry', url: 'https://r.example.invalid', on: true, custom: false },
+      ]),
+    );
+    store.startAdd();
+    const s = store.add?.server;
+    if (!s) throw new Error('no Add');
+    const key = ['sk', 'ant', 'A'.repeat(30)].join('-');
+    for (const typed of [key, 'tracker --token abc', 'https:/']) {
+      s.type(typed);
+      await s.search(CLICK);
+      expect(s.notWords, typed).toBe(true);
+      expect(s.phase).toBe('find');
+    }
+    expect(port.search).not.toHaveBeenCalled();
+    // A paste with a variable before the command fills the form, its value masked there.
+    expect(s.paste(`TRACKER_TOKEN=${key} npx -y @example/tracker-mcp`)).toBe(true);
+    expect(s.form.env.map((r) => [r.name, r.masked])).toEqual([['TRACKER_TOKEN', true]]);
+    expect(s.notWords).toBe(false);
+    expect(port.search).not.toHaveBeenCalled();
   });
 
   it('of a server asks a registry only after the user allowed it', async () => {

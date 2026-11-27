@@ -19,6 +19,13 @@ const menuOf = async (page, id) => {
   await page.locator(`${row(id)} [aria-haspopup="menu"]`).click();
   await pause(page, 250);
 };
+/** A paste into a field, as the clipboard gives it. */
+const paste = (page, at, text) =>
+  page.locator(at).evaluate((el, words) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', words);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
 /** The Add dialog on one of its kinds. */
 const add = async (page, kind) => {
   await page.locator('[data-tools-add]').click();
@@ -147,12 +154,27 @@ export const scenes = {
     await expectSafeFocus(page, '[data-tool-switch="skill:pdf"]', ASKS);
   }),
 
-  // Add, MCP server: the field; a pasted command; by hand; the plan; the first search; its results.
+  // Add, MCP server: the field; a pasted command; typed words; by hand; the plan; the first search;
+  // its results; what is not sent to a registry.
   ...both('stools-add-server', '', (page) => add(page)),
   ...both('stools-add-server-paste', '', async (page) => {
     await add(page);
-    await page.locator('[data-tools-find] input').fill('npx -y @example/tracker-mcp@2.0.1');
+    await paste(page, '[data-tools-find] input', 'npx -y @example/tracker-mcp@2.0.1');
     await page.locator('[data-tools-server-form]').waitFor();
+    await pause(page, 300);
+  }),
+  ...both('stools-add-server-typed', '', async (page) => {
+    await add(page);
+    // Key by key: the field stays, with the focus.
+    await page.locator('[data-tools-find] input').pressSequentially('python tools', { delay: 20 });
+    await page.locator('[data-tools-search]').waitFor();
+    await pause(page, 300);
+  }),
+  ...both('stools-add-server-not-words', '', async (page) => {
+    await add(page);
+    await page.locator('[data-tools-find] input').fill('tracker --token abc');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-tools-not-words]').waitFor();
     await pause(page, 300);
   }),
   ...both('stools-add-server-by-hand', '', async (page) => {
@@ -164,6 +186,8 @@ export const scenes = {
   ...both('stools-add-server-review', '', async (page) => {
     await add(page);
     await page.locator('[data-tools-find] input').fill('https://mcp.tracker.example.invalid/mcp');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-tools-server-form]').waitFor();
     await page.locator('[data-tools-review]').click();
     await page.locator('[data-tools-mcp-plan]').waitFor();
     // Longer than the dialog's settle time: the Add button is armed.

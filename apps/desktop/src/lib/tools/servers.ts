@@ -154,6 +154,68 @@ const LAUNCHERS = [
 /** What a paste is: an address, a JSON definition, a command; null: search words. */
 export type Pasted = { name: string; form: ServerForm };
 
+/** A whole `http(s)` address with a host. */
+function address(text: string): boolean {
+  if (!/^https?:\/\//iu.test(text) || /\s/u.test(text)) return false;
+  try {
+    return new URL(text).hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** `NAME=value` before a command. */
+const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/u;
+
+/** The variables a command line sets before its program (`NAME=value cmd`, cmd's `set NAME=value &&
+ * cmd`), taken off its words. */
+function leadingEnv(words: string[]): FieldRow[] {
+  const env: FieldRow[] = [];
+  for (;;) {
+    const [first, second, third] = words;
+    let pair: string | undefined;
+    if (first !== undefined && ASSIGN.test(first)) {
+      pair = first;
+      words.splice(0, 1);
+    } else if (
+      first?.toLowerCase() === 'set' &&
+      second !== undefined &&
+      ASSIGN.test(second) &&
+      third === '&&'
+    ) {
+      pair = second;
+      words.splice(0, 3);
+    } else return env;
+    const at = pair.indexOf('=');
+    env.push(fieldRow(pair.slice(0, at), pair.slice(at + 1)));
+  }
+}
+
+/** A key-shaped word: a known token prefix, or a long run of letters and digits together. */
+const TOKEN = /^(gh[pousr]_|github_pat_|glpat-|xox[abposr]-|sk-|AKIA)/u;
+
+/**
+ * Whether the field's text may go to a registry as search words: nothing that reads as a command
+ * line (a flag, an assignment, quotes, a pipe), an address or a key. Whatever else the user means
+ * is filled in By hand, and stays on this computer.
+ */
+export function searchWords(text: string): boolean {
+  const words = text
+    .trim()
+    .split(/\s+/u)
+    .filter((w) => w !== '');
+  return (
+    words.length > 0 &&
+    words.every(
+      (w) =>
+        !w.startsWith('-') &&
+        !/[=:{}"'`;&|<>$%\\]/u.test(w) &&
+        !TOKEN.test(w) &&
+        !(w.length >= 20 && /\d/u.test(w) && /[a-z]/iu.test(w)),
+    )
+  );
+}
+
 function fromDefinition(name: string, def: Record<string, unknown>): Pasted | null {
   const form = emptyForm();
   const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -187,12 +249,17 @@ function hostWord(url: string): string {
   }
 }
 
-/** Fills the form from a paste: an `http(s)://` address, JSON (one server, or `mcpServers`), or a
- * command line (also `claude mcp add <name> -- <command>`); null when it reads as search words. */
-export function parsePaste(raw: string): Pasted | null {
+/**
+ * Fills the form from a paste: an `http(s)://` address, JSON (one server, or `mcpServers`), or a
+ * command line (also `claude mcp add <name> -- <command>`, and variables set before it); null when it
+ * reads as search words. `typed`: the text was typed, then Enter or Search: a program's name with
+ * plain words after it (`python tools`, `docker`) is a search then; a path, a script, a flag, a
+ * package or a variable says it is a command.
+ */
+export function parsePaste(raw: string, typed = false): Pasted | null {
   const text = raw.trim();
   if (text === '') return null;
-  if (/^https?:\/\//iu.test(text) && !/\s/u.test(text)) {
+  if (address(text)) {
     const form = emptyForm();
     form.runs = 'address';
     form.url = text;
@@ -232,16 +299,26 @@ export function parsePaste(raw: string): Pasted | null {
     name = head.find((w, i) => !w.startsWith('-') && !head[i - 1]?.startsWith('-')) ?? '';
     words = dash < 0 ? [] : words.slice(dash + 1);
   }
+  const env = leadingEnv(words);
   const [command, ...args] = words;
-  if (!command) return null;
-  const program = command.toLowerCase().replace(/\.exe$/u, '');
-  const looks =
-    LAUNCHERS.includes(program) || /[\\/]/u.test(command) || /\.(exe|cmd|bat|js|mjs|py|ps1)$/iu.test(command);
-  if (!looks && name === '') return null;
+  if (!command && env.length === 0) return null;
+  const word = (command ?? '').toLowerCase();
+  const program = word.replace(/\.exe$/u, '');
+  // A path: from a drive, a folder of its own or home, or with Windows' separator; or a script.
+  const path =
+    /^([a-z]:[\\/]|\.{1,2}[\\/]|[\\/~])/iu.test(word) ||
+    word.includes('\\') ||
+    /\.(exe|cmd|bat|js|mjs|cjs|py|ps1|sh)$/iu.test(word);
+  const says = name !== '' || env.length > 0 || path;
+  const launcher = LAUNCHERS.includes(program);
+  // Typed words after a program's name are search words unless one says it is a command.
+  const commandArgs = args.some((a) => /^[-@]/u.test(a) || /[\\/=]/u.test(a) || /\.[a-z0-9]{1,4}$/iu.test(a));
+  if (!says && !(launcher && (!typed || commandArgs))) return null;
   const form = emptyForm();
-  form.command = command;
+  form.command = command ?? '';
   form.args = args.length > 0 ? args : [''];
-  return { name: name || nameFrom(args.find((a) => !a.startsWith('-')) ?? command), form };
+  form.env = env;
+  return { name: name || nameFrom(args.find((a) => !a.startsWith('-')) ?? command ?? ''), form };
 }
 
 /** The form Edit opens with: what the core knows, the rest marked "Type it again". */

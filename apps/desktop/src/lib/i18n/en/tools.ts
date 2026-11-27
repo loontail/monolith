@@ -109,6 +109,8 @@ export const tools = area(['tools.'], {
   'tools.server.added': 'Added',
   'tools.server.addedSignIn': 'Added. It asks for a sign-in.',
   'tools.server.later': 'Later',
+  'tools.server.search': 'Search',
+  'tools.server.notWords': 'This reads as a command or a key, so it is not sent to a registry.',
 
   'tools.registries.use': 'Use {name}',
   'tools.registries.remove': 'Remove {name}',

@@ -40,6 +40,7 @@ import {
   formOf,
   inputsFor,
   parsePaste,
+  searchWords,
   serverOf,
   startingInputs,
   wiped,
@@ -105,6 +106,8 @@ export class ServerAdd {
   searchError = $state.raw<CommandError | null>(null);
   /** The search waits for the user to allow the first registry. */
   asking = $state(false);
+  /** The field reads as a command line or a key, not as search words: it is not sent. */
+  notWords = $state(false);
   savingRegistry = $state(false);
 
   entry = $state.raw<RegistryEntry | null>(null);
@@ -139,12 +142,19 @@ export class ServerAdd {
     return this.registries?.find((r) => r.on) ?? null;
   }
 
-  /** The field changed: a paste that reads as a server fills the form. */
+  /** The field changed as it was typed: search words, until Enter or Search reads them. */
   type(text: string): void {
     this.query = text;
+    this.notWords = false;
+  }
+
+  /** A paste into the field: one that reads as a server fills the form (whether it did; the field
+   * then keeps what it had). */
+  paste(text: string): boolean {
     const pasted = parsePaste(text);
-    if (!pasted) return;
+    if (!pasted) return false;
     this.#fill(pasted.name, pasted.form);
+    return true;
   }
 
   #fill(name: string, form: ServerForm): void {
@@ -154,6 +164,7 @@ export class ServerAdd {
     if (!this.replaces) this.name = name;
     this.form = form;
     this.error = null;
+    this.notWords = false;
     this.phase = 'form';
   }
 
@@ -171,11 +182,19 @@ export class ServerAdd {
     } else this.registriesError = result.error;
   }
 
-  /** Search (a click, Enter in the field): one request to the first registry that is on; with none
-   * on, the opt-in row asks first. */
+  /** Search (a click, Enter in the field): a command or an address typed whole fills the form; search
+   * words go in one request to the first registry that is on (with none on, the opt-in row asks
+   * first); what reads as a command line or a key is never sent. */
   async search(event: UserEvent): Promise<void> {
-    if (!clicked(event) || this.searching || this.query.trim() === '') return;
-    if (parsePaste(this.query)) return this.type(this.query);
+    const words = this.query.trim();
+    if (!clicked(event) || this.searching || words === '') return;
+    const typed = parsePaste(words, true);
+    if (typed) return this.#fill(typed.name, typed.form);
+    if (!searchWords(words)) {
+      this.notWords = true;
+      return;
+    }
+    this.notWords = false;
     if (!this.registries) await this.loadRegistries();
     const registry = this.registry;
     if (!registry) {
@@ -186,7 +205,7 @@ export class ServerAdd {
     const token = ++this.#search;
     this.searching = true;
     this.searchError = null;
-    const result = await this.ctx.port().search(registry.id, this.query.trim(), null, false);
+    const result = await this.ctx.port().search(registry.id, words, null, false);
     if (token !== this.#search) return;
     this.searching = false;
     this.registryId = registry.id;

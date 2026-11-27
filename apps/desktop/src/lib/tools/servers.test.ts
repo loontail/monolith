@@ -17,7 +17,16 @@ import {
   twins,
 } from './model';
 import type { ToolRow } from './port';
-import { emptyForm, fieldRow, formOf, parsePaste, serverOf, splitCommand, wiped } from './servers';
+import {
+  emptyForm,
+  fieldRow,
+  formOf,
+  parsePaste,
+  searchWords,
+  serverOf,
+  splitCommand,
+  wiped,
+} from './servers';
 
 const t = (key: MessageKey, params?: Params) =>
   en[key].replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? ''));
@@ -97,6 +106,57 @@ describe('a paste in the field of an MCP server', () => {
 
   it('splits a command line as a shell does', () => {
     expect(splitCommand(`run "a b" 'c d' "" e`)).toEqual(['run', 'a b', 'c d', '', 'e']);
+  });
+
+  it('puts the variables set before a command into its variables, masked', () => {
+    // Made at run time, so the secret scan of the sources sees no token.
+    const token = ['ghp', 'X'.repeat(36)].join('_');
+    for (const line of [
+      `GITHUB_TOKEN=${token} npx -y @example/server-github`,
+      `set GITHUB_TOKEN=${token} && npx -y @example/server-github`,
+    ]) {
+      const pasted = parsePaste(line);
+      expect(pasted?.form.command).toBe('npx');
+      expect(pasted?.form.args).toEqual(['-y', '@example/server-github']);
+      expect(pasted?.form.env.map((r) => [r.name, r.value, r.masked])).toEqual([
+        ['GITHUB_TOKEN', token, true],
+      ]);
+      expect(parsePaste(line, true)?.form.command).toBe('npx');
+    }
+  });
+
+  it('reads a typed program with plain words as search words, and a path, flag or package as a command', () => {
+    for (const words of ['py', 'python', 'python tools', 'docker', 'node', 'uv', 'github/mcp', 'https:/']) {
+      expect(parsePaste(words, true), words).toBeNull();
+    }
+    for (const words of ['github/mcp', 'http://', 'https://']) expect(parsePaste(words), words).toBeNull();
+    expect(parsePaste('npx -y @example/tracker-mcp', true)?.form.command).toBe('npx');
+    expect(parsePaste('node server.js', true)?.form.args).toEqual(['server.js']);
+    expect(parsePaste('C:\\tools\\files.exe', true)?.form.command).toBe('C:\\tools\\files.exe');
+    expect(parsePaste('files.exe', true)?.form.command).toBe('files.exe');
+    expect(parsePaste('https://mcp.linear.app/sse', true)?.form.runs).toBe('address');
+    // A paste of a program's name is the command it names.
+    expect(parsePaste('uvx mcp-server-fetch')?.form.command).toBe('uvx');
+  });
+
+  it('sends only search words to a registry: no command line, address or key', () => {
+    for (const words of ['weather', 'issue tracker', 'github/mcp', 'python tools', 'linear.app']) {
+      expect(searchWords(words), words).toBe(true);
+    }
+    const key = ['sk', 'ant', 'A'.repeat(30)].join('-');
+    for (const words of [
+      'TOKEN=abc npx',
+      'npx -y server',
+      '{"a":1}',
+      'https://mcp.example.invalid',
+      'http:/',
+      key,
+      'tracker 9f8e7d6c5b4a39281706f5e4',
+      'a | b',
+      '   ',
+    ]) {
+      expect(searchWords(words), words).toBe(false);
+    }
   });
 });
 

@@ -100,6 +100,10 @@
       aria-label={t('tools.server.find')}
       placeholder={t('tools.server.find')}
       oninput={(e) => flow.type(e.currentTarget.value)}
+      onpaste={(e) => {
+        // Only a paste fills the form: what is typed stays search words until Enter or Search.
+        if (flow.paste(e.clipboardData?.getData('text/plain') ?? '')) e.preventDefault();
+      }}
       onkeydown={(e) => {
         if (e.key === 'Enter') void flow.search(e);
       }}
@@ -109,7 +113,12 @@
       {t('tools.server.byHand')}
     </Button>
   </div>
-  {#if flow.asking}
+  {#if flow.notWords}
+    <CardList density="settings" data-tools-not-words>
+      <!-- "By hand" stands beside the field. -->
+      <ErrorState scale="row" text={t('tools.server.notWords')} />
+    </CardList>
+  {:else if flow.asking}
     <CardList density="settings" data-tools-allow>
       <SettingRow label={t('tools.server.allow', { host })}>
         <Button size="sm" busy={flow.savingRegistry} onclick={(e: MouseEvent) => void flow.allow(e)}>
