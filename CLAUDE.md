@@ -59,7 +59,7 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Before rebuilding: `Get-Process monolith* -ErrorAction SilentlyContinue | Stop-Process`.
 
 ## Layout (brief §6.1; most of it arrives in Phase 1)
-- `crates/`: monolith-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay, -git, -browser, -adapter-claude, fake-claude, scrub-fixtures
+- `crates/`: monolith-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay (the SSH prompt helper), -git, -hosts, -workspace, -preview, -lsp-manager, -browser, -adapter-claude, fake-claude, fake-git-tools, fake-lsp, runtime-tests, scrub-fixtures
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
