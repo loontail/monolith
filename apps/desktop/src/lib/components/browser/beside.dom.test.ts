@@ -87,6 +87,7 @@ function item(id: string): SessionListItem {
     openInteractions: 0,
     runningSubagents: 0,
     interrupted: false,
+    bypass: false,
   } as SessionListItem;
 }
 
