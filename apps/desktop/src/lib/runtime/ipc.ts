@@ -397,7 +397,7 @@ export const ipcRuntime: Runtime = {
             handoffFrom ?? null,
             eventsChannel(onEvents),
           ),
-        (started) => ({ sessionId: started.sessionId }),
+        (started) => ({ sessionId: started.sessionId, setup: started.setup }),
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
