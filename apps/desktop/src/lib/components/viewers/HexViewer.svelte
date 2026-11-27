@@ -10,7 +10,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
-  import { asciiOf, hex, inspect, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
+  import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
   import BarGap from './BarGap.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -51,8 +51,7 @@
         asked.delete(n);
         return;
       }
-      order.push(n);
-      const dropped = order.length > KEEP ? order.splice(0, order.length - KEEP) : [];
+      const dropped = keepPage(order, n, KEEP);
       for (const old of dropped) asked.delete(old);
       const next = Object.entries({ ...pages, [n]: new Uint8Array(r.data) }).filter(
         ([k]) => !dropped.includes(Number(k)),
@@ -66,18 +65,30 @@
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 20));
   let to = $derived(Math.min(rows, Math.ceil((scrollTop + height) / ROW) + 20));
 
+  /** The pages the rows in view are on. */
+  function span(): [first: number, last: number] {
+    return [
+      Math.floor((from * ROW_BYTES) / PAGE_BYTES),
+      Math.floor((Math.max(from, to - 1) * ROW_BYTES) / PAGE_BYTES),
+    ];
+  }
+
   function want(): void {
-    const first = Math.floor((from * ROW_BYTES) / PAGE_BYTES);
-    const last = Math.floor((Math.max(from, to - 1) * ROW_BYTES) / PAGE_BYTES);
+    const [first, last] = span();
     for (let p = first; p <= last; p++) void page(p);
   }
 
   $effect(want);
 
-  // A new version: what was read is read again, where the view is.
+  // A new version: the pages in view are read again where the view is; the others are of the old
+  // version, so they go and are read when they come into view.
   $effect(() => {
     void stat.version.tag;
     untrack(() => {
+      const [first, last] = span();
+      const kept = (p: number) => p >= first && p <= last;
+      pages = Object.fromEntries(Object.entries(pages).filter(([k]) => kept(Number(k))));
+      order.splice(0, order.length, ...order.filter(kept));
       asked = new Set();
       failed = false;
       want();

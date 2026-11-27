@@ -42,6 +42,17 @@ export function pageOf(offset: number): number {
   return Math.floor(offset / PAGE_BYTES);
 }
 
+/**
+ * Notes that page `n` was read, in `order` (oldest first; a page read again moves to the end, so it
+ * is there once), and returns the oldest pages beyond `keep`, which go.
+ */
+export function keepPage(order: number[], n: number, keep: number): number[] {
+  const at = order.indexOf(n);
+  if (at >= 0) order.splice(at, 1);
+  order.push(n);
+  return order.length > keep ? order.splice(0, order.length - keep) : [];
+}
+
 export interface Reading {
   label: string;
   value: string;
