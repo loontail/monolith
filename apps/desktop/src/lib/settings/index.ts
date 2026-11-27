@@ -4,6 +4,9 @@
 
 import { SETTINGS } from '$lib/components/settings/sections';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { BINDABLE_ACTIONS } from '$lib/keys/actions';
+import { LANGUAGE_NAMES } from '$lib/lsp/languages';
+import { ABOUT_PROGRAMS } from './about';
 import { CHAT_ROWS, GIT_ROWS, NOTIFY_ROWS } from './general';
 import type { SettingsSection } from './sections';
 
@@ -11,8 +14,17 @@ export interface SettingsHit {
   readonly section: SettingsSection;
   readonly row?: string;
   readonly label: MessageKey;
+  /** Its name where that is a proper name, not words to translate (a language); else its label. */
+  readonly name?: string;
+  /** Where Search says it is, where its section says too little: "Languages" for a language. */
+  readonly place?: MessageKey;
   /** Other words it is found by. */
   readonly words?: string;
+}
+
+/** What Search shows for a hit. */
+export function hitText(hit: SettingsHit, t: (key: MessageKey) => string): string {
+  return hit.name ?? t(hit.label);
 }
 
 /** Other words for the sections. */
@@ -47,13 +59,33 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'appearance', row: 'theme', label: 'settings.look.theme', words: 'black fog dark light' },
   { section: 'appearance', row: 'text-size', label: 'settings.look.size', words: 'text font' },
   { section: 'appearance', row: 'code-font', label: 'settings.look.font', words: 'mono' },
+  ...BINDABLE_ACTIONS.map((action): SettingsHit => ({
+    section: 'keyboard',
+    row: `key-${action.id}`,
+    label: action.label,
+    words: 'shortcut keys',
+  })),
   { section: 'tools', row: 'tools-server', label: 'tools.group.server', words: 'mcp' },
   { section: 'tools', row: 'tools-skill', label: 'tools.group.skill', words: 'commands' },
   { section: 'tools', row: 'tools-plugin', label: 'tools.group.plugin', words: 'marketplaces' },
   { section: 'tools', row: 'tools-hook', label: 'tools.group.hook' },
   { section: 'editor', row: 'autosave', label: 'settings.editor.autosave', words: 'autosave files' },
   { section: 'editor', row: 'format-on-save', label: 'settings.editor.format', words: 'formatter' },
-  { section: 'editor', row: 'shell', label: 'settings.editor.shell', words: 'terminal powershell bash wsl' },
+  // Every language of the catalog: a row each, by its language id.
+  ...Object.entries(LANGUAGE_NAMES).map(([id, name]): SettingsHit => ({
+    section: 'editor',
+    row: id,
+    label: 'settings.editor.languages',
+    name,
+    place: 'settings.editor.languages',
+    words: 'language server',
+  })),
+  {
+    section: 'editor',
+    row: 'terminal-shell',
+    label: 'settings.editor.shell',
+    words: 'terminal powershell bash wsl',
+  },
   {
     section: 'browser',
     row: 'browser-search',
@@ -62,8 +94,20 @@ const ROWS: readonly SettingsHit[] = [
   },
   { section: 'browser', row: 'browser-smartScreen', label: 'browser.settings.smart', words: 'microsoft' },
   { section: 'browser', row: 'browser-lists', label: 'browser.settings.lists', words: 'microsoft tracking' },
+  ...ABOUT_PROGRAMS.map((program): SettingsHit => ({
+    section: 'about',
+    row: `program-${program.id}`,
+    label: program.label,
+    words: 'program version install',
+  })),
   { section: 'about', row: 'folder-data', label: 'settings.about.folder.data', words: 'folder' },
   { section: 'about', row: 'folder-logs', label: 'settings.about.folder.logs', words: 'folder' },
+  {
+    section: 'about',
+    row: 'folder-licenses',
+    label: 'settings.about.folder.licenses',
+    words: 'licences notices',
+  },
 ];
 
 export const SETTINGS_INDEX: readonly SettingsHit[] = SETTINGS.flatMap(({ id, label }): SettingsHit[] => [

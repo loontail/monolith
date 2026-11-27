@@ -5,7 +5,8 @@
   import { onMount, tick } from 'svelte';
   import { BrandMark, Button, CardList, SettingRow } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { api, type ProgramId, type ProgramRow as Program, type UpdateInfo } from '$lib/ipc/client';
+  import { api, type ProgramRow as Program, type UpdateInfo } from '$lib/ipc/client';
+  import { ABOUT_PROGRAMS } from '$lib/settings/about';
   import { app, layout, links, problems, ui } from '$lib/stores';
   import { openPicked } from '$lib/workspace/open';
   import ProblemAction from '../shell/ProblemAction.svelte';
@@ -52,12 +53,6 @@
 
   // ---- The programs, read each time the page opens ----
 
-  const PROGRAMS: readonly { id: ProgramId; label: MessageKey }[] = [
-    { id: 'claude', label: 'settings.about.program.claude' },
-    { id: 'git', label: 'settings.about.program.git' },
-    { id: 'gh', label: 'settings.about.program.gh' },
-    { id: 'glab', label: 'settings.about.program.glab' },
-  ];
   let programs = $state.raw<readonly Program[]>([]);
   let reading = $state(true);
   let unread = $state<string | null>(null);
@@ -151,7 +146,7 @@
     {#if unread !== null}
       <RowState label={t('settings.about.programs')} failed={unread} onretry={() => void readAgain()} />
     {:else}
-      {#each PROGRAMS as { id, label } (id)}
+      {#each ABOUT_PROGRAMS as { id, label } (id)}
         {@const program = programs.find((p) => p.id === id)}
         <ProgramRow label={t(label)} row="program-{id}" {program} {reading} />
       {/each}

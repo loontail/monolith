@@ -8,7 +8,10 @@ import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
+import { LANGUAGE_NAMES } from '$lib/lsp/languages';
+import { lspPort } from '$lib/lsp/port';
 import { SETTINGS_INDEX } from '$lib/settings';
+import { hitText } from '$lib/settings/index';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
 import { settingRows } from '$lib/search/all';
@@ -171,17 +174,17 @@ describe('the window', () => {
       detect: () => new Promise((resolve) => (answer = (data) => resolve({ status: 'ok', data }))),
     });
     try {
-      await page('editor', 'shell');
-      await there('[data-setting-row="shell"]');
+      await page('editor', 'terminal-shell');
+      await there('[data-setting-row="terminal-shell"]');
       await settle();
-      expect(row('shell').hasAttribute('data-lit')).toBe(true);
-      expect(row('shell').contains(document.activeElement)).toBe(false);
+      expect(row('terminal-shell').hasAttribute('data-lit')).toBe(true);
+      expect(row('terminal-shell').contains(document.activeElement)).toBe(false);
       answer({
         shells: [{ kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' }],
         default: 'pwsh',
       });
       await settle();
-      expect(row('shell').contains(document.activeElement)).toBe(true);
+      expect(row('terminal-shell').contains(document.activeElement)).toBe(true);
     } finally {
       useShellPort(port);
     }
@@ -229,17 +232,40 @@ describe('the index of Search', () => {
     const live = vi
       .spyOn(accounts, 'live', 'get')
       .mockReturnValue(listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : []);
+    // The reference's world lists the languages of its picture; the others are rows the same way.
+    const overview = await lspPort().overview();
+    const languages = new Set(overview.status === 'ok' ? overview.data.languages.map((l) => l.id) : []);
     try {
       for (const hit of SETTINGS_INDEX) {
-        if (!hit.row) continue;
+        if (!hit.row || (hit.row in LANGUAGE_NAMES && !languages.has(hit.row))) continue;
         ui.openSettings(hit.section);
         const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
         const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
-        expect(words, hit.row).toContain(en[hit.label]);
+        expect(words, hit.row).toContain(hitText(hit, (key) => en[key]));
       }
     } finally {
       live.mockRestore();
       ui.closeSettings();
+    }
+  }, 30_000);
+
+  it('finds every row of the pages that are the same for everyone', async () => {
+    const indexed = new Set(SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`));
+    for (const id of ['general', 'appearance', 'keyboard', 'editor', 'about'] as const) {
+      await page(id);
+      // Rows that read what they show come a moment later.
+      await there(`[data-settings-section="${id}"] [data-setting-row]`);
+      for (let i = 0; i < 20; i++) await settle();
+      const rows = all(`[data-settings-section="${id}"] [data-setting-row]`).map(
+        (el) => el.dataset.settingRow,
+      );
+      expect(rows.length, id).toBeGreaterThan(0);
+      expect(
+        rows.filter((r) => !indexed.has(`${id}/${r}`)),
+        id,
+      ).toEqual([]);
+      ui.closeSettings();
+      await settle();
     }
   }, 30_000);
 });
