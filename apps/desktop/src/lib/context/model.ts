@@ -296,16 +296,17 @@ export function serverDetail(item: ServerItem, t: Translate): KeyValue[] {
     out.push({ key: t('ctx.key.running'), value });
   }
   if (!view || item.connector) return out;
+  // Names and their "none" alike in mono, as drawn.
   const none = t('ctx.none');
   if (item.remote) {
     if (view.origin) out.push({ key: t('ctx.key.address'), value: view.origin, mono: true });
     const headers = view.headerNames.join(', ');
-    out.push({ key: t('ctx.key.headers'), value: headers || none, mono: headers !== '' });
+    out.push({ key: t('ctx.key.headers'), value: headers || none, mono: true });
   } else {
     const command = commandText(view, t);
     if (command) out.push({ key: t('ctx.key.command'), value: command, mono: true });
     const env = view.envNames.join(', ');
-    out.push({ key: t('ctx.key.variables'), value: env || none, mono: env !== '' });
+    out.push({ key: t('ctx.key.variables'), value: env || none, mono: true });
   }
   return out;
 }

@@ -233,11 +233,12 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
   it('details a failed server with its exit code and reason, and its safe arguments only', () => {
     const [row] = serverItems(input({ part: { initAt: 0, serversAt: 1, servers: [view(BRIDGE)] } }), t);
     const detail = serverDetail(must(row), t);
-    expect(detail.map((r) => [r.key, r.value, r.tone ?? 'fg'])).toEqual([
-      ['State', 'Failed, exit code 1', 'error'],
-      ['Why', 'port 4110 is already in use', 'fg'],
-      ['Command', 'bridge.exe --port 4110', 'fg'],
-      ['Variables', 'none', 'fg'],
+    expect(detail.map((r) => [r.key, r.value, r.tone ?? 'fg', r.mono ?? false])).toEqual([
+      ['State', 'Failed, exit code 1', 'error', false],
+      ['Why', 'port 4110 is already in use', 'fg', false],
+      ['Command', 'bridge.exe --port 4110', 'fg', true],
+      // As drawn: "none" in mono, like the names it stands for.
+      ['Variables', 'none', 'fg', true],
     ]);
     // Without a code and a reason; a command whose arguments are not all safe shows their count.
     const bare = view({
@@ -277,6 +278,14 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
       ['Address', 'https://docs.example.invalid'],
       ['Headers', 'X-Api-Key'],
     ]);
+    const bare = view({
+      name: 'docs',
+      status: 'connected',
+      transport: 'http',
+      endpoint: { origin: 'https://docs.example.invalid' },
+    });
+    const [h] = serverItems(input({ part: { initAt: 0, serversAt: 1, servers: [bare] } }), t);
+    expect(serverDetail(must(h), t).at(-1)).toMatchObject({ key: 'Headers', value: 'none', mono: true });
     expect(must(c).connector).toBe(true);
     expect(serverDetail(must(c), t).map((x) => x.key)).toEqual(['State']);
   });
