@@ -23,6 +23,7 @@ import { parseOpenedText, workspace } from '$lib/workspace';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import { EDIT_MAX_BYTES } from '$lib/workspace/editor/setup';
 import { files } from '$lib/workspace/files';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { jumps, openFile } from '$lib/workspace/open';
 import { activeLsp } from './active.svelte';
 import { applyPlan, bufferChanges, type EditBuffer, type EditHost, planEdit, type Refusal } from './edits';
@@ -527,6 +528,8 @@ export class LspClients {
       },
       mark: () => jumps.mark(),
       notify: (kind, text) => void notices.push(kind, text),
+      resolve: (uri) => this.#resolveTarget(projectScope, uri),
+      references: { looking: (symbol, retry) => filesPanel.looking(symbol, retry) },
     };
   }
 
