@@ -169,9 +169,9 @@ export const browser = area(['browser.'], {
   'browser.error.notStored': 'The answer could not be stored. It counts until Monolith closes.',
   'browser.error.profileGone': 'This profile was removed',
   'browser.error.profileLast': 'The last profile stays',
-  'browser.error.profileLabel': 'A name has 1 to 40 characters.',
-  'browser.error.profileLabelHidden': 'A name cannot hold hidden characters.',
-  'browser.error.profileLabelTaken': 'Another profile has this name.',
+  'browser.error.profileLabel': 'A name has 1 to 40 characters',
+  'browser.error.profileLabelHidden': 'A name cannot hold hidden characters',
+  'browser.error.profileLabelTaken': 'Another profile has this name',
   'browser.error.failed': 'The browser could not do that',
 
   'browser.link.title': 'Open {host}?',

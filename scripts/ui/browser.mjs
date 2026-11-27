@@ -696,7 +696,7 @@ export const scenes = {
     await page.locator('[data-profile-add]').click();
     await page.keyboard.type('work');
     await page.keyboard.press('Enter');
-    await page.getByText('Another profile has this name.').waitFor();
+    await page.getByText('Another profile has this name').waitFor();
     await pause(page, 300);
   }),
   // A row that is dragged, then moved with the arrows (browser-profiles-order-1-drag.png); the

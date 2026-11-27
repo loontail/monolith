@@ -275,7 +275,7 @@ describe('Settings › Browser profiles', () => {
     await type('work');
     await submit();
     expect(calls).toEqual([`create work ${RING_COLORS[2]}`]);
-    expect(text('[data-profile-form] [role="alert"]')).toEqual(['Another profile has this name.']);
+    expect(text('[data-profile-form] [role="alert"]')).toEqual(['Another profile has this name']);
     expect($('[data-profile-form] input').getAttribute('aria-invalid')).toBe('true');
     wrong = null;
     await type('Open source');
