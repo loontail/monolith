@@ -44,7 +44,7 @@ Date: 2026-11-25. Branch `task/br-4` from `main` 49cf3d2, with `task/br-3` 0fd36
 
 ## Review of 2026-11-27 (step 2)
 
-`main` 74d35b4e (FE-2) merged first, then 9202139f (CH-1) before the end. Ten findings: nine fixed, the tenth's second half rejected.
+`main` 74d35b4e (FE-2) merged first, then 9202139f (CH-1), then cc2d8ad7 (GT-4, without conflicts; the gate and the tests below passed again on it). Ten findings: nine fixed, the tenth's second half rejected.
 
 1. **Remove whose folder is held said nothing** (the row was gone before the error came): the browser store says a choice after it read the list again, under the row while the profile is listed (`Said.profile`) and in the corner once it is not. Test, mock flag `browser-held`, scene `browser-remove-held`.
 2. **Try again dropped its state and focus while it asked again** (Browser profiles, Browser, Allowed to sites): the failed row stays, its button busy and focused; once read, `RowState` gives the focus to the row's control or the first one of its card. Tests in both pages.
