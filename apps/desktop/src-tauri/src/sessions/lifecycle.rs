@@ -9,8 +9,9 @@ use monolith_adapter_claude::structured::{SentMessage, UserAction};
 #[serde(rename_all = "camelCase")]
 pub struct SessionStarted {
     pub session_id: SessionId,
-    /// The chat is the first one in a worktree whose setup is due (the project has a command and it
-    /// never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+    /// The chat is the first one in a worktree whose setup is due (the worktree was made while the
+    /// project had a command, which still has one, and the setup has not started): the window opens
+    /// it in a terminal tab (`shell_open_setup`).
     pub setup: Option<WorktreeId>,
 }
 

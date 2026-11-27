@@ -200,6 +200,8 @@ export class MockWorld {
   folders = new Map<string, string>();
   /** The command each project's new worktrees run (Settings › Projects, New worktree). */
   readonly runs = new Map<string, string>();
+  /** The worktrees made while their project had a command, whose setup has not started. */
+  readonly setupsOwed = new Set<string>();
   /** The worktrees whose setup started. */
   readonly setups = new Set<string>();
   /** The worktrees whose first chat answered `setup`, in turn, until the terminal starts it. */

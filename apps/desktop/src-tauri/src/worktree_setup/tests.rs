@@ -69,7 +69,7 @@ impl Fixture {
         std::fs::read_to_string(self.repo.join(INCLUDE_FILE)).ok()
     }
 
-    /// A worktree of the project in a folder of its own, as `worktree_create` registers one.
+    /// A worktree of the project in a folder of its own, as `worktree_create` registers and marks one.
     fn worktree(&self, id: &str) -> Worktree {
         let path = self._tmp.path().join(format!("wt-{id}"));
         std::fs::create_dir_all(&path).unwrap();
@@ -87,6 +87,7 @@ impl Fixture {
             removed_at: None,
         };
         self.rt.db().unwrap().upsert_worktree(&w).unwrap();
+        mark_new(&self.rt.store, &self.project.id, &w.id).unwrap();
         w
     }
 
@@ -245,16 +246,15 @@ fn a_project_outside_a_repository_has_no_new_worktree() {
 #[test]
 fn a_setup_is_due_once_after_the_worktrees_trust() {
     let Some(f) = fixture() else { return };
-    let w = f.worktree("w1");
     let store = &f.rt.store;
-    // Without a command, or outside a worktree: nothing.
-    assert_eq!(setup_due(store, &f.project.id, Some(&w.id)), None);
-    let e = claim_setup(&f.rt, &w.id).err().unwrap();
-    assert_eq!(e.code.as_deref(), Some("trustRequired"));
-    f.trust(&w);
-    assert_eq!(claim_setup(&f.rt, &w.id).err().unwrap().code.as_deref(), Some("noCommand"));
     write_run(store, &f.project.id, "pnpm install").unwrap();
+    let w = f.worktree("w1");
+    // Outside a worktree: nothing.
     assert_eq!(setup_due(store, &f.project.id, None), None);
+    assert_eq!(setup_due(store, &f.project.id, Some(&w.id)), Some(w.id.clone()));
+    // Not before the worktree's own trust, and nothing is marked then.
+    assert_eq!(claim_setup(&f.rt, &w.id).err().unwrap().code.as_deref(), Some("trustRequired"));
+    f.trust(&w);
     assert_eq!(setup_due(store, &f.project.id, Some(&w.id)), Some(w.id.clone()));
 
     // The first start takes it: the command, the chat's folder and the worktree's ports.
@@ -269,15 +269,15 @@ fn a_setup_is_due_once_after_the_worktrees_trust() {
     // Never twice.
     assert_eq!(setup_due(store, &f.project.id, Some(&w.id)), None);
     assert_eq!(claim_setup(&f.rt, &w.id).err().unwrap().code.as_deref(), Some("setupStarted"));
-    // A setup that did not start may be tried again.
-    forget_worktree(store, &w.id);
+    // A setup that did not start is due again (shell_open_setup puts the mark back).
+    store.setting_set(&setup_key(&w.id), &json!(DUE)).unwrap();
     assert_eq!(setup_due(store, &f.project.id, Some(&w.id)), Some(w.id.clone()));
 
     // The user's default shell.
     store.setting_set("terminal.defaultShell", &json!("cmd")).unwrap();
     assert_eq!(claim_setup(&f.rt, &w.id).unwrap().preferred, Some(ShellKind::Cmd));
 
-    // What the worktree runs changed after its trust: refused again, and nothing is marked.
+    // What the worktree runs changed after its trust: refused again, and it stays due.
     let other = f.worktree("w2");
     f.trust(&other);
     std::fs::create_dir_all(other.path.join(".claude")).unwrap();
@@ -285,22 +285,63 @@ fn a_setup_is_due_once_after_the_worktrees_trust() {
     assert_eq!(claim_setup(&f.rt, &other.id).err().unwrap().code.as_deref(), Some("trustRequired"));
     assert_eq!(setup_due(store, &f.project.id, Some(&other.id)), Some(other.id.clone()));
 
-    // A removed worktree cannot run one; the marks go with the project.
+    // A removed worktree cannot run one.
     f.rt.db().unwrap().set_worktree_removed(&other.id, monolith_core::Timestamp(2)).unwrap();
     assert_eq!(claim_setup(&f.rt, &other.id).err().unwrap().code.as_deref(), Some("worktreeRemoved"));
-    forget_project(&f.rt, &f.project.id).unwrap();
-    assert_eq!(store.setting_keys("worktree.setup.").unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn a_worktree_made_before_the_command_never_runs_it() {
+    let Some(f) = fixture() else { return };
+    let store = &f.rt.store;
+    // A worktree with its chats and files, then the command for new worktrees.
+    let old = f.worktree("w-old");
+    f.trust(&old);
+    assert_eq!(claim_setup(&f.rt, &old.id).err().unwrap().code.as_deref(), Some("noCommand"));
+    write_run(store, &f.project.id, "copy .env.example .env").unwrap();
+    assert_eq!(setup_due(store, &f.project.id, Some(&old.id)), None);
+    assert_eq!(claim_setup(&f.rt, &old.id).err().unwrap().code.as_deref(), Some("noSetup"));
+    assert_eq!(store.setting_get(&setup_key(&old.id)).unwrap(), None);
+
+    // One made now runs it.
+    let new = f.worktree("w-new");
+    assert_eq!(setup_due(store, &f.project.id, Some(&new.id)), Some(new.id.clone()));
+
+    // One made while there was a command, whose first chat starts after it went: none, ever.
+    let between = f.worktree("w-between");
+    write_run(store, &f.project.id, "").unwrap();
+    assert_eq!(setup_due(store, &f.project.id, Some(&between.id)), None);
+    write_run(store, &f.project.id, "pnpm install").unwrap();
+    assert_eq!(setup_due(store, &f.project.id, Some(&between.id)), None);
+    assert_eq!(setup_due(store, &f.project.id, Some(&new.id)), Some(new.id.clone()));
+}
+
+#[test]
+fn the_marks_go_with_their_worktrees_and_stay_while_the_project_does() {
+    let Some(f) = fixture() else { return };
+    let store = &f.rt.store;
+    write_run(store, &f.project.id, "pnpm install").unwrap();
+    let (a, b) = (f.worktree("wa"), f.worktree("wb"));
+    // A removal of the project that was refused (a chat started meanwhile) leaves every mark.
+    forget_gone(&f.rt).unwrap();
+    assert_eq!(store.setting_keys(SETUP_KEYS).unwrap().len(), 2);
+    forget_worktree(store, &a.id);
+    assert_eq!(store.setting_keys(SETUP_KEYS).unwrap(), [setup_key(&b.id)]);
+    // Once the project is gone its worktrees' rows went with it, and so do their marks.
+    f.rt.store.delete_project(&f.project.id).unwrap();
+    forget_gone(&f.rt).unwrap();
+    assert_eq!(store.setting_keys(SETUP_KEYS).unwrap(), Vec::<String>::new());
 }
 
 #[test]
 fn the_folder_of_the_setup_is_the_chats() {
     let Some(f) = fixture() else { return };
+    write_run(&f.rt.store, &f.project.id, "make").unwrap();
     let mut w = f.worktree("w3");
     w.subdir = "apps\\web".into();
     std::fs::create_dir_all(w.path.join("apps").join("web")).unwrap();
     f.rt.db().unwrap().upsert_worktree(&w).unwrap();
     f.trust(&w);
-    write_run(&f.rt.store, &f.project.id, "make").unwrap();
     let start = claim_setup(&f.rt, &w.id).unwrap();
     assert!(start.folder.ends_with(Path::new("apps").join("web")));
 }

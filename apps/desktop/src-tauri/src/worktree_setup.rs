@@ -7,11 +7,14 @@
 //!   and a write that checks the version the patterns were edited from. Comment lines stay where
 //!   they are and are not shown; an empty list removes the file (to the Recycle Bin).
 //! - **Run**: one command line, kept by Monolith only (`project.worktree.<projectId>` `{ run }`) and
-//!   never read from the repository. A worktree's first chat that started after the worktree's own
-//!   trust gets it back as `SessionStarted.setup`; the window then asks for `shell_open_setup`,
-//!   which starts the user's default shell in the chat's folder with the command as its argument
-//!   (the shells' own `open_setup`) and marks the worktree (`worktree.setup.<worktreeId>`), so it runs
-//!   once. The command text never comes from the window, and nothing is typed into a shell (C4).
+//!   never read from the repository. It is for worktrees made from then on: `worktree_create` marks
+//!   a new worktree of a project that has one (`worktree.setup.<worktreeId>` = `"due"`). The
+//!   worktree's first chat, which starts after the worktree's own trust, gets it back as
+//!   `SessionStarted.setup`; the window then asks for `shell_open_setup`, which starts the user's
+//!   default shell in the chat's folder with the command as its argument (the shells' own
+//!   `open_setup`) and marks the setup started, so it runs once. A worktree made before the command
+//!   was set never runs it. The command text never comes from the window, and nothing is typed into
+//!   a shell (C4).
 //!
 //! Every change is the user's click in Settings.
 
@@ -44,8 +47,14 @@ fn run_key(project: &ProjectId) -> String {
     format!("project.worktree.{project}")
 }
 
+/// The settings rows of the worktrees' setups: `"due"` from the worktree's making until its setup
+/// starts, then the time it started.
+const SETUP_KEYS: &str = "worktree.setup.";
+/// The mark of a worktree whose setup has not started yet.
+const DUE: &str = "due";
+
 fn setup_key(worktree: &WorktreeId) -> String {
-    format!("worktree.setup.{worktree}")
+    format!("{SETUP_KEYS}{worktree}")
 }
 
 /// The command new worktrees of `project` run; none when there is none or what is kept is not one.
@@ -259,13 +268,33 @@ fn change(
     read(rt, view, ws, id)
 }
 
-/// The worktree whose setup a chat that just started in it should open: its project has a command
-/// and its setup never started (session_start, after the worktree's trust).
+/// The mark of a worktree that was just made: its first chat runs the project's command (the plan
+/// said "Runs …"). Nothing while the project has none.
+pub(crate) fn mark_new(store: &StoreHandle, project: &ProjectId, worktree: &WorktreeId) -> Result<(), CommandError> {
+    if run_of(store, project).is_some() {
+        store.setting_set(&setup_key(worktree), &json!(DUE))?;
+    }
+    Ok(())
+}
+
+fn is_due(store: &StoreHandle, worktree: &WorktreeId) -> bool {
+    store.setting_get(&setup_key(worktree)).ok().flatten().is_some_and(|v| v.as_str() == Some(DUE))
+}
+
+/// The worktree whose setup a chat that just started in it opens (session_start, after the
+/// worktree's trust): one made while its project had a command, whose setup has not started, while
+/// the project still has one. Where the command went meanwhile, this first chat ends the wait: the
+/// worktree runs none from then on.
 pub(crate) fn setup_due(store: &StoreHandle, project: &ProjectId, worktree: Option<&WorktreeId>) -> Option<WorktreeId> {
     let worktree = worktree?;
-    run_of(store, project)?;
-    let started = store.setting_get(&setup_key(worktree)).ok().flatten().is_some();
-    (!started).then(|| worktree.clone())
+    if !is_due(store, worktree) {
+        return None;
+    }
+    if run_of(store, project).is_none() {
+        forget_worktree(store, worktree);
+        return None;
+    }
+    Some(worktree.clone())
 }
 
 /// A removed worktree's mark goes with it.
@@ -275,10 +304,15 @@ pub(crate) fn forget_worktree(store: &StoreHandle, worktree: &WorktreeId) {
     }
 }
 
-/// A removed project's worktrees' marks go with it (its command goes with its `project.*` rows).
-pub(crate) fn forget_project(rt: &Runtime, project: &ProjectId) -> Result<(), CommandError> {
-    for w in rt.db()?.list_worktrees(Some(project), true)? {
-        rt.store.setting_delete(&setup_key(&w.id))?;
+/// The marks of worktrees that are not kept any more: a removed project's, whose rows went with it
+/// (project_remove, once the project is gone).
+pub(crate) fn forget_gone(rt: &Runtime) -> Result<(), CommandError> {
+    let db = rt.db()?;
+    for key in rt.store.setting_keys(SETUP_KEYS)? {
+        let id = WorktreeId::new(&key[SETUP_KEYS.len()..]);
+        if db.get_worktree(&id)?.is_none() {
+            rt.store.setting_delete(&key)?;
+        }
     }
     Ok(())
 }
@@ -302,8 +336,10 @@ fn claim_setup(rt: &Runtime, id: &WorktreeId) -> Result<SetupStart, CommandError
     let command = run_of(&rt.store, &project.id)
         .ok_or_else(|| CommandError::refused("noCommand", "the project has no command for new worktrees"))?;
     let key = setup_key(id);
-    if rt.store.setting_get(&key)?.is_some() {
-        return Err(CommandError::refused("setupStarted", "this worktree's setup started already"));
+    match rt.store.setting_get(&key)? {
+        Some(mark) if mark.as_str() == Some(DUE) => {}
+        Some(_) => return Err(CommandError::refused("setupStarted", "this worktree's setup started already")),
+        None => return Err(CommandError::refused("noSetup", "this worktree was made without a setup")),
     }
     rt.store.setting_set(&key, &Value::from(now().0))?;
     let preferred = crate::settings::chosen(&rt.store, SettingKey::TerminalDefaultShell)
@@ -364,8 +400,8 @@ pub async fn project_worktree_set(
 
 /// Starts a new worktree's setup (the window asks once its first chat started, which answered
 /// `setup`): the user's default shell in the chat's folder, running the project's command first.
-/// Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`) and
-/// the second time (`setupStarted`).
+/// Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`), for
+/// a worktree made without one (`noSetup`) and the second time (`setupStarted`).
 #[tauri::command]
 #[specta::specta]
 pub async fn shell_open_setup(
@@ -397,7 +433,9 @@ pub async fn shell_open_setup(
             }
             Err(e) => {
                 // It did not start: the next chat may try again.
-                forget_worktree(&rt.store, &worktree_id);
+                if let Err(kept) = rt.store.setting_set(&setup_key(&worktree_id), &json!(DUE)) {
+                    tracing::warn!(error = %kept, "a setup that did not start is not asked for again");
+                }
                 Err(e)
             }
         }

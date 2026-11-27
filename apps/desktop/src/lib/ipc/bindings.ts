@@ -87,8 +87,8 @@ export const commands = {
 	/**
 	 *  Starts a new worktree's setup (the window asks once its first chat started, which answered
 	 *  `setup`): the user's default shell in the chat's folder, running the project's command first.
-	 *  Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`) and
-	 *  the second time (`setupStarted`).
+	 *  Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`), for
+	 *  a worktree made without one (`noSetup`) and the second time (`setupStarted`).
 	 */
 	shellOpenSetup: (worktreeId: WorktreeId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open_setup", { worktreeId, cols, rows, onOutput, onEvents }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
@@ -7811,8 +7811,9 @@ export type SessionStarted = SessionStarted_Serialize | SessionStarted_Deseriali
 export type SessionStarted_Deserialize = {
 	sessionId: SessionId,
 	/**
-	 *  The chat is the first one in a worktree whose setup is due (the project has a command and it
-	 *  never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+	 *  The chat is the first one in a worktree whose setup is due (the worktree was made while the
+	 *  project had a command, which still has one, and the setup has not started): the window opens
+	 *  it in a terminal tab (`shell_open_setup`).
 	 */
 	setup?: WorktreeId | null,
 };
@@ -7821,8 +7822,9 @@ export type SessionStarted_Deserialize = {
 export type SessionStarted_Serialize = {
 	sessionId: SessionId,
 	/**
-	 *  The chat is the first one in a worktree whose setup is due (the project has a command and it
-	 *  never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+	 *  The chat is the first one in a worktree whose setup is due (the worktree was made while the
+	 *  project had a command, which still has one, and the setup has not started): the window opens
+	 *  it in a terminal tab (`shell_open_setup`).
 	 */
 	setup: WorktreeId | null,
 };

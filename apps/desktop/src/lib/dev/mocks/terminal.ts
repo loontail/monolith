@@ -223,6 +223,9 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
     const command = chat ? world.runs.get(chat.projectId) : undefined;
     if (!command) return refusal('noCommand', 'the project has no command for new worktrees');
     if (world.setups.has(worktreeId)) return refusal('setupStarted', 'this worktree’s setup started already');
+    if (!world.setupsOwed.has(worktreeId))
+      return refusal('noSetup', 'this worktree was made without a setup');
+    world.setupsOwed.delete(worktreeId);
     world.setups.add(worktreeId);
     setupFolder = world.folders.get(worktreeId) ?? `${HOME}\\src\\monolith`;
     counter += 1;

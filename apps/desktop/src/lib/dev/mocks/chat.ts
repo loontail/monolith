@@ -534,10 +534,13 @@ export const chat: MockArea = {
         s.options = { ...options };
         s.handlers.push(onEvents);
         s.boot();
-        // A new worktree's first chat in a project with a command: its setup is due.
-        const due = worktreeId && world.runs.has(projectId) && !world.setups.has(worktreeId);
-        if (due) world.setupsDue.push(worktreeId);
-        return ok({ sessionId: chat.id, setup: due ? worktreeId : null });
+        // The first chat of a worktree made while its project had a command: its setup is due, while
+        // the project still has one (else it never is).
+        const owed = worktreeId && world.setupsOwed.has(worktreeId) ? worktreeId : null;
+        const due = owed && world.runs.has(projectId) ? owed : null;
+        if (owed && !due) world.setupsOwed.delete(owed);
+        if (due) world.setupsDue.push(due);
+        return ok({ sessionId: chat.id, setup: due });
       },
       send: async (sessionId, message) => {
         const s = world.sessions.get(sessionId);

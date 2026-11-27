@@ -595,6 +595,11 @@ fn create_blocking(
         removed_at: None,
     };
     rt.db()?.upsert_worktree(&worktree)?;
+    // Its first chat runs the project's command, as the plan said ("Runs …"). The worktree is made
+    // either way: without the mark it runs none.
+    if let Err(e) = crate::worktree_setup::mark_new(&rt.store, &project.id, &worktree.id) {
+        tracing::warn!(error = %e.message, "a new worktree's setup was not marked due");
+    }
     tracing::info!(
         worktree = %worktree.id,
         branch = %worktree.branch,
@@ -1639,5 +1644,23 @@ mod tests {
         assert!(protected_include("backups/x"));
         assert!(protected_include(".claude.json"));
         assert!(!protected_include(".env"));
+    }
+
+    /// Run is for worktrees made from then on: one made before it never runs it (git-profiles.md 2.5).
+    #[test]
+    fn a_new_worktree_of_a_project_with_a_command_has_its_setup_due() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let before = create(&f).worktree;
+        f.rt.store
+            .setting_set(&format!("project.worktree.{}", f.project.id), &serde_json::json!({ "run": "make" }))
+            .unwrap();
+        let after = create(&f).worktree;
+        let due = |w: &Worktree| crate::worktree_setup::setup_due(&f.rt.store, &f.project.id, Some(&w.id));
+        assert_eq!(due(&before), None);
+        assert_eq!(due(&after), Some(after.id.clone()));
+        // Removed, it takes its mark along.
+        remove_blocking(&f.rt, &after.id, &["outsideSessions".into()]).unwrap();
+        assert_eq!(f.rt.store.setting_keys("worktree.setup.").unwrap(), Vec::<String>::new());
     }
 }

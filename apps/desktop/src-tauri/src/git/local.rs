@@ -1339,6 +1339,7 @@ fn worktree(ctx: &Ctx<'_>, op: &GitOp) -> Res {
                         .db()?
                         .set_worktree_removed(&row.id, monolith_adapter_claude::session::now())
                         .map_err(CommandError::from)?;
+                    crate::worktree_setup::forget_worktree(&ctx.rt.store, &row.id);
                 }
             }
         }
