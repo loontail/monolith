@@ -1,8 +1,9 @@
 <script lang="ts">
   // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13, 2.14): a notice, the checklist, the
   // queue, and under them one thing: the composer, or in its place the card that waits for the user,
-  // or the bar of a chat that takes no message (an archived one). A card that comes
-  // while the user types waits for a pause (H6); what was typed stays and comes back.
+  // or the bar of a chat that takes no message (an archived one; a card still open there comes
+  // first, so it can be answered). A card that comes while the user types waits for a pause (H6);
+  // what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
   import { Archive } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -93,7 +94,13 @@
   <ComposerNotice {session} {onSignIn} />
   <TodoLine {session} />
   <QueueList {session} />
-  {#if chat.session.archived}
+  {#if place}
+    <div class="max-h-[min(60vh,560px)] overflow-y-auto rounded-xl">
+      {#key place.request.id}
+        <InteractionCard entry={place} focus={sessions.focusRequest === place.request.id} />
+      {/key}
+    </div>
+  {:else if chat.session.archived}
     <ComposerBar
       icon={Archive}
       text={t('lifecycle.bar.archived')}
@@ -104,12 +111,6 @@
       }}
       data-bar="archived"
     />
-  {:else if place}
-    <div class="max-h-[min(60vh,560px)] overflow-y-auto rounded-xl">
-      {#key place.request.id}
-        <InteractionCard entry={place} focus={sessions.focusRequest === place.request.id} />
-      {/key}
-    </div>
   {:else}
     <div><ChatComposer {session} autofocus={takesFocus} /></div>
   {/if}
