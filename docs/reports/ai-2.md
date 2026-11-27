@@ -103,3 +103,26 @@ AI-1, SH-2 and CH-1 are on `main`. Merged `main` cc2d8ad7 (CH-1 as it landed, wh
 | `agents-*` both themes, `agents-stop-all-done`, `agents-stop`, `agents-keys`, `agents-started`, `ref:work`, `ref:one`, `ref-light:work`, `ref-light:one` (Vite dev mocks, 1590), after each merge | all pass their sizes; looked at beside the pictures: as before |
 
 Follow-ups added: `sessions.reveal(id, { key })` (CH-1) is for the chat area to keep as an API or remove; if the panel should lead into the transcript, the design has to draw where (agents-inbox 2.2).
+
+## Integration on main 3d9f7f6b
+
+Merged `main` 9c861235 (AS-3), 6723427e (GP-4) and 3d9f7f6b (CH-4); the first two without conflicts. CH-4 had three:
+
+- `ui-debt.json`: both sides deleted files from the list (CH-4 `accounts/TerminalDialog` and `TerminalItem`, this package the four `components/activity` files): none of them stays, `max` is 57.
+- `docs/design/activity.md`: the UI section stays this package's (the Agents panel in place of the Activity view); its "Stop chat" line takes CH-4's (the chat menu has no Stop; Archive ends the process after its own question).
+- `scripts/ui/agents.mjs`: the panel's scenes stay; `activity-stop-chat` and `chat-bg-stop-chat` go with the menu's Stop (CH-4), and `openChatMenu` leaves the imports.
+
+No Rust, IPC, migration or ADR of this package; `bindings.ts` is main's.
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1` (full) on the final tree | 12 passed, 0 failed, 0 skipped |
+| `scripts/check.ps1` (full) after AS-3, then after GP-4 | 12 passed each |
+| `scripts/check.ps1` (full) on 16cb2b64 before them | 10 passed; `cargo-test` and `js-test` failed on three timing tests of other areas under the machine's load (below); `-Only cargo-test,js-test` then passed both |
+| `agents-*` both themes, `agents-stop-all-done`, `agents-stop`, `agents-keys`, `agents-started`, `ref:work`, `ref:one`, `ref-light:work`, `ref-light:one`, `chat-live-line` (Vite dev mocks, 1590), after the CH-4 merge | all pass; `ref:work` looked at beside the picture: the panel as drawn |
+
+Flaky under load, each passed alone three times (recorded, not changed):
+
+- `monolith-workspace` `tests/watch.rs` `batches_are_throttled_and_bursts_collapse_to_folders` ("no collapsed batch": the 3000 writes took 14 s, so no 100 ms window held more than 256 paths); the second time after SH-4's report.
+- `lib/browser/pane.dom.test.ts` "hides the window after 150 ms without a picture": the click took longer than the 150 ms cap, so the slot was already hidden when the test looked.
+- `lib/components/browser/face.dom.test.ts` "maps Block and Allow, with Remember, to the four answers": 5 s timeout (seen once before, above).
