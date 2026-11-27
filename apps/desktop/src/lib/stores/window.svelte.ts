@@ -7,15 +7,28 @@ export class WindowStore {
   maximized = $state(false);
   /** The document has the focus. */
   #document = $state(true);
-  /** A page in the browser pane has it: its window is the engine's own, inside this one. */
-  engineFocused = $state(false);
+  /** Whether a page of the browser pane has it (`followEngine`). */
+  #engine: () => boolean = () => false;
   /** The page is on screen (not minimized or hidden): open views may read (D1). */
   visible = $state(true);
   #window: Window | null = null;
 
+  /**
+   * A page in the browser pane has the keyboard. Its window is the engine's own, inside this one: the
+   * document has lost the focus to it, and the toolkit says the window has (browser.md 2.0 rule 6).
+   */
+  get engineFocused(): boolean {
+    return this.#engine();
+  }
+
   /** The user is in this window: in its document or in a page of the browser pane. */
   get focused(): boolean {
     return this.#document || this.engineFocused;
+  }
+
+  /** Where the pane says whether one of its pages has the focus (its `Focused` and `Blurred`). */
+  followEngine(focused: () => boolean): void {
+    this.#engine = focused;
   }
 
   /** Follows maximize and focus changes; returns the cleanup. */

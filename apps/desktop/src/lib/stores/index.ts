@@ -68,6 +68,7 @@ export const keymap = new KeymapStore({
   write: (value) => settings.set('ui.keymap', value),
   hand: (chords) => void browserPort().setChords(chords),
   labels: layoutLabels,
+  fromPage: (e) => e instanceof Event && browser.pageKeys.has(e),
 });
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
@@ -264,12 +265,16 @@ export const browser = new BrowserStore({
   pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
+// A page that has the keyboard is the user in this window: the title bar stays as it is, and the chat
+// beside it counts as seen.
+win.followEngine(() => browser.focusedTab !== null);
 links.pane = {
   open: (url) => {
     // The page would stand behind it.
     ui.closeSettings();
     void browser.open(url);
   },
+  check: (url) => browser.check(url),
 };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController({

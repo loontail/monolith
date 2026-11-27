@@ -1,99 +1,114 @@
 <script lang="ts">
-  // The confirm step in front of every external link (brief 3.2, 9.2): the full address and
-  // its site, then the system browser only after a click on "Open in browser", or Monolith's
-  // own (W4-08b) after a click on "Open in Monolith".
-  import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-  import Globe from '@lucide/svelte/icons/globe';
-  import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { Button } from '$lib/components/ui/button/index.js';
-  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  // The step in front of every external link (docs/design/redesign/browser.md 2.10): the whole
+  // address, then the system browser or Monolith's own, each only after a click. "Open here" waits for
+  // the core's word that the browser would show it, and is not offered where it would not (an AI
+  // vendor's site, the organization's policy, a port of the app, no engine) or where a page's own menu
+  // asked for the system browser. A link that cannot be opened at all says why.
+  import { tick } from 'svelte';
+  import { Button, Dialog } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LinkRefusal } from '$lib/links';
-  import { browser, links } from '$lib/stores';
+  import { links } from '$lib/stores';
 
   const t = i18n.t;
-  const reasonText: Record<LinkRefusal, MessageKey> = {
-    tooLong: 'link.reason.tooLong',
-    badCharacters: 'link.reason.badCharacters',
-    malformed: 'link.reason.malformed',
-    scheme: 'link.reason.scheme',
-    noHost: 'link.reason.noHost',
-    credentials: 'link.reason.credentials',
+  const REASON: Readonly<Record<LinkRefusal, MessageKey>> = {
+    tooLong: 'browser.link.reason.tooLong',
+    badCharacters: 'browser.link.reason.badCharacters',
+    malformed: 'browser.link.reason.malformed',
+    scheme: 'browser.link.reason.scheme',
+    noHost: 'browser.link.reason.noHost',
+    credentials: 'browser.link.reason.credentials',
   };
 
-  let open = $derived(links.pending !== null || links.problem !== null);
-  // Whether Monolith's browser can show it: a look at the status, nothing starts.
-  $effect(() => {
-    if (links.pending) void browser.ensure();
+  let link = $derived(links.pending);
+  let refusal = $derived(links.problem?.kind === 'refused' ? links.problem.reason : null);
+  let failed = $derived(links.problem?.kind === 'openFailed' ? links.problem.message : null);
+  let open = $derived(link !== null || refusal !== null);
+  /** "Open here" stands while the core is asked and once it said yes. */
+  let here = $derived(link?.pane === true && links.here !== 'no');
+  /** The site, with its port, as the address bar would say it. */
+  let host = $derived.by(() => {
+    if (!link) return '';
+    try {
+      return new URL(link.url).host;
+    } catch {
+      return link.host;
+    }
   });
-  let pane = $derived(browser.available && links.pending?.pane === true);
-  let problemText = $derived.by(() => {
-    const p = links.problem;
-    if (!p) return null;
-    return p.kind === 'refused'
-      ? t('link.refused', { reason: t(reasonText[p.reason]) })
-      : t('link.openFailed', { message: p.message });
+  /** An address that is not encrypted shows its scheme in the colour of attention. */
+  let plain = $derived(link !== null && !link.secure && link.url.startsWith('http://'));
+
+  let system = $state<HTMLButtonElement | null>(null);
+  let pane = $state<HTMLButtonElement | null>(null);
+  // While the core is asked the system browser has the focus; once "Open here" may be pressed, it
+  // takes the focus, unless the user moved it meanwhile.
+  $effect(() => {
+    if (links.here !== 'yes' || !pane) return;
+    const target = pane;
+    void tick().then(() => {
+      if (document.activeElement === system) target.focus();
+    });
   });
 </script>
 
-<Dialog.Root
+<Dialog
   {open}
-  onOpenChange={(next) => {
-    if (!next) links.cancel();
-  }}
+  title={link ? t('browser.link.title', { host }) : t('browser.link.closed')}
+  size="md"
+  initialFocus="primary"
+  busy={links.busy}
+  onclose={() => links.cancel()}
+  data-link-dialog={link ? (here ? 'here' : 'system') : 'refused'}
 >
-  <Dialog.Content class="sm:max-w-[520px]" showCloseButton={false}>
-    <Dialog.Header>
-      <Dialog.Title class="flex items-center gap-2.5">
-        {#if links.pending}
-          <Globe class="size-4 text-muted" />
-        {:else}
-          <TriangleAlert class="size-4 text-attention" />
-        {/if}
-        {t('link.title')}
-      </Dialog.Title>
-      {#if links.pending}
-        <Dialog.Description>{t('link.body')}</Dialog.Description>
-      {/if}
-    </Dialog.Header>
+  {#if link}
+    <div
+      class="mono max-h-36 min-h-9 overflow-y-auto rounded-md border border-line-strong px-[11px] py-2 wrap-anywhere text-fg select-text"
+      data-link-address
+    >
+      {#if plain}<span class="text-attention">http://</span>{link.url.slice(
+          'http://'.length,
+        )}{:else}{link.url}{/if}
+    </div>
+    {#if failed}
+      <p class="text-label wrap-anywhere text-error select-text" role="alert">
+        {t('browser.link.failed', { message: failed })}
+      </p>
+    {/if}
+  {:else if refusal}
+    <p class="text-muted select-text">{t(REASON[refusal])}</p>
+  {/if}
 
-    {#if links.pending}
-      <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 select-text">
-        <dt class="text-label text-muted">{t('link.site')}</dt>
-        <dd class="font-semibold text-fg">
-          {links.pending.host}
-          {#if !links.pending.secure}<span class="font-normal text-attention"> (http)</span>{/if}
-        </dd>
-        <dt class="text-label text-muted">{t('link.address')}</dt>
-        <dd
-          class="max-h-36 overflow-y-auto rounded-sm border border-line surface-ground px-2.5 py-2 font-mono text-caption break-all text-nav"
+  {#snippet aside()}
+    {#if link}
+      <Button variant="ghost" data-safe onclick={() => links.cancel()}>{t('browser.link.cancel')}</Button>
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    {#if link}
+      <Button
+        bind:ref={system}
+        variant={here ? 'quiet' : 'primary'}
+        busy={links.busy}
+        onclick={() => void links.confirm()}
+        data-link-system
+      >
+        {t('browser.link.system')}
+      </Button>
+      {#if here}
+        <Button
+          bind:ref={pane}
+          variant="primary"
+          disabled={links.here !== 'yes' || links.busy}
+          onclick={() => links.confirmPane()}
+          data-link-pane
         >
-          {links.pending.url}
-        </dd>
-      </dl>
-    {/if}
-
-    {#if problemText}
-      <p class="text-base text-attention select-text" role="alert">{problemText}</p>
-    {/if}
-
-    <Dialog.Footer>
-      {#if links.pending}
-        <Button variant="ghost" onclick={() => links.cancel()}>{t('link.cancel')}</Button>
-        {#if pane}
-          <Button variant="outline" disabled={links.busy} onclick={() => links.confirmPane()} data-link-pane>
-            <PanelsTopLeft />
-            {t('browser.link.pane')}
-          </Button>
-        {/if}
-        <Button disabled={links.busy} onclick={() => links.confirm()} data-link-system>
-          <ExternalLinkIcon />
-          {t('link.open')}
+          {t('browser.link.here')}
         </Button>
-      {:else}
-        <Button variant="outline" onclick={() => links.cancel()}>{t('common.dismiss')}</Button>
       {/if}
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
+    {:else}
+      <Button variant="quiet" onclick={() => links.cancel()} data-link-close>
+        {t('browser.link.close')}
+      </Button>
+    {/if}
+  {/snippet}
+</Dialog>

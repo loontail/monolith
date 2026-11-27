@@ -15,7 +15,7 @@ import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
-import { browser, layout, notices, sessions, settings, ui } from '$lib/stores';
+import { browser, layout, links, notices, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
 import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
@@ -128,6 +128,8 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-publish': (state) => {
     gitMockValues.publish = state;
   },
+  /** `link:<address>`: the link dialog, as a click on a link in a chat opens it once the window is there. */
+  link: (url) => void setTimeout(() => links.request(url), 600),
   /** `settings:<section>`, `settings:<section>=<row>`. */
   settings: (value) =>
     queueMicrotask(() => {
