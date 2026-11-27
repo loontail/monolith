@@ -5,6 +5,7 @@
 // when the panel does not do what it must.
 
 import { chatBox, framesP95, mock, openChatMenu, pause, ref, typeInComposer } from './lib.mjs';
+import { WINDOW } from './reference.mjs';
 
 // ---- What the panel measures, as the reference does ----
 
@@ -81,11 +82,14 @@ const AT = {
   error: 'ref,attach-failed,open:working,panel:agents',
 };
 
-/** A scene in Black and in Fog (`-light`). */
-const both = (name, flags, run = (page) => pause(page, 900)) => ({
-  [name]: mock(flags, run),
-  [`${name}-light`]: mock(`${flags},theme:light`, run),
-});
+/** A scene in Black and in Fog (`-light`), in the reference's window, to lie beside its pictures. */
+const both = (name, flags, run = (page) => pause(page, 900)) => {
+  const sized = async (page, tools) => {
+    await tools.resize(WINDOW.width, WINDOW.height);
+    await run(page, tools);
+  };
+  return { [name]: mock(flags, sized), [`${name}-light`]: mock(`${flags},theme:light`, sized) };
+};
 
 const fail = (what) => {
   throw new Error(what);
