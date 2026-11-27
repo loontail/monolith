@@ -109,14 +109,6 @@ export interface LayoutDeps {
 /** A tab to open: its project is the one its target belongs to when it is not named. */
 export type TabInput = Omit<TabRef, 'projectId'> & { projectId?: ProjectId | null };
 
-/** The strip as the views of other areas read it until they use the store's own names. */
-export interface TabSet {
-  readonly tabs: readonly TabRef[];
-  readonly active: string;
-  readonly recent: readonly string[];
-  readonly closed: readonly TabRef[];
-}
-
 type Raw = Record<string, unknown>;
 
 export class LayoutStore {
@@ -186,6 +178,16 @@ export class LayoutStore {
   /** The chat of the first tab, whatever tab shows. */
   get chatId(): SessionId | null {
     return this.#strip.chatId;
+  }
+
+  /** The tabs by recency, the one on screen first. */
+  get recent(): readonly string[] {
+    return this.#strip.recent;
+  }
+
+  /** The closed tabs Ctrl+Shift+T brings back, the last one first. */
+  get closed(): readonly TabRef[] {
+    return this.#strip.closed;
   }
 
   /** A browser tab shows with the chat beside it. */
@@ -648,17 +650,5 @@ export class LayoutStore {
     } catch {
       // No storage (private window, tests): the layout lasts for this run.
     }
-  }
-
-  // ---- For other areas, until they use the names above ----
-
-  /** The project in view ('' while there is none). */
-  get key(): string {
-    return this.projectId ?? '';
-  }
-
-  get set(): TabSet {
-    const { active, recent, closed } = this.#strip;
-    return { tabs: this.tabs, active, recent, closed };
   }
 }

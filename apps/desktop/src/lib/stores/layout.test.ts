@@ -246,7 +246,7 @@ describe('closing asks the guard', () => {
     store.closeHooks = { hold: () => [], closed: (tabs) => void gone.push(...tabs.map((t) => t.id)) };
     for (let i = 0; i < 16; i++) store.open(file(`more${i}`), { keep: true });
     expect(store.tabs).toHaveLength(MAX_TABS);
-    const waiting = store.set.closed.map((t) => t.id);
+    const waiting = store.closed.map((t) => t.id);
     expect(waiting).toHaveLength(16);
     expect(gone).toHaveLength(16);
     for (const id of waiting) {
@@ -315,7 +315,7 @@ describe('closing asks the guard', () => {
     expect(ids(store)).toEqual([CHAT_TAB]);
     store.reopen();
     expect(ids(store)).toEqual([CHAT_TAB]);
-    expect(store.set.closed).toEqual([]);
+    expect(store.closed).toEqual([]);
   });
 
   it('asks about a project again when it came back and went again', () => {
