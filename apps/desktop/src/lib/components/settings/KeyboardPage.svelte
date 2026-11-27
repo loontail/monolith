@@ -136,7 +136,7 @@
   }
 </script>
 
-<SettingsPage title={t('settings.nav.keyboard')}>
+<SettingsPage title={t('settings.nav.keyboard')} actionSize="sm">
   {#snippet actions()}
     <Button
       bind:ref={resetButton}

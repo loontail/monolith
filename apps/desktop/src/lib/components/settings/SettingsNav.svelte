@@ -44,13 +44,14 @@
   }
 </script>
 
+<!-- Groups stand 15 px apart: 14 and the 1 px between rows, as drawn. -->
 <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
 <div
   bind:this={list}
   role="tablist"
   aria-orientation="vertical"
   aria-label={t('settings.sections')}
-  class="grid gap-3.5"
+  class="grid gap-[15px]"
   {onkeydown}
 >
   {#each groups as group, i (i)}
