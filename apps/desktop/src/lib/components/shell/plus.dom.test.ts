@@ -183,7 +183,7 @@ describe('the projects of a step', () => {
     app.loaded = true;
     app.projectsRead = false;
     await settle();
-    expect($('[data-plus-step] [role="alert"]').textContent).toBe('Chats and projects could not be read');
+    expect($('[data-plus-step] [data-pick-failed]').textContent).toBe('Chats and projects could not be read');
     expect(rows()).toEqual(['Try again']);
     const again = vi.spyOn(app, 'load').mockImplementation(async () => {
       app.projectsRead = true;
@@ -297,7 +297,7 @@ describe('File', () => {
     expect($('[data-plus-step]').textContent).toContain('Looking for files…');
     fails = true;
     await type('xy');
-    expect($('[data-plus-step] [role="alert"]').textContent).toBe('The files could not be read.');
+    expect($('[data-plus-step] [data-pick-failed]').textContent).toBe('The files could not be read.');
     fails = false;
     complete = true;
     index = [{ path: 'xy.rs', isDir: false, positions: [] }];
@@ -310,7 +310,7 @@ describe('File', () => {
     roots = [];
     ui.openPlus('file');
     await settle();
-    expect($('[data-plus-step] [role="alert"]').textContent).toContain(
+    expect($('[data-plus-step] [data-pick-failed]').textContent).toContain(
       'This folder is gone or could not be read',
     );
     expect(rows()).toEqual(['Try again']);

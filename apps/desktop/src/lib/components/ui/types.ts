@@ -658,6 +658,8 @@ export interface PickItemProps {
   /** The label is code, a query or a pattern: in the mono face. */
   mono?: boolean;
   disabled?: boolean;
+  /** The id of what says more of the row: why the rows could not be read, for Try again. */
+  describedby?: string;
   onselect: () => void;
 }
 

@@ -15,6 +15,8 @@
     /** What the same rows are after a press on `#later`. */
     later?: readonly string[];
     off?: string;
+    /** Why the rest could not be read. */
+    failed?: string;
   };
 
   let {
@@ -26,6 +28,7 @@
     tab = false,
     later,
     off = 'off.rs',
+    failed,
   }: Props = $props();
 
   let open = $state(false);
@@ -70,6 +73,7 @@
           />
         {/each}
         {#if loading}<PickList.Loading />{/if}
+        {#if failed}<PickList.Failed text={failed} onretry={() => log('retry')} />{/if}
         <PickList.Empty />
         {#if !outside}<PickList.Add label="New file" onselect={() => log('new')} />{/if}
       </PickList.List>
