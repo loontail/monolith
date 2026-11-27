@@ -5,7 +5,7 @@
 const DAY = 24 * 60 * 60 * 1000;
 
 /** How many days of the calendar `ts` is after `now` (before: negative). */
-export function daysAfter(ts: number, now: number): number {
+function daysAfter(ts: number, now: number): number {
   const day = (ms: number) => {
     const d = new Date(ms);
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
