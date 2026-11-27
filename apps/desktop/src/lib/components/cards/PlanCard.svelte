@@ -2,13 +2,18 @@
   // A plan card (docs/design/redesign/chat.md 2.18): the plan's first lines, which open the whole plan
   // as a document of the chat, and Approve with the mode the work goes on in, or Keep planning. What
   // is typed is never lost: Keep planning sends it as the feedback, Approve sends it as the next
-  // message on the same click (only once the answer went). A mode the CLI did not offer as its own
-  // option is set on the same click right after the answer; one that could not be set says so.
+  // message on the same click (only once the answer went; one that cannot go waits in the draft). A
+  // plain approve leaves plan mode for the mode before it, so the mode picked here, Ask first too, is
+  // set on the same click right after the answer unless the CLI offered it as its own option; one
+  // that could not be set says so. A plan with hidden characters, or one the CLI advises against,
+  // opens on Keep planning and no key approves it.
   import { untrack } from 'svelte';
   import { Button, DecisionFrame, Menu, Pressable } from '$lib/components/ui';
   import { ChevronRight, ClipboardList } from '$lib/components/ui/icons';
+  import { cardLines, guardText } from '$lib/cards/decision';
   import {
     answerFor,
+    cardGuard,
     optionGroups,
     PLAN_MODES,
     planApproval,
@@ -30,6 +35,8 @@
   let plan = $derived(planText(request));
   let views = $derived(optionGroups(request));
   let keep = $derived(views.main.find((v) => v.option.kind === 'deny') ?? null);
+  let guard = $derived(cardGuard(request));
+  let lines = $derived(cardLines(request, { cwd: null, agent: null }));
   let sending = $derived(entry.status === 'sending');
   let pressed = $state<'approve' | 'keep' | null>(null);
   $effect(() => {
@@ -73,19 +80,16 @@
     if (!how || !view) return;
     const feedback = draft.feedback.trim();
     const sessionId = request.sessionId;
+    const notSet = t('card.plan.modeFailed', { mode: t(MODE[mode]) });
     pressed = 'approve';
     const ok = await sessions.answer(request.id, answerFor(view, null, ''));
     if (!ok) {
       pressed = null;
       return;
     }
-    if (how.thenMode && how.thenMode !== 'default')
-      await sessions.setModeAfterPlan(
-        sessionId,
-        how.thenMode,
-        t('card.plan.modeFailed', { mode: t(MODE[mode]) }),
-      );
-    if (feedback !== '') await sessions.sendText(sessionId, feedback);
+    // The card is gone now: what follows uses only what was read above.
+    if (how.thenMode !== null) await sessions.setModeAfterPlan(sessionId, how.thenMode, notSet);
+    if (feedback !== '') await sessions.sendText(sessionId, feedback, true);
   }
 
   async function keepPlanning(): Promise<void> {
@@ -96,7 +100,7 @@
   }
 
   export function allow(): boolean {
-    if (sending) return false;
+    if (!guard.keyApprove || sending) return false;
     void approve();
     return true;
   }
@@ -110,6 +114,14 @@
   const id = $props.id();
 </script>
 
+{#snippet lineRows()}
+  {#each lines as line, i (i)}
+    {#if line.kind === 'guard'}
+      <p class="text-attention" data-card-line="guard">{guardText(line.why, t)}</p>
+    {/if}
+  {/each}
+{/snippet}
+
 <DecisionFrame
   title={t('card.title.plan')}
   {context}
@@ -119,10 +131,11 @@
   tabindex={-1}
   class="min-h-0"
   aria-describedby={id}
+  sub={lines.length > 0 ? lineRows : undefined}
   data-decision="plan"
   data-measure="decision"
 >
-  <div {id} class="relative grid gap-2" data-plan-excerpt>
+  <div {id} class="group/plan relative grid gap-2" data-plan-excerpt>
     <div
       class="relative max-h-[132px] overflow-hidden rounded-md border border-line surface-ground px-[13px] py-2.5"
       inert
@@ -132,13 +145,14 @@
         class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-ground to-transparent"
       ></div>
     </div>
-    <div class="flex min-h-[26px] items-center gap-[9px] text-muted">
+    <div class="flex min-h-[26px] items-center gap-[9px] text-muted group-hover/plan:text-fg">
       <ClipboardList size={15} class="shrink-0" />
       <span>{t('card.plan.open')}</span>
       <ChevronRight size={14} class="shrink-0" />
     </div>
-    <!-- The whole of it opens the plan. -->
+    <!-- The whole of it opens the plan; its ring is inside it, where the card's body cannot cut it. -->
     <Pressable
+      inset
       class="absolute inset-0 rounded-md"
       aria-label={t('card.plan.open')}
       onclick={openPlan}
@@ -148,8 +162,8 @@
 
   {#snippet actions()}
     <Button
-      variant="primary"
-      {hint}
+      variant={guard.denyFirst ? 'quiet' : 'primary'}
+      hint={guard.denyFirst ? undefined : hint}
       disabled={!gate.armed || (sending && pressed !== 'approve')}
       busy={pressed === 'approve'}
       onclick={(e: MouseEvent) => {
@@ -189,14 +203,17 @@
       }}
     />
     {#if keep}
+      <!-- At the right, also where it wraps to a row of its own. -->
       <Button
         variant="outline"
+        class="ml-auto"
         disabled={!gate.armed || (sending && pressed !== 'keep')}
         busy={pressed === 'keep'}
         onclick={(e: MouseEvent) => {
           if (gate.takes(e)) refuse();
         }}
         data-card-deny
+        data-card-focus={guard.denyFirst ? '' : undefined}
       >
         {t('card.plan.keep')}
       </Button>

@@ -1,12 +1,13 @@
 // The card in place of the composer, in the page (docs/design/redesign/chat.md 2.13, 2.18): the keys
-// act only from the chat's column or from nowhere, and only once the card was on screen 700 ms; Esc
-// does nothing; Deny takes the typed reason; a guarded card takes no key that approves; the cards
-// page through in their order; a question's own words go with Answer; a plan's feedback is never
-// lost.
+// act only from the chat's column or from nowhere, and only once the card was on screen 700 ms (its
+// tab shown, its window in front), never from a held key; Esc does nothing; Deny takes the typed
+// reason, and no key allows past it; a guarded card takes no key that approves; the cards page
+// through in their order; a question's own words go with Answer; a plan goes on in the mode picked,
+// and its feedback is never lost.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
+import { elicitationUrlCard, hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type {
   ChatSendResult,
@@ -15,10 +16,10 @@ import type {
   OutgoingMessage,
   Result,
 } from '$lib/runtime/types';
-import { app, sessions } from '$lib/stores';
+import { app, links, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
-import Dock from './fixtures/Dock.svelte';
+import Dock, { screen } from './fixtures/Dock.svelte';
 
 const NOW = Date.now();
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -55,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  screen.visible = true;
   await cleanup();
   sessions.live.delete('s1');
   sessions.focusRequest = null;
@@ -95,6 +97,83 @@ describe('the keys of a card', { timeout: 20_000 }, () => {
     $('#inside').focus();
     await ctrl('Enter');
     expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
+  });
+
+  it('settle again when the chat’s tab comes on screen', async () => {
+    open(permissionCard('s1', NOW));
+    screen.visible = false;
+    show(Dock, { id: 's1' });
+    // It came while another tab was on screen, and waited there long enough.
+    await settled();
+    screen.visible = true;
+    await settle();
+    $('#inside').focus();
+    await ctrl('Enter');
+    await trusted('[data-card-allow]');
+    expect(($('[data-card-allow]') as HTMLButtonElement).disabled).toBe(true);
+    expect(answer).not.toHaveBeenCalled();
+    await settled();
+    await ctrl('Enter');
+    expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
+  });
+
+  it('settle again when the window comes to the front, and take nothing while it is hidden', async () => {
+    open(permissionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    // The click that brings the window focuses it before it lands.
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    await trusted('[data-card-allow]');
+    await ctrl('Enter');
+    expect(answer).not.toHaveBeenCalled();
+    await settled();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    await ctrl('Enter');
+    expect(answer).not.toHaveBeenCalled();
+    hidden.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settled();
+    await ctrl('Enter');
+    expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
+  });
+
+  it('take no held key: a press that began before the card could take one answers nothing', async () => {
+    open(permissionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    const held = await press('Enter', { ctrlKey: true, code: 'Enter', repeat: true });
+    expect(held.defaultPrevented).toBe(true);
+    expect(answer).not.toHaveBeenCalled();
+    await ctrl('Enter');
+    expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
+  });
+
+  it('allow nothing past a typed reason: Ctrl+Enter waits, the reason goes with Deny', async () => {
+    open(permissionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    expect($('[data-card-allow]').textContent).toContain('Ctrl');
+    const reason = $('[data-card-reason]') as HTMLInputElement;
+    reason.focus();
+    reason.value = 'No, use the staging database';
+    reason.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect($('[data-card-allow]').textContent).not.toContain('Ctrl');
+    await ctrl('Enter');
+    expect(answer).not.toHaveBeenCalled();
+    await ctrl('Backspace');
+    expect(answers()).toEqual([
+      {
+        optionId: 'deny',
+        formValues: null,
+        message: 'No, use the staging database',
+        destination: null,
+        interrupt: false,
+      },
+    ]);
   });
 
   it('Esc changes nothing and stops nothing', async () => {
@@ -303,7 +382,68 @@ describe('a plan', { timeout: 20_000 }, () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('goes on in the mode picked, Ask first too: a plain approve alone would go back to the mode before the plan', async () => {
+    const mode = vi.spyOn(sessions, 'setModeAfterPlan').mockResolvedValue(true);
+    open(planCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    expect($('[data-plan-mode]').textContent).toContain('then Ask first');
+    await trusted('[data-card-allow]');
+    expect(answers().map((a) => a.optionId)).toEqual(['approve']);
+    expect(mode).toHaveBeenCalledTimes(1);
+    expect(mode.mock.calls[0]?.slice(0, 2)).toEqual(['s1', 'default']);
+    expect(mode.mock.calls[0]?.[2]).toBe(
+      'Ask first was not set; the chat went back to the mode it had before the plan',
+    );
+  });
+
+  it('keeps the feedback in the draft when it cannot be sent, after what was typed there', async () => {
+    vi.spyOn(sessions, 'setModeAfterPlan').mockResolvedValue(true);
+    const session = open(planCard('s1', NOW));
+    session.draft = 'a half-typed message';
+    show(Dock, { id: 's1' });
+    await settled();
+    const feedback = $('[data-card-reason]') as HTMLInputElement;
+    feedback.value = 'Start with the ring buffer';
+    feedback.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    send.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'notSignedIn', message: 'Sign in again' },
+    });
+    await trusted('[data-card-allow]');
+    await settle();
+    expect(answers().map((a) => a.optionId)).toEqual(['approve']);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(session.draft).toBe('a half-typed message\n\nStart with the ring buffer');
+    expect(session.refusal?.message).toBe('Sign in again');
+    // Another send on its way: it waits in the draft too.
+    session.draft = '';
+    session.sending = true;
+    expect(await sessions.sendText('s1', 'Then the tests', true)).toBe(false);
+    expect(session.draft).toBe('Then the tests');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no key that approves a plan with hidden characters, and says so', async () => {
+    const plan = planCard('s1', NOW);
+    const payload = plan.payload as Record<string, unknown>;
+    open({
+      ...plan,
+      payload: { ...payload, toolInput: { plan: '1. Read the code\u200b\n2. Delete the tests' } },
+    });
+    show(Dock, { id: 's1' });
+    await settled();
+    expect($('[data-card-line="guard"]').textContent).toBe('Holds hidden characters, shown as codes');
+    expect($('[data-card-allow]').textContent).not.toContain('Ctrl');
+    await ctrl('Enter');
+    expect(answer).not.toHaveBeenCalled();
+    await ctrl('Backspace');
+    expect(answers().map((a) => a.optionId)).toEqual(['keep-planning']);
+  });
+
   it('approves, then sends the feedback as the next message; a failed answer sends nothing and keeps it', async () => {
+    vi.spyOn(sessions, 'setModeAfterPlan').mockResolvedValue(true);
     open(planCard('s1', NOW));
     show(Dock, { id: 's1' });
     await settled();
@@ -324,5 +464,30 @@ describe('a plan', { timeout: 20_000 }, () => {
     expect(answers().map((a) => a.optionId)).toEqual(['approve', 'approve']);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[1]).toMatchObject({ text: 'Start with the ring buffer' });
+  });
+});
+
+describe('a server’s address', { timeout: 20_000 }, () => {
+  it('is answered only once the user opened it in the link dialog; Cancel leaves the card', async () => {
+    open(elicitationUrlCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    await trusted('[data-card-allow]');
+    expect(links.pending?.url).toBe('https://tracker.example.com/oauth/connect?state=mock-state');
+    expect(answer).not.toHaveBeenCalled();
+    links.cancel();
+    await settle();
+    expect(answer).not.toHaveBeenCalled();
+    expect($('[data-decision]').dataset.decision).toBe('elicitation');
+    await trusted('[data-card-allow]');
+    const pane = links.pane;
+    links.pane = { open: vi.fn() };
+    try {
+      expect(links.confirmPane()).toBe(true);
+    } finally {
+      links.pane = pane;
+    }
+    await settle();
+    expect(answers().map((a) => a.optionId)).toEqual(['open-url']);
   });
 });

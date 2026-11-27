@@ -73,26 +73,31 @@
       {/if}
     {/snippet}
   </HeaderBar>
-  <div class="min-h-0 flex-1 overflow-y-auto">
-    {#if plan}
-      <article class="mx-auto w-full max-w-[828px] px-[34px] py-[26px] select-text" data-plan-text>
-        <Markdown text={plan.text} />
-      </article>
-    {:else if failed}
-      <div class="mx-auto w-full max-w-[828px] px-[34px] py-[26px]">
-        <ErrorState
-          scale="panel"
-          title={t('chat.failed')}
-          text={failed.message}
-          actions={[{ label: t('line.retry'), onclick: () => chat && void sessions.reload(chat.session.id) }]}
-        />
-      </div>
-    {:else if loading}
-      <div class="flex justify-center pt-[26px]"><LoadingState scale="row" /></div>
-    {:else}
-      <EmptyState scale="page" text={t('card.doc.empty')} />
-    {/if}
-  </div>
+  {#if plan || failed || loading}
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      {#if plan}
+        <article class="mx-auto w-full max-w-[828px] px-[34px] py-[26px] select-text" data-plan-text>
+          <Markdown text={plan.text} />
+        </article>
+      {:else if failed}
+        <div class="mx-auto w-full max-w-[828px] px-[34px] py-[26px]">
+          <ErrorState
+            scale="panel"
+            title={t('chat.failed')}
+            text={failed.message}
+            actions={[
+              { label: t('line.retry'), onclick: () => chat && void sessions.reload(chat.session.id) },
+            ]}
+          />
+        </div>
+      {:else}
+        <div class="flex justify-center pt-[26px]"><LoadingState scale="row" /></div>
+      {/if}
+    </div>
+  {:else}
+    <!-- The page's own state, centred in what is left under the header. -->
+    <EmptyState scale="page" text={t('card.doc.empty')} />
+  {/if}
   {#if session && open}
     <div
       class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] px-6 pb-[18px]"

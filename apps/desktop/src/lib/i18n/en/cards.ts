@@ -106,7 +106,7 @@ export const cards = area(['card.', 'form.'], {
   'card.plan.open': 'Open the plan',
   'card.plan.autoModel': '{model} has no Auto',
   'card.plan.autoPolicy': 'Set by your organization',
-  'card.plan.modeFailed': '{mode} was not set; the mode did not change',
+  'card.plan.modeFailed': '{mode} was not set; the chat went back to the mode it had before the plan',
 
   // A server's form.
   'card.elicitation.submit': 'Submit',
@@ -130,5 +130,6 @@ export const cards = area(['card.', 'form.'], {
   'form.error.minLength': 'At least {min} characters.',
   'form.error.maxLength': 'At most {max} characters.',
   'form.error.choice': 'Pick one of the options.',
+  'form.choose': 'Choose one',
   'form.error.minItems': 'Pick at least {min}.',
 });

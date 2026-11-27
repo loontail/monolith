@@ -243,6 +243,12 @@ const outgoing = (text: string, attachments: readonly DraftAttachment[]): Outgoi
   attachments: attachments.map((a) => ({ name: a.name, mediaType: a.mediaType, dataBase64: a.dataBase64 })),
 });
 
+/** A text the user typed elsewhere goes into the composer: the draft, or after it. */
+function keepInDraft(session: LiveSession, text: string): void {
+  const draft = session.draft.trimEnd();
+  session.draft = draft === '' ? text : `${draft}\n\n${text}`;
+}
+
 export class SessionsStore {
   readonly live = new SvelteMap<SessionId, LiveSession>();
   trust = $state.raw<TrustPrompt | null>(null);
@@ -268,6 +274,8 @@ export class SessionsStore {
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
+  /** What Cancel in the trust gate keeps of it (a text the user typed elsewhere). */
+  #trustCancelled: (() => void) | null = null;
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -529,19 +537,26 @@ export class SessionsStore {
   }
 
   /**
-   * Sends one message: the composer's draft (`send`), or the user's last message again
-   * (`retry`, which never touches the draft). A refusal that needs the folder's trust opens
-   * the trust gate, which continues exactly this send on "Trust" (CU-13).
+   * Sends one message: the composer's draft (`send`), the user's last message again (`retry`,
+   * which never touches the draft), or a text the user typed elsewhere (`kept`: a plan card's
+   * feedback, which has no other place; one that cannot go is kept in the draft). A refusal that
+   * needs the folder's trust opens the trust gate, which continues exactly this send on "Trust"
+   * (CU-13).
    */
   async #send(
     session: LiveSession,
     text: string,
     attachments: DraftAttachment[],
-    via: 'send' | 'retry' = 'send',
+    via: 'send' | 'retry' | 'kept' = 'send',
   ): Promise<boolean> {
     session.sending = true;
     session.refusal = null;
-    const retry = via === 'retry';
+    const retry = via !== 'send';
+    /** The text goes back where the user finds it again: to an empty box, or a kept one after the draft. */
+    const giveBack = () => {
+      if (via === 'kept') keepInDraft(session, text);
+      else if (session.draft === '') session.draft = text;
+    };
     // The message shows at once and the box clears; a refused send puts both back.
     // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
@@ -572,7 +587,18 @@ export class SessionsStore {
           if (!retry && session.draft === '') session.draft = text;
           if (!retry) session.attachments = [...attachments, ...session.attachments];
           const project = this.#hooks.projectOf(session.id);
-          if (project)
+          if (!project) {
+            if (via === 'kept') keepInDraft(session, text);
+          } else if (via === 'kept')
+            this.#askTrust(
+              project,
+              'retry',
+              () => this.#resend(session, text),
+              session.id,
+              null,
+              () => keepInDraft(session, text),
+            );
+          else
             this.#askTrust(
               project,
               via,
@@ -581,7 +607,7 @@ export class SessionsStore {
             );
           return false;
         }
-        if (session.draft === '') session.draft = text;
+        giveBack();
         session.attachments = [...attachments, ...session.attachments];
         session.refusal = result.error;
         return false;
@@ -589,7 +615,7 @@ export class SessionsStore {
       if (result.data.held) {
         // Nothing was written (an internal error): the text goes back, with the reason.
         session.timeline.removeLocal(local);
-        if (session.draft === '') session.draft = text;
+        giveBack();
         session.attachments = [...attachments, ...session.attachments];
         session.refusal = { kind: 'refused', code: result.data.reason, message: result.data.reason ?? '' };
         return false;
@@ -610,12 +636,29 @@ export class SessionsStore {
   /**
    * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
    * Clear), sent on that click as the user's visible message. The draft stays as it is; a
-   * refusal shows like a send's, and the trust gate continues this same text.
+   * refusal shows like a send's, and the trust gate continues this same text. `keep`: the user
+   * typed it elsewhere (a plan card's feedback, chat.md 2.18) and it has no other place: what
+   * cannot go now (another send on its way, a refusal, Cancel in the trust gate) is kept in the
+   * draft, after what is there.
    */
-  async sendText(id: SessionId, text: string): Promise<boolean> {
+  async sendText(id: SessionId, text: string, keep = false): Promise<boolean> {
     const session = this.#ensure(id);
-    if (session.pending || session.sending || text.trim() === '') return false;
-    return this.#send(session, text, [], 'retry');
+    if (text.trim() === '') return false;
+    if (session.pending || session.sending) {
+      if (keep) keepInDraft(session, text);
+      return false;
+    }
+    return keep ? this.#resend(session, text) : this.#send(session, text, [], 'retry');
+  }
+
+  /** A kept text again (its continuation after the trust gate). */
+  async #resend(session: LiveSession, text: string): Promise<boolean> {
+    session.pending = 'retry';
+    try {
+      return await this.#send(session, text, [], 'kept');
+    } finally {
+      session.pending = null;
+    }
   }
 
   editDraft(id: SessionId, text: string): void {
@@ -910,8 +953,12 @@ export class SessionsStore {
     resume: () => Promise<unknown>,
     sessionId: SessionId | null = null,
     worktreeId: WorktreeId | null = null,
+    cancelled: (() => void) | null = null,
   ): void {
+    // A gate that was open is replaced: what it would have kept is kept now.
+    this.#trustCancelled?.();
     this.#afterTrust = resume;
+    this.#trustCancelled = cancelled;
     this.trust = { projectId, sessionId, worktreeId, status: null, error: null, busy: true, then };
     void call(() => this.#trustStatus(projectId, sessionId, worktreeId)).then((result) => {
       if (this.trust?.projectId !== projectId) return;
@@ -959,6 +1006,7 @@ export class SessionsStore {
     }
     const resume = this.#afterTrust;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
     await resume?.();
     return true;
@@ -995,15 +1043,19 @@ export class SessionsStore {
     }
     const resume = this.#afterTrust;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
     await resume?.();
     return true;
   }
 
-  /** Cancel: nothing starts; the draft stays where it was. */
+  /** Cancel: nothing starts; the draft stays where it was, and a text typed elsewhere joins it. */
   cancelTrust(): void {
+    const cancelled = this.#trustCancelled;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
+    cancelled?.();
   }
 
   // -------------------------------------------------------------------------------------
