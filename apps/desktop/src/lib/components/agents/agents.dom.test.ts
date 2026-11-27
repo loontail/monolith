@@ -380,8 +380,9 @@ describe('"Stop all"', () => {
     for (const key of ['a1', 'a2', 'b1'])
       expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
     expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
-    // Everything stops already: nothing is left to stop.
+    // Everything stops already: nothing is left to stop, and the focus is on the list's first row.
     expect(document.querySelector('[data-agents-stop-all]')).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-agent-row]'));
   });
 
   it('stands in the list’s header only, not over one agent, command or schedule', async () => {

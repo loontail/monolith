@@ -17,6 +17,7 @@
   import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, ui } from '$lib/stores';
+  import { focusPanelButton } from '../shell/panel';
   import type { PanelContext } from '../shell/registry';
   import StopAllDialog, { type StopRow } from './StopAllDialog.svelte';
 
@@ -47,6 +48,15 @@
     open = true;
   }
 
+  /** "Stop all" is gone once all it asked about stops: the focus goes to the list's first row. */
+  function focusBack(): boolean {
+    if (document.querySelector('[data-agents-stop-all]')) return true;
+    const first = document.querySelector<HTMLElement>('[data-agent-row]');
+    if (first) first.focus({ preventScroll: true });
+    else void focusPanelButton('agents');
+    return false;
+  }
+
   function stop() {
     const live = session;
     if (!live) return Promise.resolve({ sent: 0, failed: 0, error: null });
@@ -63,4 +73,5 @@
   rows={asked.rows}
   onstop={stop}
   onclose={() => (open = false)}
+  {focusBack}
 />
