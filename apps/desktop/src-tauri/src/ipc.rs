@@ -448,6 +448,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git_profiles::profiles::git_profiles_list,
             crate::git_profiles::repos::git_identity,
             crate::git_profiles::repos::git_project_identities,
+            crate::git_profiles::repos::git_clone_profile,
             crate::git_profiles::profiles::git_profile_remove_plan,
             crate::git_profiles::hosts::git_host_options,
             crate::git_profiles::hosts::git_host_check,

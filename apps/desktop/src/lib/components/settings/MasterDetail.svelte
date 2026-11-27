@@ -110,20 +110,22 @@
 </script>
 
 {#snippet rows()}
+  <!-- Beside the list of tabs, which holds tabs only. -->
+  {#if loading && items.length === 0}
+    <Late>
+      <div class="px-2.5 py-3" data-master-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
+    </Late>
+  {/if}
   <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
   <div
     bind:this={list}
     role="tablist"
     aria-orientation="vertical"
     aria-label={label}
+    aria-busy={loading && items.length === 0 ? 'true' : undefined}
     class="mb-px grid gap-px"
     {onkeydown}
   >
-    {#if loading && items.length === 0}
-      <Late>
-        <div class="px-2.5 py-3" data-master-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
-      </Late>
-    {/if}
     {#each items as entry (entry.id)}
       {@const on = entry.id === chosen?.id}
       {#snippet picture()}{@render mark?.(entry)}{/snippet}

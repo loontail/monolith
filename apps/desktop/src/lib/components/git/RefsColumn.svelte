@@ -6,11 +6,11 @@
   import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
   import { Archive, Branch, Cloud, Folder, GitPullRequest, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
+  import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openWorktree } from '$lib/git/open';
   import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { ui } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
@@ -75,9 +75,31 @@
     if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
-    // The sign-in is made in Settings, Git profiles.
-    else if (row.kind === 'prsSignIn') ui.openSettings();
+    else if (row.kind === 'prsSignIn') signIn(row.scope);
     else if (row.kind === 'more') open = new Set([...open, row.group]);
+  }
+
+  /**
+   * Connect a host for the repository's profile, at the remote the requests come from (git-profiles.md
+   * 2.2); a sign-in that may not list them starts on an access token.
+   */
+  function signIn(scope: boolean) {
+    const remotes = repo.detail?.remotes ?? [];
+    const hostId = repo.prs?.hostId ?? null;
+    // The list is of the branch's remote, else origin, else the only one (as the core reads it).
+    const named = (name: string | undefined) => remotes.find((r) => r.name === name);
+    const remote =
+      remotes.find((r) => hostId !== null && r.hostId === hostId) ??
+      named(repo.detail?.upstream?.remote) ??
+      named('origin') ??
+      (remotes.length === 1 ? remotes[0] : undefined);
+    const identity = gitProfiles.identityOf(repo);
+    gitProfiles.signIn(identity?.profileId ?? null, {
+      ...(remote?.kind ? { kind: remote.kind } : {}),
+      ...(remote ? { address: remote.pushAddress ?? remote.address } : {}),
+      repo: repo.id,
+      ...(scope ? { method: 'token' as const } : {}),
+    });
   }
 
   /** What the row is for. */
