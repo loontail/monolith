@@ -201,7 +201,7 @@ export const scenes = {
       await signInAs(page, 'Work');
       await page.locator('[data-browser-blocked]').click();
       await page.locator('[data-browser-site-popover]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...SITE, ...SITE_BUTTON },
   }),
@@ -273,7 +273,7 @@ export const scenes = {
       await arrived(page);
       await page.locator('[data-browser-web]').click();
       await page.locator('[data-browser-site-group="wants"]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...SITE },
   }),
