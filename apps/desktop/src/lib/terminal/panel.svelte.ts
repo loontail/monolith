@@ -31,6 +31,9 @@ export interface ShellTab {
   error: string | null;
 }
 
+/** What a shell the user starts takes before the panel measured itself (it resizes when shown). */
+const UNMEASURED: TerminalSize = { cols: 100, rows: 8 };
+
 /** Starts a tab's shell at a size. */
 type StartShell = (size: TerminalSize) => Promise<Result<ShellHandle>>;
 
@@ -66,8 +69,10 @@ export class ShellPanelStore {
    * or, when its shell ended or did not start, its Restart.
    */
   wantsFocus = $state(false);
-  /** What a new shell starts with; the panel keeps it up to date while it is on screen. */
-  size: TerminalSize = { cols: 100, rows: 8 };
+  /** What a new shell starts with: the panel's body, measured while it is on screen; null before. */
+  #size: TerminalSize | null = null;
+  /** The core's shells that wait for the panel's first measure (`openStarted`). */
+  #measuring: (() => void)[] = [];
 
   // The views' sources and input gates: class instances, kept out of the reactive state
   // (a view reads them once, when it mounts).
@@ -92,6 +97,17 @@ export class ShellPanelStore {
 
   get active(): ShellTab | undefined {
     return this.tab(this.activeTab);
+  }
+
+  /** What a new shell starts with. */
+  get size(): TerminalSize {
+    return this.#size ?? UNMEASURED;
+  }
+
+  /** The panel measured its body on screen: new shells start at that size. */
+  measured(size: TerminalSize): void {
+    this.#size = size;
+    for (const go of this.#measuring.splice(0)) go();
   }
 
   tab(id: string | null): ShellTab | undefined {
@@ -192,7 +208,9 @@ export class ShellPanelStore {
   /**
    * A tab whose shell the core starts with a command line of its own (a new worktree's setup,
    * git-profiles.md 6.16), after the shells a UI reload left. The panel opens, the focus stays where
-   * it is and a terminal the user types in stays on screen. Restart runs `command` again.
+   * it is and a terminal the user types in stays on screen. Restart runs `command` again. Its first
+   * output is at the panel's width: the shell starts once the panel measured itself, which the first
+   * opening does after its chunk was loaded.
    */
   async openStarted(label: string, command: StartCommand): Promise<void> {
     const port = this.#deps.port();
@@ -209,6 +227,7 @@ export class ShellPanelStore {
     } finally {
       this.#coming -= 1;
     }
+    if (this.#size === null) await new Promise<void>((go) => this.#measuring.push(go));
     await this.#launch(id);
   }
 
