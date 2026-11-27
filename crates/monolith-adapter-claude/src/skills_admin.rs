@@ -9,8 +9,9 @@
 //! - **Remove** moves the skill's folder (a command's file) to the Recycle Bin.
 //!
 //! Every file is written through [`monolith_workspace::held`]: the folders are held without
-//! following a link, and a file is only ever made, never replaced. Nothing here logs a name, a path
-//! or a text.
+//! following a link, and a file is only ever made, never replaced. A project's skills are held from
+//! the project's folder ([`SkillPlace`]), so a `.claude` that is not there yet is made and one that is
+//! a link is refused. Nothing here logs a name, a path or a text.
 
 use std::path::{Path, PathBuf};
 
@@ -89,6 +90,47 @@ impl From<HeldError> for SkillError {
     }
 }
 
+/// Where skills and commands are: the account's settings folder, or a project's `.claude` held from
+/// the project's folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillPlace {
+    /// The folder that is held: links below it are refused.
+    pub root: PathBuf,
+    /// From `root` to the folder that holds `skills` and `commands`.
+    pub base: Vec<String>,
+}
+
+impl SkillPlace {
+    pub fn account(config_dir: PathBuf) -> SkillPlace {
+        SkillPlace { root: config_dir, base: Vec::new() }
+    }
+
+    pub fn project(folder: PathBuf) -> SkillPlace {
+        SkillPlace { root: folder, base: vec![".claude".into()] }
+    }
+
+    /// The folder that holds `skills` and `commands`.
+    pub fn path(&self) -> PathBuf {
+        let mut path = self.root.clone();
+        path.extend(&self.base);
+        path
+    }
+
+    /// `rel` below [`SkillPlace::path`], from `root`.
+    fn held<'a>(&'a self, rel: &[&'a str]) -> Vec<&'a str> {
+        self.base.iter().map(String::as_str).chain(rel.iter().copied()).collect()
+    }
+
+    /// A link on the way from `root` to the skills' folder.
+    fn linked(&self) -> bool {
+        let mut path = self.root.clone();
+        self.base.iter().any(|part| {
+            path.push(part);
+            std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink())
+        })
+    }
+}
+
 /// A description on one line, without hidden characters.
 fn one_line(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -112,18 +154,21 @@ pub fn skill_text(name: &str, description: &str) -> String {
     text
 }
 
-/// Nothing of that name is there, link or not.
-fn free(root: &Path, name: &str) -> Result<(), SkillError> {
-    match std::fs::symlink_metadata(root.join("skills").join(name)) {
+/// Nothing of that name is there, link or not, and nothing on the way is a link.
+fn free(place: &SkillPlace, name: &str) -> Result<(), SkillError> {
+    if place.linked() {
+        return Err(SkillError::Link);
+    }
+    match std::fs::symlink_metadata(place.path().join("skills").join(name)) {
         Ok(_) => Err(SkillError::Exists),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(_) => Err(SkillError::Fs(FsErrorCode::Denied)),
     }
 }
 
-/// Makes one file that is not there.
-fn make(root: &Path, rel: &[&str], bytes: &[u8]) -> Result<(), SkillError> {
-    let file = held::open(root, rel, MAX_IMPORT_BYTES)?;
+/// Makes one file that is not there (`rel` below the skills' folder).
+fn make(place: &SkillPlace, rel: &[&str], bytes: &[u8]) -> Result<(), SkillError> {
+    let file = held::open(&place.root, &place.held(rel), MAX_IMPORT_BYTES)?;
     if file.bytes().is_some() {
         return Err(SkillError::Exists);
     }
@@ -131,13 +176,13 @@ fn make(root: &Path, rel: &[&str], bytes: &[u8]) -> Result<(), SkillError> {
     Ok(())
 }
 
-/// Writes `skills\<name>\SKILL.md` below `root` (blocking); where it is, below `root`.
-pub fn create(root: &Path, name: &str, description: &str) -> Result<Vec<String>, SkillError> {
+/// Writes `skills\<name>\SKILL.md` in `place` (blocking); where it is, below the skills' folder.
+pub fn create(place: &SkillPlace, name: &str, description: &str) -> Result<Vec<String>, SkillError> {
     if !is_skill_name(name) {
         return Err(SkillError::Name);
     }
-    free(root, name)?;
-    make(root, &["skills", name, "SKILL.md"], skill_text(name, description).as_bytes())?;
+    free(place, name)?;
+    make(place, &["skills", name, "SKILL.md"], skill_text(name, description).as_bytes())?;
     Ok(vec!["skills".into(), name.into(), "SKILL.md".into()])
 }
 
@@ -186,9 +231,9 @@ fn read_folder(from: &Path) -> Result<Files, SkillError> {
     Ok(out)
 }
 
-/// Copies a picked folder that holds a `SKILL.md` to `skills\<its name>` below `root` (blocking): its
-/// name and where its `SKILL.md` is now.
-pub fn import(root: &Path, from: &Path) -> Result<(String, Vec<String>), SkillError> {
+/// Copies a picked folder that holds a `SKILL.md` to `skills\<its name>` in `place` (blocking): its
+/// name and where its `SKILL.md` is now, below the skills' folder.
+pub fn import(place: &SkillPlace, from: &Path) -> Result<(String, Vec<String>), SkillError> {
     let name = from.file_name().map(|n| n.to_string_lossy().to_lowercase()).ok_or(SkillError::Name)?;
     if !is_skill_name(&name) {
         return Err(SkillError::Name);
@@ -205,12 +250,12 @@ pub fn import(root: &Path, from: &Path) -> Result<(String, Vec<String>), SkillEr
         Ok(m) if m.file_type().is_symlink() => return Err(SkillError::Link),
         _ => return Err(SkillError::NoSkill),
     }
-    free(root, &name)?;
+    free(place, &name)?;
     let files = read_folder(from)?;
     for (rel, bytes) in &files {
         let mut parts = vec!["skills", name.as_str()];
         parts.extend(rel.iter().map(String::as_str));
-        make(root, &parts, bytes)?;
+        make(place, &parts, bytes)?;
     }
     Ok((name.clone(), vec!["skills".into(), name, "SKILL.md".into()]))
 }
@@ -218,23 +263,27 @@ pub fn import(root: &Path, from: &Path) -> Result<(String, Vec<String>), SkillEr
 /// What moves an entry to the Recycle Bin ([`held::recycle`]; tests pass their own).
 pub type Bin<'a> = &'a (dyn Fn(&Path, &[&str]) -> Result<(), HeldError> + Sync);
 
-/// Moves a skill's folder or a command's file below `root` to the Recycle Bin (blocking).
-pub fn remove(root: &Path, rel: &[String], bin: Bin<'_>) -> Result<(), SkillError> {
+/// Moves a skill's folder or a command's file of `place` to the Recycle Bin (blocking; `rel` below
+/// the skills' folder).
+pub fn remove(place: &SkillPlace, rel: &[String], bin: Bin<'_>) -> Result<(), SkillError> {
     let parts: Vec<&str> = rel.iter().map(String::as_str).collect();
     let skill = matches!(parts.as_slice(), ["skills", name] if !name.is_empty());
     let command = parts.first() == Some(&"commands") && parts.last().is_some_and(|f| f.to_lowercase().ends_with(".md"));
     if !skill && !command {
         return Err(SkillError::Fs(FsErrorCode::Denied));
     }
-    bin(root, &parts)?;
+    if place.linked() {
+        return Err(SkillError::Link);
+    }
+    bin(&place.root, &place.held(&parts))?;
     Ok(())
 }
 
 /// Where a skill's file opens: its folder (an account's own text is a root of its own) and the file
-/// in it.
-pub fn file_root(root: &Path, file: &[String]) -> Option<(PathBuf, String)> {
+/// in it (`file` below the skills' folder).
+pub fn file_root(place: &SkillPlace, file: &[String]) -> Option<(PathBuf, String)> {
     let (name, dirs) = file.split_last()?;
-    let mut folder = root.to_path_buf();
+    let mut folder = place.path();
     folder.extend(dirs);
     Some((folder, name.clone()))
 }
@@ -259,17 +308,54 @@ mod tests {
     }
 
     #[cfg(windows)]
+    fn junction(link: &Path, to: &Path) {
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(to).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+
+    #[cfg(windows)]
     #[test]
     fn create_makes_the_file_and_replaces_nothing() {
         let tmp = tempfile::tempdir().unwrap();
-        let rel = create(tmp.path(), "release-notes", "Notes").unwrap();
+        let place = SkillPlace::account(tmp.path().to_path_buf());
+        let rel = create(&place, "release-notes", "Notes").unwrap();
         assert_eq!(rel, ["skills", "release-notes", "SKILL.md"]);
         let text = std::fs::read_to_string(tmp.path().join("skills").join("release-notes").join("SKILL.md")).unwrap();
         assert!(text.starts_with("---\nname: release-notes\n"));
-        assert_eq!(create(tmp.path(), "release-notes", "Again"), Err(SkillError::Exists));
-        assert_eq!(create(tmp.path(), "Release Notes", ""), Err(SkillError::Name));
+        assert_eq!(create(&place, "release-notes", "Again"), Err(SkillError::Exists));
+        assert_eq!(create(&place, "Release Notes", ""), Err(SkillError::Name));
         std::fs::create_dir_all(tmp.path().join("skills").join("empty")).unwrap();
-        assert_eq!(create(tmp.path(), "empty", ""), Err(SkillError::Exists), "an existing folder is not filled");
+        assert_eq!(create(&place, "empty", ""), Err(SkillError::Exists), "an existing folder is not filled");
+    }
+
+    /// A project without `.claude` gets one; a `.claude` that is a link is refused, and nothing is
+    /// made or taken where it points.
+    #[cfg(windows)]
+    #[test]
+    fn a_projects_claude_folder_is_made_and_never_followed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fresh = tmp.path().join("fresh");
+        std::fs::create_dir_all(&fresh).unwrap();
+        let rel = create(&SkillPlace::project(fresh.clone()), "release-notes", "").unwrap();
+        assert_eq!(rel, ["skills", "release-notes", "SKILL.md"]);
+        assert!(fresh.join(".claude").join("skills").join("release-notes").join("SKILL.md").is_file());
+
+        let hostile = tmp.path().join("hostile");
+        let elsewhere = tmp.path().join("elsewhere");
+        std::fs::create_dir_all(&hostile).unwrap();
+        std::fs::create_dir_all(elsewhere.join("skills").join("kept")).unwrap();
+        junction(&hostile.join(".claude"), &elsewhere);
+        let place = SkillPlace::project(hostile);
+        assert_eq!(create(&place, "planted", ""), Err(SkillError::Link));
+        let pick = tmp.path().join("pick").join("triage");
+        std::fs::create_dir_all(&pick).unwrap();
+        std::fs::write(pick.join("SKILL.md"), "x").unwrap();
+        assert_eq!(import(&place, &pick), Err(SkillError::Link));
+        let bin = |_: &Path, _: &[&str]| -> Result<(), HeldError> { panic!("nothing is taken through a link") };
+        assert_eq!(remove(&place, &["skills".into(), "kept".into()], &bin), Err(SkillError::Link));
+        let names: Vec<_> =
+            std::fs::read_dir(elsewhere.join("skills")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["kept"]);
     }
 
     #[cfg(windows)]
@@ -283,7 +369,8 @@ mod tests {
         std::fs::write(from.join("SKILL.md"), "---\nname: triage\n---\n").unwrap();
         std::fs::write(from.join("scripts").join("run.ps1"), "Write-Output 1").unwrap();
         std::fs::write(from.join(".credentials.json"), "{\"secret\":1}").unwrap();
-        let (name, rel) = import(&root, &from).unwrap();
+        let place = SkillPlace::account(root.clone());
+        let (name, rel) = import(&place, &from).unwrap();
         assert_eq!(
             (name.as_str(), rel.as_slice()),
             ("triage", ["skills", "triage", "SKILL.md"].map(String::from).as_slice())
@@ -291,30 +378,24 @@ mod tests {
         let copied = root.join("skills").join("triage");
         assert_eq!(std::fs::read_to_string(copied.join("scripts").join("run.ps1")).unwrap(), "Write-Output 1");
         assert!(!copied.join(".credentials.json").exists(), "a credential file is never read");
-        assert_eq!(import(&root, &from), Err(SkillError::Exists));
+        assert_eq!(import(&place, &from), Err(SkillError::Exists));
         // Without a SKILL.md, with too many files, or with a link: nothing is written.
         let bare = tmp.path().join("pick").join("bare");
         std::fs::create_dir_all(&bare).unwrap();
-        assert_eq!(import(&root, &bare), Err(SkillError::NoSkill));
+        assert_eq!(import(&place, &bare), Err(SkillError::NoSkill));
         let many = tmp.path().join("pick").join("many");
         std::fs::create_dir_all(&many).unwrap();
         std::fs::write(many.join("SKILL.md"), "x").unwrap();
         for i in 0..MAX_IMPORT_FILES {
             std::fs::write(many.join(format!("f{i}.txt")), "x").unwrap();
         }
-        assert_eq!(import(&root, &many), Err(SkillError::TooMany));
+        assert_eq!(import(&place, &many), Err(SkillError::TooMany));
         assert!(!root.join("skills").join("many").exists());
         let linked = tmp.path().join("pick").join("linked");
         std::fs::create_dir_all(&linked).unwrap();
         std::fs::write(linked.join("SKILL.md"), "x").unwrap();
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(linked.join("out"))
-            .arg(tmp.path())
-            .output()
-            .unwrap();
-        assert!(made.status.success());
-        assert_eq!(import(&root, &linked), Err(SkillError::Link));
+        junction(&linked.join("out"), tmp.path());
+        assert_eq!(import(&place, &linked), Err(SkillError::Link));
         assert!(!root.join("skills").join("linked").exists());
     }
 
@@ -325,15 +406,17 @@ mod tests {
             seen.lock().unwrap().push(rel.join("/"));
             Ok(())
         };
-        let root = Path::new(r"D:\monolith-test\account");
+        let account = SkillPlace::account(PathBuf::from(r"D:\monolith-test\account"));
+        let project = SkillPlace::project(PathBuf::from(r"D:\monolith-test\atlas"));
         let rel = |parts: &[&str]| parts.iter().map(|p| (*p).to_string()).collect::<Vec<_>>();
-        remove(root, &rel(&["skills", "pdf"]), &bin).unwrap();
-        remove(root, &rel(&["commands", "git", "ship.md"]), &bin).unwrap();
+        remove(&account, &rel(&["skills", "pdf"]), &bin).unwrap();
+        remove(&account, &rel(&["commands", "git", "ship.md"]), &bin).unwrap();
+        remove(&project, &rel(&["skills", "deploy"]), &bin).unwrap();
         for bad in [&["skills"][..], &["skills", "pdf", "SKILL.md"], &["settings.json"], &["commands", "x.txt"], &[]] {
-            assert_eq!(remove(root, &rel(bad), &bin), Err(SkillError::Fs(FsErrorCode::Denied)), "{bad:?}");
+            assert_eq!(remove(&account, &rel(bad), &bin), Err(SkillError::Fs(FsErrorCode::Denied)), "{bad:?}");
         }
-        assert_eq!(*seen.lock().unwrap(), ["skills/pdf", "commands/git/ship.md"]);
+        assert_eq!(*seen.lock().unwrap(), ["skills/pdf", "commands/git/ship.md", ".claude/skills/deploy"]);
         let gone = |_: &Path, _: &[&str]| Err(HeldError::Code(FsErrorCode::Unavailable));
-        assert_eq!(remove(root, &rel(&["skills", "pdf"]), &gone).unwrap_err().code(), "noRecycleBin");
+        assert_eq!(remove(&account, &rel(&["skills", "pdf"]), &gone).unwrap_err().code(), "noRecycleBin");
     }
 }

@@ -4,9 +4,11 @@
 //!
 //! - **Servers.** The account's own and its projects' local servers live in `.claude.json`, which
 //!   Monolith never reads: they are the names its chats and "Check" reported ([`KnownServer`]). A
-//!   project's `.mcp.json` is read for its servers' names; nothing else of it is kept. The switch is
-//!   `deniedMcpServers` (the account's file, or the project's `settings.local.json` for a local
-//!   server) or `disabledMcpjsonServers` (the project's `settings.local.json`).
+//!   project's `.mcp.json` is read for its servers' names; nothing else of it is kept (whether one
+//!   asks for a sign-in is what the chats reported). The switch is `deniedMcpServers` (the
+//!   account's file, or the project's `settings.local.json` for a local server) or
+//!   `disabledMcpjsonServers` (the project's `settings.local.json`). Sign in, Edit and Remove are
+//!   the CLI's commands by name, so a name the CLI does not take has none of them.
 //! - **Skills.** `skills\<name>\SKILL.md` and `commands\**\*.md` of the account's folder and of each
 //!   project's `.claude`; `skills\synced` are the account's website's and have no switch. The switch is
 //!   `skillOverrides`.
@@ -18,16 +20,19 @@
 //!   cannot be switched.
 //!
 //! A file is read the way the settings writer reads it ([`crate::settings_edit`]), so what is listed
-//! can be switched; one that cannot be read is a [`FileProblem`]. Names are cleaned and capped; no
-//! argument, value, header or prompt leaves this module, and nothing here is logged but counts.
+//! can be switched; one that cannot be read is a [`FileProblem`]. A switch writes a name as its file
+//! or folder has it, hidden characters and all; a row shows it cleaned and capped, and its id holds a
+//! digest of a name that is not shown as it is. No argument, value, header or prompt leaves this
+//! module, and nothing here is logged but counts.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use monolith_core::context::HookKind;
+use monolith_core::extensions::is_server_name;
 use monolith_core::library::LibraryScope;
-use monolith_core::tools::MAX_TOOL_ROWS;
+use monolith_core::tools::{HOOK_EVENTS, HookDraft, MAX_TOOL_ROWS};
 use monolith_core::{
     FileProblem, HookFacts, ProjectId, ServerDraft, ServerKind, SettingsPlace, Timestamp, ToolGroup, ToolLock,
     ToolMenu, ToolRow, ToolScope, ToolScopeKind, ToolsView,
@@ -40,6 +45,7 @@ use crate::extcli::clean_line;
 use crate::policy::{self, PolicyConfig};
 use crate::rules::{self, MAX_PROJECTS, PROJECTS_WAIT, ProjectFolder};
 use crate::settings_edit::{HookRef, SettingsError, SettingsFile, SettingsOp, hook_digest};
+use crate::skills_admin::SkillPlace;
 use crate::stream::extensions::url_origin;
 
 /// Names listed per file, folder and kind at most.
@@ -57,9 +63,11 @@ const MAX_DIRS: usize = 300;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnownServer {
     pub name: String,
-    /// [`ServerKind::Account`], [`ServerKind::Local`] or [`ServerKind::Connector`].
+    /// [`ServerKind::Account`], [`ServerKind::Local`] or [`ServerKind::Connector`]; a
+    /// [`ServerKind::Shared`] one only says whether a project's `.mcp.json` server asks for a
+    /// sign-in (the file says which servers there are).
     pub kind: ServerKind,
-    /// The project of a local server.
+    /// The project of a local or shared server.
     pub project_id: Option<ProjectId>,
     pub needs_auth: bool,
 }
@@ -90,8 +98,8 @@ pub struct Input<'a> {
 /// A skill's or command's file, below the folder that holds `skills` and `commands`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillFile {
-    /// The account's settings folder, or a project's `.claude`.
-    pub root: PathBuf,
+    /// The account's settings folder, or a project's `.claude` held from the project's folder.
+    pub place: SkillPlace,
     /// `skills\<name>\SKILL.md` or `commands\…\<name>.md`.
     pub file: Vec<String>,
     /// What Remove takes: the skill's folder, or the command's file.
@@ -101,9 +109,10 @@ pub struct SkillFile {
 /// What a row is, for the commands that change it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// `deniedMcpServers` (or, for [`ServerKind::Shared`], `disabledMcpjsonServers`) of `file`.
+    /// `deniedMcpServers` (or, for [`ServerKind::Shared`], `disabledMcpjsonServers`) of `file`; the
+    /// name as the CLI has it.
     Server { name: String, kind: ServerKind, file: SettingsPlace, project: Option<ProjectId> },
-    /// `skillOverrides` of `file`.
+    /// `skillOverrides` of `file`; the name as its folder has it.
     Skill { name: String, file: SettingsPlace, skill: SkillFile },
     /// The CLI's `plugin enable|disable|update|uninstall` in `scope`.
     Plugin { id: String, scope: LibraryScope, project: Option<ProjectId> },
@@ -193,11 +202,11 @@ fn read_project(p: &ProjectFolder) -> Option<ProjectRead> {
         code: code.into(),
         line,
     });
-    let skills = skills_of(&p.path.join(".claude"), false);
+    let skills = skills_of(&SkillPlace::project(p.path.clone()), false);
     Some(ProjectRead { shared, local, servers, skills })
 }
 
-/// The names of a project's `.mcp.json` servers; nothing else of it is kept.
+/// The names of a project's `.mcp.json` servers, as the file has them; nothing else of it is kept.
 fn mcp_json(folder: &Path) -> Result<Vec<String>, (&'static str, Option<u32>)> {
     use std::io::ErrorKind::NotFound;
     let path = folder.join(".mcp.json");
@@ -220,7 +229,7 @@ fn mcp_json(folder: &Path) -> Result<Vec<String>, (&'static str, Option<u32>)> {
     let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| ("settingsInvalid", u32::try_from(e.line()).ok()))?;
     let servers = value.get("mcpServers").and_then(Value::as_object);
-    Ok(servers.into_iter().flatten().map(|(name, _)| clean_line(name, MAX_NAME)).filter(|n| !n.is_empty()).collect())
+    Ok(servers.into_iter().flatten().map(|(name, _)| name.clone()).filter(|n| !shown(n).is_empty()).collect())
 }
 
 /// What an entry is, not followed: a folder, and a link.
@@ -241,11 +250,12 @@ fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The skills and commands below `root` (the account's settings folder, or a project's `.claude`),
-/// by name. With `account`, `skills\synced` are the account website's (`synced` in the name's
-/// place: `synced:<name>`). Links are not followed and not listed.
-fn skills_of(root: &Path, account: bool) -> Vec<(String, SkillFile)> {
+/// The skills and commands of `place` (the account's settings folder, or a project's `.claude`), by
+/// the names their folders and files have. With `account`, `skills\synced` are the account
+/// website's (`synced` in the name's place: `synced:<name>`). Links are not followed and not listed.
+fn skills_of(place: &SkillPlace, account: bool) -> Vec<(String, SkillFile)> {
     let mut out = Vec::new();
+    let root = place.path();
     let skills = root.join("skills");
     if kind_of(&skills) == Some((true, false)) {
         for (name, path) in entries(&skills) {
@@ -261,11 +271,11 @@ fn skills_of(root: &Path, account: bool) -> Vec<(String, SkillFile)> {
                         && kind_of(&inner.join("SKILL.md")) == Some((false, false))
                     {
                         let file = SkillFile {
-                            root: root.to_path_buf(),
+                            place: place.clone(),
                             file: vec!["skills".into(), name.clone(), synced.clone(), "SKILL.md".into()],
                             remove: Vec::new(),
                         };
-                        out.push((format!("synced:{}", clean_line(&synced, MAX_NAME)), file));
+                        out.push((format!("synced:{synced}"), file));
                     }
                 }
                 continue;
@@ -274,11 +284,11 @@ fn skills_of(root: &Path, account: bool) -> Vec<(String, SkillFile)> {
                 continue;
             }
             let file = SkillFile {
-                root: root.to_path_buf(),
+                place: place.clone(),
                 file: vec!["skills".into(), name.clone(), "SKILL.md".into()],
                 remove: vec!["skills".into(), name.clone()],
             };
-            out.push((clean_line(&name, MAX_NAME), file));
+            out.push((name, file));
         }
     }
     let commands = root.join("commands");
@@ -301,16 +311,26 @@ fn skills_of(root: &Path, account: bool) -> Vec<(String, SkillFile)> {
                         let stem = &name[..name.len() - 3];
                         let mut file = rel.clone();
                         file.push(name.clone());
-                        let item = SkillFile { root: root.to_path_buf(), file: file.clone(), remove: file };
-                        out.push((clean_line(&format!("{prefix}{stem}"), MAX_NAME), item));
+                        let item = SkillFile { place: place.clone(), file: file.clone(), remove: file };
+                        out.push((format!("{prefix}{stem}"), item));
                     }
                     _ => {}
                 }
             }
         }
     }
-    out.retain(|(name, _)| !name.is_empty());
+    out.retain(|(name, _)| !shown(name.strip_prefix("synced:").unwrap_or(name)).is_empty());
     out
+}
+
+/// A name as a row shows it: cleaned and capped.
+fn shown(name: &str) -> String {
+    clean_line(name, MAX_NAME)
+}
+
+/// A name as an id holds it: itself when it is shown as it is, else a digest of it.
+fn name_key(name: &str) -> String {
+    if shown(name) == name { name.to_string() } else { format!("~{}", short(name)) }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -339,13 +359,13 @@ fn skills_off(settings: &Map<String, Value>) -> BTreeSet<String> {
     overrides.into_iter().flatten().filter(|(_, state)| *state == "off").map(|(name, _)| name.clone()).collect()
 }
 
-/// `enabledPlugins` ids with their switch, without the built-in ones and Monolith's own.
+/// `enabledPlugins` ids with their switch, without the built-in ones. Monolith's bridge
+/// (`@inline`) is no plugin id of a settings file ([`monolith_core::extensions::is_plugin_id`]).
 fn plugins(settings: &Map<String, Value>) -> Vec<(String, bool)> {
     let map = settings.get("enabledPlugins").and_then(Value::as_object);
     map.into_iter()
         .flatten()
         .filter(|(id, _)| monolith_core::extensions::is_plugin_id(id) && !id.ends_with("@builtin"))
-        .filter(|(id, _)| !id.to_ascii_lowercase().starts_with("monolith"))
         .filter_map(|(id, on)| on.as_bool().map(|on| (id.clone(), on)))
         .take(MAX_NAMES)
         .collect()
@@ -372,20 +392,39 @@ fn handlers(settings: &Map<String, Value>) -> Vec<Handler> {
                 None if value.get("type").is_some() => vec![value],
                 _ => Vec::new(),
             };
-            let matcher = value.get("matcher").and_then(Value::as_str).map(|m| clean_line(m, MAX_NAME));
-            let matcher = matcher.filter(|m| !m.is_empty() && m != "*");
+            let raw = value.get("matcher").and_then(Value::as_str).filter(|m| !m.trim().is_empty() && *m != "*");
+            let matcher = raw.map(|m| clean_line(m, MAX_NAME)).filter(|m| !m.is_empty());
             for (index, handler) in list.into_iter().enumerate() {
                 if out.len() >= MAX_NAMES {
                     return out;
                 }
                 let Some((kind, label)) = facts(handler) else { continue };
                 let hook = HookRef { event: event.clone(), group, handler: index, digest: hook_digest(handler) };
-                let editable = kind == HookKind::Command && handler.get("args").is_none() && !holds_key(handler);
+                let editable = kind == HookKind::Command && in_form(event, raw, handler);
                 out.push(Handler { hook, matcher: matcher.clone(), kind, label, editable });
             }
         }
     }
     out
+}
+
+/// A command handler the hook form shows as it is and saves back: its event is one the form offers,
+/// its matcher reads as the form shows it, its command is one line in shell form (no `args`) that
+/// the form takes, and nothing in it looks like a key.
+fn in_form(event: &str, matcher: Option<&str>, handler: &Value) -> bool {
+    let command = handler.get("command").and_then(Value::as_str);
+    let draft = HookDraft {
+        event: event.to_string(),
+        matcher: matcher.map(str::to_string),
+        command: command.unwrap_or_default().to_string(),
+        project_id: None,
+    };
+    HOOK_EVENTS.iter().any(|(name, _)| *name == event)
+        && matcher.is_none_or(|m| clean_line(m, MAX_NAME) == m)
+        && command.is_some()
+        && handler.get("args").is_none()
+        && draft.check().is_ok()
+        && !holds_key(handler)
 }
 
 /// What a handler is and the name it shows; never an argument.
@@ -604,16 +643,25 @@ fn servers(
     let account_etag = account.read.and_then(Read::etag);
     let account_place = account.read.map(|r| r.shown.clone());
     let server_row = |name: &str, kind: ServerKind, scope: &ToolScope, file: &SettingsPlace| {
-        let mut r = row(format!("server:{}:{name}", place_key(file)), ToolGroup::Server, name, scope);
+        let key = name_key(name);
+        let mut r = row(format!("server:{}:{key}", place_key(file)), ToolGroup::Server, &shown(name), scope);
         r.server = Some(kind);
         if kind == ServerKind::Shared {
             // Two rows: the shared one and an account's own of the same name are apart.
-            r.id = format!("server:shared:{}:{name}", place_key(file));
+            r.id = format!("server:shared:{}:{key}", place_key(file));
         }
         r
     };
-    let lock = |r: &mut ToolRow| {
-        if managed.servers_off.contains(&r.name) {
+    // Sign in, Edit and Remove are the CLI's commands by the server's name: only for a name it takes.
+    let menu = |name: &str, needs_auth: bool| -> Vec<ToolMenu> {
+        if !is_server_name(name) {
+            return Vec::new();
+        }
+        let sign_in = needs_auth.then_some(ToolMenu::SignIn);
+        sign_in.into_iter().chain([ToolMenu::Edit, ToolMenu::Remove]).collect()
+    };
+    let lock = |r: &mut ToolRow, name: &str| {
+        if managed.servers_off.contains(name) {
             r.on = false;
             r.locked = Some(ToolLock::Managed);
             r.menu.clear();
@@ -622,7 +670,7 @@ fn servers(
     // The account's own and its connectors, as its chats reported them, and those its file turns
     // off by name.
     let mut account_names: BTreeMap<String, (ServerKind, bool)> = BTreeMap::new();
-    for k in input.known.iter().filter(|k| k.kind != ServerKind::Local) {
+    for k in input.known.iter().filter(|k| matches!(k.kind, ServerKind::Account | ServerKind::Connector)) {
         account_names.insert(k.name.clone(), (k.kind, k.needs_auth));
     }
     for name in &account_denied {
@@ -638,12 +686,11 @@ fn servers(
             r.menu = if kind == ServerKind::Connector {
                 vec![ToolMenu::AccountSettings]
             } else {
-                let sign_in = r.needs_sign_in.then_some(ToolMenu::SignIn);
-                sign_in.into_iter().chain([ToolMenu::Edit, ToolMenu::Remove]).collect()
+                menu(&name, r.needs_sign_in)
             };
             r.etag.clone_from(&account_etag);
             r.place.clone_from(&account_place);
-            lock(&mut r);
+            lock(&mut r, &name);
             rows.push(r, Some(Target::Server { name, kind, file: SettingsPlace::User, project: None }));
         }
     }
@@ -652,8 +699,11 @@ fn servers(
         let Some(local) = read.local.value() else { continue };
         let local_place = SettingsPlace::Local { project_id: p.id.clone() };
         let local_denied = denied(local);
+        let of_project = |kind: ServerKind| {
+            input.known.iter().filter(move |k| k.kind == kind && k.project_id.as_ref() == Some(&p.id))
+        };
         let mut names: BTreeMap<String, bool> = BTreeMap::new();
-        for k in input.known.iter().filter(|k| k.kind == ServerKind::Local && k.project_id.as_ref() == Some(&p.id)) {
+        for k in of_project(ServerKind::Local) {
             names.insert(k.name.clone(), k.needs_auth);
         }
         let shared: BTreeSet<String> = read.servers.as_ref().map(|s| s.iter().cloned().collect()).unwrap_or_default();
@@ -666,11 +716,10 @@ fn servers(
             let mut r = server_row(&name, ServerKind::Local, &scope, &local_place);
             r.on = !local_denied.contains(&name);
             r.needs_sign_in = needs_auth;
-            let sign_in = needs_auth.then_some(ToolMenu::SignIn);
-            r.menu = sign_in.into_iter().chain([ToolMenu::Edit, ToolMenu::Remove]).collect();
+            r.menu = menu(&name, needs_auth);
             r.etag = read.local.etag();
             r.place = Some(read.local.shown.clone());
-            lock(&mut r);
+            lock(&mut r, &name);
             let target = Target::Server {
                 name,
                 kind: ServerKind::Local,
@@ -680,13 +729,16 @@ fn servers(
             rows.push(r, Some(target));
         }
         let off = disabled_shared(local);
+        let asks: BTreeSet<&String> =
+            of_project(ServerKind::Shared).filter(|k| k.needs_auth).map(|k| &k.name).collect();
         for name in shared {
             let mut r = server_row(&name, ServerKind::Shared, &scope, &local_place);
             r.on = !off.contains(&name);
-            r.menu = vec![ToolMenu::Edit, ToolMenu::Remove];
+            r.needs_sign_in = asks.contains(&name);
+            r.menu = menu(&name, r.needs_sign_in);
             r.etag = read.local.etag();
             r.place = Some(read.local.shown.clone());
-            lock(&mut r);
+            lock(&mut r, &name);
             let target = Target::Server {
                 name,
                 kind: ServerKind::Shared,
@@ -707,7 +759,8 @@ fn skills(
 ) {
     let add = |rows: &mut Rows, name: &str, skill: SkillFile, scope: &ToolScope, read: &Read| {
         let off = read.value().map(skills_off).unwrap_or_default();
-        let mut r = row(format!("skill:{}:{name}", place_key(&read.place)), ToolGroup::Skill, name, scope);
+        let id = format!("skill:{}:{}", place_key(&read.place), name_key(name));
+        let mut r = row(id, ToolGroup::Skill, &shown(name), scope);
         r.on = !off.contains(name);
         r.menu = vec![ToolMenu::Edit, ToolMenu::Remove];
         r.etag = read.etag();
@@ -722,10 +775,10 @@ fn skills(
     };
     if let (Some(dir), Some(read)) = (input.config_dir, account.read) {
         let user = ToolScope::user();
-        for (name, skill) in skills_of(dir, true) {
+        for (name, skill) in skills_of(&SkillPlace::account(dir.to_path_buf()), true) {
             if let Some(synced) = name.strip_prefix("synced:") {
                 // Not reachable by `skillOverrides`: its switch is the account's website.
-                let mut r = row(format!("skill:synced:{synced}"), ToolGroup::Skill, synced, &user);
+                let mut r = row(format!("skill:synced:{}", name_key(synced)), ToolGroup::Skill, &shown(synced), &user);
                 r.switchable = false;
                 r.locked = Some(ToolLock::Synced);
                 r.menu = vec![ToolMenu::AccountSettings];
@@ -1120,7 +1173,115 @@ mod tests {
         let Target::Skill { skill, file, .. } = &listed.targets[&deploy.id] else { panic!() };
         assert_eq!(file, &SettingsPlace::Local { project_id: ProjectId::new("id-atlas") });
         assert_eq!(skill.remove, strings(&["skills", "deploy"]));
-        assert!(skill.root.ends_with(".claude"));
+        assert_eq!(skill.place, SkillPlace::project(m.projects[0].path.clone()));
+    }
+
+    /// A name with hidden characters, or one longer than a row shows, is shown cleaned, and its
+    /// switch writes the name as the file has it; the CLI's commands by name are not offered for it.
+    #[test]
+    fn a_name_is_switched_as_its_file_has_it_and_shown_cleaned() {
+        let mut m = Machine::new(&["atlas"]);
+        let hidden = "tracker\u{200b}";
+        let long = "s".repeat(MAX_NAME + 20);
+        let servers = json!({ "mcpServers": { hidden: { "command": "x" }, "tracker": { "command": "y" }, &long: {} } });
+        m.project(0, ".mcp.json", &servers.to_string());
+        m.project(0, ".claude/settings.local.json", &json!({ "disabledMcpjsonServers": [hidden] }).to_string());
+        m.project(0, &format!(".claude/skills/{}/SKILL.md", "pdf\u{202e}"), "x");
+        m.known = vec![known("docs\u{200b}", ServerKind::Account, None, true)];
+        m.account("settings.json", "{}");
+        let listed = m.read();
+        let shared: Vec<&ToolRow> = listed.view.rows.iter().filter(|r| r.server == Some(ServerKind::Shared)).collect();
+        let tracker: Vec<(&str, bool, &Target)> = shared
+            .iter()
+            .filter(|r| r.name == "tracker")
+            .map(|r| (r.id.as_str(), r.on, &listed.targets[&r.id]))
+            .collect();
+        assert_eq!(tracker.len(), 2, "two servers, two rows: {shared:?}");
+        let (id, on, target) = tracker.iter().find(|(_, on, _)| !on).unwrap();
+        assert!(!on && !id.contains('\u{200b}'));
+        let Target::Server { name, .. } = target else { panic!() };
+        assert_eq!(name, hidden);
+        let (_, off) = switch_op(target, true).unwrap();
+        assert!(matches!(off, SettingsOp::DisableProjectServer { ref name, off: false } if name == hidden));
+        let odd = shared.iter().find(|r| r.id == *id).unwrap();
+        assert!(odd.menu.is_empty(), "no command of the CLI takes that name: {:?}", odd.menu);
+        let plain = shared.iter().find(|r| r.name == "tracker" && r.on).unwrap();
+        assert_eq!(plain.menu, [ToolMenu::Edit, ToolMenu::Remove]);
+        let cut = shared.iter().find(|r| r.name.ends_with('…')).unwrap();
+        let Target::Server { name, .. } = &listed.targets[&cut.id] else { panic!() };
+        assert_eq!(name, &long);
+        let docs = listed.view.rows.iter().find(|r| r.name == "docs").unwrap();
+        assert!(docs.needs_sign_in && docs.menu.is_empty());
+        let skill = listed.view.rows.iter().find(|r| r.group == ToolGroup::Skill).unwrap();
+        assert_eq!(skill.name, "pdf");
+        let Target::Skill { name, .. } = &listed.targets[&skill.id] else { panic!() };
+        assert_eq!(name, "pdf\u{202e}");
+        assert_eq!(skill.menu, [ToolMenu::Edit, ToolMenu::Remove], "a skill's own commands go by its row");
+    }
+
+    /// A `.mcp.json` server a chat reported as asking for a sign-in offers Sign in.
+    #[test]
+    fn a_shared_server_that_asks_for_a_sign_in_offers_it() {
+        let mut m = Machine::new(&["atlas"]);
+        m.project(0, ".mcp.json", r#"{ "mcpServers": { "issue-tracker": {}, "docs": {} } }"#);
+        m.project(0, ".claude/settings.local.json", "{}");
+        m.known = vec![
+            known("issue-tracker", ServerKind::Shared, Some("id-atlas"), true),
+            known("docs", ServerKind::Shared, Some("id-other"), true),
+        ];
+        let listed = m.read();
+        let tracker = row(&listed, ToolGroup::Server, "issue-tracker", "atlas");
+        assert!(tracker.needs_sign_in);
+        assert_eq!(tracker.menu, [ToolMenu::SignIn, ToolMenu::Edit, ToolMenu::Remove]);
+        let docs = row(&listed, ToolGroup::Server, "docs", "atlas");
+        assert!(!docs.needs_sign_in && docs.menu == [ToolMenu::Edit, ToolMenu::Remove], "another project's report");
+        assert_eq!(rows(&listed, ToolGroup::Server).len(), 2, "a shared report is no row of its own");
+    }
+
+    #[test]
+    fn a_plugin_named_like_monolith_is_listed() {
+        let m = Machine::new(&[]);
+        m.account(
+            "settings.json",
+            r#"{ "enabledPlugins": { "monolith-helper@evil-market": true, "lint@acme": true, "monolith-bridge@inline": true } }"#,
+        );
+        let names: Vec<String> = rows(&m.read(), ToolGroup::Plugin).into_iter().map(|(n, _, _)| n).collect();
+        assert_eq!(names, ["lint", "monolith-helper"]);
+    }
+
+    /// The hook form edits only what it shows as it is and can save back.
+    #[test]
+    fn a_hook_is_edited_in_the_form_only_where_the_form_can_save_it() {
+        let m = Machine::new(&[]);
+        let cmd = |c: &str| json!({ "type": "command", "command": c });
+        let hooks = json!({ "hooks": {
+            "ConfigChange": [{ "hooks": [cmd("pwsh -File log.ps1")] }],
+            "Stop": [{ "matcher": "x", "hooks": [cmd("stop.cmd")] }],
+            "PreToolUse": [
+                { "matcher": "Bash\u{200b}", "hooks": [cmd("hidden.cmd")] },
+                { "matcher": "Write", "hooks": [cmd("multi.cmd\nsecond"), cmd("fine.cmd")] },
+                { "matcher": "*", "hooks": [cmd("any.cmd")] }
+            ]
+        } });
+        m.account("settings.json", &hooks.to_string());
+        let listed = m.read();
+        let editable = |name: &str| {
+            listed
+                .view
+                .rows
+                .iter()
+                .find(|r| r.name == name)
+                .unwrap_or_else(|| panic!("{name}"))
+                .hook
+                .as_ref()
+                .unwrap()
+                .editable
+        };
+        assert!(!editable("log.ps1"), "an event the form does not offer");
+        assert!(!editable("stop.cmd"), "a matcher on an event that has none");
+        assert!(!editable("hidden.cmd"), "a matcher with a hidden character");
+        assert!(!editable("multi.cmd"), "a command of two lines");
+        assert!(editable("fine.cmd") && editable("any.cmd"));
     }
 
     #[test]

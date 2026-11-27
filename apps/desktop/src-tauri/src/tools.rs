@@ -598,7 +598,7 @@ pub(crate) async fn remove(
                 _ => layer_part("skills", &name),
             };
             let gone = async move {
-                blocking(move || skills_admin::remove(&skill.root, &skill.remove, bin).map_err(skill_refused)).await
+                blocking(move || skills_admin::remove(&skill.place, &skill.remove, bin).map_err(skill_refused)).await
             };
             own_change(rt, project.as_ref(), Expected::Parts(vec![part]), gone).await?;
             tracing::info!(profile = %profile_id, by = by.command(), "a skill went to the Recycle Bin");
@@ -739,30 +739,31 @@ pub(crate) async fn save_hook(
     Ok(vec![file.clone(), to])
 }
 
-/// Where a new skill goes: the account's settings folder, or the project's `.claude`.
-fn skill_root(
+/// Where a new skill goes: the account's settings folder, or the project's `.claude` (held from the
+/// project's folder: made when it is not there, refused when it is a link).
+fn skill_place(
     rt: &Runtime,
     profile: &Profile,
     project_id: Option<&ProjectId>,
-) -> Result<(PathBuf, Option<Project>), CommandError> {
+) -> Result<(SkillPlace, Option<Project>), CommandError> {
     match project_id {
         None => {
             let dir = rt.adapter.account_config_dir(profile).ok_or_else(|| refused(SettingsError::NotFound))?;
-            Ok((dir, None))
+            Ok((SkillPlace::account(dir), None))
         }
         Some(id) => {
             let project =
                 rt.db()?.get_project(id)?.ok_or_else(|| CommandError::not_found(format!("no project {id}")))?;
-            Ok((project.path.join(".claude"), Some(project)))
+            Ok((SkillPlace::project(project.path.clone()), Some(project)))
         }
     }
 }
 
 /// The trust report's places a new skill of a project is: the skill, and the folders a new
 /// `.claude` comes with.
-fn new_skill_parts(root: &Path, name: &str) -> Vec<Vec<String>> {
+fn new_skill_parts(place: &SkillPlace, name: &str) -> Vec<Vec<String>> {
     let mut parts = vec![layer_part("skills", name)];
-    if !root.is_dir() {
+    if !place.path().is_dir() {
         for sub in ["commands", "agents", "output-styles", "rules", "workflows"] {
             parts.push(vec!["layers".into(), "0".into(), sub.into()]);
         }
@@ -777,18 +778,17 @@ fn shown_skill(
     ws: &Workspace,
     paths: &monolith_core::Paths,
     project: Option<&Project>,
-    root: &Path,
+    place: &SkillPlace,
     file: &[String],
 ) -> Result<ShownFile, CommandError> {
     if let Some(project) = project {
         let roots = build_roots(rt, ws, paths, &WsScope::Project(project.id.clone()))?;
         let found = roots.into_iter().find(|r| r.kind == RootKind::Project);
         let root_info = found.ok_or_else(|| refused(SettingsError::Denied))?;
-        let mut rel = vec![".claude".to_string()];
-        rel.extend(file.iter().cloned());
+        let rel: Vec<&str> = place.base.iter().chain(file).map(String::as_str).collect();
         return Ok(ShownFile { root: root_info, path: rel.join("/") });
     }
-    let (folder, name) = skills_admin::file_root(root, file).ok_or_else(|| refused(SettingsError::NotFound))?;
+    let (folder, name) = skills_admin::file_root(place, file).ok_or_else(|| refused(SettingsError::NotFound))?;
     let spec = RootSpec { kind: RootKind::Account, path: folder, scope: "account".into(), read_only: false };
     let root_info: RootInfo = ws.add_root(spec).map_err(crate::workspace::fs_error)?;
     Ok(ShownFile { root: root_info, path: name })
@@ -826,16 +826,16 @@ pub async fn tools_skill_create(
         let (rt, id, project_id) = (Arc::clone(&rt), profile_id.clone(), project_id.clone());
         blocking(move || {
             let profile = account(&rt, &id)?;
-            let (root, project) = skill_root(&rt, &profile, project_id.as_ref())?;
-            Ok((profile, root, project))
+            let (place, project) = skill_place(&rt, &profile, project_id.as_ref())?;
+            Ok((profile, place, project))
         })
         .await?
     };
     check_own_setup(&profile, own_setup_confirmed)?;
     let expected = Expected::Parts(new_skill_parts(&root, &name));
     let make = {
-        let (root, name) = (root.clone(), name.clone());
-        async move { blocking(move || skills_admin::create(&root, &name, &description).map_err(skill_refused)).await }
+        let (place, name) = (root.clone(), name.clone());
+        async move { blocking(move || skills_admin::create(&place, &name, &description).map_err(skill_refused)).await }
     };
     let file = own_change(&rt, project_id.as_ref(), expected, make).await?;
     tracing::info!(profile = %profile_id, by = by.command(), "a skill was made");
@@ -872,7 +872,7 @@ pub async fn tools_skill_import(
         let (rt, id, project_id) = (Arc::clone(&rt), profile_id.clone(), project_id.clone());
         blocking(move || {
             let profile = account(&rt, &id)?;
-            let (root, _) = skill_root(&rt, &profile, project_id.as_ref())?;
+            let (root, _) = skill_place(&rt, &profile, project_id.as_ref())?;
             Ok((profile, root))
         })
         .await?
@@ -926,7 +926,7 @@ pub async fn tools_open_file(
                 let project = project
                     .map(|id| rt.db()?.get_project(&id)?.ok_or_else(|| CommandError::not_found("no project")))
                     .transpose()?;
-                shown_skill(&rt, &ws, &paths, project.as_ref(), &skill.root, &skill.file).map(Some)
+                shown_skill(&rt, &ws, &paths, project.as_ref(), &skill.place, &skill.file).map(Some)
             })
             .await
         }
@@ -972,6 +972,7 @@ pub async fn tools_server_read(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use std::path::Path;
     use std::sync::Mutex;
 
     use monolith_core::ToolGroup;
@@ -1289,7 +1290,7 @@ mod tests {
         let v = rows(&s).await;
         let deploy = row(&v, ToolGroup::Skill, "deploy");
         remove(&s.rt, &by(), &s.profile.id, &deploy.id, None, false, &fake_bin).await.unwrap();
-        assert_eq!(*SEEN.lock().unwrap(), ["skills/deploy"]);
+        assert_eq!(*SEEN.lock().unwrap(), [".claude/skills/deploy"]);
         assert!(!skill.exists());
         assert!(s.trusted(), "the skill was Monolith's own removal");
     }
