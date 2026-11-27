@@ -108,12 +108,16 @@
   });
 
   // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
-  // read, and the checkout that holds the file is kept up to date while the tab shows.
+  // read, and the checkout that holds the file is kept up to date while the tab shows. What the
+  // reading changes in the Git state is not this effect's: read as its own, a watch that starts
+  // anew would start it again, and again, and the window would stop answering.
   $effect(() => {
     const project = tab.projectId;
     if (!visible || !project || !modes.includes('diff')) return;
-    void git.ensure(project);
-    return git.attach(project);
+    return untrack(() => {
+      void git.ensure(project);
+      return git.attach(project);
+    });
   });
   $effect(() => {
     if (!visible || !doc || !modes.includes('diff')) return;

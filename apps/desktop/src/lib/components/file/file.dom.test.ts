@@ -23,6 +23,7 @@ import FileBlame from './FileBlame.svelte';
 import FileDiff from './FileDiff.svelte';
 import FilePopover from './FilePopover.svelte';
 import FileStrip from './FileStrip.svelte';
+import FileTab from './FileTab.svelte';
 import FindBar from './FindBar.svelte';
 import GitState from './GitState.svelte';
 
@@ -192,6 +193,39 @@ describe('the find bar', () => {
     await settle();
     expect(document.activeElement).toBe(field());
     findWords.text = '';
+  });
+});
+
+describe('the tab of a file', () => {
+  it('keeps its one watch of the project’s Git while what Git reads changes', async () => {
+    const calls = { watch: 0, unwatch: 0 };
+    useGitApi(
+      fakeGitApi({
+        gitWatch: () => gitOk(++calls.watch),
+        gitUnwatch: () => {
+          calls.unwatch++;
+          return gitOk(null);
+        },
+      }),
+    );
+    // An effect that followed what Git reads would attach again and again without end (and the
+    // window would stop answering): the twentieth attach ends the case instead.
+    const attach = git.attach.bind(git);
+    let attaches = 0;
+    vi.spyOn(git, 'attach').mockImplementation((id, need) => {
+      if (++attaches > 20) throw new Error('the tab attaches without end');
+      return attach(id, need);
+    });
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    mountOf(FileTab, { tab, visible: true });
+    await settle();
+    const before = { ...calls };
+    expect(before.watch - before.unwatch, 'the tab watches').toBe(1);
+    // The list is read again: the tab neither lets its watch go nor starts another.
+    await git.rescan('p1');
+    await settle();
+    expect(calls).toEqual(before);
   });
 });
 
