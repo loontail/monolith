@@ -1,6 +1,6 @@
 # CT-4 Settings, Tools and Add
 
-Branch `task/ct-4`: main 93e93169 (FE-1 landed) and `task/fe-3`, `task/ct-1` merged in (both not on main yet). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.7, 2.8, 6.10 and the CT-4 package of section 8; plan R1, R2, R12, R20. Contracts: [extensions.md](../design/extensions.md) "Library", [permissions.md](../design/permissions.md).
+Branch `task/ct-4`: main a3a44263 (GT-3 landed) and `task/ct-1` 04456ed1, `task/fe-3` 48685a28 merged in (both not on main yet). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.7, 2.8, 6.10 and the CT-4 package of section 8; plan R1, R2, R12, R20. Contracts: [extensions.md](../design/extensions.md) "Library", [permissions.md](../design/permissions.md).
 
 ## What is built
 
@@ -32,11 +32,17 @@ Branch `task/ct-4`: main 93e93169 (FE-1 landed) and `task/fe-3`, `task/ct-1` mer
 - `settings-tools` asked for the deleted `library` mock. A plugin option's field cut "Empty keeps the saved value" (200 to 240 px).
 - Earlier merges had lost main's BT-05 banner and limits tests and three ui-debt removals; restored.
 
+## Review step 1: main, CT-1 and FE-3 again
+
+- `task/ct-1` 04456ed1 (it holds main a3a44263: GT-3, SH-3, SH-4) and `task/fe-3` 48685a28 merged. Kept from both sides: `chats_search` beside `context`; SH-3's `Notices`, `SearchDialog`, no-core page and `openLogs` with FE-3's `files` (no `untitled` store, no `UntitledDialog`); GT-3's `git-prompt` and `git-publish` mock values with FE-3's `draft`; CT-1's `context` mock and account roots in `pickedRoot`; `ui-debt.json` 109 files. The FE-3 files and `git/open.ts` (GT-3's `openPr` through the browser with FE-3's `openDiff` and `openConflict`) are `task/fe-3`'s. `lib/workspace/gitDiff.ts`, which an earlier merge made, is gone. `rules.test.ts` no longer lists the deleted library's `CatalogTab` and `RegistryBrowser`.
+- Bindings regenerated after each merge (the second changed nothing). `check.ps1 -Fast`: 8 PASS. `cargo test -p monolith-desktop --lib` 637 passed, 1 ignored; adapter-claude 390, core, store, workspace (all test files); runtime-tests `settings_tools`, `library_mcp`, `library`. Vitest over tools, settings, file, context, workspace, git, stores, dev, shell, chat and the rules: 95 files and 941 tests, `--project dom` 26 files and 270 tests. `node --test scripts/*.test.mjs` 79 passed.
+- Nothing of this package waited for FE-3 beyond its guarded save: a project's settings file that Tools opens is FE-3's guarded file (Ctrl+S only, strip 7).
+
 ## Deviations
 
 1. Rows are ordered by name, then scope (spec 2.7); the picture orders them otherwise.
 2. The guarded names are the code's: `settings_files::edit(`, `.adapter.ext_change(`, `.park_hook(`, `skills_admin::{create,import,remove}(` in place of the spec's `.settings.apply(`, `.adapter.tools_set(`, `.adapter.skills_admin(`.
-3. Merge of main with FE-1: the file tab keeps FE-3's Diff and Blame hosts; FE-1's interim Diff and Blame (keys through lines, Create repository, its two DOM tests and the `file-diff-norepo` scene) are not carried; `hasDiff` moved to `lib/workspace/gitDiff.ts`. FE-1's narrow chip and Merge label are kept.
+3. The file tab, its Diff and Blame hosts, the Git views and `scripts/ui/file.mjs` are FE-3's as `task/fe-3` holds them (it has main with FE-1); `hasDiff` is FE-3's `lib/git/diff/changed.ts`.
 4. The ellipsis of a row is Lucide's (2.5 px dots); the reference draws 1.5 px. A DS icon, left as it is.
 
 ## Not verified
