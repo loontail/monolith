@@ -13,7 +13,7 @@ Date: 2026-11-25, synced 2026-11-27. Branch `task/gp-4` on `main` 5314e26a, wher
 
 ## How it was checked
 
-After the review fixes of 2026-11-27 (13 findings: 12 fixed, the 13th, the worktree card's raw reason, is one fix with the dialogs' words):
+After the review fixes of 2026-11-27 (14 findings, all fixed; the two about the worktree card's raw reason by one change):
 
 | What | Result |
 |---|---|
