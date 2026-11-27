@@ -100,6 +100,11 @@
         <ContextMenu.Item keys="Enter" onselect={() => open(entry)}>
           {t('git.menu.openDiff')}
         </ContextMenu.Item>
+        {#if entry.submodule === null}
+          <ContextMenu.Item onselect={() => repo.open(source(entry), 'history')}>
+            {t('git.menu.history')}
+          </ContextMenu.Item>
+        {/if}
         <ContextMenu.Item onselect={() => void repo.act({ op: 'restoreFrom', commit, path: entry.path })}>
           {t('git.menu.restore')}
         </ContextMenu.Item>

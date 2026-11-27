@@ -23,7 +23,9 @@ import {
   type PrList,
   type RefsView,
   type RepoChange,
+  type Picks,
   type RepoDetail,
+  type RepoLevel,
   type RepoView,
   type SwitchTarget,
 } from './api';
@@ -45,10 +47,17 @@ import { stripOf, type StripState } from './strip';
 /** What the Git tab shows on its right. */
 export type Selection = { kind: 'work' } | { kind: 'commit'; id: string } | { kind: 'stash'; oid: string };
 
+/** What the centre shows of a file: its diff, who wrote its lines, or the commits that changed it. */
+export type CentreMode = 'diff' | 'blame' | 'history';
+
 /** A file in place of the graph. */
 export interface Centre {
   readonly source: DiffSource;
+  readonly mode: CentreMode;
 }
+
+/** Where a view of a checkout shows: a tree of files only needs its files, without counts. */
+export type LookWhere = 'tab' | 'panel' | 'tree';
 
 /** A commit or a stash as it was read. */
 export interface CommitRead {
@@ -103,6 +112,8 @@ export class RepoState implements OpTarget {
   note = $state.raw<OpNote | null>(null);
   /** The submodules whose line was closed. */
   closed = $state('');
+  /** Counts up with every state that was read or that an operation gave: what shows of a file may be old. */
+  version = $state(0);
 
   #moves = $state.raw<readonly Move[]>([]);
   #draft = $state('');
@@ -118,6 +129,9 @@ export class RepoState implements OpTarget {
   /* eslint-disable svelte/prefer-svelte-reactivity */
   #looks = 0;
   #tabs = 0;
+  #trees = 0;
+  /** What the last read asked for. */
+  #level: RepoLevel = 'full';
   #dirty = true;
   #readAt = 0;
   #prsAt = 0;
@@ -183,19 +197,30 @@ export class RepoState implements OpTarget {
   // ---- Freshness ----
 
   /** A view shows it: until it is gone the checkout is kept fresh. Call it in an effect. */
-  look(where: 'tab' | 'panel'): () => void {
+  look(where: LookWhere): () => void {
     return untrack(() => {
       this.#looks++;
       if (where === 'tab') this.#tabs++;
-      if (this.#dirty || this.#age() > FRESH_MS) void this.refresh();
+      if (where === 'tree') this.#trees++;
+      const less = where !== 'tree' && this.#level !== 'full';
+      if (this.#dirty || less || this.#age() > FRESH_MS) void this.refresh();
       else if (where === 'tab') void this.#tabReads();
       this.#watchWhileLost();
+      let released = false;
       return () => {
+        if (released) return;
+        released = true;
         this.#looks--;
         if (where === 'tab') this.#tabs--;
+        if (where === 'tree') this.#trees--;
         this.#watchWhileLost();
       };
     });
+  }
+
+  /** What a read asks for: a tree alone needs no counts. */
+  #wanted(): RepoLevel {
+    return this.#looks > this.#trees || this.#looks === 0 ? 'full' : 'files';
   }
 
   #age(): number {
@@ -292,12 +317,13 @@ export class RepoState implements OpTarget {
   async #once(kind: Read, fresh: boolean): Promise<boolean> {
     if (kind === 'detail') {
       this.loading = true;
+      const level = this.#wanted();
       const ends = this.#ends;
-      const r = await this.#ask(() => this.#deps.api.gitRepo(this.id, 'full'));
+      const r = await this.#ask(() => this.#deps.api.gitRepo(this.id, level));
       this.loading = false;
       // An operation ended while git was read: its answer is newer, and this read is done again.
       if (ends !== this.#ends) return true;
-      if (r.status === 'ok') this.take(r.data);
+      if (r.status === 'ok') this.take(r.data, level);
       else if (r.error.code !== 'cancelled') this.error = r.error;
     } else if (kind === 'refs') {
       const r = await this.#ask(() => this.#deps.api.gitRefs(this.id));
@@ -350,12 +376,14 @@ export class RepoState implements OpTarget {
   }
 
   /** A fresh state, read or from an operation. */
-  take(detail: RepoDetail): void {
+  take(detail: RepoDetail, level: RepoLevel = 'full'): void {
     const before = this.detail;
     this.detail = detail;
     this.error = null;
     this.#dirty = false;
+    this.#level = level;
     this.#readAt = this.#deps.now();
+    this.version++;
     this.#offer(detail);
     const { head } = detail.brief;
     const was = before?.brief.head;
@@ -653,8 +681,25 @@ export class RepoState implements OpTarget {
     this.reveal = { id };
   }
 
-  open(source: DiffSource): void {
-    this.centre = { source };
+  /** A file's diff, or who wrote its lines, or its history, in place of the graph. */
+  open(source: DiffSource, mode: CentreMode = 'diff'): void {
+    this.centre = { source, mode };
+  }
+
+  // ---- Lines of a file ----
+
+  /** Stages lines of a diff that was shown; `rev` says which. */
+  stageLines(source: DiffSource, rev: string, picks: Picks): Promise<OpResult | null> {
+    return this.act({ op: 'stageLines', source, rev, picks });
+  }
+
+  unstageLines(source: DiffSource, rev: string, picks: Picks): Promise<OpResult | null> {
+    return this.act({ op: 'unstageLines', source, rev, picks });
+  }
+
+  /** Puts lines back as they were; Undo brings them again. */
+  discardLines(source: DiffSource, rev: string, picks: Picks): Promise<OpResult | null> {
+    return this.act({ op: 'discardLines', source, rev, picks });
   }
 
   /** Esc: the graph again, then the uncommitted changes. False when both were there. */

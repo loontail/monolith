@@ -1066,7 +1066,8 @@ export type DiffLine =
 
 export interface DiffRowProps {
   row: DiffLine;
-  gutter?: 'both' | 'none';
+  /** The numbers drawn: both, one side's (a half of a split diff), or none. */
+  gutter?: 'both' | 'old' | 'new' | 'none';
   selected?: boolean;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;
