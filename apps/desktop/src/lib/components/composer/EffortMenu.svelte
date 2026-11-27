@@ -1,8 +1,8 @@
 <script lang="ts">
   // The effort chip and its menu (docs/design/redesign/chat.md 2.10): Default, the model's levels in
   // its order, and Ultracode last where the model has it. Picking a level turns Ultracode off. The
-  // chip says what the CLI applies; a level it caps says so in the tooltip. Not shown for a model
-  // without levels.
+  // chip says what the CLI applies ("Medium"); a picked level it caps says so in the tooltip ("High,
+  // capped"). Not shown for a model without levels.
   import { Button, Menu, Tip } from '$lib/components/ui';
   import { Gauge } from '$lib/components/ui/icons';
   import { EFFORT_LABEL } from '$lib/chat/composer';
@@ -52,14 +52,10 @@
   /** Picked, but the model does not have it: it stays off, and the chip says what applies. */
   let off = $derived(ultracode && !canUltracode);
   let applied = $derived(effective?.effort && effective.effort !== 'ultracode' ? effective.effort : null);
+  /** What the CLI applies, else what is picked. */
+  let shown = $derived(applied ?? effort);
   let label = $derived(
-    ultracode && !off
-      ? t('effort.ultracode')
-      : effort
-        ? t(EFFORT_LABEL[effort])
-        : applied
-          ? t(EFFORT_LABEL[applied])
-          : t('effort.default'),
+    ultracode && !off ? t('effort.ultracode') : shown ? t(EFFORT_LABEL[shown]) : t('effort.default'),
   );
   let gap = $derived(effortGap(effort, ultracode, effective ?? null));
   const width = composerWidth();
@@ -70,8 +66,8 @@
       ? t('composer.later')
       : off
         ? t('effort.ultracode.off')
-        : gap?.kind === 'capped' && gap.level !== 'ultracode'
-          ? t('effort.capped', { level: t(EFFORT_LABEL[gap.level]) })
+        : gap?.kind === 'capped' && effort
+          ? t('effort.capped', { level: t(EFFORT_LABEL[effort]) })
           : narrow
             ? label
             : '',

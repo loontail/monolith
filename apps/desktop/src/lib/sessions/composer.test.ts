@@ -285,6 +285,34 @@ describe('Ultracode where the running model does not have it (F8)', () => {
   });
 });
 
+describe('the effort chip says what the CLI applies (chat.md 2.10)', () => {
+  it('names the applied level, and the capped pick in its tooltip', () => {
+    const levels = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] });
+    const markup = show(EffortMenu, {
+      model: levels,
+      effort: 'high',
+      ultracode: false,
+      effective: { effort: 'medium', ultracode: false, ultracodeAvailable: false },
+      onpick: () => {},
+    });
+    const at = markup.indexOf('data-chip="effort"');
+    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at));
+    expect(chip).toContain('aria-label="Effort: Medium"');
+    expect(chip).toContain('aria-description="High, capped"');
+    expect(text(chip.slice(chip.indexOf('data-chip="effort"')))).toMatch(/Medium$/u);
+    // What the CLI applies is the pick: nothing to say.
+    const same = show(EffortMenu, {
+      model: levels,
+      effort: 'high',
+      ultracode: false,
+      effective: { effort: 'high', ultracode: false, ultracodeAvailable: false },
+      onpick: () => {},
+    });
+    expect(same).toContain('aria-label="Effort: High"');
+    expect(same).not.toContain('capped');
+  });
+});
+
 describe('the sent bubble matches its userPrompt by id', () => {
   it('binds each bubble to the id its send returned, also for the same words twice', async () => {
     let n = 0;
