@@ -466,7 +466,7 @@ All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing a
 | Component | Props | Looks |
 |---|---|---|
 | `Field` | `label`, `error?`, `hint?`, `for?`, children | stacked form: label base, gap 6, error 12.5 `error` with `role="alert"` |
-| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
+| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs' \| 'page'` (`page`: a page's title, with `bare="line"` renamed in place), `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
 | `SearchField` | `value` (bindable), `placeholder`, `size?: 'md' \| 'pop'` (30 / 34), `toggles?: Snippet`, `onclear?`, `onkeydown?` | `Input` with `search` 14; a clear button (`xs`) when not empty; `FieldToggle { label; pressed; text }` 24 x 22, radius 6, mono 12.5, `muted`, on `selected` + `fg` (Aa, ab, .*) |
 | `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `line-strong`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
 | `FilePick` | `accept`, `multiple`, `onpick(files)`, children (trigger) | hidden file input |
@@ -522,7 +522,7 @@ Scrim `--scrim`, grid-centred with padding 24 (no translate, so text stays sharp
 
 `ConfirmDialog { open; title; text?; confirm: { label; danger?; busy? }; cancelLabel?; onconfirm; oncancel; settleMs? }`.
 
-`Window { open; title; label; nav: Snippet; children; onclose }` (Settings): `min(1040px, 100vw - 48px)` x `min(720px, 100vh - 48px)`, `surface-ground`, 1 px `line-strong`, radius 14, `shadow-window`; left 216 `surface-side` with right line, padding 18 10, title `text-title` padding 2 10 16; right: top strip 48 with the close button (30, icon 17, padding 0 12), then the content. X, Esc and a click outside close.
+`Window { open; title; label; closeLabel?; nav: Snippet; children; onclose }` (Settings; `closeLabel` names the X, "Close" without it): `min(1040px, 100vw - 48px)` x `min(720px, 100vh - 48px)`, `surface-ground`, 1 px `line-strong`, radius 14, `shadow-window`; left 216 `surface-side` with right line, padding 18 10, title `text-title` padding 2 10 16; right: top strip 48 with the close button (30, icon 17, padding 0 12), then the content. X, Esc and a click outside close.
 
 #### Cards and rows
 
