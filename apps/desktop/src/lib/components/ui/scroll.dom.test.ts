@@ -32,7 +32,8 @@ describe('a region that scrolls', () => {
     if (typeof off === 'function') off();
   });
 
-  it('follows its text: a line that grows inside an inline child makes it one', async () => {
+  it('follows its text, once a frame: a line that grows inside an inline child makes it one', async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     const el = document.createElement('pre');
     const code = document.createElement('code');
     code.textContent = 'short';
@@ -41,12 +42,15 @@ describe('a region that scrolls', () => {
     const off = scrollStop(el);
     expect(el.hasAttribute('tabindex')).toBe(false);
     over = 300;
+    code.textContent = 'claude plugin install';
     code.textContent = 'claude plugin install deploy-helper@acme-tools --scope user --json';
-    await settle();
+    // Looked at with the next frame, not at each change.
+    expect(el.hasAttribute('tabindex')).toBe(false);
+    await frame();
     expect(el.getAttribute('tabindex')).toBe('0');
     over = 0;
     (code.firstChild as Text).data = 'short';
-    await settle();
+    await frame();
     expect(el.hasAttribute('tabindex')).toBe(false);
     if (typeof off === 'function') off();
   });
