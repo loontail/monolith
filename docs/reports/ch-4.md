@@ -94,3 +94,17 @@ Adapted to what the dependencies became:
 | Scenes over a UI build (`--launch=build`): `chat-menu`, `chat-menu-archived`, `chat-archive`, `chat-archive-ask`, `chat-archived` (both themes), `chat-export`, `chat-rename`, `chat-branch`, `preview-path-menu` | all get there; the menu of four items beside AS-2's chip, the archived menu and bar, the question listing the turn, the path menu with Add to message in a chat that takes messages |
 
 Still waiting: Compact now, Session details and Copy session id get their entry points with CT-1 (Context), which has not landed.
+
+## Integration on main 6723427e (2026-11-27)
+
+Main moved four times while the gate ran: GT-4 (`cc2d8ad7`), FE-4 (`16cb2b64`), AS-3 (`9c861235`) and GP-4 (`6723427e`) were merged in turn; GT-4 and GP-4 merged cleanly.
+
+Conflicts, both kept:
+- FE-4: `documents.ts` loses FE-4's removed office strings and CH-4's unused `preview.tree.open`; `ui-debt.json` keeps neither side's removed entries (FE-4's moved viewers and rewritten LSP views, CH-4's deleted worktree items), `max` 61. FE-4's viewers no longer use `paths.menu.defaultApp`, which `i18n/used.test.ts` (CH-4's `previews` check) found: deleted.
+- AS-3: `accounts.rs` and `accounts.ts` keep AS-3's Continue in strings and code and drop Continue in a terminal (its tests and `account.terminal.*`, plan R29); `HomeStore.launch`, now shared by the home composer and the hand-off, marks the new chat `loaded` (the branch's fix of "Loading…"); `accounts.md` keeps both deviations.
+- `bindings.ts` regenerated after each merge: no change. No store migration or ADR number was taken twice.
+
+| What | Result |
+|---|---|
+| The acceptance grep of chat.md CH-4 outside docs; "Archive after" | empty; empty |
+| `check.ps1` on `6e9ca311` | 12 passed, 0 failed, 0 skipped |
