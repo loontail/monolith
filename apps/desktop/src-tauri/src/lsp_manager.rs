@@ -5,16 +5,17 @@
 //! else; the source scan in the tests below checks it). Every other command is local. The
 //! downloads run in Rust; the webview never fetches and never supplies a hash or a path.
 //!
-//! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate) and the user's
-//! first-start confirmation for exactly that server, command line and folder (L16), recorded
-//! by the click-only `lsp_confirm_start`. Messages reach the webview on a raw channel (one
-//! LSP body per `ArrayBuffer`), lifecycle events on a second one.
+//! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate). The language's
+//! switch or its Install in Settings is the consent to run its server (ADR 0020 as amended by
+//! FE-4): a server starts in a trusted folder without a further question. Only a launch whose
+//! program (or a path argument) lies inside the folder itself is repository code (C10): it needs
+//! the user's confirmation of exactly that command line in that folder, recorded by the
+//! click-only `lsp_confirm_start` (the editor's Review). Messages reach the webview on a raw
+//! channel (one LSP body per `ArrayBuffer`), lifecycle events on a second one.
 //!
-//! W4-10 (the editor's client): the start gates live in [`start_host`], which counts every
-//! spawn (`LspState::spawns`) so the tests can show that nothing starts in an untrusted folder
-//! or before its confirmation; a launch whose program (or a path argument) lies inside the
-//! folder is repository code (C10) and says so (`projectLocal`), and its own fingerprint needs
-//! its own confirmation.
+//! The start gates live in [`start_host`], which counts every spawn (`LspState::spawns`) so the
+//! tests can show that nothing starts in an untrusted folder, nor from inside the folder before
+//! its confirmation.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -289,8 +290,11 @@ pub struct LaunchPreview {
     /// The user confirmed this exact launch in this folder.
     pub confirmed: bool,
     /// The program, or a path among its arguments, lies inside the folder: repository code
-    /// (C10). The dialog says so; its fingerprint is confirmed on its own.
+    /// (C10). Only such a launch is confirmed, each fingerprint on its own.
     pub project_local: bool,
+    /// It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
+    /// it is project-local and not confirmed yet.
+    pub needs_confirm: bool,
 }
 
 /// `program` or an absolute path argument lies inside `root` (compared case-insensitively,
@@ -335,19 +339,22 @@ fn preview(
     let fingerprint = launch.fingerprint();
     let key = confirm_key(&project, worktree.as_ref(), &launch.server);
     let trusted = crate::trust::require_trusted_in(rt, &project, worktree.as_ref()).is_ok();
+    let local = project_local(&launch, &root);
+    let confirmed = local && confirmed(rt, &key, &fingerprint);
     let preview = LaunchPreview {
-        confirmed: confirmed(rt, &key, &fingerprint),
+        confirmed,
         trusted,
         folder: root.display().to_string(),
-        project_local: project_local(&launch, &root),
+        project_local: local,
+        needs_confirm: local && !confirmed,
         fingerprint,
         launch,
     };
     Ok((preview, key, project, worktree, root))
 }
 
-/// The launch `lsp_start` would make for `language` in the folder, its trust and whether the
-/// user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+/// The launch `lsp_start` would make for `language` in the folder, its trust, and whether it
+/// waits for the user's Review (a program inside the folder). Local only; checks the managed
 /// executable's hash before its first start in this run.
 #[tauri::command]
 #[specta::specta]
@@ -362,9 +369,10 @@ pub async fn lsp_launch_preview(
     blocking(move || preview(&rt, &state, &language, &project_id, worktree_id.as_ref()).map(|p| p.0)).await
 }
 
-/// The user's first-start confirmation (a click, L16) for exactly the launch the dialog
-/// showed. Refused with `launchChanged` when the launch changed since, and with
-/// `trustRequired` while the folder is not trusted.
+/// The user's Start in the Review of a program inside the folder (a click, L16), for exactly the
+/// launch the dialog showed. Refused with `launchChanged` when the launch changed since, with
+/// `trustRequired` while the folder is not trusted, and with `notNeeded` for a launch from
+/// outside the folder, which needs no confirmation.
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_confirm_start(
@@ -397,11 +405,15 @@ pub(crate) fn confirm_start(
     if p.fingerprint != fingerprint {
         return Err(CommandError::refused("launchChanged", "the server's command line changed; review it again"));
     }
+    if !p.project_local {
+        return Err(CommandError::refused("notNeeded", "this server starts without a confirmation"));
+    }
     let record = ConfirmRecord { fingerprint, accepted_at: monolith_adapter_claude::session::now() };
     let value = serde_json::to_value(&record).map_err(|e| CommandError::invalid(e.to_string()))?;
     rt.store.setting_set(&key, &value)?;
-    tracing::info!(command = click.command(), server = %p.launch.server, "language server: first start confirmed");
+    tracing::info!(command = click.command(), server = %p.launch.server, "language server: program in the folder confirmed");
     p.confirmed = true;
+    p.needs_confirm = false;
     Ok(p)
 }
 
@@ -415,9 +427,10 @@ pub struct HostInfo {
     pub attached: bool,
 }
 
-/// The gates and the spawn behind `lsp_start`: the folder's trust, then the recorded
-/// confirmation of exactly this launch (L16), then one server per launch and folder. Every
-/// spawn is counted in `LspState::spawns`.
+/// The gates and the spawn behind `lsp_start`: the folder's trust, then, for a program inside the
+/// folder, the recorded confirmation of exactly this launch, then one server per launch and
+/// folder. The language's switch is the manager's (`resolve` refuses one that is off). Every spawn
+/// is counted in `LspState::spawns`.
 pub(crate) fn start_host(
     rt: &Runtime,
     state: &LspState,
@@ -428,10 +441,10 @@ pub(crate) fn start_host(
 ) -> Result<HostInfo, CommandError> {
     let (p, _, project, worktree, root) = preview(rt, state, language, project_id, worktree_id)?;
     crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
-    if !p.confirmed {
+    if p.needs_confirm {
         return Err(CommandError::refused(
             "confirmationNeeded",
-            format!("confirm starting {} in this folder first", p.launch.name),
+            format!("review the program {} would run from this folder first", p.launch.name),
         ));
     }
     let key = HostKey { server: format!("{}#{}", p.launch.server, p.fingerprint), root: root.clone() };
@@ -448,8 +461,9 @@ pub(crate) fn start_host(
 }
 
 /// Starts `language`'s server in the project (or worktree) folder, or attaches to the one
-/// running there. Refused with `trustRequired` until the folder is trusted and with
-/// `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+/// running there. Refused with `trustRequired` until the folder is trusted, and, for a program
+/// inside the folder, with `confirmationNeeded` until `lsp_confirm_start` recorded this exact
+/// launch.
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_start(
@@ -568,8 +582,9 @@ mod tests {
         assert_eq!(env, [("Path".to_string(), r"C:\Windows".to_string())]);
     }
 
-    // ---- The start gates (W4-10 Accept: no server starts in an untrusted folder or before
-    // its confirmation; a project-local server asks on its own) ----
+    // ---- The start gates (FE-4 Accept, files-editor.md 6.3: a trusted folder starts its server
+    // without a question; a program inside the folder asks for exactly its command line; an
+    // untrusted folder and a language that is off start nothing) ----
 
     struct NoSink;
     impl HostSink for NoSink {
@@ -643,7 +658,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_starts_before_trust_and_confirmation() {
+    fn a_trusted_folder_starts_its_server_without_a_question() {
         let w = world();
         marksman_in(&w, &w.tmp.path().join("bin"));
         let spawns = || w.lsp.spawns.load(Ordering::SeqCst);
@@ -651,22 +666,13 @@ mod tests {
         // An untrusted folder: refused, nothing spawned, and no confirmation can be recorded.
         assert_eq!(code(start(&w)).as_deref(), Some("trustRequired"));
         let p = seen(&w);
-        assert!(!p.trusted && !p.confirmed && !p.project_local);
+        assert!(!p.trusted && !p.confirmed && !p.project_local && !p.needs_confirm);
         assert_eq!(code(confirm(&w, p.fingerprint.clone())).as_deref(), Some("trustRequired"));
         assert_eq!(spawns(), 0);
 
-        // Trusted, not confirmed: still nothing.
+        // Trusted: the switch was the consent, it starts at once; a second start attaches.
         trust(&w);
-        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
-        assert_eq!(spawns(), 0);
-
-        // A confirmation of another command line does not count.
-        assert_eq!(code(confirm(&w, "0".repeat(64))).as_deref(), Some("launchChanged"));
-        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
-        assert_eq!(spawns(), 0);
-
-        // Confirmed: one spawn; a second start attaches to it.
-        confirm(&w, p.fingerprint).unwrap();
+        assert!(!seen(&w).needs_confirm);
         let first = start(&w).unwrap();
         assert!(!first.attached);
         assert_eq!(spawns(), 1);
@@ -674,17 +680,22 @@ mod tests {
         assert!(again.attached);
         assert_eq!(again.host_id, first.host_id);
         assert_eq!(spawns(), 1);
-
-        // Another program asks again before anything starts.
-        marksman_in(&w, &w.tmp.path().join("other"));
-        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
-        assert_eq!(spawns(), 1);
-        // Switched off it does not start at all, whatever was confirmed.
-        confirm(&w, seen(&w).fingerprint).unwrap();
-        w.lsp.manager.set_on(&UserClick::clicked("test"), "markdown", false, &test_env()).unwrap();
-        assert_eq!(code(start(&w)).as_deref(), Some("switchedOff"));
-        assert_eq!(spawns(), 1);
+        // Nothing to confirm for a program outside the folder, and nothing is recorded.
+        assert_eq!(code(confirm(&w, seen(&w).fingerprint)).as_deref(), Some("notNeeded"));
+        let key = confirm_key(&w.project, None, "marksman");
+        assert!(w.rt.store.setting_get(&key).unwrap().is_none());
         w.lsp.shutdown();
+    }
+
+    #[test]
+    fn a_language_that_is_off_never_asks_and_never_starts() {
+        let w = world();
+        trust(&w);
+        marksman_in(&w, &w.project.path.join("tools"));
+        w.lsp.manager.set_on(&UserClick::clicked("test"), "markdown", false, &test_env()).unwrap();
+        assert_eq!(code(preview(&w.rt, &w.lsp, "markdown", &w.project.id, None)).as_deref(), Some("switchedOff"));
+        assert_eq!(code(start(&w)).as_deref(), Some("switchedOff"));
+        assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -693,7 +704,6 @@ mod tests {
         trust(&w);
         let bin = w.tmp.path().join("bin");
         marksman_in(&w, &bin);
-        confirm(&w, seen(&w).fingerprint).unwrap();
         let ids: Vec<String> = std::thread::scope(|scope| {
             let threads: Vec<_> = (0..8)
                 .map(|_| {
@@ -711,20 +721,61 @@ mod tests {
     }
 
     #[test]
-    fn a_project_local_server_asks_on_its_own() {
+    fn a_program_inside_the_folder_asks_for_its_exact_command_line() {
         let w = world();
-        trust(&w);
-        // The user confirmed an outside server for this folder...
-        marksman_in(&w, &w.tmp.path().join("bin"));
-        let outside = seen(&w);
-        assert!(!outside.project_local);
-        confirm(&w, outside.fingerprint).unwrap();
-        // ...then PATH leads into the folder itself: repository code, its own question.
+        let spawns = || w.lsp.spawns.load(Ordering::SeqCst);
+        // PATH leads into the folder itself: repository code.
         marksman_in(&w, &w.project.path.join("tools"));
         let local = seen(&w);
-        assert!(local.project_local && !local.confirmed);
+        assert!(local.project_local && !local.confirmed && local.needs_confirm);
+        // Untrusted: refused, and its Review cannot be recorded either.
+        assert_eq!(code(start(&w)).as_deref(), Some("trustRequired"));
+        assert_eq!(code(confirm(&w, local.fingerprint.clone())).as_deref(), Some("trustRequired"));
+
+        trust(&w);
         assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
-        assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 0);
+        assert_eq!(spawns(), 0);
+        // A Review of another command line does not count.
+        assert_eq!(code(confirm(&w, "0".repeat(64))).as_deref(), Some("launchChanged"));
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 0);
+        // Its Start: recorded for exactly this launch, and it starts.
+        let p = confirm(&w, local.fingerprint).unwrap();
+        assert!(p.confirmed && !p.needs_confirm);
+        start(&w).unwrap();
+        assert_eq!(spawns(), 1);
+        w.lsp.shutdown();
+
+        // Another program in the folder asks again before anything starts.
+        marksman_in(&w, &w.project.path.join("other"));
+        let other = seen(&w);
+        assert!(other.needs_confirm);
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 1);
+        // Trust taken back and given again: the record went with it (trust.rs), so it asks again.
+        confirm(&w, other.fingerprint).unwrap();
+        crate::trust::forget(&w.rt, &w.project.id).unwrap();
+        trust(&w);
+        assert!(seen(&w).needs_confirm);
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 1);
+    }
+
+    #[test]
+    fn the_fingerprint_follows_program_and_arguments() {
+        let launch = |program: &str, args: &[&str]| ServerLaunch {
+            server: "x".into(),
+            name: "x".into(),
+            program: PathBuf::from(program),
+            args: args.iter().map(|a| (*a).to_string()).collect(),
+            env_additions: vec![],
+            version: None,
+            source: monolith_lsp_manager::launch::LaunchSource::Found,
+        };
+        let base = launch(r"C:\work\proj\x.exe", &["--stdio"]);
+        assert_eq!(base.fingerprint(), launch(r"C:\work\proj\x.exe", &["--stdio"]).fingerprint());
+        assert_ne!(base.fingerprint(), launch(r"C:\work\proj\y.exe", &["--stdio"]).fingerprint());
+        assert_ne!(base.fingerprint(), launch(r"C:\work\proj\x.exe", &["--stdio", "--log"]).fingerprint());
     }
 
     #[test]

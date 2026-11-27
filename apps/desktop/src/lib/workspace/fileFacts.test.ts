@@ -15,9 +15,12 @@ import {
   languageText,
   positionText,
   relativeOf,
+  serverRowText,
 } from './fileFacts';
 import { convertedIndent } from './indent';
 import { preserveCase } from './find/preview';
+import type { FolderState } from './lsp/clients.svelte';
+import type { LaunchPreview } from './lsp/port';
 
 const target = (path: string, base = 'C:\\src\\atlas'): TabTarget => ({
   scope: { kind: 'project', id: 'p1' },
@@ -111,5 +114,34 @@ describe('preserving the case of what is replaced', () => {
     ['Session', '', ''],
   ])('%s with %s is %s', (match, text, out) => {
     expect(preserveCase(match, text)).toBe(out);
+  });
+});
+
+describe('the popover’s Language server row', () => {
+  const on = { state: 'installed', on: true };
+  const preview = { launch: { name: 'rust-analyzer' } } as unknown as LaunchPreview;
+  const server = (status: string) =>
+    ({ kind: 'server', server: { status, name: 'rust-analyzer' } }) as unknown as FolderState;
+
+  it('names the server only while it runs', () => {
+    expect(serverRowText(on, server('running'))).toBe('rust-analyzer');
+    expect(serverRowText(on, server('starting'))).toBe('Starting');
+    expect(serverRowText(on, server('crashed'))).toBe('Stopped');
+    expect(serverRowText(on, { kind: 'checking' })).toBe('Starting');
+  });
+
+  it('one that waits for the Review, or whose Start failed, is Stopped: it never ran', () => {
+    expect(serverRowText(on, { kind: 'needsReview', preview })).toBe('Stopped');
+    expect(serverRowText(on, { kind: 'error', code: 'storage', message: 'x' })).toBe('Stopped');
+  });
+
+  it('says what keeps it from running', () => {
+    expect(serverRowText(on, { kind: 'untrusted', preview })).toBe('Folder is not trusted');
+    expect(serverRowText({ state: 'notInstalled', on: true }, null)).toBe('Not installed');
+    expect(serverRowText({ ...on, on: false }, null)).toBe('Off');
+    expect(serverRowText(on, { kind: 'off' })).toBe('Off');
+    // No row for a file whose language has no server, or before its server was looked at.
+    expect(serverRowText(null, server('running'))).toBeNull();
+    expect(serverRowText(on, null)).toBeNull();
   });
 });
