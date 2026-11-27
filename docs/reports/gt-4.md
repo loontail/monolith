@@ -129,3 +129,21 @@ main a3a4426 was already merged (951f82f); nothing was uncommitted, no migration
 | What | Result |
 |---|---|
 | `check.ps1` (full) | 12 PASS (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331), 1677 s |
+
+## Landing on main 9202139 (2026-11-27)
+
+main moved from a3a4426 to 9202139 (GP-3, FE-2, CH-1 landed); merged in 61d11df. No migration or ADR is added here; `bindings.ts` regenerated with no change; `git grep -i` for the old product name is empty.
+
+| Conflict or break | Resolution |
+|---|---|
+| CH-1 deleted `TurnFooter.svelte` and `cards/PatchView.svelte`, which GT-4 had moved to `git/diff/changed` | Deletions kept; CH-1's `chat/DiffBlock.svelte` and `rows/ChangedFilesMenu.svelte` now take `hasDiff` from `git/diff/changed` and call `againstHead` before opening a Diff (FE-1's `workspace/gitFile.svelte.ts` stays deleted) |
+| GP-3 replaced `git/AuthorRing.svelte` by `git-profiles/AuthorMark.svelte` | Blame's card and a file's History draw authors with `AuthorMark` |
+| `file/GitState.svelte`: FE-2 moved `RefusedFolder` to `components/files/` | GT-4's `GitFileState` kept, `RefusedFolder` from `files/` |
+| `dev/mocks/areas.ts`, `dev/mocks/git.ts` | GP-3's `gitProfiles` mock area and repository identities beside GT-4's picture rule and scenes; the `fileGit` mock stays deleted |
+
+A test pins the Diff source: Changed files opens a file left on the staged side by a Changes row against HEAD (f3af7d0).
+
+| Check | Result |
+|---|---|
+| `check.ps1` (full; the move touched the same components) | 12 PASS (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test 224 files / 2775 tests, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331), 2063 s |
+| Scenes over the dev mocks (Vite 1530): every `git-conflict*`, `git-diff-*`, `git-blame`, `git-history`, `ref:chd`, `ref:gitd` | all pass; `git-diff-perf` p95 2.1 ms, at most 72 rows. `git-conflict-resolve` failed once on Vite's cold "Outdated Optimize Dep" reload and passed on the warm server |
