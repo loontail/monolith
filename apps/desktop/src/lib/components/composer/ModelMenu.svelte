@@ -75,6 +75,13 @@
   let narrow = $derived(width() < NARROW.model);
   /** A model the catalog does not list yet (no chat of the account ran): the one that is known. */
   let known = $derived(rows.length === 0 ? (model ?? reported) : null);
+  /** Without a catalog the account's default is a row of its own. */
+  const DEFAULT_ROW = 'model.default';
+  let value = $derived(picked?.value ?? (model === null && rows.length === 0 ? DEFAULT_ROW : (known ?? '')));
+
+  function pick(next: string): void {
+    onpick(next === DEFAULT_ROW || next === fallback?.value ? null : next);
+  }
 </script>
 
 <Menu.Root kind="pick">
@@ -107,10 +114,10 @@
     {:else if rows.length === 0 && failed}
       <Menu.Failed text={failed} {onretry} />
     {:else}
-      <Menu.Picks
-        value={picked?.value ?? known ?? ''}
-        onchange={(value) => onpick(value === fallback?.value ? null : value)}
-      >
+      <Menu.Picks {value} onchange={pick}>
+        {#if rows.length === 0}
+          <Menu.Pick value={DEFAULT_ROW}>{t('model.default')}</Menu.Pick>
+        {/if}
         {#each rows as row (row.value)}
           {@const credits = billsCredits(catalog, row)}
           <Menu.Pick

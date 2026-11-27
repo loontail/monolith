@@ -80,10 +80,13 @@
     if (settings.loaded) untrack(() => home.useDefaults(defaults));
   });
   let options = $derived(home.options);
-  let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
-  let catalogState = $derived(profile ? sessions.options.catalogState(profile.id) : null);
+  let profileId = $derived(profile?.id ?? null);
+  let catalog = $derived(profileId ? (sessions.profileModels.get(profileId) ?? []) : []);
+  let catalogState = $derived(profileId ? sessions.options.catalogState(profileId) : null);
+  // The account's catalog, read once when it is chosen; again only on Try again.
   $effect(() => {
-    if (profile) void sessions.loadProfileModels(profile.id);
+    const id = profileId;
+    if (id) untrack(() => void sessions.loadProfileModels(id));
   });
   // A model the chosen account does not offer falls back to its default, and that is said.
   $effect(() => {

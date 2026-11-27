@@ -10,6 +10,7 @@
 // from the runtime: on open (`session_options`, CU-15) and with every change's answer. A
 // stopped chat takes a pick at once. The first Fable pick of a chat asks first (L18).
 
+import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChatEvent } from '$lib/chat/events';
 import { isFable } from '$lib/chat/models';
@@ -166,10 +167,18 @@ export class OptionsStore implements SessionPart {
     this.#ctx = ctx;
   }
 
-  /** Reads an account's model catalog (`profile_models`); a read, nothing reaches the CLI. */
+  /**
+   * Reads an account's model catalog (`profile_models`); a read, nothing reaches the CLI. What it
+   * reads and writes of its own state is never a dependency of the effect that calls it: the read's
+   * end would start it again.
+   */
   async loadProfileModels(profileId: ProfileId): Promise<void> {
-    if (!this.#ctx.rt().available || this.#catalogs.get(profileId) === 'loading') return;
-    this.#catalogs.set(profileId, 'loading');
+    const starts = untrack(() => {
+      if (!this.#ctx.rt().available || this.#catalogs.get(profileId) === 'loading') return false;
+      this.#catalogs.set(profileId, 'loading');
+      return true;
+    });
+    if (!starts) return;
     const result = await call(() => this.#ctx.rt().profiles.models(profileId));
     if (result.status === 'error') {
       this.#catalogs.set(profileId, result.error);
