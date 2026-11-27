@@ -27,7 +27,7 @@ Chosen option: "work directly on today's Claude adapter", because the user postp
 
 * Every chat, account and tool page runs on `monolith-adapter-claude`. There is no provider kit, registry or trait layer, and where a spec names provider-kit or PC types, the code uses the Claude adapter's own.
 * No Codex adapter, fake, tile, row, word, icon or setting exists, and nothing stands in for the reference's Codex rows: they are left out. `.codex/config.toml` is not a guarded file.
-* The notice in About and the README names no provider by kind ("Not affiliated with the AI providers it works with"); the UI names Claude Code where it means the program.
+* About's notice names no provider ("Not affiliated with the AI providers it works with"); the README's names Anthropic and Claude Code, the one CLI Monolith runs (hard constraint 6, `ipc::app`'s README test). The UI names Claude Code where it means the program.
 * pc-1's unfinished work is kept on the branch `keep/pc-1-codex` (and the stash "pc-1-stopped") and is not merged. ADR number 0026, planned for pc-1's kit, stays free for it.
 * providers-codex.md stays as the plan for later, marked postponed; the Codex lines of the other specs describe nothing that is built.
 

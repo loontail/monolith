@@ -25,7 +25,7 @@ The redesign's chat spec drew three ways for a chat to leave Monolith's chat vie
 
 Chosen option: "keep chats where the user puts them", because it is what the user asked for and it leaves one path to a chat's process.
 
-* **No terminal hand-off.** A conversation runs only in Monolith's chat view on the structured transport (ADR 0008). There is no menu item, bar or divider for the terminal, no `resume_command`, `CommandSpec` or `terminalResume` capability, and no lock of a chat by a terminal tab. The user can still run the CLI in a terminal of their own; nothing in Monolith offers it.
+* **No terminal hand-off.** A conversation runs only in Monolith's chat view on the structured transport (ADR 0008). There is no menu item, bar or divider for the terminal, no `resume_command`, no `CommandSpec` for a terminal resume (the type stays for the sign-in and MCP sign-in commands), no `terminalResume` capability, and no lock of a chat by a terminal tab. The user can still run the CLI in a terminal of their own; nothing in Monolith offers it.
 * **Archive by click.** The chat menu has four items: Rename, Branch, Export and Archive; an archived chat has Rename, Export, Unarchive and Delete (chat.md 2.3, 2.15). Archive shows a notice with Undo, asks first when the chat is working, and leaves no process; Unarchive is on the archived chat's bar and in its menu. There is no setting, no pass at start or once a day, and no event or notice about chats archived for the user.
 * **No purge by age.** Monolith's record of a chat (its events, attachments and search entries) stays until the user deletes the chat. Delete removes Monolith's record; the CLI keeps its own transcript until its own cleanup (`cleanupPeriodDays`, which Monolith pins to 3650 in a chat's `--settings` unless a managed value applies), and the dialog says so without a number of days. Monolith copies no transcript into an archive of its own; a resume names a conversation id, never a path.
 
@@ -38,7 +38,7 @@ Chosen option: "keep chats where the user puts them", because it is what the use
 
 ### Confirmation
 
-`lib/chat/menu.test.ts` ("has four items, an archived chat four too, and nothing of a terminal"); `git grep` for `archiveAfterDays`, `session_terminal_command`, `resume_command`, `terminalResume`, `purge_older_than` and "archive pass" is empty outside the specs that call them void; qa-core-a's live run found no `archive` folder in the data root.
+`lib/chat/menu.test.ts` ("has four items, an archived chat four too, and nothing of a terminal"); `git grep` for `archiveAfterDays`, `session_terminal_command`, `resume_command`, `terminalResume` and `purge_older_than` finds nothing in `apps/`, `crates/`, `plugins/` and `scripts/` (the documents keep them as history or call them void); `monolith-core`'s `paths::tests::resolves_home_and_defaults` asserts that no protected folder is an `archive` ("no transcript archive"), and `plugin::deny_rules`' test lists every deny rule, none for an archive. qa-core-a removed the startup "archive pass" line (its item 3) and the archive folder, its deny rule and the resume by path (its item 14).
 
 ## More Information
 
