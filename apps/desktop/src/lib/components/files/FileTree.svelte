@@ -38,6 +38,7 @@
     duplicateName,
     type Editing,
     flatten,
+    isViewOnly,
     join,
     movedPath,
     nameOf,
@@ -283,8 +284,9 @@
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
       else open(row.path, 'preview');
-    } else if (event.key === 'F2' && row && !row.entry.ghost) void startRename(row.path);
-    else if (event.key === 'Delete') askDelete();
+    } else if (event.key === 'F2' && row && !row.entry.ghost) {
+      if (!isViewOnly(row.path)) void startRename(row.path);
+    } else if (event.key === 'Delete') askDelete();
     else if (event.key === 'F5') tree.refresh();
     else if (ctrl && event.code === 'KeyA' && row) {
       tree.selected.clear();
@@ -463,11 +465,12 @@
     notices.push('info', t('file.added', { text: what }));
   }
 
-  // Delete: a question, then one Recycle Bin operation for all of them.
+  // Delete: a question, then one Recycle Bin operation for all of them. Ghosts are gone already, and
+  // what agents read as they start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
 
   function askDelete(paths = targets()): void {
-    const real = paths.filter((p) => !entryAt(p)?.ghost);
+    const real = paths.filter((p) => !entryAt(p)?.ghost && !isViewOnly(p));
     if (real.length > 0) deleting = real;
   }
 
@@ -543,9 +546,12 @@
   let moving = $state.raw<{ paths: string[]; folder: string } | null>(null);
 
   function onpointerdown(event: PointerEvent, row: Extract<Row, { kind: 'entry' }>): void {
-    if (event.button !== 0 || editing || row.entry.ghost) return;
+    if (event.button !== 0 || editing || row.entry.ghost || isViewOnly(row.path)) return;
     dragMoved = false;
-    const paths = tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path];
+    // What agents read as they start, or what is managed, does not move from here.
+    const paths = (tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path]).filter(
+      (p) => !entryAt(p)?.ghost && !isViewOnly(p),
+    );
     drag = { paths, x: event.clientX, y: event.clientY, over: null, active: false };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }

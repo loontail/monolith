@@ -127,6 +127,22 @@ export function nameProblem(name: string): 'empty' | 'invalid' | null {
   return null;
 }
 
+/**
+ * A file agents read as they start (`.mcp.json`, `.claude/settings.json` and `settings.local.json`) or
+ * the machine's managed settings: nothing here renames, moves or deletes it (files-editor.md 2.13),
+ * as the core's `is_view_only` refuses it.
+ */
+export function isViewOnly(path: string): boolean {
+  const parts = path.toLowerCase().split('/');
+  const last = parts.at(-1) ?? '';
+  const guarded =
+    last === '.mcp.json' ||
+    (parts.at(-2) === '.claude' && (last === 'settings.json' || last === 'settings.local.json'));
+  const managed =
+    last === 'managed-settings.json' || last === 'managed-mcp.json' || parts.includes('managed-settings.d');
+  return guarded || managed;
+}
+
 /** "name copy.ext", then "name copy 2.ext" … the first that is not taken. */
 export function duplicateName(name: string, taken: ReadonlySet<string>): string {
   const dot = name.lastIndexOf('.');

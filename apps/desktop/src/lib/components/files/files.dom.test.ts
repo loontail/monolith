@@ -171,6 +171,17 @@ describe('the tree’s Delete', () => {
     expect(layout.tabs.some((t) => t.id === preview)).toBe(false);
     expect(layout.active.id).toBe(targetId('file', target('a.rs')));
   });
+
+  it('leaves out what agents read as they start, and offers no Rename or Delete for it', async () => {
+    const { trashed } = folderOf(['.mcp.json', 'a.rs']);
+    await settle();
+    await click('[data-file-row=".mcp.json"]');
+    await press('Delete');
+    expect(all('[role="alertdialog"]')).toHaveLength(0);
+    await press('F2');
+    expect(all('[data-tree-edit]')).toHaveLength(0);
+    expect(trashed).toEqual([]);
+  });
 });
 
 function session(): FindSession {

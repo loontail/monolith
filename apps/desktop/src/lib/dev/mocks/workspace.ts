@@ -243,6 +243,12 @@ function accessOf(world: MockWorld, path: string): FileAccess {
   return world.flags.has('file-readonly') ? 'readOnlyAttribute' : 'writable';
 }
 
+/** No file operation renames, moves or deletes it (the core's `is_view_only`). */
+const fixed = (world: MockWorld, path: string): boolean => {
+  const access = accessOf(world, path);
+  return access === 'guarded' || access === 'viewOnly';
+};
+
 /** The drafts of this world, by id. */
 const DRAFTS = new Map<string, Draft>();
 let nextDraft = 1;
@@ -660,6 +666,8 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     fsRename: async (root: string, from: string, to: string) => {
       const tree = treeOf(root);
+      // What agents read as they start, or what is managed, is never moved here, nor made by a move.
+      if (fixed(world, from) || fixed(world, to)) return fail('denied');
       if (!(from in tree)) return fail('notFound');
       if (to in tree && to.toLowerCase() !== from.toLowerCase()) return fail('exists');
       for (const key of Object.keys(tree)) {
@@ -685,6 +693,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     fsTrash: async (root: string, paths: string[]) => {
       const tree = treeOf(root);
+      if (paths.some((p) => fixed(world, p))) return fail('denied');
       for (const p of paths)
         for (const key of Object.keys(tree))
           if (key === p || key.startsWith(`${p}/`)) Reflect.deleteProperty(tree, key);
