@@ -1,0 +1,99 @@
+// Where the keys go when a tab comes on screen (docs/design/redesign/shell.md 2.9): into what takes
+// them in its view, and nowhere while they are somewhere else.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { settle } from '$lib/components/ui/dom';
+import { layout } from '$lib/stores';
+import { focusInto, followTab, handInto } from './focus';
+
+/** A view of the chat tab with this inside, and the chat's tab in a strip. */
+function chatView(inner: string): HTMLElement {
+  const view = document.createElement('div');
+  view.dataset.tabView = 'chat';
+  view.innerHTML = inner;
+  const strip = document.createElement('div');
+  strip.dataset.tabStrip = '';
+  strip.innerHTML = '<div role="tab" tabindex="0" data-tab-id="chat">chat</div>';
+  document.body.append(strip, view);
+  return view;
+}
+
+beforeEach(() => layout.showChat('c1', 'p1'));
+afterEach(() => {
+  layout.dropChat('c1');
+  document.body.replaceChildren();
+});
+
+describe('the keys of a chat that comes on screen', () => {
+  it('go to its composer', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('go to the card that waits in the composer’s place', async () => {
+    const view = chatView(
+      '<div data-dock><section tabindex="-1" data-decision="permission"></section></div>',
+    );
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('[data-decision]'));
+  });
+
+  it('go to the one button of the bar of a chat that takes no message', async () => {
+    const view = chatView(
+      '<div data-dock><div role="status" data-bar="archived"><button>Unarchive</button></div></div>',
+    );
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('button'));
+  });
+
+  it('stay where they are when something has them', async () => {
+    chatView('<div data-composer><textarea></textarea></div>');
+    const other = document.createElement('button');
+    document.body.append(other);
+    other.focus();
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('are handed over from the row that opened it', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    const row = document.createElement('button');
+    document.body.append(row);
+    row.focus();
+    handInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('leave a view behind inert as if they were nowhere', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    const gone = document.createElement('div');
+    gone.inert = true;
+    gone.innerHTML = '<textarea></textarea>';
+    document.body.append(gone);
+    (gone.querySelector('textarea') as HTMLElement).focus();
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('[data-composer] textarea'));
+  });
+
+  it('follow a switch from the tab of the view that gave way, not from this tab', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    const strip = document.querySelector('[data-tab-strip]') as HTMLElement;
+    strip.insertAdjacentHTML('beforeend', '<div role="tab" tabindex="-1" data-tab-id="git:p1">Git</div>');
+    const own = strip.querySelector<HTMLElement>('[data-tab-id="chat"]') as HTMLElement;
+    own.focus();
+    followTab('chat');
+    await settle();
+    expect(document.activeElement).toBe(own);
+    (strip.querySelector('[data-tab-id="git:p1"]') as HTMLElement).focus();
+    followTab('chat');
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+});

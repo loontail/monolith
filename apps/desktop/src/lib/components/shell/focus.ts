@@ -8,10 +8,11 @@ import { layout } from '$lib/stores';
 
 /**
  * What takes the keys in a view of this kind; in the others the tab in the strip takes the focus. A
- * chat's composer, or the card that waits in its place (it is read, no key answers it).
+ * chat's composer, the card that waits in its place (it is read, no key answers it), or the one
+ * button of the bar there when the chat takes no message (archived, its folder gone).
  */
 const KEYS: Partial<Record<TabKind, string>> = {
-  chat: '[data-composer] textarea, [data-dock] [data-decision]',
+  chat: '[data-composer] textarea, [data-dock] [data-decision], [data-dock] [data-bar] button',
   new: '[data-composer] textarea',
   file: '.cm-content',
 };
@@ -64,6 +65,19 @@ export function focusInto(id: string): () => void {
  * view that just gave way to it. Returns the cancel.
  */
 export function handInto(id: string): () => void {
+  // Without a page (the tests of the actions) there are no keys to hand.
+  if (globalThis.document === undefined) return () => {};
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  return focusInto(id);
+}
+
+/**
+ * Tab `id` came on screen: when the keys were in the view that gave way, or on its tab in the strip
+ * (a key or a command switched tabs), the new tab takes them. Anywhere else they stay. Returns the
+ * cancel.
+ */
+export function followTab(id: string): () => void {
+  const at = document.activeElement;
+  if (at instanceof HTMLElement && at.closest('[data-tab-strip]') && at.dataset.tabId !== id) at.blur();
   return focusInto(id);
 }

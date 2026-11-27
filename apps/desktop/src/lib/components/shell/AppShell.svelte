@@ -27,11 +27,12 @@
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
   import { APP_DIALOGS } from './dialogs';
+  import { followTab } from './focus';
   import Notices from './Notices.svelte';
   import ProblemStrip from './ProblemStrip.svelte';
   import RightPanel from './RightPanel.svelte';
   import SideBar from './SideBar.svelte';
-  import { followLists, noCore, readAgain, start } from './start';
+  import { followLists, noCore, readAgain, ready, start } from './start';
   import TerminalPlace from './TerminalPlace.svelte';
   import TitleBar from './TitleBar.svelte';
 
@@ -112,6 +113,13 @@
   // The tabs as they were left, and from then on without the chats and the projects that are gone;
   // before the DOM updates (`followLists`).
   $effect.pre(followLists);
+
+  // The keys are never lost when another tab comes on screen (`followTab`).
+  $effect(() => {
+    const id = layout.active.id;
+    if (!ready()) return;
+    return untrack(() => followTab(id));
+  });
 
   // A new result stays marked while its chat is on screen, and is seen when the user leaves it.
   $effect(() => {
