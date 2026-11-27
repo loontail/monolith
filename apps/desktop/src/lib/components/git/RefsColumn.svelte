@@ -9,8 +9,8 @@
   import { openPr, openWorktree } from '$lib/git/open';
   import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { listRemote, signIn } from '$lib/git/signin';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { ui } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
@@ -75,8 +75,9 @@
     if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
-    // The sign-in is made in Settings, Git profiles.
-    else if (row.kind === 'prsSignIn') ui.openSettings();
+    // The Connect dialog of the repository's profile for the list's host; a sign-in that may not
+    // list them starts on an access token (git-profiles.md 6.11).
+    else if (row.kind === 'prsSignIn') signIn(repo, listRemote(repo), row.scope ? { method: 'token' } : {});
     else if (row.kind === 'more') open = new Set([...open, row.group]);
   }
 
