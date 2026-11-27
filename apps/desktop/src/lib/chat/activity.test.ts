@@ -349,6 +349,22 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
     expect(other.calls).toEqual(['interrupt']);
   });
 
+  it('a Stop the CLI does not answer stays pressed, so the next press ends its process', async () => {
+    const { store, session, rt, calls, emit } = await opened();
+    vi.mocked(rt.sessions.interrupt).mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'interruptUnanswered', message: 'no response' },
+    });
+    emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
+    expect(await store.stopWork('s1')).toBe(false);
+    // The CLI may hang: the button keeps the press and offers "Stop now".
+    expect(session.parts.view.stopAt).toMatchObject({ what: 'turn' });
+    expect(await store.stopWork('s1')).toBe(false);
+    expect(await store.stopNow('s1')).toBe(true);
+    expect(calls).toEqual(['stop:force']);
+    expect(session.parts.view.stopAt).toBeNull();
+  });
+
   it('a background agent block can be stopped on the click', async () => {
     const { store, session, calls, emit } = await opened();
     const owner = store.taskOwner('a5c2', 'task1');

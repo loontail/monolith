@@ -842,7 +842,8 @@ export class SessionsStore {
 
   /**
    * Stop is pressed on `what`: the composer's Stop waits (a spinner, "Stop now" after a while)
-   * until that ends. A Stop the CLI did not take leaves the button as it was.
+   * until that ends. A Stop the CLI did not take leaves the button as it was; one it did not answer
+   * at all (`interruptUnanswered`: it may hang) stays pressed, so the button offers "Stop now".
    */
   async #pressStop(
     session: LiveSession,
@@ -853,7 +854,8 @@ export class SessionsStore {
     const press = { at: Date.now(), what };
     view.stopAt = press;
     const ok = await run();
-    if (!ok && view.stopAt === press) view.stopAt = null;
+    const unanswered = session.actionError?.code === 'interruptUnanswered';
+    if (!ok && !unanswered && view.stopAt === press) view.stopAt = null;
     return ok;
   }
 

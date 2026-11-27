@@ -1283,12 +1283,15 @@ impl ChatSession {
             st.interrupt_sent = true;
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("interruptSent".into()), json!({}))]);
-        // The turn only: a message queued behind it still runs (Stop drops those too).
-        self.shared
-            .interrupt(&proc, &by, false, self.shared.options.chat_control_timeout)
-            .await
-            .map(|_| ())
-            .map_err(|e| policy("interruptFailed", e))
+        // The turn only: a message queued behind it still runs (Stop drops those too). A CLI that
+        // did not answer (or did not even read the request) is `interruptUnanswered`: it may hang,
+        // and the window offers to end its process ("Stop now").
+        self.shared.interrupt(&proc, &by, false, self.shared.options.chat_control_timeout).await.map(|_| ()).map_err(
+            |e| match e {
+                ControlError::NoResponse | ControlError::NotSent(_) => policy("interruptUnanswered", e),
+                e => policy("interruptFailed", e),
+            },
+        )
     }
 }
 
