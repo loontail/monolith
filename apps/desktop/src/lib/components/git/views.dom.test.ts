@@ -669,6 +669,28 @@ describe('a file in the centre (2.7)', () => {
     });
   });
 
+  it('knows what a diff is when it opens again from what was read before', async () => {
+    const submodule = { from: 'a'.repeat(40), to: 'b'.repeat(40), dirty: false };
+    await withApi({ gitDiff: () => ok(fileDiff({ path: 'proto', what: 'submodule', submodule })) });
+    const repo = git.repo(REPO_ID);
+    if (!repo) throw new Error('no repository');
+    repo.open({ kind: 'unstaged', path: 'proto', from: null });
+    show(CentreFile, {
+      projectId: `views-${project}`,
+      repo,
+      get centre() {
+        return repo.centre;
+      },
+      onclose: () => {},
+    });
+    await settle();
+    expect(all('[data-git-centre="blame"]')).toHaveLength(0);
+    // The row is clicked again: a source of its own, the same diff.
+    repo.open({ kind: 'unstaged', path: 'proto', from: null });
+    await settle();
+    expect(all('[data-git-centre="blame"]'), 'the second view of the same diff').toHaveLength(0);
+  });
+
   it('shows no layout as chosen while Blame shows, and Unified goes back to the diff', async () => {
     await withApi({ gitDiff: () => ok(drawn()) });
     const repo = git.repo(REPO_ID);
