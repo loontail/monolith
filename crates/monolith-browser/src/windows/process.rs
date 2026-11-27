@@ -9,15 +9,21 @@ use std::time::{Duration, Instant};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment, ICoreWebView2Environment8};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, UNICODE_STRING, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, FILETIME, HANDLE, UNICODE_STRING, WAIT_OBJECT_0};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+#[cfg(test)]
+use windows::Win32::System::JobObjects::IsProcessInJob;
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+    JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
     TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, WaitForSingleObject,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 use windows::core::{Interface, PWSTR};
 
@@ -121,32 +127,130 @@ impl Job {
         // SAFETY: both handles are open.
         unsafe { AssignProcessToJobObject(self.0.0, process.0) }
     }
+
+    /// How many processes run in it, those of jobs inside it included; `None` when it cannot
+    /// be asked.
+    fn active(&self) -> Option<u32> {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        // SAFETY: `info` is the structure the class names, with its size.
+        unsafe {
+            QueryInformationJobObject(
+                Some(self.0.0),
+                JobObjectBasicAccountingInformation,
+                (&raw mut info).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                None,
+            )
+        }
+        .ok()
+        .map(|()| info.ActiveProcesses)
+    }
+
+    /// The processes in it now, those of jobs inside it included, opened to be waited for: a
+    /// number is not given out again while it is held. One that has ended meanwhile is left out.
+    fn members(&self) -> Vec<Handle> {
+        // `JOBOBJECT_BASIC_PROCESS_ID_LIST`: two 32-bit numbers (how many there are, how many are
+        // listed), then the list, whose entries are as wide as a pointer. A browser of
+        // [`crate::engine::MAX_TABS`] pages has far fewer; more than fit are counted all the same
+        // ([`Job::active`]).
+        const HEADER: usize = 2 * size_of::<u32>() / size_of::<usize>();
+        const ROOM: usize = 256;
+        let mut buf = vec![0usize; HEADER + ROOM];
+        let size = u32::try_from(size_of_val(buf.as_slice())).unwrap_or(u32::MAX);
+        // SAFETY: a live job handle; the buffer is `size` bytes long and aligned for the list.
+        let read = unsafe {
+            QueryInformationJobObject(Some(self.0.0), JobObjectBasicProcessIdList, buf.as_mut_ptr().cast(), size, None)
+        };
+        if read.is_err_and(|e| e.code() != ERROR_MORE_DATA.to_hresult()) {
+            return Vec::new();
+        }
+        // SAFETY: the header's second number, inside the buffer.
+        let listed = unsafe { *buf.as_ptr().cast::<u32>().add(1) } as usize;
+        let pids = buf.iter().skip(HEADER).take(listed.min(ROOM));
+        pids.filter_map(|p| u32::try_from(*p).ok()).filter_map(|p| open(p).ok()).collect()
+    }
+
+    /// Waits until nothing runs in it any more.
+    fn empty_within(&self, within: Duration) -> bool {
+        let start = Instant::now();
+        loop {
+            match self.active() {
+                Some(0) => return true,
+                Some(_) if start.elapsed() < within => std::thread::sleep(Duration::from_millis(5)),
+                Some(_) | None => return false,
+            }
+        }
+    }
 }
 
-/// A running browser process and its job.
+/// The processes `pid` has started that still run. A number Windows gave out again is not
+/// taken for one: a child is never older than its parent.
+pub(super) fn children(pid: u32) -> Vec<u32> {
+    let Some(born) = Facts::of(pid).and_then(|f| f.started()) else { return Vec::new() };
+    // SAFETY: a fresh snapshot, closed by the guard.
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }).map(Handle) else {
+        return Vec::new();
+    };
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut out = Vec::new();
+    // SAFETY: a live snapshot; `entry` has its size set.
+    let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) }.is_ok();
+    while more {
+        let child = entry.th32ProcessID;
+        if entry.th32ParentProcessID == pid
+            && child != pid
+            && Facts::of(child).and_then(|f| f.started()).is_some_and(|t| t >= born)
+        {
+            out.push(child);
+        }
+        // SAFETY: as above.
+        more = unsafe { Process32NextW(snapshot.0, &mut entry) }.is_ok();
+    }
+    out
+}
+
+/// A running browser process, its job, and the helpers it had started that cannot join it.
 pub struct Running {
     pub pid: u32,
     process: Handle,
     job: Job,
+    /// In a job of their own already (the engine's sandbox puts its helpers in one), so ours
+    /// cannot take them: they are ended one by one. With the app they end as their browser does.
+    apart: Vec<(u32, Handle)>,
 }
 
 impl Running {
     /// Ties the browser process `pid` of `env` to the app: the process and the helpers it has
-    /// already started join the job; later ones inherit it.
+    /// already started join the job, or are held apart; later ones inherit the job.
     pub fn tie(env: &ICoreWebView2Environment, pid: u32) -> EngineResult<Running> {
-        let tie = || -> windows::core::Result<Running> {
-            let job = Job::new()?;
-            let process = open(pid)?;
-            job.assign(&process)?;
-            Ok(Running { pid, process, job })
-        };
-        let running = tie().map_err(|e| {
+        // Listed after it joined, so what it starts from then on is in the job. Its children
+        // besides WebView2's list: the crash handler is in none, and left out it held the folder
+        // for half a minute after the others had ended.
+        Running::of(pid, || {
+            let mut helpers = helper_pids(env);
+            helpers.extend(children(pid));
+            helpers
+        })
+        .map_err(|e| {
             tracing::error!(error = %e, "browser: cannot tie the browser process to the app");
             EngineError::NotTied
-        })?;
-        for helper in helper_pids(env).into_iter().filter(|p| *p != pid) {
-            // A helper that has ended meanwhile, or ends with the browser anyway.
-            let _ = open(helper).and_then(|h| running.job.assign(&h));
+        })
+    }
+
+    fn of(pid: u32, helpers: impl FnOnce() -> Vec<u32>) -> windows::core::Result<Running> {
+        let job = Job::new()?;
+        let process = open(pid)?;
+        job.assign(&process)?;
+        let mut running = Running { pid, process, job, apart: Vec::new() };
+        let mut helpers = helpers();
+        helpers.sort_unstable();
+        helpers.dedup();
+        for helper in helpers.into_iter().filter(|p| *p != pid) {
+            // One that has ended meanwhile is left out.
+            let Ok(process) = open(helper) else { continue };
+            if running.job.assign(&process).is_err() {
+                running.apart.push((helper, process));
+            }
         }
         Ok(running)
     }
@@ -168,30 +272,80 @@ impl Running {
 
     /// Waits for the browser process to end.
     pub fn wait(&self, within: Duration) -> bool {
-        let ms = u32::try_from(within.as_millis()).unwrap_or(u32::MAX - 1);
-        // SAFETY: the process handle is open with SYNCHRONIZE.
-        unsafe { WaitForSingleObject(self.process.0, ms) == WAIT_OBJECT_0 }
+        ended_within(&self.process, within)
     }
 
-    /// Ends everything in the job at once.
+    /// Ends everything in the job and the helpers held apart, at once.
     pub fn kill(&self) {
         // SAFETY: the job handle is open.
         if let Err(e) = unsafe { TerminateJobObject(self.job.0.0, 1) } {
             tracing::warn!(error = %e, "browser: cannot end the browser processes");
         }
+        self.end_apart();
     }
 
-    /// Gives the process `grace` to end by itself, then ends it. Returns whether it ended by
-    /// itself.
+    fn end_apart(&self) {
+        for (_, helper) in &self.apart {
+            // SAFETY: opened with PROCESS_TERMINATE; one that has ended already only says so.
+            let _ = unsafe { TerminateProcess(helper.0, 1) };
+        }
+    }
+
+    /// Gives the process `grace` to end by itself, then ends it and waits until every one of its
+    /// processes is gone, for [`END_WITHIN`] at most: the folder is free only then. Returns
+    /// whether it ended by itself.
     pub fn stop(self, grace: Duration) -> bool {
         let start = Instant::now();
         let clean = !grace.is_zero() && self.wait(grace);
+        let members = self.job.members();
         // Helpers that outlive the browser process end here too.
         self.kill();
-        let ended = self.wait(Duration::from_secs(2));
-        tracing::debug!(clean, ended, ms = start.elapsed().as_millis() as u64, "browser: process stopped");
+        // A process leaves the job's count a moment before it is gone and its files are closed.
+        let until = Instant::now() + END_WITHIN;
+        let ended = self.job.empty_within(END_WITHIN)
+            && (members.iter().chain(self.apart.iter().map(|(_, h)| h)).chain([&self.process]))
+                .all(|h| ended_within(h, until.saturating_duration_since(Instant::now())));
+        let ms = start.elapsed().as_millis() as u64;
+        if ended {
+            tracing::debug!(clean, ms, "browser: process stopped");
+        } else {
+            tracing::warn!(clean, ms, "browser: processes of a stopped browser still run; its folder may be held");
+        }
         clean
     }
+
+    /// The process is in the job, or held apart.
+    #[cfg(test)]
+    pub(super) fn ties(&self, pid: u32) -> bool {
+        self.in_job(pid) || self.apart.iter().any(|(p, _)| *p == pid)
+    }
+
+    #[cfg(test)]
+    pub(super) fn in_job(&self, pid: u32) -> bool {
+        let mut inside = windows::core::BOOL(0);
+        // SAFETY: both handles are open; one out-parameter.
+        open(pid).is_ok_and(|p| unsafe { IsProcessInJob(p.0, Some(self.job.0.0), &mut inside) }.is_ok())
+            && inside.as_bool()
+    }
+}
+
+impl Drop for Running {
+    /// The job ends what is in it with its handle; the helpers held apart end here.
+    fn drop(&mut self) {
+        self.end_apart();
+    }
+}
+
+/// How long the processes of a browser that was ended may take to go: what they hold is let go
+/// of only then. Usually that is well under a second, but on a machine at full load it took up
+/// to 13 s, and a start on the folder before that failed with ERROR_BUSY. The bound is there only
+/// for a process that never goes.
+const END_WITHIN: Duration = Duration::from_secs(30);
+
+fn ended_within(process: &Handle, within: Duration) -> bool {
+    let ms = u32::try_from(within.as_millis()).unwrap_or(u32::MAX - 1);
+    // SAFETY: the process handle is open with SYNCHRONIZE.
+    unsafe { WaitForSingleObject(process.0, ms) == WAIT_OBJECT_0 }
 }
 
 /// The processes of the environment, as WebView2 lists them.
@@ -294,6 +448,42 @@ mod tests {
         assert_eq!(Facts::of(std::process::id()).unwrap().started(), Some(started));
         // The idle process.
         assert!(Facts::of(0).is_none());
+    }
+
+    fn pinger() -> std::process::Child {
+        std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    /// A helper in a job of its own is held apart; a stop ends it and the browser and returns
+    /// only once both are gone, and a dropped one ends what it holds apart.
+    #[test]
+    fn a_stop_ends_what_is_held_apart_and_returns_when_all_are_gone() {
+        for stopped in [true, false] {
+            let (mut browser, mut helper, mut other) = (pinger(), pinger(), pinger());
+            // The sandbox's job: it has a process, so ours cannot take the helper any more.
+            let sandbox = Job::new().unwrap();
+            sandbox.assign(&open(other.id()).unwrap()).unwrap();
+            sandbox.assign(&open(helper.id()).unwrap()).unwrap();
+            let running = Running::of(browser.id(), || vec![helper.id(), browser.id(), helper.id()]).unwrap();
+            assert!(running.in_job(browser.id()) && !running.in_job(helper.id()));
+            assert_eq!(running.apart.iter().map(|(p, _)| *p).collect::<Vec<_>>(), [helper.id()]);
+            assert!(running.ties(helper.id()));
+            if stopped {
+                assert!(!running.stop(Duration::ZERO), "it was ended");
+                assert!(browser.try_wait().unwrap().is_some() && helper.try_wait().unwrap().is_some());
+            } else {
+                drop(running);
+                helper.wait().unwrap();
+                browser.wait().unwrap();
+            }
+            assert!(other.try_wait().unwrap().is_none(), "the sandbox's own goes on");
+            drop(sandbox);
+            other.wait().unwrap();
+        }
     }
 
     #[test]

@@ -89,7 +89,11 @@ impl ChatShared {
         let message = "Claude Code did not start a new conversation for this branch; Monolith stopped it so the original's conversation does not go on here.";
         let mut out = vec![
             app_event(&self.id, EventKind::Warning, json!({ "code": "forkFailed", "message": message })),
-            app_event(&self.id, EventKind::TurnFailed, json!({ "subtype": "forkFailed", "message": message })),
+            app_event(
+                &self.id,
+                EventKind::TurnFailed,
+                json!({ "subtype": "forkFailed", "cause": "start", "message": message }),
+            ),
         ];
         {
             let mut st = lock(&self.state);
@@ -251,7 +255,7 @@ impl ChatShared {
         out.push(app_event(
             &self.id,
             EventKind::TurnFailed,
-            json!({ "subtype": "apiKeySource", "message": "The chat was stopped: an API key would be used instead of the subscription." }),
+            json!({ "subtype": "apiKeySource", "cause": "start", "message": "The chat was stopped: an API key would be used instead of the subscription." }),
         ));
         {
             let mut st = lock(&self.state);

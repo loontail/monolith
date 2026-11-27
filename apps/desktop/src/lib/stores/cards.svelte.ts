@@ -6,7 +6,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { CardStatus } from '$lib/cards/model';
 import type { FormValues } from '$lib/cards/schemaForm';
-import type { ChatEvent } from '$lib/chat/events';
+import type { AnswerRecord, ChatEvent } from '$lib/chat/events';
 import { call } from '$lib/runtime';
 import type { CommandError, InteractionAnswer, InteractionRequest, SessionId } from '$lib/runtime/types';
 import type { SessionPart, SessionsContext } from './sessionParts';
@@ -19,6 +19,8 @@ export interface CardEntry {
   answeredWith: string | null;
   /** Where the user chose to save an "always" rule (the option's own scope or another). */
   answeredScope?: string | null;
+  /** What was answered, once the runtime said. */
+  record?: AnswerRecord | null;
   error: CommandError | null;
   /**
    * The answer came back `notOpen` before the event that closed the card: its status is a
@@ -226,7 +228,11 @@ export class CardsStore implements SessionPart {
         break;
       }
       case 'cardAnswered':
-        this.set(session.id, event.requestId, { status: 'answered', answeredWith: event.optionId });
+        this.set(session.id, event.requestId, {
+          status: 'answered',
+          answeredWith: event.optionId,
+          record: event.record,
+        });
         break;
       case 'cardClosed': {
         const entry = session.cards.find((c) => c.request.id === event.requestId);

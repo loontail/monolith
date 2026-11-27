@@ -1,82 +1,34 @@
 <script lang="ts">
-  // A Read of a PDF (W3-06b; ide §8.1): the file, its size, the pages Claude got and a
-  // strip of the page images the result carried (stored by hash, so a replayed chat shows
-  // them too). Open shows it in the PDF viewer (W4-01); its own app and Explorer are there
-  // too, each on a click.
-  import FileText from '@lucide/svelte/icons/file-text';
+  // A Read of a PDF (W3-06b): the file, which opens in its viewer, its size and pages, and the page
+  // images the result carried (stored by hash, so a replayed chat shows them too).
+  import { File as FileIcon } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ReadFacts } from '$lib/chat/cards';
+  import { baseName } from '$lib/chat/tools';
   import type { ImageRef } from '$lib/chat/events';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { openWith } from '$lib/workspace/external';
   import PathLink from '../../PathLink.svelte';
-  import { chatPaths } from '../../paths';
   import ImageStrip from './ImageStrip.svelte';
 
-  let {
-    facts,
-    path,
-    shownPath,
-    images,
-  }: { facts: ReadFacts; path: string; shownPath: string; images: ImageRef[] } = $props();
+  let { facts, path, images }: { facts: ReadFacts; path: string; images: ImageRef[] } = $props();
   const t = i18n.t;
-  const paths = chatPaths();
 
-  async function view(): Promise<void> {
-    const resolved = await paths?.resolve(path);
-    if (resolved) paths?.open(resolved, null, { keep: false, background: false });
-  }
-
-  async function external(target: 'default' | 'explorer'): Promise<void> {
-    const resolved = await paths?.resolve(path);
-    if (resolved) await openWith(resolved.root, resolved.target.path, target);
-  }
-
+  let first = $derived(facts.firstPage ?? 1);
   let pages = $derived.by(() => {
     if (facts.pages === null) return null;
-    const first = facts.firstPage ?? 1;
     return facts.pages > 1
-      ? t('toolCard.pdf.pages', { from: first, to: first + facts.pages - 1 })
-      : t('toolCard.pdf.page', { page: first });
+      ? t('work.pdf.pages', { from: first, to: first + facts.pages - 1 })
+      : t('work.pdf.page', { page: first });
   });
 </script>
 
-<div class="flex flex-col gap-2 rounded-md border border-line surface-card px-3.5 py-2.5" data-pdf-card>
-  <div class="flex min-w-0 items-center gap-2 text-label">
-    <FileText class="size-4 shrink-0 text-faint" />
-    <span class="min-w-0 truncate font-mono text-nav">
-      <PathLink {path} text={shownPath} class="focus-inset" />
+<div class="grid gap-2" data-pdf-card>
+  <div class="flex min-w-0 items-center gap-2">
+    <FileIcon size={15} class="shrink-0 text-muted" />
+    <span class="min-w-0 truncate font-mono text-caption"><PathLink {path} text={baseName(path)} /></span>
+    <span class="shrink-0 text-faint tabular-nums">
+      {[facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(', ')}
     </span>
-    <span class="shrink-0 text-caption text-faint tabular-nums">
-      {['PDF', facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(' · ')}
-    </span>
-    <span class="flex-1"></span>
-    {#if paths}
-      <button
-        type="button"
-        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
-        onclick={() => void view()}
-        data-pdf-card-open
-      >
-        {t('paths.menu.open')}
-      </button>
-      <button
-        type="button"
-        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
-        onclick={() => void external('default')}
-      >
-        {t('paths.menu.defaultApp')}
-      </button>
-      <button
-        type="button"
-        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
-        onclick={() => void external('explorer')}
-      >
-        {t('paths.menu.explorer')}
-      </button>
-    {/if}
   </div>
-  {#if images.length > 0}
-    <ImageStrip {images} label="toolCard.page" small />
-  {/if}
+  {#if images.length > 0}<ImageStrip {images} page={first} />{/if}
 </div>

@@ -1,6 +1,7 @@
-// The files a turn changed (docs/design/redesign/files-editor.md 5.4, chat.md 2.6): a chat's
-// finished edits grouped by turn and file, each change one hunk of the CLI's own patch
-// (`structuredPatch`). Pure functions over plain data.
+// The files a turn changed ("Changed files" under its answer, docs/design/redesign/chat.md 2.6,
+// files-editor.md 5.4): its finished edits and writes, its agents' too, by file in the order first
+// touched, each change one hunk of the CLI's own patch (`structuredPatch`). The numbers are the
+// turn's own patches, not the repository's. Pure functions over plain data.
 //
 // An Edit's or a Write's hunks come from its structured result. Without one (a hook-only chat)
 // an Edit's or a MultiEdit's own strings stand in. A file a Write created is one change.
@@ -8,8 +9,10 @@
 
 import type { Value } from '$lib/ipc/client';
 import { normPath } from '$lib/workspace/agents';
-import { editFacts, firstChangedLine, type Hunk, patchOf } from './cards';
+import { editFacts, firstChangedLine, type Hunk, patchCounts, patchOf } from './cards';
 import type { StructuredResult } from './events';
+import type { ToolItem } from './timeline.svelte';
+import { totalCounts } from './tools';
 
 export interface TurnChange {
   /** `<tool use id>#<n>`: unique in its chat. */
@@ -37,24 +40,12 @@ export interface TurnFile {
   readonly created: boolean;
 }
 
-export interface TurnFiles {
-  /** The chat's turn number (0 for the first). */
-  readonly turn: number;
-  /** When its first edit started (ms). */
-  readonly at: number;
-  readonly files: TurnFile[];
-  readonly added: number;
-  readonly removed: number;
-}
-
 /** The parts of a finished edit that are read (`ToolItem`). */
 export interface EditLike {
   readonly key: string;
   readonly name: string;
   readonly input?: Value | unknown;
   readonly result?: { readonly structured?: StructuredResult | null } | null;
-  readonly startedAt?: number;
-  readonly turn?: number;
 }
 
 type Obj = Record<string, unknown>;
@@ -158,46 +149,37 @@ export function firstAdded(file: Pick<TurnFile, 'changes'>): string | null {
   return null;
 }
 
-/** A chat's finished edits by turn (newest first) and file (in the order first edited). */
-export function buildTurns(edits: readonly EditLike[]): TurnFiles[] {
+/** The lines an edit added and removed, for its step: the CLI's own patch, else what the call proposed. */
+export function editCounts(edit: ToolItem): { added: number; removed: number } {
+  const structured = edit.result?.structured;
+  const hunks = patchOf(structured);
+  if (hunks && !editFacts(structured)?.cut) return patchCounts(hunks);
+  return edit.diffs ? totalCounts(edit.diffs) : { added: 0, removed: 0 };
+}
+
+/** The files a turn's finished edits changed, in the order first edited. */
+export function turnFiles(edits: readonly EditLike[]): TurnFile[] {
   // Local bookkeeping inside a pure function.
-  const turns = new Map<
-    number,
-    { at: number; files: Map<string, { path: string; changes: TurnChange[]; created: boolean }> }
-  >();
+  const files = new Map<string, { path: string; changes: TurnChange[]; created: boolean }>();
   for (const edit of edits) {
     const path = editPath(edit);
     if (!path) continue;
-    const turn = edit.turn ?? 0;
-    let t = turns.get(turn);
-    if (!t) {
-      t = { at: edit.startedAt ?? 0, files: new Map() };
-      turns.set(turn, t);
-    }
     const key = normPath(path);
-    let f = t.files.get(key);
+    let f = files.get(key);
     if (!f) {
       f = { path, changes: [], created: false };
-      t.files.set(key, f);
+      files.set(key, f);
     }
     const list = editChanges(edit);
     if (list.some((c) => c.kind === 'created')) f.created = true;
     f.changes.push(...list);
   }
-  const out: TurnFiles[] = [];
-  for (const [turn, t] of turns) {
-    const files: TurnFile[] = [...t.files].map(([key, f]) => {
-      const added = f.changes.reduce((n, c) => n + c.added, 0);
-      const removed = f.changes.reduce((n, c) => n + c.removed, 0);
-      return { path: f.path, key, changes: f.changes, added, removed, created: f.created };
-    });
-    out.push({
-      turn,
-      at: t.at,
-      files,
-      added: files.reduce((n, f) => n + f.added, 0),
-      removed: files.reduce((n, f) => n + f.removed, 0),
-    });
-  }
-  return out.sort((a, b) => b.turn - a.turn);
+  return [...files].map(([key, f]) => ({
+    path: f.path,
+    key,
+    changes: f.changes,
+    added: f.changes.reduce((n, c) => n + c.added, 0),
+    removed: f.changes.reduce((n, c) => n + c.removed, 0),
+    created: f.created,
+  }));
 }

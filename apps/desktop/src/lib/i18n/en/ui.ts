@@ -21,6 +21,9 @@ export const ui = area(['ui.'], {
   'ui.undo': 'Undo',
   'ui.showMore': 'Show more',
   'ui.showAll': 'Show all',
+  'ui.lightbox.previous': 'Previous picture',
+  'ui.lightbox.next': 'Next picture',
+  'ui.lightbox.failed': 'The picture cannot be shown',
   // A file of the tree with edits that are not on disk, and a folder with changed files in it.
   'ui.unsaved': 'Unsaved',
   // What a mark is called (`StateMark`).

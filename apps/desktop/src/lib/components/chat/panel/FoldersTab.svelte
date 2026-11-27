@@ -4,7 +4,8 @@
   // answer on an "Add this folder to the chat" request; here the user can remove one, which
   // applies when the chat starts again.
   import FolderOpen from '@lucide/svelte/icons/folder-open';
-  import X from '@lucide/svelte/icons/x';
+  import { IconButton } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import VisibleText from '../../cards/VisibleText.svelte';
@@ -43,16 +44,13 @@
           <span class="min-w-0 flex-1 font-mono text-caption break-all text-nav select-text">
             <VisibleText text={folder} />
           </span>
-          <button
-            type="button"
-            class="grid size-6 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg disabled:opacity-40"
-            aria-label={t('panel.folders.remove', { folder })}
-            title={t('panel.folders.removeHint')}
+          <IconButton
+            size="sm"
+            label={t('panel.folders.remove', { folder })}
+            icon={X}
             disabled={busy !== null}
             onclick={() => void remove(folder)}
-          >
-            <X class="size-3.5" />
-          </button>
+          />
         </li>
         {#if failed === folder}
           <p class="text-caption text-error" role="alert">

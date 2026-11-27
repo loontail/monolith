@@ -3,26 +3,24 @@
 import { describe, expect, it } from 'vitest';
 import type { StructuredResult } from './events';
 import {
-  buildTurns,
   editChanges,
   editPath,
   type EditLike,
   firstAdded,
   firstLine,
   type TurnChange,
+  turnFiles,
 } from './turnFiles';
 
 const structured = (patch: unknown, extra: Record<string, unknown> = {}): StructuredResult =>
   ({ v: 1, kind: 'edit', tool: 'Edit', filePath: 'C:\\p\\a.txt', patch, ...extra }) as StructuredResult;
 
-function edit(key: string, path: string, patch: unknown, turn = 0): EditLike {
+function edit(key: string, path: string, patch: unknown): EditLike {
   return {
     key,
     name: 'Edit',
     input: { file_path: path, old_string: 'x', new_string: 'y' },
     result: { structured: structured(patch, { filePath: path }) },
-    startedAt: 1000 + turn,
-    turn,
   };
 }
 
@@ -44,21 +42,19 @@ const HUNK_2 = {
 const one = (e: EditLike) => editChanges(e)[0] as TurnChange;
 
 describe('the files a turn changed', () => {
-  it('are a chat’s edits by turn, newest first, and by file in the order first edited', () => {
-    const turns = buildTurns([
-      edit('t1', 'C:\\p\\a.txt', [HUNK_1], 0),
-      edit('t2', 'C:\\p\\b.txt', [HUNK_2], 1),
-      edit('t3', 'C:\\P\\A.txt', [HUNK_2], 1),
-      edit('t4', 'C:\\p\\b.txt', [HUNK_1], 1),
+  it('are its edits by file, in the order first edited, each spelling of a file one', () => {
+    const files = turnFiles([
+      edit('t2', 'C:\\p\\b.txt', [HUNK_2]),
+      edit('t3', 'C:\\P\\A.txt', [HUNK_2]),
+      edit('t4', 'C:\\p\\b.txt', [HUNK_1]),
+      edit('t5', 'C:\\p\\a.txt', [HUNK_1]),
     ]);
-    expect(turns.map((t) => [t.turn, t.at])).toEqual([
-      [1, 1001],
-      [0, 1000],
+    expect(files.map((f) => f.path)).toEqual(['C:\\p\\b.txt', 'C:\\P\\A.txt']);
+    expect(files[0]?.changes.map((c) => c.id)).toEqual(['t2#0', 't4#0']);
+    expect(files.map((f) => [f.added, f.removed])).toEqual([
+      [2, 1],
+      [2, 1],
     ]);
-    const [latest] = turns;
-    expect(latest?.files.map((f) => f.path)).toEqual(['C:\\p\\b.txt', 'C:\\P\\A.txt']);
-    expect(latest?.files[0]?.changes.map((c) => c.id)).toEqual(['t2#0', 't4#0']);
-    expect([latest?.added, latest?.removed]).toEqual([3, 1]);
   });
 
   it('take their changes from the patch, a created file, the tool’s own strings, or none', () => {
@@ -86,7 +82,7 @@ describe('the files a turn changed', () => {
       2,
       ['+fn a() {}', '+fn b() {}'],
     ]);
-    expect(buildTurns([created])[0]?.files[0]?.created).toBe(true);
+    expect(turnFiles([created])[0]?.created).toBe(true);
     // No structured result: the Edit's own strings.
     const strings = one({
       key: 'e',
@@ -141,21 +137,18 @@ describe('the files a turn changed', () => {
       },
     };
     expect(editPath(big)).toBe('C:\\p\\big.txt');
-    expect(buildTurns([big])[0]?.files[0]?.path).toBe('C:\\p\\big.txt');
+    expect(turnFiles([big])[0]?.path).toBe('C:\\p\\big.txt');
     expect(editPath({ key: 'n', name: 'NotebookEdit', input: { notebook_path: 'C:\\p\\n.ipynb' } })).toBe(
       'C:\\p\\n.ipynb',
     );
-    expect(buildTurns([{ key: 'x', name: 'Edit', input: {} }])).toEqual([]);
+    expect(turnFiles([{ key: 'x', name: 'Edit', input: {} }])).toEqual([]);
   });
 
   it('start at the top-most line their patches changed', () => {
-    const [turn] = buildTurns([
-      edit('t1', 'C:\\p\\a.txt', [HUNK_2], 0),
-      edit('t2', 'C:\\p\\a.txt', [HUNK_1], 0),
-    ]);
+    const [file] = turnFiles([edit('t1', 'C:\\p\\a.txt', [HUNK_2]), edit('t2', 'C:\\p\\a.txt', [HUNK_1])]);
     // Line 9 is context: the change is the line added after it.
     expect(firstLine({ changes: editChanges(edit('t', 'C:\\p\\a.txt', [HUNK_2])) })).toBe(10);
-    expect(turn?.files[0] && firstLine(turn.files[0])).toBe(2);
+    expect(file && firstLine(file)).toBe(2);
     // An Edit's own strings know no line.
     const strings = editChanges({
       key: 'e',

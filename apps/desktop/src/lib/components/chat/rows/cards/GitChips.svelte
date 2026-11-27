@@ -1,62 +1,64 @@
 <script lang="ts">
-  // The git operations a shell call made (W3-06b; ide §8.1, `gitOperation`): a commit with
-  // its short sha and branch, a push, a branch created or switched, a pull request (its page
-  // through the confirm dialog). Display only: no chip runs anything.
-  import GitBranch from '@lucide/svelte/icons/git-branch';
-  import GitCommitHorizontal from '@lucide/svelte/icons/git-commit-horizontal';
-  import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
-  import Upload from '@lucide/svelte/icons/upload';
+  // The git operations a command made (W3-06b, `gitOperation`): a commit with its short hash, a push,
+  // a branch created or switched, a pull request (its page through the link dialog). Display only: no
+  // chip runs anything.
+  import { Pressable, Tip } from '$lib/components/ui';
+  import { Branch, GitCommitHorizontal, GitPullRequest, Upload } from '$lib/components/ui/icons';
   import type { GitChip } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links as linkDialog } from '$lib/stores';
+  import VisibleText from '../../../cards/VisibleText.svelte';
 
   let { chips }: { chips: GitChip[] } = $props();
   const t = i18n.t;
+
   const chip =
-    'inline-flex h-[18px] shrink-0 items-center gap-1 self-center rounded-full border border-line px-1.5 text-caption text-muted';
+    'relative inline-flex h-[22px] max-w-40 shrink-0 items-center gap-1 rounded-sm bg-selected px-1.5 text-label text-muted';
+  const icon = { commit: GitCommitHorizontal, push: Upload, branch: Branch, pr: GitPullRequest } as const;
+
+  function says(c: GitChip): string {
+    if (c.kind === 'commit') return c.sha;
+    if (c.kind === 'push') return c.branch ?? t('work.git.pushed');
+    if (c.kind === 'branch') return c.ref;
+    return c.number !== null ? `#${c.number}` : t('work.git.pr');
+  }
+
+  function tip(c: GitChip): string {
+    if (c.kind === 'commit')
+      return t(c.amend ? 'work.git.amended' : 'work.git.committed', { branch: c.branch ?? '' }).trim();
+    if (c.kind === 'push') return c.branch ? t('work.git.pushedTo', { branch: c.branch }) : '';
+    if (c.kind === 'branch') return c.action ?? '';
+    return c.url ?? '';
+  }
 </script>
 
 {#each chips as c, i (i)}
-  {#if c.kind === 'commit'}
-    <span
-      class={chip}
-      data-git-chip="commit"
-      title={c.branch ? t('toolCard.git.commitOn', { sha: c.sha, branch: c.branch }) : c.sha}
-    >
-      <GitCommitHorizontal class="size-3" /><span class="font-mono">{c.sha}</span>{#if c.amend}<span
-          class="text-faint"
+  {@const Icon = icon[c.kind]}
+  {#snippet content()}
+    <Icon size={13} class="shrink-0" />
+    <span class={['truncate', c.kind === 'commit' && 'font-mono text-caption']}>
+      <VisibleText text={says(c)} />
+    </span>
+  {/snippet}
+  {#if c.kind === 'pr' && c.url}
+    {@const url = c.url}
+    <Tip text={url}>
+      {#snippet children({ props })}
+        <Pressable
+          {...props}
+          class="{chip} over:text-fg"
+          onclick={() => linkDialog.request(url)}
+          data-git-chip="pr"
         >
-          {t('toolCard.git.amended')}
-        </span>{/if}{#if c.branch}<span class="text-faint">{c.branch}</span>{/if}
-    </span>
-  {:else if c.kind === 'push'}
-    <span class={chip} data-git-chip="push">
-      <Upload class="size-3" />{c.branch
-        ? t('toolCard.git.pushedTo', { branch: c.branch })
-        : t('toolCard.git.pushed')}
-    </span>
-  {:else if c.kind === 'branch'}
-    <span class={chip} data-git-chip="branch">
-      <GitBranch class="size-3" />{c.ref}{#if c.action}<span class="text-faint">{c.action}</span>{/if}
-    </span>
-  {:else if c.url}
-    <button
-      type="button"
-      class="{chip} hover:text-fg"
-      data-git-chip="pr"
-      title={c.url}
-      onclick={(e) => {
-        e.stopPropagation();
-        if (c.url) linkDialog.request(c.url);
-      }}
-    >
-      <GitPullRequest class="size-3" />{c.number !== null
-        ? `#${c.number}`
-        : t('toolCard.git.pr')}{#if c.action}<span class="text-faint">{c.action}</span>{/if}
-    </button>
+          {@render content()}
+        </Pressable>
+      {/snippet}
+    </Tip>
   {:else}
-    <span class={chip} data-git-chip="pr">
-      <GitPullRequest class="size-3" />{c.number !== null ? `#${c.number}` : t('toolCard.git.pr')}
-    </span>
+    <Tip text={tip(c)} off={tip(c) === ''}>
+      {#snippet children({ props })}
+        <span {...props} class={chip} data-git-chip={c.kind}>{@render content()}</span>
+      {/snippet}
+    </Tip>
   {/if}
 {/each}

@@ -72,6 +72,8 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   attach: (id, world) => {
     if (world.chats.some((c) => c.id === id)) queueMicrotask(() => void sessions.open(id));
   },
+  /** `chat-failed:<cause>`: with ref, how "Fix flaky migration" ends; reference.ts reads it. */
+  'chat-failed': () => {},
   /** `open:<chat>`: the chat of the first tab. */
   open: (id, world) => {
     const chat = world.chats.find((c) => c.id === id);
