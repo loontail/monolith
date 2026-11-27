@@ -648,11 +648,14 @@ export function callWords(item: Pick<ToolItem, 'name' | 'toolKind' | 'input'>): 
     case 'write':
       return { word: 'write', target: name(path) };
     case 'bash':
+      // A shell's output, its stop or a watcher is no command it runs.
+      if (!MOVABLE_TOOLS.has(item.name)) return { word: 'use', target: item.name };
       return { word: 'run', target: firstLine(str(f.command) ?? '') || item.name };
     case 'search':
       if (item.name === 'LS') return { word: 'list', target: path ? baseName(path) : '' };
       if (item.name === 'Glob') return { word: 'glob', target: str(f.pattern) ?? '' };
-      return { word: 'search', target: str(f.pattern) ?? str(f.query) ?? '' };
+      if (item.name === 'Grep') return { word: 'search', target: str(f.pattern) ?? '' };
+      return { word: 'use', target: item.name };
     case 'web':
       if (item.name === 'WebSearch' || item.name === 'web_search')
         return { word: 'webSearch', target: str(f.query) ?? '' };
