@@ -213,6 +213,11 @@ export interface SelectProps<V extends string> extends RootButton {
   width?: number | 'full';
   /** The menu's width in px, where the design gives one; else it fits its rows. */
   menuWidth?: number;
+  /**
+   * The mark of a choice (an account's avatar), at the size of its place: 18 on the button and in a
+   * row of one line, 26 in a row of two. It stands in place of the choices' own `leading`.
+   */
+  mark?: Snippet<[value: V, size: 18 | 26]>;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */

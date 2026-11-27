@@ -21,6 +21,7 @@
     empty,
     width,
     menuWidth,
+    mark,
     disabled = false,
     why,
     busy = false,
@@ -47,10 +48,11 @@
 
 {#snippet rows(of: readonly Choice<V>[])}
   {#each of as item (item.value)}
+    {#snippet own()}{@render mark?.(item.value, item.detail ? 26 : 18)}{/snippet}
     <Menu.Pick
       value={item.value}
       icon={item.icon}
-      leading={item.leading}
+      leading={mark ? own : item.leading}
       detail={item.detail}
       disabled={item.disabled}
       why={item.why}
@@ -59,6 +61,8 @@
     </Menu.Pick>
   {/each}
 {/snippet}
+
+{#snippet shownMark()}{#if current}{@render mark?.(current.value, 18)}{/if}{/snippet}
 
 <Menu.Root kind="pick" bind:open>
   <Menu.Trigger id={id ?? undefined} disabled={disabled === true && !why}>
@@ -69,7 +73,7 @@
         variant="select"
         size={width === 'full' ? 'md' : 'sm'}
         icon={current?.icon}
-        leading={current?.leading}
+        leading={mark && current ? shownMark : current?.leading}
         chevron
         {why}
         {busy}

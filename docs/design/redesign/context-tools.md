@@ -224,7 +224,7 @@ Never in the log: tool inputs or outputs, prompts, hook stdout/stderr, values of
 
 A page of the Settings window (AS 2.1 owns sizes and behaviour): one entry `tools` in `SETTINGS` (group 2, icon `plug`, lazy view) and rows in `SETTINGS_INDEX` ("MCP servers", "Skills", "Plugins", "Hooks"). `ui.openSettings('tools', { account })` opens it on an account ("Manage tools" in Context).
 
-`SettingsPage { title: "Tools", actions }` with actions `AccountSelect { value, onchange }` (AS 5.2: outline `sm`, 26 px, avatar 18, name, chevron 12; rows with the provider's word) and `Button primary` "Add" (32 px). The select only picks. Initial account: the open chat's, else the last picked in this window, else the first. The same choice feeds Permissions.
+`SettingsPage { title: "Tools", actions }` with actions `AccountSelect { value, onchange }` (AS 5.2: a `Select` `sm`, 26 px, avatar 18, name, chevron 12; rows with the plan) and `Button primary` "Add" (32 px). The select only picks. Initial account: the open chat's, else the last picked in this window, else the first. The same choice feeds Permissions.
 
 Groups "MCP servers", "Skills", "Plugins", "Hooks": `CardList density="settings"`. Row: `SettingRow` (padding 11 14, gap 13, 53 high): icon 16 (server `M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01`; book; plug; terminal), label = name, `value` = scope (`textMuted`: project name, or "All projects"), `Switch` 34 x 20, `IconButton` 30 (dots 15, name "Edit, remove"). Order by name, then scope.
 

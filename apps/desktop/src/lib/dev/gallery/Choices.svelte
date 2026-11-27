@@ -325,10 +325,11 @@
     label="Account"
     bind:value={account}
     items={[
-      { value: 'p', label: 'Claude Personal', detail: '9% left', leading: personal },
-      { value: 'w', label: 'Claude Work', detail: 'Limit until 21:00', leading: work },
-      { value: 'x', label: 'Team Shared', leading: team, why: 'It is signed out' },
+      { value: 'p', label: 'Claude Personal', detail: '9% left' },
+      { value: 'w', label: 'Claude Work', detail: 'Limit until 21:00' },
+      { value: 'x', label: 'Team Shared', why: 'It is signed out' },
     ]}
+    mark={avatar}
     add={{ label: 'Link an AI account', onselect: () => undefined }}
     data-walk="select-account"
   />
@@ -422,7 +423,10 @@
   <output class="text-caption text-muted tabular-nums">{zoom}</output>
 </Row>
 
-{#snippet personal()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={18} />{/snippet}
+{#snippet avatar(value: string, size: 18 | 26)}
+  {@const [letter, color] =
+    value === 'p' ? ['P', ACCOUNTS[0]] : value === 'w' ? ['W', ACCOUNTS[1]] : ['T', ACCOUNTS[3]]}
+  <AccountAvatar {letter} {color} {size} />
+{/snippet}
 {#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
-{#snippet team()}<AccountAvatar letter="T" color={ACCOUNTS[3]} size={18} />{/snippet}
 {#snippet ring()}<ProfileRing initials="Pe" color={RINGS[0]} size={18} />{/snippet}

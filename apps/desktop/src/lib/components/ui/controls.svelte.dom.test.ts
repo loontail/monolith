@@ -570,6 +570,22 @@ describe('a select', () => {
     for (const lost of ['border-line-strong', 'font-medium']) expect(button.classList).not.toContain(lost);
   });
 
+  it('draws a choice’s mark at the size of its place', async () => {
+    // An account's avatar: 18 on the button and in a row of one line, 26 in a row of two.
+    const mark = createRawSnippet((value: () => string, size: () => number) => ({
+      render: () => `<i data-mark="${value()}" data-size="${size()}"></i>`,
+    }));
+    const items = [
+      { value: 'p', label: 'Claude Personal', detail: 'Claude Max' },
+      { value: 't', label: 'Team Shared' },
+    ];
+    const { button, menu } = await open({ items, value: 'p', mark });
+    const sizes = (root: ParentNode) =>
+      all(root, '[data-mark]').map((i) => `${i.dataset.mark} ${i.dataset.size}`);
+    expect(sizes(button)).toEqual(['p 18']);
+    expect(sizes(menu)).toEqual(['p 26', 't 18']);
+  });
+
   it('opens on its choice, and a pick chooses', async () => {
     const value = $state<{ value: string | null }>({ value: 'b' });
     const { menu } = await open(bind('value', value));

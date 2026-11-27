@@ -460,7 +460,7 @@ Git toolbar (built in `components/git` from `Pressable`, git.md 5.2): tool min-w
 | `ChoiceTiles` | `value` (bindable), `items: { value, label, icon?, leading?, preview?: Snippet }[]`, `columns = 2`, `label` | radiogroup; tile padding 10 12, gap 12, radius 8, 1 px `line`, hover `line-strong`, on `fg`; `preview` form: padding 8 8 10, picture 92 high radius 6, on adds a 1 px ring (`slook`). Grid gap 8 (previews 12) |
 | `Segmented` | `value` (bindable), `items: { value, label }[]`, `label` | track `selected` radius 6 padding 2, height 30; item padding 3 11, 12.5/20, radius 5, `muted`; on: `ground`, 1 px `line-strong` ring, `fg` |
 | `Chips` | `value` (bindable), `items`, `role: 'tabs' \| 'radio'`, `label` | pills 22 high, padding 2 9, 12/18, radius full, inset 1 px `line`, `muted`; on: `selected`, inset `line-strong`, `fg`; gap 6. Edit / Diff / Blame, Unified / Split, All / Problems, search scopes |
-| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?` | trigger `Button select sm` (edge `edge`, weight 400), gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll |
+| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?`, `mark?: Snippet<[value, size]>` | trigger `Button select sm` (edge `edge`, weight 400), gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll. `mark`: a choice's avatar at the size of its place, 18 on the button and in a row of one line, 26 in a row of two (`AccountSelect`) |
 | `Slider` | `value`, `min`, `max`, `step`, `label` | track 4 `selected`, fill `muted`, thumb 14 `primary` (previews only) |
 
 All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing applies at once; there are no Apply buttons in Settings.
@@ -642,7 +642,7 @@ interface RadioGroupProps<V> { $value: V | null; label: string; items?: Choice<V
 interface ChoiceTilesProps<V> { $value: V | null; label: string; items: (Choice<V> & { preview?: Snippet })[]; columns?: 1 | 2 | 3; onchange?: (v: V) => void }
 interface SegmentedProps<V> { $value: V; label: string; items: Choice<V>[]; disabled?: boolean; onchange?: (v: V) => void }
 interface ChipsProps<V> { $value: V; label: string; items: Choice<V>[]; role?: 'tabs' | 'radio'; controls?: string; onchange?: (v: V) => void }
-interface SelectProps<V> { $value: V | null; label: string; items?: Choice<V>[]; groups?: { label: string; items: Choice<V>[] }[]; placeholder?: string; width?: number; disabled?: boolean; why?: string; busy?: boolean; add?: { label: string; onselect: () => void }; onchange?: (v: V) => void }
+interface SelectProps<V> { $value: V | null; label: string; items?: Choice<V>[]; groups?: { label: string; items: Choice<V>[] }[]; placeholder?: string; width?: number; mark?: Snippet<[value: V, size: 18 | 26]>; disabled?: boolean; why?: string; busy?: boolean; add?: { label: string; onselect: () => void }; onchange?: (v: V) => void }
 interface SliderProps { $value: number; min: number; max: number; step?: number; label: string; format?: (n: number) => string }
 
 interface FieldProps { label: string; error?: string | null; hint?: string; children: Snippet<[{ id: string; describedby?: string; invalid: boolean }]> }
@@ -730,7 +730,7 @@ Added by the areas after this listing, in `ui/` beside the others (DS-4 recorded
 
 Every `AccountAvatar` takes `letterGround` too, so a stored colour of the rings (teal #12877d, 4.39:1 under white) carries its letter at 4.5:1.
 
-Options the areas added to the primitives of the listing (`ui/types.ts` has their exact types): `Input bare="line"` (no box among other controls, the focus a line under the text: a card's reason, a choice's own words; CH-2); `SearchField size="bar"` (48 px over the whole width: Search) and `invalid`; `Textarea mono`, `minHeight`, `maxRows`; `Select width="full"` (a field's width and height in a form row), `menuWidth`, `empty`, `tone="attention"` (the chosen one is gone); `Dialog settleOn` (the action settles again when what it asks about changes; CH-2) and `steady` (keeps its top while its content changes); `Popover.Content width="anchor"` and `boundary`; `Menu.Content maxPicks`; `SettingRow why`, `tone`, `struck`; `ItemRow busy`, `why`, `detailTone`; `FileRow grid` (a row of a grid that holds its buttons in cells, DS-4).
+Options the areas added to the primitives of the listing (`ui/types.ts` has their exact types): `Input bare="line"` (no box among other controls, the focus a line under the text: a card's reason, a choice's own words; CH-2); `SearchField size="bar"` (48 px over the whole width: Search) and `invalid`; `Textarea mono`, `minHeight`, `maxRows`; `Select width="full"` (a field's width and height in a form row), `menuWidth`, `empty`, `tone="attention"` (the chosen one is gone), `mark`; `Dialog settleOn` (the action settles again when what it asks about changes; CH-2) and `steady` (keeps its top while its content changes); `Popover.Content width="anchor"` and `boundary`; `Menu.Content maxPicks`; `SettingRow why`, `tone`, `struck`; `ItemRow busy`, `why`, `detailTone`; `FileRow grid` (a row of a grid that holds its buttons in cells, DS-4).
 
 ### 2.11 What each screen is made of
 

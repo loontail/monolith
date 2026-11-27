@@ -375,7 +375,7 @@ Getters that other specs name (`theme`, `textSize`, `codeFont`, `autosave`, `for
 | `lib/accounts/limits.ts` | `LimitState`, `limitState(windows, now)`, `limitText(state, now)`, `windowRows(windows, now)`, moved helpers |
 | `lib/accounts/resolve.ts` | `resolveAccount({ views, pick, project, memory, chats })` (A9); no usage, limit, error or running input |
 | `lib/accounts/names.ts` | `displayName(view)`, `shortName(view, all)`, `letter(view, all)`, `planText(view)`, `planKind(view)` (the provider's word and kind), `defaultLabel(provider, used)`, `labelProblem(label, used)` |
-| `components/accounts/AccountSelect.svelte` `{ value, onchange }` | outline `sm` select with avatar 18 and name, rows with the provider's word (Tools, Permissions) |
+| `components/accounts/AccountSelect.svelte` `{ value, onchange }` | a `Select` (`sm`) with the avatar as its `mark`, 18 on the button and 26 in the rows, and the name; rows with the plan (Tools, Permissions) |
 | `components/accounts/AccountChip.svelte` `{ sessionId }`, `DraftAccountChip.svelte` `{ projectId, value, onpick }`, `AccountMenu.svelte` `{ current, mode: 'chat' \| 'new', onpick }` | 2.10 |
 | `LinkAccountDialog.svelte`, `SignInDialog.svelte` (re-login in the same frame), `SignInSteps.svelte` (both, and the Sign-in card; PC adds its steps), `AccountDialogs.svelte` (sign out, remove, "Use it"), `LimitsCard.svelte`, `ContinueRules.svelte` | 2.5, 2.6 |
 | `ContinueDialog.svelte`, `HandOffDialog.svelte` | 2.11; the only importers of `continueChat` and `handOff` |
