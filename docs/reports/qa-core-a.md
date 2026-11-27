@@ -1,54 +1,52 @@
 # qa-core-a: adversarial review of the session side
 
-Scope (quality.md row qa-core-a): `monolith-adapter-claude`, `-pty`, `-bridge`, `-relay`, `fake-claude`, the desktop's sessions, IPC and ACL. No reference screens. Branch `task/qa-core-a`, from main a9426121 (main did not move).
+Scope (quality.md row qa-core-a): `monolith-adapter-claude`, `-pty`, `-bridge`, `-relay`, `fake-claude`, the desktop's sessions, IPC and ACL. No reference screens. Branch `task/qa-core-a`, from main a9426121 (main did not move). Two rounds: the package's own audit, then the fixes of an independent review (12 findings, all accepted; several overlapped).
 
 ## What was checked
 
 - **Hard constraints, each held in code and pinned by a test** (CLAUDE.md numbering):
-  1. Unmodified binary: `detect::check_launchable` (shims, links, aliases, small or non-PE files refused), absolute `lpApplicationName` spawns (`monolith-pty` `validate_process`); `detect` tests, `launch.rs` `a_cli_below_the_gate_refuses_to_start`.
-  2. Credentials: skip list (`profiles::is_protected_*`), deny rules (`plugin` `deny_rules_cover_other_profiles_own_credentials_and_app_data`), Files guard (`monolith-workspace` `tests/hostile.rs`), `secrets.rs` `no_token_shaped_value_in_argv_events_files_or_logs`.
-  3. Identity: `env` `poisoned_parent_environment_gives_the_exact_child`, `tests/user_default_env.rs`, `launch.rs` `a_poisoned_parent_environment_never_reaches_the_cli`, `assert_clean` (`TERM_PROGRAM=Monolith`).
-  4. Human input: `control` `user_actions_come_only_from_user_entry_points`, desktop `sessions` `user_actions_come_only_from_click_handlers` (source scans), runtime tests that count stdin writes.
-  5. No rotation: `lib/c5.test.ts`, `accounts/c5.test.ts`, `attention/c5.test.ts`.
-  6. Branding: About notice (`settings.dom.test.ts`) and, new, `ipc::app` `the_product_carries_no_vendor_name` (product name, identifier, window and page title, installer config, package, icon names, README notice).
-  7. Flags: `bypass::check_args`, `FORBIDDEN_FLAGS`, `structured_bypass.rs`.
-  8. Policy: `policy` tests, `structured_policy.rs`, `NEVER_SET` (`CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`); the bridge is only ever `--plugin-dir`.
-  9. Observe-only bridge: `hooks_json_has_only_the_elicitation_hook_and_no_secret`, `mapper::check_response_body`, `tests/interactions.rs`.
-  10. Trust: `trust` tests, the trust-gate runtime tests.
-  11. Same-user: bridge `security.rs`, `decisions.rs`, `traffic.rs` (attribution by token, nothing answered but `Bridge::answer`), hub routing test.
-  12. Network: `bannedHost` tests (`registry.rs`, `git_profiles/host_tests.rs`, `updates.rs`).
-- **Hostile traffic**: bridge (Host, Origin, Upgrade, methods, targets, tokens, content types, encodings, body caps, slow heads, floods, races), stdout frames (16 MiB line cap, non-JSON lines, unknown subtypes answered with an error, cards that cannot be shown in full denied), stderr (see fix 1), relay wire format.
-- **Processes**: every spawn of the area (`PipeChild`, `PtySession`, `SystemRunner`) is in a kill-on-close job or is a bounded CLI command that is never killed by design (`auth status`).
-- **Live** (dev app, fake-claude, `MONOLITH_HOME=...\Monolith-dev\qa-core-a`, ports 1610/9311): link two accounts, add a project, trust, start a chat, agent, question card; the app hard-killed with the card open: fake-claude and its console host ended at once; restart: the stale runtime folder swept, the card shown as withdrawn, the turn as stopped; resume, a CLI crash (exit 3) with its details and Try again, a normal turn; Close during a long turn: the quit dialog listed the chat, "Stop and quit" ended the CLI and the app. No ERROR line in the app log; console only dev-reload warnings.
+  1. Unmodified binary: `detect::check_launchable`, absolute `lpApplicationName` spawns; `detect` tests, `launch.rs` `a_cli_below_the_gate_refuses_to_start`.
+  2. Credentials: skip list, deny rules (`plugin` `deny_rules_cover_other_profiles_own_credentials_and_app_data`), Files guard, `secrets.rs`; a task's output file is read only as a plain file inside the account's tmp folder (`tasks` hostile tests: a hard link to a credentials file, a junction swapped in after the look).
+  3. Identity: `env` `poisoned_parent_environment_gives_the_exact_child`, `launch.rs` `a_poisoned_parent_environment_never_reaches_the_cli`, `assert_clean`.
+  4. Human input: `control` `user_actions_come_only_from_user_entry_points` (now also every `control_success`, `refuse_card` and `deny_all` call: never the timer) and the desktop's `user_actions_come_only_from_click_handlers`, both over every production line (`source_scan`: test items dropped wherever they are; a guard checks a call below git_profiles' early test module).
+  5. No rotation: the three `c5.test.ts`. 6. Branding: `ipc::app` `the_product_carries_no_vendor_name`, About notice.
+  7. Flags: `bypass::check_args`, `FORBIDDEN_FLAGS`. 8. Policy: `policy` tests, `NEVER_SET`. 9. Observe-only bridge: `hooks_json_has_only_the_elicitation_hook_and_no_secret`, `mapper::check_response_body`.
+  10. Trust: `trust` and trust-gate tests. 11. Same-user: bridge `security.rs`, `decisions.rs`. 12. Network: the `bannedHost` tests.
+- **Hostile traffic**: bridge requests, stdout frames, stderr, the relay wire format; a CLI that stops reading its stdin (fake-claude's new `deaf`).
+- **Processes**: every spawn is in a kill-on-close job or is a bounded command; Stop, app quit and the exit path never wait on a pipe write.
+- **Live** (dev app, fake-claude, `MONOLITH_HOME=...\Monolith-dev\qa-core-a`, ports 1630/9313): the scenes `live-add-account`, `live-signin-done`, `live-project`, `live-start`, `live-perm-card` (no countdown on the card), `live-perm-allow` pass; the independent review also ran `live-answer` to `live-resume` (cards, elicitations, plan, interrupt, crash, retry, denied, reload, resume) and all passed. By hand: a `deaf` CLI with 200 KiB on its way: the send returned after 10.8 s, the message said "Not sent" once the process ended, the composer's Stop offered "Stop now" and ended the process 12 s after the first press, the next message resumed the chat; the same with "Stop and quit": the app ended 3.0 s after the click (the job ended the CLI). No `archive` folder in the data root, no ERROR line in the app log.
 
 ## Fixed (commits on the branch)
 
-1. `fix(adapter-claude)`: a chat's stderr reader stopped at 64 MiB and closed its end, so a chatty CLI would stall or fail its writes; it now drains to the end and keeps only the start of each line (test with 80 MiB of noise).
-2. `fix(pty)`: literal NUL characters in the spawn checks became `'\0'` escapes (leftover of GT-3); a NUL in an environment name is tested.
-3. `chore(desktop)`: the startup "archive pass: not implemented yet" TODO is gone; session-runtime.md says what is not built (transcript archive, integrations-off switch) and why.
-4. `test(desktop)`: hard constraint 6 pinned on the product's names (above).
-5. `refactor`: `Profile.env_allowlist` and `USER_ALLOWLIST` removed: stored and checked on every launch but nothing could set them (no editor in the design). Brief B.3 and docs amended; bindings regenerated.
-6. `fix(desktop)`: a lost batch of a chat's events is logged as an error instead of vanishing silently.
-7. `refactor(desktop)`: `attachments::purge_older_than`, reachable from tests only, removed.
-
-## Leftovers (leftovers.json)
-
-- NUL bytes in `monolith-pty/src/lib.rs`: fixed. The same in `monolith-workspace/tests/preview.rs` is qa-core-b's.
-- Real-CLI runs (S3-S5, S4, V2 Q17): rejected here; they need the user's signed-in accounts (plan R11).
-- `sessions.reveal({ key })` without a caller, Home start never sets `loaded`, `card.allow`/`card.deny` without a handler, `chatWorking` without `items`: chat and shell area (qa-chat, qa-shell), not changed.
-
-## Checks
-
-- `scripts\check.ps1 -Fast`: 8 PASS (fmt, clippy, lint, svelte-check, npm-licenses, gitleaks, scan-sensitive, plugin-validate).
-- `cargo test` of adapter-claude, pty, bridge, relay, core, store, desktop, runtime-tests: all pass; two timing tests failed once under machine load and pass alone (below). `pnpm -C apps/desktop test`: 3,089 of 3,090, the one a 30 s import timeout of `settings/sections.test.ts` under load that passes alone.
+1. `fix(adapter-claude)`: a chat's stderr is drained to the end (it stopped at 64 MiB). 2. `fix(pty)`: NUL characters in the spawn checks became escapes. 3. `chore(desktop)`: the startup "archive pass" TODO is gone. 4. `test(desktop)`: hard constraint 6 pinned. 5. `refactor`: `Profile.env_allowlist` and `USER_ALLOWLIST` removed (no editor in the design). 6. `fix(desktop)`: a lost batch of a chat's events is logged. 7. `refactor(desktop)`: the attachments' purge wrapper removed.
+8. `fix(adapter-claude)`: stdin had one mutex held across `write_all`; a long message to a CLI that did not read blocked Stop, quit and `close_input` for ever. Now one writer thread per process (`structured::input`), `close` never waits, every write is bounded (`chat_input_wait`, 10 s; a control request shares its response bound and is dropped if its write had not begun), refusals from the process task do not wait; runtime test `a_cli_that_reads_no_input_holds_up_neither_stop_nor_quit`.
+9. `fix(adapter-claude)`: the passive tail of a task's output used `File::open` after a path check; it now uses `platform::open_plain_file` (links, hard links refused, never read, not asked of the CLI) and the handle's final path (`platform::final_path`), and masks secret-shaped words.
+10. `fix(adapter-claude)`: the 60-minute timer denied open cards (interrupt false) or declined elicitations: an app-chosen answer on a timer (hard constraint 4). Cards of the CLI's requests have no expiry now; `chat_decision_timeout` is gone.
+11. `test`: the HC4 pins and the shell host's isolation test scanned files only up to their first `#[cfg(test)]`; they now see every production line. `follow_chats` passes as a function handed the click.
+12. `fix(adapter-claude)`: `KEEP_FROM_BASE` keeps `CLAUDE_CODE_GIT_BASH_PATH` and the mTLS `CLAUDE_CODE_CLIENT_CERT`, `_KEY`, `_KEY_PASSPHRASE` (the user's own settings for the CLI); clean-env.ps1 and brief B.3 follow.
+13. `refactor(store)`: `Store::purge_older_than` and `purge_attachments_older_than` (no caller) removed; brief 5.6, context-tools.md, chat-structured.md and session-runtime.md say that nothing purges by age.
+14. `refactor`: unreachable code removed (`Paths::profile_archive`, `detect::modified_secs`, `tools::command_label`, `Timestamp::from_unix_seconds`, `ChildEnv::provider_notice`, `Session::latest_transcript_path`, `ProfileLocks`), and with the unbuilt transcript archive its folder, deny rule and the resume by path: a resume names a conversation id.
+15. `docs`: ADR 0015 and session-runtime.md no longer describe the allowlist; chat.md 6.5 says `chatWorking` carries its work in the message.
+16. `fix`: found live: after a 10 s unanswered interrupt the composer's Stop was a dead end (`interruptSent`). It is now `interruptUnanswered`, the press stays and the button offers "Stop now" (store test; the runtime test above pins the code).
 
 ## Deviations
 
-- The brief's transcript archive (5.6) stays unbuilt: the redesign has none, and R20/R29 leave no reason to add it now. Documented, not stubbed.
-- `allowedHttpHookUrls` is not read: elicitations fall back to the stdio control request (ADR 0016) [verify in V2 Q17].
+- The retention mirror of brief 5.6 is not built (no place in the redesign; the policy reader does not read `cleanupPeriodDays`, server-managed settings cannot be read). Monolith's record of a chat stays until the user deletes it; brief amended. A lead's ruling may reverse this.
+- An elicitation on the bridge's hook route keeps its time (the bridge's hold, then handed back to the CLI unanswered); chat.md's countdown now names only that case.
+- `chatWorking` carries no item list (`CommandError` has none); the dialog lists what the window knows.
+- The transcript archive (5.6) stays unbuilt, as before. `allowedHttpHookUrls` is not read [verify in V2 Q17].
+
+## Followups
+
+- qa-chat: the dev mocks' permission and question cards still carry `expiresAt` (a countdown the app no longer produces); `countdown`/`card.left` now serve the hook-route elicitation only.
+- qa-chat: the composer's Stop after `interruptUnanswered` shows the generic "That did not work: no response".
+
+## Checks
+
+- `scripts\check.ps1 -Fast`: all PASS (lint re-run after a Prettier fix).
+- `cargo test`: monolith-desktop 688, runtime-tests with core, store, pty, bridge, relay and fake-claude 559, monolith-adapter-claude 423, all pass. vitest: `chat/activity.test.ts`, `src/lib/i18n`.
 
 ## Not verified
 
-- The real CLI (no signed-in account here); a release bundle.
-- `scripts/ui/live.mjs` scenes after `live-agent` (`live-answer`, `live-perm`, `live-interrupt`, ...) fail on stale selectors (`[data-card-allow]`, `[data-stop]`); the same flows were walked by hand. The scenes are the chat area's.
-- Flaky under machine load, pass alone: `rules::tests::a_folder_that_does_not_answer_is_named_and_the_others_are_listed` (a 300 ms window; qa-context's) and `monolith-pty` `output_is_coalesced_and_complete` (5 MiB through ConPTY in 97 s alone against a 120 s limit).
+- The real CLI (no signed-in account here), a release bundle, the real CLI's behaviour with a full stdin pipe.
+- Flaky under machine load, pass alone (round 1): `rules::tests::a_folder_that_does_not_answer_is_named_and_the_others_are_listed`, `monolith-pty` `output_is_coalesced_and_complete`.
