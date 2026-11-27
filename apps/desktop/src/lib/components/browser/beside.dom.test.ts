@@ -4,18 +4,26 @@
 // answers a card.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { cleanup, settle, show } from '$lib/components/ui/dom';
+import type { SessionListItem } from '$lib/ipc/client';
 import type { TabRef } from '$lib/layout/strip';
 import { chatHasKeys, CHAT_COLUMN } from '$lib/keys/column';
-import { browser, keymap, layout } from '$lib/stores';
+import { browser, keymap, layout, sessions } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
 import BrowserTabView from './BrowserTabView.svelte';
+import ChatColumnHarness from './ChatColumnHarness.svelte';
 
 /** Its props, as a type the mounting helper takes. */
 const View = BrowserTabView as unknown as Component<
   { tab: TabRef; visible: boolean },
+  Record<string, unknown>,
+  ''
+>;
+const Column = ChatColumnHarness as unknown as Component<
+  { chat: SessionListItem },
   Record<string, unknown>,
   ''
 >;
@@ -55,6 +63,32 @@ function fromPage(code: string, more: KeyboardEventInit = {}): KeyboardEvent {
   browser.pageKeys.add(event);
   window.dispatchEvent(event);
   return event;
+}
+
+/** A chat of the list. */
+function item(id: string): SessionListItem {
+  return {
+    session: {
+      id,
+      providerId: 'claude',
+      profileId: 'p1',
+      projectId: 'proj',
+      worktreeId: null,
+      vendorSessions: [],
+      title: 'Fix the build',
+      status: { state: 'working' },
+      parentSessionId: null,
+      createdAt: 1,
+      archived: false,
+    },
+    projectPath: 'C:\\src\\demo',
+    profileLabel: 'Work',
+    profileColor: '#4f9fd5',
+    lastEventAt: 1,
+    openInteractions: 0,
+    runningSubagents: 0,
+    interrupted: false,
+  } as SessionListItem;
 }
 
 let page: Page;
@@ -171,5 +205,47 @@ describe('the chat’s keys beside a page', () => {
     // And a page never hands them over in the first place.
     const handed = keymap.engineChords().map((c) => c.key);
     for (const code of [0x0d, 0x08, 0xbe, 0x1b]) expect(handed).not.toContain(code);
+  });
+});
+
+describe('the chat’s Esc beside a page', () => {
+  /** The chat on screen in its column beside the page, with a turn that runs. */
+  async function working(): Promise<{ column: HTMLElement; interrupt: MockInstance }> {
+    const live = new LiveSession('m1', (run) => run());
+    live.running = true;
+    live.state = 'working';
+    sessions.live.set('m1', live);
+    show(Column, { chat: item('m1') });
+    await settle();
+    const interrupt = vi.spyOn(sessions, 'interrupt').mockResolvedValue(true);
+    return { column: document.querySelector<HTMLElement>(CHAT_COLUMN) as HTMLElement, interrupt };
+  }
+  afterEach(async () => {
+    // The chat goes first: it shows that chat until then.
+    await cleanup();
+    sessions.live.delete('m1');
+  });
+
+  it('stops nothing from the browser’s column or from the page', async () => {
+    const { interrupt } = await working();
+    const more = document.querySelector<HTMLElement>(
+      '[data-browser-view] [data-browser-menu]',
+    ) as HTMLElement;
+    more.focus();
+    key(more, 'Escape');
+    fromPage('Escape');
+    await settle();
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
+  it('stops the turn from a control of the chat’s own column', async () => {
+    const { column, interrupt } = await working();
+    // What has the focus in the chat that is not a field: the list, a button of a row.
+    const control = column.appendChild(document.createElement('div'));
+    control.tabIndex = 0;
+    control.focus();
+    expect(key(control, 'Escape').defaultPrevented).toBe(true);
+    await settle();
+    expect(interrupt.mock.calls).toEqual([['m1']]);
   });
 });
