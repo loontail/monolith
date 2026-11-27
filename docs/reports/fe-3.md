@@ -114,3 +114,16 @@ Merge of `main` (8b1295e): `BufferHandle` has both sides' methods, FE-2's `diskV
 | `pnpm -C apps/desktop test` | 218 files, 2745 tests, and the viewers' 92: all pass (the LSP end-to-end test needed `cargo build -p fake-lsp`: the slot's binary was older than FE-2's references) |
 | `cargo test -p monolith-desktop --lib -- quit drafts project_settings bindings`; `-p monolith-workspace --test write` | 26 and 15 passed; bindings unchanged after the merge |
 | scenes over a dev build | `file-untitled-new` (new), `file-untitled`, `-saved`, `-outside`, `file-guarded`, `file-restored`, `-conflict`, `-untitled`, `file-unsaved-close`, `quit-files`, `git-conflict-kept`, `ref:chd`: all get there |
+
+## On main with GT-4 and CH-1 landed (2026-11-27)
+
+`main` cc2d8ad merged (f76d620) without conflicts: GT-4 as it landed (its tree was already here, plus a test of CH-1's Changed files that opens a file's Diff against HEAD), CH-1's transcript, the adapter's failed turns and the browser's stop. Nothing of FE-3's files changed on `main`: the merge brought the chat's focus selector, a dev-mock flag (`chat-failed`), a date format in `quit.test.ts` and CH-1's scene helpers. No Rust IPC type changed, so `bindings.ts` stays (its test passes). Nothing of FE-3 waited any more: AS-4's switch, a removed project's drafts and a conflict view's draft were finished in the early review, and CH-1's Changed files opens the file tab's Diff and Edit hosts as they are.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed |
+| `cargo test -p monolith-desktop --lib` | 629 passed, 1 ignored (bindings included) |
+| `cargo test -p monolith-workspace -p monolith-core` | all pass |
+| `pnpm -C apps/desktop test` | 224 files, 2798 tests, and the viewers' 92: all pass |
+| `node --test scripts/*.test.mjs` | 78 pass, 1 skipped |
+| scenes over a dev build | `ref:chd` and `ref-light:chd` (as the pictures but the first tab's chat state), `ref:file`, `file-untitled`, `-saved`, `-new`, `-outside`, `file-unsaved-close`, `file-restored`, `-conflict`, `-untitled`, `file-guarded`, `quit-files`, `quit-both`, `git-conflict-kept`, `-file`, `-resolve`, `file-diff-none`, `file-blame`: all get there; the only console line is the mocks' `history.replaceState` warning |
