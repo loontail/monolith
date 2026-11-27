@@ -290,7 +290,9 @@ describe('the words of Git (5.6)', () => {
   it('names the remote’s host where the failure does not', () => {
     const remote = { pushAddress: null, kind: null, hostId: null, web: null };
     const detail = repoDetail({
-      remotes: [{ ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' }],
+      remotes: [
+        { ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' },
+      ],
     });
     expect(failureText(fail('authNeeded'), { op: 'push' }, { detail, view: repoView() })).toBe(
       'This Git profile is not signed in to git.corp.example.',
