@@ -3,6 +3,8 @@
 
 import type { Component } from 'svelte';
 import AccountDialogs from '../accounts/AccountDialogs.svelte';
+import ContinueDialog from '../accounts/ContinueDialog.svelte';
+import HandOffDialog from '../accounts/HandOffDialog.svelte';
 import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
@@ -35,6 +37,8 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'link-account', component: LinkAccountDialog },
   { id: 'sign-in', component: SignInDialog },
   { id: 'account-question', component: AccountDialogs },
+  { id: 'continue-in', component: ContinueDialog },
+  { id: 'hand-off', component: HandOffDialog },
   { id: 'connect-host', component: ConnectHostDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },

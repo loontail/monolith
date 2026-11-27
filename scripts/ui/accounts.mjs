@@ -93,11 +93,175 @@ const openDraftChip = async (page) => {
   await pause(page, 400);
 };
 
+// ---- Continue in another account (2.10-2.12) ----
+
+const DIALOG = {
+  'the dialog': { at: '[data-continue-dialog]', w: 520, radius: 14, pad: '22px' },
+  'from and to': { at: '[data-continue-move]', radius: 8, pad: '13px 16px' },
+};
+const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
+/** The chip's menu, then the row of `label` under "Continue in". */
+const continueIn = (label, wait = 700) => async (page) => {
+  await openChip(page);
+  await row(page, label).click();
+  await pause(page, wait);
+};
+const openContinue = continueIn('Claude Personal');
+/** A scene of a move, in Black and in Fog. */
+const moves = (name, flags, run) =>
+  Object.fromEntries(['', ',theme:light'].map((look, i) => [i === 0 ? name : `${name}-light`, mock(`${flags}${look}`, run)]));
+const handOff = async (page) => {
+  await openContinue(page);
+  await page.locator('[data-continue-action="summary"]').click();
+  await page.locator('[data-handoff-dialog]').waitFor();
+  await pause(page, 700);
+};
+
 export const scenes = {
   // ---- The reference ----
   ...ref('sai', { run: byPointer, sizes: { ...WINDOW, ...PAGE, ...CHIP } }),
   ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
   ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
+  ...ref('cont', {
+    run: async (page) => {
+      await openContinue(page);
+      await page.locator('[data-continue-yes]').waitFor();
+      await expectThat(page, 'Cancel has the focus beside an amber line', () =>
+        document.activeElement?.textContent?.trim() === 'Cancel' || `it is ${document.activeElement?.textContent}`,
+      );
+    },
+    sizes: DIALOG,
+  }),
+
+  // ---- Continue in another account: its states, refusals, Undo and the hand-off ----
+  ...moves('cont-loading', LIMITED, continueIn('Claude Personal', 220)),
+  ...moves('cont-into-organization', 'ref,open:done,tabs:git=atlas+chat', continueIn('Claude Work')),
+  // No amber line, and the lines come after the dialog opened: the focus goes to Continue then.
+  ...moves('cont-plain', 'ref,open:done,tabs:git=atlas+chat', async (page) => {
+    await continueIn('Claude Client')(page);
+    await page.locator('[data-continue-line]').first().waitFor();
+    await pause(page, 200);
+    await expectThat(page, 'Continue has the focus', () =>
+      document.activeElement?.hasAttribute('data-continue-yes') || `it is ${document.activeElement?.textContent}`,
+    );
+  }),
+  // A chat that said nothing changes its account at once: no dialog at any time.
+  ...moves('cont-fresh', `${LIMITED},cont-fresh`, async (page) => {
+    await openChip(page);
+    await page.evaluate(() => {
+      window.__continueDialogSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-continue-dialog]')) window.__continueDialogSeen = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await row(page, 'Claude Personal').click();
+    await page.locator('[data-account-chip="refpersonal"]').waitFor();
+    await pause(page, 500);
+    await expectThat(page, 'no dialog showed', () => window.__continueDialogSeen === false || 'one did');
+  }),
+  ...moves('cont-working', LIMITED, async (page) => {
+    await openContinue(page);
+    await page.locator('[data-continue-yes]').click();
+    await pause(page, 150);
+  }),
+  ...moves('cont-moved', LIMITED, async (page) => {
+    await openContinue(page);
+    await page.locator('[data-continue-yes]').click();
+    await page.locator('[data-undo-move]').waitFor();
+    await pause(page, 500);
+    await expectThat(page, 'the chip names the new account', () =>
+      document.querySelector('[data-account-chip]')?.textContent?.includes('Claude Personal') || 'it does not',
+    );
+  }),
+  ...moves('cont-undone', `${LIMITED},moved-pending`, async (page) => {
+    await page.locator('[data-undo-move]').waitFor();
+    await page.locator('[data-undo-move]').click();
+    await page.locator('[data-undo-move]').waitFor({ state: 'detached' });
+    await pause(page, 500);
+    await expectThat(page, 'the chip is back', () =>
+      document.querySelector('[data-account-chip]')?.textContent?.includes('Claude Work') || 'it is not',
+    );
+  }),
+  ...moves('moved-pending', `${LIMITED},moved-pending`, async (page) => {
+    await page.locator('[data-undo-move]').waitFor();
+    await pause(page, 500);
+  }),
+  ...moves('cont-busy', `${LIMITED},cont-busy`, openContinue),
+  ...moves('cont-notranscript', `${LIMITED},cont-notranscript`, openContinue),
+  ...moves('cont-signedout', `${LIMITED},cont-signedout`, openContinue),
+  ...moves('cont-failed', `${LIMITED},cont-failed`, async (page) => {
+    await openContinue(page);
+    await page.locator('[data-continue-yes]').click();
+    await page.locator('[data-continue-refused]').waitFor();
+    await pause(page, 300);
+  }),
+  ...moves('cont-stale', `${LIMITED},cont-stale`, async (page) => {
+    await openContinue(page);
+    await page.locator('[data-continue-yes]').click();
+    await pause(page, 1200);
+    await expectThat(page, 'the dialog reads again and stays', () =>
+      (document.querySelector('[data-continue-dialog]') !== null &&
+        document.querySelector('[data-continue-refused]') === null) ||
+      'it does not',
+    );
+  }),
+  ...moves('cont-off', `${LIMITED},cont-off`, openChip),
+  // A pending move from Claude Work: its rows are gated by Work's switches, back to Work is no move.
+  ...moves('cont-pending-off', `${LIMITED},moved-pending,cont-off`, async (page) => {
+    await openChip(page);
+    await expectThat(page, 'Work’s switch decides, and the way back is open', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const client = rows.find((r) => r.textContent?.includes('Claude Client'));
+      const work = rows.find((r) => r.textContent?.includes('Claude Work'));
+      if (!client?.textContent?.includes('Off for Claude Work chats')) return `Client says ${client?.textContent}`;
+      return !work?.textContent?.includes('Off for') || `Work says ${work?.textContent}`;
+    });
+  }),
+  ...moves('cont-off-switch', `${LIMITED},cont-off`, async (page) => {
+    await openChip(page);
+    await row(page, 'Claude Personal').click();
+    await page.locator('[data-setting-row="continue-refpersonal"]').waitFor();
+    await pause(page, 1400);
+  }),
+  ...moves('cont-after-answer', 'ref,open:working,tabs:git=atlas+chat', openChip),
+  // A removed account's folder went with it (acc-removed removes Claude Personal, the open chat's):
+  // the rows of the others offer a new chat with a summary.
+  ...moves('cont-removed', 'ref,open:done,tabs:git=atlas+chat,acc-removed', async (page) => {
+    await openChip(page);
+    await expectThat(page, 'the row offers a new chat with a summary', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const client = rows.find((r) => r.textContent?.includes('Claude Client'));
+      return client?.textContent?.includes('New chat with a summary') || `it says ${client?.textContent}`;
+    });
+    await expectThat(page, 'a row at its limit says the limit first', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const line = rows.find((r) => r.textContent?.includes('Claude Work'))?.querySelector('.text-label');
+      const words = line?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+      return /^Limit until .+ · New chat with a summary$/u.test(words) || `it says ${words}`;
+    });
+    await row(page, 'Claude Client').click();
+    await page.locator('[data-handoff-dialog="refclient"]').waitFor();
+    await pause(page, 700);
+  }),
+  ...moves('handoff', `${LIMITED},cont-notranscript`, handOff),
+  ...moves('handoff-loading', `${LIMITED},cont-notranscript`, async (page) => {
+    await openContinue(page);
+    await page.locator('[data-continue-action="summary"]').click();
+    await pause(page, 120);
+  }),
+  ...moves('handoff-failed', `${LIMITED},cont-notranscript,handoff-failed`, handOff),
+  ...moves('handoff-started', `${LIMITED},cont-notranscript`, async (page) => {
+    await handOff(page);
+    await page.locator('[data-handoff-start]').click();
+    await page.locator('[data-handoff-dialog]').waitFor({ state: 'detached' });
+    await page.locator('[data-divider="handedFrom"]').waitFor();
+    await pause(page, 600);
+  }),
+  ...accounts('accounts-continue-in', '', async (page) => {
+    await account(page, 'Claude Work').click();
+    await page.locator('[data-settings-group="continue-in"]').scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
 
   // ---- Settings, AI accounts ----
   ...accounts('accounts-work', '', async (page) => {
