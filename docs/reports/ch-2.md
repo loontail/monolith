@@ -22,12 +22,14 @@ Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ea6fddc
 - Skip leaves the shown question unanswered and goes on; on the last one the answered ones go, none answered declines the card. The question form marks no question required.
 - "New since you trusted it" is one notice above the lists: the runtime keeps a fingerprint, not the items it trusted.
 - Kinds `network`, `access`, `stdin` and folder access are Codex's (R12) and not built.
-- `payload.toolKind` comes from today's Claude mapper (PC-1 postponed); older stored cards go by the tool's name.
+- `payload.toolKind` comes from today's Claude mapper (PC-1 postponed); a card without it is `other` (R20: no reading by the tool's name, against 2.13's "by name only for old stored cards").
 - A permission card shows the lines of 2.13 only: no CLI sentence as title, no call description.
-- An opened address of a server waits as a record line in the transcript; the card leaves the dock with the answer.
-- A mode that could not be set after an approved plan shows through the composer's action notice ("That did not work: Auto was not set; the mode did not change").
+- An opened address of a server waits as a record line in the transcript; the card is answered when the user opens the address in the link dialog, and leaves the dock with that answer (Cancel keeps it).
+- A mode that could not be set after an approved plan shows through the composer's action notice ("That did not work: Auto was not set; the chat went back to the mode it had before the plan").
+- Approve sets the picked mode, Ask first included, after a plain approve: the CLI itself goes back to the mode before plan mode.
+- A plan is guarded (no key approves, Keep planning first) for hidden characters or the CLI's `default_to_no`; `requires_user_interaction`, which the CLI sends with every plan, leaves its key (2.18 gives Approve a hint).
 - The first commit (`a5f3e3dc`, DS) also carries the staged deletions of the old card files; the cards commit completes it.
-- The reason field and a question's own words are the design system's `Input bare` as main now has it (no box and no border with the focus, the caret shows it); the card's frame says where the keys are. The look of their own that this package had given `bare` went in the sync: the lint rule `monolith/ui-classes` takes no looks on a primitive.
+- The reason field, a plan's feedback and a question's own words are the design system's `Input bare="line"` (added in review): no box, a line under the text while it has the focus.
 
 ## Sync (early review, step 1)
 - Finished the stopped merge of `task/ch-1` (`0ed986e9`, with main `ec4279b6`), then merged main `5314e26a` and the next tip of `task/ch-1` (`0ea6fddc`: its report only). Resolved with both sides: `TrustDialog` keeps the restyle and gains Settings' review mode ("You trust {project}", Cancel, `danger` "Stop trusting", its error line; no settle time, it runs nothing); `ChatDock` keeps `visible` and takes `onSignIn` (CH-1 dropped `chat`); main moved the elicitation tests out of `permissions.test.ts` (deleted with the read-only Permissions store) into `cards/elicitation.test.ts`, which now tests `ElicitationCard` and the records; `rules.test` keeps `DecisionFrame` among the frames whose border shows the focus.
@@ -38,3 +40,17 @@ Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ea6fddc
 - A live Tauri run with fake-claude (only the dev mocks and the runtime tests).
 - A 360 px chat column (the window's minimum is 900 px); the reason field's own row is a container query under 520 px.
 - The header's account chip in `ref:dec` (AS-2, CH-4) and the composer's Esc (CH-3) are not this package's.
+
+## Review fixes
+- Merged `task/ch-1` (`ff43ce67`) and main (`c41cdbf1`); `SelectProps` keeps `width: 'full'` and main's `menuWidth`.
+- Gate: settles when the card comes on screen (its tab shown again, the window focused, not while hidden), not only when the request changes; a held key (`repeat`) answers nothing; Ctrl+Enter allows nothing while the reason holds text (the hint goes); `canKey`, `alwaysView`, `CardsStore.current` and their test deleted (no key went through them).
+- Guards: every reason that holds is its own line; `defaultToNo` is the CLI's flag alone in the runtime (hidden characters are `hiddenCharacters`); plans with hidden characters or `default_to_no` are guarded.
+- Plan: a plain approve sets the picked mode, Ask first too (fake-claude now goes back to the mode before plan mode, as the CLI; runtime test `a_plain_approve_goes_back_to_the_mode_before_the_plan`); feedback that cannot be sent is kept in the draft (`sendText(id, text, keep)`, the trust gate's Cancel keeps it too); "Open the plan" has an inset ring and a hover look; the empty document is centred.
+- Records: a mode saved by "Always allow…" is `record.mode` and reads "Accept edits in this chat" in the step.
+- Composer: takes the focus back when its card leaves from a click in it or from nowhere.
+- Trust dialog: "Trust" settles on its list (`Dialog settleOn`), also after `trustChanged`; it keeps title and body while fading out. `gateUpdated` and the trust record's `scheme` deleted (R20); bindings regenerated.
+- Elicitation: Open answers only after the address opened in the link dialog (`links.request(url, { then })`); the choice field fills its row at a field's height with "Choose one".
+- DS: `Input bare="line"`, `Select width="full"`, `Dialog settleOn`, DecisionFrame's body with room for rings; the focus check reads every border side over its ground.
+- Scenes: `ref:dec` has the reference's second "Worked" line; `card-narrow` is the split layout and checks Deny at the right; `card-elicitation-waiting` opens through the link dialog.
+- Kept, not a legacy reader: `recordOf` reads the picked option (`answeredWith`, e.g. `open-url`) until the runtime's record arrives; the store sets it on the user's own click.
+- Pre-existing, not this package's: the gallery's plain `Input bare` example and the browser's address field show no focus in `--focus` (`design:focus` fails on "Bare" on main too).
