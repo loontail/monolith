@@ -5,7 +5,7 @@ Branch `task/ai-3` (slot s12): `task/ai-2` ae3db966 (with CH-1 and SH-2), then `
 ## Built
 
 - **Inbox page** (`components/inbox/InboxView.svelte`). Needs you: `needRows`, one row per waiting chat, longest wait first (the same list as the side bar's number, the taskbar's and Ctrl+J). Line 1 is `askText`, the whole text is the tooltip, hidden characters show as tokens; then the chat title and the account. A click opens the chat at its card. Running: `runRows`, one row per chat whose mark is working, in the side bar's order, with project and tokens, and its top-level agents on the tree line. A click opens the chat, or the chat with that agent in the Agents panel. Both groups always show, with loading, error (Try again) and empty rows; a reload spins in the label row. Up, Down and Enter move along all rows.
-- **Stop all** (`attention/inbox.ts` `stopTargets`, `sessions.stopAllRunning`, AI-2's `StopAllDialog` with the project). It asks first with each running turn and each agent; on the click it interrupts each turn, then stops each agent, children first. Commands, watchers and schedules run on. A turn whose interrupt would end background commands (a process without `perTaskStopAffordance`) is kept, counted as refused and given a reason.
+- **Stop all** (`attention/inbox.ts` `stopTargets`, `sessions.stopAllRunning`, AI-2's `StopAllDialog` with the project). It asks first with each running turn and each agent; on the click it interrupts each turn, then stops each agent, children first. Commands, watchers and schedules run on. Every process declares `perTaskStopAffordance`, so an interrupt ends only the turn.
 - **What a chat asks** (`agents/words.ts` `askText`, `askCommand`): every case of 2.3. A command is cut at ` -- `, a pipe or `&&` outside quotes, or at 60 characters (shell.md 2.7).
 - **i18n** area `inbox.` in its own file, out of `app.ts`.
 - **Removed:** `SessionStatus::Background` (never set) and its mappings in the core, the bindings and the UI; `is:background` and `cmd.filterBackground` (grep empty).
@@ -21,7 +21,7 @@ Branch `task/ai-3` (slot s12): `task/ai-2` ae3db966 (with CH-1 and SH-2), then `
 | `cargo test -p monolith-core -p monolith-store -p monolith-desktop` | 42, 52 and 526 passed |
 | `node --test scripts/*.test.mjs` | 79 passed |
 | `cargo test -p monolith-desktop bindings` | up to date |
-| New tests | `attention/inbox.test.ts` covers rows and their order, one row per chat, a chat in both states only once, the badge equal to the rows, Ctrl+J, every line 1 and command cut, and the stop targets. `components/inbox/inbox.dom.test.ts` covers clicks, keys, the three states, and Stop all: nothing written before the click, then turn, children, parent, no command; plus the kept turn. `c5.test.ts` covers the Running rows and the sources |
+| New tests | `attention/inbox.test.ts` covers rows and their order, one row per chat, a chat in both states only once, the badge equal to the rows, Ctrl+J, every line 1 and command cut, and the stop targets. `components/inbox/inbox.dom.test.ts` covers clicks, keys, the three states, and Stop all: nothing written before the click, then turn, children, parent, no command. `c5.test.ts` covers the Running rows and the sources |
 | Scenes over the mocks (Vite 1620) | `ref:inbox`, `ref-light:inbox` and all `inbox-*` pass (sizes, words, the badge and the taskbar told 2, the dev server and the schedule kept). `needs-you-next`, `start-failed`, `side-keys`, `tray-inbox`, `agents-list` and `agents-stop-all-done` pass too. I compared the pictures with the reference in both themes: same but the 1 px window border |
 | Running app with fake-claude (1620, 9312) | A permission chat and an `agents bgshell` chat. Needs you shows "Run echo fake-claude?" and the badge says 1. Running shows the chat with 145k and two agents. The question listed 4 agents and no command. Afterwards nothing runs, both `npm run dev` still run, the cron stays and the 4 agents are stopped |
 
@@ -73,9 +73,33 @@ Nothing of this package had waited for a dependency: the report's follow-ups wer
 | New tests | `attention/inbox.test.ts`: the panel's order and the Stops' order, what stops already left out. `inbox.dom.test.ts`: Try again busy without a second spinner, the label spinning for a read over shown lists, a second question without what stops, the focus after "Stop all" goes and after a row goes (both fail without the fix) |
 | Scenes over the mocks (Vite 1550) | `ref:inbox`, `ref-light:inbox` and every `inbox-*` pass (the done scene now also checks the focus); `side-keys`, `needs-you-next`, `tray-inbox`, `start-failed`, `window-loading`, `agents-list`, `agents-stop-all`, `agents-stop-all-done` pass. Looked at beside the reference in both themes: the same but the 1 px window border |
 
-Deviation: during "Try again" the rows keep "The chats did not load" and the button is busy (the side bar's way, and the focus stays on it); spec 2.3 reads `app.loading` before `app.chatsRead` as a "Loading…" row.
+Deviation (gone in review step 2): during "Try again" the rows kept "The chats did not load" and the button was busy; spec 2.3 reads `app.loading` before `app.chatsRead` as a "Loading…" row, which they say now.
 
 Follow-ups:
 
 - AI-2: `StopAllDialog` now takes `focusBack` (this branch). The panel's header "Stop all" also goes once all it asked about stops, so `AgentsStopAll` could pass it the same way.
 - AI-2: home start never sets `loaded` (its report) is still open; the Inbox and the marks do not read it.
+
+## Review, step 2
+
+`main` 74d35b4e (FE-2) merged first. Conflicts: the shell registry (main's Files panel from `components/files/` beside AI-2's Agents panel from `components/agents/`; only `contextMark` is imported from `panels/marks`), `i18n/en/layout.ts` (neither the Files keys main moved out nor `layout.tab.openHint`, which the branch had dropped as unused), `ui-debt.json` (what both sides left: 96) and `scripts/ui/files.mjs` (both sides' imports).
+
+| Finding | Verdict | What changed |
+|---|---|---|
+| Stop all's `keepsCommands` refusal is dead and its reason wrong | Confirmed | Removed with its i18n key and DOM test: every process declares `perTaskStopAffordance` (a constant the adapter asserts), so the interrupt ends only the turn. `grep keepsCommands` is empty |
+| No "Loading…" row after a failed read | Confirmed | Both groups show the spinner row "Loading…" while `app.loading && !app.chatsRead` (spec 2.3). `inbox-loading` and the DOM test expect it |
+| Focus drops to the page when the lists come after Try again | Confirmed; the cause was in the shell | AppShell followed the lists in an `$effect`, after the DOM update: one update had lists but no restored strip, so `ready()` was false and the strip and the centre threw their views away. `followLists` (`shell/start.ts`) now runs as `$effect.pre`, and the tabs are restored in the same update. The Inbox gives the focus of Try again to the first group's "Loading…", then to the first row, or to Try again when the read fails again, or to "No chat needs you". New `shell/centre.dom.test.ts` (fails with a plain `$effect`) and scene `inbox-read-again` |
+| Two live alerts with the same words | Confirmed | The state primitives take `live` (false: no role; design-system.md updated). The second group's row is no live region |
+| Card headline "Currency · Currency" | Confirmed | `cardHeadline` names each header once; cases in `cards.test.ts` |
+
+Found on the way: a row that only moves in its keyed list loses the focus in Chromium and in jsdom (the reference world reorders Needs you once its cards are read, which took the focus off the first row right after Try again). The Inbox gives it back; DOM test "keeps the focus on a row that moves" fails without it.
+
+| What | Result |
+|---|---|
+| `scripts\check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` | up to date |
+| `pnpm -C apps/desktop test` | 2755 of 2757 passed in the full run. The two others pass alone: `lsp/e2e.test.ts` needed `cargo build -p fake-lsp` after the merge (main changed fake-lsp; 19 of 19), and `search.dom.test.ts` timed out under load (passes alone) |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| Scenes over the mocks (Vite 1550) | `ref:inbox`, `ref-light:inbox`, every `inbox-*` (with the new `inbox-read-again`), `side-keys`, `needs-you-next`, `tray-inbox`, `start-failed`, `window-loading`, `ref:files`, `files-keys`, `find-esc` pass. The card opened from "Two questions about currency" reads "Question Currency" |
+
+Deviation: the first group's "Loading…" and "No chat needs you" rows can hold the focus (`tabindex=-1`, the inset focus ring), so the focus of Try again stays in the Inbox.
