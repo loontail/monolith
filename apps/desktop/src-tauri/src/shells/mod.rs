@@ -46,7 +46,7 @@ use tauri::ipc::Channel;
 pub use detect::{ShellKind, ShellProgram, default_kind, detect};
 pub use env::shell_env;
 pub use input::{InputCause, InputCounts, is_protocol_reply};
-pub use setup::{command_problem, setup_line};
+pub use setup::{command_problem, setup_kind, setup_line};
 
 use crate::runtime::CommandError;
 use crate::termio::{TerminalBytes, check_size, check_write, clamp_size};
@@ -455,8 +455,9 @@ impl ShellHost {
         self.open_program(program, env, cwd, fallback, (cols, rows), output, events)
     }
 
-    /// Starts the shell the user prefers (`preferred`, else the default) in `cwd`, running `command`
-    /// first and then staying open (a new worktree's setup, [`setup`]). `extra` goes on top of the
+    /// Starts the shell the user prefers (`preferred`, else the default; one that runs the line as
+    /// written, [`setup_kind`]) in `cwd`, running `command` first and then staying open (a new
+    /// worktree's setup, [`setup`]). `extra` goes on top of the
     /// shell's own environment. The folder must be there: a setup never runs in the home folder
     /// (blocking).
     #[allow(clippy::too_many_arguments)]
@@ -484,11 +485,11 @@ impl ShellHost {
         }
         let base = self.base_env()?;
         let found = detect(&base);
-        let kind = default_kind(&found, preferred);
+        let kind = setup_kind(&found, preferred);
         let found = found
             .into_iter()
             .find(|s| Some(s.kind) == kind)
-            .ok_or_else(|| CommandError::refused("shellMissing", "no shell is installed"))?;
+            .ok_or_else(|| CommandError::refused("shellMissing", "no shell that runs a setup is installed"))?;
         let line = setup_line(found.kind, command);
         let program = ShellProgram { args: line.args, raw_tail: line.raw_tail, ..found };
         let mut tools = (self.config.tool_env)(cwd);

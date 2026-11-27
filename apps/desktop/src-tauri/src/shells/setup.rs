@@ -3,9 +3,13 @@
 //! argument, never bytes typed into the shell, so the input rule holds: nothing is written to the
 //! shell, and it does not wait for the command to finish before the user may type.
 //!
+//! The shell is the user's default one, unless its language fails what a setup's line is tested
+//! with (quotes, `&&`, a folder with spaces): Windows PowerShell 5.1 has no `&&` and gives way to
+//! the first other shell of the default order (PowerShell 7, else Command Prompt).
+//!
 //! Each shell reads its command line its own way:
-//! - PowerShell 7 and Windows PowerShell: `-NoLogo -NoExit -EncodedCommand`, the command as
-//!   UTF-16LE in base64, so no quote of the command meets PowerShell's own parsing of its arguments.
+//! - PowerShell 7: `-NoLogo -NoExit -EncodedCommand`, the command as UTF-16LE in base64, so no
+//!   quote of the command meets PowerShell's own parsing of its arguments.
 //! - Command Prompt: `/d /s /k "<command>"` as it is (a raw tail): with `/s` cmd drops the first
 //!   and the last quote and runs the rest as typed, quotes and `&&` included.
 //! - Git Bash: a login shell that evaluates the command (`$1`), then becomes the interactive shell
@@ -15,7 +19,7 @@
 
 use base64::Engine as _;
 
-use super::detect::ShellKind;
+use super::detect::{ShellKind, ShellProgram};
 
 /// The longest command a setup runs, in characters.
 pub const MAX_COMMAND: usize = 500;
@@ -70,11 +74,27 @@ fn all_quoted(args: &[&str]) -> String {
     args.iter().map(|a| quoted(a)).collect::<Vec<_>>().join(" ")
 }
 
+/// The shells a setup's line runs in as written. Windows PowerShell 5.1 rejects `&&` ("not a valid
+/// statement separator in this version"), so a line that works in every other shell fails there.
+pub fn runs_setups(kind: ShellKind) -> bool {
+    kind != ShellKind::WindowsPowerShell
+}
+
+/// The shell a setup starts in: the user's (`preferred`, else the default) where it runs a setup's
+/// line as written, else the first of the default order that does.
+pub fn setup_kind(found: &[ShellProgram], preferred: Option<ShellKind>) -> Option<ShellKind> {
+    let has = |k: ShellKind| runs_setups(k) && found.iter().any(|s| s.kind == k);
+    super::default_kind(found, preferred)
+        .filter(|k| has(*k))
+        .or_else(|| ShellKind::DEFAULT_ORDER.into_iter().find(|k| has(*k)))
+}
+
 /// The script a POSIX shell runs: the command, then the interactive shell.
 const POSIX_GIT_BASH: &str = r#"eval "$1"; exec bash --login -i"#;
 const POSIX_WSL: &str = r#"eval "$1"; exec "${SHELL:-sh}" -l"#;
 
-/// How `kind` starts with `command` (checked by [`command_problem`] first).
+/// How `kind` starts with `command` (checked by [`command_problem`] first; `kind` is one that
+/// [`runs_setups`]).
 pub fn setup_line(kind: ShellKind, command: &str) -> SetupLine {
     match kind {
         ShellKind::Pwsh | ShellKind::WindowsPowerShell => {
@@ -137,7 +157,33 @@ mod tests {
         let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         assert_eq!(String::from_utf16(&units).unwrap(), "echo 'hi'");
         assert_eq!(line.raw_tail, None);
-        assert_eq!(setup_line(ShellKind::WindowsPowerShell, "echo 'hi'"), line);
+    }
+
+    #[test]
+    fn windows_powershell_gives_way_to_a_shell_that_has_and_and() {
+        let program = |kind| ShellProgram {
+            kind,
+            program: std::path::PathBuf::from(format!(r"C:\shells\{kind:?}.exe")),
+            args: Vec::new(),
+            raw_tail: None,
+        };
+        let found = |kinds: &[ShellKind]| kinds.iter().copied().map(program).collect::<Vec<_>>();
+        let stock = found(&[ShellKind::WindowsPowerShell, ShellKind::Cmd, ShellKind::GitBash]);
+        // A stock Windows: Windows PowerShell is the default and the user's choice, cmd runs it.
+        assert_eq!(setup_kind(&stock, None), Some(ShellKind::Cmd));
+        assert_eq!(setup_kind(&stock, Some(ShellKind::WindowsPowerShell)), Some(ShellKind::Cmd));
+        // Another choice of the user's stays.
+        assert_eq!(setup_kind(&stock, Some(ShellKind::GitBash)), Some(ShellKind::GitBash));
+        assert_eq!(setup_kind(&stock, Some(ShellKind::Cmd)), Some(ShellKind::Cmd));
+        // With PowerShell 7 there, it runs a setup in Windows PowerShell's place.
+        let seven = found(&[ShellKind::Pwsh, ShellKind::WindowsPowerShell, ShellKind::Cmd, ShellKind::Wsl]);
+        assert_eq!(setup_kind(&seven, Some(ShellKind::WindowsPowerShell)), Some(ShellKind::Pwsh));
+        assert_eq!(setup_kind(&seven, None), Some(ShellKind::Pwsh));
+        assert_eq!(setup_kind(&seven, Some(ShellKind::Wsl)), Some(ShellKind::Wsl));
+        // A choice that is not installed is the default's.
+        assert_eq!(setup_kind(&stock, Some(ShellKind::Pwsh)), Some(ShellKind::Cmd));
+        assert_eq!(setup_kind(&found(&[ShellKind::WindowsPowerShell]), None), None);
+        assert!(ShellKind::ALL.into_iter().filter(|k| !runs_setups(*k)).eq([ShellKind::WindowsPowerShell]));
     }
 
     #[test]

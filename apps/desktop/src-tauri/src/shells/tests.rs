@@ -452,16 +452,13 @@ fn closing_all_shells_leaves_no_process_behind() {
 // A setup's command (git-profiles.md 6.16)
 // ---------------------------------------------------------------------------------------
 
-/// What the setup of each shell runs: quotes, `&&` (`;` in Windows PowerShell, whose language has
-/// no `&&`), a folder with spaces and the worktree's port. It leaves `made dir\out file.txt`.
+/// What the setup of each shell runs: quotes, `&&`, a folder with spaces and the worktree's port. It
+/// leaves `made dir\out file.txt`.
 fn setup_command(kind: ShellKind) -> &'static str {
     match kind {
         ShellKind::Cmd => r#"mkdir "made dir" && cd "made dir" && echo %PORT% 'q'> "out file.txt""#,
-        ShellKind::Pwsh => {
+        ShellKind::Pwsh | ShellKind::WindowsPowerShell => {
             r#"New-Item -ItemType Directory "made dir" | Out-Null && Set-Content -Path "made dir\out file.txt" -Value "$env:PORT 'q'""#
-        }
-        ShellKind::WindowsPowerShell => {
-            r#"New-Item -ItemType Directory "made dir" | Out-Null; Set-Content -Path "made dir\out file.txt" -Value "$env:PORT 'q'""#
         }
         ShellKind::GitBash | ShellKind::Wsl => {
             r#"mkdir "made dir" && cd "made dir" && echo "$PORT 'q'" > "out file.txt""#
@@ -469,43 +466,67 @@ fn setup_command(kind: ShellKind) -> &'static str {
     }
 }
 
-/// Runs a setup in a folder with spaces and checks what it wrote; the shell stays open and nothing
-/// was typed into it.
-fn run_setup(kind: ShellKind) {
+/// Runs a setup for a user who prefers `preferred` in a folder with spaces and checks what it wrote;
+/// the shell stays open and nothing was typed into it. It runs in `runs`.
+fn run_setup(preferred: ShellKind, runs: ShellKind) {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().join(format!("a folder of {kind:?}"));
+    let dir = tmp.path().join(format!("a folder of {preferred:?}"));
     std::fs::create_dir_all(&dir).unwrap();
     let host = host(false);
     let view = View::default();
     let (out, ev) = view.channels();
     let port = [("PORT".to_string(), "4127".to_string())];
-    let shell = host.open_setup(Some(kind), &dir, setup_command(kind), &port, (120, 30), out, ev).unwrap();
-    assert_eq!(shell.kind, kind);
+    let shell = host.open_setup(Some(preferred), &dir, setup_command(runs), &port, (120, 30), out, ev).unwrap();
+    assert_eq!(shell.kind, runs, "the setup of a user who prefers {preferred:?}");
     let file = dir.join("made dir").join("out file.txt");
     let start = Instant::now();
     while !std::fs::read(&file).is_ok_and(|b| !b.is_empty()) {
-        assert!(start.elapsed() < Duration::from_secs(60), "the setup of {kind:?} wrote nothing: {}", view.text());
+        assert!(start.elapsed() < Duration::from_secs(60), "the setup in {runs:?} wrote nothing: {}", view.text());
         std::thread::sleep(Duration::from_millis(50));
     }
     let bytes = std::fs::read(&file).unwrap();
-    // Windows PowerShell writes its own code page or UTF-16; the words are ASCII either way.
+    // PowerShell writes its own code page or UTF-16; the words are ASCII either way.
     let text: String = bytes.iter().filter(|b| b.is_ascii_graphic() || **b == b' ').map(|b| char::from(*b)).collect();
-    assert_eq!(text.trim(), "4127 'q'", "{kind:?} wrote {bytes:?}");
+    assert_eq!(text.trim(), "4127 'q'", "{runs:?} wrote {bytes:?}");
     std::thread::sleep(Duration::from_millis(700));
-    assert!(!shell.ended(), "{kind:?} ended after its setup: {}", view.text());
+    assert!(!shell.ended(), "{runs:?} ended after its setup: {}", view.text());
     assert_eq!(shell.counts(), InputCounts::default(), "nothing is typed into a setup's shell");
     shell.kill();
 }
 
+/// Every shell on this computer as the user's choice: the setup runs as written, `&&` included, in it
+/// or (Windows PowerShell 5.1, which rejects `&&`) in the shell it gives way to.
 #[cfg(windows)]
 #[test]
 fn a_setup_runs_as_written_in_every_shell_on_this_computer() {
     let base = user_block().unwrap();
-    let found: Vec<ShellKind> = detect(&base).into_iter().map(|s| s.kind).collect();
-    assert!(found.contains(&ShellKind::Cmd));
-    for kind in found.into_iter().filter(|k| *k != ShellKind::Wsl) {
-        run_setup(kind);
+    let found = detect(&base);
+    assert!(found.iter().any(|s| s.kind == ShellKind::Cmd));
+    for preferred in found.iter().map(|s| s.kind).filter(|k| *k != ShellKind::Wsl) {
+        let runs = setup_kind(&found, Some(preferred)).unwrap();
+        assert_eq!(runs == preferred, setup::runs_setups(preferred));
+        run_setup(preferred, runs);
     }
+}
+
+/// Why Windows PowerShell gives way: its language has no `&&`, so the line a setup is tested with
+/// does not run there.
+#[cfg(windows)]
+#[test]
+fn windows_powershell_does_not_run_a_line_with_and_and() {
+    let base = user_block().unwrap();
+    let Some(shell) = detect(&base).into_iter().find(|s| s.kind == ShellKind::WindowsPowerShell) else { return };
+    let line = setup_line(ShellKind::WindowsPowerShell, "echo first && echo second");
+    let out = std::process::Command::new(&shell.program)
+        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", line.args[3].as_str()])
+        .env_clear()
+        .envs(base.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .output()
+        .unwrap();
+    let (said, error) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(!out.status.success() && !said.contains("first"), "Windows PowerShell ran `&&`: {said}");
+    // "The token '&&' is not a valid statement separator in this version."
+    assert!(error.contains("InvalidEndOfLine"), "{error}");
 }
 
 /// WSL starts its virtual machine first: run by hand (`--ignored`) where a distribution is installed.
@@ -515,7 +536,7 @@ fn a_setup_runs_as_written_in_every_shell_on_this_computer() {
 fn a_setup_runs_as_written_in_wsl() {
     let base = user_block().unwrap();
     if detect(&base).iter().any(|s| s.kind == ShellKind::Wsl) {
-        run_setup(ShellKind::Wsl);
+        run_setup(ShellKind::Wsl, ShellKind::Wsl);
     }
 }
 
