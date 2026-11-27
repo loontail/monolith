@@ -1,6 +1,7 @@
 // The keys in the window's own parts (docs/design/redesign/shell.md 2.3, 2.8): a chat picked in the side
-// bar while another chat shows takes them in its new column, never in the one on its way out; and the
-// terminal hidden hands them into the tab on screen when the composer cannot take them.
+// bar while another chat shows takes them in its new column, never in the one on its way out; a chat
+// switched while its composer has them reads nothing of that composer as it goes; and the terminal
+// hidden hands them into the tab on screen when the composer cannot take them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
@@ -121,6 +122,27 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
       await looked();
       expect(document.activeElement).toBe(composerOf('a'));
       // The outgoing composer never had the keys, so nothing read it after its view came down.
+      expect(inert(warn)).toEqual([]);
+    } finally {
+      undo();
+    }
+  });
+});
+
+describe('a chat switched by a key while its composer has the keys', { timeout: 20_000 }, () => {
+  it('reads nothing of that composer as its view comes down', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const undo = blurOnRemoval();
+    try {
+      ui.openChat('a', 'p1');
+      show(Centre, {});
+      await settle();
+      composerOf('a')?.focus();
+      expect(document.activeElement).toBe(composerOf('a'));
+      // Ctrl+J or a notification opens another chat in the same tab, the keys still in this one.
+      ui.openChat('b', 'p1');
+      await looked();
+      expect(own('b').querySelector('[data-dock] [data-decision]')).not.toBeNull();
       expect(inert(warn)).toEqual([]);
     } finally {
       undo();
