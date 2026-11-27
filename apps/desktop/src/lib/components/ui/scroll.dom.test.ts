@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { scrollStop, textScrollStop } from './scroll';
 
-/** happy-dom lays nothing out: the element says how high its content is. */
+/** happy-dom lays nothing out: the element says how high its content is. Each look reads it. */
 let over = 0;
-vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 100 + over);
+const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 100 + over);
 vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -45,12 +45,25 @@ describe('a region that scrolls', () => {
     const { el, code } = block();
     const off = textScrollStop(el);
     expect(el.hasAttribute('tabindex')).toBe(false);
+    const looks = height.mock.calls.length;
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
     over = 300;
-    code.textContent = 'claude plugin install';
-    code.textContent = 'claude plugin install deploy-helper@acme-tools --scope user --json';
-    // Looked at with the next frame, not at each change.
+    // Three changes, each seen by the observer (its records come as a microtask): one look, with
+    // the next frame, not one per change.
+    for (const text of [
+      'claude',
+      'claude plugin install',
+      'claude plugin install deploy-helper@acme-tools',
+    ]) {
+      code.textContent = text;
+      await Promise.resolve();
+    }
+    expect(frames).toHaveBeenCalledTimes(1);
+    frames.mockRestore();
+    expect(height.mock.calls.length).toBe(looks);
     expect(el.hasAttribute('tabindex')).toBe(false);
     await frame();
+    expect(height.mock.calls.length).toBe(looks + 1);
     expect(el.getAttribute('tabindex')).toBe('0');
     over = 0;
     (code.firstChild as Text).data = 'short';
