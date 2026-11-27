@@ -142,23 +142,34 @@
       <span class="min-w-9 shrink-0">{words.word}</span>
       {#if words.target}
         {#if linked}
-          <!-- A shortcut inside the row, for the pointer; the keyboard opens the file from the details. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <span
-            class="relative min-w-0 cursor-pointer truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
-            use:fullText={linked.display}
-            onclick={openFile}
-            onauxclick={(e) => {
-              if (e.button === 1) openFile(e);
-            }}
-            data-path-link="step"
-          >
-            <VisibleText text={words.target} />
-          </span>
+          <!-- A shortcut inside the row, for the pointer; the keyboard opens the file from the details.
+               It stands over the row's cover: it says the whole path itself. -->
+          <Tip text={linked.display === words.target ? '' : linked.display}>
+            {#snippet children({ props })}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <span
+                {...props}
+                class="relative min-w-0 cursor-pointer truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
+                use:fullText
+                onclick={openFile}
+                onauxclick={(e) => {
+                  if (e.button === 1) openFile(e);
+                }}
+                data-path-link="step"
+              >
+                <VisibleText text={words.target} />
+              </span>
+            {/snippet}
+          </Tip>
         {:else}
-          <span class="min-w-0 truncate font-mono text-caption text-muted" use:fullText={words.title}>
-            <VisibleText text={words.target} />
-          </span>
+          <!-- Under the cover its tooltip is the cover's; a row that does not open has none. -->
+          <Tip text={!opens && words.title !== words.target ? words.title : ''}>
+            {#snippet children({ props })}
+              <span {...props} class="min-w-0 truncate font-mono text-caption text-muted" use:fullText>
+                <VisibleText text={words.target} />
+              </span>
+            {/snippet}
+          </Tip>
         {/if}
       {/if}
       {#if typeof source === 'string'}

@@ -938,6 +938,10 @@ describe('cut text', () => {
     if (action && 'update' in action) action.update?.('The whole');
     enter();
     expect(el.title).toBe('The whole');
+    // A tooltip of the page's says more: it is the only one.
+    el.dataset.tip = 'C:\\src\\a long name';
+    enter();
+    expect(el.hasAttribute('title')).toBe(false);
     if (action && 'destroy' in action) action.destroy?.();
   });
 });
