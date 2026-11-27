@@ -14,7 +14,7 @@
   } from '$lib/components/ui';
   import { Check, Minus, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
-  import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
+  import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
   import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -40,10 +40,15 @@
   let empty = $derived(order.length === 0);
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
 
+  /** The diff the centre shows, as the checkout is now (an untracked file may be tracked since). */
+  let shownSource = $derived(
+    repo.centre ? liveSource(repo.centre.source, repo.detail ? repo.files : null) : null,
+  );
+
   const selected = (entry: ChangeEntry): boolean =>
     picked.has(entry) ||
     (where === 'tab'
-      ? repo.centre !== null && sameSource(sourceOf(entry), repo.centre.source)
+      ? shownSource !== null && sameSource(sourceOf(entry), shownSource)
       : diffShown(projectId, repo, entry));
 
   function open(entry: ChangeEntry, event: MouseEvent) {
