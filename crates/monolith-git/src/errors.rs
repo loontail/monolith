@@ -194,6 +194,20 @@ impl FailureCode {
             FailureCode::Failed => "failed",
         }
     }
+
+    /// What a failed run that reached a remote says of its sign-in: `Some(false)` it was missing
+    /// or refused, `Some(true)` the remote answered after it signed in (it refused a ref, or a
+    /// hook failed after the transfer), `None` nothing: it never got that far, or cannot tell. A
+    /// host answers "not found" also to a sign-in that may not see the repository.
+    pub fn signed_in(self) -> Option<bool> {
+        match self {
+            FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied => Some(false),
+            FailureCode::Behind | FailureCode::StaleLease | FailureCode::RefusedByRemote | FailureCode::HookFailed => {
+                Some(true)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What a run printed, and what its operation knows.
@@ -554,6 +568,16 @@ mod tests {
             Verdict::Failed(f) => f,
             v => panic!("{v:?}"),
         }
+    }
+
+    #[test]
+    fn a_refusal_of_the_remote_after_the_sign_in_counts_as_signed_in() {
+        use FailureCode as C;
+        let of = |codes: &[C]| codes.iter().map(|c| c.signed_in()).collect::<Vec<_>>();
+        assert_eq!(of(&[C::AuthNeeded, C::AuthDenied, C::SshDenied]), [Some(false); 3]);
+        assert_eq!(of(&[C::Behind, C::StaleLease, C::RefusedByRemote, C::HookFailed]), [Some(true); 4]);
+        let unknown = [C::RepoNotFound, C::HostUnreachable, C::TlsFailed, C::Timeout, C::HostKeyUnknown, C::Failed];
+        assert_eq!(of(&unknown), [None; 6], "never got that far, or cannot tell");
     }
 
     #[test]

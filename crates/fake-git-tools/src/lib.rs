@@ -6,5 +6,6 @@
 pub mod cli;
 #[allow(clippy::expect_used)]
 pub mod host;
+pub mod pulls;
 pub mod ssh_keys;
 pub mod store;

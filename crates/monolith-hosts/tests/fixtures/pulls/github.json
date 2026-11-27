@@ -1,0 +1,88 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 57,
+            "title": "Git hunks",
+            "url": "https://github.com/sreed/atlas/pull/57",
+            "isDraft": false,
+            "reviewDecision": "REVIEW_REQUIRED",
+            "mergeable": "MERGEABLE",
+            "headRefName": "task/git-hunks",
+            "updatedAt": "2026-11-25T09:40:00Z",
+            "isCrossRepository": false,
+            "author": { "login": "kim" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] }
+          },
+          {
+            "number": 55,
+            "title": "Usage ring",
+            "url": "https://github.com/sreed/atlas/pull/55",
+            "isDraft": false,
+            "reviewDecision": "APPROVED",
+            "mergeable": "MERGEABLE",
+            "headRefName": "task/usage-ring",
+            "updatedAt": "2026-11-25T08:10:00Z",
+            "isCrossRepository": false,
+            "author": { "login": "sreed" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] }
+          },
+          {
+            "number": 54,
+            "title": "Portability audit",
+            "url": "https://github.com/sreed/atlas/pull/54",
+            "isDraft": true,
+            "reviewDecision": "CHANGES_REQUESTED",
+            "mergeable": "CONFLICTING",
+            "headRefName": "task/portability",
+            "updatedAt": "2026-11-24T18:00:00Z",
+            "isCrossRepository": false,
+            "author": { "login": "kim" },
+            "commits": { "nodes": [] }
+          },
+          {
+            "number": 53,
+            "title": "Read on the async pool",
+            "url": "https://github.com/sreed/atlas/pull/53",
+            "isDraft": false,
+            "reviewDecision": "CHANGES_REQUESTED",
+            "mergeable": "MERGEABLE",
+            "headRefName": "async-pool",
+            "updatedAt": "2026-11-24T12:00:00Z",
+            "isCrossRepository": true,
+            "author": { "login": "outside" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
+          },
+          {
+            "number": 52,
+            "title": "Sandbox the viewer frames",
+            "url": "https://github.com/sreed/atlas/pull/52",
+            "isDraft": false,
+            "reviewDecision": null,
+            "mergeable": "CONFLICTING",
+            "headRefName": "viewer-frames",
+            "updatedAt": "2026-11-23T12:00:00Z",
+            "isCrossRepository": false,
+            "author": { "login": "sreed" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] }
+          },
+          {
+            "number": 51,
+            "title": "One hash function",
+            "url": "https://github.com/sreed/atlas/pull/51",
+            "isDraft": false,
+            "reviewDecision": "APPROVED",
+            "mergeable": "UNKNOWN",
+            "headRefName": "hash",
+            "updatedAt": "2026-11-22T12:00:00Z",
+            "isCrossRepository": false,
+            "author": null,
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "ERROR" } } }] }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ dist/
 apps/desktop/build/
 apps/desktop/.svelte-kit/
 apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/native/
 
 # Local data, logs and secrets (brief §12.5)
