@@ -19,8 +19,6 @@ pub struct Profile {
     /// The vendor config folder (CLAUDE_CONFIG_DIR); `None` for the adopted default login,
     /// which spawns with the variable unset (brief 5.1).
     pub home_dir: Option<PathBuf>,
-    /// Non-secret variables the user added for this profile (Appendix B.3).
-    pub env_allowlist: Vec<(String, String)>,
     pub identity_pin: Option<IdentityPin>,
     pub created_at: Timestamp,
 }

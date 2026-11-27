@@ -193,7 +193,6 @@ impl Harness {
             label: "Terminal".into(),
             color: "#888888".into(),
             home_dir: None,
-            env_allowlist: Vec::new(),
             identity_pin: None,
             created_at: Timestamp(2),
         };

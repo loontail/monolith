@@ -264,7 +264,6 @@ mod tests {
             label: id.to_string(),
             color: "#5b8def".into(),
             home_dir: home.map(std::path::PathBuf::from),
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         };

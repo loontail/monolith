@@ -33,7 +33,6 @@ export function mockProfile(
     color,
     homeDir:
       id === 'default' ? null : `C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\profiles\\${id}\\claude`,
-    envAllowlist: [],
     identityPin: pinned
       ? {
           authMethod: 'claude.ai',

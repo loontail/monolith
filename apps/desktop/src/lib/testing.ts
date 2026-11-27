@@ -48,7 +48,6 @@ export function profile(id: string, label: string, pinned = true): Profile_Seria
     label,
     color: '#4f9fd5',
     homeDir: null,
-    envAllowlist: [],
     identityPin: pinned
       ? {
           authMethod: 'claude.ai',

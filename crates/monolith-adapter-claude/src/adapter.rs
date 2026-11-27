@@ -1316,7 +1316,6 @@ mod tests {
                 label: "P".into(),
                 color: "#abc".into(),
                 home_dir: None,
-                env_allowlist: vec![],
                 identity_pin: None,
                 created_at: Timestamp(1),
             },

@@ -43,7 +43,6 @@ fn a_poisoned_process_environment_never_reaches_a_child_built_from_the_user_defa
         label: "P".into(),
         color: "#abc".into(),
         home_dir: Some(paths.profile_config_dir(&ProfileId::new("ab12cd34"))),
-        env_allowlist: vec![],
         identity_pin: None,
         created_at: Timestamp(1),
     };

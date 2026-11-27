@@ -924,7 +924,6 @@ mod clicks {
             label: "P".into(),
             color: "#abc".into(),
             home_dir: Some(tmp.path().to_path_buf()),
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         }

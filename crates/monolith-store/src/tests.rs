@@ -25,7 +25,6 @@ fn profile(id: &str, label: &str, created: i64) -> Profile {
         label: label.to_string(),
         color: "#4f9fd5".to_string(),
         home_dir: Some(PathBuf::from(format!(r"D:\monolith-test\profiles\{id}\claude"))),
-        env_allowlist: vec![("HTTPS_PROXY_NOTE".to_string(), "none".to_string())],
         identity_pin: None,
         created_at: Timestamp(created),
     }

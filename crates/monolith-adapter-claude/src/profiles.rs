@@ -295,7 +295,6 @@ mod tests {
             provider_id: ProviderId::new("claude"),
             label: "Work".into(),
             color: "#4f9fd5".into(),
-            env_allowlist: vec![("CLAUDE_CODE_NO_FLICKER".into(), "1".into())],
             identity_pin: None,
             created_at: Timestamp(0),
         }
@@ -319,7 +318,6 @@ mod tests {
         assert_eq!(get("CLAUDE_CONFIG_DIR"), Some(p.profile_config_dir(&prof.id).display().to_string()));
         assert_eq!(get("CLAUDE_CODE_TMPDIR"), Some(p.profile_tmp_dir(&prof.id).display().to_string()));
         assert_eq!(get("TERM_PROGRAM").as_deref(), Some("Monolith"));
-        assert_eq!(get("CLAUDE_CODE_NO_FLICKER").as_deref(), Some("1"));
         assert_eq!(get("ANTHROPIC_API_KEY"), None);
         assert_eq!(get("MONOLITH_BRIDGE_TOKEN"), None);
         assert!(!spec.env.iter().any(|(k, _)| k.starts_with("OTEL_")));

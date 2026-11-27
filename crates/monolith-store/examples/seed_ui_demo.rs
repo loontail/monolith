@@ -125,7 +125,6 @@ fn profile(root: &Path, id: &str, label: &str, color: &str, created: i64, pinned
             pinned_at: Timestamp(created),
         }),
         home_dir: Some(home_dir),
-        env_allowlist: Vec::new(),
         created_at: Timestamp(created),
     }
 }

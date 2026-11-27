@@ -1077,7 +1077,6 @@ mod tests {
             label: "Work".into(),
             color: "#4f9fd5".into(),
             home_dir: home.map(PathBuf::from),
-            env_allowlist: Vec::new(),
             identity_pin: None,
             created_at: Timestamp(0),
         }
