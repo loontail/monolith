@@ -178,26 +178,47 @@ describe('Archive (chat.md 2.15)', () => {
     } as never);
     expect(await store.archive('s1')).toBe(false);
     expect(sessions.archive).not.toHaveBeenCalled();
-    expect(store.asking?.work.map((w) => [w.kind, w.title])).toEqual([
-      ['turn', null],
-      ['agent', 'Check resize callers'],
+    expect(store.asking?.work).toEqual([
+      { key: 'turn', kind: 'turn', title: null },
+      { key: 'task:t1', kind: 'agent', title: 'Check resize callers' },
     ]);
     expect(await store.confirmAsking()).toBe(true);
     expect(sessions.archive).toHaveBeenCalledWith('s1', true, true);
     expect(store.asking).toBeNull();
   });
 
-  it('work the core found asks; a refusal keeps the chat', async () => {
+  it('work the core found asks, never with an empty list; a refusal keeps the chat', async () => {
     const { store, sessions, chats, live, left } = setup();
+    // The window knew of nothing (a schedule the CLI's answer did not say): one row says work runs.
     sessions.archive.mockResolvedValueOnce(refused('chatWorking'));
     expect(await store.archive('s1')).toBe(false);
-    expect(store.asking?.id).toBe('s1');
+    expect(store.asking).toMatchObject({ id: 's1', work: [{ key: 'other', kind: 'other' }] });
     expect(chats.get('s1')?.session.archived).toBe(false);
     store.cancelAsking();
     sessions.archive.mockResolvedValueOnce(refused('notFound'));
     expect(await store.archive('s1')).toBe(false);
     expect(live.actionError?.code).toBe('notFound');
     expect(left).toEqual([]);
+    // What it learnt meanwhile is listed: a wakeup that came with the turn's end.
+    sessions.archive.mockImplementationOnce(async () => {
+      live.parts.activity.schedule = [
+        {
+          id: 'j1',
+          source: 'wakeup',
+          toolUseId: null,
+          humanSchedule: null,
+          recurring: false,
+          nextFireAt: 9_000,
+          expiresAt: null,
+        },
+      ];
+      return refused('chatWorking');
+    });
+    expect(await store.archive('s1')).toBe(false);
+    expect(store.asking?.work).toEqual([{ key: 'job:j1', kind: 'schedule', title: null, at: 9_000 }]);
+    expect(await store.confirmAsking()).toBe(true);
+    expect(sessions.archive).toHaveBeenLastCalledWith('s1', true, true);
+    expect(chats.get('s1')?.session.archived).toBe(true);
   });
 
   it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {

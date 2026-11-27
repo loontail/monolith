@@ -322,6 +322,12 @@ export const scenes = {
     await chatMenuItem(page, /^Archive/);
     await pause(page, 600);
   }),
+  // Agents, a command and a wakeup: each is listed.
+  'chat-archive-ask-background': mock('act,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
   // An archived chat opened from Search: the bar in place of the composer.
   'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
   'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),

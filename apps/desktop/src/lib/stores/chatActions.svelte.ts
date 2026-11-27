@@ -8,7 +8,7 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import { compactText, GOAL_CLEAR_TEXT } from '$lib/chat/lifecycle';
-import { chatWork, type ChatWork } from '$lib/chat/menu';
+import { chatWork, refusedWork, type ChatWork } from '$lib/chat/menu';
 import type { UserItem } from '$lib/chat/timeline.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -209,12 +209,12 @@ export class ChatActionsStore {
 
   /**
    * The answer to an archive: done, or the question when the core found work the window did not
-   * know of, or the refusal.
+   * know of (it lists what the window knows now, never nothing), or the refusal.
    */
   #answered(r: Result<null>, id: SessionId): boolean {
     if (r.status === 'ok') return true;
     if (working(r) && this.asking?.id !== id) {
-      this.asking = { id, work: this.#work(id), busy: false, error: null };
+      this.asking = { id, work: refusedWork(this.#d.live(id)), busy: false, error: null };
       return false;
     }
     if (this.asking?.id === id) this.asking = { ...this.asking, busy: false, error: r.error };

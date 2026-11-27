@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionEvent } from '$lib/runtime/types';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import { chatMenu, chatWork, hasConversation, type ChatMenuFacts } from './menu';
+import { chatMenu, chatWork, hasConversation, refusedWork, type ChatMenuFacts } from './menu';
 import type { ChatTimeline } from './timeline.svelte';
 import { chatEvent, type ChatEvent } from './events';
 
@@ -62,7 +62,7 @@ describe('the chat menu (chat.md 2.3)', () => {
 });
 
 describe('what archiving would stop', () => {
-  it('lists the turn, and the agents and commands in the background', () => {
+  it('lists the turn, the agents and commands, the watchers and the schedule', () => {
     const live = new LiveSession('s1', (run) => run());
     expect(chatWork(live)).toEqual([]);
     live.running = true;
@@ -83,16 +83,68 @@ describe('what archiving would stop', () => {
       ambient: false,
       title: 'npm run dev',
     } as never);
-    // A watcher is never named: it is not the user's work.
+    // Ambient tasks are not listed one by one: the CLI's count of them is.
     live.parts.activity.put({ taskId: 't3', kind: 'monitor', status: 'running', ambient: true } as never);
-    expect(chatWork(live).map((w) => [w.kind, w.title])).toEqual([
-      ['turn', null],
-      ['agent', 'Check resize callers'],
-      ['command', 'npm run dev'],
+    live.parts.activity.live = { ids: ['t1', 't2'], ambient: 2 };
+    live.parts.activity.schedule = [
+      {
+        id: 'j1',
+        source: 'cron',
+        toolUseId: null,
+        humanSchedule: 'Every 5 minutes',
+        recurring: true,
+        nextFireAt: 5_000,
+        expiresAt: null,
+      },
+      {
+        id: 'j2',
+        source: 'wakeup',
+        toolUseId: null,
+        humanSchedule: null,
+        recurring: false,
+        nextFireAt: 9_000,
+        expiresAt: null,
+      },
+    ];
+    expect(chatWork(live)).toEqual([
+      { key: 'turn', kind: 'turn', title: null },
+      { key: 'task:t1', kind: 'agent', title: 'Check resize callers' },
+      { key: 'task:t2', kind: 'command', title: 'npm run dev' },
+      { key: 'watcher', kind: 'watcher', count: 2 },
+      { key: 'job:j1', kind: 'schedule', title: 'Every 5 minutes', at: 5_000 },
+      { key: 'job:j2', kind: 'schedule', title: null, at: 9_000 },
     ]);
     // An ended process holds nothing.
     live.running = false;
     expect(chatWork(live)).toEqual([]);
+  });
+
+  it('counts a message on its way, a card that waits and the CLI saying it runs as the turn', () => {
+    const live = new LiveSession('s1', (run) => run());
+    const turn = [{ key: 'turn', kind: 'turn', title: null }];
+    // A send that still launches the CLI: no process is there yet.
+    live.sending = true;
+    live.state = 'starting';
+    expect(chatWork(live)).toEqual(turn);
+    live.sending = false;
+    expect(chatWork(live)).toEqual([]);
+    live.running = true;
+    live.state = 'idle';
+    expect(chatWork(live)).toEqual([]);
+    live.parts.activity.cliState = 'running';
+    expect(chatWork(live)).toEqual(turn);
+    live.parts.activity.cliState = 'idle';
+    expect(chatWork(live)).toEqual([]);
+  });
+
+  it('never asks with an empty list after the core refused', () => {
+    const live = new LiveSession('s1', (run) => run());
+    live.running = true;
+    live.state = 'idle';
+    expect(refusedWork(live)).toEqual([{ key: 'other', kind: 'other' }]);
+    expect(refusedWork(undefined)).toEqual([{ key: 'other', kind: 'other' }]);
+    live.state = 'working';
+    expect(refusedWork(live)).toEqual([{ key: 'turn', kind: 'turn', title: null }]);
   });
 
   it('knows whether the chat has a conversation', () => {

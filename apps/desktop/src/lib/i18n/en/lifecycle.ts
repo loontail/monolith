@@ -26,6 +26,11 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.work.turn': 'The turn that runs',
   'lifecycle.work.agent': 'An agent',
   'lifecycle.work.command': 'A command',
+  'lifecycle.work.watcher': 'A watcher',
+  'lifecycle.work.watchers': '{count} watchers',
+  'lifecycle.work.schedule': 'A scheduled run',
+  'lifecycle.work.scheduleAt': 'A scheduled run at {time}',
+  'lifecycle.work.other': 'Background work',
 
   // Notices.
   'lifecycle.archived': 'Archived “{title}”',

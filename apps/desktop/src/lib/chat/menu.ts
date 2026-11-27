@@ -66,25 +66,53 @@ export function chatMenu(f: ChatMenuFacts): ChatMenuEntry[] {
 }
 
 /** Something that runs in a chat and would stop. */
-export interface ChatWork {
-  key: string;
-  kind: 'turn' | 'agent' | 'command';
-  /** An agent's or a command's own title, when it has one. */
-  title: string | null;
-}
+export type ChatWork =
+  | {
+      key: string;
+      kind: 'turn' | 'agent' | 'command';
+      /** An agent's or a command's own title, when it has one. */
+      title: string | null;
+    }
+  /** The chat's watchers (the CLI's ambient tasks): how many. */
+  | { key: string; kind: 'watcher'; count: number }
+  /** A pending wakeup or cron: the CLI's words for it, and when it fires next. */
+  | { key: string; kind: 'schedule'; title: string | null; at: number | null }
+  /** Work the core found that the window has no facts of (a schedule it could not read). */
+  | { key: string; kind: 'other' };
 
-/** What runs in a chat now: its turn (or a card that waits), its agents and commands in the background. */
+/**
+ * What runs in a chat now, as the core counts it when it refuses an archive (`chatWorking`): the
+ * turn (a message on its way, a card that waits, the CLI saying it runs), the agents and commands in
+ * the background, the watchers and the pending wakeups and crons. An ended process holds nothing.
+ */
 export function chatWork(session: LiveSession | undefined): ChatWork[] {
   const out: ChatWork[] = [];
-  if (session?.working || (session?.running && session.openCards.length > 0))
+  if (!session) return out;
+  const running = session.running;
+  const activity = session.parts.activity;
+  const cliBusy = activity.cliState === 'running' || activity.cliState === 'requiresAction';
+  if (session.sending || (running && (session.working || session.openCards.length > 0 || cliBusy)))
     out.push({ key: 'turn', kind: 'turn', title: null });
-  for (const task of session?.running ? session.parts.activity.stoppable : [])
+  if (!running) return out;
+  for (const task of activity.stoppable)
     out.push({
       key: `task:${task.taskId}`,
       kind: isAgentWork(task.kind) ? 'agent' : 'command',
       title: task.title || task.workflowName || task.subagentType || null,
     });
+  if (activity.live.ambient > 0) out.push({ key: 'watcher', kind: 'watcher', count: activity.live.ambient });
+  for (const job of activity.schedule)
+    out.push({ key: `job:${job.id}`, kind: 'schedule', title: job.humanSchedule, at: job.nextFireAt });
   return out;
+}
+
+/**
+ * The list of "Stop and archive?" after the core refused with `chatWorking`: what the window knows,
+ * or, when it knows nothing, one row that says work runs (the core never refuses for nothing).
+ */
+export function refusedWork(session: LiveSession | undefined): ChatWork[] {
+  const work = chatWork(session);
+  return work.length > 0 ? work : [{ key: 'other', kind: 'other' }];
 }
 
 /** The chat has a conversation to branch or export: a message was sent. */

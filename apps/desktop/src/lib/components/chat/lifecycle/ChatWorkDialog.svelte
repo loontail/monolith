@@ -1,7 +1,9 @@
 <script lang="ts">
   // Before Archive stops work (docs/design/redesign/chat.md 2.15): "Stop and archive?" lists what would
-  // stop (the turn, the agents and commands in the background); nothing stops before the button.
+  // stop (the turn, the agents and commands in the background, the watchers, the pending wakeups and
+  // crons); nothing stops before the button.
   import { CardList, ConfirmDialog, ItemRow } from '$lib/components/ui';
+  import { formatClock } from '$lib/chat/format';
   import type { ChatWork } from '$lib/chat/menu';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions } from '$lib/stores';
@@ -17,6 +19,17 @@
         return work.title ?? t('lifecycle.work.agent');
       case 'command':
         return work.title ?? t('lifecycle.work.command');
+      case 'watcher':
+        return work.count === 1
+          ? t('lifecycle.work.watcher')
+          : t('lifecycle.work.watchers', { count: work.count });
+      case 'schedule':
+        if (work.title) return work.title;
+        return work.at === null
+          ? t('lifecycle.work.schedule')
+          : t('lifecycle.work.scheduleAt', { time: formatClock(work.at) });
+      case 'other':
+        return t('lifecycle.work.other');
     }
   }
 </script>
