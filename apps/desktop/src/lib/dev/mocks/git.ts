@@ -157,13 +157,17 @@ const identity = (
   signIn: signIn === null ? null : { hostName: signIn, address: 'gitlab.work.example', kind: 'gitlab' },
 });
 
-const remote = (name: string, path: string): RemoteView => ({
+/** Personal's GitHub, connected: it lists the pull requests of atlas. */
+const PERSONAL_GITHUB = 'h-personal-github';
+
+/** A remote on GitHub; with the host of the repository's profile there when it is connected. */
+const remote = (name: string, path: string, hostId: string | null = null): RemoteView => ({
   name,
   address: `https://github.com/${path}.git`,
   pushAddress: null,
   host: 'github.com',
   kind: 'github',
-  hostId: null,
+  hostId,
   web: `https://github.com/${path}`,
 });
 
@@ -299,7 +303,7 @@ function atlas(now: number): Repo {
         local('task/portability', 8),
         local('task/usage-ring', 14, 'origin/task/usage-ring'),
       ],
-      remotes: [remote('origin', 'sreed/atlas')],
+      remotes: [remote('origin', 'sreed/atlas', PERSONAL_GITHUB)],
       remoteBranches: [
         { remote: 'origin', name: 'main', oid: at(5) },
         { remote: 'origin', name: 'task/usage-ring', oid: at(14) },

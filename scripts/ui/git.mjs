@@ -290,7 +290,10 @@ export const scenes = {
   'git-rebase-panel': panel('git-rebase'),
   'git-graph-loading': tab('git-graph-load'),
   'git-graph-failed': tab('git-graph-failed'),
-  'git-prs-loading': tab('git-prs:loading'),
+  // The first load of a connected host's list: its row with a spinner, or the scene fails.
+  'git-prs-loading': tab('git-prs:loading', async (page) => {
+    await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
+  }),
   'git-prs-error': tab('git-prs:error'),
   'git-prs-none': tab('git-prs:none'),
   'git-prs-signin': tab('git-prs:signin'),
