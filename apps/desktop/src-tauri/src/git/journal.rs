@@ -49,6 +49,8 @@ pub enum Kind {
     TagCreate,
     TagDelete,
     Merge,
+    /// The upstream brought in by Pull, merged or rebased onto.
+    Pull,
     Rebase,
     CherryPick,
     Revert,
@@ -66,7 +68,7 @@ pub enum Kind {
     Ignore,
 }
 
-const KINDS: [Kind; 24] = [
+const KINDS: [Kind; 25] = [
     Kind::Commit,
     Kind::Amend,
     Kind::Switch,
@@ -77,6 +79,7 @@ const KINDS: [Kind; 24] = [
     Kind::TagCreate,
     Kind::TagDelete,
     Kind::Merge,
+    Kind::Pull,
     Kind::Rebase,
     Kind::CherryPick,
     Kind::Revert,
@@ -106,6 +109,7 @@ impl Kind {
             Kind::TagCreate => "tagCreate",
             Kind::TagDelete => "tagDelete",
             Kind::Merge => "merge",
+            Kind::Pull => "pull",
             Kind::Rebase => "rebase",
             Kind::CherryPick => "cherryPick",
             Kind::Revert => "revert",
@@ -410,6 +414,16 @@ fn takes_back_made(git: &Git, dir: &std::path::Path, cand: &Candidate) -> Result
             }
             _ => false,
         },
+        // A pull that merged, or that put this branch's own commits on top of the remote's: a
+        // fast-forward brought only what was there.
+        Kind::Pull => match (&cand.entry.after.oid, &cand.entry.before.oid) {
+            (Some(after), Some(before)) => {
+                let merged = git.parent(dir, after, 2)?.is_some()
+                    && git.parent(dir, after, 1)?.as_deref() == Some(before.as_str());
+                merged || !git.is_ancestor(dir, before, after)?
+            }
+            _ => false,
+        },
         _ => false,
     })
 }
@@ -700,7 +714,7 @@ pub fn step(
                 })?;
             }
         }
-        Kind::Merge | Kind::Rebase | Kind::CherryPick | Kind::Revert => {
+        Kind::Merge | Kind::Pull | Kind::Rebase | Kind::CherryPick | Kind::Revert => {
             let oid = to.oid.clone().ok_or_else(|| GitError::Invalid("no commit".into()))?;
             let mut blocked = Vec::new();
             run(&mut |r| {

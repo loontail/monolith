@@ -95,7 +95,7 @@ impl Git {
     }
 
     /// How a run that can stop on conflicts ended.
-    fn ended(&self, dir: &Path, out: RunOut) -> Result<Ended, GitError> {
+    pub(crate) fn ended(&self, dir: &Path, out: RunOut) -> Result<Ended, GitError> {
         let autostash_conflict = out.said().contains("autostash resulted in conflicts");
         if out.success() {
             return Ok(Ended { stopped: false, autostash_conflict });
