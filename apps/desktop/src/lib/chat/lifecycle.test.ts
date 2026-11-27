@@ -114,6 +114,24 @@ describe('the timeline (W3-08)', () => {
     expect(t.turnOpen).toBe(true);
     t.apply(events(ev('turnCompleted', { durationMs: 10 })));
     expect(t.items.map((i) => i.kind).slice(-2)).toEqual(['text', 'turn']);
+    // A replay: the stopped turn's cut text was stored after the message (no deltas then).
+    const r = new ChatTimeline((run) => run());
+    r.apply(
+      events(
+        ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+        ev('userPrompt', { text: 'do this first', attachments: [], queued: false, priority: 'now' }, 'u9'),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Once upon', interrupted: true }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, sendNow: true }),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Done first.' }),
+      ),
+    );
+    expect(r.items.map((i) => (i.kind === 'text' ? i.text : i.kind))).toEqual([
+      'user',
+      'Once upon',
+      'stopped',
+      'user',
+      'Done first.',
+    ]);
     // A plain Stop of a turn still ends at the end.
     const s = new ChatTimeline((run) => run());
     s.apply(

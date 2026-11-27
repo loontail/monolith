@@ -1138,7 +1138,11 @@ export class ChatTimeline {
         this.#sentNow = null;
         if (now && this.#root.includes(now)) {
           // The CLI stopped this turn to read a Send now message, which stands after it already:
-          // the turn's line goes before that message, and the message's own turn runs on.
+          // what the turn said after it (a cut text the CLI stored on stopping) and the turn's line
+          // go before that message, and the message's own turn runs on.
+          const at = this.#root.indexOf(now);
+          const late = this.#root.splice(at + 1);
+          this.#root.splice(at, 0, ...late);
           this.#nowStop = new StoppedItem(key, e.ts, e.origin);
           this.#end(this.#nowStop, now);
           this.#totals(e.modelUsage, true);
