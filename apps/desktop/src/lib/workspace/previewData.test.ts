@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { formatBytes } from '$lib/chat/composer';
 import { en } from '$lib/i18n/en';
 import type { ArchiveEntry, PreviewNoteCode } from '$lib/ipc/bindings';
 import { hasSource, hasTree, viewerOf } from './preview';
@@ -286,6 +287,14 @@ describe('archives', () => {
     expect(new Set(rows.map((r) => r.node.id)).size).toBe(rows.length);
     // A filter lists both copies too.
     expect(archiveRows(tree, new Set(), 'file').map((r) => r.node.id)).toEqual(['e0', 'e1']);
+  });
+
+  it('sizes go on to gigabytes (an entry that unpacks to 4 GB)', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(88 * 1024)).toBe('88 KB');
+    expect(formatBytes(1023.9 * 1024 * 1024)).toBe('1023.9 MB');
+    expect(formatBytes(1024 ** 3)).toBe('1.0 GB');
+    expect(formatBytes(4_300_000_000)).toBe('4.0 GB');
   });
 
   it('bytes in rows of sixteen', () => {
