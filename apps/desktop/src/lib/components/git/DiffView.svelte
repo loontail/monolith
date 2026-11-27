@@ -196,6 +196,12 @@
         ((row.left !== null && doc.picked.has(row.left.at)) ||
           (row.right !== null && doc.picked.has(row.right.at)));
 
+  /** A line without text: its option still has a name for a screen reader. */
+  const blank = (row: Row) =>
+    row.kind === 'line'
+      ? row.line.text === ''
+      : row.kind === 'pair' && (row.left?.text ?? '') === '' && (row.right?.text ?? '') === '';
+
   // ---- The cursor of the keys ----
 
   let cursor = $state(-1);
@@ -638,6 +644,7 @@
                   style="top: {PAD + (offsets[i] ?? 0)}px"
                   data-row={i}
                 >
+                  {#if blank(row)}<span class="sr-only">{t('git.diff.blank')}</span>{/if}
                   {#if row.kind === 'line'}
                     <DiffRow row={rowLine(row.line)} selected={marked(row.line)} {text} />
                   {:else if row.kind === 'pair'}
