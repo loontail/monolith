@@ -163,7 +163,11 @@ describe('a menu that picks', () => {
     show(Menus, { log });
     await click('#pick');
     expect($('[role="menu"]').textContent).toContain('Loading…');
-    expect($('[role="menu"] [role="alert"]').textContent).toBe('The rest could not be read');
+    // A menu holds menu items: the reason is one that cannot be chosen, and describes Try again.
+    const why = $('[role="menu"] [data-menu-failed]');
+    expect([why.getAttribute('role'), why.getAttribute('aria-disabled')]).toEqual(['menuitem', 'true']);
+    expect(why.textContent?.trim()).toBe('The rest could not be read');
+    expect(row('Try again').getAttribute('aria-describedby')).toBe(why.id);
     await click(row('Try again'));
     expect(seen).toEqual(['retry']);
     expect(all('[role="menu"]')).toHaveLength(1);
