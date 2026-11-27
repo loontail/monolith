@@ -109,6 +109,13 @@ pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
     imp::open_plain_file(path)
 }
 
+/// Where an open file really is: the full path of what the handle reached, links and folder
+/// junctions resolved (the form [`std::fs::canonicalize`] gives). A name checked before the
+/// open may have been swapped since; this cannot.
+pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
+    imp::final_path(file)
+}
+
 /// Quotes one argument for CommandLineToArgvW / the MSVC runtime.
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
@@ -388,6 +395,37 @@ mod imp {
         let len = (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow);
         Ok(OpenedFile::Plain { file, len })
     }
+
+    pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        use std::os::windows::io::AsRawHandle;
+
+        use windows::Win32::Storage::FileSystem::{
+            FILE_NAME_NORMALIZED, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW, VOLUME_NAME_DOS,
+        };
+
+        // A drive-letter path, normalized: what `canonicalize` gives.
+        let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_DOS.0);
+
+        let mut buf = vec![0u16; 512];
+        loop {
+            // SAFETY: the handle is open for the call and `buf` is a writable buffer of its length.
+            let n = unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut buf, flags) };
+            let n = usize::try_from(n).unwrap_or(usize::MAX);
+            if n == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if n < buf.len() {
+                buf.truncate(n);
+                return Ok(std::ffi::OsString::from_wide(&buf).into());
+            }
+            // Too small: `n` is the size it needs, its terminating NUL included.
+            if n > 1 << 16 {
+                return Err(io::Error::other("the final path is too long"));
+            }
+            buf = vec![0u16; n];
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -437,6 +475,19 @@ mod imp {
 
     #[cfg(not(unix))]
     pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
+        Err(unsupported())
+    }
+
+    /// The kernel's own name of the descriptor.
+    #[cfg(target_os = "linux")]
+    pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
+        use std::os::unix::io::AsRawFd;
+
+        std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn final_path(_: &std::fs::File) -> io::Result<std::path::PathBuf> {
         Err(unsupported())
     }
 }
