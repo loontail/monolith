@@ -18,7 +18,9 @@ import { composer } from './composer';
 import { documents } from './documents';
 import { editor } from './editor';
 import { extensions } from './extensions';
+import { files } from './files';
 import { git } from './git';
+import { gitProfiles } from './gitProfiles';
 import { home } from './home';
 import { intel } from './intel';
 import { layout } from './layout';
@@ -31,7 +33,6 @@ import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
-import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { shell } from './shell';
@@ -49,6 +50,7 @@ export const EN_AREAS = {
   home,
   settings,
   accounts,
+  gitProfiles,
   cards,
   composer,
   chat,
@@ -75,7 +77,7 @@ export const EN_AREAS = {
   permissions,
   lifetime,
   git,
-  search,
+  files,
   viewers,
   browser,
   shell,

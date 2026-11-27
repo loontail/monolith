@@ -78,7 +78,7 @@ export const scenes = {
     await editor(page);
     await page.locator("[data-file-problems]").click({ timeout: 15_000 });
     await page
-      .locator("[data-problems-panel] [data-problem]")
+      .locator("[data-files-panel] [data-problems] [data-problem]")
       .first()
       .waitFor({ timeout: 10_000 });
     await pause(page, 400);
@@ -92,7 +92,7 @@ export const scenes = {
     await clickAfterWord(page, "FALLBACK", 2);
     await page.keyboard.press("Shift+F12");
     await page
-      .locator('[data-references="done"] [data-reference]')
+      .locator("[data-files-panel] [data-references] [data-reference]")
       .first()
       .waitFor({ timeout: 10_000 });
     await pause(page, 400);

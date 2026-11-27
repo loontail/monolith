@@ -1,10 +1,10 @@
 // English UI strings for code intelligence in the editor (files-editor.md 2.15, 5.5): the Review of
 // a server program inside the folder, the edit preview, code actions, the Output dialog, what the
-// language servers' features say, and the lists of problems and references.
+// language servers' features say, and the problems' severities.
 
 import { area } from './area';
 
-export const intel = area(['intel.', 'lsp.', 'problems.', 'references.'], {
+export const intel = area(['intel.', 'lsp.', 'problems.'], {
   // Strip 14's Review: a program that lies in the folder itself.
   'intel.confirm.title': 'Start {name}?',
   'intel.confirm.local':
@@ -55,21 +55,9 @@ export const intel = area(['intel.', 'lsp.', 'problems.', 'references.'], {
   'lsp.rename.label': 'Rename to',
   'lsp.rename.preview': 'Preview',
 
-  'problems.panel': 'Problems',
-  'problems.empty': 'No problems in the open files of this project.',
-  'problems.emptyHint': 'Language servers report problems for the files you open.',
   'problems.error': 'Error',
   'problems.warning': 'Warning',
   'problems.info': 'Information',
   'problems.hint': 'Hint',
-  'problems.addToChat': 'Add to chat',
-  'problems.addToChatHint': 'Puts this problem into the chat’s draft. Nothing is sent.',
-  'problems.added': 'Added to the chat’s draft.',
-  'problems.noChat': 'Open a chat of this project first.',
   'problems.outside': 'This file is outside the project’s folders.',
-
-  'references.panel': 'References',
-  'references.looking': 'Looking',
-  'references.none': 'No references.',
-  'references.failed': 'The language server did not answer: {reason}',
 });

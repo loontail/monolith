@@ -2,8 +2,8 @@
 // catalog (crates/monolith-lsp-manager/catalog/servers.toml) with a store in memory and installs that
 // advance on a timer (the simulated network). Nothing here fetches. Paths use placeholders. With
 // `ref` there are the languages the picture lists, Rust, TypeScript and Svelte have their servers,
-// and a host in memory runs them: it answers `initialize`, reports problems (`lang-problems`) and
-// finds references to the word at the caret in the files opened on it. `lang-local` puts the
+// and a host in memory runs them: it answers `initialize`, reports problems (`lang-problems`: the
+// ones drawn in session.rs) and finds references to the word at the caret in the files opened on it. `lang-local` puts the
 // servers' programs into the project's folder, so they wait for the user's Review.
 
 import type { LspLanguage, LspOverview, LspPort, LspProgress } from '$lib/lsp/port';
@@ -318,6 +318,32 @@ function places(text: string, word: string): { start: Place; end: Place }[] {
   return out;
 }
 
+/** What the mock server says of a text (`lang-problems`): an `expect` is a warning, a cast an error. */
+function problemsOf(text: string): unknown[] {
+  const out: unknown[] = [];
+  text.split(/\r\n|\r|\n/u).forEach((line, i) => {
+    const expect = line.indexOf('.expect(');
+    if (expect >= 0)
+      out.push({
+        range: { start: { line: i, character: expect + 1 }, end: { line: i, character: expect + 7 } },
+        severity: 2,
+        source: 'clippy',
+        code: 'expect_used',
+        message: 'used `expect()` on a `Result` value',
+      });
+    const cast = line.indexOf('(size >> 16) as u16');
+    if (cast >= 0)
+      out.push({
+        range: { start: { line: i, character: cast }, end: { line: i, character: cast + 19 } },
+        severity: 1,
+        source: 'rustc',
+        code: 'E0308',
+        message: 'mismatched types: expected `u16`, found `u32`',
+      });
+  });
+  return out;
+}
+
 /** The word at a place of a text. */
 function wordAt(text: string, at: Place): string {
   const line = text.split(/\r\n|\r|\n/u)[at.line] ?? '';
@@ -367,30 +393,12 @@ function host(world: MockWorld, languages: Languages): LspHostPort {
     const body = new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', ...(message as object) }));
     receivers.get(hostId)?.(body.buffer as ArrayBuffer);
   };
-  /** Two problems in every file that opens, at its first lines. */
+  /** What the server finds in a file's text, on every open and change. */
   const report = (hostId: string, uri: string, text: string) => {
     if (!world.flags.has('lang-problems')) return;
-    const lines = text.split(/\r\n|\r|\n/u);
-    const end = (n: number) => ({ line: n, character: (lines[n] ?? '').length });
     send(hostId, {
       method: 'textDocument/publishDiagnostics',
-      params: {
-        uri,
-        diagnostics: [
-          {
-            range: { start: { line: 0, character: 0 }, end: end(0) },
-            severity: 1,
-            source: 'mock',
-            message: 'expected `;`, found `}`',
-          },
-          {
-            range: { start: { line: Math.min(1, lines.length - 1), character: 0 }, end: end(1) },
-            severity: 2,
-            source: 'mock',
-            message: 'unused variable: `rows`',
-          },
-        ],
-      },
+      params: { uri, diagnostics: problemsOf(text) },
     });
   };
   return {
@@ -431,7 +439,10 @@ function host(world: MockWorld, languages: Languages): LspHostPort {
       if (m.method === 'textDocument/didChange' && doc.uri) {
         const changes = (m.params?.contentChanges ?? []) as { range?: unknown; text: string }[];
         const whole = changes.findLast((c) => c.range === undefined);
-        if (whole) texts.set(doc.uri, whole.text);
+        if (whole) {
+          texts.set(doc.uri, whole.text);
+          report(hostId, doc.uri, whole.text);
+        }
       }
       if (m.id === undefined || !m.method) return ok(null);
       let result: unknown = null;
@@ -465,7 +476,7 @@ export const lsp: MockArea = {
     'lang-slow': 'the languages are never read',
     'lang-unread': 'the languages cannot be read the first time',
     'lang-local': 'the language servers run a program inside the project folder (strip 14)',
-    'lang-problems': 'every file a language server opens has an error and a warning',
+    'lang-problems': 'the Rust server reports the problems drawn in session.rs (an `expect`, a cast)',
   },
   init: (world) => {
     const languages = new Languages(world);

@@ -48,8 +48,8 @@
     onselect: (id: string) => void;
     /** F2 on a row. */
     onrename?: (id: string) => void;
-    /** The last row, which adds one. */
-    add: { label: string; run: () => void; busy?: boolean };
+    /** The last row, which adds one; none where no more can be added. */
+    add: { label: string; run: () => void; busy?: boolean; hidden?: boolean };
     item: (of: T) => MasterItem;
     /** Its picture in the list, where an icon is not enough. */
     mark?: Snippet<[T]>;
@@ -143,16 +143,18 @@
       />
     {/each}
   </div>
-  <MasterRow
-    add
-    label={add.label}
-    busy={add.busy ?? false}
-    data-master-add
-    onclick={() => {
-      open = false;
-      add.run();
-    }}
-  />
+  {#if !add.hidden}
+    <MasterRow
+      add
+      label={add.label}
+      busy={add.busy ?? false}
+      data-master-add
+      onclick={() => {
+        open = false;
+        add.run();
+      }}
+    />
+  {/if}
 {/snippet}
 
 <div

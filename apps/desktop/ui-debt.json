@@ -1,5 +1,5 @@
 {
-  "max": 110,
+  "max": 106,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/Composer.svelte",
@@ -103,10 +103,6 @@
     "src/lib/components/session/CapRefusal.svelte",
     "src/lib/components/session/RefusalCard.svelte",
     "src/lib/components/usage/ContextRing.svelte",
-    "src/lib/components/workspace/FileTree.svelte",
-    "src/lib/components/workspace/ProblemsPanel.svelte",
-    "src/lib/components/workspace/RefusedFolder.svelte",
-    "src/lib/components/workspace/SearchPanel.svelte",
     "src/lib/components/worktrees/OpenFolderItem.svelte",
     "src/lib/components/worktrees/RemoveWorktreeItem.svelte",
     "src/lib/components/worktrees/WorktreeChip.svelte",

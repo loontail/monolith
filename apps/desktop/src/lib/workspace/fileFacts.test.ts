@@ -18,9 +18,9 @@ import {
   serverRowText,
 } from './fileFacts';
 import { convertedIndent } from './indent';
+import { preserveCase } from './find/preview';
 import type { FolderState } from './lsp/clients.svelte';
 import type { LaunchPreview } from './lsp/port';
-import { preserveCase } from './preserveCase';
 
 const target = (path: string, base = 'C:\\src\\atlas'): TabTarget => ({
   scope: { kind: 'project', id: 'p1' },

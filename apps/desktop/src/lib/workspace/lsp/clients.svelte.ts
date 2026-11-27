@@ -22,11 +22,12 @@ import { getIndentUnit, indentUnit } from '@codemirror/language';
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { i18n } from '$lib/i18n/index.svelte';
-import { app, layout, links, lsp, notices, sessions, settings, worktrees } from '$lib/stores';
+import { app, links, lsp, notices, sessions, settings, worktrees } from '$lib/stores';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import { EDIT_MAX_BYTES } from '$lib/workspace/editor/setup';
 import { files } from '$lib/workspace/files';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { jumps, openFile } from '$lib/workspace/open';
 import { activeLsp } from './active.svelte';
 import { applyPlan, bufferChanges, type EditBuffer, type EditHost, planEdit, type Refusal } from './edits';
@@ -34,9 +35,8 @@ import { clientExtensions, type FeatureHost, lspSlot, serves } from './features'
 import { servedLanguage, type ServedLanguage } from './languages';
 import { hostPort, type LaunchPreview, type LspFolder } from './port';
 import { problems } from './problems.svelte';
-import { referenceOrder, references, type ReferenceItem } from './references.svelte';
 import type { LanguageHealth } from './rows';
-import type { ApplyWorkspaceEditResult, CodeAction, Location, TextEdit, WorkspaceEdit } from './protocol';
+import type { ApplyWorkspaceEditResult, CodeAction, TextEdit, WorkspaceEdit } from './protocol';
 import { LspServer } from './server.svelte';
 import { languageSettings } from './settings.svelte';
 import { lspUi } from './ui.svelte';
@@ -87,9 +87,6 @@ const notConfiguredCodes = new Set(['notInstalled', 'unknownLanguage', 'runtimeM
 const lookedAtAnew = new Set(['launchChanged', 'notNeeded', 'trustRequired', 'switchedOff']);
 
 const t = i18n.t;
-
-/** A reference list reads the lines of at most this many files that are not open. */
-const REFERENCE_FILES = 32;
 
 /** The language's server folder for a file tab: the project's, or the worktree's. */
 export async function folderOf(scope: WsScope, root: RootInfo): Promise<LspFolder | null> {
@@ -558,67 +555,10 @@ export class LspClients {
         return false;
       },
       mark: () => jumps.mark(),
-      references: (title, ask) => void this.references(projectScope, title, ask),
       notify: (kind, text) => void notices.push(kind, text),
+      resolve: (uri) => this.#resolveTarget(projectScope, uri),
+      references: { looking: (symbol, retry) => filesPanel.looking(symbol, retry) },
     };
-  }
-
-  /**
-   * Shift+F12: the Files panel shows References at once and fills it when the server answers. Only
-   * places in the folder's roots are listed (the guard); the lines of open files and of the first
-   * other files are read for the list.
-   */
-  async references(scope: WsScope, title: string, ask: () => Promise<Location[] | null>): Promise<void> {
-    const run = references.looking(title, () => void this.references(scope, title, ask));
-    layout.openPanel('files', { list: 'references' });
-    let found: Location[] | null;
-    try {
-      found = await ask();
-    } catch (e) {
-      references.failed(run, (e as { message?: string })?.message ?? String(e));
-      return;
-    }
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
-    const byUri = new Map<string, Location[]>();
-    for (const location of found ?? []) {
-      if (typeof location?.uri !== 'string' || !location.range) continue;
-      const list = byUri.get(location.uri) ?? [];
-      list.push(location);
-      byUri.set(location.uri, list);
-    }
-    const items: ReferenceItem[] = [];
-    let read = 0;
-    for (const [uri, places] of byUri) {
-      const r = await this.#resolve(scope, uri);
-      if (!r) continue;
-      const lines = await this.#linesOf(r, read < REFERENCE_FILES);
-      if (lines && !bufferAt(joinWin(r.target.base, r.target.path))) read++;
-      for (const { range } of places) {
-        const line = range.start.line + 1;
-        const to = range.end.line === range.start.line ? range.end.character : range.start.character;
-        const text = lines?.[range.start.line];
-        items.push({
-          target: r.target,
-          line,
-          columns: [range.start.character, Math.max(range.start.character, to)],
-          ...(text === undefined ? {} : { text: text.length > 400 ? `${text.slice(0, 400)}…` : text }),
-        });
-      }
-    }
-    references.show(run, referenceOrder(items));
-  }
-
-  /** The lines of a file: its open buffer's, else read when `read` allows it; null otherwise. */
-  async #linesOf(r: { target: TabTarget; root: RootInfo }, read: boolean): Promise<string[] | null> {
-    const open = bufferAt(joinWin(r.target.base, r.target.path));
-    if (open) return open.state.doc.toJSON();
-    if (!read) return null;
-    try {
-      const f = await workspace.fsOpenText(r.root.id, r.target.path, null, EDIT_MAX_BYTES);
-      return f.status === 'ok' ? parseOpenedText(f.data).text.split(/\r\n|\r|\n/u) : null;
-    } catch {
-      return null;
-    }
   }
 
   #pick(view: EditorView, actions: CodeAction[]): Promise<CodeAction | null> {

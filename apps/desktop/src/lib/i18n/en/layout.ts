@@ -1,4 +1,4 @@
-// English UI strings of the Files view, the file viewer and the path links in a chat.
+// English UI strings of the file viewer and the path links in a chat.
 
 import { area } from './area';
 
@@ -6,20 +6,6 @@ import { area } from './area';
 export const layout = area(['layout.'], {
   'layout.tab.unsaved': 'Unsaved changes',
   'layout.tab.openHint': 'Open {path} in a tab (Ctrl+click keeps it open)',
-  'layout.files': 'Files',
-  'layout.search': 'Search',
-  'layout.files.root': 'Folder',
-  'layout.files.refresh': 'Look again',
-  'layout.files.loading': 'Loading…',
-  'layout.files.empty': 'This folder is empty.',
-  'layout.files.failed': 'This folder could not be read.',
-  'layout.files.refused.dataRoot':
-    "This folder is inside Monolith's data folder, so Monolith shows no files there.",
-  'layout.files.refused.denied':
-    'Monolith does not open this folder, so it shows no files there. The folder is protected, or it links to a place Monolith does not read.',
-  'layout.files.refused.unavailable':
-    'This folder is gone or could not be read, so Monolith shows no files there.',
-  'layout.files.truncated': 'Only the first entries are listed.',
   'layout.viewer.failed': 'This file could not be read.',
   'layout.viewer.binary': 'This file is not text.',
   'layout.link.open': 'opens it in a tab',

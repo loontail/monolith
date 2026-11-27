@@ -21,7 +21,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import AuthorRing from './AuthorRing.svelte';
+  import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import CommitBody from './CommitBody.svelte';
   import CommitFiles from './CommitFiles.svelte';
 
@@ -75,7 +75,7 @@
           <Tip text={who}>
             {#snippet children({ props })}
               <span {...props} class="flex min-w-0 items-center gap-2">
-                <AuthorRing name={author.name} email={author.email} bare />
+                <AuthorMark name={author.name} email={author.email} bare />
                 <span class="truncate">{visibleText(author.name)}</span>
               </span>
             {/snippet}

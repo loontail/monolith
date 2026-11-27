@@ -2,8 +2,8 @@
 // When a language server starts (files-editor.md 2.15, 6.3): only for a language that is on, only in
 // a trusted folder, then at once (the switch is the consent), except a program inside the folder,
 // which waits for the user's Review; one per launch and folder. When it ends: its language is
-// switched off, its server is another one, its folder is no longer trusted. And what Shift+F12
-// lists. The host port is fake-lsp's when it is built; here it counts starts and never spawns.
+// switched off, its server is another one, its folder is no longer trusted. The host port is
+// fake-lsp's when it is built; here it counts starts and never spawns.
 
 import { EditorState } from '@codemirror/state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,20 +15,13 @@ const fakes = vi.hoisted(() => ({
   languageListeners: [] as ((languages: string[]) => void)[],
   trustListeners: [] as ((projectId: string, trusted: boolean) => void)[],
   asked: [] as unknown[][],
-  panels: [] as unknown[][],
   notes: [] as string[],
   on: ['rust'] as string[],
-  /** The files the guard resolves, by path, and their text. */
-  disk: new Map<string, string>(),
 }));
 
 vi.mock('$lib/stores', () => ({
   app: { chat: () => null },
-  layout: {
-    key: 'p1',
-    open: () => undefined,
-    openPanel: (...a: unknown[]) => void fakes.panels.push(a),
-  },
+  layout: { key: 'p1', open: () => undefined },
   links: { request: () => true },
   lsp: { listen: (l: () => void) => fakes.lspListeners.push(l) },
   notices: { push: (_k: string, text: string) => fakes.notes.push(text) },
@@ -39,29 +32,8 @@ vi.mock('$lib/stores', () => ({
   settings: { get: () => false },
   worktrees: { ensure: async () => undefined, byId: new Map() },
 }));
-vi.mock('$lib/workspace', () => ({
-  parseOpenedText: (text: string) => ({ text }),
-  workspace: {
-    fsResolve: async (_scope: unknown, paths: string[]) => ({
-      status: 'ok',
-      data: paths.map((p) =>
-        fakes.disk.has(p.toLowerCase())
-          ? { root: 'r1', path: p.slice('C:\\proj\\'.length).replaceAll('\\', '/'), isDir: false }
-          : null,
-      ),
-    }),
-    fsOpenText: async (_root: string, path: string) => ({
-      status: 'ok',
-      data: fakes.disk.get(`c:\\proj\\${path.replaceAll('/', '\\')}`.toLowerCase()) ?? '',
-    }),
-  },
-}));
-vi.mock('$lib/workspace/files', () => ({
-  files: {
-    docs: new Map(),
-    roots: async () => [{ id: 'r1', kind: 'project', path: 'C:\\proj', readOnly: false, isFile: false }],
-  },
-}));
+vi.mock('$lib/workspace', () => ({ parseOpenedText: () => null, workspace: {} }));
+vi.mock('$lib/workspace/files', () => ({ files: { docs: new Map(), roots: async () => [] } }));
 vi.mock('./settings.svelte', () => ({
   languageSettings: {
     load: async () => undefined,
@@ -72,7 +44,6 @@ vi.mock('./settings.svelte', () => ({
 
 const { LspClients } = await import('./clients.svelte');
 const { useHostPort } = await import('./port');
-const { references } = await import('./references.svelte');
 
 type Knobs = {
   trusted: boolean;
@@ -206,10 +177,7 @@ beforeEach(() => {
   fakes.languageListeners.length = 0;
   fakes.trustListeners.length = 0;
   fakes.asked.length = 0;
-  fakes.panels.length = 0;
-  fakes.disk.clear();
   fakes.on = ['rust'];
-  references.clear();
 });
 
 describe('starting language servers', () => {
@@ -375,76 +343,6 @@ describe('starting language servers', () => {
     await clients.attach(buffer('added.rs', { kind: 'addedDir', path: 'C:\\added' }));
     expect(world.port.previews).toBe(0);
     expect(world.port.starts).toBe(0);
-  });
-});
-
-describe('the references of a name (Shift+F12)', () => {
-  const at = (line: number, from: number, to: number) => ({
-    start: { line, character: from },
-    end: { line, character: to },
-  });
-
-  it('opens the list at once and fills it with the places in the folder, by file and line', async () => {
-    const clients = setup();
-    fakes.disk.set('c:\\proj\\src\\lib.rs', 'pub fn helper() {}\n// helper');
-    fakes.disk.set('c:\\proj\\main.rs', 'fn main() { helper(); }');
-    let answer: (v: unknown) => void = () => undefined;
-    const asked = new Promise((r) => (answer = r));
-    const done = clients.references({ kind: 'project', id: 'p1' }, 'helper', () => asked as never);
-    expect(references.status).toBe('looking');
-    expect(fakes.panels).toEqual([['files', { list: 'references' }]]);
-    answer([
-      { uri: 'file:///C:/proj/src/lib.rs', range: at(1, 3, 9) },
-      { uri: 'file:///C:/proj/main.rs', range: at(0, 12, 18) },
-      { uri: 'file:///C:/proj/src/lib.rs', range: at(0, 7, 13) },
-      // Outside the folder's roots: the guard does not resolve it.
-      { uri: 'file:///C:/elsewhere/x.rs', range: at(0, 0, 1) },
-      { uri: 'file:///C:/proj/main.rs', range: at(0, 12, 18) },
-    ]);
-    await done;
-    expect(references.status).toBe('done');
-    expect(references.title).toBe('helper');
-    expect(references.items.map((r) => [r.target.path, r.line, r.columns, r.text])).toEqual([
-      ['main.rs', 1, [12, 18], 'fn main() { helper(); }'],
-      ['src/lib.rs', 1, [7, 13], 'pub fn helper() {}'],
-      ['src/lib.rs', 2, [3, 9], '// helper'],
-    ]);
-  });
-
-  it('says why when the server fails, and an older answer never replaces a newer search', async () => {
-    const clients = setup();
-    await clients.references({ kind: 'project', id: 'p1' }, 'x', async () => {
-      throw new Error('request timed out');
-    });
-    expect([references.status, references.error]).toEqual(['failed', 'request timed out']);
-    let late: (v: unknown) => void = () => undefined;
-    const first = clients.references(
-      { kind: 'project', id: 'p1' },
-      'old',
-      () => new Promise((r) => (late = r)) as never,
-    );
-    await clients.references({ kind: 'project', id: 'p1' }, 'new', async () => []);
-    late([{ uri: 'file:///C:/proj/main.rs', range: at(0, 0, 1) }]);
-    await first;
-    expect([references.title, references.status, references.items]).toEqual(['new', 'done', []]);
-  });
-
-  it('Try again asks the server once more, for the same name', async () => {
-    const clients = setup();
-    fakes.disk.set('c:\\proj\\main.rs', 'fn main() { helper(); }');
-    let asks = 0;
-    await clients.references({ kind: 'project', id: 'p1' }, 'helper', async () => {
-      asks++;
-      if (asks === 1) throw new Error('request timed out');
-      return [{ uri: 'file:///C:/proj/main.rs', range: at(0, 12, 18) }];
-    });
-    expect(references.status).toBe('failed');
-    references.again?.();
-    for (let i = 0; i < 5; i++) await tick();
-    expect([asks, references.title, references.status]).toEqual([2, 'helper', 'done']);
-    expect(references.items.map((r) => [r.target.path, r.line])).toEqual([['main.rs', 1]]);
-    references.clear();
-    expect(references.again).toBeNull();
   });
 });
 
