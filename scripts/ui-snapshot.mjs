@@ -117,15 +117,15 @@ const actions = args.flatMap((a) => {
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it (or takes --scale). */
-async function emulateSize(page, width, height, scale = displayScale) {
-  // A browser of our own (--launch) is simply resized.
-  if (launch && scale === 0) return page.setViewportSize({ width, height });
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it (that of --scale, or none). */
+async function emulateSize(page, width, height, scale = 0) {
+  // A browser of our own (--launch) is simply resized: its page has the scaling of --scale.
+  if (launch && (scale === 0 || scale === displayScale)) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: scale,
+    deviceScaleFactor: scale || displayScale,
     mobile: false,
   });
 }
@@ -202,7 +202,7 @@ const browser = launch
 if (launch) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 820 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: displayScale || 1,
   });
   const first = await context.newPage();
   // A dev server may optimize and reload on the first visit: let that settle first.
@@ -270,7 +270,6 @@ try {
     const flags = mocks && lookFlags ? `${mocks},${lookFlags}` : mocks;
     if (flags?.split(',').includes('narrow')) await emulateSize(page, 900, 560);
     else if (ref) await emulateSize(page, WINDOW.width, WINDOW.height);
-    else if (displayScale > 0 && launch) await emulateSize(page, 1280, 820);
     // A scene that emulates media of its own (design:*) sets them again.
     if (Object.keys(media).length > 0) await page.emulateMedia(media);
     const target = new URL(home);
