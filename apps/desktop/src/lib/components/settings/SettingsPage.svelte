@@ -6,7 +6,18 @@
   import { cn } from '$lib/utils';
   import MemoryNote from './MemoryNote.svelte';
 
-  let { title, actions, children }: { title?: string; actions?: Snippet; children: Snippet } = $props();
+  let {
+    title,
+    actions,
+    actionSize = 'sm',
+    children,
+  }: {
+    title?: string;
+    actions?: Snippet;
+    /** How high the tallest of the actions is: `sm` 26, `md` 32. */
+    actionSize?: 'sm' | 'md';
+    children: Snippet;
+  } = $props();
 </script>
 
 <!-- It reaches 3 px up into the window's head, with as much padding: the focus ring of a control at the
@@ -17,8 +28,14 @@
 >
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[22px] pb-[30px]">
     {#if title || actions}
-      <!-- A page with actions keeps their height while they are not there yet: its title stays. -->
-      <div class={cn('flex min-w-0 items-center gap-2', actions && 'min-h-8')}>
+      <!-- The head is as high as the actions, also while they are not there yet: its title stays. -->
+      <div
+        class={cn(
+          'flex min-w-0 items-center gap-2',
+          actions && (actionSize === 'md' ? 'min-h-8' : 'min-h-[26px]'),
+        )}
+        data-page-head
+      >
         {#if title}<h3 class="min-w-0 truncate text-page">{title}</h3>{/if}
         {#if actions}
           <span class="min-w-0 flex-1"></span>

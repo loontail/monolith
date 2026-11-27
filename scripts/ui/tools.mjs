@@ -45,6 +45,7 @@ const SIZES = {
   'a tools card': { at: `${page_} [data-card]`, w: 754, radius: 8 },
   'the account': { at: `${page_} [data-account-select]`, h: 26, radius: 8 },
   'the add button': { at: '[data-tools-add]', h: 32 },
+  'the page head': { at: `${page_} [data-page-head]`, h: 32 },
   'a menu button': {
     at: `${page_} [data-tool-row] [aria-haspopup="menu"]`,
     w: 30,

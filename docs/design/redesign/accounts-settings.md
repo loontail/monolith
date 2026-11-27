@@ -116,7 +116,7 @@ TS: `accounts/{accounts 437, c5 203, home 115, resolve 319}.test.ts`, `attention
 | Menu | 216 wide, `side`, right border 1 `line`, padding 18 10. "Settings" 17/600, -0.01em, padding 2 10 16. Rows 30, radius 6, padding 0 10, gap 9, icon 15, `textNav`; hover `hover`; open section `selected` + `text`. Rows 1 px apart, groups 14 px apart |
 | Groups | General `gear`, Appearance `sun`, Keyboard `list` / AI accounts `spark`, Git profiles `branch` / Projects `folder`, Tools `plug`, Permissions `shield` / Editor and terminal `term`, Browser `globe`, About `book` |
 | Head of the content | 48 high, padding 0 12, right: X 30 x 30, icon 17, `textMuted`, "Close settings" |
-| Page | padding 0 34 10, own scroll, inner gap 22, padding-bottom 30. h3 21/600, -0.015em; actions of the page right of it |
+| Page | padding 0 34 10, own scroll, inner gap 22, padding-bottom 30. h3 21/600, -0.015em; actions of the page right of it, the head as high as the tallest of them (26 or 32, `actionSize`), also while they are not there yet |
 | Group | `CardList density="settings" labelTone="plain"`: label 13.5/400, gap 8, card border 1 `line`, DS card radius, `card` |
 | Row | `SettingRow`: padding 11 14, gap 13; 42 high, 48 with a small button, 52 with an icon button, 61-62 with a second line (12.5 `textMuted`); control right, named by the label |
 | List + detail | list column 224, padding 0 10, right border 1 `line` (from under the head to the bottom), own scroll; `MasterRow` 48 (avatar 28 or `folder` 19), add row 40, `plus` 17, `textMuted`. Detail: page padding; head: avatar 44 (or `folder` 30), gap 12, h3, sub line 13.5 `textMuted`, dots 30 x 30 icon 16 right |
@@ -348,7 +348,7 @@ i18n keys go with their last user; AS-2 adds a test that every key of `accounts.
 | File | Content |
 |---|---|
 | `components/settings/SettingsWindow.svelte` | DS `Window` + menu + page host, Esc and outside rules, focus return; mounted by `APP_DIALOGS` while `ui.settings.open` |
-| `SettingsNav.svelte` `{ section, onselect }`, `SettingsPage.svelte` `{ title, actions?, children }`, `MasterDetail.svelte` `{ items, selected, onselect, add: { label, run }, item, detail, empty }`, `DetailHead.svelte` `{ media, title, sub?, mono?, rename?: { value, max, validate, save }, menu }`, `RowState.svelte` (busy, failed + "Try again" in a `SettingRow`) | on DS primitives; used by Git profiles, Projects, AI accounts |
+| `SettingsNav.svelte` `{ section, onselect }`, `SettingsPage.svelte` `{ title, actions?, actionSize?, children }`, `MasterDetail.svelte` `{ items, selected, onselect, add: { label, run }, item, detail, empty }`, `DetailHead.svelte` `{ media, title, sub?, mono?, rename?: { value, max, validate, save }, menu }`, `RowState.svelte` (busy, failed + "Try again" in a `SettingRow`) | on DS primitives; used by Git profiles, Projects, AI accounts |
 | `components/settings/sections.ts` | `SETTINGS: readonly { id, group: 0 \| 1 \| 2 \| 3, icon, label, view: () => Promise<Component>, list?: boolean }[]` (lazy; other areas replace one line); test: order, ids, every id has a view |
 | `lib/settings/index.ts` | `SETTINGS_INDEX: readonly { section, row?, label, words? }[]` for Search |
 | `components/settings/{general/GeneralPage, AppearancePage, KeyboardPage, KeyRecorder, accounts/AccountsPage, projects/ProjectsPage, EditorPage, LanguageRow, AboutPage, ProgramRow}.svelte` | 2.2-2.9 |

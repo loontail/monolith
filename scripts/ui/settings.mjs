@@ -176,7 +176,12 @@ export const scenes = {
   ...ref("slook", { run: byPointer, sizes: { ...WINDOW, ...TILES } }),
   ...ref("skeys", {
     run: byPointer,
-    sizes: { ...WINDOW, "a settings card": ROWS["a settings card"] },
+    sizes: {
+      ...WINDOW,
+      "a settings card": ROWS["a settings card"],
+      // As high as Reset: the title stands where it is drawn.
+      "the page head": { at: "[data-settings-page] [data-page-head]", h: 26 },
+    },
   }),
   ...ref("sproj", {
     run: async (page) => {

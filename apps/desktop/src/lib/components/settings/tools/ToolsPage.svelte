@@ -59,7 +59,7 @@
   }
 </script>
 
-<SettingsPage title={t('settings.nav.tools')}>
+<SettingsPage title={t('settings.nav.tools')} actionSize="md">
   {#snippet actions()}
     {#if id !== null}
       <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} />
