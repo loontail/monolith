@@ -22,7 +22,10 @@ const editor = async (page) => {
   await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
   await pause(page, 400);
 };
-/** The drawn lines in view, 86 to 97 as in the picture: line 86 stands where line 1 did. */
+/**
+ * The drawn lines in view, 86 to 97 as in the picture: line 86 stands where line 1 did, and the text
+ * scrolls past its end, so nothing follows 97.
+ */
 const toDrawn = async (page) => {
   await editor(page);
   await page.evaluate(() => {
@@ -39,10 +42,22 @@ const type = async (page, text) => {
 };
 const strip = (id) => (page) => page.locator(`[data-file-strip="${id}"]`).waitFor({ timeout: 10_000 });
 
+/** The folders the picture shows open besides the file's own: the Files panel opens those itself. */
+const DRAWN_OPEN = ['crates/pty', 'crates/pty/src', 'crates/runtime/tests'];
+
 export const scenes = {
   ...ref('file', {
     flags: 'panel:files',
     run: async (page) => {
+      await editor(page);
+      for (const dir of DRAWN_OPEN) {
+        const row = page.locator(`[data-files-panel] [data-file-row="${dir}"]`);
+        await row.waitFor({ timeout: 10_000 });
+        if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+        await pause(page, 150);
+      }
+      // The tab's file is the tree's selected row again (2.1: the active file is revealed).
+      await page.locator('[data-files-panel] [data-file-row="crates/runtime/src/session.rs"]').click();
       await toDrawn(page);
       await page.mouse.move(700, 600);
       await pause(page, 300);

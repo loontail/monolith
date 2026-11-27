@@ -120,6 +120,25 @@ fn batches_are_throttled_and_bursts_collapse_to_folders() {
 }
 
 #[test]
+fn every_watch_ends_with_the_page_that_asked_for_it() {
+    let c = corpus();
+    let seen = Arc::new(Seen::default());
+    let _a = c.ws.watch(&c.root.id, seen.sink()).unwrap();
+    let _b = c.ws.watch(&c.root.id, seen.sink()).unwrap();
+    assert_eq!(c.ws.watched_roots(), 1);
+    c.ws.unwatch_all();
+    assert_eq!(c.ws.watched_roots(), 0);
+    // Nothing is told any more, and the next page watches anew.
+    write(&c.proj.join("after.txt"), "x");
+    assert!(!seen.wait(Duration::from_millis(600), |b| !b.is_empty()), "a gone page was told");
+    let again = Arc::new(Seen::default());
+    let id = c.ws.watch(&c.root.id, again.sink()).unwrap();
+    write(&c.proj.join("again.txt"), "x");
+    assert!(again.wait(Duration::from_secs(5), |b| !b.is_empty()), "the new watch hears nothing");
+    c.ws.unwatch(id);
+}
+
+#[test]
 fn a_picked_file_reports_only_itself() {
     let c = corpus();
     let pick =

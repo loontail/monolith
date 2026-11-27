@@ -1,5 +1,6 @@
 // DEV ONLY. The files of the approved picture's projects (flag `ref`, reference.ts): relative
-// path to text, or null for a folder. `session.rs` has its drawn lines at 86 to 97.
+// path to text, or null for a folder. `session.rs` has its drawn lines at 86 to 97, and ends there
+// (no line break after the last).
 
 const SESSION_RS = `//! One pseudo console with the process in it.
 //! Every size goes through here, whoever asks.
@@ -97,41 +98,7 @@ impl Session {
     pub fn replay(&self) -> Replay {
         Replay::sized(&self.ring, self.last_size.load())
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sizes_are_packed_and_unpacked() {
-        assert_eq!(unpack(pack(1000, 500)), (1000, 500));
-        assert_eq!(unpack(pack(0, 0)), (0, 0));
-    }
-
-    #[test]
-    fn a_size_is_never_larger_than_the_limits() {
-        assert_eq!(size_for(u16::MAX, u16::MAX), (MAX_COLS, MAX_ROWS));
-        assert_eq!(size_for(120, 40), (120, 40));
-    }
-
-    #[test]
-    fn a_console_without_a_window_gets_the_fallback() {
-        assert_eq!(size_for(0, 40), FALLBACK);
-        assert_eq!(size_for(120, 0), FALLBACK);
-    }
-
-    #[test]
-    fn the_last_size_is_read_as_it_was_stored() {
-        let last = LastSize::default();
-        assert_eq!(last.load(), (0, 0));
-        last.store(pack(120, 40));
-        assert_eq!(last.load(), (120, 40));
-        last.store(pack(80, 24));
-        assert_eq!(last.load(), (80, 24));
-    }
-}
-`;
+}`;
 
 const LIFECYCLE_RS = `//! How a session starts, runs and ends.
 

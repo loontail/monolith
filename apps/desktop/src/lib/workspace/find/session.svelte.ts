@@ -29,7 +29,7 @@ import type { TabTarget } from '$lib/layout/strip';
 import type { WorkspaceApi } from '$lib/workspace';
 import type { RecentSearch } from './history';
 import { type FoundFile, merge, pathKey, replaceFiles } from './merge';
-import { type Blocked, lineKey, type ReplacePlan, replacePlan } from './plan';
+import { type Blocked, lineKey, planFiles, type ReplacePlan, replacePlan } from './plan';
 
 export type FindStatus = 'idle' | 'waiting' | 'running' | 'done' | 'stopped' | 'failed';
 
@@ -318,15 +318,15 @@ export class FindSession {
     return (only != null) === this.openOnly && JSON.stringify(asked) === JSON.stringify(this.options());
   }
 
-  /** "Replace all" may be asked: Replace is on, results are left in the list, and nothing runs. */
+  /**
+   * "Replace all" may be asked: Replace is on, nothing runs, and a result left in the list can be
+   * replaced here (not every one shows the lock).
+   */
   get canReplaceAll(): boolean {
-    return (
-      this.showReplace &&
-      !this.replacing &&
-      this.status !== 'running' &&
-      this.status !== 'waiting' &&
-      this.files.some((f) => !this.dismissed.has(pathKey(f.path)))
-    );
+    if (!this.showReplace || this.replacing || this.status === 'running' || this.status === 'waiting')
+      return false;
+    const plan = this.plan();
+    return plan !== null && planFiles(plan) > 0;
   }
 
   /** Stops the search in flight; what it found stays. */

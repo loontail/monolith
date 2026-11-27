@@ -25,7 +25,7 @@
   import { Link2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
-  import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
+  import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
   import { app, layout, notices, sessions } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { joinPath } from '$lib/workspace/agents';
@@ -38,6 +38,7 @@
     duplicateName,
     type Editing,
     flatten,
+    isViewOnly,
     join,
     movedPath,
     nameOf,
@@ -106,6 +107,7 @@
 
   // ---- Windowing ----
 
+  let frame: HTMLElement | null = $state(null);
   let scroller: HTMLElement | null = $state(null);
   let scrollTop = $state(0);
   let viewHeight = $state(600);
@@ -282,8 +284,9 @@
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
       else open(row.path, 'preview');
-    } else if (event.key === 'F2' && row && !row.entry.ghost) void startRename(row.path);
-    else if (event.key === 'Delete') askDelete();
+    } else if (event.key === 'F2' && row && !row.entry.ghost) {
+      if (!isViewOnly(row.path)) void startRename(row.path);
+    } else if (event.key === 'Delete') askDelete();
     else if (event.key === 'F5') tree.refresh();
     else if (ctrl && event.code === 'KeyA' && row) {
       tree.selected.clear();
@@ -305,12 +308,48 @@
 
   /** The tree's one stop for Tab: its focused row. */
   function onfocusin(event: FocusEvent): void {
+    inside = true;
     // The name box takes the focus back itself.
     if (event.target !== scroller || editing) return;
     const path =
       tree.focused && entries.some((r) => r.path === tree.focused) ? tree.focused : entries[0]?.path;
     if (path) void focusRow(path);
   }
+
+  function onfocusout(event: FocusEvent): void {
+    // Away from the tree (its menu or a question of it is not away).
+    const next = event.relatedTarget;
+    if (next instanceof Element && !scroller?.contains(next) && !next.closest('[data-overlay]'))
+      inside = false;
+  }
+
+  // ---- The focus outlives its row ----
+
+  /** The tree had the focus last. */
+  let inside = false;
+  /** The focused row, and where it stands among the rows. */
+  let held: { path: string; at: number } | null = null;
+
+  // The focused row went (deleted or moved, here or by another program): the focus, which went with
+  // it, goes on to the row in its place, unless the user put it somewhere else meanwhile.
+  $effect(() => {
+    const list = entries;
+    const path = tree.focused;
+    untrack(() => {
+      const at = path === null ? -1 : list.findIndex((r) => r.path === path);
+      const was = held;
+      held = path === null || at < 0 ? null : { path, at };
+      if (!was || was.path !== path || at >= 0 || !inside) return;
+      void tick().then(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== scroller) return;
+        const next = entries[Math.min(was.at, entries.length - 1)];
+        if (!next) return;
+        select(next.path, null);
+        void focusRow(next.path);
+      });
+    });
+  });
 
   // ---- The name box ----
 
@@ -462,18 +501,45 @@
     notices.push('info', t('file.added', { text: what }));
   }
 
-  // Delete: a question, then one Recycle Bin operation for all of them.
+  // Delete: a question, then one Recycle Bin operation for all of them. Ghosts are gone already, and
+  // what agents read as they start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
 
   function askDelete(paths = targets()): void {
-    const real = paths.filter((p) => !entryAt(p)?.ghost);
+    const real = paths.filter((p) => !entryAt(p)?.ghost && !isViewOnly(p));
     if (real.length > 0) deleting = real;
+  }
+
+  /** The row the focus goes to once `paths` are gone: the next one that stays, else the one before. */
+  function stayingNear(paths: readonly string[]): string | null {
+    const gone = (path: string) => paths.some((p) => movedPath(path, p, p) !== null);
+    const from = entries.findIndex((r) => r.path === (tree.focused ?? paths[0]));
+    const at = from < 0 ? 0 : from;
+    const after = entries.slice(at).find((r) => !gone(r.path));
+    const before = entries
+      .slice(0, at)
+      .reverse()
+      .find((r) => !gone(r.path));
+    return (after ?? before)?.path ?? null;
+  }
+
+  /**
+   * The tab on screen is among those that close: the one shown before it that has the panels comes
+   * first, so the panel the user works in stays (the strip would show the tab to its left).
+   */
+  function keepPanel(closing: readonly string[]): void {
+    if (!closing.includes(layout.active.id)) return;
+    const back = layout.set.recent.find(
+      (id) => !closing.includes(id) && layout.tabs.some((tab) => tab.id === id && hasPanels(tab.kind)),
+    );
+    if (back !== undefined) layout.activate(back);
   }
 
   async function confirmDelete(): Promise<void> {
     const paths = deleting;
     deleting = null;
     if (!paths) return;
+    const next = stayingNear(paths);
     const r = await workspace.fsTrash(root.id, paths);
     if (r.status !== 'ok') {
       notices.push('error', errorText(r.error.code));
@@ -491,9 +557,21 @@
           !files.isDirty(tab.id),
       )
       .map((tab) => tab.id);
-    if (close.length) layout.forceClose(close);
+    if (close.length) {
+      keepPanel(close);
+      layout.forceClose(close);
+    }
     tree.selected.clear();
-    for (const parent of new Set(paths.map(parentOf))) void tree.list(parent, true);
+    await Promise.all([...new Set(paths.map(parentOf))].map((parent) => tree.list(parent, true)));
+    // The dialog gave the focus back to a row that went: it goes on to the row that took its place,
+    // unless the user put it elsewhere meanwhile.
+    await tick();
+    const now = document.activeElement;
+    if (now && now !== document.body && !frame?.contains(now)) return;
+    if (next !== null && entries.some((r) => r.path === next)) {
+      select(next, null);
+      void focusRow(next);
+    } else (scroller ?? frame?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
   }
 
   // Drag to move: a press that travels 6 px starts it; dropping on a folder asks first.
@@ -504,9 +582,12 @@
   let moving = $state.raw<{ paths: string[]; folder: string } | null>(null);
 
   function onpointerdown(event: PointerEvent, row: Extract<Row, { kind: 'entry' }>): void {
-    if (event.button !== 0 || editing || row.entry.ghost) return;
+    if (event.button !== 0 || editing || row.entry.ghost || isViewOnly(row.path)) return;
     dragMoved = false;
-    const paths = tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path];
+    // What agents read as they start, or what is managed, does not move from here.
+    const paths = (tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path]).filter(
+      (p) => !entryAt(p)?.ghost && !isViewOnly(p),
+    );
     drag = { paths, x: event.clientX, y: event.clientY, over: null, active: false };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
@@ -550,8 +631,14 @@
       }
       followMove(from, to);
     }
-    for (const parent of new Set([...m.paths.map(parentOf), m.folder])) void tree.list(parent, true);
     if (m.folder) tree.expand(m.folder);
+    await Promise.all([...new Set([...m.paths.map(parentOf), m.folder])].map((p) => tree.list(p, true)));
+    // The focused row went with the move: the focus follows it to its new place.
+    await tick();
+    const now = document.activeElement;
+    const path = tree.focused;
+    if ((!now || now === document.body || now === scroller) && path && entries.some((r) => r.path === path))
+      void focusRow(path);
   }
 
   // ---- The menu ----
@@ -657,7 +744,6 @@
           selected={tree.selected.has(row.path) || (!!drag?.active && drag.over === row.path)}
           ignored={entry.ignored || entry.hidden}
           dirty={dirty.has(row.path.toLowerCase())}
-          busy={entry.isDir && tree.open.has(row.path) && tree.folders.get(row.path)?.status === 'loading'}
           tabindex={tree.focused === row.path ? 0 : -1}
           onclick={(e) => onrowclick(e, row)}
           ondblclick={() => {
@@ -694,7 +780,7 @@
   {/if}
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col" data-file-tree>
+<div bind:this={frame} class="flex min-h-0 flex-1 flex-col" data-file-tree>
   {#if tree.failed}
     <ErrorState
       text={t('files.rootFailed')}
@@ -727,6 +813,7 @@
             {onscroll}
             {onkeydown}
             {onfocusin}
+            {onfocusout}
             onclick={(e) => {
               // A click beside the rows selects nothing.
               if (!(e.target as Element | null)?.closest('[data-file-row]')) tree.selected.clear();

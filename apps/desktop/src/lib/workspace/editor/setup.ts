@@ -31,6 +31,7 @@ import {
   highlightWhitespace,
   keymap,
   rectangularSelection,
+  scrollPastEnd,
 } from '@codemirror/view';
 import type { Indentation } from '../indent';
 import { editorCompletion, lspSlot } from '../lsp/features';
@@ -166,6 +167,8 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
     history(),
     drawSelection(),
     dropCursor(),
+    // The last line can be scrolled up to the top, as `file` draws it (2.8).
+    scrollPastEnd(),
     EditorState.allowMultipleSelections.of(true),
     rectangularSelection(),
     crosshairCursor(),

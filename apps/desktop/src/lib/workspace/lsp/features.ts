@@ -520,11 +520,24 @@ const theme = EditorView.theme({
   '.cm-lsp-message': { fontSize: SMALL, padding: '4px 10px' },
 });
 
+/**
+ * lsp-client's own words, in the app's: what it says under the text when a definition, a format or
+ * the signature help the user asked for failed, and the name of its close button.
+ */
+export const clientPhrases = (): Extension =>
+  EditorState.phrases.of({
+    'Find definition failed': t('lsp.client.definitionFailed'),
+    'Formatting request failed': t('lsp.client.formatFailed'),
+    'Signature request failed': t('lsp.client.signatureFailed'),
+    close: t('lsp.client.close'),
+  });
+
 /** Everything a server's client adds to the buffers it serves (LSPClient `extensions`). */
 export function clientExtensions(host: FeatureHost): (Extension | LSPClientExtension)[] {
   const commands = commandsOf(host);
   return [
     capabilities,
+    clientPhrases(),
     editorCommands.of(commands),
     serverDiagnostics(),
     lintGutter(),

@@ -57,7 +57,7 @@ mod win_write;
 #[cfg(windows)]
 pub mod write;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -183,6 +183,9 @@ pub struct Workspace {
     lines: Mutex<Cache<lines::LineIndex>>,
     tables: Mutex<Cache<table::TableIndex>>,
     watchers: watch::Watchers,
+    /// The subscriptions callers asked for with [`Workspace::watch`] (the indexes' own are not
+    /// among them), which [`Workspace::unwatch_all`] ends.
+    asked: Mutex<HashSet<WatchId>>,
     /// What open previews page through (W5-05).
     #[cfg(windows)]
     previews: preview::Previews,
@@ -214,6 +217,7 @@ impl Workspace {
             lines: Mutex::new(Cache::default()),
             tables: Mutex::new(Cache::default()),
             watchers: watch::Watchers::default(),
+            asked: Mutex::new(HashSet::new()),
             #[cfg(windows)]
             previews: preview::Previews::default(),
             #[cfg(windows)]
@@ -340,7 +344,12 @@ impl Workspace {
         self.previews.forget(&gone);
         #[cfg(windows)]
         self.indexes.forget(&gone, self);
-        self.watchers.forget(&gone);
+        let ended = self.watchers.forget(&gone);
+        if let Ok(mut asked) = self.asked.lock() {
+            for watch in &ended {
+                asked.remove(watch);
+            }
+        }
     }
 
     /// The root and the other roots of its scope.
@@ -769,13 +778,38 @@ impl Workspace {
 
     /// Subscribes `sink` to a root's change batches.
     pub fn watch(&self, id: &RootId, sink: Sink) -> FsResult<WatchId> {
-        let (root, siblings) = self.find(id)?;
-        let exempt = Self::exempt_of(&root, &siblings);
-        self.watchers.watch(self.rules(), root, exempt, sink)
+        let watch = self.subscribe_root(id, sink)?;
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.insert(watch);
+        }
+        Ok(watch)
     }
 
     pub fn unwatch(&self, watch: WatchId) {
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.remove(&watch);
+        }
         self.watchers.unwatch(watch);
+    }
+
+    /// Ends every watch callers asked for: the page that asked for them is gone (reloaded, or its
+    /// process ended), and the next page asks for its own. The file indexes keep theirs, so quick
+    /// open stays current.
+    pub fn unwatch_all(&self) {
+        let ended: Vec<WatchId> = match self.asked.lock() {
+            Ok(mut asked) => asked.drain().collect(),
+            Err(_) => return,
+        };
+        for watch in ended {
+            self.watchers.unwatch(watch);
+        }
+    }
+
+    /// A subscription of the service itself or of a caller.
+    fn subscribe_root(&self, id: &RootId, sink: Sink) -> FsResult<WatchId> {
+        let (root, siblings) = self.find(id)?;
+        let exempt = Self::exempt_of(&root, &siblings);
+        self.watchers.watch(self.rules(), root, exempt, sink)
     }
 
     /// Roots with a running watcher (for tests and diagnostics).
@@ -794,11 +828,11 @@ impl index::Host for Workspace {
         let sink: Sink = Arc::new(move |batch| {
             let _ = tx.send(batch);
         });
-        self.watch(root, sink).ok()
+        self.subscribe_root(root, sink).ok()
     }
 
     fn unsubscribe(&self, watch: WatchId) {
-        self.unwatch(watch);
+        self.watchers.unwatch(watch);
     }
 }
 

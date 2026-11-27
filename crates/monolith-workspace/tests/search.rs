@@ -211,6 +211,24 @@ fn the_index_follows_the_watcher() {
 }
 
 #[test]
+fn the_index_keeps_its_watch_when_the_page_goes() {
+    let c = corpus();
+    let r = &c.root.id;
+    // The page watches the root too, then goes (reloaded): its watch ends, the index's stays.
+    let page = c.ws.watch(r, std::sync::Arc::new(|_| {})).unwrap();
+    index(&c.ws, r);
+    c.ws.unwatch_all();
+    assert_eq!(c.ws.watched_roots(), 1, "the index's watch went with the page");
+    c.ws.unwatch(page);
+    write(&c.proj.join("src").join("after_reload.rs"), "x\n");
+    eventually(&c.ws, r, "a file made after the reload", |l| has(l, "src/after_reload.rs"));
+    let found = c.ws.quick_open(r, "after_reload", 10, false).unwrap();
+    assert_eq!(found.items.first().map(|i| i.path.as_str()), Some("src/after_reload.rs"));
+    std::fs::remove_file(c.proj.join("src").join("after_reload.rs")).unwrap();
+    eventually(&c.ws, r, "a file removed after the reload", |l| !has(l, "src/after_reload.rs"));
+}
+
+#[test]
 fn search_options_encodings_and_caps() {
     let c = corpus();
     let r = &c.root.id;

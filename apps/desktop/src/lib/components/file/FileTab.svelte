@@ -48,7 +48,7 @@
   import { browser, keymap, layout, ui } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { files } from '$lib/workspace/files';
-  import { fileView, rememberMode } from '$lib/workspace/modes';
+  import { fileView, isPicture, rememberMode } from '$lib/workspace/modes';
   import { jumps } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { TabViewProps } from '../shell/registry';
@@ -66,10 +66,34 @@
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
 
+  // A picture has its Diff only where a repository holds it (2.5): the deepest one, also in a folder
+  // outside the project's (2.9), asked for each time the tab shows; a checkout the project lists
+  // answers at once.
+  let picture = $derived(doc !== null && doc.untitled === null && isPicture(doc.name, doc.stat));
+  let located = $state(false);
+  $effect(() => {
+    const target = tab.target;
+    if (!visible || !picture || !target) return;
+    let live = true;
+    untrack(() => git.locate(target)).then(
+      (at) => {
+        if (live) located = at.kind === 'found';
+      },
+      () => {
+        // Not known: what the project lists decides.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  });
+  let held = $derived(
+    picture && doc !== null && (located || git.checkoutOf(tab.projectId, doc.path) !== null),
+  );
   let view = $derived.by(() => {
     if (!doc) return null;
     if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };
-    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode });
+    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, held });
   });
   let modes = $derived(view?.modes ?? []);
   let mode = $derived(view?.mode ?? 'edit');
@@ -115,7 +139,7 @@
   let diff = $derived(modes.includes('diff'));
   $effect(() => {
     const project = tab.projectId;
-    if (!visible || !project || !diff) return;
+    if (!visible || !project || !(diff || picture)) return;
     return untrack(() => {
       void git.ensure(project);
       return git.attach(project);

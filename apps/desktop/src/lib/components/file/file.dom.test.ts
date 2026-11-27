@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok as gitOk, repoDetail } from '$lib/git/fake';
+import { fakeGitApi, fileDiff, ok as gitOk, repoDetail, repoList, repoView } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
@@ -28,7 +28,15 @@ import FileTab from './FileTab.svelte';
 import FindBar from './FindBar.svelte';
 import GitState from './GitState.svelte';
 
-const ROOT = { id: 'r1', kind: 'project', name: 'p1', path: 'C:\\src\\p1', readOnly: false } as RootInfo;
+const ROOT = {
+  id: 'r1',
+  kind: 'project',
+  name: 'p1',
+  path: 'C:\\src\\p1',
+  readOnly: false,
+  fileBase: 'http://monolith-fs.localhost/r/t1/',
+  thumbBase: 'http://monolith-fs.localhost/t/t1/',
+} as RootInfo;
 const TEXT = 'one size\ntwo\nthree size\nfour\nfive\n';
 const target = (path: string): TabTarget => ({ scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path });
 
@@ -315,7 +323,70 @@ describe('the tab of a file', () => {
   });
 });
 
+describe('a picture’s chips', () => {
+  // The header has no width here, so its chips are the one chip with the others in its menu.
+  const chips = async (): Promise<string[]> => {
+    const one = document.querySelector<HTMLElement>('[data-file-tab] [data-measure="chips"]');
+    if (!one) return [];
+    await click(one);
+    const picks = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
+    await press('Escape');
+    return picks.map((c) => c.textContent?.trim() ?? '');
+  };
+
+  const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
+  const shown = async (): Promise<string[]> => {
+    const { tab } = await tabOf('shots/chart.png', false);
+    mountOf(FileTab, { tab, visible: true });
+    await settle();
+    await settle();
+    const seen = await chips();
+    await cleanup();
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    return seen;
+  };
+
+  it('are Preview and Diff where a repository holds it, and none elsewhere', async () => {
+    const listed = () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] }));
+    useGitApi(fakeGitApi({ gitRepos: listed, gitLocate: nowhere }));
+    await git.rescan('p1');
+    expect(await shown()).toEqual(['Preview', 'Diff']);
+
+    const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
+    useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: nowhere }));
+    await git.rescan('p1');
+    expect(await shown()).toEqual([]);
+  });
+
+  it('are Preview and Diff in a repository the project does not list', async () => {
+    // A folder added to the chat, or a picked picture: the deepest repository holds it.
+    const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
+    const found = (_root: string, path: string) => gitOk({ kind: 'found' as const, repo: 'elsewhere', path });
+    useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: found }));
+    await git.rescan('p1');
+    expect(await shown()).toEqual(['Preview', 'Diff']);
+  });
+});
+
 describe('Diff and Blame of a file', () => {
+  it('opened before the file was read offer Create repository in a project folder without one', async () => {
+    const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
+    useGitApi(fakeGitApi({ gitLocate: nowhere }));
+    for (const body of [FileDiff, FileBlame]) {
+      const { tab, doc } = await tabOf('src/a.rs', false);
+      expect(doc.root).toBeNull();
+      mountOf(body, { tab, doc, visible: true });
+      await vi.waitFor(() =>
+        expect([...document.querySelectorAll('button')].map((b) => b.textContent?.trim())).toContain(
+          'Create repository',
+        ),
+      );
+      expect(doc.root?.id).toBe(ROOT.id);
+      await cleanup();
+      layout.forceClose(layout.tabs.map((t) => t.id));
+    }
+  });
+
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
     useGitApi(
       fakeGitApi({

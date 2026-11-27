@@ -20,7 +20,7 @@
     trees,
     wantOf,
   } from '$lib/workspace/filesPanel.svelte';
-  import type { ReplacePlan } from '$lib/workspace/find/plan';
+  import { planFiles, type ReplacePlan } from '$lib/workspace/find/plan';
   import { escapeRegex } from '$lib/workspace/find/preview';
   import { folderGlob } from '$lib/workspace/find/session.svelte';
   import { checkoutsAt, lookAt, marksOf } from '$lib/workspace/gitMarks';
@@ -47,14 +47,8 @@
     const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
     return { id: chat.session.id, projectId: chat.session.projectId, worktree };
   });
-  // The Git tab's checkout, when it is a root of the project.
-  let checkout = $derived(
-    project && layout.active.kind === 'git' ? (git.view(project, 'tab')?.path ?? null) : null,
-  );
-  // Inbox and a page keep the last folder; nothing else reads it.
-  let want = $derived(
-    project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last, checkout) : null,
-  );
+  // An unsaved new file keeps the last folder; nothing else reads it.
+  let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
   let place = $state.raw<PanelPlace | null>(null);
   let missing = $state(false);
   let asked = 0;
@@ -78,13 +72,7 @@
     if (n !== asked) return;
     missing = root === null;
     place = keepPlace(place, root ? { scope, root } : null);
-    if (
-      root &&
-      layout.active.kind !== 'inbox' &&
-      layout.active.kind !== 'browser' &&
-      !sameWant(filesPanel.last, w)
-    )
-      filesPanel.last = w;
+    if (root && !sameWant(filesPanel.last, w)) filesPanel.last = w;
   }
 
   $effect(() => {
@@ -173,6 +161,18 @@
     document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]')?.focus();
   }
 
+  /**
+   * Back from Problems or References: the tree takes the focus (its focused row), or the query while
+   * the results of a search stand in its place.
+   */
+  async function leaveList(): Promise<void> {
+    filesPanel.list = 'tree';
+    await tick();
+    const top = document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]');
+    if (top) top.focus();
+    else query?.focus();
+  }
+
   function backToQuery(letter?: string): void {
     const s = find;
     query?.focus();
@@ -189,7 +189,26 @@
   function askReplaceAll(): void {
     if (!find?.canReplaceAll) return;
     const plan = find.plan();
-    if (plan && plan.disk.length + plan.editors.length > 0) confirming = plan;
+    if (plan && planFiles(plan) > 0) confirming = plan;
+  }
+
+  /**
+   * The confirmed replace runs. The focus went back to what asked for it: Replace all, which is off
+   * once the results are replaced, or a result row, which leaves the list. Then it goes to the first
+   * result that stays (one that changed meanwhile, or one left out), else to the query.
+   */
+  async function replaceAll(plan: ReplacePlan): Promise<void> {
+    confirming = null;
+    const s = find;
+    if (!s) return;
+    await s.replace(plan);
+    await tick();
+    const now = document.activeElement;
+    const lost =
+      !now ||
+      now === document.body ||
+      now.closest('[data-replace-dialog], [data-find-replace-all], [data-find-results]') !== null;
+    if (lost && !results?.enter()) query?.focus();
   }
 
   function reveal(): void {
@@ -208,7 +227,7 @@
       actions={[{ label: t('files.addProject'), onclick: () => void addProject() }]}
     />
   {:else if filesPanel.list !== 'tree'}
-    <ResultList list={filesPanel.list} projectId={project} />
+    <ResultList list={filesPanel.list} projectId={project} {marks} onback={() => void leaveList()} />
   {:else if place && find && tree}
     <FindField
       session={find}
@@ -249,10 +268,7 @@
   <ReplaceDialog
     plan={confirming}
     session={find}
-    onconfirm={(plan) => {
-      confirming = null;
-      void find?.replace(plan);
-    }}
+    onconfirm={(plan) => void replaceAll(plan)}
     oncancel={() => (confirming = null)}
   />
 {/if}

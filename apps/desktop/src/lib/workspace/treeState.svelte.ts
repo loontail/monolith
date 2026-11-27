@@ -7,7 +7,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { FsChangeBatch, RootInfo } from '$lib/ipc/bindings';
 import type { WorkspaceApi } from '$lib/workspace';
-import { ancestorsOf, type Folder, parentOf, sortEntries } from './tree';
+import { ancestorsOf, type Folder, movedPath, parentOf, sortEntries } from './tree';
 
 /** Open folders kept for the next start at most. */
 export const KEPT_OPEN = 500;
@@ -174,27 +174,30 @@ export class TreeState {
     for (const path of again) void this.list(path, true);
   }
 
-  /** A rename or move: open folders and the selection follow. */
+  /**
+   * A rename or move: open folders and the selection follow, and the open folders that moved are
+   * listed under their new paths (their old listings are gone).
+   */
   moved(from: string, to: string): void {
-    const move = (set: SvelteSet<string>) => {
+    const move = (set: SvelteSet<string>): string[] => {
+      const out: string[] = [];
       for (const path of [...set]) {
-        const lower = path.toLowerCase();
-        const f = from.toLowerCase();
-        if (lower === f || lower.startsWith(`${f}/`)) {
-          set.delete(path);
-          set.add(to + path.slice(from.length));
-        }
+        const next = movedPath(path, from, to);
+        if (next === null) continue;
+        set.delete(path);
+        set.add(next);
+        out.push(next);
       }
+      return out;
     };
-    move(this.open);
+    const opened = move(this.open);
     move(this.selected);
     for (const path of [...this.folders.keys()])
-      if (
-        path.toLowerCase() === from.toLowerCase() ||
-        path.toLowerCase().startsWith(`${from.toLowerCase()}/`)
-      )
-        this.folders.delete(path);
-    if (this.focused && this.focused.toLowerCase() === from.toLowerCase()) this.focused = to;
+      if (movedPath(path, from, to) !== null) this.folders.delete(path);
+    const follow = (path: string | null) => (path === null ? null : (movedPath(path, from, to) ?? path));
+    this.focused = follow(this.focused);
+    this.anchor = follow(this.anchor);
+    for (const path of opened) if (this.#reachable(path)) void this.list(path);
     this.#save();
   }
 

@@ -202,16 +202,20 @@ export async function loadDoc(
       );
     }
     file = parseOpenedText(opened.data);
-    // The edits were made on this very file in an encoding it is not told by now (a Reopen with):
-    // it is read in theirs, as it was then.
+    // The edits were made in an encoding the file is not told by now (a Reopen with): it is read in
+    // theirs, as it was then. A file that changed meanwhile too, while its own encoding is only a
+    // guess, so the disk side of the conflict reads as the edits do (a byte order mark or valid
+    // UTF-8 stands); a reading that loses characters gives way to the guess.
+    const made = draft !== null && madeOn(draft.kept.baseVersion, file.version);
     if (
       draft &&
       encoding === null &&
       file.meta.encoding !== draft.kept.encoding &&
-      madeOn(draft.kept.baseVersion, file.version)
+      (made || file.meta.source === 'guess')
     ) {
       const again = await read(draft.kept.encoding);
-      if (again.status === 'ok') file = parseOpenedText(again.data);
+      const theirs = again.status === 'ok' ? parseOpenedText(again.data) : null;
+      if (theirs && (made || !theirs.meta.lossy)) file = theirs;
     }
   } catch {
     return elsewhere('failed');

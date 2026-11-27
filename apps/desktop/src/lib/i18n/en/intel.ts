@@ -16,8 +16,10 @@ export const intel = area(['intel.', 'lsp.', 'problems.'], {
   'intel.preview.title': '{label}',
   'intel.preview.summary': '{edits} changes in {files} files',
   'intel.preview.summaryOne': '{edits} changes in 1 file',
+  'intel.preview.summaryOneChange': '1 change in 1 file',
   'intel.preview.open': 'open',
   'intel.preview.more': '{count} more lines change',
+  'intel.preview.moreOne': '1 more line changes',
   'intel.preview.apply': 'Apply',
   'intel.preview.note':
     'Open files change in the editor (undo works). Other files are written now, and only if they are unchanged since this preview.',
@@ -54,6 +56,12 @@ export const intel = area(['intel.', 'lsp.', 'problems.'], {
   'lsp.msg.startFailed': '{server} did not start: {reason}',
   'lsp.rename.label': 'Rename to',
   'lsp.rename.preview': 'Preview',
+  // lsp-client's own words (EditorState.phrases): a failed F12, Ctrl+F12, Shift+Alt+F or signature
+  // help says so in a line under the text, after the user's key; the server's reason follows.
+  'lsp.client.definitionFailed': 'Go to definition failed',
+  'lsp.client.formatFailed': 'Format failed',
+  'lsp.client.signatureFailed': 'Signature help failed',
+  'lsp.client.close': 'Close',
 
   'problems.error': 'Error',
   'problems.warning': 'Warning',

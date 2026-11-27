@@ -4,12 +4,14 @@
   // Merge), and what is typed there waits in a draft of the tab's project until it is marked resolved.
   // Lines are picked on their numbers and staged, unstaged or discarded from the bar over them; a double
   // click or Enter opens Edit at the line.
+  import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { tabDiff } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
+  import { files } from '$lib/workspace/files';
   import { openFile } from '$lib/workspace/open';
   import DiffView from '../git/DiffView.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
@@ -17,6 +19,12 @@
 
   let { tab, doc, visible }: FileBodyProps = $props();
   const t = i18n.t;
+
+  // A tab that opened here has not read its file: its root is found as Edit and Preview find it, for
+  // the header's folder, the strips and Create repository, and its changes on disk are heard.
+  $effect(() => {
+    if (visible && !doc.root) untrack(() => void files.place(doc));
+  });
 
   const file = new LocatedFile(() => ({
     target: tab.target ?? null,

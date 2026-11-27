@@ -140,10 +140,10 @@ except Copy path. When the status is truncated, marks show for the listed files 
 No marks while the status loads, none in a folder without a repository; a status error shows nothing in the tree
 (the Changes panel owns that state).
 
-**Panel root.** The folder whose tree shows: (1) a file tab: the root its target lies in; (2) a Git tab: the
-repository's folder when it is a root of the project, else the project folder; (3) a chat tab: the chat's worktree,
-else its working folder when it is a root, else the project folder; (4) New chat: the picked project; (5) Inbox or
-a browser tab: the last root shown. Changing the active tab changes the root; every root keeps its own state
+**Panel root.** The panel shows beside chats, files and documents only (`shell.md` 2.6; Git, New chat, Inbox and
+browser tabs have none). The folder whose tree shows: (1) a file tab: the root its target lies in; (2) a chat tab: the
+chat's worktree, else its working folder when it is a root, else the project folder; (3) an unsaved new file: the last
+root shown. Changing the active tab changes the root; every root keeps its own state
 (expanded folders, selection, focus, scroll, search) for the run and in `localStorage` (expanded set at most 500
 paths, scroll) per root path.
 
@@ -404,7 +404,8 @@ Review (14) opens a `Dialog lg` "Start {server}?" with the program and arguments
   `textFaint` (grows with the digits), gap 10. No active-line tint, no indent guides, no fold arrows at rest (as drawn).
   Fold arrows show in the gap while the pointer is over the gutter and stay on folded lines (also Ctrl Shift [ and ]); lint
   marks (8 px dot) sit in the left 18 px, the message card opens on hover and with F8. Change bars after a reload go; the flash of changed or revealed lines stays (`--editor-flash`, 700 ms). Caret
-  `text` 1.5 px. Colours `--syn-*`, `--editor-*` (`--editor-line` and `--editor-guide*` are not used any more).
+  `text` 1.5 px. Colours `--syn-*`, `--editor-*` (`--editor-line` and `--editor-guide*` are not used any more). The text
+  scrolls on until its last line is at the top, as `file` draws it (line 86 at the top, nothing after 97).
 - **Find bar** (Ctrl F, Ctrl H): floats at the top right of the text, 8 px from the top, 18 px from the right, 360 px
   wide, `card` with `lineStrong` border, radius 8, padding 6. Row 1: `Input sm` (26) with the toggles Aa, ab, `.*`; the
   words "3 of 12" / "None" 12.5 `textMuted`; previous and next (Shift Enter, Enter); close. Row 2 with Ctrl H: Replace field
@@ -559,6 +560,20 @@ A focused terminal keeps everything except the Ctrl Shift chords. AltGr never co
 Search across line breaks, workspace symbols, inlay hints, editor modes (vim, emacs), several editors side by side, a minimap,
 a git gutter, word-level tints in diffs, a file history in the file tab (it is in the Git tab). None is drawn; the search core and
 the editor registry leave room for them.
+
+### 2.18 Where the code differs (kept, quality round)
+
+- DS sizes: Recent rows are `PickList.Item` (36), the name box `Input xs` (26), small icon buttons `IconButton xs` (20); the
+  clear button stands before the toggles (`SearchField`); the row under a folder that is read has the DS spinner 12 (its
+  sizes are 9, 12, 16, 22), the folder's own chevron stays. Tree icons are the DS lucide `folder` and `file` (DS 2.9).
+- A folder with marks below has its dot at every depth (the `files` picture leaves it out on `crates`).
+- Find in files says more than 2.2 lists: cloud-only files left out, "Nothing was replaced" (changed or not written),
+  files that could not be written; `ws_replace` takes up to 100,000 files; a bad filter opens its row; Replace all is
+  off while no result left can be replaced here (every one dismissed or locked).
+- A picture has its Diff chip only when the window draws it itself (not TIFF, PSD and the like).
+- `.codex/config.toml` is not guarded (plan R12). Stored tabs are not converted and there is no `migrate.ts` (plan R20).
+- `lsp_confirm_start` refuses a launch whose program is not in the folder (`notNeeded`) instead of recording it.
+- The trust dialog says in one line that the language servers that are on start too and can run the folder's code.
 
 ---
 

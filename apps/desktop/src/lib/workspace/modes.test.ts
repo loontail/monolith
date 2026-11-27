@@ -46,6 +46,15 @@ describe('the chips', () => {
     expect(modesOf('blob', stat('binary'))).toEqual(['preview']);
   });
 
+  it('of a picture a repository holds are Preview and Diff; of other pictures and kinds, the preview', () => {
+    for (const name of ['shot.png', 'photo.jpeg', 'anim.webp'])
+      expect(modesOf(name, null, true), name).toEqual(['preview', 'diff']);
+    // Pictures the window does not draw itself, and what is not a picture.
+    for (const name of ['scan.tiff', 'art.psd', 'clip.mp4', 'doc.pdf'])
+      expect(modesOf(name, null, true), name).toEqual(['preview']);
+    expect(modesOf('logo.svg', null, true)).toEqual(ALL);
+  });
+
   it('are Edit alone for a text that is read line by line', () => {
     for (const name of ['huge.txt', 'huge.log', 'huge.md', 'huge.json'])
       expect(modesOf(name, stat('text', LARGE_TEXT + 1)), name).toEqual(['edit']);
@@ -118,5 +127,13 @@ describe('a tab shows', () => {
       modes: ['preview'],
     });
     expect(of('main.rs', { status: 'tooLarge', asked: 'diff' })).toEqual({ mode: 'edit', modes: ['edit'] });
+  });
+
+  it('a text over 20 MB in Edit alone, though a pick without its size asked for the preview of its name', () => {
+    const huge = stat('text', LARGE_TEXT + 1);
+    for (const name of ['huge.log', 'huge.md', 'huge.csv'])
+      expect(of(name, { stat: huge, asked: 'preview' }), name).toEqual({ mode: 'edit', modes: ['edit'] });
+    // Its Diff asked for by a row of the Changes panel stays.
+    expect(of('huge.log', { stat: huge, asked: 'diff' }).mode).toBe('diff');
   });
 });

@@ -2,8 +2,13 @@
 // and the row that has the focus is always there, however far the keys walk.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
+import { targetId } from '$lib/layout/strip';
+import { layout } from '$lib/stores';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
+import { remember } from '$lib/workspace/find/history';
 import type { FoundFile } from '$lib/workspace/find/merge';
 import { FindSession } from '$lib/workspace/find/session.svelte';
 import { NO_MARKS } from '$lib/workspace/treeMarks';
@@ -11,6 +16,7 @@ import { TreeState } from '$lib/workspace/treeState.svelte';
 import FileTree from './FileTree.svelte';
 import FindField from './FindField.svelte';
 import FindResults from './FindResults.svelte';
+import ResultList from './ResultList.svelte';
 
 const ROOT = {
   id: 'r1',
@@ -89,6 +95,114 @@ describe('the tree by keys', () => {
   });
 });
 
+describe('the tree’s Delete', () => {
+  /** A folder of these files, and the core's Recycle Bin. */
+  function folderOf(names: string[]) {
+    const there = [...names];
+    const trashed: string[][] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      fsTrash: async (_root: string, paths: string[]) => {
+        trashed.push(paths);
+        for (const p of paths) there.splice(there.indexOf(p), 1);
+        return { status: 'ok', data: null };
+      },
+    } as unknown as WorkspaceApi);
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => ({
+          status: 'ok',
+          data: { entries: there.map((n) => entry(n)), truncated: false },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    return { trashed, there, tree };
+  }
+
+  const confirm = async () => {
+    const button = all('[role="alertdialog"] button').find(
+      (b) => b.textContent?.trim() === 'Move to the Recycle Bin',
+    );
+    if (!button) throw new Error('no question');
+    button.focus();
+    await trusted(button);
+    await settle();
+  };
+
+  afterEach(() => {
+    useWorkspace(workspaceBindings);
+    layout.forceClose(layout.tabs.map((t) => t.id));
+  });
+
+  it('gives the focus on when another program deletes the focused file', async () => {
+    const { there, tree } = folderOf(['a.rs', 'b.rs', 'c.rs']);
+    await settle();
+    await click('[data-file-row="b.rs"]');
+    there.splice(there.indexOf('b.rs'), 1);
+    await tree.list('', true);
+    await settle();
+    expect(at().fileRow).toBe('c.rs');
+    // Elsewhere, the focus stays where the user put it.
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    there.splice(there.indexOf('c.rs'), 1);
+    await tree.list('', true);
+    await settle();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it('gives the focus to the row that takes the place of the one that went, else the one before', async () => {
+    const { trashed } = folderOf(['a.rs', 'b.rs', 'c.rs']);
+    await settle();
+    await click('[data-file-row="b.rs"]');
+    await press('Delete');
+    await confirm();
+    expect(trashed).toEqual([['b.rs']]);
+    expect(at().fileRow).toBe('c.rs');
+    await press('Delete');
+    await confirm();
+    expect(at().fileRow).toBe('a.rs');
+    await press('ArrowDown');
+    expect(at().fileRow).toBe('a.rs');
+  });
+
+  it('keeps the panel on screen when the file on screen goes', async () => {
+    folderOf(['a.rs', 'b.rs']);
+    await settle();
+    const target = (path: string) => ({ scope: SCOPE, base: ROOT.path, path });
+    layout.open(
+      { id: targetId('file', target('a.rs')), kind: 'file', title: 'a.rs', target: target('a.rs') },
+      { keep: true },
+    );
+    layout.open({ id: 'git:p1', kind: 'git', title: '', projectId: 'p1' }, { keep: true });
+    const preview = targetId('file', target('b.rs'));
+    layout.open({ id: preview, kind: 'file', title: 'b.rs', target: target('b.rs') });
+    expect(layout.active.id).toBe(preview);
+    await click('[data-file-row="b.rs"]');
+    await press('Delete');
+    await confirm();
+    expect(layout.tabs.some((t) => t.id === preview)).toBe(false);
+    expect(layout.active.id).toBe(targetId('file', target('a.rs')));
+  });
+
+  it('leaves out what agents read as they start, and offers no Rename or Delete for it', async () => {
+    const { trashed } = folderOf(['.mcp.json', 'a.rs']);
+    await settle();
+    await click('[data-file-row=".mcp.json"]');
+    await press('Delete');
+    expect(all('[role="alertdialog"]')).toHaveLength(0);
+    await press('F2');
+    expect(all('[data-tree-edit]')).toHaveLength(0);
+    expect(trashed).toEqual([]);
+  });
+});
+
 function session(): FindSession {
   const s = new FindSession(ROOT.path, {
     api: {} as never,
@@ -163,6 +277,80 @@ describe('the results by keys', () => {
     await press('x');
     expect(back).toBe('x');
   }, 60_000);
+
+  it('goes back to the query when the last result is dismissed', async () => {
+    const s = session();
+    s.files = [found('a.rs', 1)];
+    let back = 0;
+    show(FindResults as never, {
+      session: s,
+      root: ROOT,
+      marks: NO_MARKS,
+      onquery: () => back++,
+      onreplaceall: () => {},
+    });
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    await press('Delete');
+    expect(at().rowKey).toBeUndefined();
+    expect(back).toBe(1);
+  });
+
+  it('gives the focus on when a change on disk drops the focused file', async () => {
+    const s = session();
+    s.files = [found('a.rs', 2), found('b.rs', 2)];
+    results(s);
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    // The file matches no more: it leaves the list.
+    s.files = [found('b.rs', 2)];
+    await settle();
+    expect(at().rowKey).toBe('f:b.rs');
+  });
+
+  it('replaces one focused row after another with Ctrl Shift 1', async () => {
+    const s = session();
+    s.files = [found('a.rs', 3)];
+    s.showReplace = true;
+    s.replacement = 'n';
+    s.ran = { root: ROOT, options: s.options() };
+    s.replace = async (plan) => {
+      const gone = plan.disk.flatMap((f) => f.lines);
+      s.files = s.files.flatMap((f) => {
+        const lines = f.lines.filter((l) => !gone.includes(l.line));
+        return lines.length > 0 ? [{ ...f, lines }] : [];
+      });
+    };
+    let back = 0;
+    show(FindResults as never, {
+      session: s,
+      root: ROOT,
+      marks: NO_MARKS,
+      onquery: () => back++,
+      onreplaceall: () => {},
+    });
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(at().rowKey).toBe('l:a.rs\n2');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(at().rowKey).toBe('l:a.rs\n3');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(s.files).toEqual([]);
+    expect(back).toBe(1);
+  });
 });
 
 describe('the results by the mouse and as they stream', () => {
@@ -245,6 +433,33 @@ describe('the results by the mouse and as they stream', () => {
   });
 });
 
+describe('References', () => {
+  afterEach(() => {
+    filesPanel.refs = null;
+  });
+
+  it('has Git’s letter on a file row, and its back row goes back', async () => {
+    const target = { scope: SCOPE, base: ROOT.path, path: 'src/a.rs' };
+    filesPanel.refs = {
+      symbol: 'size',
+      status: 'ready',
+      items: [{ target, line: 3, columns: [4, 8], text: 'let size = 1;' }],
+      retry: null,
+    };
+    const marks = {
+      ...NO_MARKS,
+      empty: false,
+      letter: (p: string) => (p.endsWith('a.rs') ? ('M' as const) : null),
+    };
+    let back = 0;
+    show(ResultList as never, { list: 'references', projectId: 'p1', marks, onback: () => back++ });
+    await settle();
+    expect(all('[data-references] [data-status]').map((el) => el.dataset.status)).toEqual(['M']);
+    await click('[data-list-back]');
+    expect(back).toBe(1);
+  });
+});
+
 describe('the field', () => {
   const field = (s: FindSession) =>
     show(FindField as never, {
@@ -270,6 +485,26 @@ describe('the field', () => {
     await click('[data-find-chip="filter"]');
     expect(all('[data-find-filter]')).toHaveLength(1);
     expect(s.include).toBe('src/**');
+  });
+
+  it('opens Recent from an empty field only with searches in it, and closes it with the last', async () => {
+    localStorage.removeItem('monolith.find.recent.p1');
+    const s = session();
+    s.query = '';
+    field(s);
+    await settle();
+    $('[data-find] input').focus();
+    await press('ArrowDown');
+    expect(all('[data-recent-searches]')).toHaveLength(0);
+    remember('p1', { ...s.entry(), query: 'size' });
+    await press('ArrowDown');
+    expect(all('[data-recent-searches] [role="option"]').map((el) => el.textContent?.trim())).toEqual([
+      'size',
+      'Clear recent',
+    ]);
+    await press('Delete');
+    expect(all('[data-recent-searches]')).toHaveLength(0);
+    localStorage.removeItem('monolith.find.recent.p1');
   });
 
   it('names Esc on its clear button', async () => {

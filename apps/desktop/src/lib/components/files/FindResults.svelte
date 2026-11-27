@@ -11,6 +11,7 @@
   import type { QuickOpenItem, RootInfo, SearchLine } from '$lib/ipc/bindings';
   import { copyText } from '$lib/workspace/external';
   import { type FoundFile, pathKey } from '$lib/workspace/find/merge';
+  import { planFiles } from '$lib/workspace/find/plan';
   import { replacer } from '$lib/workspace/find/preview';
   import {
     buildRows,
@@ -210,10 +211,54 @@
       ?.focus({ preventScroll: true });
   }
 
-  /** The list from the field: its current row, or the first one. */
-  export function enter(): void {
+  /** The list from the field: its current row, or the first one; false when it has none. */
+  export function enter(): boolean {
     const key = s.current && stops.some((r) => r.key === s.current) ? s.current : stops[0]?.key;
     if (key) void focusRow(key);
+    return key !== undefined;
+  }
+
+  // ---- The focus outlives its row ----
+
+  /** The row that has the focus. */
+  let held: string | null = null;
+  /** The stops as they were, to find what came after the row that went. */
+  let before: readonly Row[] = [];
+
+  // The row with the focus left the list (replaced, dismissed, a note whose search runs again, a file
+  // that matches no more after a change on disk): the focus, which went with it, goes on to the first
+  // row after it that stays, else the last before it, else back to the query; unless the user put it
+  // somewhere else meanwhile.
+  $effect(() => {
+    const list = stops;
+    untrack(() => {
+      const was = held;
+      const old = before;
+      before = list;
+      if (was === null || list.some((r) => r.key === was)) return;
+      held = null;
+      const keys = new Set(list.map((r) => r.key));
+      const at = old.findIndex((r) => r.key === was);
+      const next =
+        old.slice(at + 1).find((r) => keys.has(r.key)) ??
+        old
+          .slice(0, Math.max(0, at))
+          .reverse()
+          .find((r) => keys.has(r.key));
+      void tick().then(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== scroller) return;
+        if (next && stops.some((r) => r.key === next.key)) void focusRow(next.key);
+        else onquery();
+      });
+    });
+  });
+
+  function onfocusout(event: FocusEvent): void {
+    // Away from the list (a menu or a dialog of a row is not away).
+    const next = event.relatedTarget;
+    if (next instanceof Element && !scroller?.contains(next) && !next.closest('[data-overlay]')) held = null;
+    void tick().then(remember);
   }
 
   // ---- Acting on rows ----
@@ -237,18 +282,13 @@
     else if (row.kind === 'note') noteOf(row.note)?.action?.run();
   }
 
+  /** The row leaves the list; the focus goes on to the one after it. */
   function dismiss(row: Row): void {
-    const at = stops.findIndex((r) => r.key === row.key);
     if (row.kind === 'file') s.dismiss(row.file.path);
     else if (row.kind === 'line') s.dismiss(row.file.path, row.line.line);
-    else return;
-    // The focus goes on to the row after it.
-    void tick().then(() => {
-      const next = stops[Math.min(at, stops.length - 1)];
-      if (next) void focusRow(next.key);
-    });
   }
 
+  /** The row is replaced and leaves the list; the focus goes on to the next, which the keys replace next. */
   function replaceRow(row: Row): void {
     if (!s.showReplace || s.replacing) return;
     const plan =
@@ -257,7 +297,7 @@
         : row.kind === 'line'
           ? s.plan({ path: row.file.path, line: row.line.line })
           : null;
-    if (plan && plan.disk.length + plan.editors.length > 0) void s.replace(plan);
+    if (plan && planFiles(plan) > 0) void s.replace(plan);
   }
 
   function noteOf(note: NoteKind): { text: string; action: { label: string; run: () => void } | null } {
@@ -400,7 +440,7 @@
             {onscroll}
             {onkeydown}
             {onfocusin}
-            onfocusout={() => void tick().then(remember)}
+            {onfocusout}
             {onpointerover}
             onpointerleave={() => {
               pointed = null;
@@ -449,7 +489,9 @@
                     if (e.button === 1) e.preventDefault();
                   }}
                   onfocus={() => {
-                    if (stop) s.current = row.key;
+                    if (!stop) return;
+                    s.current = row.key;
+                    held = row.key;
                   }}
                 >
                   <FindRow

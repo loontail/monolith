@@ -53,9 +53,10 @@
   let walked = -1;
   let typed: RecentSearch | null = null;
 
+  /** Recent opens only with searches in it: "Clear recent" alone would clear nothing. */
   function showRecent(): void {
     entries = recent(projectId);
-    recentOpen = true;
+    recentOpen = entries.length > 0;
   }
 
   function take(entry: RecentSearch): void {
@@ -102,6 +103,7 @@
       event.preventDefault();
       const entry = entries[Number(control.active.slice('recent:'.length))];
       if (entry) entries = forget(projectId, entry);
+      if (entries.length === 0) recentOpen = false;
       return;
     }
     if (recentOpen && event.key === 'Escape') {

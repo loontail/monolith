@@ -11,6 +11,8 @@ export const trust = area(['trust.'], {
     'This folder sets its own API key helper. Chats run only on the account’s own sign-in, so Monolith does not start one here. Remove the helper from the folder’s settings to chat in it.',
   'trust.changed': 'New since you trusted it',
   'trust.nothing': 'Nothing in this folder runs or loads on its own',
+  'trust.languageServers':
+    'The language servers that are switched on start here too, and they can run this folder’s code.',
   'trust.failed': 'The folder could not be read',
   'trust.error': 'Not trusted: {message}',
   'trust.accept': 'Trust',

@@ -8,6 +8,7 @@ import {
   duplicateName,
   flatten,
   type Folder,
+  isViewOnly,
   mergeGhosts,
   movedPath,
   nameProblem,
@@ -125,6 +126,29 @@ describe('the Files tree (files-editor.md 2.1)', () => {
       expect(nameProblem(bad), bad).toBe('invalid');
     expect(nameProblem('  ')).toBe('empty');
     for (const ok of ['main.rs', '.gitignore', 'файл.txt', 'a b.md']) expect(nameProblem(ok), ok).toBeNull();
+  });
+
+  it('knows what agents read as they start and managed settings, as the core does', () => {
+    for (const fixed of [
+      '.mcp.json',
+      'sub/.MCP.JSON',
+      '.claude/settings.json',
+      'pkg/.Claude/Settings.Local.json',
+      'managed-settings.json',
+      'x/managed-mcp.json',
+      'managed-settings.d',
+      'managed-settings.d/10-x.json',
+    ])
+      expect(isViewOnly(fixed), fixed).toBe(true);
+    for (const free of [
+      'mcp.json',
+      'settings.json',
+      '.claude',
+      '.claude/commands/x.md',
+      '.claude/agents/settings.json',
+      '.mcp.json.bak',
+    ])
+      expect(isViewOnly(free), free).toBe(false);
   });
 
   it('names a duplicate after the first free "copy"', () => {

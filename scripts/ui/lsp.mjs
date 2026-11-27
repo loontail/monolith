@@ -61,7 +61,10 @@ export const scenes = {
   ...both("lsp-untrusted-trust", "proj-untrusted", async (page) => {
     await strip("untrusted")(page);
     await page.locator('[data-strip-do="trust"]').click();
-    await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+    // The trust dialog says that the servers run the folder's code (files-editor.md 2.15).
+    await page
+      .locator("[data-trust-dialog] [data-trust-servers]")
+      .waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
   // The popover's row: what the server is, and what can be done.
