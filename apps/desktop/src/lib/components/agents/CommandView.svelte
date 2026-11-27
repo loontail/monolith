@@ -12,6 +12,7 @@
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
+  import { focusBackWhenOff } from './focus.svelte';
   import StopButton from './StopButton.svelte';
   import TaskOutput from './TaskOutput.svelte';
   import ViewHead from './ViewHead.svelte';
@@ -45,6 +46,12 @@
     return node.endedAt === null ? null : node.endedAt - node.startedAt;
   });
   let stopError = $derived(node.taskId ? (session.parts.activity.stopErrors.get(node.taskId) ?? null) : null);
+  let stops = $derived(running && node.taskId !== null && session.running);
+  let body: HTMLElement | null = $state(null);
+  focusBackWhenOff(
+    () => stops,
+    () => body?.querySelector('[data-agent-stop]'),
+  );
 
   function stop(): void {
     if (node.taskId) void sessions.activity.stopTask(session, node.taskId);
@@ -58,7 +65,7 @@
   }
 </script>
 
-<PanelBody {onkeydown} data-agent-view={node.key}>
+<PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
   <ViewHead {title} standing={commandText(node, t)} {onback}>
     {#snippet mark()}<StateMark state={MARK[node.state]} />{/snippet}
   </ViewHead>
@@ -89,7 +96,7 @@
     </CardList>
   {/if}
 
-  {#if running && node.taskId && session.running}
+  {#if stops}
     <StopButton label={t('agents.stop.command')} stopping={node.stopping} error={stopError} onstop={stop} />
   {/if}
 </PanelBody>

@@ -33,6 +33,7 @@
   import { kTokens1 } from '$lib/usage/tokens';
   import Markdown from '../markdown/Markdown.svelte';
   import StepRow from './StepRow.svelte';
+  import { focusBackWhenOff, focusShown } from './focus.svelte';
   import StopButton from './StopButton.svelte';
   import TaskText from './TaskText.svelte';
   import ViewHead from './ViewHead.svelte';
@@ -70,6 +71,12 @@
   let opened = $state<Readonly<Record<string, boolean>>>({});
 
   let stopError = $derived(node.taskId ? (session.parts.activity.stopErrors.get(node.taskId) ?? null) : null);
+  let stops = $derived(working && node.taskId !== null && session.running);
+  let body: HTMLElement | null = $state(null);
+  focusBackWhenOff(
+    () => stops,
+    () => body?.querySelector('[data-agent-stop]'),
+  );
 
   /** Stopping a parent also stops what it started: the deepest first. */
   function stop(): void {
@@ -85,7 +92,7 @@
   }
 </script>
 
-<PanelBody {onkeydown} data-agent-view={node.key}>
+<PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
   <ViewHead title={agentTitle(node, t)} tip={node.agentType} {standing} {onback}>
     {#snippet mark()}<StateMark state={MARK[node.state]} />{/snippet}
   </ViewHead>
@@ -139,7 +146,11 @@
           <Pressable
             inset
             class="flex min-h-9 w-full items-center px-[13px] text-left text-row text-muted over:bg-hover over:text-fg"
-            onclick={() => (all = true)}
+            onclick={(event) => {
+              const card = event.currentTarget.closest('[data-agent-steps]');
+              all = true;
+              void focusShown(card, '[data-agent-step]', STEPS_MAX);
+            }}
           >
             {t('ui.showAll')}
           </Pressable>
@@ -154,7 +165,7 @@
     </CardList>
   {/if}
 
-  {#if working && node.taskId && session.running}
+  {#if stops}
     <StopButton
       label={t(workflow ? 'agents.stop.workflow' : 'agents.stop.agent')}
       stopping={node.stopping}

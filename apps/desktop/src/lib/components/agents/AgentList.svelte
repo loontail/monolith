@@ -27,6 +27,7 @@
   import { Clock } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { kTokens } from '$lib/usage/tokens';
+  import { focusShown } from './focus.svelte';
 
   interface Props {
     view: AgentsView;
@@ -174,7 +175,11 @@
           <Pressable
             inset
             class="flex min-h-[38px] w-full items-center px-[13px] text-left text-muted over:bg-hover over:text-fg"
-            onclick={() => (all = true)}
+            onclick={(event) => {
+              const group = event.currentTarget.closest('[data-agents-group]');
+              all = true;
+              void focusShown(group, '[data-agent-row]', FINISHED_MAX);
+            }}
             data-agents-all
           >
             {t('ui.showAll')}
