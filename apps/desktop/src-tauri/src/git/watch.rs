@@ -209,6 +209,15 @@ pub fn unwatch(view: &GitView, id: u64) {
     }
 }
 
+/// The page that watched is gone (loaded again, after its process ended or in development): no
+/// view of it is left to end its watches, so they all end here, and the new page starts its own.
+pub fn page_gone(view: &GitView) {
+    let ids: Vec<u64> = lock(&view.watches.projects).values().flat_map(|p| p.sinks.iter().map(|(id, _)| *id)).collect();
+    for id in ids {
+        unwatch(view, id);
+    }
+}
+
 /// Watches a project's repositories: what changes in them, and the list when the folder was
 /// looked through. The id goes back to `git_unwatch`.
 #[tauri::command]

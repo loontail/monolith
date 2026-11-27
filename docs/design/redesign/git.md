@@ -135,7 +135,7 @@ The pick is remembered per project and is the same in the panel and the tab. A w
 | No repository | No repository in this folder | - | **Create repository** (*quiet*): runs `init` at once and shows the panel |
 | Foreign owner (`notTrusted`) | Git cannot read this folder | It belongs to another Windows user. | **Trust this folder** (*quiet*), **Try again** (*ghost*) |
 | Bare repository | Git cannot read this folder | It is a bare repository without files. | Try again |
-| Damaged, other error | Git cannot read this folder | the reason of 2.12 | Try again; Show output when there is any |
+| Damaged, other error | Git cannot read this folder | the reason of 2.12 | Try again; what git said folded under Details (DS `ErrorState`) when it said something |
 | Git missing | Git is not installed | - | How to install (link dialog), Try again |
 | Git too old | Git {v} is too old | Monolith needs Git 2.38 or newer. | How to update, Try again |
 | Folder missing | The folder is gone | the path | Try again |
@@ -192,7 +192,7 @@ A single click selects: the row is `selected` (the current branch keeps its grou
 
 **Graph column** [`git-graph`]: head [`git-graph-head` 576 x 32] padding 0 14 0 6, gap 10, 12.5 `textFaint`, border-bottom `line`: "Branch or tag" (126, right), "Graph" (84), "Message" (flex), "By" (20), "When" (52). Rows [`git-row` 576 x 30]: same paddings and gaps, 13 px; hover `hover`, selected `selected`. Cells: at most one ref pill (right-aligned), the lanes, the message (one line), ring 20, age `textFaint` tabular.
 
-- Several refs on one commit: the first of HEAD branch, local, remote, tag; the tooltip lists all; a click on the pill selects the ref in the column (reveals it).
+- Several refs on one commit: the first of HEAD branch, local, remote, tag; the tooltip lists them, one a line (the first 12, then "and {count} more"); a click on the pill selects the ref in the column (reveals it).
 - Lanes: node x = 14 + 17 x lane inside a 94 px box that starts at x 132 of the column; radius 5.5, lane colour, 1.5 px `ground` outline; lines 2 px. A line leaves a merge horizontally and turns down with an 8 px radius; a branch line comes down its lane and turns into its parent with an 8 px radius (5.4 has the paths). The line takes the colour of the outer lane.
 - First row: "Uncommitted changes" (600) with "now", or "No changes" (`gite0`); node radius 5, `ground` fill, 2 px dashed `3 2` lane-0 outline; its connector down to HEAD is dashed `3 3` (through the rows between when HEAD is not first). It is selected when the tab opens and after every commit made here.
 - Lane 0 is always HEAD's line. A freed lane is used again by the next line. More than 5 lanes: the Graph column (head and rows) grows by 17 per lane up to 220; then the pitch shrinks to 9; from 24 lanes on they are clipped.
@@ -295,7 +295,7 @@ Success says nothing: the arrow, the dot or the row changes. A strip of another 
 
 | On | Items |
 |---|---|
-| Local branch | Check out; Pull (current) or Fast-forward; Push or Publish; – ; Merge into {current}; Rebase {current} onto this; – ; New branch here; New worktree; Rename; Copy name; – ; Delete |
+| Local branch | Check out; Pull (current) or Fast-forward; Push or Publish (current: the push operation sends HEAD's branch); – ; Merge into {current}; Rebase {current} onto this; – ; New branch here; New worktree; Rename; Copy name; – ; Delete |
 | Remote branch | Check out; Merge into {current}; Rebase {current} onto this; New branch here; Copy name; – ; Delete from {remote} |
 | Remote label | Fetch {remote}; Prune {remote}; Add a remote; per remote a submenu: Edit address, Rename, Remove |
 | Pull request | Open; Check out; Open in system browser; Copy link |
@@ -345,7 +345,7 @@ Codes shared with GP 6.8 and 6.19 keep GP's words.
 | `notTrusted` | It belongs to another Windows user. | Trust this folder |
 | `timeout` / `tooMuchOutput` | Git did not answer. / Git printed too much. | Try again |
 | `gone` | This is no longer there. | Refresh |
-| `protected` | {file} holds an AI sign-in and stays out. | – |
+| `protected` | {file} holds an AI sign-in and stays out. Of Pull and Rebase: {file} holds an AI sign-in and has changes that Git would put in a stash. | – |
 | `failed` | the first meaningful line git printed | Show output |
 
 After a sign-in started from a failure the strip's action becomes **Try again**; nothing runs by itself. "Sign in" never offers another account.
@@ -619,7 +619,7 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 | Discard | snapshot (6.7), then tracked `restore --worktree`, from Staged `restore --source=HEAD --staged --worktree` (unborn: `rm --cached` + Recycle Bin), untracked to the Recycle Bin | never `clean`, never `checkout -f` |
 | Commit, Amend | `commit --quiet --cleanup=whitespace -F - [--amend] [--no-verify]` | message over stdin; a merge in progress is concluded by it; protected staged files refuse it; `--no-verify` only from "Commit anyway" |
 | Fetch | `fetch --all --progress` or `fetch --progress <remote>` | `fetch.prune` and submodule settings are the user's |
-| Pull | `pull --progress --autostash --no-edit (--rebase=merges \| --no-rebase --ff)` | setting `git.pull` (default `rebase`); when `branch.<n>.rebase` is set nothing is passed (the branch's own rule wins). `merges` keeps the user's local merge commits. Autostash conflict: "Applying autostash resulted in conflicts" and a new stash |
+| Pull | `fetch --progress --no-recurse-submodules <remote>` (no file of the work tree changes while git reaches the remote), then `stash push --include-untracked -m "Before {upstream}" --pathspec-from-file=-` (the changed tracked files), then what git's own pull does after its fetch: `rebase --no-autostash [--rebase-merges] --fork-point <remote>/<branch>` (onto the fetched commit when the upstream has no remote branch here, as a pull request's head) or `merge --no-edit --no-autostash [--ff \| --ff-only \| --no-ff] FETCH_HEAD` (also into a branch without commits), then `stash pop --index` | setting `git.pull` (default `rebase`, merges kept; `merge` with `--ff`); when `branch.<n>.rebase` is set it is read as git reads it (`merges`; `true` or `interactive` a rebase; `false` a merge as `pull.ff` says; `pull.ff=only` wins over a rebase). The changes are put aside by Monolith, not by git's autostash, which brings them back unstaged; untracked files stay for git's "would be overwritten" (need `overwritten`). A changed tracked file that holds an AI sign-in (or lies where Monolith does not open) stays where it is in a merge and refuses a rebase before anything runs (`protected`): nothing copies it into a stash. A change that does not fit back stays in its stash (`carryConflict`). One that stops on conflicts gives its stash to git's own place for the end (`rebase-merge/autostash`, `MERGE_AUTOSTASH`) and off the stash list: Continue, Skip, Abort and the commit of the merge take it back and pop it with `--index` (`carryConflict` when it does not fit); ended anywhere else, git brings it back unstaged |
 | Push | `push --progress --porcelain [--set-upstream] <remote> refs/heads/<b>:refs/heads/<rb>` | remote = `branch.<n>.pushRemote`, `remote.pushDefault`, `branch.<n>.remote`, the only remote, else need `chooseRemote`; without an upstream `--set-upstream` and `<rb>` = `<b>`; upstream with another name = need `pushTarget`; per-ref flags of `--porcelain` decide the failure |
 | Publish | `remote add origin <address>`, then Push | only without a remote: need `publish` (a new repository on a connected host, 6.13, or an address) |
 | Force push | `push … --force-with-lease=refs/heads/<rb>:<seen oid> --force-if-includes` | need `forcePush` first; offered only when the upstream's tip is in this branch's reflog; otherwise `behind` |
@@ -627,7 +627,7 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 | Bring them along | `stash push --include-untracked -m "Before {op}"`, the operation, `stash pop --index` | a conflict on pop keeps the stash and reports `carryConflict` |
 | Stash them | `stash push --include-untracked -m "Before {op}"`, the operation | |
 | Branch | create `switch --no-track -c <n> <oid>`; rename `branch -m`; delete `branch -d`, after the dialog `-D`; fast-forward `fetch . refs/remotes/<u>:refs/heads/<b>`; remote delete `push --porcelain <remote> --delete refs/heads/<n>` | delete keeps `branch.<n>.*` and the oid in the journal |
-| Merge, Rebase | `merge --no-edit --ff <ref>`; `rebase --autostash --rebase-merges <onto>` | stops on conflicts: state, not an error |
+| Merge, Rebase | `merge --no-edit --ff --no-autostash <ref>`; `rebase --no-autostash --rebase-merges <onto>` | stops on conflicts: state, not an error. A rebase puts the changed tracked files aside first and refuses a changed protected file, as Pull does; git's autostash takes nothing, whatever the settings say |
 | Cherry-pick, Revert | `cherry-pick [-m n] <oid>` (onto another branch: switch first); `revert --no-edit [-m n] <oid>` | a merge commit without `n` = need `mergeParent` |
 | Continue, Skip, Abort | by state: `rebase --continue\|--skip\|--abort`, `cherry-pick --…`, `revert --…`, `merge --continue\|--abort`, `am --…`, `bisect reset` | Continue with unmerged paths: `conflictsLeft`; with markers left in a staged file: need `markers` |
 | Reset | `reset --soft\|--mixed -q\|--hard -q <oid>` | `--hard` only after its dialog and a snapshot (changed tracked files and untracked files the target holds) |
@@ -777,6 +777,7 @@ git_publish_options(repo) -> PublishOptions { hosts: Vec<PublishHost { host_id, 
 git_op(repo, op: GitOp, answer: Option<OpAnswer>, on_event: Channel<OpEvent>) -> OpResult                    // [click]
 git_op_cancel(op: OpId) ; git_output(op: OpId) -> String                                                     // [click]
 git_init(project) -> RepoList ; git_clone(project, url, profile: Option<GitProfileId>, on_event) -> OpResult // [click]
+git_clone_profile(project, url) -> Option<GitProfileId>             // the profile a clone gets unless one is picked (GP 6.6), shown in the Clone dialog
 git_trust_folder(project, path) -> RepoList ; git_untrust_folder(project, path) ; git_trusted_folders(project) -> Vec<String>
 git_watch(project, on_event: Channel<GitEvent>) -> u64 ; git_unwatch(id: u64)
 git_worktree_check(repo, path) -> RemovalCheck                        // for worktrees without a row; Monolith's keep worktree_removal_check
@@ -1030,7 +1031,7 @@ Risks:
 - **Job kill during network operations** can leave `tmp_pack_*` files; only locks are cleaned, packs are gc's business.
 - **`--keep` and staged entries**: the index entries are written back by hand (6.7); the property test of 6.19 is the gate.
 - **Snapshots are dangling blobs**: `git gc --prune=now` by the user deletes them; the entry is dropped and the button says "Nothing to undo".
-- **Autostash inside a killed rebase** stays in `rebase-merge/autostash`; Abort brings it back, the strip says so.
+- **Autostash inside a killed rebase** stays in `rebase-merge/autostash` (also the changes Monolith put aside for a pull or rebase that stopped); Abort brings it back, the strip says so.
 - **Hooks that read a terminal** hang until Cancel: the strip shows the last line they printed.
 - **Huge repositories**: `--date-order` without a commit-graph file walks the whole history before the first row; measured in `git-perf`, the plain order is the fallback (6.5).
 - **`status` on 100 000 files** costs about 0.5-1 s with fsmonitor off (kept off: the daemon is a program a config can name); the user's `core.untrackedCache` is honoured.

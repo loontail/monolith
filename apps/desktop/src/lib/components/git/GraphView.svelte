@@ -301,7 +301,7 @@
           role="listbox"
           tabindex="0"
           aria-label={t('git.graph.list')}
-          aria-activedescendant={onRow ? idOf(at) : undefined}
+          aria-activedescendant={onRow && at >= from && at < to ? idOf(at) : undefined}
           {onscroll}
           {onkeydown}
           {oncontextmenucapture}

@@ -62,4 +62,22 @@ describe('the profile of a clone', () => {
     await type('https://gitlab.com/o/r.git');
     expect(await shows('Open source')).toBe('Commit and push as Open source');
   });
+
+  it('is left to the core when Clone comes before the answer for the address typed', async () => {
+    const project = app.projects[0]?.id ?? '';
+    show(CloneDialog, { open: true, projectId: project, onclose: () => {} });
+    await until(() => all('[data-clone-profile] [data-identity-picker]').length > 0);
+    expect(await shows('Personal')).toBe('Commit and push as Personal');
+    // The core has not answered for the company's address yet.
+    vi.spyOn(gitProfiles, 'cloneProfile').mockImplementation(() => new Promise(() => {}));
+    const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue({
+      kind: 'failed',
+      failure: { code: 'cancelled', subject: null, files: [], line: '', output: false, op: 1 },
+      detail: null,
+    });
+    await type('https://github.work.example/team/infra.git');
+    $('[data-clone-profile]').closest('[role="dialog"]')?.querySelector('form')?.requestSubmit();
+    await settle();
+    expect(clone.mock.calls[0]?.[3]).toBeNull();
+  });
 });

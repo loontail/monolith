@@ -150,18 +150,27 @@ export function failureText(
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
-  const template = t(FAILURES[code].text);
+  // A rebase can neither leave a changed file with an AI sign-in where it is nor put it in a stash.
+  const rebases = op?.op === 'pull' || op?.op === 'rebase';
+  const key = code === 'protected' && rebases ? 'git.fail.protected.changed' : FAILURES[code].text;
+  const template = t(key);
+  const remote = detail?.remotes.find((r) => r.name === (detail.push?.remote ?? detail.upstream?.remote));
   /** The words for what is not known, as the sentence's first word or within it. */
-  const unknown = (key: MessageKey, name: string): string => {
-    const words = t(key);
+  const unknown = (of: MessageKey, name: string): string => {
+    const words = t(of);
     return template.startsWith(`{${name}}`) ? words : words.charAt(0).toLowerCase() + words.slice(1);
   };
   const theBranch = branchOf(op) ?? detail?.brief.head.branch;
-  return t(FAILURES[code].text, {
+  return t(key, {
     // A host is connected to a Git profile, not to the person its commits name.
     profile:
       gitProfiles.view(detail?.identity.profileId)?.label || unknown('git.fail.thisProfile', 'profile'),
-    host: subject ?? detail?.identity.remote?.host ?? unknown('git.fail.theHost', 'host'),
+    host:
+      subject ??
+      detail?.identity.remote?.host ??
+      remote?.host ??
+      detail?.remotes[0]?.host ??
+      unknown('git.fail.theHost', 'host'),
     remote:
       detail?.push?.remote ??
       detail?.upstream?.remote ??

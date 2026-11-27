@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::git::registry::{list, read_for_views};
 use crate::git::views::{BlobSide, DiffSource, FolderState, GitEvent, RepoChange};
-use crate::git::watch::{Sink, unwatch, watch};
+use crate::git::watch::{Sink, page_gone, unwatch, watch};
 use crate::git::{git_error, lock};
 
 /// What one view was told.
@@ -140,6 +140,18 @@ fn every_checkout_of_a_project_is_heard_of() {
     std::thread::sleep(Duration::from_millis(900));
     assert!(heard.take().is_empty());
     assert!(list(&f.rt, &f.view, &f.project.id, false).unwrap().scanning);
+
+    // A page that is loaded again leaves its watches behind: they end with it.
+    let (one, two) = (Heard::default(), Heard::default());
+    watch(&f.rt, &f.view, &f.project.id, one.sink()).unwrap();
+    watch(&f.rt, &f.view, &f.project.id, two.sink()).unwrap();
+    settle(&one);
+    page_gone(&f.view);
+    two.take();
+    f.write("later.txt", "x\n");
+    std::thread::sleep(Duration::from_millis(900));
+    assert!(one.take().is_empty() && two.take().is_empty());
+    assert!(list(&f.rt, &f.view, &f.project.id, false).unwrap().scanning, "nothing watches the project");
 }
 
 #[test]

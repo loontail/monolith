@@ -10,6 +10,7 @@
   import { openConflict, openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { pushRemote, signIn } from '$lib/git/signin';
   import { gitUi } from '$lib/git/ui.svelte';
   import {
     ACTION_WORDS,
@@ -81,10 +82,7 @@
       ? undefined
       : all.find((w) => w.path.replaceAll('/', '\\').toLowerCase() === path);
   });
-  let remote = $derived.by(() => {
-    const name = repo.detail?.push?.remote ?? repo.detail?.upstream?.remote;
-    return repo.detail?.remotes.find((r) => r.name === name) ?? repo.detail?.remotes[0];
-  });
+  let remote = $derived(pushRemote(repo));
 
   function again(op: GitOp) {
     if (op.op === 'commit') void repo.commit(op.skipHooks);
@@ -98,29 +96,11 @@
     const pressed = action;
     switch (pressed) {
       case 'signIn':
-      case 'connect': {
+      case 'connect':
         // The Connect dialog for the repository's profile, with its host filled in.
         signedIn = failure;
-        const identity = gitProfiles.identityOf(repo);
-        const need = identity?.signIn ?? null;
-        const kind = need?.kind ?? remote?.kind ?? undefined;
-        // The remote's whole address: Azure DevOps keeps its organization in the path.
-        const address =
-          need?.address ??
-          remote?.pushAddress ??
-          remote?.address ??
-          identity?.remote?.pushHost ??
-          identity?.remote?.host ??
-          undefined;
-        gitProfiles.signIn(identity?.profileId ?? null, {
-          ...(kind ? { kind } : {}),
-          ...(address ? { address } : {}),
-          ...(need ? { name: need.hostName } : {}),
-          repo: repo.id,
-          ...(pressed === 'connect' ? { step: 'hostKey' as const } : {}),
-        });
+        signIn(repo, remote, pressed === 'connect' ? { step: 'hostKey' } : {});
         break;
-      }
       case 'choose':
         gitProfiles.pickerFor = repo.id;
         break;

@@ -287,6 +287,33 @@ describe('the words of Git (5.6)', () => {
     expect(failureText(fail('readOnly'), null, null)).toBe('A file cannot be written.');
   });
 
+  it('names the remote’s host where the failure does not', () => {
+    const remote = { pushAddress: null, kind: null, hostId: null, web: null };
+    const detail = repoDetail({
+      remotes: [
+        { ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' },
+      ],
+    });
+    expect(failureText(fail('authNeeded'), { op: 'push' }, { detail, view: repoView() })).toBe(
+      'This Git profile is not signed in to git.corp.example.',
+    );
+    const origin = repoDetail({ remotes: [{ ...remote, name: 'origin', address: 'x', host: null }] });
+    expect(failureText(fail('repoNotFound'), { op: 'push' }, { detail: origin, view: repoView() })).toMatch(
+      /^origin /u,
+    );
+  });
+
+  it('says why a rebase refuses a changed file with an AI sign-in', () => {
+    const file = fail('protected', { files: ['cfg/.credentials.json'] });
+    for (const op of [{ op: 'pull' }, { op: 'rebase', onto: 'main' }] as const)
+      expect(failureText(file, op, null)).toBe(
+        'cfg/.credentials.json holds an AI sign-in and has changes that Git would put in a stash.',
+      );
+    expect(failureText(file, { op: 'stashPush', message: null, paths: null, staged: true }, null)).toBe(
+      'cfg/.credentials.json holds an AI sign-in and stays out.',
+    );
+  });
+
   it('names the Git profile a sign-in belongs to, not the author of its commits', () => {
     gitProfiles.profiles = [{ id: 'work', label: 'Work' } as GitProfileView];
     const identity = repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' });

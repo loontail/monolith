@@ -57,6 +57,12 @@ export const git = new GitProjects({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
 });
 
+// A worktree Monolith made went: the project's checkouts and their names are read again.
+worktrees.onRemoved((made) => {
+  void git.rescan(made.projectId);
+  for (const view of git.project(made.projectId).repos) git.repo(view.id)?.changed(['refs']);
+});
+
 // Worktrees Monolith did not make are Git's to check and to remove.
 worktrees.listed = {
   async check(repoId, path) {

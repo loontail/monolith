@@ -10,8 +10,8 @@
   import { addressProblem, validRepoName } from '$lib/git/names';
   import type { Tried } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { connectHost } from '$lib/git/signin';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ui } from '$lib/stores';
   import AddressField from './AddressField.svelte';
 
   interface Props {
@@ -103,7 +103,7 @@
 
   function connect() {
     onclose();
-    ui.openSettings();
+    connectHost(repo);
   }
 </script>
 

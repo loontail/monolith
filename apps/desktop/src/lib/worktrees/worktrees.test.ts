@@ -412,9 +412,13 @@ describe('WorktreesStore (W2-11; chat.md 2.10)', () => {
     expect(remove).toHaveBeenCalledWith('w1', ['outsideSessions']);
     expect(store.removal?.error?.code).toBe('worktreeNotClean');
     expect(rt.worktrees.removalCheck).toHaveBeenCalledTimes(2);
+    const followed = vi.fn();
+    store.onRemoved(followed);
     expect(await store.confirmRemove()).toBe(true);
     expect(store.removal).toBeNull();
     expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('monolith/cedar-3f2'));
+    // Git's views read the project's checkouts again.
+    expect(followed).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1', projectId: 'p1' }));
   });
 
   it('a worktree Monolith did not make is checked and removed through Git, with the ticks', async () => {

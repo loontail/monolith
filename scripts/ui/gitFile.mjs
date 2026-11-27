@@ -82,7 +82,7 @@ export const scenes = {
     await shot('shut');
     await page.locator('[data-git-fold]').first().click();
     await pause(page, 400);
-    same('open', await page.locator('[data-git-fold]').first().getAttribute('aria-expanded'), 'true');
+    same('open', (await page.locator('[data-git-fold]').first().innerText()).trim(), 'Hide unchanged lines');
   }),
   // Lines picked on their numbers go to the index; the next run is current, the panel has both sides.
   'git-diff-pick': tab('', async (page, { shot }) => {

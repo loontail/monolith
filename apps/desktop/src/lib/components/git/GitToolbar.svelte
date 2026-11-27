@@ -164,7 +164,7 @@
 {#snippet selector(label: string, value: string, props: Record<string, unknown>)}
   <Pressable
     {...props}
-    class="selector grid min-w-0 gap-px rounded-sm px-[9px] py-[5px] text-left over:bg-hover aria-expanded:bg-hover"
+    class="selector grid min-w-0 gap-px rounded-sm px-[9px] py-[5px] text-left over:bg-hover"
     aria-label="{label}: {value}"
     data-git-repository
   >
@@ -198,7 +198,7 @@
     {#if repo}
       <Pressable
         bind:ref={branchButton}
-        class="selector grid min-w-0 gap-px rounded-sm px-[9px] py-[5px] text-left over:bg-hover aria-expanded:bg-hover"
+        class="selector grid min-w-0 gap-px rounded-sm px-[9px] py-[5px] text-left over:bg-hover"
         aria-label="{t('git.branch')}: {repo.head?.label ?? ''}"
         aria-haspopup="dialog"
         aria-expanded={gitUi.branches === repo.id}

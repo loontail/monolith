@@ -27,7 +27,7 @@ use monolith_hosts::create::{self, CreateError, NewRepo};
 
 use super::invalid;
 use super::journal::Kind;
-use super::local::{Answers, Ctx, Fail, Outcome, Res, carried, done, ended, in_progress, unfinished};
+use super::local::{Answers, Ctx, Fail, Outcome, Res, autostashed, done, ended, in_progress, unfinished, untouchable};
 use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
@@ -122,7 +122,8 @@ fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     };
     let config = &ctx.o.checkout.config;
     // The branch's own rule wins over the setting.
-    let mode = if config.get(&format!("branch.{branch}.rebase")).is_some() {
+    let rule = format!("branch.{branch}.rebase");
+    let mode = if config.bool(&rule).is_some() || config.get(&rule).is_some() {
         PullMode::Branch
     } else {
         match ctx.rt.store.setting_get(crate::settings::SettingKey::GitPull.as_str()).ok().flatten() {
@@ -130,11 +131,18 @@ fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
             _ => PullMode::Rebase,
         }
     };
+    let how = mode.how(config, &branch)?;
+    if how.rebases() {
+        untouchable(ctx)?;
+    }
     let label = format!("{remote}/{}", short(&from));
-    let before = ctx.head()?;
     let roots = &ctx.o.checkout.roots;
-    carried(ctx, answers, &label, || {
-        let end = ctx.run(false, |r| ctx.git().pull(roots, mode, r))?;
+    // The files stay as they are while git reaches the remote; the changes are put aside only
+    // while what it fetched comes in.
+    let fetched = ctx.run(false, |r| ctx.git().pull_fetch(roots, &remote, r))?;
+    let before = ctx.head()?;
+    autostashed(ctx, answers, &label, how.rebases(), || {
+        let end = ctx.run(false, |r| ctx.git().pull_in(roots, how, &fetched, r))?;
         ended(ctx, Kind::Pull, &label, before.clone(), end)
     })
 }

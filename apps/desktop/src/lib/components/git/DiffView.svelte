@@ -14,7 +14,6 @@
     ErrorState,
     LoadingState,
     Notice,
-    Pressable,
   } from '$lib/components/ui';
   import type { DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Maximize2 } from '$lib/components/ui/icons';
@@ -671,18 +670,19 @@
                       {/each}
                     </div>
                   {:else if row.openable}
+                    <!-- The row is the option the list's keys open; a button inside an option would be
+                         a control in a control (axe nested-interactive). The pointer opens it here. -->
                     <div class="border-y border-line">
-                      <Pressable
-                        inset
-                        tabindex={-1}
-                        aria-expanded={row.open}
-                        class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint over:bg-hover over:text-fg"
+                      <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
+                      <!-- svelte-ignore a11y_no_static_element_interactions (the option is the control) -->
+                      <div
+                        class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg"
                         onclick={() => unfold(row)}
                         data-git-fold={row.count}
                       >
                         <Maximize2 size={13} />
                         {row.open ? t('git.diff.hideUnchanged') : t('git.diff.showUnchanged')}
-                      </Pressable>
+                      </div>
                     </div>
                   {:else}
                     <DiffRow row={{ kind: 'fold', from: row.id, count: row.count, text: '' }} />

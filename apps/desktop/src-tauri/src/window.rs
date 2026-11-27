@@ -102,7 +102,8 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
 }
 
 /// The page is gone (another is loaded, or its process ended), and what it held with it: the edits
-/// in its editors, the views of the shells, the folder watches of its trees and files.
+/// in its editors, the views of the shells, the folder watches of its trees and files, the Git
+/// watches of its Git tabs.
 fn page_gone(app: &AppHandle) {
     notifications::page_gone(app);
     if let Some(shells) = app.try_state::<Arc<ShellHost>>() {
@@ -110,6 +111,9 @@ fn page_gone(app: &AppHandle) {
     }
     if let Some(ws) = app.try_state::<Arc<monolith_workspace::Workspace>>() {
         ws.unwatch_all();
+    }
+    if let Some(git) = app.try_state::<Arc<crate::git::registry::GitView>>() {
+        crate::git::watch::page_gone(&git);
     }
 }
 

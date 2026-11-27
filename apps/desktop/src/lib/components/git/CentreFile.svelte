@@ -4,6 +4,7 @@
   // commits that changed it. A file in conflict shows the conflict view with its own header. What does
   // not apply is left out: the layout of a diff that is no text, Blame and History of a submodule. A
   // narrow column shows the diff unified, without the choice, and its folder goes before its name.
+  import { untrack } from 'svelte';
   import { Bar, Button, Chips, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -57,7 +58,9 @@
     void source;
     picked = null;
     last = null;
-    what = null;
+    // A diff on screen says itself what it is: one read before for another source is the same
+    // object and says it again to nobody, so only a view without its diff forgets it.
+    if (untrack(() => mode) !== 'diff') what = null;
   });
 
   let shownSource = $derived<DiffSource>(

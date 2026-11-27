@@ -529,7 +529,7 @@ impl GitIdentities {
     /// The profile a clone of `url` into a project gets unless the user picks another: that of a
     /// new repository there, by the address's host (6.6). What Clone's profile button shows.
     pub fn for_clone_of(&self, project: &ProjectId, url: &str) -> Option<ActAs> {
-        let host = RemoteHost::of(&RemoteUrl::parse(url), &|_| None);
+        let host = RemoteHost::of(&RemoteUrl::parse(url.trim()), &|_| None);
         self.for_new_repo(project, host.as_ref())
     }
 

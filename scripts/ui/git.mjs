@@ -88,10 +88,11 @@ function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
 }
-/** Picks a repository of the menu by its name. */
+/** Picks a repository of the menu by its name; the pointer leaves the refs it closed over. */
 const pick = async (page, name) => {
   await page.locator('[data-git-tab] [data-git-repository]').click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+  await page.locator('[data-measure="git-graph-head"]').hover({ position: { x: 300, y: 16 } });
   await pause(page, 500);
 };
 const row = (page, n) => page.locator('[data-git-rows] [data-git-row]').nth(n);
@@ -226,6 +227,8 @@ export const scenes = {
     run: drafted('tab', async (page) => {
       await page.locator('[data-git-tab] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
+      // The picture has no pointer: it leaves the selector, which shows no ground while open.
+      await page.mouse.move(900, 760);
       await pause(page, 400);
     }),
     sizes: {
@@ -310,7 +313,10 @@ export const scenes = {
   'git-rebase-panel': panel('git-rebase'),
   'git-graph-loading': tab('git-graph-load'),
   'git-graph-failed': tab('git-graph-failed'),
-  'git-prs-loading': tab('git-prs:loading'),
+  // The first load of a connected host's list: its row with a spinner, or the scene fails.
+  'git-prs-loading': tab('git-prs:loading', async (page) => {
+    await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
+  }),
   'git-prs-error': tab('git-prs:error'),
   'git-prs-none': tab('git-prs:none'),
   'git-prs-signin': tab('git-prs:signin'),
