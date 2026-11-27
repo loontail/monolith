@@ -368,7 +368,9 @@
   bind:contentRect={rect}
   class={cn(
     '@container/composer relative grid gap-2.5 rounded-md border border-line-strong surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors focus-within:border-fg',
-    dragging && 'border-dashed bg-hover',
+    // A drag: a dashed `lineStrong` border also while the box has the focus, the hover tint, and
+    // "Drop to attach" in place of the draft and the row.
+    dragging && 'border-dashed veil-hover focus-within:border-line-strong',
   )}
   role="group"
   aria-label={label}
@@ -379,7 +381,7 @@
   {ondragleave}
   {ondrop}
 >
-  <div class="grid gap-2">
+  <div class={['grid gap-2', dragging && 'opacity-0']}>
     {#if files.length > 0}
       <DraftFiles {files} {disabled} onremove={onRemoveFile} />
     {/if}
@@ -404,7 +406,7 @@
       {@attach at.field}
     />
   </div>
-  <div class="-ml-1.5 flex min-w-0 items-center gap-0.5">
+  <div class={['-ml-1.5 flex min-w-0 items-center gap-0.5', dragging && 'opacity-0']}>
     <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
       {#snippet children({ open })}
         <IconButton label={t('composer.attach')} icon={Paperclip} {disabled} tip="top" onclick={open} />
@@ -416,8 +418,9 @@
   </div>
   {#if dragging}
     <div
-      class="pointer-events-none absolute inset-0 grid place-items-center rounded-md text-fg"
+      class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
       aria-hidden="true"
+      data-drop
     >
       {t('composer.drop')}
     </div>
