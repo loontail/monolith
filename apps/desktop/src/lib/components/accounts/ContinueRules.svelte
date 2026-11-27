@@ -31,6 +31,7 @@
   labelTone="plain"
   density="settings"
   data-settings-group="continue-in"
+  data-setting-row="continue-in"
 >
   {#each others as other (other.profile.id)}
     {@const on = view.continueTo.includes(other.profile.id)}

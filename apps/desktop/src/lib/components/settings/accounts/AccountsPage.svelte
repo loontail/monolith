@@ -15,6 +15,8 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
   import type { ProfileView } from '$lib/runtime/types';
+  import { accountFacts, accountWith } from '$lib/settings/index';
+  import type { SettingsFocus } from '$lib/settings/sections';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
   import AccountMark from '../../accounts/AccountMark.svelte';
   import ContinueRules from '../../accounts/ContinueRules.svelte';
@@ -55,6 +57,24 @@
   });
 
   let shown = $derived((rows.find((row) => row.id === chosen) ?? rows[0])?.id ?? null);
+
+  // Opened at a card not every account has (Search): at an account that has it, once.
+  let placed: SettingsFocus | null = null;
+  $effect(() => {
+    const focus = ui.settings.focus;
+    if (!focus?.row || focus.account || focus === placed) return;
+    const id = accountWith(
+      focus.row,
+      untrack(() => shown),
+      rows.map((row) => ({ id: row.id, facts: accountFacts(row.view) })),
+    );
+    if (id === undefined) return;
+    placed = focus;
+    untrack(() => {
+      if (id !== shown) choose(id);
+    });
+  });
+
   $effect(() => {
     if (shown !== null) void policy.ensure(shown);
   });

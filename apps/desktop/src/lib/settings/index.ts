@@ -1,11 +1,14 @@
 // What Search finds in Settings (docs/design/redesign/accounts-settings.md 5.1): the sections, and the
 // rows that can be opened at (`data-setting-row`), by their labels and by other words. An area that
-// draws its page adds its rows.
+// draws its page adds its rows. A row that depends on what there is (a language the manager reports,
+// a card of an account or a project) is found only while some page has it: the page opens at a thing
+// that has it (`accountWith`, `projectHas`).
 
 import { SETTINGS } from '$lib/components/settings/sections';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { BINDABLE_ACTIONS } from '$lib/keys/actions';
-import { LANGUAGE_NAMES } from '$lib/lsp/languages';
+import { languageName } from '$lib/lsp/languages';
+import type { ProfileView } from '$lib/runtime/types';
 import { ABOUT_PROGRAMS } from './about';
 import { CHAT_ROWS, GIT_ROWS, NOTIFY_ROWS } from './general';
 import type { SettingsSection } from './sections';
@@ -27,15 +30,15 @@ export function hitText(hit: SettingsHit, t: (key: MessageKey) => string): strin
   return hit.name ?? t(hit.label);
 }
 
-/** Other words for the sections. */
+/** Other words for the sections: also the words of their heads' menus and of cards that come and go. */
 const WORDS: Readonly<Partial<Record<SettingsSection, string>>> = {
   appearance: 'theme colours look',
   keyboard: 'keys shortcuts hotkeys chords',
-  aiAccounts: 'sign in claude link',
+  aiAccounts: 'sign in claude link plan rename sign out remove organization rules policy program',
   gitProfiles: 'identity author email commit sign hosts github gitlab ssh keys',
   tools: 'extensions plugins mcp servers skills hooks',
   permissions: 'rules allow deny',
-  projects: 'folders trust worktrees',
+  projects: 'folders add folder trust worktrees open folder rename remove locate',
   editor: 'languages servers shell code',
   browserProfiles: 'browser cookies sign in signed private colour',
   browser: 'web pages search smartscreen microsoft camera microphone location clipboard',
@@ -71,15 +74,6 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'tools', row: 'tools-hook', label: 'tools.group.hook' },
   { section: 'editor', row: 'autosave', label: 'settings.editor.autosave', words: 'autosave files' },
   { section: 'editor', row: 'format-on-save', label: 'settings.editor.format', words: 'formatter' },
-  // Every language of the catalog: a row each, by its language id.
-  ...Object.entries(LANGUAGE_NAMES).map(([id, name]): SettingsHit => ({
-    section: 'editor',
-    row: id,
-    label: 'settings.editor.languages',
-    name,
-    place: 'settings.editor.languages',
-    words: 'language server',
-  })),
   {
     section: 'editor',
     row: 'terminal-shell',
@@ -110,7 +104,173 @@ const ROWS: readonly SettingsHit[] = [
   },
 ];
 
-export const SETTINGS_INDEX: readonly SettingsHit[] = SETTINGS.flatMap(({ id, label }): SettingsHit[] => [
-  { section: id, label, ...(WORDS[id] ? { words: WORDS[id] } : {}) },
-  ...ROWS.filter((row) => row.section === id),
-]);
+// ---- Rows that some things have ----
+
+/** What of an account its page's cards depend on. */
+export interface AccountFacts {
+  /** Signed in: its limits show. */
+  readonly signedIn: boolean;
+  /** An organization's: where its chats may continue shows. */
+  readonly organization: boolean;
+}
+
+export const accountFacts = (view: ProfileView): AccountFacts => ({
+  signedIn: view.signIn === 'signedIn',
+  organization: view.plan?.kind === 'organization',
+});
+
+/** What of a project its page's cards depend on. */
+export interface ProjectFacts {
+  /** The folder is gone: only Locate shows. */
+  readonly missing: boolean;
+  /** In a repository (New worktree shows); null: not read yet. */
+  readonly repository: boolean | null;
+}
+
+/** A project's facts: what New worktree read of it (`unread`: it could not, and says so instead). */
+export const projectFacts = (
+  project: { readonly missing: boolean },
+  setup: { readonly repository: boolean } | undefined,
+  unread: boolean,
+): ProjectFacts => ({ missing: project.missing, repository: unread ? false : (setup?.repository ?? null) });
+
+interface ThingRow {
+  readonly row: string;
+  readonly label: MessageKey;
+  readonly words: string;
+}
+
+/** The cards of an account's page, by the row that stands for each (AccountsPage). */
+const ACCOUNT_ROWS: readonly (ThingRow & { readonly has: (facts: AccountFacts) => boolean })[] = [
+  { row: 'sign-in', label: 'account.card.signIn', words: 'sign in again signed out', has: () => true },
+  {
+    row: 'limits',
+    label: 'account.card.limits',
+    words: 'usage resets hours week extra check',
+    has: (facts) => facts.signedIn,
+  },
+  {
+    row: 'continue-in',
+    label: 'continue.rules.card',
+    words: 'organization continue move hand off',
+    has: (facts) => facts.organization,
+  },
+];
+
+/** The cards of a project's page, by the row that stands for each (ProjectDetail and its cards). */
+const PROJECT_ROWS: readonly (ThingRow & { readonly has: (facts: ProjectFacts) => boolean | null })[] = [
+  {
+    row: 'git-profile',
+    label: 'settings.projects.git',
+    words: 'commits identity author repositories',
+    has: (facts) => !facts.missing,
+  },
+  {
+    row: 'copy-files',
+    label: 'settings.projects.worktree.copy',
+    words: 'new worktree worktreeinclude',
+    has: (facts) => (facts.missing ? false : facts.repository),
+  },
+  {
+    row: 'run',
+    label: 'settings.projects.worktree.run',
+    words: 'new worktree command',
+    has: (facts) => (facts.missing ? false : facts.repository),
+  },
+  {
+    row: 'browser-profile',
+    label: 'settings.projects.browser',
+    words: 'browser tabs last used',
+    has: (facts) => !facts.missing,
+  },
+  { row: 'trust', label: 'settings.projects.trust', words: 'trusted review', has: (facts) => !facts.missing },
+];
+
+/**
+ * Of `ids` (the order the page has them in), the first whose page has `row`: the first of
+ * `facts` that says so, else the first that does not know yet (null). Undefined: none, or `row` is
+ * no row of such a page.
+ */
+function firstWith<T>(
+  rows: readonly (ThingRow & { readonly has: (facts: T) => boolean | null })[],
+  row: string,
+  things: readonly { readonly id: string; readonly facts: T }[],
+): { id: string; known: boolean } | undefined {
+  const of = rows.find((r) => r.row === row);
+  if (!of) return undefined;
+  const sure = things.find((thing) => of.has(thing.facts) === true);
+  if (sure) return { id: sure.id, known: true };
+  const maybe = things.find((thing) => of.has(thing.facts) === null);
+  return maybe && { id: maybe.id, known: false };
+}
+
+/** The account AI accounts opens at for `row`: `shown` when it has it, else the first that does. */
+export function accountWith(
+  row: string,
+  shown: string | null,
+  accounts: readonly { readonly id: string; readonly facts: AccountFacts }[],
+): string | undefined {
+  const here = accounts.find((a) => a.id === shown);
+  return firstWith(ACCOUNT_ROWS, row, [...(here ? [here] : []), ...accounts])?.id;
+}
+
+/**
+ * The project Projects opens at for `row`: `shown` when it has it, else the first that does;
+ * `known: false` while that is only a project not read yet (its page says once it is).
+ */
+export function projectHas(
+  row: string,
+  shown: string | null,
+  projects: readonly { readonly id: string; readonly facts: ProjectFacts }[],
+): { id: string; known: boolean } | undefined {
+  const here = projects.find((p) => p.id === shown);
+  return firstWith(PROJECT_ROWS, row, [...(here ? [here] : []), ...projects]);
+}
+
+// ---- The index ----
+
+/** What there is that rows depend on. */
+export interface SettingsWorld {
+  /** The languages Editor and terminal draws, by id (the manager's overview); null: not read yet. */
+  readonly languages: readonly string[] | null;
+  readonly accounts: readonly AccountFacts[];
+  readonly projects: readonly ProjectFacts[];
+}
+
+/** The sections and their rows, as Search finds them now. */
+export function settingsIndex(world: SettingsWorld): SettingsHit[] {
+  const some = <T>(things: readonly T[], has: (facts: T) => boolean | null) =>
+    things.some((facts) => has(facts) !== false);
+  // A row per language the manager reports, by its language id, where the page has them: before the
+  // terminal's shell.
+  const languages = (world.languages ?? []).map((id): SettingsHit => ({
+    section: 'editor',
+    row: id,
+    label: 'settings.editor.languages',
+    name: languageName(id),
+    place: 'settings.editor.languages',
+    words: 'language server',
+  }));
+  const terminal = ROWS.findIndex((hit) => hit.row === 'terminal-shell');
+  const own: SettingsHit[] = [
+    ...ROWS.slice(0, terminal),
+    ...languages,
+    ...ROWS.slice(terminal),
+    ...ACCOUNT_ROWS.filter((r) => some(world.accounts, r.has)).map(({ row, label, words }): SettingsHit => ({
+      section: 'aiAccounts',
+      row,
+      label,
+      words,
+    })),
+    ...PROJECT_ROWS.filter((r) => some(world.projects, r.has)).map(({ row, label, words }): SettingsHit => ({
+      section: 'projects',
+      row,
+      label,
+      words,
+    })),
+  ];
+  return SETTINGS.flatMap(({ id, label }): SettingsHit[] => [
+    { section: id, label, ...(WORDS[id] ? { words: WORDS[id] } : {}) },
+    ...own.filter((row) => row.section === id),
+  ]);
+}

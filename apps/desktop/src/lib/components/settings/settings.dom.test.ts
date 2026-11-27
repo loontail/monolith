@@ -4,14 +4,12 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
+import { api, bindings, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
-import { LANGUAGE_NAMES } from '$lib/lsp/languages';
 import { lspPort } from '$lib/lsp/port';
-import { SETTINGS_INDEX } from '$lib/settings';
-import { hitText } from '$lib/settings/index';
+import { accountFacts, hitText, projectFacts, settingsIndex } from '$lib/settings/index';
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
 import { settingRows } from '$lib/search/all';
@@ -58,7 +56,9 @@ beforeAll(async () => {
     CALLS.map((key) => [key, vi.fn(api[key] as (...args: never[]) => unknown)]),
   );
   Object.assign(core, seen);
-  useApi(seen as unknown as Api);
+  // The other calls stay the mocks' (Projects reads its cards with them).
+  const mocked = Object.fromEntries(Object.keys(bindings).map((key) => [key, api[key as keyof Api]]));
+  useApi({ ...mocked, ...seen } as unknown as Api);
   await Promise.all([settings.load(), app.load(), cli.load(), cli.loadRuntime(), keymap.load()]);
   // Every page once, so that a test waits for none.
   await Promise.all(SETTINGS.map((entry) => entry.view()));
@@ -219,38 +219,149 @@ describe('the window', () => {
   });
 });
 
-describe('the index of Search', () => {
-  it('has every section, and rows that are on their pages', async () => {
-    expect(SETTINGS_INDEX.filter((hit) => !hit.row).map((hit) => hit.section)).toEqual(
-      SETTINGS.map((s) => s.id),
-    );
-    const keys = SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`);
-    expect(new Set(keys).size).toBe(keys.length);
-    await windowOptions.load();
-    // Tools draws its groups for an account; the accounts of this file are read only later.
-    const listed = await runtime().profiles.list();
-    const live = vi
-      .spyOn(accounts, 'live', 'get')
-      .mockReturnValue(listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : []);
-    // The reference's world lists the languages of its picture; the others are rows the same way.
-    const overview = await lspPort().overview();
-    const languages = new Set(overview.status === 'ok' ? overview.data.languages.map((l) => l.id) : []);
+describe('Tools', () => {
+  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
+    // No account has been read in this file yet.
+    expect(accounts.ready).toBe(false);
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
+    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
+    });
     try {
-      for (const hit of SETTINGS_INDEX) {
-        if (!hit.row || (hit.row in LANGUAGE_NAMES && !languages.has(hit.row))) continue;
-        ui.openSettings(hit.section);
+      await page('tools');
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
+      await accounts.load();
+      await settle();
+      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
+      const again = $('[data-tools-accounts] button');
+      expect(again.textContent?.trim()).toBe('Try again');
+      await click(again);
+      await settle();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(accounts.failed).toBeNull();
+      expect($('[data-settings-page]').textContent).toContain('No AI accounts');
+    } finally {
+      live.mockRestore();
+      list.mockRestore();
+    }
+  });
+});
+
+describe('the index of Search', () => {
+  /** The world of the reference as the pages have it: the languages, accounts and projects. */
+  const world = async () => {
+    // The accounts of this file are read only later.
+    const listed = await runtime().profiles.list();
+    const views = listed.status === 'ok' ? listed.data.filter((v) => !v.removed) : [];
+    const overview = await lspPort().overview();
+    return {
+      views,
+      index: settingsIndex({
+        languages: overview.status === 'ok' ? overview.data.languages.map((l) => l.id) : null,
+        accounts: views.map(accountFacts),
+        projects: app.projects.map((p) => projectFacts(p, undefined, false)),
+      }),
+    };
+  };
+  /** What a row is called on its page: its own words, its controls' names, its card's label. */
+  const named = (row: HTMLElement) => {
+    const card = row.closest('section[aria-labelledby]');
+    const label = card ? document.getElementById(card.getAttribute('aria-labelledby') ?? '') : null;
+    const names = [...row.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
+    return `${row.textContent} ${names.join(' ')} ${label?.textContent ?? ''}`;
+  };
+
+  it('has every section, and rows that are on their pages, each opened at a thing that has it', async () => {
+    await windowOptions.load();
+    const { views, index } = await world();
+    expect(index.filter((hit) => !hit.row).map((hit) => hit.section)).toEqual(SETTINGS.map((s) => s.id));
+    const keys = index.map((hit) => `${hit.section}/${hit.row ?? ''}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    // The cards of AI accounts and Projects: each is on the page of some account or project here.
+    const rows = (section: SettingsSection) =>
+      index.filter((hit) => hit.section === section && hit.row).map((hit) => hit.row);
+    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'continue-in']);
+    expect(rows('projects')).toEqual(['git-profile', 'copy-files', 'run', 'browser-profile', 'trust']);
+    // Tools draws its groups for an account.
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
+    try {
+      for (const hit of index) {
+        if (!hit.row) continue;
+        await page(hit.section, hit.row);
         const found = await there(`[data-settings-section="${hit.section}"] [data-setting-row="${hit.row}"]`);
-        const words = `${found.textContent} ${[...found.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')).join(' ')}`;
-        expect(words, hit.row).toContain(hitText(hit, (key) => en[key]));
+        expect(named(found), hit.row).toContain(hitText(hit, (key) => en[key]));
+        ui.closeSettings();
+        await settle();
       }
     } finally {
       live.mockRestore();
       ui.closeSettings();
     }
+  }, 60_000);
+
+  it('opens a card at an account or a project that has it, the one shown when it does', async () => {
+    const { views } = await world();
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
+    const head = () => $('[data-settings-section] [data-detail-head] h3').textContent;
+    const item = (section: SettingsSection, id: string) =>
+      there(`[data-settings-section="${section}"] [data-item="${id}"]`);
+    try {
+      // Claude Personal is no organization's account: Claude Work is.
+      ui.openSettings('aiAccounts');
+      await click(await item('aiAccounts', 'refpersonal'));
+      expect(head()).toBe('Claude Personal');
+      ui.openSettings('aiAccounts', { row: 'continue-in' });
+      await there('[data-setting-row="continue-in"]');
+      expect(head()).toBe('Claude Work');
+      // Limits: Claude Work has them, it stays.
+      ui.openSettings('aiAccounts', { row: 'limits' });
+      await there('[data-setting-row="limits"]');
+      expect(head()).toBe('Claude Work');
+      // Only atlas is in a repository: its New worktree, after it was read.
+      ui.openSettings('projects');
+      await click(await item('projects', 'billing-api'));
+      expect(head()).toBe('billing-api');
+      ui.openSettings('projects', { row: 'copy-files' });
+      await there('[data-setting-row="copy-files"]');
+      expect(head()).toBe('atlas');
+      // Trust: every project whose folder is there has it.
+      await click(await item('projects', 'web-admin'));
+      ui.openSettings('projects', { row: 'trust' });
+      await there('[data-setting-row="trust"]');
+      expect(head()).toBe('web-admin');
+    } finally {
+      live.mockRestore();
+    }
   }, 30_000);
 
+  it('finds the words of the cards of AI accounts and Projects', async () => {
+    const { index } = await world();
+    const found = (...words: string[]) =>
+      settingRows(
+        index,
+        words,
+        (hit) => hitText(hit, (key) => en[key]),
+        (hit) => en[entryOf(hit.section).label],
+      ).map((r) => `${r.item.section}/${r.item.row ?? ''}`);
+    expect(found('limits')).toEqual(['aiAccounts/limits']);
+    expect(found('sign-in')).toEqual(['aiAccounts/sign-in']);
+    expect(found('continue')[0]).toBe('aiAccounts/continue-in');
+    expect(found('organization')).toEqual(['aiAccounts/', 'aiAccounts/continue-in']);
+    expect(found('copy', 'files')).toEqual(['projects/copy-files']);
+    expect(found('new', 'worktree')).toEqual(['projects/copy-files', 'projects/run']);
+    expect(found('commits')).toEqual(['projects/git-profile']);
+    expect(found('add', 'folder')).toEqual(['projects/']);
+    expect(found('rename')).toEqual(['aiAccounts/', 'projects/']);
+  });
+
   it('finds every row of the pages that are the same for everyone', async () => {
-    const indexed = new Set(SETTINGS_INDEX.map((hit) => `${hit.section}/${hit.row ?? ''}`));
+    const { index } = await world();
+    const indexed = new Set(index.map((hit) => `${hit.section}/${hit.row ?? ''}`));
     for (const id of ['general', 'appearance', 'keyboard', 'editor', 'about'] as const) {
       await page(id);
       // Rows that read what they show come a moment later.
@@ -334,7 +445,9 @@ describe('General', () => {
   });
 
   it('is found by Search at its Git rows', () => {
-    const git = SETTINGS_INDEX.filter((hit) => hit.row?.startsWith('git-'));
+    // Without a language, an account or a project: the rows that are the same for everyone.
+    const index = settingsIndex({ languages: null, accounts: [], projects: [] });
+    const git = index.filter((hit) => hit.row?.startsWith('git-'));
     expect(git.map((hit) => [hit.section, hit.row, en[hit.label]])).toEqual([
       ['general', 'git-pull', 'Pull'],
       ['general', 'git-background-fetch', 'Fetch in the background'],
@@ -342,7 +455,7 @@ describe('General', () => {
     // Each row by its own words: a way to pull finds Pull and nothing else.
     const found = (word: string) =>
       settingRows(
-        SETTINGS_INDEX,
+        index,
         [word],
         (hit) => en[hit.label],
         (hit) => en[entryOf(hit.section).label],
@@ -613,39 +726,6 @@ describe('About', () => {
     await click($('[data-row-state="failed"] button'));
     await there('[data-program="ok"]');
     expect(document.activeElement?.getAttribute('data-setting-row')).toBe('program-claude');
-  });
-});
-
-describe('Tools', () => {
-  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
-    // No account has been read in this file yet.
-    expect(accounts.ready).toBe(false);
-    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
-    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
-      status: 'error',
-      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
-    });
-    try {
-      await page('tools');
-      await new Promise((done) => setTimeout(done, 200));
-      await settle();
-      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
-      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
-      await accounts.load();
-      await settle();
-      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
-      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
-      const again = $('[data-tools-accounts] button');
-      expect(again.textContent?.trim()).toBe('Try again');
-      await click(again);
-      await settle();
-      expect(list).toHaveBeenCalledTimes(2);
-      expect(accounts.failed).toBeNull();
-      expect($('[data-settings-page]').textContent).toContain('No AI accounts');
-    } finally {
-      live.mockRestore();
-      list.mockRestore();
-    }
   });
 });
 

@@ -6,11 +6,13 @@
 <script lang="ts">
   // Settings, Projects (docs/design/redesign/accounts-settings.md 2.7): the projects by name, and what is
   // kept about the chosen one.
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { Button } from '$lib/components/ui';
   import { Folder } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, layout, projects, ui } from '$lib/stores';
+  import { projectFacts, projectHas } from '$lib/settings/index';
+  import type { SettingsFocus } from '$lib/settings/sections';
+  import { app, layout, projects, ui, worktreeSetup } from '$lib/stores';
   import MasterDetail from '../MasterDetail.svelte';
   import ProjectDetail from './ProjectDetail.svelte';
 
@@ -30,6 +32,33 @@
     if (!asked) return;
     select(asked);
     ui.focusTaken();
+  });
+
+  let shown = $derived((app.projects.find((p) => p.id === selected) ?? app.projects[0])?.id ?? null);
+
+  // Opened at a card not every project has (Search): at a project that has it, once. Whether one is
+  // in a repository is read first, without showing it.
+  let placed: SettingsFocus | null = null;
+  $effect(() => {
+    const focus = ui.settings.focus;
+    if (!focus?.row || focus.project || focus === placed) return;
+    const found = projectHas(
+      focus.row,
+      untrack(() => shown),
+      app.projects.map((p) => ({
+        id: p.id,
+        facts: projectFacts(p, worktreeSetup.of(p.id), worktreeSetup.failed.has(p.id)),
+      })),
+    );
+    if (!found) return;
+    untrack(() => {
+      if (!found.known) {
+        void worktreeSetup.load(found.id);
+        return;
+      }
+      placed = focus;
+      if (found.id !== shown) select(found.id);
+    });
   });
 
   // Whether a folder is there is looked at anew; a list that could not be read is tried once more.
