@@ -232,8 +232,12 @@ const VIEW: ShellsView = {
 const refused = (message: string) =>
   ({ status: 'error', error: { kind: 'refused', code: null, message } }) as const;
 
-function panelWith(fake: Fake, deps: Partial<PanelDeps> = {}) {
-  return new ShellPanelStore({
+/** What the panel measures on screen. */
+const MEASURED = { cols: 130, rows: 9 };
+
+/** The panel's state, as on screen (measured) or as before its first showing (`measured: false`). */
+function panelWith(fake: Fake, deps: Partial<PanelDeps> = {}, measured = true) {
+  const panel = new ShellPanelStore({
     port: () => fake.port,
     folder: () => 'C:\\src\\app',
     preferred: () => 'auto',
@@ -242,6 +246,8 @@ function panelWith(fake: Fake, deps: Partial<PanelDeps> = {}) {
     typing: () => false,
     ...deps,
   });
+  if (measured) panel.measured(MEASURED);
+  return panel;
 }
 
 /** A shell that was started before a UI reload. */
@@ -290,9 +296,43 @@ describe('the terminal panel', () => {
   it('starts a shell at the size the panel has', async () => {
     const fake = fakePort(VIEW);
     const panel = panelWith(fake);
-    panel.size = { cols: 90, rows: 7 };
+    panel.measured({ cols: 90, rows: 7 });
     await panel.opened();
     expect(fake.port.open).toHaveBeenCalledWith('windowsPowerShell', 'C:\\src\\app', { cols: 90, rows: 7 });
+  });
+
+  it('starts the core’s shell once the panel measured itself, also at its first showing', async () => {
+    const fake = fakePort(VIEW);
+    let shown = false;
+    const panel = panelWith(fake, { shown: () => shown, show: () => (shown = true) }, false);
+    const command = setupCommand('sh-9');
+    const started = panel.openStarted('Setup, atlas', command);
+    // The tab is there; its shell waits for the panel, whose code is still on its way.
+    await vi.waitFor(() => expect(panel.tabs).toHaveLength(1));
+    await Promise.resolve();
+    expect(command).not.toHaveBeenCalled();
+    expect(panel.active?.state).toBe('starting');
+    panel.measured({ cols: 133, rows: 9 });
+    await started;
+    expect(command).toHaveBeenCalledWith({ cols: 133, rows: 9 }, ...CHANNELS);
+    expect(panel.active?.state).toBe('running');
+    // From then on nothing waits.
+    const next = setupCommand('sh-10');
+    await panel.openStarted('Setup, web', next);
+    expect(next).toHaveBeenCalledWith({ cols: 133, rows: 9 }, ...CHANNELS);
+  });
+
+  it('starts nothing for a tab of the core’s that was closed while the panel was not measured', async () => {
+    const fake = fakePort(VIEW);
+    const panel = panelWith(fake, {}, false);
+    const command = setupCommand('sh-9');
+    const started = panel.openStarted('Setup, atlas', command);
+    await vi.waitFor(() => expect(panel.tabs).toHaveLength(1));
+    panel.close(panel.tabs[0]?.id ?? '');
+    panel.measured(MEASURED);
+    await started;
+    expect(command).not.toHaveBeenCalled();
+    expect(fake.port.start).not.toHaveBeenCalled();
   });
 
   it('attaches the shells a UI reload left running instead of starting one', async () => {
