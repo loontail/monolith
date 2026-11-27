@@ -168,6 +168,20 @@ describe('headlines', () => {
       form: { properties: { q0: { title: 'Pick one?' } } },
     });
     expect(cardHeadline(question)).toBe('Pick one?');
+    // Several questions: their headers, each once.
+    const several = (...headers: string[]) =>
+      req({
+        kind: { type: 'question' },
+        title: 'AskUserQuestion',
+        form: {
+          properties: Object.fromEntries(
+            headers.map((header, i) => [`q${i}`, { title: `Question ${i}?`, description: header }]),
+          ),
+        },
+      });
+    expect(cardHeadline(several('Scope', 'Order'))).toBe('Scope · Order');
+    expect(cardHeadline(several('Currency', 'Currency'))).toBe('Currency');
+    expect(cardHeadline(several('Currency', 'Rounding', 'Currency'))).toBe('Currency · Rounding');
     const plan = req({
       kind: { type: 'planApproval' },
       title: 'ExitPlanMode',
