@@ -27,6 +27,31 @@ const DECISION = {
   decision: { w: 700, h: 151, radius: 14 },
 };
 
+/**
+ * Tab from the card's primary button through its controls goes the way the rows read: each stop is on
+ * the row of the one before it or under it (chat.md 2.21: narrow, the reason takes a row of its own).
+ */
+const expectTabRows = async (page, stops) => {
+  await page.locator('[data-dock] [data-card-allow]').focus();
+  const seen = [];
+  for (let i = 0; i < stops; i++) {
+    seen.push(
+      await page.evaluate(() => {
+        const el = document.activeElement;
+        const box = el?.getBoundingClientRect();
+        if (!el || !box) return { what: 'the page', middle: -1 };
+        const what = el.hasAttribute('data-card-reason') ? 'the reason' : el.textContent?.trim();
+        return { what, middle: Math.round(box.top + box.height / 2) };
+      }),
+    );
+    await page.keyboard.press('Tab');
+  }
+  for (let i = 1; i < seen.length; i++)
+    if (seen[i].middle < seen[i - 1].middle - 2)
+      throw new Error(`Tab goes up from ${seen[i - 1].what} to ${seen[i].what}`);
+  if (!seen.some((s) => s.what === 'the reason')) throw new Error('Tab never reached the reason');
+};
+
 /** The card "Review hook responses" waits on, by its flag, in both themes. */
 const kinds = (flag) => ({
   [`card-${flag}`]: mock(`ref,chat-${flag},open:decide`, (page) => settled(page)),
@@ -80,6 +105,14 @@ export const scenes = {
       const right = deny.parentElement?.getBoundingClientRect().right ?? 0;
       return Math.abs(d.right - right) <= 1 || `Deny ends at ${d.right}, its row at ${right}`;
     });
+    await expectTabRows(page, 4);
+  }),
+  // A plan beside a page: its feedback has a row of its own too, over Keep planning.
+  'card-plan-narrow': mock('ref,chat-plan,open:decide,split,tabs:git=atlas+browser=localhost:5173', async (page, { resize }) => {
+    await resize(1200, 800);
+    await page.getByRole('tab', { name: /Sessions/u }).click();
+    await settled(page);
+    await expectTabRows(page, 4);
   }),
   'card-answered': mock('ref,open:decide', async (page) => {
     await settled(page);

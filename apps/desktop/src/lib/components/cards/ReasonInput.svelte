@@ -1,9 +1,10 @@
 <script lang="ts">
   // What to do instead, in the row of a card's buttons (docs/design/redesign/chat.md 2.13): it goes
   // with the refusal (Deny, Keep planning). Enter with text refuses with it; Ctrl+Backspace in it
-  // does too (the card's `card.deny`). Narrow, it takes a row of its own. It is the design system's
-  // bare field among controls: no box, set off from the buttons by its margin, a line under the text
-  // while it has the focus.
+  // does too (the card's `card.deny`). Narrow, it takes a row of its own where it stands: under the
+  // buttons before it, over the refusal, so Tab goes the way the rows read. It is the design
+  // system's bare field among controls: no box, set off from the buttons by its margin, a line under
+  // the text while it has the focus.
   import { Input } from '$lib/components/ui';
 
   interface Props {
@@ -31,7 +32,7 @@
   {disabled}
   aria-label={placeholder}
   maxlength={2000}
-  class="mx-[11px] min-w-[140px] flex-1 @max-[520px]/chat:order-last @max-[520px]/chat:basis-full"
+  class="mx-[11px] min-w-[140px] flex-1 @max-[520px]/chat:basis-full"
   {onkeydown}
   data-card-reason
 />

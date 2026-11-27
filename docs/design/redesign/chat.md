@@ -455,7 +455,7 @@ Old events without a record: "Answered".
 
 ### 2.21 Beside a page, narrow, zoom
 
-In the split (browser 2.9) the chat column is 360 px or more: transcript padding 20 16 12, dock 0 16 14, bubble max 86 %, chips collapse (2.9), card buttons wrap (the reason input takes its own row), the header shows avatar and chevron only under 420. Keys act only while the focus is in the column. Floating panels lie over the chat, its layout stays.
+In the split (browser 2.9) the chat column is 360 px or more: transcript padding 20 16 12, dock 0 16 14, bubble max 86 %, chips collapse (2.9), card buttons wrap (the reason input takes its own row, under the buttons before it and over the refusal, the order Tab goes), the header shows avatar and chevron only under 420. Keys act only while the focus is in the column. Floating panels lie over the chat, its layout stays.
 
 ### 2.22 Accessibility, motion, speed
 
