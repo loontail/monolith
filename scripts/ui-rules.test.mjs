@@ -81,6 +81,41 @@ test("fixed colours do not pass, whatever their variants and shape", () => {
   );
 });
 
+test("a colour class has to build: the colours are the tokens and nothing else", () => {
+  for (const name of [
+    "bg-hovr",
+    "text-mutd",
+    "hover:border-lines",
+    "ring-primry/40",
+    "decoration-gray",
+  ])
+    assert.deepEqual(inClass(name), ["unknown"], name);
+  // What is no colour, and the colours CSS has without the tokens.
+  assert.deepEqual(
+    inClass(
+      "text-left text-ellipsis border-2 border-x outline-none ring-2 ring-inset bg-clip-padding " +
+        "bg-transparent text-current border-inherit fill-none stroke-2 decoration-dotted " +
+        "text-[var(--fg)] bg-(--hover) shadow-window",
+    ),
+    [],
+  );
+  // In expressions and scripts: what goes into a class, not every word with a dash.
+  assert.deepEqual(
+    found(
+      `<script lang="ts">let on = true;</script><p class:text-fg={on} class:bg-nope={on} class={[on && 'text-mutd']}>x</p>`,
+    ),
+    ["unknown", "unknown"],
+  );
+  assert.deepEqual(
+    found(
+      `import { cn } from "$lib/utils"; export const a = cn("p-1", true && "bg-hovr"); ` +
+        `export const row = "text-size"; export const groups = { "bg-color": ["surface-card"] };`,
+      "x.ts",
+    ),
+    ["unknown"],
+  );
+});
+
 test("names from before the redesign do not pass", () => {
   for (const name of [
     "text-foreground",

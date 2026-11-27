@@ -3,6 +3,7 @@
 // names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-classes`
 // keeps what the primitives draw in the primitives (./primitives.js).
 
+import { known } from './tailwind.js';
 import uiClasses from './ui-classes.js';
 import { utilityOf } from './utility.js';
 
@@ -30,6 +31,27 @@ const FORBIDDEN = [
   ['motion', /^ease-\[/],
   ['shadow', /^(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|\[)/],
 ];
+/** A colour class of a name the tokens do not have: Tailwind builds nothing for it. */
+const COLOURED = new RegExp(`^${COLOUR}-[a-z]`);
+/** Functions whose strings are classes. */
+const CLASS_CALLS = new Set(['cn', 'tv', 'clsx']);
+
+/**
+ * Whether a string goes into a class: a list of several, or one that reaches a class attribute or
+ * directive, or `cn`, `tv` or `clsx`, through conditions, arrays and the values of objects.
+ */
+function classString(node, list) {
+  if (list) return true;
+  for (let at = node, up = node.parent; up; at = up, up = up.parent) {
+    if (up.type === 'Property' && up.key === at) return false;
+    if (up.type === 'CallExpression') return CLASS_CALLS.has(up.callee.name);
+    if (up.type === 'SvelteAttribute') return /class$/i.test(up.key.name);
+    if (up.type === 'SvelteDirective') return up.kind === 'Class';
+    if (/Statement|Declaration|Function/.test(up.type)) return false;
+  }
+  return false;
+}
+
 /** The bare forms mean nothing in the closed scales; only in a list of classes, they are words too. */
 const FORBIDDEN_IN_LISTS = [['radius', /^rounded$/]];
 
@@ -50,6 +72,7 @@ const uiTokens = {
       layer: '"{{name}}": use a named layer (z-sticky to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',
+      unknown: '"{{name}}" builds no CSS: the colours are the tokens of src/styles/theme.css.',
       hex: '"{{name}}": a component holds no colour values, put it into styles/tokens.css or lib/identity.ts.',
       small: 'Text under 12 px ({{name}}).',
     },
@@ -57,7 +80,8 @@ const uiTokens = {
   create(context) {
     const component = context.filename.endsWith('.svelte');
 
-    function classes(node, text, list) {
+    function classes(node, text, list, sure = false) {
+      const checked = sure || classString(node, list);
       for (const token of text.split(/\s+/)) {
         if (token === '') continue;
         const utility = utilityOf(token);
@@ -65,6 +89,8 @@ const uiTokens = {
           FORBIDDEN.find(([, pattern]) => pattern.test(utility)) ??
           (list ? FORBIDDEN_IN_LISTS.find(([, pattern]) => pattern.test(utility)) : undefined);
         if (hit) context.report({ node, messageId: hit[0], data: { name: token } });
+        else if (checked && COLOURED.test(utility) && !known(token))
+          context.report({ node, messageId: 'unknown', data: { name: token } });
       }
     }
 
@@ -87,7 +113,7 @@ const uiTokens = {
         if (attribute?.type === 'SvelteStyleDirective') {
           if (name === 'font-size') small(node, `font-size: ${node.value}`);
         } else if (/class$/i.test(name)) {
-          classes(node, node.value, true);
+          classes(node, node.value, true, true);
           return;
         } else if (name === 'style') small(node, node.value);
         hex(node, node.value);
@@ -101,6 +127,11 @@ const uiTokens = {
         const text = node.value.cooked ?? node.value.raw;
         classes(node, text, /\s/.test(text.trim()));
         hex(node, text);
+      },
+      /** `class:text-fg={on}`. */
+      'SvelteDirective[kind="Class"]'(node) {
+        const name = node.key.name.name ?? node.key.name;
+        if (typeof name === 'string') classes(node.key, name, false, true);
       },
       SvelteStyleElement(node) {
         const text = context.sourceCode.getText(node);
