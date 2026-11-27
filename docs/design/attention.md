@@ -62,7 +62,7 @@ The attention store reads every chat's live events after the session store's sub
 - **Focus** is not asked here: the page's focus is not the window's (it leaves the page for a preview's frame or the browser pane, and a page behind another window can hold it). The UI asks for every card and finished turn, and the core answers `focused`.
 - **What the core hears** (`attention.sync`, `attention_state`; sent when one of the three changes): the number of **chats** that need the user, not of their cards: `needsYouChats(app.sessions, live).length` (`lib/attention/inbox.ts`), the list the Inbox shows and Ctrl+J walks, longest wait first (a chat needs the user by its mark, `lib/attention/marks.ts` `chatMark`, which the tab and the side bar show too); whether a turn or an agent runs (`anyWorking`; a background command alone is not work); the files with unsaved edits (`files.unsafe`).
 
-After a webview reload, `sessions.attachRunning(app.sessions, layout.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`, `background`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
+After a webview reload, `sessions.attachRunning(app.sessions, layout.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
 
 ## The Inbox (`components/inbox/InboxView.svelte`, AI-3)
 
