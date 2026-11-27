@@ -356,6 +356,11 @@ async function walk(page, tools) {
   expect('a tab with a reason is reached', await at('chips-tabs', 'tab'), 2);
   await key('Home');
   expect('tabs, Home', await picked('chips-tabs', 'tab', 'aria-selected'), [true, false, false]);
+  await control('chip-toggle').focus();
+  await key('Space');
+  expect('a chip toggle, Space', await attr(control('chip-toggle'), 'aria-pressed'), 'true');
+  await key('Enter');
+  expect('a chip toggle, Enter', await attr(control('chip-toggle'), 'aria-pressed'), 'false');
 
   // Select: opens on the choice; arrows, End, typing, Enter; Esc gives the focus back.
   const row = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? null);

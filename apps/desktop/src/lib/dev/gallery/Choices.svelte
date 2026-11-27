@@ -5,6 +5,7 @@
     Checkbox,
     ChoiceTiles,
     Chips,
+    ChipToggle,
     ColorDots,
     ProfileRing,
     Radio,
@@ -49,6 +50,7 @@
   let auth = $state<'token' | 'session' | 'basic' | null>(null);
   let scope = $state<Scope>('all');
   let view = $state<Scope>('all');
+  let replace = $state(false);
   let size = $state<'small' | 'normal' | 'large'>('normal');
   let wanted = $state<'one' | 'two'>('one');
   let tile = $state<'chat' | 'terminal' | 'bot'>('chat');
@@ -282,6 +284,33 @@
       />
     {/each}
   {/each}
+</Row>
+
+<Row name="chip toggles">
+  <ChipToggle
+    label="Replace"
+    keys={['Ctrl', 'H']}
+    pressed={replace}
+    onchange={(next) => (replace = next)}
+    data-measure="chip-toggle"
+    data-walk="chip-toggle"
+  />
+  <ChipToggle label="Filter" pressed onchange={keep} />
+  {#each ['hover', 'focus-visible'] as force (force)}
+    <ChipToggle
+      label={force === 'hover' ? 'Hover' : 'Focus'}
+      pressed={false}
+      onchange={keep}
+      data-force={force}
+    />
+    <ChipToggle
+      label={force === 'hover' ? 'On, hover' : 'On, focus'}
+      pressed
+      onchange={keep}
+      data-force={force}
+    />
+  {/each}
+  <ChipToggle label="Off" disabled onchange={keep} />
 </Row>
 
 <Row name="select">

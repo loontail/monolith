@@ -10,6 +10,7 @@
     Select,
     Spinner,
     Switch,
+    TabClose,
     type ButtonProps,
     type IconButtonProps,
   } from '$lib/components/ui';
@@ -59,6 +60,7 @@
   let presses = $state(0);
   let wrap = $state(false);
   let panel = $state<string | null>(null);
+  let closed = $state(0);
   const turn = (name: string) => () => (panel = panel === name ? null : name);
 </script>
 
@@ -259,6 +261,26 @@
       </Pressable>
     {/each}
   </span>
+</Row>
+
+<Row name="tab close">
+  <!-- A tab's close mark: for the pointer only, the tab is the control (Delete closes it). -->
+  <span class="flex items-center gap-1 p-1 surface-side" role="tablist" aria-label="Tabs">
+    {#each [{ name: 'session.rs' }, { name: 'Hover', force: 'hover' }, { name: 'Pressed', force: PRESSED }] as tab (tab.name)}
+      <span
+        role="tab"
+        tabindex="-1"
+        aria-selected={tab.force === undefined}
+        aria-label={tab.name}
+        aria-keyshortcuts="Delete"
+        class="flex h-[30px] items-center gap-2 rounded-sm bg-selected pr-[5px] pl-[11px] text-fg"
+      >
+        {tab.name}
+        <TabClose onclose={() => closed++} data-measure="tab-close" data-force={tab.force} />
+      </span>
+    {/each}
+  </span>
+  <span class="text-label text-muted" data-out="closed">{closed}</span>
 </Row>
 
 {#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}

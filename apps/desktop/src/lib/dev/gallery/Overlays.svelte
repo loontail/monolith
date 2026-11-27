@@ -11,6 +11,7 @@
     fullText,
     IconButton,
     Input,
+    Lightbox,
     Menu,
     NavRow,
     PickControl,
@@ -40,7 +41,7 @@
     Sun,
     Terminal,
   } from '$lib/components/ui/icons';
-  import { ACCOUNTS } from './colors';
+  import { ACCOUNTS, PICTURE } from './colors';
   import { LONG } from './long';
   import SetPage from './SetPage.svelte';
 
@@ -53,7 +54,17 @@
   let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
   let dialog = $state<
-    'cont' | 'confirm' | 'names-ask' | 'settle' | 'long' | 'words' | 'set' | 'over' | 'search' | null
+    | 'cont'
+    | 'confirm'
+    | 'names-ask'
+    | 'settle'
+    | 'long'
+    | 'words'
+    | 'set'
+    | 'over'
+    | 'search'
+    | 'lightbox'
+    | null
   >(null);
   let last = $state('');
   const closed = (reason: CloseReason) => {
@@ -345,7 +356,7 @@
     </Popover.Root>
   </div>
 
-  {#each ['cont', 'confirm', 'names-ask', 'settle', 'long', 'words', 'search', 'set'] as const as name (name)}
+  {#each ['cont', 'confirm', 'names-ask', 'settle', 'long', 'words', 'search', 'set', 'lightbox'] as const as name (name)}
     <Button variant="outline" size="sm" data-open={name} onclick={() => (dialog = name)}>{name}</Button>
   {/each}
   <span class="text-label text-muted" data-last>{last}</span>
@@ -436,6 +447,17 @@
     </PickList.List>
   </PickList.Root>
 </Dialog>
+
+<Lightbox
+  open={dialog === 'lightbox'}
+  label="The window after the resize"
+  src={PICTURE}
+  onprev={nothing}
+  onnext={nothing}
+  onclose={() => closed('esc')}
+>
+  {#snippet actions()}<IconButton label="Copy" icon={File} onclick={nothing} />{/snippet}
+</Lightbox>
 
 <Window
   open={dialog === 'set' || dialog === 'over'}
