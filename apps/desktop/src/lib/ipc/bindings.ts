@@ -770,17 +770,29 @@ export const commands = {
 	wsQuickOpen: (root: RootId, query: string, limit: number, dirs: boolean, options?: InvokeOptions) => typedError<QuickOpenResult, CommandError_Serialize>(__TAURI_INVOKE("ws_quick_open", { root, query, limit, dirs }, options)),
 	/**
 	 *  Starts a search and returns its id; results arrive on `on_event`, ending with `done`.
-	 *  A bad pattern or glob is `invalidPattern` before anything runs.
+	 *  `overlays` (at most 64, 8 MiB in all) are searched in place of their files. A bad pattern,
+	 *  a line break in it or a bad glob is refused before anything runs.
 	 */
-	wsSearch: (root: RootId, options: SearchOptions, onEvent: Channel<SearchEvent_Deserialize>, _options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_search", { root, options, onEvent }, _options)),
+	wsSearch: (root: RootId, options: SearchOptions_Deserialize, overlays: SearchOverlay[], onEvent: Channel<SearchEvent_Deserialize>, _options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_search", { root, options, overlays, onEvent }, _options)),
 	/**  Stops a running search; its `done` still arrives, marked cancelled. */
 	wsSearchCancel: (search: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("ws_search_cancel", { search }, options)),
 	/**
 	 *  Replaces the matches of `options` on the lines the user kept, file by file, each only
-	 *  while it is the version the search showed (`conflict` otherwise). Runs on the user's
-	 *  click after the confirm.
+	 *  while it is the version the search showed (`conflict` otherwise), in the case of what it
+	 *  replaces with `preserve_case`. Runs on the user's click. The result names the undo of what
+	 *  was written.
 	 */
-	wsReplace: (root: RootId, options: SearchOptions, replacement: string, files: ReplaceFile_Deserialize[], _options?: InvokeOptions) => typedError<ReplaceOutcome_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("ws_replace", { root, options, replacement, files }, _options)),
+	wsReplace: (root: RootId, options: SearchOptions_Deserialize, replacement: string, preserveCase: boolean, files: ReplaceFile_Deserialize[], _options?: InvokeOptions) => typedError<ReplaceResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("ws_replace", { root, options, replacement, preserveCase, files }, _options)),
+	/**
+	 *  Puts back what a replace wrote, each file only while it is the version the replace left
+	 *  (`conflict` otherwise). The undo is used up; an unknown one is `notFound`.
+	 */
+	wsReplaceUndo: (undo: number, options?: InvokeOptions) => typedError<ReplaceOutcome_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("ws_replace_undo", { undo }, options)),
+	/**
+	 *  The replace of `ws_replace` on a text (at most 20 MiB): an open editor's, or a line of the
+	 *  replace dialog. `conflict` when a kept line has no match any more.
+	 */
+	wsReplaceText: (options: SearchOptions_Deserialize, replacement: string, preserveCase: boolean, text: string, lines: number[], _options?: InvokeOptions) => typedError<ReplacedText, CommandError_Serialize>(__TAURI_INVOKE("ws_replace_text", { options, replacement, preserveCase, text, lines }, _options)),
 	/**
 	 *  The tables of a spreadsheet (XLSX, XLSM, XLSB, XLS, ODS), a SQLite database or a Parquet
 	 *  file, without their rows.
@@ -2293,6 +2305,12 @@ export type ConnectRequest_Serialize = {
 	 *  reading it.
 	 */
 	repo: string | null,
+};
+
+/**  A line around a match line, as text: leading blanks off, cut to [`PREVIEW_UNITS`]. */
+export type ContextLine = {
+	line: number,
+	text: string,
 };
 
 export type DataColumn = {
@@ -6973,7 +6991,8 @@ export type ReplaceOutcome_Deserialize = {
 	replaced: number,
 	/**
 	 *  Why nothing was written: `conflict` when the file is no longer the version the search
-	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 *  showed (for an undo: the version the replace left), `lossy`, `readOnly`, `denied`
+	 *  (guarded), …
 	 */
 	error?: FsErrorCode | null,
 	/**  The version now on disk, after a write. */
@@ -6987,11 +7006,45 @@ export type ReplaceOutcome_Serialize = {
 	replaced: number,
 	/**
 	 *  Why nothing was written: `conflict` when the file is no longer the version the search
-	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 *  showed (for an undo: the version the replace left), `lossy`, `readOnly`, `denied`
+	 *  (guarded), …
 	 */
 	error: FsErrorCode | null,
 	/**  The version now on disk, after a write. */
 	version: FileVersion_Serialize | null,
+};
+
+/**
+ *  What a replace did: each file's outcome, and the undo of the files it wrote (`None` when
+ *  it wrote nothing, or their old bytes are over [`UNDO_ENTRY_CAP`]).
+ */
+export type ReplaceResult = ReplaceResult_Serialize | ReplaceResult_Deserialize;
+
+/**
+ *  What a replace did: each file's outcome, and the undo of the files it wrote (`None` when
+ *  it wrote nothing, or their old bytes are over [`UNDO_ENTRY_CAP`]).
+ */
+export type ReplaceResult_Deserialize = {
+	outcomes: ReplaceOutcome_Deserialize[],
+	undo?: number | null,
+};
+
+/**
+ *  What a replace did: each file's outcome, and the undo of the files it wrote (`None` when
+ *  it wrote nothing, or their old bytes are over [`UNDO_ENTRY_CAP`]).
+ */
+export type ReplaceResult_Serialize = {
+	outcomes: ReplaceOutcome_Serialize[],
+	undo: number | null,
+};
+
+/**
+ *  A text with the matches on its kept lines replaced (an editor's text, or a line the replace
+ *  dialog shows), and how many were.
+ */
+export type ReplacedText = {
+	text: string,
+	replaced: number,
 };
 
 /**  What the repository menu shows. */
@@ -7547,14 +7600,21 @@ export type SearchFile = SearchFile_Serialize | SearchFile_Deserialize;
 /**  A file with matches. */
 export type SearchFile_Deserialize = {
 	path: string,
-	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
-	version: FileVersion_Deserialize,
-	lines: SearchLine[],
 	/**
-	 *  Monolith never writes this file (`.mcp.json`, `.claude/settings.json`, managed
-	 *  settings): no replace.
+	 *  The bytes that were searched (size and SHA-256): a replace writes only over them.
+	 *  `None` for an overlay: its editor replaces it.
 	 */
-	viewOnly: boolean,
+	version?: FileVersion_Deserialize | null,
+	lines: SearchLine[],
+	/**  The lines around the match lines that are not match lines themselves, in order. */
+	context: ContextLine[],
+	/**  An editor's unsaved text was searched, not the disk's. */
+	overlay: boolean,
+	/**
+	 *  Agents' configuration or managed settings (`.mcp.json`, `.claude/settings.json`,
+	 *  managed settings): never replaced in files.
+	 */
+	guarded: boolean,
 	/**  The text decoded with errors: a replace would change bytes it did not show. */
 	lossy: boolean,
 };
@@ -7562,14 +7622,21 @@ export type SearchFile_Deserialize = {
 /**  A file with matches. */
 export type SearchFile_Serialize = {
 	path: string,
-	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
-	version: FileVersion_Serialize,
-	lines: SearchLine[],
 	/**
-	 *  Monolith never writes this file (`.mcp.json`, `.claude/settings.json`, managed
-	 *  settings): no replace.
+	 *  The bytes that were searched (size and SHA-256): a replace writes only over them.
+	 *  `None` for an overlay: its editor replaces it.
 	 */
-	viewOnly: boolean,
+	version: FileVersion_Serialize | null,
+	lines: SearchLine[],
+	/**  The lines around the match lines that are not match lines themselves, in order. */
+	context: ContextLine[],
+	/**  An editor's unsaved text was searched, not the disk's. */
+	overlay: boolean,
+	/**
+	 *  Agents' configuration or managed settings (`.mcp.json`, `.claude/settings.json`,
+	 *  managed settings): never replaced in files.
+	 */
+	guarded: boolean,
 	/**  The text decoded with errors: a replace would change bytes it did not show. */
 	lossy: boolean,
 };
@@ -7588,7 +7655,10 @@ export type SearchLine = {
 };
 
 /**  What to find, and where. */
-export type SearchOptions = {
+export type SearchOptions = SearchOptions_Serialize | SearchOptions_Deserialize;
+
+/**  What to find, and where. */
+export type SearchOptions_Deserialize = {
 	pattern: string,
 	/**  A regular expression (Rust syntax); otherwise the text itself. */
 	regex: boolean,
@@ -7606,6 +7676,64 @@ export type SearchOptions = {
 	 *  top-level `target`). Protected files are never searched.
 	 */
 	includeIgnored: boolean,
+	/**  Lines before and after every match line, at most [`CONTEXT_MAX`]. */
+	context?: number,
+	/**
+	 *  Searches just these files (relative to the root, at most [`ONLY_CAP`]) in place of the
+	 *  whole root: what changed under the results on screen. They still obey the globs,
+	 *  `.gitignore` and the guard.
+	 */
+	only?: string[] | null,
+	/**
+	 *  Lines with matches the search reports at most: [`SEARCH_LINE_CAP`] when absent, never
+	 *  more than [`SEARCH_LINE_MAX`].
+	 */
+	maxLines?: number | null,
+};
+
+/**  What to find, and where. */
+export type SearchOptions_Serialize = {
+	pattern: string,
+	/**  A regular expression (Rust syntax); otherwise the text itself. */
+	regex: boolean,
+	caseSensitive: boolean,
+	wholeWord: boolean,
+	/**
+	 *  Globs a file must match (any of them); empty: every file. A glob without `/` matches
+	 *  a name at any depth (`*.rs`, `tests`); one with `/` is relative to the root.
+	 */
+	include: string[],
+	/**  Globs that leave files and folders out. */
+	exclude: string[],
+	/**
+	 *  Also files that `.gitignore` leaves out, and generated folders (`node_modules`, the
+	 *  top-level `target`). Protected files are never searched.
+	 */
+	includeIgnored: boolean,
+	/**  Lines before and after every match line, at most [`CONTEXT_MAX`]. */
+	context: number,
+	/**
+	 *  Searches just these files (relative to the root, at most [`ONLY_CAP`]) in place of the
+	 *  whole root: what changed under the results on screen. They still obey the globs,
+	 *  `.gitignore` and the guard.
+	 */
+	only: string[] | null,
+	/**
+	 *  Lines with matches the search reports at most: [`SEARCH_LINE_CAP`] when absent, never
+	 *  more than [`SEARCH_LINE_MAX`].
+	 */
+	maxLines: number | null,
+};
+
+/**
+ *  The text of an editor with unsaved edits, searched in place of its file's disk text. The
+ *  file itself still goes through the guard; an overlay of a file the search does not list is
+ *  not searched.
+ */
+export type SearchOverlay = {
+	/**  Relative to the root, with `/`. */
+	path: string,
+	text: string,
 };
 
 /**  How a search ended. */
@@ -7620,7 +7748,12 @@ export type SearchSummary_Deserialize = {
 	searched: number,
 	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
 	skippedLarge: number,
-	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	/**
+	 *  Cloud placeholders whose data is not on this computer, not searched (reading them would
+	 *  download them).
+	 */
+	skippedRemote: number,
+	/**  The result cap (`max_lines`) was reached: the search stopped there. */
 	limitHit: boolean,
 	cancelled: boolean,
 	elapsedMs: number,
@@ -7639,7 +7772,12 @@ export type SearchSummary_Serialize = {
 	searched: number,
 	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
 	skippedLarge: number,
-	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	/**
+	 *  Cloud placeholders whose data is not on this computer, not searched (reading them would
+	 *  download them).
+	 */
+	skippedRemote: number,
+	/**  The result cap (`max_lines`) was reached: the search stopped there. */
 	limitHit: boolean,
 	cancelled: boolean,
 	elapsedMs: number,

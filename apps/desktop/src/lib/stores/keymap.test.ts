@@ -266,7 +266,9 @@ describe('where keys act', () => {
       'browser',
       'commands',
       'findInFiles',
+      'replaceInFiles',
       'filesPanel',
+      'problems',
       'reopenTab',
       'nextRecent',
       'prevRecent',
@@ -282,8 +284,8 @@ describe('where keys act', () => {
     // The rule is the chord's, whatever it is bound to.
     store.set('terminal', chord('Ctrl+KeyM'));
     expect(store.match(press('Ctrl+KeyM'), TERMINAL)).toBeNull();
-    store.set('search', chord('Ctrl+Shift+KeyM'));
-    expect(store.match(press('Ctrl+Shift+KeyM'), TERMINAL)).toBe('search');
+    store.set('search', chord('Ctrl+Shift+KeyU'));
+    expect(store.match(press('Ctrl+Shift+KeyU'), TERMINAL)).toBe('search');
     store.set('git', chord('Ctrl+Backquote'));
     expect(store.match(press('Ctrl+Backquote'), TERMINAL)).toBe('git');
   });
@@ -380,7 +382,8 @@ describe('the chords a page hands over', () => {
     await store.load();
     expect(store.match(press('Ctrl+KeyM'), CHAT)).toBe('chat.send');
     const keys = last();
-    expect(keys.some((c) => c.key === 0x4d || c.key === 0x75)).toBe(false);
+    // Ctrl+Shift+M is Problems', a fixed chord; the chat's Ctrl+M and Alt+M are in none.
+    expect(keys.some((c) => (c.key === 0x4d && !c.shift) || c.key === 0x75)).toBe(false);
     // Enter, Backspace, Escape, Delete, Space, Period: in no chord.
     for (const key of [0x0d, 0x08, 0x1b, 0x2e, 0x20, 0xbe])
       expect(
