@@ -43,7 +43,7 @@ Gone, `git grep` empty: FE-1's interim `workspace/gitFile.svelte.ts`, `workspace
 ## Not verified
 
 - A live run of the app with real git (fake-claude, ports 1580/9308); the line operations on CRLF, UTF-16 and no-newline files are gt-1b's Rust tests, here only through the mocks. (CRLF and no-newline done since, see the integration below; UTF-16 stays with gt-1b's tests.)
-- Screen readers, forced colours, Shift+F10 on diff lines.
+- Screen readers, forced colours. (Shift+F10 on diff lines: done in the review round.)
 
 ## Integration on main 9af3c5ef (GT-2, FE-1 and the rest landed)
 
@@ -81,5 +81,39 @@ Found by the live run on real git and fixed:
 | Live: dev app with fake-claude (ports 1530/9303, data root `Monolith-dev\gt-4`), a scratch repository with an LF file, a CRLF file and one without a last newline, `core.autocrlf false` | `live-project`, `live-git-lines` (render.rs), `live-git-file-lines` (crlf.rs, tail.rs), `live-git-conflict-view`: all pass; `git diff --cached` shows exactly the picked lines, CRs kept, `\ No newline` where git puts it; the merge commit keeps crlf.rs in CRLF; processes stopped |
 
 `live-signin-done` and `live-start` do not reach their controls since AS-2 (the palette has no "link an ai account"); the new live scenes need no chat. Left for the scenes' owner.
+
+## Review round (on main 5314e26, SH-4 landed)
+
+Main merged first (no conflicts). Every finding of the reviewers was verified against the code and the mocks, and fixed:
+
+| Finding | Fix |
+|---|---|
+| A view of an untracked file kept that source after the file was staged or committed: it showed it all added with Discard and Stage these lines, and Stage ran `add -N` (no-op), failed and rolled back with `rm --cached` (the file left the index) | The core refuses a file shown as untracked that is in the index as `stale` before it writes (0fe7f12, Rust test with `add`, a later write and a commit). The view shows `liveSource` (7eb7b55): such a file is the work tree against the index |
+| The file tab's head side of a file git does not track (a chat's new file, the Diff chip, a new repository) was refused as `stale` forever | The core picks a work-tree-against-HEAD source of an untracked file as untracked (Rust test); the view sends it as untracked too, also in an untracked folder |
+| A modify/delete conflict opened the editor (git leaves the other side's text without markers) | The page of 2.10 is chosen by the sides: a side that is not there is Keep / Delete. The mock holds the text now; DOM test with text |
+| The conflict view did not follow the checkout (row's Start over, Take, outside edits) | Reads again on the checkout's reads; the same file keeps the editor, another text replaces it, a file in no conflict goes on to the next |
+| Menu of lines on an unchanged line acted on the current run; Copy copied the run | Only Copy, of that line |
+| Split side from the numbers only | Each half names its side (`data-diff-half`) |
+| Line actions' failures invisible in the file tab | A notice over the lines with the failure's sentence; closing it closes the checkout's failure |
+| Blame kept old text when a write kept the counts | Reads again on every read of the checkout while the saved file differs from HEAD |
+| A failed Show more was dropped; back from a commit reloaded page 1 | The error under the rows with Try again; the list stays mounted (hidden), its scroll restored |
+| A failed picture read said "too large" | ErrorState with the reason and Try again; "too large" only over 16 MiB |
+| Conflict cards as wide as the longest line (Take off screen) | Sticky, as wide as what is seen after the numbers; a side's long lines scroll in the card. Measured: Take ends at 577 of 600 (900 x 560), 937 of 960 (1280) |
+| Split halves as wide as their lines (new side off screen at 1440) | Halves share the column (288 + 288 of 576 at 1440); the list scrolls sideways as far as the wider half, both move together (measured: 60 px scroll moves both texts by 60) |
+| The header's name shrank to 0 at 900 x 560 | Under 480 px the column shows the diff unified without the chips and without the folder: the name keeps 65 px of 328 |
+| The line strip spilled over the side bar | Wraps inside its column (`justify-end-safe`, `flex-wrap`), 8 px apart |
+| Shift+F10 / menu key opened no menu in a diff | The list's own event means the cursor's line; measured in Edge: menu with Stage these lines, Copy, Discard |
+| Unified stayed on in Blame / History and did nothing | No layout reads as chosen there; either chip goes back to the diff |
+| Layout chips for pictures, binaries, submodules; Blame for a submodule; mock Blame of a tracked picture | Chips only for text, Blame / History not for a submodule or a protected file; the mocks blame a committed picture and their workspace calls it binary |
+| Dead `git/diff.ts`, unused words | Deleted; `git.conflict.label` names the conflict editor |
+| DiffRow numbers `muted` on tints | `faint` on every row (DS) |
+
+Deviations: `addedByUs` / `addedByThem` (one side only) are Keep / Delete with "{file} was deleted on one side", not "Both sides added"; `bothDeleted` has its own sentence, "{file} was deleted on both sides" (the spec names none). A diff column under 480 px is unified without the layout chips (two halves of 160 px are not readable). Blame and History are also left out for a protected file. `git/diff.ts` went out in 0fe7f12 by a staged index; the series is not rewritten.
+
+| Check | Result |
+|---|---|
+| `cargo test -p monolith-git --lib patch::` | 12 pass (2 new) |
+| `vitest` of `components/git`, `components/file`, `components/ui`, `lib/git` | 28 files, 607 tests pass |
+| Scenes over the dev mocks (Vite 1530): `git-conflict*`, `git-diff-*`, `git-blame`, `git-history`, `git-conflict-resolve`, `git-conflict-file`, `ref:chd`, `ref:gitd` | all pass; `git-diff-perf` p95 4.1 ms, at most 72 rows |
 
 Left for others: FE-2's Files panel reads the tree marks (`git.marks`, `letter`, `folderMark`, `ghosts`, `attach(project, 'tree')`), which nothing shows yet; FE-3 keeps a file tab's edits of a conflict as drafts (here they last the run); the owner of `scripts/ui/live.mjs` brings `live-signin-done` and `live-start` to AS-2's link flow.

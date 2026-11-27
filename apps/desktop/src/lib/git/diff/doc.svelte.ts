@@ -60,13 +60,22 @@ export class DiffDoc {
 
   readonly lines: Line[] = $derived(this.diff ? linesOf(this.diff) : []);
   readonly blocks: Block[] = $derived(blocksOf(this.lines));
-  /** The diff that shows: the source as the checkout's state has it now (`liveSource`). */
+  /**
+   * The diff that shows: the source as the checkout's state has it now (`liveSource`). The same diff is
+   * the same object while the state is read again, so what follows it (a picture's sides) stays.
+   */
   readonly source: DiffSource = $derived.by(() => {
     const repo = this.#deps.repo();
-    return liveSource(this.#deps.source(), repo?.detail ? repo.files : null);
+    const next = liveSource(this.#deps.source(), repo?.detail ? repo.files : null);
+    const last = this.#live;
+    if (last && sameSource(last, next) && fromOf(last) === fromOf(next)) return last;
+    this.#live = next;
+    return next;
   });
 
   readonly #deps: DiffDocDeps;
+  /** The source that showed last; never rendered. */
+  #live: DiffSource | null = null;
   /** This source is too large to be read whole. */
   #three = false;
   #turn = 0;
@@ -304,6 +313,9 @@ export class DiffDoc {
     this.anchor = block.from;
   }
 }
+
+/** Where a source's file came from, when it names it. */
+const fromOf = (source: DiffSource): string | null => ('from' in source ? (source.from ?? null) : null);
 
 /** How much text a diff holds. */
 function textBytes(diff: FileDiff): number {
