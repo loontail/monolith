@@ -181,6 +181,8 @@ Superseded by [redesign/accounts-settings.md](redesign/accounts-settings.md) 2 (
 
 ## 4. Implementation notes
 
+> **Superseded** for the stack: the shadcn-svelte copies were replaced by the design system's primitives (`apps/desktop/src/lib/components/ui`, [redesign/design-system.md](redesign/design-system.md) 2.10) and deleted with `components.json` (DS-4, 2026-11-27); icons come from `components/ui/icons`. Kept for the record.
+
 - **Stack:**
   - Tailwind CSS 4 (`@tailwindcss/vite`);
   - shadcn-svelte components copied into `src/lib/components/ui/` (bits-ui, tailwind-variants, clsx, tailwind-merge);
