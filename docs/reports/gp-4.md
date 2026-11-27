@@ -13,6 +13,15 @@ Date: 2026-11-25, synced 2026-11-27. Branch `task/gp-4` on `main` 5314e26a, wher
 
 ## How it was checked
 
+After the review fixes of 2026-11-27 (13 findings: 12 fixed, the 13th, the worktree card's raw reason, is one fix with the dialogs' words):
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed |
+| `cargo test -p monolith-desktop --lib` | 609 pass (2 ignored); real cmd and Git Bash run the `&&` setup line, and Windows PowerShell as the user's choice runs it in cmd (no pwsh 7 here); `windows_powershell_does_not_run_a_line_with_and_and` shows 5.1's parser error; new `a_worktree_made_before_the_command_never_runs_it`, `the_marks_go_with_their_worktrees_and_stay_while_the_project_does`, `a_new_worktree_of_a_project_with_a_command_has_its_setup_due` |
+| vitest (settings, git-profiles, worktrees, terminal, i18n, dev, stores, git, ui controls) | 39 files, 548 tests; `cards.dom.test.ts` 16 (the waiting and failed select, no line without profiles, one-line details, failure words and busy Try again, no room outside a repository, refusals by code, the field's bound, Remove reads the cards again, the Browser group) |
+| Scenes over the dev mocks (Vite 1620) | `ref:sproj`, `sproj-norepo`, `sproj-worktree-loading`, `sproj-worktree-failed`, new `sproj-profiles-waiting`, `sproj-profiles-failed`, `sproj-profiles-empty`, `sproj-many-menu`, `sproj-copy-invalid`; by hand: a 300-character Run on one cut line, 26 patterns in Copy files at 900 x 560 with the field scrolling and the error in view |
+
 After the sync of 2026-11-27 (main 5314e26a, GP-3 ce4db31c):
 
 | What | Result |
@@ -40,15 +49,17 @@ When it was built (2026-11-25):
 
 1. `task/gp-3` is merged: the select is built on GP-3's store, ring and menu, and is the commit button's state. GP-3 must land first (gt-2, which it carried, is on main).
 2. The core module is `worktree_setup.rs`, not `git_profiles/projects.rs`: it is about worktrees and shells.
-3. PowerShell gets `-EncodedCommand`, not `-Command`: no quoting layer between the command and PowerShell. WSL passed its test here and does not give way.
+3. PowerShell 7 gets `-EncodedCommand`, not `-Command`: no quoting layer between the command and PowerShell. Windows PowerShell 5.1 fails the `&&` test (its parser: "The token '&&' is not a valid statement separator in this version"), so by 6.16's rule it gives way: a setup whose default shell (or the user's choice) is Windows PowerShell runs in PowerShell 7, else in Command Prompt (`shells::setup_kind`, tested by hand-running 5.1 on `&&`). WSL passed its test here and does not give way.
 4. The setup shell also gets `PORT` and `MONOLITH_PORT_RANGE` (as chats; WSL through `WSLENV`).
-5. A setup is due by the spec's rule (a command and no mark), so also for a later chat of a worktree made before Run was set. A setup that did not start may be asked again.
-6. Browser profile is a card of one row without a group label, after New worktree (not drawn).
+5. `worktree_create` does gain something (6.16 says it gains nothing): it marks a new worktree of a project that has a command (`worktree.setup.<id>` = `"due"`), and only such a worktree runs the setup. By the spec's rule alone (a command and no mark) every older worktree of the project ran the command with its next chat. Where the command went before the worktree's first chat, that chat ends the wait. A setup that did not start is due again.
+6. Browser profile is a card of one row under its own group label "Browser", after New worktree (not drawn; without a label it read as part of the Git profile group).
 7. The compact menu is 280 wide while a state line shows (230 cuts it). The select's label is weight 400 in a span (the DS outline button is 500).
 8. A refused pattern's message is the pattern, so the dialog names it ("Protected file name: .credentials.json").
-9. Run's second line is mono as specified; the picture draws it plain.
+9. Run's second line is mono as specified (12.5, the line's size); the picture draws it plain. Each second line is one line, cut, with its whole text on hover.
+10. The reasons of the New worktree card and its dialogs are in the words of 6.19 by the core's code, as the Git profile card says them (`projects/words.ts`); a code without words shows the core's own line.
+11. The commit button's chip (GP-3's `IdentityPicker`) got the same fix as the select: while the list of profiles is on its way a repository with a profile waits, and where the list failed the chip opens on the failure, never on the repository's own settings (whose pick cleared the profile).
 
 ## Not verified
 
-- A setup in Git Bash or WSL in the live app (the live walks ran Windows PowerShell and cmd; Git Bash and WSL ran in the core's tests).
+- A setup in Git Bash or WSL in the live app (the live walks ran Windows PowerShell and cmd; Git Bash and WSL ran in the core's tests). The live walk before the review fixes ran its setup in Windows PowerShell with a line without `&&`; that shell now gives way to cmd, which the core's tests run.
 - pwsh 7 (not installed here); macOS and Linux (typed errors only); a screen reader.
