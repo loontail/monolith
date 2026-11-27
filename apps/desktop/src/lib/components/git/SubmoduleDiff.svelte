@@ -24,10 +24,12 @@
   });
 
   function show(): void {
-    if (!projectId || !own) return;
-    git.pick(projectId, own.id);
-    const repo = git.repo(own.id);
-    if (repo) openRepo(projectId, repo);
+    // Picking it closes this view: what it showed is read before.
+    const [project, target] = [projectId, own];
+    if (!project || !target) return;
+    git.pick(project, target.id);
+    const repo = git.repo(target.id);
+    if (repo) openRepo(project, repo);
   }
 </script>
 
