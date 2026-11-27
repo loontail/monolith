@@ -126,3 +126,18 @@ Flaky under load, each passed alone three times (recorded, not changed):
 - `monolith-workspace` `tests/watch.rs` `batches_are_throttled_and_bursts_collapse_to_folders` ("no collapsed batch": the 3000 writes took 14 s, so no 100 ms window held more than 256 paths); the second time after SH-4's report.
 - `lib/browser/pane.dom.test.ts` "hides the window after 150 ms without a picture": the click took longer than the 150 ms cap, so the slot was already hidden when the test looked.
 - `lib/components/browser/face.dom.test.ts` "maps Block and Allow, with Remember, to the four answers": 5 s timeout (seen once before, above).
+
+## Integration on main 87b37bc0
+
+Merged `main` c4643684 (BR-4) and 87b37bc0 (STATUS only). One conflict:
+
+- `ui-debt.json`: both sides deleted files from the list (BR-4 `LinkDialog` and `browser/BrowserProfiles`, this package the four `components/activity` files): none of them stays, `max` is 55.
+
+`scripts/ui/live.mjs` merged by itself (BR-4's browser scenes beside `live-agents` and `live-workflows`). BR-4 touched no file of this package's components or store; `bindings.ts` is main's.
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop` | 659 passed (bindings up to date) |
+| `pnpm -C apps/desktop test` | 2941 and 93 passed |
+| `node --test scripts/*.test.mjs` | 79 passed |
