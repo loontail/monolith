@@ -39,7 +39,7 @@ export const REQUEST_TIMEOUT_MS = 30000;
 /** What a server asked to show is kept to this many messages, newest last. */
 export const MESSAGES_KEPT = 50;
 
-/** A `window/showMessageRequest`: kept for Output, never put on screen by itself. */
+/** A `window/showMessage` or `window/showMessageRequest`: kept for Output, never put on screen by itself. */
 export interface ServerMessage {
   /** LSP's MessageType: 1 error, 2 warning, 3 info, 4 log. */
   type: number;
@@ -133,6 +133,13 @@ export class LspServer {
       notificationHandlers: {
         // Server messages are content: not echoed to the console (brief §9.5).
         'window/logMessage': () => true,
+        // Kept for Output, never put on screen by itself (2.15: no popup without a click behind it);
+        // lsp-client's own handler would open a panel over the first editor.
+        'window/showMessage': (_client, params: { type?: unknown; message?: unknown } | null) => {
+          if (typeof params?.message === 'string')
+            this.said(typeof params.type === 'number' ? params.type : 3, params.message);
+          return true;
+        },
         'textDocument/publishDiagnostics': (_client, params: PublishDiagnosticsParams) => {
           // What this client delivers itself (the server's pushed and pulled lists together) goes on
           // to lsp-client's own handler, which marks the open editor.

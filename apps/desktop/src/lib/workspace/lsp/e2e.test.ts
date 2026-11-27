@@ -493,6 +493,16 @@ suite('fake-lsp end to end', () => {
     expect(w.opened).toEqual([]);
   });
 
+  it('keeps what the server asks to show for its Output, and puts nothing over the editor', async () => {
+    const w = await start();
+    const view = mainView(w);
+    w.server.client.notification('fake/say', { type: 1, message: 'Failed to discover workspace' });
+    await until('the message', () => w.server.messages.length === 1);
+    expect(w.server.messages).toEqual([{ type: 1, text: 'Failed to discover workspace' }]);
+    expect(view.dom.querySelector('.cm-panel, .cm-lsp-message')).toBeNull();
+    expect(w.notes).toEqual([]);
+  });
+
   it('restarts once by itself after a crash, then waits for Restart', async () => {
     const w = await start(['--crash-on-open'], []);
     const path = join(dir, 'src', 'main.rs');

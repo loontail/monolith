@@ -33,8 +33,9 @@
 //!
 //! Test hooks: the request `fake/echo` answers its params; `fake/state` answers what the
 //! server saw (the last `didOpen`'s length, the answers to its own requests, the open URIs);
-//! the notifications `fake/crash` and `fake/stderr` exit with 3 and write to stderr. A
-//! document containing `CRASH_NOW` also ends the server with 3.
+//! the notifications `fake/crash` and `fake/stderr` exit with 3 and write to stderr, and
+//! `fake/say` sends its params back as a `window/showMessage`. A document containing
+//! `CRASH_NOW` also ends the server with 3.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Write};
@@ -657,6 +658,10 @@ impl Server {
             "fake/crash" => return Flow::Exit(3),
             "fake/stderr" => {
                 eprintln!("{}", params["text"].as_str().unwrap_or_default());
+                return Flow::Go;
+            }
+            "fake/say" => {
+                send(out, &json!({ "jsonrpc": "2.0", "method": "window/showMessage", "params": params }));
                 return Flow::Go;
             }
             _ => Err((-32601, format!("fake-lsp does not handle {method}"))),
