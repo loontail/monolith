@@ -237,6 +237,36 @@ describe('Projects', () => {
     ]);
     await projects.rename('billing-api', 'billing-api', true);
   });
+
+  it('a rename the core refuses when the focus left the field keeps it open and says why', async () => {
+    await openProjects('billing-api');
+    await projectMenu('Rename');
+    const field = (await there('[data-detail-head] input')) as HTMLInputElement;
+    // The folder stays under the name while it is renamed.
+    expect($('[data-detail-head]').textContent).toContain('C:\\work\\billing-api');
+    core.projectRename.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', message: 'disk full' },
+    });
+    field.value = 'billing core';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+    field.blur();
+    await settle();
+    expect(core.projectRename).toHaveBeenCalledExactlyOnceWith('billing-api', 'billing core');
+    expect($('[data-detail-head] [role="alert"]').textContent).toBe('Not saved: disk full');
+    expect(($('[data-detail-head] input') as HTMLInputElement).value).toBe('billing core');
+    expect($('[data-detail-head]').textContent).not.toContain('C:\\work\\billing-api');
+    // The next change takes what was wrong away, and the folder is back under the name.
+    field.value = 'billing';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(all('[data-detail-head] [role="alert"]')).toHaveLength(0);
+    expect($('[data-detail-head]').textContent).toContain('C:\\work\\billing-api');
+    field.focus();
+    await press('Escape');
+    expect($('[data-detail-head] h3').textContent).toBe('billing-api');
+  });
 });
 
 describe('Editor and terminal', () => {

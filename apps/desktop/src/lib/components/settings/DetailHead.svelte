@@ -1,10 +1,12 @@
 <script lang="ts">
   // The head of a thing in Settings (accounts-settings.md 2.1): its picture, its name and what it is,
-  // and a menu. A path is copied with a click. Renaming puts a field in the place of the name: Enter
-  // or leaving it saves, Esc keeps the old one, and what is wrong with the new one stands below.
-  // After Enter or Esc the focus goes back to what started it (the list's row, or the menu's button).
+  // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
+  // Renaming edits the name in place, at its size, the line under it staying: Enter or leaving it
+  // saves, Esc keeps the old one. What is wrong with the new one, or why it was not saved, stands in
+  // the place of that line, and the field stays open with it, also when the focus left it. After Enter
+  // or Esc the focus goes back to what started it (the list's row, or the menu's button).
   import { tick, type Snippet } from 'svelte';
-  import { IconButton, Input, Menu, Pressable } from '$lib/components/ui';
+  import { fullText, IconButton, Input, Menu, Pressable } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -105,10 +107,14 @@
     }
   }
 
-  /** Leaving the field saves it; a name that cannot be is given up. */
-  async function leave(): Promise<void> {
-    await save(false);
-    if (problem !== null && !saving) close(false);
+  /** Leaving the field saves it; a name that cannot be, or was not, keeps the field and says why. */
+  function leave(): void {
+    void save(false);
+  }
+
+  function edited(): void {
+    // What was wrong is said until the next change.
+    problem = null;
   }
 
   async function copy(): Promise<void> {
@@ -126,9 +132,12 @@
   <span class="flex shrink-0">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
+      <!-- The name's own size and height, a line under it: nothing below moves. -->
       <Input
         bind:ref={field}
         bind:value
+        bare="line"
+        size="page"
         maxlength={rename.max}
         spellcheck={false}
         disabled={saving}
@@ -136,23 +145,33 @@
         aria-label={t('settings.state.name')}
         aria-describedby={problem === null ? undefined : `${id}-problem`}
         {onkeydown}
-        onblur={() => void leave()}
+        oninput={edited}
+        onblur={leave}
       />
-      {#if problem !== null}
-        <span id="{id}-problem" class="text-label text-error" role="alert">{problem}</span>
+      <!-- The line under the name keeps its height; what is wrong takes its place. -->
+      {#if problem !== null || sub !== undefined}
+        <div class="grid min-h-[1lh] min-w-0 items-center">
+          {#if problem !== null}
+            <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
+          {:else}
+            <span class={['min-w-0 truncate text-muted', mono && 'font-mono text-code']} use:fullText>
+              {sub}
+            </span>
+          {/if}
+        </div>
       {/if}
     {:else}
-      <h3 class="min-w-0 truncate text-page">{title}</h3>
+      <h3 class="min-w-0 truncate text-page" use:fullText>{title}</h3>
       {#if sub !== undefined && mono}
         <Pressable
-          class="min-w-0 truncate text-left font-mono text-code text-muted select-text over:text-fg"
+          class="flex min-w-0 text-left font-mono text-code text-muted select-text over:text-fg"
           aria-label="{t('ui.copy')}: {sub}"
           onclick={() => void copy()}
         >
-          {copied ? t('ui.copied') : sub}
+          <span class="min-w-0 truncate" use:fullText={sub}>{copied ? t('ui.copied') : sub}</span>
         </Pressable>
       {:else if sub !== undefined}
-        <span class="min-w-0 truncate text-muted">{sub}</span>
+        <span class="min-w-0 truncate text-muted" use:fullText>{sub}</span>
       {/if}
     {/if}
   </div>

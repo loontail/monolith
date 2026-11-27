@@ -101,7 +101,9 @@
   async function rename(id: string, label: string): Promise<string | null> {
     const refused = await accounts.rename(id, label);
     if (refused === null) return null;
-    return refused.code === 'labelTaken' ? t('account.label.takenHere') : refused.message;
+    return refused.code === 'labelTaken'
+      ? t('account.label.takenHere')
+      : t('settings.state.notSaved', { reason: refused.message });
   }
 
   const from = (rule: OrgRule): string =>

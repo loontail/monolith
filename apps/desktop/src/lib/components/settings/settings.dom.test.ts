@@ -788,6 +788,50 @@ describe('a list and the thing chosen in it', () => {
     expect($('[data-detail-head] h3').textContent).toBe('Omega');
   });
 
+  it('leaving the field saves; a name that is wrong or was refused keeps the field and says why', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    tabs()[0]?.focus();
+    await press('F2');
+    const field = () => $('[data-detail-head] input') as HTMLInputElement;
+    const type = async (text: string) => {
+      field().value = text;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    };
+    const leave = async () => {
+      field().focus();
+      field().blur();
+      await settle();
+    };
+    const alert = () => all('[data-detail-head] [role="alert"]').map((el) => el.textContent);
+    await type('taken');
+    await leave();
+    expect([alert(), field().value]).toEqual([['Taken'], 'taken']);
+    expect(seen).not.toContain('save taken');
+    await type('locked');
+    expect(alert()).toEqual([]);
+    await leave();
+    expect([alert(), field().value, seen.at(-1)]).toEqual([['The disk is full'], 'locked', 'save locked']);
+    await type('Omega');
+    await leave();
+    expect([all('[data-detail-head] input'), $('[data-detail-head] h3').textContent]).toEqual([[], 'Omega']);
+  });
+
+  it('a name or a path that is cut shows whole on hover', async () => {
+    const long = 'Alpha of the western office team and of the shared libraries';
+    show(Things, { log, things: [{ id: 'a', name: long }] });
+    await settle();
+    const h3 = $('[data-detail-head] h3');
+    const path = $('[data-detail-head] button span');
+    for (const el of [h3, path]) {
+      vi.spyOn(el, 'scrollWidth', 'get').mockReturnValue(600);
+      vi.spyOn(el, 'clientWidth', 'get').mockReturnValue(300);
+      el.dispatchEvent(new PointerEvent('pointerenter'));
+    }
+    expect([h3.title, path.title]).toEqual([long, 'C:\\things\\a']);
+  });
+
   it('says what is missing: nothing yet, or why the list could not be read', async () => {
     show(Things, { log, things: [] });
     await settle();

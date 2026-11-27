@@ -4,6 +4,7 @@
   // A line of text to type (design-system.md 2.10). `--field` is the ground: `card`, in popovers
   // `ground`. The focus is the border, without an outline. `bare`: without a box, in a strip that is
   // the field; `bare="line"`: without a box among other controls, the focus a line under the text.
+  // `size="page"` with `bare="line"`: a page's title edited in place, at its size and height.
   const look = tv({
     base: 'flex w-full min-w-0 cursor-text items-center border border-line-strong bg-(--field) text-fg transition-colors has-[input:focus]:border-fg has-[input:disabled]:opacity-45',
     variants: {
@@ -11,6 +12,7 @@
         md: 'h-8 gap-[9px] rounded-md px-[11px] text-base',
         sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base',
         xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row',
+        page: 'h-[1.2em] gap-2 rounded-md px-[11px] text-page',
       },
       bare: {
         true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent',
