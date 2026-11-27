@@ -161,6 +161,8 @@ impl Git {
         let there: Vec<&IndexEntry> = all
             .iter()
             .filter(|e| e.stage == 0 && names.get(&e.path.to_lowercase()).is_some_and(|n| *n > 1))
+            // A file's content: a link or a submodule is no file to hash.
+            .filter(|e| matches!(e.mode.as_str(), "100644" | "100755"))
             .filter(|e| asked.contains(e.path.as_str()) && dir.join(native_path(&e.path)).is_file())
             .collect();
         if there.is_empty() {
