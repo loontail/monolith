@@ -336,8 +336,9 @@ export function hiddenFocus(page) {
 
 /**
  * What axe-core finds of serious or critical impact (design-system.md 8, DS-4), with all of its
- * rules: one line per rule and element. Its source is evaluated over CDP, which the page's CSP does
- * not hold; it changes nothing in the page but a global `axe`.
+ * rules: one line per rule and element. Under forced colours the system paints text and ground, so
+ * axe's colour contrast says nothing there and is left out. Its source is evaluated over CDP, which
+ * the page's CSP does not hold; it changes nothing in the page but a global `axe`.
  * @param {import('playwright-core').Page} page
  * @param {string} source axe-core's `axe.min.js`
  * @returns {Promise<string[]>}
@@ -345,7 +346,9 @@ export function hiddenFocus(page) {
 export async function axeFindings(page, source) {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(source);
   return page.evaluate(async () => {
-    const { violations } = await window.axe.run(document, { resultTypes: ['violations'] });
+    const forced = matchMedia('(forced-colors: active)').matches;
+    const rules = forced ? { 'color-contrast': { enabled: false } } : {};
+    const { violations } = await window.axe.run(document, { resultTypes: ['violations'], rules });
     return violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .flatMap((v) => v.nodes.map((n) => `${v.impact} ${v.id}: ${n.target.join(' > ').slice(0, 140)} (${v.help})`));
