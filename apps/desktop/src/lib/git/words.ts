@@ -2,6 +2,7 @@
 // one action, what runs, what Undo takes back, what a tool will do and why it cannot.
 
 import type { FileStatus } from '$lib/components/ui';
+import { gitProfiles } from '$lib/git-profiles';
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type {
   ConflictKind,
@@ -157,7 +158,9 @@ export function failureText(
   };
   const theBranch = branchOf(op) ?? detail?.brief.head.branch;
   return t(FAILURES[code].text, {
-    profile: detail?.identity.name || unknown('git.fail.thisProfile', 'profile'),
+    // A host is connected to a Git profile, not to the person its commits name.
+    profile:
+      gitProfiles.view(detail?.identity.profileId)?.label || unknown('git.fail.thisProfile', 'profile'),
     host: subject ?? detail?.identity.remote?.host ?? unknown('git.fail.theHost', 'host'),
     remote:
       detail?.push?.remote ??

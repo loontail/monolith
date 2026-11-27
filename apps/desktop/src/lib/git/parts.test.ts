@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { longAge, shortAge } from '$lib/age';
+import { gitProfiles } from '$lib/git-profiles';
+import type { GitProfileView } from '$lib/git-profiles/contract';
 import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
@@ -274,7 +276,7 @@ describe('the words of Git (5.6)', () => {
   it('names what it does not know with a capital only where the sentence starts with it', () => {
     const repo = { detail: repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) }), view: repoView() };
     expect(failureText(fail('authNeeded'), { op: 'push' }, repo)).toBe(
-      'Sam Reed is not signed in to the host.',
+      'This Git profile is not signed in to the host.',
     );
     expect(failureText(fail('hostUnreachable'), { op: 'fetch', remote: null }, repo)).toBe(
       'The host could not be reached.',
@@ -283,6 +285,23 @@ describe('the words of Git (5.6)', () => {
       'The host did not accept the sign-in of this Git profile.',
     );
     expect(failureText(fail('readOnly'), null, null)).toBe('A file cannot be written.');
+  });
+
+  it('names the Git profile a sign-in belongs to, not the author of its commits', () => {
+    gitProfiles.profiles = [{ id: 'work', label: 'Work' } as GitProfileView];
+    const identity = repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' });
+    const repo = { detail: repoDetail({ identity }), view: repoView() };
+    const host = { subject: 'github.work.example' };
+    expect(failureText(fail('authNeeded', host), { op: 'push' }, repo)).toBe(
+      'Work is not signed in to github.work.example.',
+    );
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to Work.',
+    );
+    gitProfiles.profiles = [];
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to this Git profile.',
+    );
   });
 
   it('says what runs for every operation, without a hole', () => {
