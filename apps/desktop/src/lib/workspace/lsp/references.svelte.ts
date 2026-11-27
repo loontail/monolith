@@ -24,14 +24,20 @@ export class ReferenceList {
   status = $state<ReferenceStatus>('idle');
   /** Why it failed: the server's words (text, never markup). */
   error = $state<string | null>(null);
+  /** The same search again (the list's Try again), while there is one. */
+  again = $state.raw<(() => void) | null>(null);
   #run = 0;
 
-  /** A new search began; its answer is taken only with the number this returns. */
-  looking(title: string): number {
+  /**
+   * A new search began; its answer is taken only with the number this returns. `again` runs it once
+   * more.
+   */
+  looking(title: string, again: (() => void) | null = null): number {
     this.title = title;
     this.items = [];
     this.status = 'looking';
     this.error = null;
+    this.again = again;
     return ++this.#run;
   }
 
@@ -54,6 +60,7 @@ export class ReferenceList {
     this.items = [];
     this.status = 'idle';
     this.error = null;
+    this.again = null;
   }
 }
 

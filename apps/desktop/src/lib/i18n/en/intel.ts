@@ -69,9 +69,7 @@ export const intel = area(['intel.', 'lsp.', 'problems.', 'references.'], {
   'problems.outside': 'This file is outside the project’s folders.',
 
   'references.panel': 'References',
-  'references.of': 'References of {name}',
-  'references.looking': 'Looking for references',
-  'references.none': 'No references found.',
-  'references.empty': 'Press Shift+F12 on a name in a file to list its references.',
+  'references.looking': 'Looking',
+  'references.none': 'No references.',
   'references.failed': 'The language server did not answer: {reason}',
 });

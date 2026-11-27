@@ -428,6 +428,24 @@ describe('the references of a name (Shift+F12)', () => {
     await first;
     expect([references.title, references.status, references.items]).toEqual(['new', 'done', []]);
   });
+
+  it('Try again asks the server once more, for the same name', async () => {
+    const clients = setup();
+    fakes.disk.set('c:\\proj\\main.rs', 'fn main() { helper(); }');
+    let asks = 0;
+    await clients.references({ kind: 'project', id: 'p1' }, 'helper', async () => {
+      asks++;
+      if (asks === 1) throw new Error('request timed out');
+      return [{ uri: 'file:///C:/proj/main.rs', range: at(0, 12, 18) }];
+    });
+    expect(references.status).toBe('failed');
+    references.again?.();
+    for (let i = 0; i < 5; i++) await tick();
+    expect([asks, references.title, references.status]).toEqual([2, 'helper', 'done']);
+    expect(references.items.map((r) => [r.target.path, r.line])).toEqual([['main.rs', 1]]);
+    references.clear();
+    expect(references.again).toBeNull();
+  });
 });
 
 describe('a language that is switched', () => {

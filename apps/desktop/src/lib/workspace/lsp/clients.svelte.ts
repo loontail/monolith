@@ -569,7 +569,7 @@ export class LspClients {
    * other files are read for the list.
    */
   async references(scope: WsScope, title: string, ask: () => Promise<Location[] | null>): Promise<void> {
-    const run = references.looking(title);
+    const run = references.looking(title, () => void this.references(scope, title, ask));
     layout.openPanel('files', { list: 'references' });
     let found: Location[] | null;
     try {
