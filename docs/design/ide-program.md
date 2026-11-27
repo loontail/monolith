@@ -1,5 +1,7 @@
 # IDE program: from previews to a full editor
 
+*Note, 2026-11-27:* the program's packages have landed or were superseded by the redesign, whose specs own these areas now: [redesign/files-editor.md](redesign/files-editor.md) (files, editor, viewers, language servers), [redesign/shell.md](redesign/shell.md) (the layout) and [redesign/git.md](redesign/git.md). The plan is kept for the user's answers U1-U5 and the reasons it records.
+
 Date: 2026-11-24. Status: plan, planning only, no product code. Revision 2 (branch `task/ide-program-2`) records the user's answers to U1-U5 (§5). It adds W4-12, the language-server manager, and makes W3-13, W3-14 and W3-15 ready to dispatch.
 
 The user's request (2026-11-24, translated): the app should literally become an IDE, with a full code editor and the rest, so that no third-party IDE is ever needed, and it should support as many file types as possible.

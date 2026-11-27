@@ -231,7 +231,7 @@ Answers marked REAL come from the one real structured chat read for protocol.md 
 - Not done: bypass (constraint 7 needs Monolith worktrees first; the mode menu shows it disabled), fast mode (the CLI wants an SDK opt-in, `fast_mode_disabled_reason: sdk_opt_in_required`, and it bills usage credits: left out until that is decided), `--thinking-display summarized` (E1, unverified flag).
 
 ## 10. W2-00a corrections (protocol.md S1-S5)
-Text changes only; no code changed with them. New events of later work packages are documented in the per-area design docs (`activity.md`, `extensions.md`, `worktrees.md`, `accounts.md`, `policy.md`, `workspace.md`, `browser.md`), not in §2.
+Text changes only; no code changed with them. New events of later work packages are documented in the per-area design docs (`activity.md`, `extensions.md`, `worktrees.md`, `accounts.md`, `policy.md`, `browser.md`; files and the editor in `redesign/files-editor.md`), not in §2.
 - S1, §1 Handshake and §2 `vendorSessionStarted`: `system/init` comes per turn, after each user message (the first one included), not at startup or once per process. An error answer to `initialize` marks the process ready; a process that does not answer is ready only at the first message's init, so the send waits up to `chat_ready_wait` and then writes. fake-claude still sends init once, at startup by default (W2-01).
 - S2, §2 `vendorSessionStarted`: `effort` is absent from init in `-p`; the applied effort comes from `settingsReported`.
 - S3, §3: the `can_use_tool` flags are `default_to_no` and `suppress_always_allow_rule` on the wire; the code reads both spellings; card payload names stay camelCase.
