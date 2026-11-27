@@ -179,6 +179,10 @@
         {/each}
       {/each}
     {/if}
+    {#if status && !blocking && !leave}
+      <!-- A trust also starts the language servers that are on (files-editor.md 2.15, ADR 0020). -->
+      <p class="text-label text-muted" data-trust-servers>{t('trust.languageServers')}</p>
+    {/if}
     {#if prompt.error && status}
       <p class="text-label text-error select-text" role="alert">
         {t(leave ? 'trust.revokeError' : 'trust.error', { message: prompt.error.message })}

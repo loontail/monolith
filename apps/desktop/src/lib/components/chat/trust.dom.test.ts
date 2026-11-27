@@ -75,6 +75,8 @@ describe('the trust gate', { timeout: 20_000 }, () => {
     release?.(ok(status('fp1', 'lint.cmd')));
     await settle();
     expect($('[data-trust-dialog]').textContent).toContain('lint.cmd');
+    // A trust starts the language servers that are on too, and the dialog says so (ADR 0020).
+    expect($('[data-trust-servers]').textContent).toContain('can run this folder’s code');
     expect(accept().disabled).toBe(true);
     await trusted(accept());
     expect(accepted).not.toHaveBeenCalled();
