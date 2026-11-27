@@ -54,6 +54,12 @@ export const intel = area(['intel.', 'lsp.', 'problems.'], {
   'lsp.msg.startFailed': '{server} did not start: {reason}',
   'lsp.rename.label': 'Rename to',
   'lsp.rename.preview': 'Preview',
+  // lsp-client's own words (EditorState.phrases): a failed F12, Ctrl+F12, Shift+Alt+F or signature
+  // help says so in a line under the text, after the user's key; the server's reason follows.
+  'lsp.client.definitionFailed': 'Go to definition failed',
+  'lsp.client.formatFailed': 'Format failed',
+  'lsp.client.signatureFailed': 'Signature help failed',
+  'lsp.client.close': 'Close',
 
   'problems.error': 'Error',
   'problems.warning': 'Warning',

@@ -1,9 +1,9 @@
-import { Text } from '@codemirror/state';
+import { EditorState, Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { applyPlan, bufferChanges, type EditHost, type Resolved, planEdit } from './edits';
-import { placesOf } from './features';
+import { clientPhrases, placesOf } from './features';
 import { servedLanguage } from './languages';
 import { displayOf, itemOf, ProblemsStore } from './problems.svelte';
 import { applyTextEdits, lineStarts, offsetAt, ResponseError } from './protocol';
@@ -395,5 +395,17 @@ describe('references', () => {
     }));
     const target: TabTarget = { scope: { kind: 'project', id: 'p' }, base: 'C:\\proj', path: 'a.rs' };
     expect(await placesOf(many, async () => target)).toHaveLength(2000);
+  });
+});
+
+// ---- lsp-client's own words ----
+
+describe('what lsp-client says itself', () => {
+  it('is said in the app’s words', () => {
+    const state = EditorState.create({ extensions: clientPhrases() });
+    expect(state.phrase('Find definition failed')).toBe('Go to definition failed');
+    expect(state.phrase('Formatting request failed')).toBe('Format failed');
+    expect(state.phrase('Signature request failed')).toBe('Signature help failed');
+    expect(state.phrase('close')).toBe('Close');
   });
 });
