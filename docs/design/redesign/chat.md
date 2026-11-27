@@ -405,7 +405,7 @@ Archive: at once; the strip shows New chat of that project (shell 2.3); notice "
 
 Automatic archive: void (plan R29); chats are archived only by the user. Was: chats not used for `chat.archiveAfterDays` (30; 7, 30, 90, Never) archive at start and once a day: not in the strip, no process, no open card, no terminal. The first pass that archives anything pushes one notice "{n} chats older than 30 days were archived" with Undo; later passes are silent, Search finds them.
 
-Delete: `ConfirmDialog alert` "Delete this chat?", text "{agent} keeps its own copy for {n} days." (when known), `danger` "Delete". A failure stays in the dialog.
+Delete: `ConfirmDialog alert` "Delete this chat?", text "{agent} keeps its own copy of the conversation until its cleanup removes it.", `danger` "Delete". A failure stays in the dialog. The number of days is not said: it is the CLI's effective `cleanupPeriodDays`, which a managed policy may set over Monolith's pin, and Monolith reads no managed value.
 
 ### 2.16 Trust, bypass, branch
 
