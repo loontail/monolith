@@ -66,7 +66,7 @@ export function defaultAppAllows(name: string): Promise<boolean> {
   return known;
 }
 
-/** Opens `path` of `root` in `target`: the user's click. Failures become a notice. */
+/** Opens `path` of `root` in `target`: the user's click. Failures become an error notice. */
 export async function openWith(
   root: Pick<RootInfo, 'id'>,
   path: string,
@@ -79,7 +79,7 @@ export async function openWith(
     if (r.status === 'ok') return true;
     const code = r.error.code ?? '';
     notices.push(
-      'info',
+      'error',
       code === 'executable'
         ? t('paths.open.executable')
         : code === 'notInstalled'
@@ -89,17 +89,17 @@ export async function openWith(
             : t('paths.open.failed'),
     );
   } catch {
-    notices.push('info', t('paths.open.failed'));
+    notices.push('error', t('paths.open.failed'));
   }
   return false;
 }
 
-/** Puts `text` on the clipboard (the user's click); a notice when it is refused. */
+/** Puts `text` on the clipboard (the user's click); an error notice when it is refused. */
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     notices.push('info', i18n.t('paths.copied'));
   } catch {
-    notices.push('info', i18n.t('paths.copyFailed'));
+    notices.push('error', i18n.t('paths.copyFailed'));
   }
 }

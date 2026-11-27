@@ -75,6 +75,6 @@ export async function copyPicture(picture: Picture): Promise<void> {
     ]);
     notices.push('info', t('paths.copied'));
   } catch {
-    notices.push('info', t('paths.copyFailed'));
+    notices.push('error', t('paths.copyFailed'));
   }
 }
