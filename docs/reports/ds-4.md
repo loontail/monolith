@@ -67,3 +67,9 @@ Reviewers' findings and what became of them:
 ## Not verified
 
 The PDF and 3D pages over real files in Fog (the dev mocks' files are not on disk; DS-1 checked them in both themes); a real screen reader; Windows high contrast and 200 % scaling in the running app.
+
+## Landing gate on main 2f789431
+
+The review round's commits stood on a detached HEAD ahead of `task/ds-4` (`f5a24b9d`); the branch was moved forward to them (`d74b0a75`), nothing was rewritten. `main` 2f789431 was already merged (`git merge main`: already up to date): no conflicts, nothing uncommitted, no Rust or IPC change on the branch (`bindings.ts` as main has it), store migrations `0001` and `0003` to `0008` and the ADR numbers without a double, the old product name nowhere in the tree.
+
+- Full `check.ps1` on `d74b0a75`: 12 passed, 0 failed, 0 skipped in 844 s (cargo-test 615 s, 2,420 Rust tests; js-test 3,090 in 255 files and the viewers' 93; script-test 76; npm-licenses with axe-core 4.14.0 (MPL-2.0); plugin-validate with claude 2.1.331). No flaky test this round.
