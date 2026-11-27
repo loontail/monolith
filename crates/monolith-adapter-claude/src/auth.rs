@@ -5,19 +5,17 @@
 //! cwd, never from credential or account files (hard constraint 2). `auth status` takes
 //! part in token refresh and may create `.claude.json`, so it is never killed on a short
 //! timeout ([`AUTH_STATUS_TIMEOUT`], no kill) and runs at most once per profile at a time
-//! ([`ProfileLocks`]). The documented JSON fields are `loggedIn`, `authMethod`
+//! (under the profile's CLI lock, [`crate::locks`]). The documented JSON fields are `loggedIn`, `authMethod`
 //! (`none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper`, `third_party`),
 //! `configDirectory` (2.1.268+) and `loginExpiresAt` (2.1.318+, or null); `subscriptionType` is
 //! taken as a plan's plain word and nothing else (`stream::plan_of`); unknown fields are ignored.
 //! Its output is hostile text: nothing from it is logged.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use monolith_core::{AuthStatus, ProfileId, Timestamp};
+use monolith_core::{AuthStatus, Timestamp};
 use serde_json::Value;
 
 use crate::env::ChildEnv;
@@ -139,24 +137,6 @@ pub fn parse_auth_report(stdout: &str, exit_code: Option<i32>) -> Result<AuthRep
         .filter(|e| e.contains('@') && e.len() <= 320)
         .map(|e| AccountEmail(e.to_string()));
     Ok(AuthReport { status, email })
-}
-
-/// Serializes short CLI commands per profile (`auth status` is a writer, B2 CLN-19).
-#[derive(Debug, Default)]
-pub struct ProfileLocks {
-    locks: Mutex<HashMap<ProfileId, Arc<Mutex<()>>>>,
-}
-
-impl ProfileLocks {
-    /// Runs `f` while holding the profile's lock.
-    pub fn with_lock<T>(&self, profile: &ProfileId, f: impl FnOnce() -> T) -> T {
-        let lock = match self.locks.lock() {
-            Ok(mut map) => map.entry(profile.clone()).or_default().clone(),
-            Err(poisoned) => poisoned.into_inner().entry(profile.clone()).or_default().clone(),
-        };
-        let _guard = lock.lock().unwrap_or_else(|p| p.into_inner());
-        f()
-    }
 }
 
 /// Parses `auth status` JSON output, tolerating leading non-JSON lines and unknown fields.
@@ -521,28 +501,5 @@ mod tests {
             auth_status(&runner, exe, &env, Path::new(r"C:\work")),
             Err(AuthError::StillRunning(AUTH_STATUS_TIMEOUT))
         );
-    }
-
-    #[test]
-    fn profile_locks_serialize_per_profile() {
-        let locks = Arc::new(ProfileLocks::default());
-        let counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let max = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let mut threads = Vec::new();
-        for _ in 0..4 {
-            let (locks, counter, max) = (locks.clone(), counter.clone(), max.clone());
-            threads.push(std::thread::spawn(move || {
-                locks.with_lock(&ProfileId::new("ab12cd34"), || {
-                    let now = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-                    max.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
-                    std::thread::sleep(Duration::from_millis(10));
-                    counter.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                })
-            }));
-        }
-        for t in threads {
-            t.join().unwrap();
-        }
-        assert_eq!(max.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

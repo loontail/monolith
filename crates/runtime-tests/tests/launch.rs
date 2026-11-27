@@ -207,12 +207,14 @@ async fn resume_runs_only_assigned_or_verified_conversations() {
     }
 
     // With a transcript in the profile's own projects folder (as after `/clear`) the id
-    // becomes resumable, and so does the transcript path.
+    // becomes resumable; a path never is, not even that transcript's.
     let own = own_projects.join(format!("{forged}.jsonl"));
     std::fs::write(&own, b"{}\n").unwrap();
     assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(forged.as_str()));
-    let (target, key) = h.adapter.check_resume_target(&own.display().to_string(), &session, &profile).unwrap();
-    assert_eq!((target, key), (own.display().to_string(), forged.clone()));
+    let (target, key) = h.adapter.check_resume_target(&forged, &session, &profile).unwrap();
+    assert_eq!((target, key), (forged.clone(), forged.clone()));
+    let path = h.adapter.check_resume_target(&own.display().to_string(), &session, &profile).unwrap_err();
+    assert_eq!(path.code(), "invalid", "{path}");
 }
 
 /// Start in the Context panel (`wake`, context-tools.md 6.7): the launch of a send without the

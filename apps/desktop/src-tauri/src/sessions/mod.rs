@@ -318,7 +318,10 @@ async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream)
             batch.into_iter().map(|e| persist(&rt2, &live2, e)).collect::<Vec<_>>()
         })
         .await
-        .unwrap_or_default();
+        .unwrap_or_else(|e| {
+            tracing::error!(session = %live.id, error = %e, "a batch of the chat's events was lost");
+            Vec::new()
+        });
         live.send_timeline(&stored);
         // A move the CLI refused at its first launch is taken back (6.6.5, plan R11).
         if stored.iter().any(|e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed") {
@@ -408,31 +411,15 @@ fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::
 
 #[cfg(test)]
 mod tests {
-    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
-    fn production_sources() -> Vec<(String, String)> {
-        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") {
-                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
-                    out.push((path.display().to_string(), code));
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
-        out
-    }
+    use crate::source_scan::production_sources;
 
     /// Hard constraint 4: everything that writes to a chat's CLI (or creates the proof of a
     /// user action, `UserAction::clicked`) is called only from a `#[tauri::command]`
     /// handler, i.e. from the user's action in the window (`app_quit` is the user's
-    /// confirmed quit), or from a function that is handed that proof (`&UserAction`, which
-    /// only `UserAction::clicked` makes and nothing copies). The adapter's
-    /// `user_actions_come_only_from_user_entry_points` pins the other half.
+    /// confirmed quit), or from a function that is handed that proof (a `UserAction`, by
+    /// reference or moved in, which only `UserAction::clicked` makes and nothing copies). The
+    /// adapter's `user_actions_come_only_from_user_entry_points` pins the other half. The scan
+    /// sees every production line, also after a test item near the top of a file.
     #[test]
     fn user_actions_come_only_from_click_handlers() {
         let guarded = [
@@ -493,6 +480,7 @@ mod tests {
         ];
         let sources = production_sources();
         let mut seen = 0;
+        let mut after_a_test_item = false;
         for (path, code) in &sources {
             let lines: Vec<&str> = code.lines().collect();
             for (i, line) in lines.iter().enumerate() {
@@ -513,7 +501,7 @@ mod tests {
                     .any(|l| l == "#[tauri::command]");
                 // Its signature, up to the body: a function handed the proof of the click.
                 let end = (at..lines.len()).find(|&j| lines[j].trim_end().ends_with('{')).unwrap_or(at);
-                let handed = lines[at..=end].iter().any(|l| l.contains("&UserAction"));
+                let handed = lines[at..=end].iter().any(|l| l.replace("UserAction::", "").contains("UserAction"));
                 let makes = line.contains("UserAction::clicked(");
                 assert!(
                     command || (handed && !makes),
@@ -522,8 +510,13 @@ mod tests {
                     i + 1
                 );
                 seen += 1;
+                if path.contains("git_profiles") && line.contains(".chat.follow_tool_env(") {
+                    after_a_test_item = true;
+                }
             }
         }
         assert!(seen >= 9, "the chat's entry points were found ({seen})");
+        // git_profiles/mod.rs declares a test module near its top: the call below it is seen.
+        assert!(after_a_test_item, "the scan reaches past a test item at the top of a file");
     }
 }

@@ -11,8 +11,9 @@
 //! Approvals use the stdio control protocol (`--permission-prompt-tool stdio`): the CLI
 //! sends `can_use_tool` control requests and Monolith answers with a `control_response`
 //! only from [`ChatSession::answer`], the user's click on the full card (hard constraints
-//! 4, 9 and 11). A card that expires, or that is open when the process ends, is closed
-//! and the call denied; nothing is ever approved by the app. MCP elicitations arrive as
+//! 4, 9 and 11). A card has no expiry: it waits for the user's answer, and one that is open
+//! when the process ends is closed (the CLI denies the call); nothing is ever answered on a
+//! timer, and nothing is ever approved by the app. MCP elicitations arrive as
 //! `elicitation` control requests (W3-07), or, while the plugin still registers it, as its
 //! `Elicitation` hook, and are answered the same way.
 //!
@@ -25,14 +26,16 @@
 //! `mcp_status` on open and every 5 s while a server is pending, [`ChatSession::mcp_view`]). A
 //! model, mode or effort change made while a launch runs waits inside the same call until the
 //! process is ready and then goes out (BT-04); the launch also re-reads the mode and model just
-//! before it builds its arguments. The only other writes are refusals: the denial of a card whose
-//! time ran out and an error reply to a control request Monolith does not serve. The idle
+//! before it builds its arguments. The only other writes are refusals: an error reply to a
+//! control request Monolith does not serve, and the denial of a request that cannot be shown in
+//! full or that arrives (or is open) once the chat's runtime files changed or it hit an
+//! internal error. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -65,6 +68,7 @@ mod choices;
 mod control;
 mod extensions;
 mod init;
+mod input;
 mod interactions;
 mod launch_reads;
 mod lifecycle;
@@ -460,7 +464,8 @@ struct Proc {
     started_at: Timestamp,
     pid: u32,
     child: Arc<PipeChild>,
-    stdin: Mutex<Option<File>>,
+    /// Its stdin ([`input`]): nothing on the async side waits on a pipe write.
+    input: input::Input,
     outgoing: Mutex<HashMap<String, Outgoing>>,
     ready: watch::Sender<bool>,
     exited: watch::Receiver<bool>,
@@ -522,7 +527,7 @@ impl Proc {
             || set(&self.stop_requested)
             || set(&self.idle_exit)
             || set(&self.refused)
-            || lock(&self.stdin).is_none()
+            || !self.input.is_open()
     }
 }
 
@@ -734,25 +739,118 @@ impl ChatShared {
         written
     }
 
-    /// Writes one line to the process's stdin (blocking work off the async runtime).
+    /// Writes one line to the process's stdin ([`ChatShared::deliver`]), no activity of the
+    /// chat; a line still on its way after the wait counts as sent.
     async fn write_quiet(&self, proc: &Arc<Proc>, v: &Value) -> Result<(), CoreError> {
+        let kind = line_kind(v);
+        match self.deliver(proc, v).await? {
+            Delivery::Done(r) => r,
+            Delivery::OnItsWay(written) => {
+                let id = self.id.clone();
+                tokio::spawn(async move {
+                    if let Ok(Err(e)) | Err(e) = written.await.map_err(|_| broken()) {
+                        tracing::debug!(session = %id, kind, error = %e, "a stdin line on its way was not written");
+                    }
+                });
+                Ok(())
+            }
+        }
+    }
+
+    /// Writes a user message's line ([`ChatShared::deliver`]): activity of the chat. One still
+    /// on its way after the wait counts as sent; if its write fails later (the process ended
+    /// first), the message says it was not sent.
+    async fn write_message(self: &Arc<Self>, proc: &Arc<Proc>, v: &Value, item: &str) -> Result<(), CoreError> {
+        let delivered = self.deliver(proc, v).await;
+        lock(&self.state).last_activity = now();
+        match delivered? {
+            Delivery::Done(r) => r,
+            Delivery::OnItsWay(written) => {
+                let shared = Arc::clone(self);
+                let item = item.to_string();
+                tokio::spawn(async move {
+                    if let Ok(Err(_)) | Err(_) = written.await {
+                        shared.publish(vec![not_sent(&shared.id, &item)]);
+                    }
+                });
+                Ok(())
+            }
+        }
+    }
+
+    /// Writes one line without waiting for it (a refusal from the process's own task, which
+    /// must go on reading stdout meanwhile); a failure is only logged.
+    fn write_detached(&self, proc: &Arc<Proc>, v: &Value) {
+        let kind = line_kind(v);
+        let Ok(written) = self.queue_line(proc, v) else { return };
+        let id = self.id.clone();
+        tokio::spawn(async move {
+            if let Ok(Err(e)) | Err(e) = written.await.map_err(|_| broken()) {
+                tracing::debug!(session = %id, kind, error = %e, "a refusal could not be written (the process is gone)");
+            }
+        });
+    }
+
+    /// Queues one line for the process's stdin ([`input`]); refused at once (`notRunning`)
+    /// when the input is closed.
+    fn queue_line(&self, proc: &Arc<Proc>, v: &Value) -> Result<input::Written, CoreError> {
         if let Some(c) = &proc.capture {
             c.stdin(v);
         }
-        let bytes = stream::line(v);
-        let p = Arc::clone(proc);
-        let kind = v.get("type").and_then(Value::as_str).unwrap_or("").to_string();
-        let r = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-            let mut guard = lock(&p.stdin);
-            let stdin = guard.as_mut().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::BrokenPipe))?;
-            stdin.write_all(&bytes)?;
-            stdin.flush()
+        proc.input.send(stream::line(v)).map_err(|e| {
+            tracing::debug!(session = %self.id, kind = line_kind(v), ok = false, "stdin line");
+            not_taking(&e)
         })
-        .await
-        .map_err(|e| CoreError::Io(e.to_string()))?;
-        tracing::debug!(session = %self.id, kind, ok = r.is_ok(), "stdin line");
-        r.map_err(|e| policy("notRunning", format!("the process does not take input any more: {e}")))
     }
+
+    /// Queues one line and waits for its write at most `chat_input_wait`: a CLI that does not
+    /// read (a hung event loop, a long line on a full pipe) holds up no caller. A line still on
+    /// its way goes out when the CLI reads, or is lost with the process, like any line the CLI
+    /// had not read yet.
+    async fn deliver(&self, proc: &Arc<Proc>, v: &Value) -> Result<Delivery, CoreError> {
+        let kind = line_kind(v);
+        let mut written = self.queue_line(proc, v)?;
+        match tokio::time::timeout(self.options.chat_input_wait, &mut written).await {
+            Ok(r) => {
+                let r = r.unwrap_or_else(|_| Err(broken()));
+                tracing::debug!(session = %self.id, kind, ok = r.is_ok(), "stdin line");
+                Ok(Delivery::Done(r.map_err(|e| not_taking(&e))))
+            }
+            Err(_) => {
+                tracing::warn!(session = %self.id, kind, "Claude Code does not read its input; the line is on its way");
+                Ok(Delivery::OnItsWay(written))
+            }
+        }
+    }
+}
+
+/// What became of a line [`ChatShared::deliver`] waited for.
+enum Delivery {
+    Done(Result<(), CoreError>),
+    /// Not written within the wait; the receiver says when it is.
+    OnItsWay(input::Written),
+}
+
+/// A message that did not reach the CLI (`inputNotSent`; its bubble says so).
+fn not_sent(session: &SessionId, item: &str) -> Event {
+    app_event(
+        session,
+        EventKind::Warning,
+        json!({ "code": "inputNotSent", "itemId": item, "message": "The message could not be sent: the process ended." }),
+    )
+}
+
+/// The `type` of a stdin line, for the log.
+fn line_kind(v: &Value) -> String {
+    v.get("type").and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn broken() -> std::io::Error {
+    std::io::Error::from(std::io::ErrorKind::BrokenPipe)
+}
+
+fn not_taking(e: &std::io::Error) -> CoreError {
+    policy("notRunning", format!("the process does not take input any more: {e}"))
 }
 
 // ---------------------------------------------------------------------------------------

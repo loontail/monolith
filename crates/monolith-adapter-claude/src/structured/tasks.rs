@@ -10,14 +10,17 @@
 //! `notAvailable`.
 //!
 //! A task's output comes from a passive tail of the CLI's output file where one exists
-//! (no stdin write; the path must lie in the profile's `CLAUDE_CODE_TMPDIR`, no link or
-//! junction on the way, at most once a second), else from `get_task_output` (at most every
-//! 2 s per task). Output is untrusted text: terminal sequences and controls are removed.
+//! (no stdin write, at most once a second), else from `get_task_output` (at most every 2 s
+//! per task). The file is read only as a plain file with one name whose open handle lies in
+//! the profile's `CLAUDE_CODE_TMPDIR` ([`tail`]): an agent can put a link or a hard link to
+//! another account's credentials at that name, and nothing makes Monolith read it. Output is
+//! untrusted text: terminal sequences and controls are removed, secret-shaped words masked.
 
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::platform::{self, OpenedFile};
 
 /// The output tail a read returns at most (the CLI's own `get_task_output` tail).
 pub const MAX_OUTPUT_BYTES: u64 = 8 << 10;
@@ -112,39 +115,10 @@ pub fn strip_terminal(text: &str) -> String {
     stream::clean_text(&out)
 }
 
-/// True when `path` or a folder on the way from `root` down to it is a link or junction.
-fn has_link(root: &Path, path: &Path) -> bool {
-    let Ok(rest) = path.strip_prefix(root) else { return true };
-    let mut at = root.to_path_buf();
-    for part in rest.components() {
-        at.push(part);
-        match std::fs::symlink_metadata(&at) {
-            Ok(m) => {
-                if m.file_type().is_symlink() || is_reparse_point(&m) {
-                    return true;
-                }
-            }
-            Err(_) => return true,
-        }
-    }
-    false
-}
-
-#[cfg(windows)]
-fn is_reparse_point(m: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn is_reparse_point(_m: &std::fs::Metadata) -> bool {
-    false
-}
-
 /// The output file of `task_id` inside `tmp` (the profile's `CLAUDE_CODE_TMPDIR`): the one
 /// the CLI named (`output_file`), else `<tmp>\claude\<project>\<conversation>\tasks\<id>.output`.
-/// None when there is none, it lies outside `tmp`, or a link is on the way.
+/// None when there is none or it lies outside `tmp` (links resolved). What is there when it is
+/// read is [`tail`]'s to check.
 pub(super) fn output_file(
     tmp: &Path,
     named: Option<&str>,
@@ -169,16 +143,27 @@ pub(super) fn output_file(
         }
     }?;
     let real = std::fs::canonicalize(&candidate).ok()?;
-    if !real.starts_with(&root) || has_link(&root, &real) || !real.is_file() {
+    if !real.starts_with(&root) || !real.is_file() {
         return None;
     }
     Some(real)
 }
 
-/// The last [`MAX_OUTPUT_BYTES`] of a file.
-pub(super) fn tail(path: &Path) -> std::io::Result<TaskOutput> {
-    let mut f = std::fs::File::open(path)?;
-    let len = f.metadata()?.len();
+/// The last [`MAX_OUTPUT_BYTES`] of the output file at `path`, read only as a plain file with
+/// one name ([`platform::open_plain_file`]: a link or a hard link is refused) whose open handle
+/// lies inside `tmp` (a folder swapped for a junction after [`output_file`] looked is caught).
+pub(super) fn tail(tmp: &Path, path: &Path) -> std::io::Result<TaskOutput> {
+    let refused = |what: &str| std::io::Error::new(std::io::ErrorKind::PermissionDenied, what.to_string());
+    let (mut f, len) = match platform::open_plain_file(path)? {
+        OpenedFile::Plain { file, len } => (file, len),
+        OpenedFile::Link => return Err(refused("it is a link")),
+        OpenedFile::HardLinked => return Err(refused("it has another name too")),
+        OpenedFile::NotFile => return Err(refused("it is no file")),
+    };
+    let root = std::fs::canonicalize(tmp)?;
+    if !platform::final_path(&f)?.starts_with(&root) {
+        return Err(refused("it lies outside the account's temporary folder"));
+    }
     let start = len.saturating_sub(MAX_OUTPUT_BYTES);
     f.seek(SeekFrom::Start(start))?;
     let mut buf = Vec::with_capacity(usize::try_from(len - start).unwrap_or(0));
@@ -186,7 +171,13 @@ pub(super) fn tail(path: &Path) -> std::io::Result<TaskOutput> {
     let text = String::from_utf8_lossy(&buf);
     // A cut in the middle of a character starts at the next one.
     let text = if start > 0 { text.trim_start_matches('\u{fffd}') } else { &text };
-    Ok(TaskOutput { text: strip_terminal(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
+    Ok(TaskOutput { text: plain(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
+}
+
+/// Output as the user sees it: terminal sequences and controls removed, secret-shaped words
+/// masked.
+fn plain(text: &str) -> String {
+    monolith_core::redact::redact(&strip_terminal(text)).into_owned()
 }
 
 fn not_available(message: impl std::fmt::Display) -> CoreError {
@@ -197,7 +188,7 @@ impl ChatShared {
     /// The running process, ready for input, or `notRunning`.
     pub(super) fn live_proc(&self) -> Result<Arc<Proc>, CoreError> {
         self.current()
-            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && lock(&p.stdin).is_some())
+            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && p.input.is_open())
             .ok_or_else(|| policy("notRunning", "no process runs"))
     }
 
@@ -329,7 +320,7 @@ impl ChatSession {
         let named = entry.as_ref().and_then(|e| e.output_file.clone());
         let id = task_id.to_string();
         let file = tokio::task::spawn_blocking(move || {
-            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| tail(&p))
+            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| tail(&tmp, &p))
         })
         .await
         .map_err(|e| CoreError::Io(e.to_string()))?;
@@ -349,7 +340,7 @@ impl ChatSession {
                         let text = v.get("output").and_then(Value::as_str).unwrap_or("");
                         let (kept, cut) = stream::truncate(text, usize::try_from(MAX_OUTPUT_BYTES).unwrap_or(8192));
                         TaskOutput {
-                            text: strip_terminal(kept),
+                            text: plain(kept),
                             total_bytes: v.get("total_bytes").and_then(Value::as_u64).unwrap_or(text.len() as u64),
                             truncated: cut || v.get("truncated").and_then(Value::as_bool) == Some(true),
                             source: "cli",
@@ -414,7 +405,7 @@ mod tests {
         let file = tasks.join("bash_1.output");
         std::fs::write(&file, format!("{}\u{1b}[1mlast line\u{1b}[0m\n", "x".repeat(9000))).unwrap();
         let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
-        let out = tail(&found).unwrap();
+        let out = tail(&root, &found).unwrap();
         assert!(out.truncated && out.total_bytes > MAX_OUTPUT_BYTES);
         assert!(out.text.ends_with("last line\n"), "{:?}", &out.text[out.text.len() - 20..]);
         assert!(out.text.len() <= MAX_OUTPUT_BYTES as usize);
@@ -431,6 +422,18 @@ mod tests {
         assert!(output_file(&root, None, Some("conv-1"), "bash_2").is_none());
     }
 
+    /// `mklink /J`; false where the machine does not allow it (the test then has nothing to check).
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) -> bool {
+        std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_junction_on_the_way_is_never_followed() {
@@ -440,17 +443,63 @@ mod tests {
         std::fs::create_dir_all(&target).unwrap();
         std::fs::write(target.join("bash_1.output"), "outside").unwrap();
         std::fs::create_dir_all(root.join("claude")).unwrap();
-        let link = root.join("claude").join("hash1");
-        let ok = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(tmp.path().join("target"))
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
-        if !ok {
+        if !junction(&root.join("claude").join("hash1"), &tmp.path().join("target")) {
             return;
         }
         assert!(output_file(&root, None, Some("conv-1"), "bash_1").is_none(), "the junction leads outside");
+    }
+
+    /// The hostile case of the review: an agent replaces its output file with a hard link to
+    /// another account's credentials. A hard link has no reparse attribute and canonicalizes to
+    /// its own name, so only the open handle can tell; nothing of it is read.
+    #[test]
+    fn a_hard_link_at_the_output_name_is_never_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let tasks = root.join("claude").join("hash1").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        let credentials = tmp.path().join("other").join(".credentials.json");
+        std::fs::create_dir_all(credentials.parent().unwrap()).unwrap();
+        std::fs::write(&credentials, r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-secret"}}"#).unwrap();
+        let output = tasks.join("bash_1.output");
+        std::fs::hard_link(&credentials, &output).unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bash_1").expect("the name passes the look");
+        let refused = tail(&root, &found).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied, "{refused}");
+    }
+
+    /// A folder on the way swapped for a junction after [`output_file`] looked: the open handle
+    /// lies outside the account's temporary folder, so the read is refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_swapped_in_after_the_look_is_caught_by_the_open_handle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let project = root.join("claude").join("hash1");
+        let tasks = project.join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        std::fs::write(tasks.join("bash_1.output"), "the agent's own output").unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
+        let outside = tmp.path().join("outside").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("bash_1.output"), "not the agent's").unwrap();
+        std::fs::rename(&project, root.join("claude").join("moved")).unwrap();
+        if !junction(&project, &tmp.path().join("outside")) {
+            return;
+        }
+        let refused = tail(&root, &found).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied, "{refused}");
+    }
+
+    #[test]
+    fn secret_shaped_words_in_the_output_are_masked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let tasks = root.join("claude").join("hash1").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        std::fs::write(tasks.join("bash_1.output"), "token sk-ant-api03-abcdef done\n").unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
+        let out = tail(&root, &found).unwrap();
+        assert!(!out.text.contains("abcdef") && out.text.contains("[redacted]"), "{}", out.text);
     }
 }

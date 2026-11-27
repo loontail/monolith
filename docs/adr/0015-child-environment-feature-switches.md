@@ -10,7 +10,7 @@ The number (0015, the next free one when this was written) may change at merge (
 
 ## Context and Problem Statement
 
-Hard constraint 3 and brief Appendix B fix a chat's child environment: the user's default block, with every `CLAUDE_*`, `ANTHROPIC_*`, `OTEL_*` and marker name stripped, then only Monolith's own variables and the profile's allowlist. Some Claude Code features a chat needs are switched on by an environment variable or a hidden flag. Roadmap decision D7 lists them, and each item is a separate yes or no. The roadmap planned an ADR that W2-10 or W2-04 would start; none was written, so W3-01c records the items here, with its own.
+Hard constraint 3 and brief Appendix B fix a chat's child environment: the user's default block, with every `CLAUDE_*`, `ANTHROPIC_*`, `OTEL_*` and marker name stripped, then only Monolith's own variables (and, from the quality round on, the few names of the user's own the strip keeps: `KEEP_FROM_BASE`). Some Claude Code features a chat needs are switched on by an environment variable or a hidden flag. Roadmap decision D7 lists them, and each item is a separate yes or no. The roadmap planned an ADR that W2-10 or W2-04 would start; none was written, so W3-01c records the items here, with its own.
 
 ## Decision Drivers
 
@@ -40,6 +40,8 @@ Chosen option: "each item in its own place", because a per-profile opt-in then n
 `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_AGENT_SDK_*` and every Appendix B step 4 name stay forbidden.
 
 The per-profile allowlist of Appendix B.3 still lists `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_ENABLE_TASKS` as user-chosen names (amendments HOOK-89 and CLM-16). Monolith itself sets the first only through the switch, never on its own.
+
+*Amended on 2026-11-27 (quality round, qa-core-a):* there is no per-profile allowlist any more. The redesign draws no editor for it, so the stored field and its launch checks were removed and brief B.3 amended. A user's exported `CLAUDE_CODE_ENABLE_TODO_TOOLS` or `CLAUDE_CODE_ENABLE_TASKS` is stripped like any other `CLAUDE_*` name; the switch above is the only way a chat gets the task tools. The names the strip keeps (`KEEP_FROM_BASE`: `CLAUDE_CODE_SKIP_PROMPT_HISTORY`, `CLAUDE_CODE_GIT_BASH_PATH` and the mTLS `CLAUDE_CODE_CLIENT_CERT`, `_KEY`, `_KEY_PASSPHRASE`) are the user's own settings for the CLI, not feature switches.
 
 ### Consequences
 

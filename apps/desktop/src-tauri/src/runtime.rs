@@ -1,12 +1,10 @@
 //! The session runtime's app state (brief §6.2-§6.6): one `ClaudeAdapter`, the app-wide
 //! bridge, the session and terminal registries and the store.
 //!
-//! Startup order (brief §5.6, §6.4): the stale-runtime sweep has run in `lib.rs`; here the
-//! interactions left open by a previous run are expired, sessions recorded as running are
-//! marked exited, the archive pass runs (a documented TODO, see
-//! docs/design/session-runtime.md), and only then is the bridge started and any launch
-//! possible. A bridge that fails to start is an app warning; sessions then refuse to
-//! start with that reason.
+//! Startup order (brief §6.4): the stale-runtime sweep has run in `lib.rs`; here the
+//! interactions left open by a previous run are expired and sessions recorded as running are
+//! marked exited, and only then is the bridge started and any launch possible. A bridge that
+//! fails to start is an app warning; sessions then refuse to start with that reason.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -472,8 +470,7 @@ fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(Stri
 /// Startup pass over the store: expire cards left open, mark sessions that were running
 /// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
 /// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
-/// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
-/// pass (brief §5.6) is not implemented yet (TODO, documented).
+/// ends as it really did instead of "Working" with answerable cards (CU-04).
 fn startup_pass(db: &Store) {
     let ts = monolith_adapter_claude::session::now();
     let append = |session: &monolith_core::SessionId, kind: EventKind, payload: serde_json::Value| {
@@ -532,7 +529,6 @@ fn startup_pass(db: &Store) {
         }
         Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
     }
-    tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
 }
 
 /// The salt of the e-mail hashes, created once per installation: only when the store
@@ -818,7 +814,6 @@ mod tests {
             label: "P".into(),
             color: "#fff".into(),
             home_dir: None,
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         };

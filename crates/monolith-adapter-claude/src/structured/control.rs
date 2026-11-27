@@ -804,17 +804,35 @@ impl ControlClient<'_> {
         let (answer, rx) = oneshot::channel();
         lock(&self.proc.outgoing).insert(id.clone(), Outgoing { answer, quiet });
         let line = stream::control_request(&id, body);
-        let written = match quiet {
-            true => self.shared.write_quiet(self.proc, &line).await,
-            false => self.shared.write(self.proc, &line).await,
+        let written = match self.shared.queue_line(self.proc, &line) {
+            Ok(written) => written,
+            Err(e) => {
+                lock(&self.proc.outgoing).remove(&id);
+                return Err(ControlError::NotSent(e.to_string()));
+            }
         };
-        if let Err(e) = written {
-            lock(&self.proc.outgoing).remove(&id);
-            return Err(ControlError::NotSent(e.to_string()));
+        if !quiet {
+            lock(&self.shared.state).last_activity = now();
         }
-        match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(ControlError::Ended),
+        // The write and the response share the one bound: a CLI that does not read its input
+        // holds up no caller (Stop, app exit). A request whose write had not begun by then is
+        // never written ([`super::input`]).
+        let answered = tokio::time::timeout(timeout, async {
+            match written.await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => return Err(ControlError::NotSent(e.to_string())),
+                Err(_) => return Err(ControlError::NotSent("the input closed".into())),
+            }
+            rx.await.unwrap_or(Err(ControlError::Ended))
+        })
+        .await;
+        match answered {
+            Ok(r) => {
+                if matches!(r, Err(ControlError::NotSent(_))) {
+                    lock(&self.proc.outgoing).remove(&id);
+                }
+                r
+            }
             Err(_) => {
                 lock(&self.proc.outgoing).remove(&id);
                 Err(ControlError::NoResponse)
@@ -863,7 +881,7 @@ impl ChatShared {
                     self.on_elicitation(proc, &request_id, &request).await;
                 } else {
                     let msg = format!("Monolith does not serve {subtype:?} requests");
-                    let _ = self.write(proc, &stream::control_error(&request_id, &msg)).await;
+                    self.write_detached(proc, &stream::control_error(&request_id, &msg));
                     self.publish(vec![app_event(
                         &self.id,
                         EventKind::Other("controlRequestRefused".into()),
@@ -1265,12 +1283,15 @@ impl ChatSession {
             st.interrupt_sent = true;
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("interruptSent".into()), json!({}))]);
-        // The turn only: a message queued behind it still runs (Stop drops those too).
-        self.shared
-            .interrupt(&proc, &by, false, self.shared.options.chat_control_timeout)
-            .await
-            .map(|_| ())
-            .map_err(|e| policy("interruptFailed", e))
+        // The turn only: a message queued behind it still runs (Stop drops those too). A CLI that
+        // did not answer (or did not even read the request) is `interruptUnanswered`: it may hang,
+        // and the window offers to end its process ("Stop now").
+        self.shared.interrupt(&proc, &by, false, self.shared.options.chat_control_timeout).await.map(|_| ()).map_err(
+            |e| match e {
+                ControlError::NoResponse | ControlError::NotSent(_) => policy("interruptUnanswered", e),
+                e => policy("interruptFailed", e),
+            },
+        )
     }
 }
 
@@ -1657,23 +1678,10 @@ mod tests {
         assert_eq!(named, 1, "only the wire name of the subtype");
     }
 
-    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
+    /// The production code of this crate, file by file: every line but the test items,
+    /// wherever they are in a file ([`crate::source_scan`]).
     fn production_sources() -> Vec<(String, String)> {
-        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") && path.file_name() != Some("tests.rs".as_ref()) {
-                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
-                    out.push((path.display().to_string(), code));
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
-        out
+        crate::source_scan::production_sources()
     }
 
     /// The name of the function a line belongs to (the nearest `fn` above it).
@@ -1714,6 +1722,12 @@ mod tests {
             // The view grant: only the desktop's click handlers create the proof; the adapter
             // only converts it (D1 (a)).
             ("ReadGrant::from(*view)", &["grant"]),
+            // Answers to the CLI's own requests (hard constraint 4: never on a timer): the
+            // user's click, a refusal of a request that cannot be shown, and the refusal of every
+            // open card once the runtime files changed or the chat faulted. No timer path.
+            ("stream::control_success(", &["answer_card", "refuse_card", "on_permission", "on_elicitation"]),
+            (".refuse_card(", &["deny_all"]),
+            (".deny_all(", &["check_files", "fault"]),
         ];
         for (path, code) in &production_sources() {
             assert!(!code.contains(concat!("ViewOpen", "::visible(")), "only the desktop creates a ViewOpen ({path})");

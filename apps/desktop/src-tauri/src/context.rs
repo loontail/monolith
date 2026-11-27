@@ -160,7 +160,6 @@ mod tests {
                 label: "Work".into(),
                 color: "#5b8def".into(),
                 home_dir: Some(paths.profile_config_dir(&ProfileId::new("ab12cd34"))),
-                env_allowlist: vec![],
                 identity_pin: None,
                 created_at: Timestamp(1),
             };

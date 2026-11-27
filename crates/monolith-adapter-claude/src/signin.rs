@@ -147,7 +147,6 @@ impl ClaudeAdapter {
             label: marker.label,
             color: marker.color,
             home_dir: Some(self.config.paths.profile_config_dir(id)),
-            env_allowlist: Vec::new(),
             identity_pin: None,
             created_at: marker.created_at,
         }

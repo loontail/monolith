@@ -257,16 +257,16 @@ pub(crate) fn validate_process(
             cwd.display()
         )));
     }
-    if args.iter().any(|a| a.contains(' ')) {
+    if args.iter().any(|a| a.contains('\0')) {
         return Err(PtyError::Config("an argument contains a NUL character".into()));
     }
     // Error messages name entries by position only: a malformed entry may hold a value.
     let mut names: Vec<String> = Vec::with_capacity(env.len());
     for (i, (name, value)) in env.iter().enumerate() {
-        if name.is_empty() || name.contains(['=', ' ']) {
+        if name.is_empty() || name.contains(['=', '\0']) {
             return Err(PtyError::Config(format!("environment entry {i}: the name is empty or contains '=' or NUL")));
         }
-        if value.contains(' ') {
+        if value.contains('\0') {
             return Err(PtyError::Config(format!("environment entry {i} ({name}): the value contains NUL")));
         }
         let upper = name.to_ascii_uppercase();
@@ -341,6 +341,8 @@ mod tests {
         c.env = vec![(String::new(), "x".into())];
         config_error(&c);
         c.env = vec![("=C:".into(), "C:\\".into())];
+        config_error(&c);
+        c.env = vec![("A\0B".into(), "x".into())];
         config_error(&c);
         c.env = vec![("A".into(), "hunter2\0tail".into())];
         let m = config_error(&c);

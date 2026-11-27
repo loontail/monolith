@@ -91,6 +91,8 @@ pub mod session;
 pub mod settings_edit;
 pub mod signin;
 pub mod skills_admin;
+#[cfg(test)]
+mod source_scan;
 pub mod stage;
 pub mod stream;
 pub mod structured;

@@ -186,12 +186,8 @@ impl ChatSession {
         }
         self.shared.publish(out);
         let line = stream::user_message_with(&now_uuid, blocks, stream::Priority::Now);
-        if let Err(e) = self.shared.write(&proc, &line).await {
-            let mut out = vec![app_event(
-                &self.id,
-                EventKind::Warning,
-                json!({ "code": "inputNotSent", "itemId": now_uuid, "message": "The message could not be sent: the process ended." }),
-            )];
+        if let Err(e) = self.shared.write_message(&proc, &line, &now_uuid).await {
+            let mut out = vec![not_sent(&self.id, &now_uuid)];
             let mut st = lock(&self.shared.state);
             st.queue.sent_now = None;
             self.shared.refresh(&mut st, &mut out);

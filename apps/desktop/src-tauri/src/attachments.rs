@@ -1,6 +1,6 @@
 //! Chat attachments in the shell (roadmap W2-09; docs/design/chat-structured.md §2.1):
 //! the index of the images each chat stored, the per-chat cap, the thumbnail command, and
-//! the delete and retention paths. The files are written by the chat itself
+//! the delete paths. The files are written by the chat itself
 //! (`monolith_adapter_claude::attachments`) before the events that reference them go out.
 //!
 //! - **Index.** `persist` hands every stored `userPrompt` and `toolCallFinished` here: each
@@ -10,14 +10,14 @@
 //!   `ArrayBuffer` in the UI, no base64 in JSON). The hash is checked before any path is
 //!   built; the chat's profile comes from the store, never from the caller.
 //! - **Lifetime.** A deleted chat's folder goes with its row ([`delete_chat`]); a deleted
-//!   profile's folder with the profile ([`remove_profile`]); retention purges by age
-//!   ([`purge_older_than`], for the retention pass of brief §5.6).
+//!   profile's folder with the profile ([`remove_profile`]). Nothing purges by age: the
+//!   retention pass of brief §5.6 is not built.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use monolith_adapter_claude::attachments::{self as files, Entry, Origin, Part, SESSION_CAP_BYTES};
-use monolith_core::{Event, EventKind, Paths, ProfileId, SessionId, Timestamp};
+use monolith_core::{Event, EventKind, Paths, ProfileId, SessionId};
 use monolith_store::{AttachmentOrigin, AttachmentRow, Store, StoreError};
 use serde_json::Value;
 use tauri::State;
@@ -157,29 +157,6 @@ pub(crate) fn remove_profile(paths: &Paths, profile: &ProfileId) {
     }
 }
 
-/// Retention (brief §5.6): the images `profile`'s chats first carried before `before`
-/// leave the index and the disk. Returns how many. For the retention pass, which purges
-/// the events with `Store::purge_older_than` at the same limit; that pass is not
-/// implemented yet (runtime.rs `startup_pass`), so only the tests call this today.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn purge_older_than(
-    paths: &Paths,
-    db: &Store,
-    profile: &ProfileId,
-    before: Timestamp,
-) -> Result<usize, StoreError> {
-    let gone = db.purge_attachments_older_than(profile, before)?;
-    for (session, hash) in &gone {
-        let Ok(dir) = files::session_dir(paths, profile, session) else { continue };
-        for part in [Part::Original, Part::Thumbnail] {
-            if let Err(e) = files::remove(&dir, hash, part) {
-                tracing::warn!(error = %e, "cannot delete a purged attachment");
-            }
-        }
-    }
-    Ok(gone.len())
-}
-
 /// The bytes [`attachment_thumbnail`] returns (blocking): the chat's profile comes from
 /// the store, the hash is checked before a path is built.
 pub(crate) fn thumbnail_bytes(rt: &Runtime, session_id: &SessionId, hash: &str) -> Result<Vec<u8>, CommandError> {
@@ -282,7 +259,6 @@ mod tests {
             label: "P".into(),
             color: "#fff".into(),
             home_dir: None,
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         };
@@ -390,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_chat_takes_its_attachments_and_retention_purges_by_age() {
+    fn a_deleted_chat_takes_its_attachments_and_a_removed_profile_its_folder() {
         let (_tmp, paths, db, p, s) = setup();
         let old = NewAttachment::new(png(9, 9, 1), files::Origin::Tool).unwrap();
         let new = NewAttachment::new(png(9, 9, 2), files::Origin::User).unwrap();
@@ -409,9 +385,7 @@ mod tests {
         )
         .unwrap();
         let dir = files::session_dir(&paths, &p, &s).unwrap();
-        assert_eq!(purge_older_than(&paths, &db, &p, Timestamp(500)).unwrap(), 1);
-        assert!(matches!(files::thumbnail(&dir, &old.hash), Err(files::AttachmentError::NotFound)));
-        assert!(files::thumbnail(&dir, &new.hash).is_ok());
+        assert!(files::thumbnail(&dir, &old.hash).is_ok() && files::thumbnail(&dir, &new.hash).is_ok());
         delete_chat(&paths, &db, &p, &s).unwrap();
         assert!(!dir.exists());
         assert!(db.get_session(&s).unwrap().is_none());

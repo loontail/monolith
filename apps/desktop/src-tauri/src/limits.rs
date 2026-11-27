@@ -601,7 +601,6 @@ mod tests {
             label: "Claude Work".into(),
             color: "#fff".into(),
             home_dir: None,
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         }

@@ -47,6 +47,8 @@ mod sessions;
 mod settings;
 mod settings_files;
 mod shells;
+#[cfg(test)]
+mod source_scan;
 mod store;
 mod terminals;
 mod termio;

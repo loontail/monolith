@@ -50,7 +50,6 @@ mod tests {
             label: "Work".into(),
             color: "#4f9fd5".into(),
             home_dir: None,
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: Timestamp(1),
         };

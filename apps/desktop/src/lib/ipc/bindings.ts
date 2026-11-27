@@ -24,7 +24,7 @@ export const commands = {
 	 *  at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
-	/**  Sidebar rows (empty until sessions arrive in Phase 2). */
+	/**  The stored chats as side bar rows, archived ones only when asked. */
 	listSessions: (includeArchived: boolean, options?: InvokeOptions) => typedError<SessionListItem_Serialize[], IpcError>(__TAURI_INVOKE("list_sessions", { includeArchived }, options)),
 	/**
 	 *  Opens an http(s) link in the system browser. The UI calls this only after it showed
@@ -6697,8 +6697,6 @@ export type Profile_Deserialize = {
 	 *  which spawns with the variable unset (brief 5.1).
 	 */
 	homeDir?: string | null,
-	/**  Non-secret variables the user added for this profile (Appendix B.3). */
-	envAllowlist: ([string, string])[],
 	identityPin?: IdentityPin_Deserialize | null,
 	createdAt: Timestamp,
 };
@@ -6715,8 +6713,6 @@ export type Profile_Serialize = {
 	 *  which spawns with the variable unset (brief 5.1).
 	 */
 	homeDir: string | null,
-	/**  Non-secret variables the user added for this profile (Appendix B.3). */
-	envAllowlist: ([string, string])[],
 	identityPin: IdentityPin_Serialize | null,
 	createdAt: Timestamp,
 };

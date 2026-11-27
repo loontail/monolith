@@ -1,6 +1,7 @@
 //! W3-07 end to end against fake-claude: MCP elicitations on the chat's own channel (ADR
 //! "Elicitation route"). An `elicitation` control request becomes a card answered only on a
-//! click, counted on the fake's stdin; Decline and Cancel; expiry declines; a URL-mode card
+//! click, counted on the fake's stdin; Decline and Cancel; one nothing answers but the user; a
+//! URL-mode card
 //! opens nothing by itself and closes on `elicitation_complete`; without the plugin's hook
 //! (the option off, or the managed policy's `noHookRoute`) a structured chat registers no
 //! HTTP hook and passes no `--plugin-dir`; with the hook the bridge route still works.
@@ -117,7 +118,7 @@ async fn an_elicitation_request_becomes_a_card_answered_only_on_a_click() {
     assert_eq!(request["payload"]["mcpServerName"], "fake-mcp");
     assert_eq!(request["payload"]["propertyOrder"], json!(["shade", "color"]), "the server's own field order");
     assert_eq!(request["payload"]["declinedWhenUnanswered"], true);
-    assert!(request["expiresAt"].as_i64().is_some(), "the card expires");
+    assert!(request["expiresAt"].is_null(), "no expiry: only the user answers it");
     assert!(option_ids(&opened).contains(&"accept".to_string()));
     // Nothing answers it on its own: no control response while the card is open.
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -177,19 +178,24 @@ async fn decline_and_cancel_go_back_as_the_user_chose() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// Hard constraint 4: no timer answers an elicitation. The card waits for the user; Stop closes
+/// it (the CLI's cancel or the process end), and nothing was written for it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_unanswered_elicitation_expires_and_is_declined() {
-    let h = Harness::new(Options { chat_decision_timeout: Some(Duration::from_millis(800)), ..no_hook() }).await;
+async fn an_unanswered_elicitation_waits_for_the_user() {
+    let h = Harness::new(no_hook()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let opened = elicitation_card(&chat, &mut rec, "elicit a color").await;
+    assert!(opened.payload["request"]["expiresAt"].is_null());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(chat.open_interactions().len(), 1, "the card waits for the user");
+    assert_eq!(responses(&h), 0);
     let from = rec.mark();
-    let closed = rec.next_kind(from, EventKind::InteractionClosed).await;
-    assert_eq!(closed.payload["reason"], "expired");
-    assert_eq!(closed.payload["requestId"], opened.payload["request"]["id"]);
-    rec.next_kind(from, EventKind::TurnCompleted).await;
-    assert_eq!(h.log_events("elicitation_answer")[0]["action"], "decline", "expiry declines, never accepts");
     stop_and_check(&h, &chat, &mut rec).await;
+    let closed = rec.next_kind(from, EventKind::InteractionClosed).await;
+    assert_eq!(closed.payload["requestId"], opened.payload["request"]["id"]);
+    assert!(["cancelled", "sessionEnded"].contains(&closed.payload["reason"].as_str().unwrap()), "{}", closed.payload);
+    assert!(h.log_events("elicitation_answer").is_empty(), "nothing answered it");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -74,7 +74,7 @@ There is no Git profile code. The identity of every commit is whatever `git.exe`
 | `apps/desktop/src-tauri/src/trust.rs` | 555 | `project_trust_status`, `project_trust_accept`; rows `project.trust.<id>`, `worktree.trust.<id>` |
 | `apps/desktop/src-tauri/src/projects.rs` | 426 | `projects_list project_add project_rename project_remove project_reveal` |
 | `apps/desktop/src-tauri/src/{profiles,accounts,ops}.rs` | 1045, 728, 192 | AI accounts (called `Profile`), kinds, folder rules, project defaults. Not Git identity; the AI accounts area removes kinds and rules |
-| `crates/monolith-adapter-claude/src/env.rs` | 970 | Appendix B child environment; `ChildEnvSpec.additions` limited to `MONOLITH_*` and `MONOLITH_ADDITIONS`; `USER_ALLOWLIST` |
+| `crates/monolith-adapter-claude/src/env.rs` | 970 | Appendix B child environment; `ChildEnvSpec.additions` limited to `MONOLITH_*` and `MONOLITH_ADDITIONS` |
 | `crates/monolith-adapter-claude/src/plugin.rs` | 1604 | generated `--settings`: deny rules for `archive runtime db browser bin`, allowed settings keys |
 | `apps/desktop/src-tauri/src/shells/{mod,env}.rs` | 570, 70 | the user's terminals: default block + `TERM_PROGRAM=Monolith`; `shells/tests.rs:140-185` forbids session and account names in these files |
 | `crates/monolith-store/src/{lib,codec,migrations}` | 937, 155, 4 SQL | one SQLite file, `PRAGMA user_version`, JSON in `data` beside copied columns, `path_key` |
@@ -103,7 +103,7 @@ Stores: `GitStore` (memory), `AccountsStore`, `BrowserStore`, `ProjectActions`. 
 
 ### 1.4 Tests that pin behaviour
 
-`crates/monolith-git`: `run.rs` 3, `write.rs` 5, `repo.rs` 2, `history.rs` 4, `porcelain.rs` 7, `discover.rs` 2, `includes.rs` 3 (isolated config through `testing::git`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). `src-tauri/src/git/tests.rs` 15. `env.rs` `poisoned_parent_environment_gives_the_exact_child`, `allowlist_and_additions_are_enforced`. `shells/tests.rs` `shells_and_sessions_do_not_know_each_other`, `a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program`. `paths.rs:109` (6 protected folders). `monolith-store/src/tests.rs` migrations (142-240, 1279). Browser identity tests (listed in `browser.md` 1). UI: `git/store.test.ts`, `git/model.test.ts`, `settings/sections.test.ts`, `browser/store.test.ts`.
+`crates/monolith-git`: `run.rs` 3, `write.rs` 5, `repo.rs` 2, `history.rs` 4, `porcelain.rs` 7, `discover.rs` 2, `includes.rs` 3 (isolated config through `testing::git`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). `src-tauri/src/git/tests.rs` 15. `env.rs` `poisoned_parent_environment_gives_the_exact_child`, `additions_are_enforced`. `shells/tests.rs` `shells_and_sessions_do_not_know_each_other`, `a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program`. `paths.rs:109` (6 protected folders). `monolith-store/src/tests.rs` migrations (142-240, 1279). Browser identity tests (listed in `browser.md` 1). UI: `git/store.test.ts`, `git/model.test.ts`, `settings/sections.test.ts`, `browser/store.test.ts`.
 
 ---
 

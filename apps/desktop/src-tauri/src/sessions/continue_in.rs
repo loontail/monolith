@@ -1342,7 +1342,6 @@ mod tests {
             label: label.into(),
             color: "#8457c9".into(),
             home_dir: Some(home),
-            env_allowlist: vec![],
             identity_pin: Some(pin),
             created_at: Timestamp(1),
         };

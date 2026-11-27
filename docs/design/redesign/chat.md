@@ -360,7 +360,7 @@ Left of Stop and Send, only when 20 % or less of the auto-compact threshold (els
 
 In place of the composer (draft, files, queue stay and come back). The oldest open card shows; with several, `IconButton sm` previous and next (chevrons 13) stand left of the context word, no number. The dock's goal, checklist and queue stay above the card.
 
-Frame: title bold, spacer, context word (project name, `textMuted`). Lines under the title only when true, 12.5: "Asked by {agent title}" (`textMuted`); "In {folder}" (runs outside the chat's folder); "Outside the project: {path}" (`attentionText`); "Server {name}, from {source}"; "Asked because of a rule {where}: {rule}" / the CLI's reason; guards in `attentionText`: "Holds hidden characters, shown as codes", "{agent} asks you to decide this yourself", "{agent} suggests denying this". Countdown in the last 10 min: "9:59 left" right of the context word, tabular.
+Frame: title bold, spacer, context word (project name, `textMuted`). Lines under the title only when true, 12.5: "Asked by {agent title}" (`textMuted`); "In {folder}" (runs outside the chat's folder); "Outside the project: {path}" (`attentionText`); "Server {name}, from {source}"; "Asked because of a rule {where}: {rule}" / the CLI's reason; guards in `attentionText`: "Holds hidden characters, shown as codes", "{agent} asks you to decide this yourself", "{agent} suggests denying this". Countdown in the last 10 min: "9:59 left" right of the context word, tabular; only an elicitation the bridge's hook holds has a time (it then goes back to Claude Code unanswered); a card of Claude Code's own requests has none and waits for the user (hard constraint 4).
 
 | Kind (`payload.toolKind`; by name only for old stored cards) | Title | Body |
 |---|---|---|
@@ -661,7 +661,7 @@ New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of
 
 ### 6.5 Archive
 
-- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking { items }` (turn, agents, commands; the list the dialog shows); with `stop = true` stops first, like Delete.
+- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking` (its message names what runs: `turn`, `background`, `watcher`, `schedule`, `cliBusy`; `CommandError` carries no list); with `stop = true` stops first, like Delete. The dialog's list is the window's own (`chat/menu.ts` `refusedWork`: the turn, each agent and command, watchers, wakeups and crons), or one row that says work runs when the window knows none of it.
 - Void (plan R29), not built: `archive.rs`: `due(now, days, rows) -> Vec<SessionId>` (pure): not archived, last event (else creation) older than `days`, no process, no open card, no terminal, not in the strip (`sessions_keep(ids)`, sent whenever the strip changes). Runs 30 s after start and every 24 h by the wall clock, at most 200 per run; event `sessions-archived { ids, first }`; Undo = `sessions_unarchive(ids)`. Never deletes, never stops.
 
 ### 6.6 Settings

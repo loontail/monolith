@@ -8,8 +8,7 @@
 //! Delete removes the chat from Monolith: its process ends first (as Stop does), then its row
 //! with its events, cards, search text and attachments, and its stored options. The
 //! CLI's own transcript is not touched: it follows the profile's retention
-//! (`cleanupPeriodDays`), which the dialog says. W6-01's archive copy of a transcript joins
-//! this delete when it exists.
+//! (`cleanupPeriodDays`), which the dialog says.
 
 use super::*;
 use crate::ipc::folders::{PickerSlot, window_handle};
@@ -267,7 +266,6 @@ mod tests {
             label: "Work".into(),
             color: "#4f8cff".into(),
             home_dir: None,
-            env_allowlist: vec![],
             identity_pin: None,
             created_at: ts,
         };

@@ -8,9 +8,9 @@
 //! 2. Remove the [`REMOVE_PREFIXES`] and [`REMOVE_NAMES`] families (except
 //!    [`KEEP_FROM_BASE`]).
 //! 3. Add the profile folders, the terminal identity (`TERM_PROGRAM=Monolith`), the bridge
-//!    token where enabled, Monolith's own fixed additions, the user's per-profile allowlist
-//!    ([`USER_ALLOWLIST`]) and what the folder's Git profile changes ([`ToolEnvChange`]: the
-//!    config folders of `gh` and `glab`, and four removals).
+//!    token where enabled, Monolith's own fixed additions and what the folder's Git profile
+//!    changes ([`ToolEnvChange`]: the config folders of `gh` and `glab`, and four removals).
+//!    There is no per-profile list of the user's own variables (B.3): the redesign has none.
 //! 4. Never set the [`NEVER_SET`] names; [`ChildEnv::assert_clean`] checks the result.
 //!
 //! [`ChildEnv`] holds the values for the spawner but its `Debug` prints names only, and
@@ -49,8 +49,18 @@ pub const REMOVE_NAMES: &[&str] = &[
     "DISABLE_AUTOUPDATER",
 ];
 
-/// The user's or organization's choice to keep no transcripts is passed on (B2 SET-20).
-pub const KEEP_FROM_BASE: &[&str] = &["CLAUDE_CODE_SKIP_PROMPT_HISTORY"];
+/// Names of the B.2 families the user's own environment keeps: the user's (or organization's)
+/// choice to keep no transcripts (B2 SET-20), where Git Bash is when it is in no default place
+/// (the CLI's own `shell_tool_missing` refusal says to set it; cli-features.md), and the mTLS
+/// certificate, key and key passphrase of a corporate proxy (B2 ENV-59, ENV-86). They are the
+/// user's own settings and say nothing about the client; Monolith never sets them.
+pub const KEEP_FROM_BASE: &[&str] = &[
+    "CLAUDE_CODE_SKIP_PROMPT_HISTORY",
+    "CLAUDE_CODE_GIT_BASH_PATH",
+    "CLAUDE_CODE_CLIENT_CERT",
+    "CLAUDE_CODE_CLIENT_KEY",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+];
 
 /// B.4 (with the B2 additions): never present in a child environment.
 pub const NEVER_SET: &[&str] = &[
@@ -119,31 +129,6 @@ pub const PARENT_MARKERS: &[&str] = &[
     "WT_PROFILE_ID",
 ];
 
-/// B.3: the non-secret names a user may add per profile (B2 amendments "Appendix B.3").
-/// Everything else is refused, including every B.2-removed and B.4 name.
-pub const USER_ALLOWLIST: &[&str] = &[
-    "CLAUDE_CODE_GIT_BASH_PATH",
-    "CLAUDE_CODE_BS_AS_CTRL_BACKSPACE",
-    "CLAUDE_CODE_NO_FLICKER",
-    "CLAUDE_CODE_DISABLE_TERMINAL_TITLE",
-    "CLAUDE_CODE_FULL_SIGN_IN_LINK",
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS",
-    "CLAUDE_CODE_ENABLE_TASKS",
-    "CLAUDE_CODE_DISABLE_FILE_MENTIONS",
-    "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
-    "CLAUDE_CODE_DISABLE_SHELL_HEAD_START",
-    "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT",
-    "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN",
-    "CLAUDE_CODE_DISABLE_MOUSE_CLICKS",
-    "CLAUDE_CODE_DISABLE_MOUSE",
-    "CLAUDE_CODE_FORCE_SYNC_OUTPUT",
-    "CLAUDE_CODE_FORCE_STRIKETHROUGH",
-    "CLAUDE_CODE_DISABLE_AGENT_VIEW",
-    "CLAUDE_CODE_CLIENT_CERT",
-    "CLAUDE_CODE_CLIENT_KEY",
-    "FORCE_HYPERLINK",
-];
-
 /// Names Monolith itself may add through [`ChildEnvSpec::additions`] besides `MONOLITH_*`
 /// (B2 MOD-70, SDK-52, SDK-76, TERM-49).
 pub const MONOLITH_ADDITIONS: &[&str] = &[
@@ -205,11 +190,6 @@ pub fn is_never_set(name: &str) -> bool {
     NEVER_SET.contains(&up.as_str()) || has_prefix(&up, NEVER_SET_PREFIXES)
 }
 
-/// B.3: true when a user may add `name` to a profile.
-pub fn is_user_allowlisted(name: &str) -> bool {
-    USER_ALLOWLIST.contains(&upper(name).as_str())
-}
-
 /// True for names Monolith may add as fixed additions (`MONOLITH_*` and [`MONOLITH_ADDITIONS`]).
 pub fn is_monolith_addition(name: &str) -> bool {
     let up = upper(name);
@@ -268,8 +248,6 @@ pub struct ChildEnvSpec<'a> {
     /// Monolith's own fixed additions (`MONOLITH_*`, [`MONOLITH_ADDITIONS`]), e.g. the
     /// generated session's `CLAUDE_CODE_PLUGIN_DIR_WATCH=0`.
     pub additions: Vec<(String, String)>,
-    /// The profile's user-edited allowlist (B.3), checked against [`USER_ALLOWLIST`].
-    pub user_allowlist: Vec<(String, String)>,
     /// What the Git profile of the chat's folder changes (B.3), checked against
     /// [`TOOL_ENV_SET`] and [`TOOL_ENV_UNSET`].
     pub tool_env: ToolEnvChange,
@@ -283,7 +261,6 @@ impl fmt::Debug for ChildEnvSpec<'_> {
             .field("term_program_version", &self.term_program_version)
             .field("bridge", &self.bridge)
             .field("additions", &names(&self.additions))
-            .field("user_allowlist", &names(&self.user_allowlist))
             .field("tool_env", &names(&self.tool_env.set))
             .finish()
     }
@@ -297,24 +274,19 @@ impl<'a> ChildEnvSpec<'a> {
             term_program_version: term_program_version.into(),
             bridge: None,
             additions: Vec::new(),
-            user_allowlist: Vec::new(),
             tool_env: ToolEnvChange::default(),
         }
     }
 
-    /// A utility spec for `profile` with its allowlist (the exact launch environment
-    /// minus the per-session bridge token).
+    /// A utility spec for `profile` (the exact launch environment minus the per-session bridge
+    /// token).
     pub fn for_profile(paths: &Paths, profile: &Profile, term_program_version: impl Into<String>) -> ChildEnvSpec<'a> {
-        let mut spec = ChildEnvSpec::utility(ProfileEnv::for_profile(paths, profile), term_program_version);
-        spec.user_allowlist = profile.env_allowlist.clone();
-        spec
+        ChildEnvSpec::utility(ProfileEnv::for_profile(paths, profile), term_program_version)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EnvError {
-    #[error("{0} is not on the per-profile allowlist (Appendix B.3)")]
-    NotAllowlisted(String),
     #[error("{0} is not a Monolith addition")]
     NotAnAddition(String),
     #[error("{0} is no variable of a Git profile (Appendix B.3)")]
@@ -351,7 +323,6 @@ pub struct EnvNotices {
 pub struct ChildEnv {
     pairs: Vec<(String, String)>,
     removed: Vec<String>,
-    added_by_user: Vec<String>,
     additions: Vec<String>,
     inherited_config_dir: Option<PathBuf>,
     notices: EnvNotices,
@@ -390,11 +361,6 @@ impl ChildEnv {
     /// Names removed from the base environment, sorted.
     pub fn removed(&self) -> &[String] {
         &self.removed
-    }
-
-    /// Removed provider and credential variables to tell the user about once (B.2).
-    pub fn provider_notice(&self) -> Vec<String> {
-        self.notices.provider.clone()
     }
 
     pub fn notices(&self) -> &EnvNotices {
@@ -444,10 +410,7 @@ impl ChildEnv {
     }
 
     fn claude_name_allowed(&self, up: &str) -> bool {
-        MONOLITH_SET.contains(&up)
-            || KEEP_FROM_BASE.contains(&up)
-            || self.added_by_user.iter().any(|n| n == up)
-            || self.additions.iter().any(|n| n == up)
+        MONOLITH_SET.contains(&up) || KEEP_FROM_BASE.contains(&up) || self.additions.iter().any(|n| n == up)
     }
 
     fn set(&mut self, name: &str, value: String) {
@@ -477,7 +440,6 @@ pub fn build(base: &[(String, String)], spec: &ChildEnvSpec<'_>) -> Result<Child
     let mut env = ChildEnv {
         pairs: Vec::with_capacity(base.len() + 16),
         removed: Vec::new(),
-        added_by_user: Vec::new(),
         additions: Vec::new(),
         inherited_config_dir: None,
         notices: EnvNotices::default(),
@@ -553,17 +515,6 @@ pub fn build(base: &[(String, String)], spec: &ChildEnvSpec<'_>) -> Result<Child
             return Err(EnvError::NotAnAddition(name.clone()));
         }
         env.additions.push(upper(name));
-        env.set(&upper(name), value.clone());
-    }
-    for (name, value) in &spec.user_allowlist {
-        validate_entry(name, value)?;
-        if is_never_set(name) {
-            return Err(EnvError::NeverSet(name.clone()));
-        }
-        if !is_user_allowlisted(name) {
-            return Err(EnvError::NotAllowlisted(name.clone()));
-        }
-        env.added_by_user.push(upper(name));
         env.set(&upper(name), value.clone());
     }
     for name in &spec.tool_env.unset {
@@ -777,6 +728,11 @@ mod tests {
             ("BETA_TRACING_ENDPOINT", "https://collector.example"),
             ("CLAUDE_CONFIG_DIR", r"C:\Users\u\.claude-work"),
             ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"),
+            // The user's own settings the CLI needs: kept (a portable Git, a corporate proxy's mTLS).
+            ("claude_code_git_bash_path", r"D:\tools\git\bin\bash.exe"),
+            ("CLAUDE_CODE_CLIENT_CERT", r"C:\Users\u\certs\client.pem"),
+            ("CLAUDE_CODE_CLIENT_KEY", r"C:\Users\u\certs\client.key"),
+            ("CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "as-the-user-set-it"),
             ("MONOLITH_BRIDGE_TOKEN", "stale-token-from-a-parent"),
             // A parent's value for a structured chat's own switch never passes through.
             ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "0"),
@@ -793,7 +749,6 @@ mod tests {
             // A structured chat's additions (structured::spawn): the generated session's
             // watch switch, then STRUCTURED_ADDITIONS (D7 (1) adds the session-state events).
             additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
-            user_allowlist: pairs(&[("CLAUDE_CODE_GIT_BASH_PATH", r"C:\Program Files\Git\bin\bash.exe")]),
             tool_env: ToolEnvChange::default(),
         };
         let env = build(&base, &spec).unwrap();
@@ -808,6 +763,10 @@ mod tests {
             ("HTTPS_PROXY", "http://proxy.example:8080"),
             ("IS_DEMO", "0"),
             ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"),
+            ("claude_code_git_bash_path", r"D:\tools\git\bin\bash.exe"),
+            ("CLAUDE_CODE_CLIENT_CERT", r"C:\Users\u\certs\client.pem"),
+            ("CLAUDE_CODE_CLIENT_KEY", r"C:\Users\u\certs\client.key"),
+            ("CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "as-the-user-set-it"),
             ("CLAUDE_CONFIG_DIR", r"D:\dh\profiles\ab12cd34\claude"),
             ("CLAUDE_CODE_TMPDIR", r"D:\dh\profiles\ab12cd34\tmp"),
             ("TERM", "xterm-256color"),
@@ -819,7 +778,6 @@ mod tests {
         expected.push(("CLAUDE_CODE_PLUGIN_DIR_WATCH".into(), "0".into()));
         expected.push(("CLAUDE_CODE_STARTUP_FAILURE_RESULTS".into(), "1".into()));
         expected.push(("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS".into(), "1".into()));
-        expected.push(("CLAUDE_CODE_GIT_BASH_PATH".into(), r"C:\Program Files\Git\bin\bash.exe".into()));
         assert_eq!(env.pairs(), expected.as_slice());
         assert_eq!(
             STRUCTURED_ADDITIONS,
@@ -837,7 +795,7 @@ mod tests {
         assert_eq!(env.get("userprofile"), Some(r"C:\Users\u"));
         assert!(!env.contains("OTEL_LOG_USER_PROMPTS"));
         assert_eq!(
-            env.provider_notice(),
+            env.notices().provider,
             vec![
                 "ANTHROPIC_API_KEY".to_string(),
                 "ANTHROPIC_BASE_URL".into(),
@@ -884,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn allowlist_and_additions_are_enforced() {
+    fn additions_are_enforced() {
         let mut spec = ChildEnvSpec::utility(profile_env(), "1");
         for bad in [
             "ANTHROPIC_API_KEY",
@@ -893,13 +851,11 @@ mod tests {
             "CLAUDE_AGENT_SDK_CLIENT_APP",
             "USERPROFILE",
             "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_NO_FLICKER",
         ] {
-            spec.user_allowlist = pairs(&[(bad, "x")]);
+            spec.additions = pairs(&[(bad, "x")]);
             assert!(build(&[], &spec).is_err(), "{bad} must be refused");
         }
-        spec.user_allowlist = pairs(&[("claude_code_no_flicker", "1")]);
-        assert_eq!(build(&[], &spec).unwrap().get("CLAUDE_CODE_NO_FLICKER"), Some("1"));
-        spec.user_allowlist.clear();
         spec.additions = pairs(&[("CLAUDE_CODE_ENTRYPOINT", "cli")]);
         assert_eq!(build(&[], &spec), Err(EnvError::NeverSet("CLAUDE_CODE_ENTRYPOINT".into())));
         spec.additions = pairs(&[("PATH", "x")]);

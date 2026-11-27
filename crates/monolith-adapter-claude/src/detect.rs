@@ -15,7 +15,7 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use monolith_core::{InstallCandidate, Installation};
 
@@ -458,11 +458,6 @@ where
 {
     let fallback = Installation { candidates: Vec::new(), selected: None, gate: GATE.to_string() };
     tokio::task::spawn_blocking(move || detector.detect(&env, &cwd)).await.unwrap_or(fallback)
-}
-
-/// Seconds since the epoch of a file's mtime (diagnostics).
-pub fn modified_secs(path: &Path) -> Option<u64> {
-    std::fs::metadata(path).ok()?.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_secs())
 }
 
 #[cfg(test)]

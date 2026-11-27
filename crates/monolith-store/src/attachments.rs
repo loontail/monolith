@@ -1,9 +1,10 @@
 //! The attachment index (roadmap W2-09; table `0003_w2-09_attachments.sql`): which
 //! images each chat carried and what of them is still on disk. The files themselves are
 //! written and removed by `monolith_adapter_claude::attachments`; this index drives the
-//! per-chat cap (the eviction order needs origin, age and sizes) and retention.
+//! per-chat cap (the eviction order needs origin, age and sizes). Nothing purges by age: a
+//! chat's rows go with the chat.
 
-use monolith_core::{ProfileId, SessionId, Timestamp};
+use monolith_core::{SessionId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -190,27 +191,6 @@ impl Store {
                 return Err(StoreError::NotFound(format!("attachment {hash} of session {session}")));
             }
             Ok(())
-        })
-    }
-
-    /// Retention (brief §5.6): removes the index rows of `profile`'s chats whose image
-    /// was first carried before `before`, and returns them so the caller deletes their
-    /// files. Pairs with [`Store::purge_older_than`] for the events.
-    pub fn purge_attachments_older_than(
-        &self,
-        profile: &ProfileId,
-        before: Timestamp,
-    ) -> Result<Vec<(SessionId, String)>> {
-        self.write(|conn| {
-            let gone = conn
-                .prepare_cached(
-                    "DELETE FROM attachments
-                     WHERE created_at < ?2 AND session_id IN (SELECT id FROM sessions WHERE profile_id = ?1)
-                     RETURNING session_id, hash",
-                )?
-                .query_map(params![profile.as_str(), before.0], |r| Ok((SessionId(r.get(0)?), r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(gone)
         })
     }
 }

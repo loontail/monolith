@@ -47,12 +47,14 @@ pub struct Options {
     pub no_salt: bool,
     /// How long one `auth status` may run before the adapter stops waiting.
     pub auth_timeout: Option<Duration>,
-    /// Chats: how long a card stays open before the call is denied.
-    pub chat_decision_timeout: Option<Duration>,
     /// Chats: the idle ceiling (off unless set).
     pub chat_idle_exit: Option<Duration>,
     /// How long the CLI has to exit after its input closed (15 s unless set).
     pub stop_grace: Option<Duration>,
+    /// Chats: how long a write to stdin is waited for (the app's default unless set).
+    pub chat_input_wait: Option<Duration>,
+    /// Chats: how long a control request waits for its response (the app's default unless set).
+    pub chat_control_timeout: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
     pub elicitation_hook: Option<bool>,
 }
@@ -65,9 +67,10 @@ impl Default for Options {
             cap: 4,
             no_salt: false,
             auth_timeout: None,
-            chat_decision_timeout: None,
             chat_idle_exit: None,
             stop_grace: None,
+            chat_input_wait: None,
+            chat_control_timeout: None,
             elicitation_hook: None,
         }
     }
@@ -153,8 +156,11 @@ impl Harness {
             chat_idle_exit: options.chat_idle_exit,
             ..SessionOptions::default()
         };
-        if let Some(t) = options.chat_decision_timeout {
-            config.session.chat_decision_timeout = t;
+        if let Some(t) = options.chat_input_wait {
+            config.session.chat_input_wait = t;
+        }
+        if let Some(t) = options.chat_control_timeout {
+            config.session.chat_control_timeout = t;
         }
         if let Some(hook) = options.elicitation_hook {
             config.elicitation_hook = hook;
@@ -193,7 +199,6 @@ impl Harness {
             label: "Terminal".into(),
             color: "#888888".into(),
             home_dir: None,
-            env_allowlist: Vec::new(),
             identity_pin: None,
             created_at: Timestamp(2),
         };

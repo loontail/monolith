@@ -38,7 +38,6 @@ pub(super) struct Card {
     pub(super) pending: PendingInteraction,
     pub(super) route: Route,
     pub(super) generation: u64,
-    pub(super) expires_at: Option<Timestamp>,
 }
 
 /// How often a card's traffic re-checks the generated runtime files (ADR 0003 T2).
@@ -97,7 +96,7 @@ impl ChatShared {
         };
         let mut out = Vec::new();
         for (id, card) in cards {
-            self.refuse_card(proc, &card, message).await;
+            self.refuse_card(proc, &card, message);
             out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": reason })));
         }
         let mut st = lock(&self.state);
@@ -107,23 +106,18 @@ impl ChatShared {
     }
 
     /// The refusal of one card: a deny for a permission request, a decline for an
-    /// `elicitation` request, a cancel for an elicitation hook.
-    pub(super) async fn refuse_card(&self, proc: &Arc<Proc>, card: &Card, message: &str) {
+    /// `elicitation` request, a cancel for an elicitation hook. Nothing waits for the write.
+    pub(super) fn refuse_card(&self, proc: &Arc<Proc>, card: &Card, message: &str) {
         match &card.route {
             Route::Elicitation { control_id, .. } => {
-                let decline = stream::control_success(control_id, json!({ "action": "decline" }));
-                if let Err(e) = self.write(proc, &decline).await {
-                    tracing::debug!(error = %e, "declining an elicitation failed (the process is gone)");
-                }
+                self.write_detached(proc, &stream::control_success(control_id, json!({ "action": "decline" })));
             }
             Route::Control { control_id, .. } => {
                 let mut deny = json!({ "behavior": "deny", "message": message, "interrupt": false });
                 if let Some(id) = card.pending.request.payload.get("toolUseId").filter(|v| v.is_string()) {
                     deny["toolUseID"] = id.clone();
                 }
-                if let Err(e) = self.write(proc, &stream::control_success(control_id, deny)).await {
-                    tracing::debug!(error = %e, "denying a card failed (the process is gone)");
-                }
+                self.write_detached(proc, &stream::control_success(control_id, deny));
             }
             Route::Hook => {
                 let body = json!({ "hookSpecificOutput": { "hookEventName": "Elicitation", "action": "cancel" } });
@@ -148,7 +142,7 @@ impl ChatShared {
             stream::control_success(control_id, d)
         };
         if self.check_files(proc, true).await || lock(&self.state).faulted {
-            let _ = self.write(proc, &deny("Denied: this Monolith session can no longer take decisions.")).await;
+            self.write_detached(proc, &deny("Denied: this Monolith session can no longer take decisions."));
             return;
         }
         let tool = req.get("tool_name").and_then(Value::as_str).unwrap_or("");
@@ -162,18 +156,18 @@ impl ChatShared {
         });
         // Unique across app runs: the store keeps cards by id.
         let request = RequestId::new(format!("card-{}", uuid::Uuid::new_v4()));
-        let timeout = i64::try_from(self.options.chat_decision_timeout.as_millis()).unwrap_or(i64::MAX);
-        let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
         let version = lock(&self.cli_version).clone();
+        // No expiry: the card waits for the user's answer, or for the process to end (hard
+        // constraint 4: no timer answers a dialog of the CLI).
         let ctx = DecisionContext {
             map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
             request: &request,
-            expires_at,
+            expires_at: None,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
         };
         let Some(mut pending) = mapper::map_decision("PermissionRequest", &body, &ctx) else {
-            let _ = self.write(proc, &deny("Denied: the request could not be shown in full.")).await;
+            self.write_detached(proc, &deny("Denied: the request could not be shown in full."));
             self.publish(vec![warning(
                 &self.id,
                 "decisionDenied",
@@ -206,7 +200,6 @@ impl ChatShared {
                 pending,
                 route: Route::Control { control_id: control_id.to_string(), input },
                 generation: proc.generation,
-                expires_at,
             },
         );
         self.refresh(&mut st, &mut out);
@@ -223,11 +216,11 @@ impl ChatShared {
             stream::control_success(control_id, json!({ "action": "decline" }))
         };
         if self.check_files(proc, true).await || lock(&self.state).faulted {
-            let _ = self.write(proc, &decline("this chat can no longer take decisions")).await;
+            self.write_detached(proc, &decline("this chat can no longer take decisions"));
             return;
         }
         let Some(body) = elicitation_body(req) else {
-            let _ = self.write(proc, &decline("the request cannot be shown in full")).await;
+            self.write_detached(proc, &decline("the request cannot be shown in full"));
             self.publish(vec![warning(
                 &self.id,
                 "elicitationDeclined",
@@ -237,18 +230,17 @@ impl ChatShared {
         };
         let ts = now();
         let request = RequestId::new(format!("card-{}", uuid::Uuid::new_v4()));
-        let timeout = i64::try_from(self.options.chat_decision_timeout.as_millis()).unwrap_or(i64::MAX);
-        let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
         let version = lock(&self.cli_version).clone();
+        // No expiry, as for a permission card.
         let ctx = DecisionContext {
             map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
             request: &request,
-            expires_at,
+            expires_at: None,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
         };
         let Some(mut pending) = mapper::map_decision("Elicitation", &body, &ctx) else {
-            let _ = self.write(proc, &decline("the request cannot be shown")).await;
+            self.write_detached(proc, &decline("the request cannot be shown"));
             return;
         };
         if let Some(p) = pending.request.payload.as_object_mut() {
@@ -264,7 +256,6 @@ impl ChatShared {
                 pending,
                 route: Route::Elicitation { control_id: control_id.to_string(), server, elicitation_id },
                 generation: proc.generation,
-                expires_at,
             },
         );
         self.refresh(&mut st, &mut out);
@@ -327,6 +318,9 @@ impl ChatShared {
                     return;
                 }
                 let ts = now();
+                // The bridge holds the hook this long, then hands it back to the CLI without an
+                // answer (its `elicitation` control request follows, a card of its own); nothing
+                // here answers it on a timer.
                 let timeout = i64::try_from(self.adapter.config().hook_hold.as_millis()).unwrap_or(i64::MAX);
                 let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
                 let version = lock(&self.cli_version).clone();
@@ -341,10 +335,7 @@ impl ChatShared {
                     Some(pending) => {
                         let mut out = vec![pending.opened_event(&ctx.map)];
                         let mut st = lock(&self.state);
-                        st.pending.insert(
-                            request,
-                            Card { pending, route: Route::Hook, generation: proc.generation, expires_at },
-                        );
+                        st.pending.insert(request, Card { pending, route: Route::Hook, generation: proc.generation });
                         self.refresh(&mut st, &mut out);
                         drop(st);
                         self.publish(out);

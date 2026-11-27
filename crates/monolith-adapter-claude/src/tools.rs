@@ -951,11 +951,6 @@ pub fn command_handler(command: &str) -> String {
     format!("{{\"type\": \"command\", \"command\": {}}}", crate::json_edit::quoted(command.trim()))
 }
 
-/// The label a command shows, for a handler that is not in a file yet.
-pub fn command_label(command: &str) -> String {
-    command_line::script_label(command, &[]).map(|(name, _)| clean_line(&name, MAX_NAME)).unwrap_or_default()
-}
-
 /// What a server's view (`McpServerView`, a chat's `mcp_status` row) says for its Edit.
 pub fn server_draft(name: &str, view: Option<&Value>) -> ServerDraft {
     let mut draft = ServerDraft { name: name.to_string(), ..ServerDraft::default() };

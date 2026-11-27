@@ -19,8 +19,6 @@ pub struct Profile {
     /// The vendor config folder (CLAUDE_CONFIG_DIR); `None` for the adopted default login,
     /// which spawns with the variable unset (brief 5.1).
     pub home_dir: Option<PathBuf>,
-    /// Non-secret variables the user added for this profile (Appendix B.3).
-    pub env_allowlist: Vec<(String, String)>,
     pub identity_pin: Option<IdentityPin>,
     pub created_at: Timestamp,
 }
@@ -343,16 +341,6 @@ impl Session {
         true
     }
 
-    /// The latest transcript path recorded for the current conversation (A.11).
-    pub fn latest_transcript_path(&self) -> Option<&PathBuf> {
-        let id = &self.current_vendor_session()?.vendor_session_id;
-        self.vendor_sessions
-            .iter()
-            .rev()
-            .filter(|v| &v.vendor_session_id == id)
-            .find_map(|v| v.transcript_path.as_ref())
-    }
-
     /// The chat goes on in `to` (accounts-settings.md 6.6.3 step 10): every conversation it had
     /// names the account it lives in, the one assigned in `to` follows, and the identity is
     /// `to`'s. The move is pending until the CLI takes it; its `seq` is its stored event's.
@@ -538,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn every_transcript_path_is_kept_and_the_latest_wins() {
+    fn every_transcript_path_is_kept() {
         let mut s = session();
         assert!(
             !s.record_vendor_session("a", None, Timestamp(2), &own()),
@@ -549,16 +537,13 @@ mod tests {
         assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(3), &own()));
         assert!(!s.record_vendor_session("a", Some(first.clone()), Timestamp(4), &own()), "seen already");
         assert!(s.record_vendor_session("a", Some(moved.clone()), Timestamp(5), &own()));
-        assert_eq!(s.latest_transcript_path(), Some(&moved));
         // Moving back is a change again; both paths stay recorded.
         assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(6), &own()));
-        assert_eq!(s.latest_transcript_path(), Some(&first));
         let paths: Vec<_> = s.vendor_sessions.iter().filter_map(|v| v.transcript_path.clone()).collect();
         assert_eq!(paths, vec![first.clone(), moved, first]);
         // A new conversation follows, without a path yet.
         assert!(s.record_vendor_session("b", None, Timestamp(7), &own()));
         assert_eq!(s.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("b"));
-        assert_eq!(s.latest_transcript_path(), None);
     }
 
     #[test]

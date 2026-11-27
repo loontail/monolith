@@ -377,12 +377,7 @@ async fn the_no_console_sign_in_runs_auth_login_and_reports_only_its_exit() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_open_card_past_the_idle_deadline_does_not_spin_the_timer() {
-    let h = Harness::new(Options {
-        chat_idle_exit: Some(Duration::from_millis(200)),
-        chat_decision_timeout: Some(Duration::from_secs(30)),
-        ..Options::default()
-    })
-    .await;
+    let h = Harness::new(Options { chat_idle_exit: Some(Duration::from_millis(200)), ..Options::default() }).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let from = rec.mark();

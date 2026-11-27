@@ -438,7 +438,6 @@ mod tests {
             label: "Work".into(),
             color: "#4f9fd5".into(),
             home_dir: Some(config.clone()),
-            env_allowlist: vec![],
             identity_pin: Some(pin()),
             created_at: Timestamp(1),
         };
