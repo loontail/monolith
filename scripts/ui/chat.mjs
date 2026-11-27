@@ -160,6 +160,13 @@ export const scenes = {
       }),
     ]),
   ),
+  // What the CLI no longer has goes on as a summary, in the chat's own account (Claude Work).
+  'chat-failed-start-act': mock('ref,chat-failed:start,open:limit', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-line-action]').last().click();
+    await page.locator('[data-handoff-dialog="refwork"] [data-handoff-text]').waitFor();
+    await pause(page, 600);
+  }),
 
   // The dock: the checklist line, opened; a message in the queue.
   'chat-todos': mock('ref,chat-todos,open:working', async (page) => {

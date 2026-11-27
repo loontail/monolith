@@ -84,6 +84,13 @@ describe('the lineage view (W3-12)', () => {
     expect(lineageRows([])).toEqual([]);
   });
 
+  it('names the chat a summary came from, without any of its history (accounts-settings.md 2.11)', () => {
+    const rows = lineageRows([section(link('src', { kind: 'handOff', upToSeq: 0 }))]);
+    expect(rows.map((r) => r.kind === 'divider' && r.divider)).toEqual([
+      { kind: 'handedFrom', sessionId: 'src', title: 'Chat src', exists: true, at: 1_800_000_000_000 },
+    ]);
+  });
+
   it('says a parent is read, or why it could not be', () => {
     const rows = lineageRows([
       { ...section(link('a')), loading: true },

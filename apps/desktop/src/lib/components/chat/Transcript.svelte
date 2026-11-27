@@ -14,7 +14,7 @@
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, chatActions, layout, lineage, sessions, ui } from '$lib/stores';
+  import { accounts, chatActions, continuing, layout, lineage, sessions, ui } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import AgentsLine from './rows/AgentsLine.svelte';
@@ -258,6 +258,12 @@
     return modelLabel(sessions.catalog(session, chat.session.profileId), name, null) ?? name ?? '';
   });
   let movedTo = $derived(items.findLast((i) => i.kind === 'accountMove')?.to ?? null);
+  // The move's Undo while the account it came from is still there to go back to.
+  let backThere = $derived.by(() => {
+    const from = chat.session.moves?.at(-1)?.from;
+    const view = from === undefined ? undefined : accounts.view(from);
+    return view !== undefined && !view.removed;
+  });
 
   function act(action: LineAction): void {
     switch (action) {
@@ -276,6 +282,14 @@
       case 'newChat':
         ui.newChat(chat.session.projectId);
         break;
+      case 'handOff': {
+        // A move the CLI refused was taken back: its summary goes to that account (plan R11). A
+        // conversation the CLI no longer has goes on as a summary in the chat's own account.
+        const failed = items.findLast((i) => i.kind === 'failed');
+        if (failed?.kind !== 'failed') break;
+        void continuing.openHandOff(id, failed.failure.account?.id ?? chat.session.profileId);
+        break;
+      }
     }
   }
 
@@ -361,7 +375,14 @@
           busy={session.pending === 'retry'}
         />
       {:else}
-        <ChatDivider divider={r.divider} onOpen={openChat} />
+        <ChatDivider
+          divider={r.divider}
+          onOpen={openChat}
+          onUndo={idle && backThere && r.divider.kind === 'moved'
+            ? () => void continuing.undo(id)
+            : undefined}
+          undoing={continuing.undoing.has(id)}
+        />
       {/if}
     </div>
   {/snippet}

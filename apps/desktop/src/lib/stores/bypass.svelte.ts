@@ -133,6 +133,17 @@ export class BypassStore implements SessionPart {
       case 'processExited':
         if (!session.replaying) part.restartPending = false;
         break;
+      // In another account the chat starts without the opt-in (ADR 0011); its undo puts back the
+      // one it had. A replay's end says the opt-in now in any case.
+      case 'accountMoved':
+        part.known = true;
+        part.optIn = false;
+        break;
+      case 'accountMoveUndone':
+        if (event.bypassOptIn === undefined) break;
+        part.known = true;
+        part.optIn = event.bypassOptIn;
+        break;
       default:
         break;
     }

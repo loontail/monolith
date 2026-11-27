@@ -192,14 +192,20 @@ fn memory(rt: &Runtime) -> Result<HashMap<ProjectId, ProfileId>, CommandError> {
     Ok(out)
 }
 
-/// Everything that is kept of an account besides its row and its state goes with it.
-pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+/// What is kept of a removed account besides its row and its state goes with it. `readable`: its
+/// chats stay readable, so its row stays, and with it what decides where those chats may go on:
+/// its plan (an organization's chats stay an organization's, A5) and its own "Chats may continue
+/// in" switches. No chat can continue in it any more.
+pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId, readable: bool) -> Result<(), CommandError> {
     for (project, profile) in memory(rt)? {
         if &profile == id {
             rt.store.setting_delete(&project_key(&project))?;
         }
     }
-    rt.store.setting_delete(&meta_key(id))?;
+    if !readable {
+        rt.store.setting_delete(&meta_key(id))?;
+    }
+    crate::sessions::continue_in::forget_rules(rt, id, !readable)?;
     crate::sessions::forget_account(rt, id)
 }
 
@@ -351,7 +357,7 @@ mod tests {
         assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone()), (p2.clone(), home.clone())]));
         rt.store.setting_set(&project_key(&p2), &serde_json::json!({ "odd": 1 })).unwrap();
         assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone())]), "an unreadable value is none");
-        forget_account(&rt, &work).unwrap();
+        forget_account(&rt, &work, false).unwrap();
         assert!(memory(&rt).unwrap().is_empty());
     }
 }

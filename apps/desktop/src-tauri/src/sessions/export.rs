@@ -274,6 +274,7 @@ mod tests {
                 vendor_session_id: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
                 transcript_path: None,
                 started_at: Timestamp(1),
+                profile_id: None,
             }],
             title: title.into(),
             status: SessionStatus::Idle,
@@ -282,6 +283,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         }
     }
 

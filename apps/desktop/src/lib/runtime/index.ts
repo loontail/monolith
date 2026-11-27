@@ -33,6 +33,7 @@ export const notConnected: Runtime = {
     remove: refuse,
     models: refuse,
     projectAccounts: refuse,
+    continueSet: refuse,
     onChanged: () => () => {},
   },
   sessions: {
@@ -61,6 +62,10 @@ export const notConnected: Runtime = {
     exportShow: refuse,
     thumbnail: refuse,
     branch: refuse,
+    continuePreview: refuse,
+    continueIn: refuse,
+    continueUndo: refuse,
+    handOffDraft: refuse,
     lineage: refuse,
     lineageEvents: refuse,
   },

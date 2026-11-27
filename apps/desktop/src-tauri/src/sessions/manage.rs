@@ -127,9 +127,12 @@ pub(crate) async fn end(rt: &Runtime, id: &SessionId) {
 }
 
 /// Removes a chat from the store with everything kept about it: its events, cards, search text and
-/// attachments, its options, its bypass opt-in and the trust of its mods.
+/// attachments, its options, its bypass opt-in, the trust of its mods, and what its moves copied
+/// into other accounts' folders (accounts-settings.md 6.6.4).
 pub(crate) fn forget(rt: &Runtime, profile: &ProfileId, id: &SessionId) -> Result<(), CommandError> {
-    crate::attachments::delete_chat(&rt.adapter.config().paths, rt.db()?, profile, id)?;
+    let db = rt.db()?;
+    super::continue_in::forget_chat(rt, id);
+    crate::attachments::delete_chat(&rt.adapter.config().paths, db, profile, id)?;
     for key in [options_key(id), super::bypass::bypass_key(id), crate::trust::mods_key(id)] {
         if let Err(e) = rt.store.setting_delete(&key) {
             tracing::warn!(error = %e, "cannot delete what is kept about a chat");
@@ -290,6 +293,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         db.upsert_session(&session).unwrap();
         session

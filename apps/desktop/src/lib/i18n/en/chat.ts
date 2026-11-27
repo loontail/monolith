@@ -212,12 +212,14 @@ export const chat = area(
     'line.action.compact': 'Compact',
     'line.action.model': 'Choose a model',
     'line.action.newChat': 'New chat',
+    'line.action.handOff': 'New chat with a summary',
 
     'divider.compacted': 'Context compacted',
     'divider.moved': 'Continued in {account}, {time}',
     'divider.undo': 'Undo',
     'divider.branched': 'Branched from {title}, {time}',
     'divider.handedOff': 'Handed off to {title}, {time}',
+    'divider.handedFrom': 'Handed off from {title}',
     'divider.failed': '{title} could not be read: {reason}',
 
     'todo.title': 'Checklist',

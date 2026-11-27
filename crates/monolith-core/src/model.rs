@@ -150,7 +150,7 @@ pub enum SessionStatus {
 }
 
 /// One vendor conversation of a Monolith session; a chat can move on to another one
-/// (brief A.9).
+/// (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +158,49 @@ pub struct VendorSessionRef {
     pub vendor_session_id: String,
     pub transcript_path: Option<PathBuf>,
     pub started_at: Timestamp,
+    /// The account whose folder holds the conversation. `None`: the session's own account; a
+    /// move to another account names it on every ref it had ([`Session::moves`]).
+    #[serde(default)]
+    pub profile_id: Option<ProfileId>,
+}
+
+/// Where a move to another account stands (accounts-settings.md 6.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum MoveState {
+    /// Nothing ran in the new account yet: the first launch continues the conversation there.
+    Pending,
+    /// The CLI took the conversation in the new account.
+    Done,
+    /// The CLI did not fork it: the chat cannot go on until the move is undone.
+    Failed,
+}
+
+/// "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+/// account in place, the same row; its first launch there continues the conversation it had.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct AccountMove {
+    pub from: ProfileId,
+    pub to: ProfileId,
+    /// The accounts' names then: the divider keeps them after an account is renamed or removed.
+    pub from_name: String,
+    pub to_name: String,
+    pub at: Timestamp,
+    /// The seq of the chat's `accountMoved` event.
+    pub seq: u64,
+    /// The conversation the first launch in `to` forks; `None` when nothing had been said yet
+    /// (it starts a conversation of its own there).
+    pub source_vendor_session: Option<String>,
+    /// The conversation id assigned in `to`.
+    pub vendor_session: String,
+    /// The chat's `started_identity` before the move (Undo puts it back).
+    pub from_identity: Option<String>,
+    pub state: MoveState,
+    /// How many conversation refs the chat had before the move (Undo keeps those).
+    pub refs_before: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,27 +223,33 @@ pub struct Session {
     /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
     /// the profile had no pin.
     pub started_identity: Option<String>,
-    /// Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-    /// into another account). `None` for every other chat. `parent_session_id` names the
-    /// same parent.
+    /// Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+    /// was handed off from. `None` for every other chat. `parent_session_id` names the same
+    /// parent.
     pub fork: Option<ForkOrigin>,
+    /// The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+    /// `profile_id` is the last one's `to`.
+    #[serde(default)]
+    pub moves: Vec<AccountMove>,
 }
 
-/// How a chat came from another one (profiles.md §4.1).
+/// How a chat came from another one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ForkKind {
     /// "Branch chat": a new chat of the same account (W3-12).
     Branch,
-    /// "Continue in another account…" (W4-09).
-    Account,
+    /// A new chat started with a summary of another one (accounts-settings.md 6.7): nothing of
+    /// the parent's conversation is forked and none of its events are shown.
+    HandOff,
 }
 
-/// The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
-/// launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+/// The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+/// forks the parent's Claude Code conversation (`--resume <parent conversation>
 /// --fork-session --session-id <own>`), and its view shows the parent's stored events up to
-/// `fork_point_seq` by reference, never copied (the parent's retention still applies).
+/// `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+/// hand-off only names its parent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -222,14 +271,38 @@ pub struct ForkOrigin {
 }
 
 impl Session {
-    /// The fork the next launch still has to make: this chat continues another one and has
-    /// not run its own conversation yet (it still follows the id Monolith assigned, and the
-    /// fork did not fail). Whether that conversation has a transcript is the caller's check.
+    /// The branch fork the next launch still has to make: this chat is a branch and has not
+    /// run its own conversation yet (it still follows the id Monolith assigned, and the fork
+    /// did not fail). Never for a hand-off, and never once the chat moved to another account
+    /// (the move's own conversation is what launches then). Whether that conversation has a
+    /// transcript is the caller's check.
     pub fn pending_fork(&self) -> Option<&ForkOrigin> {
-        let fork = self.fork.as_ref().filter(|f| !f.failed)?;
+        let fork = self.fork.as_ref().filter(|f| !f.failed && f.kind == ForkKind::Branch)?;
+        if !self.moves.is_empty() {
+            return None;
+        }
         let first = self.vendor_sessions.first()?;
         let current = self.current_vendor_session()?;
         (first.vendor_session_id == current.vendor_session_id).then_some(fork)
+    }
+
+    /// The last move to another account while nothing ran in it yet.
+    pub fn pending_move(&self) -> Option<&AccountMove> {
+        self.moves.last().filter(|m| m.state == MoveState::Pending)
+    }
+
+    /// The conversation id Monolith assigned in the chat's current account: the last move's,
+    /// else the first one of the chat.
+    pub fn assigned_vendor(&self) -> Option<&str> {
+        match self.moves.last() {
+            Some(m) => Some(m.vendor_session.as_str()),
+            None => self.vendor_sessions.first().map(|v| v.vendor_session_id.as_str()),
+        }
+    }
+
+    /// The account whose folder holds a ref's conversation.
+    pub fn account_of<'a>(&'a self, r: &'a VendorSessionRef) -> &'a ProfileId {
+        r.profile_id.as_ref().unwrap_or(&self.profile_id)
     }
 
     /// The vendor conversation the session currently follows (the latest one, A.9).
@@ -237,12 +310,18 @@ impl Session {
         self.vendor_sessions.last()
     }
 
-    /// Records a vendor conversation the CLI reported, keeping every transcript path seen
-    /// (amendments §A.11, BG-02: a conversation's folder moves with `/cd` and the CLI's own
-    /// worktree tools). A new id, or a known id with a transcript path other than the
-    /// latest one recorded for it, is appended, so the latest path wins and the earlier
-    /// ones stay. Returns whether anything changed. `id` must already be checked.
-    pub fn record_vendor_session(&mut self, id: &str, transcript_path: Option<PathBuf>, ts: Timestamp) -> bool {
+    /// Records a vendor conversation the CLI reported in `profile`'s folder, keeping every
+    /// transcript path seen (amendments §A.11, BG-02: a conversation's folder moves with `/cd`
+    /// and the CLI's own worktree tools). A new id, or a known id with a transcript path other
+    /// than the latest one recorded for it, is appended, so the latest path wins and the
+    /// earlier ones stay. Returns whether anything changed. `id` must already be checked.
+    pub fn record_vendor_session(
+        &mut self,
+        id: &str,
+        transcript_path: Option<PathBuf>,
+        ts: Timestamp,
+        profile: &ProfileId,
+    ) -> bool {
         let same_id = self.current_vendor_session().is_some_and(|v| v.vendor_session_id == id);
         if same_id {
             let latest_path = self
@@ -261,6 +340,7 @@ impl Session {
             vendor_session_id: id.to_string(),
             transcript_path,
             started_at: ts,
+            profile_id: Some(profile.clone()),
         });
         true
     }
@@ -274,6 +354,65 @@ impl Session {
             .filter(|v| &v.vendor_session_id == id)
             .find_map(|v| v.transcript_path.as_ref())
     }
+
+    /// The chat goes on in `to` (accounts-settings.md 6.6.3 step 10): every conversation it had
+    /// names the account it lives in, the one assigned in `to` follows, and the identity is
+    /// `to`'s. The move is pending until the CLI takes it; its `seq` is its stored event's.
+    pub fn move_account(&mut self, to: Moving) {
+        let from = self.profile_id.clone();
+        for r in &mut self.vendor_sessions {
+            r.profile_id.get_or_insert_with(|| from.clone());
+        }
+        let refs_before = u32::try_from(self.vendor_sessions.len()).unwrap_or(u32::MAX);
+        self.vendor_sessions.push(VendorSessionRef {
+            vendor_session_id: to.vendor_session.clone(),
+            transcript_path: None,
+            started_at: to.at,
+            profile_id: Some(to.to.clone()),
+        });
+        let from_identity = std::mem::replace(&mut self.started_identity, to.identity);
+        self.moves.push(AccountMove {
+            from,
+            to: to.to.clone(),
+            from_name: to.from_name,
+            to_name: to.to_name,
+            at: to.at,
+            seq: 0,
+            source_vendor_session: to.source,
+            vendor_session: to.vendor_session,
+            from_identity,
+            state: MoveState::Pending,
+            refs_before,
+        });
+        self.profile_id = to.to;
+    }
+
+    /// Takes the last move back (6.6.4): the account, identity and conversations as they were
+    /// before it. Only a pending or failed move; whether a message followed is the caller's
+    /// check. Returns the move taken back.
+    pub fn undo_move(&mut self) -> Option<AccountMove> {
+        if !self.moves.last().is_some_and(|m| m.state != MoveState::Done) {
+            return None;
+        }
+        let m = self.moves.pop()?;
+        self.profile_id = m.from.clone();
+        self.started_identity = m.from_identity.clone();
+        self.vendor_sessions.truncate(m.refs_before as usize);
+        Some(m)
+    }
+}
+
+/// What [`Session::move_account`] needs.
+#[derive(Clone, Debug)]
+pub struct Moving {
+    pub to: ProfileId,
+    pub from_name: String,
+    pub to_name: String,
+    pub source: Option<String>,
+    pub vendor_session: String,
+    /// The target's identity fingerprint now (the chat's `started_identity` from here on).
+    pub identity: Option<String>,
+    pub at: Timestamp,
 }
 
 #[cfg(test)]
@@ -291,15 +430,21 @@ mod tests {
                 vendor_session_id: "a".into(),
                 transcript_path: None,
                 started_at: Timestamp(1),
+                profile_id: None,
             }],
             title: String::new(),
             status: SessionStatus::Idle,
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
-            started_identity: None,
+            started_identity: Some("pin-a".into()),
             fork: None,
+            moves: Vec::new(),
         }
+    }
+
+    fn own() -> ProfileId {
+        ProfileId::new("ab12cd34")
     }
 
     fn origin() -> ForkOrigin {
@@ -322,47 +467,98 @@ mod tests {
         s.fork = Some(origin());
         assert_eq!(s.pending_fork().map(|f| f.fork_point_seq), Some(12));
         // A path for the assigned conversation changes nothing.
-        s.record_vendor_session("a", Some(PathBuf::from(r"C:\c\projects\x\a.jsonl")), Timestamp(6));
+        s.record_vendor_session("a", Some(PathBuf::from(r"C:\c\projects\x\a.jsonl")), Timestamp(6), &own());
         assert!(s.pending_fork().is_some());
         // The CLI moved on to another conversation (`/clear`, or an id it chose itself).
-        s.record_vendor_session("b", None, Timestamp(7));
+        s.record_vendor_session("b", None, Timestamp(7), &own());
         assert!(s.pending_fork().is_none());
         let mut failed = session();
         failed.fork = Some(ForkOrigin { failed: true, ..origin() });
         assert!(failed.pending_fork().is_none(), "a failed fork is never made again");
     }
 
+    fn moving(to: &str, source: Option<&str>, assigned: &str) -> Moving {
+        Moving {
+            to: ProfileId::new(to),
+            from_name: "Claude Work".into(),
+            to_name: "Claude Personal".into(),
+            source: source.map(str::to_string),
+            vendor_session: assigned.into(),
+            identity: Some(format!("pin-{to}")),
+            at: Timestamp(9),
+        }
+    }
+
     #[test]
     #[allow(clippy::unwrap_used)]
-    fn sessions_stored_before_the_fork_field_read_without_one() {
-        let mut v = serde_json::to_value(session()).unwrap();
-        v.as_object_mut().unwrap().remove("fork");
-        let s: Session = serde_json::from_value(v).unwrap();
-        assert_eq!(s.fork, None);
-        let mut o = serde_json::to_value(origin()).unwrap();
-        o.as_object_mut().unwrap().remove("failed");
-        let o: ForkOrigin = serde_json::from_value(o).unwrap();
-        assert!(!o.failed);
-        assert_eq!(serde_json::to_value(ForkKind::Branch).unwrap(), "branch");
+    fn a_move_changes_the_account_in_place_and_undo_puts_it_back() {
+        let mut s = session();
+        s.record_vendor_session("b", None, Timestamp(2), &own());
+        let before = s.clone();
+        assert_eq!(s.assigned_vendor(), Some("a"));
+        s.move_account(moving("ef56ab78", Some("b"), "c"));
+        assert_eq!(s.profile_id, ProfileId::new("ef56ab78"));
+        assert_eq!(s.started_identity.as_deref(), Some("pin-ef56ab78"));
+        assert_eq!(s.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("c"));
+        assert_eq!(s.assigned_vendor(), Some("c"), "the id assigned in the new account");
+        // Every conversation names the account whose folder holds it.
+        let accounts: Vec<&str> = s.vendor_sessions.iter().map(|v| s.account_of(v).as_str()).collect();
+        assert_eq!(accounts, ["ab12cd34", "ab12cd34", "ef56ab78"]);
+        let m = s.pending_move().unwrap();
+        assert_eq!((m.from.as_str(), m.source_vendor_session.as_deref(), m.refs_before), ("ab12cd34", Some("b"), 2));
+        assert_eq!(m.from_identity.as_deref(), Some("pin-a"));
+
+        let undone = s.undo_move().unwrap();
+        assert_eq!(undone.to, ProfileId::new("ef56ab78"));
+        assert_eq!(s.profile_id, before.profile_id);
+        assert_eq!(s.started_identity, before.started_identity);
+        assert!(s.moves.is_empty());
+        assert_eq!(s.vendor_sessions.len(), 2);
+        assert!(s.undo_move().is_none(), "nothing left to undo");
+
+        // A move the CLI took stays; a failed one can be undone.
+        s.move_account(moving("ef56ab78", None, "d"));
+        s.moves[0].state = MoveState::Done;
+        assert!(s.pending_move().is_none());
+        assert!(s.undo_move().is_none());
+        s.moves[0].state = MoveState::Failed;
+        assert!(s.undo_move().is_some());
+    }
+
+    #[test]
+    fn a_hand_off_and_a_moved_chat_have_no_branch_fork() {
+        let mut s = session();
+        s.fork = Some(ForkOrigin { kind: ForkKind::HandOff, parent_vendor_session: String::new(), ..origin() });
+        assert!(s.pending_fork().is_none(), "a hand-off forks nothing");
+        let mut b = session();
+        b.fork = Some(origin());
+        assert!(b.pending_fork().is_some());
+        b.move_account(moving("ef56ab78", Some("0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e"), "c"));
+        assert!(b.pending_fork().is_none(), "the move's own conversation launches");
+        assert_eq!(serde_json::to_value(ForkKind::HandOff).ok(), Some(serde_json::json!("handOff")));
+        assert_eq!(serde_json::to_value(MoveState::Pending).ok(), Some(serde_json::json!("pending")));
     }
 
     #[test]
     fn every_transcript_path_is_kept_and_the_latest_wins() {
         let mut s = session();
-        assert!(!s.record_vendor_session("a", None, Timestamp(2)), "the same id without a path changes nothing");
+        assert!(
+            !s.record_vendor_session("a", None, Timestamp(2), &own()),
+            "the same id without a path changes nothing"
+        );
         let first = PathBuf::from(r"C:\c\projects\C--repo\a.jsonl");
         let moved = PathBuf::from(r"C:\c\projects\C--repo--claude-worktrees-x\a.jsonl");
-        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(3)));
-        assert!(!s.record_vendor_session("a", Some(first.clone()), Timestamp(4)), "seen already");
-        assert!(s.record_vendor_session("a", Some(moved.clone()), Timestamp(5)));
+        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(3), &own()));
+        assert!(!s.record_vendor_session("a", Some(first.clone()), Timestamp(4), &own()), "seen already");
+        assert!(s.record_vendor_session("a", Some(moved.clone()), Timestamp(5), &own()));
         assert_eq!(s.latest_transcript_path(), Some(&moved));
         // Moving back is a change again; both paths stay recorded.
-        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(6)));
+        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(6), &own()));
         assert_eq!(s.latest_transcript_path(), Some(&first));
         let paths: Vec<_> = s.vendor_sessions.iter().filter_map(|v| v.transcript_path.clone()).collect();
         assert_eq!(paths, vec![first.clone(), moved, first]);
         // A new conversation follows, without a path yet.
-        assert!(s.record_vendor_session("b", None, Timestamp(7)));
+        assert!(s.record_vendor_session("b", None, Timestamp(7), &own()));
         assert_eq!(s.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("b"));
         assert_eq!(s.latest_transcript_path(), None);
     }

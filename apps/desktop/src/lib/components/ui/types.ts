@@ -455,8 +455,8 @@ export interface MenuItemProps {
   /** A mark (an avatar, a ring): its row is higher. */
   leading?: Snippet;
   children: Snippet;
-  /** A second line, in `tone`. */
-  detail?: string;
+  /** A second line, in `tone`; a snippet gives parts of it a tone of their own. */
+  detail?: string | Snippet;
   tone?: Tone | 'faint';
   /** The keys that do the same: "Ctrl F". */
   keys?: string;
@@ -466,6 +466,8 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
+  /** Shown as off, though it still acts: it leads to where it is switched on. */
+  dim?: boolean;
   busy?: boolean;
   /**
    * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
