@@ -32,12 +32,26 @@ const LOG = {
   Copy: { at: '[data-log-copy]', h: 26 },
 };
 
+/**
+ * The reference chat's settings files were read: the hooks have their scripts' names (a slow first
+ * load of a dev server answers after the runner's own wait).
+ */
+const filesRead = async (page) => {
+  await page
+    .locator('[data-panel="context"]')
+    .getByText('check-path.ps1')
+    .first()
+    .waitFor({ timeout: 15_000 });
+  await pause(page, 200);
+};
+
 export const scenes = {
   // CT-1, CT-2: the Context panel (context-tools.md 2.0 to 2.6) against the approved pictures, in
   // both themes, and the states the pictures do not show.
-  ...ref('ctx', { sizes: PANEL }),
+  ...ref('ctx', { run: filesRead, sizes: PANEL }),
   ...ref('ctxm', {
     run: async (page) => {
+      await filesRead(page);
       await page.locator('[data-item="server:issue-tracker"]').click();
       await pause(page, 300);
     },
@@ -45,13 +59,14 @@ export const scenes = {
   }),
   ...ref('ctxe', {
     run: async (page) => {
+      await filesRead(page);
       await page.locator('[data-item="server:plugin:ui-kit:design-bridge"]').click();
       await pause(page, 300);
     },
     sizes: { ...PANEL, ...DETAIL },
   }),
   ...ref('ctxu', { sizes: { ...FRAME, ...USAGE } }),
-  ...ref('ctxl', { sizes: { ...FRAME, ...LOG } }),
+  ...ref('ctxl', { run: filesRead, sizes: { ...FRAME, ...LOG } }),
   // A chat with nothing of its own loaded, one before its first message, one whose process ended
   // (what it loaded stays), one that starts.
   'ctx-before': mock('demo,ext,open:m4,panel:context=loaded', (page) => pause(page, 900)),

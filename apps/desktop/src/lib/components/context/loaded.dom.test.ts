@@ -2,7 +2,7 @@
 // Tools on the chat's account; a server's sign-in in place, from the click to the reconnect; the
 // focus after a click that changes what a detail offers.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serverViewOf, type McpServerView } from '$lib/chat/events/extensions';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { ContextReads } from '$lib/context/reads';
@@ -11,9 +11,11 @@ import { notConnected, useRuntime } from '$lib/runtime';
 import type { ChoiceAnswer, McpSignInEvent, Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { layout, ui } from '$lib/stores';
+import { layout, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
+import { toolsPort, useToolsPort, type ToolsPort } from '$lib/tools/port';
+import ContextView from './ContextView.svelte';
 import LoadedTab from './LoadedTab.svelte';
 
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
@@ -82,6 +84,53 @@ describe('Manage tools', () => {
   });
 });
 
+describe('the settings files (2.4)', () => {
+  it('are read again when Tools or Permissions changed one of the shown chat’s, and only then', async () => {
+    const files = vi.fn<Runtime['extensions']['files']>(async () => ({
+      status: 'ok',
+      data: { hooks: [], skillsOff: [], serversOff: [], plugins: [], allHooksOff: null, problems: [] },
+    }));
+    runtime({ files });
+    let changed: Parameters<ToolsPort['onChanged']>[0] | null = null;
+    const port = toolsPort();
+    useToolsPort({
+      ...port,
+      onChanged: (handler) => {
+        changed = handler;
+        return () => (changed = null);
+      },
+    });
+    const session = new LiveSession('s1', (run) => run());
+    sessions.live.set('s1', session);
+    layout.setContext({ tab: 'loaded' });
+    try {
+      const item = chat('s1', 'p1', { profileId: 'a1' });
+      show(SlotHarness, {
+        component: ContextView,
+        props: { context: { projectId: 'p1', chat: item, session } },
+      });
+      await vi.waitFor(() => expect(files).toHaveBeenCalledTimes(1));
+      await settle();
+      const tell = (profileId: string, projectId: string | null) => {
+        if (!changed) throw new Error('the panel does not listen');
+        changed(profileId, projectId);
+      };
+      // Settings stands over the window, which keeps the focus: the change itself reads them.
+      tell('a1', 'p1');
+      await vi.waitFor(() => expect(files).toHaveBeenCalledTimes(2));
+      tell('a2', null);
+      tell('a1', 'p2');
+      await settle();
+      expect(files.mock.calls).toEqual([['s1'], ['s1']]);
+      await cleanup();
+      expect(changed).toBeNull();
+    } finally {
+      sessions.live.delete('s1');
+      useToolsPort(port);
+    }
+  });
+});
+
 describe('a server’s sign-in in place (2.2)', () => {
   it('browser, the reconnect as part of the click, then the connected server’s own buttons', async () => {
     let emit: (e: McpSignInEvent) => void = () => {};
@@ -137,6 +186,73 @@ describe('a server’s sign-in in place (2.2)', () => {
     // Sign in again starts it over.
     await click('[data-sign-in-again]');
     expect($('[data-sign-in]').dataset['signIn']).toBe('browser');
+  });
+});
+
+describe('a detail that opens, and Show all (2.11)', () => {
+  it('a detail comes into view under its row; one that closes moves nothing', async () => {
+    const s = running([server({ name: 'docs', status: 'connected', connectedAt: 1 })], 'none');
+    const seen: string[] = [];
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+      how?: boolean | ScrollIntoViewOptions,
+    ) {
+      const at = this as HTMLElement;
+      const block = typeof how === 'object' ? how.block : how;
+      seen.push(`${at.dataset['detail'] ? 'detail' : at.dataset['item'] ? 'row' : '?'} ${block}`);
+    });
+    try {
+      show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+      await click('[data-item="server:docs"]');
+      await settle();
+      expect(all('[data-detail="server:docs"]')).toHaveLength(1);
+      // The detail first, then the row: where both do not fit, the row stays in view.
+      expect(seen).toEqual(['detail nearest', 'row nearest']);
+      await click('[data-item="server:docs"]');
+      await settle();
+      expect(all('[data-detail="server:docs"]')).toHaveLength(0);
+      expect(seen).toHaveLength(2);
+    } finally {
+      into.mockRestore();
+    }
+  });
+
+  it('the skills’ Show all gives the focus to the first skill it showed', async () => {
+    const s = running([], 'none');
+    const names = Array.from({ length: 10 }, (_, i) => `skill-${String(i).padStart(2, '0')}`);
+    if (s.parts.extensions.loaded)
+      s.parts.extensions.loaded = { ...s.parts.extensions.loaded, skills: names };
+    layout.setContext({ open: ['skills'] });
+    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    const rows = () => all('[data-group="skills"] [data-item]');
+    expect(rows()).toHaveLength(8);
+    $('[data-show-all]').focus();
+    await click('[data-show-all]');
+    await settle();
+    expect(rows()).toHaveLength(10);
+    expect(all('[data-show-all]')).toHaveLength(0);
+    expect(document.activeElement).toBe(rows()[8]);
+  });
+
+  it('a server’s Show all gives the focus to the first tool it showed', async () => {
+    const tools = Array.from({ length: 14 }, (_, i) => ({ name: `tool_${String(i).padStart(2, '0')}` }));
+    const s = running(
+      [server({ name: 'docs', status: 'connected', connectedAt: 1, tools: tools as unknown as Value })],
+      'server:docs',
+    );
+    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    const rows = () => all('[data-detail="server:docs"] [data-tool]');
+    expect(rows()).toHaveLength(12);
+    const more = all('[data-detail="server:docs"] [data-tools] button').at(-1);
+    if (!more) throw new Error('no Show all');
+    expect(more.textContent?.trim()).toBe('Show all');
+    more.focus();
+    await click(more);
+    await settle();
+    expect(rows()).toHaveLength(14);
+    expect(document.activeElement).toBe(rows()[12]);
+    // The rows are no tab stops of their own.
+    expect(rows().map((r) => r.tabIndex)).toEqual(Array.from({ length: 14 }, () => -1));
   });
 });
 

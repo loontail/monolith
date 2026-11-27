@@ -1,7 +1,9 @@
 <script lang="ts">
   // Add (context-tools.md 2.8): an MCP server, a skill, a plugin or a hook, one at a time. Each kind has
   // its form; what runs a command is shown first, and its button takes a click only once it was there
-  // to be read. Edit of a server or a hook is this dialog on its kind, with what is known of it.
+  // to be read. Edit of a server or a hook is this dialog on its kind, with what is known of it. It is
+  // centred as it opens, then keeps its top: the kinds, the results and the review do not move the
+  // segments and the field under the pointer and the caret.
   import { Button, Dialog, Segmented } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { tools } from '$lib/stores';
@@ -62,6 +64,7 @@
     open
     title={flow.editing ? t('tools.edit.title', { name: rowName(flow.editing, t) }) : t('tools.add.title')}
     size="xl"
+    steady
     busy={flow.running}
     onclose={() => tools.closeAdd()}
     data-tools-add-dialog={flow.segment}

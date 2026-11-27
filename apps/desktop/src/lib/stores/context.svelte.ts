@@ -24,6 +24,8 @@ export class SessionContext {
   files = $state.raw<ContextFiles | null>(null);
   filesError = $state.raw<CommandError | null>(null);
   filesBusy = $state(false);
+  /** The files were asked for again while they were read: they are read once more after that. */
+  filesAgain = false;
   /** Hook runs, oldest first. */
   hookRuns = $state.raw<HookRun[]>([]);
   /** The live reason of a run that failed or blocked a call, by the run's id (never stored). */
@@ -83,17 +85,28 @@ export class ContextStore implements SessionPart {
     this.#ctx = ctx;
   }
 
-  /** What the settings files say for this chat: on the panel's open, focus or a new process, or "Try again". */
+  /**
+   * What the settings files say for this chat: on the panel's open, focus, a new process or a change
+   * Monolith made, or "Try again". One read at a time; one asked for meanwhile follows it, so a
+   * change made while the files were read is not lost.
+   */
   async readFiles(id: SessionId): Promise<void> {
     const part = this.#ctx.live.get(id)?.parts.context;
-    if (!part || part.filesBusy) return;
+    if (!part) return;
+    if (part.filesBusy) {
+      part.filesAgain = true;
+      return;
+    }
     part.filesBusy = true;
-    const result = await call(() => this.#ctx.rt().extensions.files(id));
+    do {
+      part.filesAgain = false;
+      const result = await call(() => this.#ctx.rt().extensions.files(id));
+      if (result.status === 'ok') {
+        part.files = result.data;
+        part.filesError = null;
+      } else part.filesError = result.error;
+    } while (part.filesAgain);
     part.filesBusy = false;
-    if (result.status === 'ok') {
-      part.files = result.data;
-      part.filesError = null;
-    } else part.filesError = result.error;
   }
 
   /** "Start": the chat's process without a message. A folder that needs trust asks first. */

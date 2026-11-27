@@ -46,6 +46,7 @@
   import { pickedFile } from '$lib/workspace/roots';
   import HookDetail from './HookDetail.svelte';
   import PluginDetail from './PluginDetail.svelte';
+  import { focusShown, showDetail } from './refocus';
   import ServerDetail from './ServerDetail.svelte';
   import SkillDetail from './SkillDetail.svelte';
 
@@ -118,7 +119,15 @@
   }
 
   function toggle(key: string): void {
-    part.openItem = part.openItem === key ? null : key;
+    const opening = part.openItem !== key;
+    part.openItem = opening ? key : null;
+    // A row near the panel's bottom would open its detail out of sight.
+    if (opening) void showDetail(key);
+  }
+
+  function showAllSkills(): void {
+    part.showAll = true;
+    void focusShown('[data-group="skills"] [data-item]', SKILLS_SHOWN);
   }
 
   async function openFile(path: string): Promise<void> {
@@ -336,7 +345,7 @@
   {#if skills.length > SKILLS_SHOWN && !part.showAll}
     <Pressable
       class="focus-inset flex h-[38px] w-full items-center px-[13px] text-left text-muted over:bg-hover"
-      onclick={() => (part.showAll = true)}
+      onclick={showAllSkills}
       data-show-all
     >
       {t('ctx.showAll')}

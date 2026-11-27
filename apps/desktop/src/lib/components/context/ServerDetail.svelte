@@ -14,7 +14,7 @@
   import { serverKey } from '$lib/stores/extensions.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import KeyValues from './KeyValues.svelte';
-  import { refocus } from './refocus';
+  import { focusShown, refocus } from './refocus';
   import SignInInline from './SignInInline.svelte';
 
   let {
@@ -51,6 +51,11 @@
   let tools = $derived(item.connector ? [] : toolLines(item.view, calls, t));
   let allTools = $state(false);
   let shown = $derived(allTools ? tools : tools.slice(0, TOOLS_SHOWN));
+
+  function showAllTools(): void {
+    allTools = true;
+    void focusShown(`[data-detail="${CSS.escape(key)}"] [data-tool]`, TOOLS_SHOWN);
+  }
 
   const LEFT = {
     reconnect: 'ctx.reconnect',
@@ -128,8 +133,10 @@
 {#if tools.length > 0}
   <div class="border-t border-line-strong" data-tools>
     {#each shown as tool (tool.name)}
+      <!-- Not a tab stop: the focus comes here only from "Show all", to the first row it showed. -->
       <div
-        class="flex min-h-7 min-w-0 items-center gap-2.5 border-b border-line-strong"
+        tabindex="-1"
+        class="flex min-h-7 min-w-0 items-center gap-2.5 border-b border-line-strong focus-inset"
         data-tool={tool.name}
       >
         <span class="mono min-w-0 flex-1 truncate">{tool.name}</span>
@@ -141,8 +148,8 @@
     {/each}
     {#if tools.length > TOOLS_SHOWN && !allTools}
       <Pressable
-        class="flex min-h-7 w-full items-center border-b border-line-strong text-left text-muted hover:text-fg"
-        onclick={() => (allTools = true)}
+        class="flex min-h-7 w-full items-center border-b border-line-strong text-left text-muted focus-inset hover:text-fg"
+        onclick={showAllTools}
       >
         {t('ctx.showAll')}
       </Pressable>

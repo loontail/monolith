@@ -163,8 +163,11 @@ export interface ToolsPort {
   serverRead(profileId: ProfileId, rowId: string): Promise<Result<ServerDraft>>;
   /** -> `tools_show_file`: a settings file that cannot be read; null: shown in Explorer. */
   showFile(profileId: ProfileId, file: SettingsPlace): Promise<Result<ShownFile | null>>;
-  /** `tools-changed`: an account's settings files changed (here or on another page). */
-  onChanged(handler: (profileId: ProfileId) => void): () => void;
+  /**
+   * `tools-changed`: Monolith changed a settings file of an account (here or on another page), of
+   * one project when `projectId` is set.
+   */
+  onChanged(handler: (profileId: ProfileId, projectId: ProjectId | null) => void): () => void;
 
   /** -> `library_lists`: the CLI's plugin lists. */
   lists(profileId: ProfileId, projectId: ProjectId | null): Promise<Result<LibraryLists>>;
@@ -294,7 +297,7 @@ export const ipcToolsPort: ToolsPort = {
     let stop: (() => void) | null = null;
     let gone = false;
     void events.toolsChanged
-      .listen((event) => handler(event.payload.profileId))
+      .listen((event) => handler(event.payload.profileId, event.payload.projectId ?? null))
       .then((unlisten) => {
         if (gone) unlisten();
         else stop = unlisten;

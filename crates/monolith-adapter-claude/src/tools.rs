@@ -938,18 +938,17 @@ pub fn has_handler(settings: &Map<String, Value>, event: &str, digest: &str) -> 
     handlers(settings).iter().any(|h| h.hook.event == event && h.hook.digest == digest)
 }
 
-/// A command handler with `command` as its new command, the rest of it as it was.
-pub fn with_command(handler: &Value, command: &str) -> Value {
-    let mut next = handler.clone();
-    if let Some(map) = next.as_object_mut() {
-        map.insert("command".into(), Value::String(command.trim().to_string()));
-    }
-    next
+/// A command handler's text with `command` as its new command, the rest of it as it stood (its
+/// keys in their order); `None` for a handler without a command.
+pub fn with_command(handler: &str, command: &str) -> Option<String> {
+    let root = crate::json_edit::parse(handler).ok()?;
+    let at = root.get("command")?.span.clone();
+    Some(format!("{}{}{}", &handler[..at.start], crate::json_edit::quoted(command.trim()), &handler[at.end..]))
 }
 
-/// A new command handler.
-pub fn command_handler(command: &str) -> Value {
-    serde_json::json!({ "type": "command", "command": command.trim() })
+/// A new command handler's text, its type first as the CLI writes one.
+pub fn command_handler(command: &str) -> String {
+    format!("{{\"type\": \"command\", \"command\": {}}}", crate::json_edit::quoted(command.trim()))
 }
 
 /// The label a command shows, for a handler that is not in a file yet.
@@ -1487,5 +1486,20 @@ mod tests {
         assert!(holds_key(&json!({ "type": "command", "command": "run ghp_abcdefghijklmnopqrstuvwxyz0123456789" })));
         assert!(!holds_key(&json!({ "type": "command", "command": "powershell -File check-path.ps1 -Strict" })));
         assert!(!holds_key(&json!({ "type": "command", "command": "cargo fmt --check", "timeout": 30 })));
+    }
+
+    #[test]
+    fn a_hook_form_writes_its_command_and_nothing_else() {
+        assert_eq!(
+            command_handler("  pwsh -File \"a b.ps1\" "),
+            r#"{"type": "command", "command": "pwsh -File \"a b.ps1\""}"#
+        );
+        let own = "{ \"command\": \"old\",\n  \"timeout\": 30, \"type\": \"command\" }";
+        assert_eq!(
+            with_command(own, " new \"one\" ").as_deref(),
+            Some("{ \"command\": \"new \\\"one\\\"\",\n  \"timeout\": 30, \"type\": \"command\" }")
+        );
+        assert_eq!(with_command(r#"{"type": "prompt", "prompt": "x"}"#, "y"), None);
+        assert_eq!(with_command("{", "y"), None);
     }
 }

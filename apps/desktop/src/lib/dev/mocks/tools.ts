@@ -307,7 +307,6 @@ const preview = (action: LibraryAction, folderPath: string | null): LibraryPrevi
 
 function port(world: MockWorld): ToolsPort {
   const core = new MockTools(world);
-  const handlers = new Set<(id: ProfileId) => void>();
   const f = world.flags;
   const ownSetup = (profileId: ProfileId, confirmed: boolean): Result<never> | null =>
     world.viewOf(profileId)?.profile.homeDir === null && !confirmed
@@ -469,10 +468,8 @@ function port(world: MockWorld): ToolsPort {
         ),
       );
     },
-    onChanged: (handler) => {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
-    },
+    // Each write answers with the page's new view; the mocks' Context files do not follow Tools.
+    onChanged: () => () => {},
     lists: async () => {
       await wait(f.has('stools-plugins-slow') ? 60_000 : 300);
       if (f.has('stools-plugins-fail')) return fail('', 'Claude Code did not answer');

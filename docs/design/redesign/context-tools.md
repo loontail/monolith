@@ -610,6 +610,27 @@ Order: DS-1 → DS-2, DS-3, SH-1, AI-1 → SH-2, AS-1 → **CT-2 backend** and *
 | SH 2.6 mark | `needsYou` wins over `failed` | two tones, one dot |
 | PC 2.1 "Settings › Permissions hides the account" | the account is left out of that page's select only | Tools still lists it |
 
+### 7.2 What was built differently (CT-1 to CT-4, quality round)
+
+These win over the sections above; the reports of the packages say why.
+
+| Where | What is true |
+|---|---|
+| 2.1 Skills | ordered by name inside each source (the picture shows `pdf` before `code-review`); a skill's tokens are those of its list entry only |
+| 2.1 Plugins | a plugin known only by its name (no `name@marketplace` reported) offers Reload, not "Turn off here" |
+| 2.6 Log | more than 200 rows are drawn in chunks the browser skips off screen (`content-visibility`), not a windowed list; the restarts the conversation shows (`toolsRestart`, `bypassRestart`) are not notice rows (their Stopped and Started rows are) |
+| 2.8 Add, MCP server | the primary reads "Search" while the field holds search words and "Review" once the form is filled; nothing that reads as a command line or a key is sent to a registry |
+| 2.7, 2.9 file problems | an unreadable settings file stands in a card of its own above the groups (one file holds entries of every group), with "Open" or "Show in folder" |
+| 2.9 rows | a rule's tooltip is the rule as written and its file, a line each; rules are read verbatim up to 4,000 characters and only forms whose meaning the words keep are read (`describe.ts`) |
+| 2.7 Options | the plugin options dialog is DS `Dialog md` (500 px); the design system has no 480 |
+| 2.5, 2.8, 2.11 dialogs | a dialog that asks puts the focus on its safe button; a form starts at its first control (Compact in "Focus on", Add in its kinds, a plugin's Options in its first field). Add is a steady dialog: centred as it opens, then its top stays while the kind, the search and the results change, and it rises only as far as content that no longer fits needs |
+| 6.1 `hookRun` | carries `order` (the run's start in its process) for the attribution of parallel runs; `ElicitationResult` frames are the user's (Monolith registers no such hook) |
+| 6.2 safe arguments | stricter: positionals only for interpreters and package runners, `cmd /c` read through |
+| 6.5 types | `ContextHook` (the name `HookView` was taken), `PluginInfo.name`, `ContextFiles.serversOff`, `ToolScope` with a `plugin` kind; the panel's unreadable file is `ContextFileProblem` |
+| 6.8 new entries | a hook made by the form is written in the file's own manner, its `type` first; an edited command changes the bytes of that value and nothing else |
+| 6.11 IPC | `permission_rule_restore(profileId, undo, ownSetupConfirmed)`: `undo` is the name of a removal the core kept in this run (`rule-<n>`), never a rule from the page; it answers `{before, etag, index}`. `session_extensions_reload` takes no argument, `session_mcp_enable` takes `ownSetupConfirmed`; Tools adds `tools_open_file` and `tools_server_read`. The guarded calls are `settings_files::edit(`, `.adapter.ext_change(`, `.park_hook(` and `skills_admin::{create,import,remove}(` |
+| 6.12 KV | the registries' keys stay; nothing reads or deletes `library.officialOffered.*` (R20) |
+
 ---
 
 ## 8. Work packages

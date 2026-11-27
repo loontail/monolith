@@ -262,6 +262,10 @@ describe('Add', () => {
     await open();
     await trusted($('[data-tools-add]'));
     expect($('[data-tools-add-dialog]').dataset.toolsAddDialog).toBe('server');
+    // Centred as it opens, then its top stays while the kind and the form change.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await settle();
+    expect($('[data-tools-add-dialog]').hasAttribute('data-steady')).toBe(true);
     expect(all('[data-tools-add-dialog] [role="radio"]').map(text)).toEqual([
       'MCP server',
       'Skill',

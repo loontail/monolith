@@ -81,6 +81,25 @@ describe('a steady dialog', () => {
         }) as DOMRect,
     );
     const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => at.height);
+    // What its body cannot show under its top, and the window's height.
+    let cut = 0;
+    const body = (el: HTMLElement) => el.hasAttribute('data-dialog-body');
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return body(this) ? 100 + cut : 0;
+    });
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return body(this) ? 100 : 0;
+    });
+    const screen = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    const grow = async (by: number) => {
+      cut = by;
+      $('[data-dialog-body]').append(document.createElement('p'));
+      await settle();
+    };
     try {
       show(Settling, { log, kind: 'steady' });
       await click('#opener');
@@ -92,13 +111,25 @@ describe('a steady dialog', () => {
       at = { top: 290, height: 220 };
       await settle();
       expect(overlay().style.paddingTop).toBe('300px');
+      // It grows past the room under its top (220 + 400 high): it rises just enough, 900 - 24 - 620.
+      await grow(400);
+      expect(overlay().style.paddingTop).toBe('256px');
+      // It shrinks again: the top stays; it would not fit the window: the margin.
+      await grow(0);
+      expect(overlay().style.paddingTop).toBe('256px');
+      await grow(2_000);
+      expect(overlay().style.paddingTop).toBe('24px');
       // Another size: centred, and kept from there.
+      cut = 0;
       at = { top: 150, height: 500 };
       await click('#wider');
       expect(overlay().style.paddingTop).toBe('150px');
     } finally {
       box.mockRestore();
       tall.mockRestore();
+      scroll.mockRestore();
+      client.mockRestore();
+      screen.mockRestore();
     }
     await cleanup();
     show(Settling, { log, kind: 'form' });

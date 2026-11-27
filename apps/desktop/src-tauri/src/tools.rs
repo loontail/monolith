@@ -443,6 +443,22 @@ async fn handler_of(
     .await
 }
 
+/// The text of the handler a row names, as it stands in its file now.
+async fn handler_text_of(
+    rt: &Arc<Runtime>,
+    profile_id: &ProfileId,
+    file: &SettingsPlace,
+    hook: &monolith_adapter_claude::settings_edit::HookRef,
+) -> Result<String, CommandError> {
+    let (rt, id, file, hook) = (Arc::clone(rt), profile_id.clone(), file.clone(), hook.clone());
+    blocking(move || {
+        let settings = settings_file(&rt, &account(&rt, &id)?, &file)?;
+        let text = settings.read().map_err(refused)?;
+        writer::handler_text(&text.text, &hook).map_err(refused)
+    })
+    .await
+}
+
 /// The settings file of a place (blocking).
 fn settings_file(rt: &Runtime, profile: &Profile, place: &SettingsPlace) -> Result<SettingsFile, CommandError> {
     let project = |id: &ProjectId| -> Result<PathBuf, CommandError> {
@@ -700,9 +716,7 @@ pub(crate) async fn save_hook(
         None => SettingsPlace::User,
         Some(project_id) => SettingsPlace::Local { project_id: project_id.clone() },
     };
-    let new_entry = |handler: &serde_json::Value| {
-        HookEntry::new(&handler.to_string()).ok_or_else(|| CommandError::invalid("not a hook"))
-    };
+    let new_entry = |handler: &str| HookEntry::new(handler).ok_or_else(|| CommandError::invalid("not a hook"));
     let Some(row_id) = row_id else {
         let entry = new_entry(&tools::command_handler(&draft.command))?;
         let op = SettingsOp::PutHook { at: HookPlace::last(&draft.event, matcher), entry };
@@ -717,8 +731,8 @@ pub(crate) async fn save_hook(
     if !facts.editable || row.locked.is_some() {
         return Err(CommandError::refused("hookForm", "this hook is edited in its file"));
     }
-    let old = handler_of(rt, profile_id, file, hook).await?;
-    let entry = new_entry(&tools::with_command(&old, &draft.command))?;
+    let old = handler_text_of(rt, profile_id, file, hook).await?;
+    let entry = new_entry(&tools::with_command(&old, &draft.command).unwrap_or_default())?;
     let same_project = file_project(file) == draft.project_id;
     let same_place = same_project && hook.event == draft.event && facts.matcher.as_deref() == matcher;
     if same_place {
@@ -1136,11 +1150,18 @@ mod tests {
         let account: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(account["hooks"]["PreToolUse"][0]["matcher"], "Bash");
         assert_eq!(account["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "pwsh -File guard.ps1");
+        // In the file's manner, its type first, as the CLI writes one.
+        let (kind, command) =
+            (text.find("\"type\": \"command\",\n").unwrap(), text.find("\"command\": \"pwsh").unwrap());
+        assert!(kind < command, "{text}");
         let v = rows(&s).await;
         let hook = row(&v, ToolGroup::Hook, "guard.ps1");
         assert_eq!(read_hook(&s.rt, &id, &hook.id).await.unwrap().command, "pwsh -File guard.ps1");
         let edited = draft("pwsh -File guard2.ps1", None);
         save_hook(&s.rt, &by(), &id, Some(&hook.id), hook.etag.as_deref(), &edited, false).await.unwrap();
+        // Only the command changed.
+        let after = std::fs::read_to_string(s.account_file()).unwrap();
+        assert_eq!(after, text.replace("guard.ps1", "guard2.ps1"));
         let v = rows(&s).await;
         let hook = row(&v, ToolGroup::Hook, "guard2.ps1");
         assert_eq!(hook.scope.kind, monolith_core::ToolScopeKind::User);

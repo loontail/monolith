@@ -345,6 +345,9 @@ export type NoticeKind =
 /** The notices of the runtime that are lines of the conversation; all others are rows of the log. */
 const RESTARTS: ReadonlySet<string> = new Set(['toolsRestart', 'bypassRestart', 'chatEvicted']);
 
+/** A notice of the runtime the conversation shows as a line of its own (the Context Log leaves it out). */
+export const inConversation = (code: string | null): boolean => code !== null && RESTARTS.has(code);
+
 export class NoticeItem {
   readonly kind = 'notice';
   constructor(
@@ -876,7 +879,7 @@ export class ChatTimeline {
         break;
       }
       case 'notice':
-        if (e.code !== null && RESTARTS.has(e.code))
+        if (inConversation(e.code))
           this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart', e.message));
         break;
       case 'refusal':

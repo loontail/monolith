@@ -647,15 +647,27 @@ fn a_new_hook_joins_the_group_of_its_matcher() {
         at: HookPlace::last(event, matcher),
         entry: entry(),
     };
+    // A new handler is written in the manner of its file, its keys in their order.
     let text = edited(HOOK_FILE, &add("PreToolUse", Some("Write")));
-    assert!(text.contains("          },\n          {\"type\": \"command\", \"command\": \"e\"}\n        ]"), "{text}");
+    assert!(
+        text.contains(
+            "          },\n          {\n            \"type\": \"command\",\n            \"command\": \"e\"\n          }\n        ]"
+        ),
+        "{text}"
+    );
     let text = edited(HOOK_FILE, &add("PreToolUse", Some("Read")));
     let value: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(value["hooks"]["PreToolUse"][2], json!({ "matcher": "Read", "hooks": [command("e")] }));
     let text = edited("{\n  \"model\": \"opus\"\n}\n", &add("Stop", Some("")));
     assert_eq!(
         text,
-        "{\n  \"model\": \"opus\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\"type\": \"command\", \"command\": \"e\"}\n        ]\n      }\n    ]\n  }\n}\n"
+        "{\n  \"model\": \"opus\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"e\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    );
+    // A file on one line stays on one line.
+    let text = edited("{\"model\": \"opus\"}", &add("Stop", None));
+    assert_eq!(
+        text,
+        "{\"model\": \"opus\", \"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"e\"}]}]}}"
     );
     assert!(
         HookEntry::new("[1]").is_none()
@@ -672,6 +684,14 @@ fn a_hook_is_changed_in_place_and_back() {
     let (next, undo) = edit(HOOK_FILE, &op).unwrap();
     assert_eq!(next, HOOK_FILE.replace("node b.js", "node n.js"));
     assert_eq!(edited(&next, &undo.unwrap()), HOOK_FILE);
+    // A handler written its own way keeps it: only the command changes, whatever the order of the
+    // keys of the new one.
+    let own = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\"command\": \"d\",   \"timeout\": 30, \"type\": \"command\"}\n        ]\n      }\n    ]\n  }\n}\n";
+    let d = hook("Stop", 0, 0, &json!({ "command": "d", "timeout": 30, "type": "command" }));
+    let entry = HookEntry::new(r#"{"type":"command","timeout":30,"command":"d --fast"}"#).unwrap();
+    let (changed, undo) = edit(own, &SettingsOp::ReplaceHook { hook: d, entry }).unwrap();
+    assert_eq!(changed, own.replace("\"d\"", "\"d --fast\""));
+    assert_eq!(edited(&changed, &undo.unwrap()), own);
     // It is the one that was read, or none.
     assert_eq!(edit(&next, &op), Err(SettingsError::NotFound));
     for missing in [

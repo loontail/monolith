@@ -2,7 +2,8 @@
 // button that was pressed may be gone ("Turn off here" becomes "Turn on here") and the item's row
 // may have moved (things that are off go last), which takes the focus from the page. It goes to
 // the first of the detail's controls that is there, else to the item's row, unless the user put it
-// somewhere else meanwhile.
+// somewhere else meanwhile. "Show all" goes as it is pressed: the focus goes to the first row it
+// showed. A detail that opens comes into view under its row.
 
 import { tick } from 'svelte';
 
@@ -20,4 +21,21 @@ export async function refocus(key: string, controls: readonly string[]): Promise
     }
   }
   document.querySelector<HTMLElement>(`[data-item="${item}"]`)?.focus();
+}
+
+/** "Show all" went as it was pressed: the focus goes to the first row it showed, the `index`th of `rows`. */
+export async function focusShown(rows: string, index: number): Promise<void> {
+  await tick();
+  document.querySelectorAll<HTMLElement>(rows)[index]?.focus();
+}
+
+/**
+ * The detail of `key` opened: it comes into view under its row, and what is in view already does
+ * not move. Where the two do not fit, the row stays in view and the detail starts under it.
+ */
+export async function showDetail(key: string): Promise<void> {
+  await tick();
+  const item = CSS.escape(key);
+  document.querySelector(`[data-detail="${item}"]`)?.scrollIntoView({ block: 'nearest' });
+  document.querySelector(`[data-item="${item}"]`)?.scrollIntoView({ block: 'nearest' });
 }

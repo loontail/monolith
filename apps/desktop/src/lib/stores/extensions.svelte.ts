@@ -44,8 +44,6 @@ export type SignInReconnected = (id: SessionId, read: McpRead) => void;
 
 /** The thing a click is about, as `busy` and `errors` know it (and the panel: context/model.ts). */
 export const serverKey = (name: string): string => `server:${name}`;
-export const skillKey = (name: string): string => `skill:${name}`;
-export const pluginKey = (id: string): string => `plugin:${id}`;
 
 /** One chat's extension state (`session.parts.extensions`). */
 export class SessionExtensions {
