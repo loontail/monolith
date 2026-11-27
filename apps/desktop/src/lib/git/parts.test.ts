@@ -7,7 +7,7 @@ import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
-import { change, refsView, repoBrief, repoDetail } from './fake';
+import { change, refsView, repoBrief, repoDetail, repoIdentity, repoView } from './fake';
 import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
@@ -250,6 +250,20 @@ describe('the words of Git (5.6)', () => {
     expect(failureCode('gitBusy')).toBe('indexLocked');
     expect(failureCode('somethingNew')).toBe('failed');
     expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
+  });
+
+  it('names what it does not know with a capital only where the sentence starts with it', () => {
+    const repo = { detail: repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) }), view: repoView() };
+    expect(failureText(fail('authNeeded'), { op: 'push' }, repo)).toBe(
+      'Sam Reed is not signed in to the host.',
+    );
+    expect(failureText(fail('hostUnreachable'), { op: 'fetch', remote: null }, repo)).toBe(
+      'The host could not be reached.',
+    );
+    expect(failureText(fail('authDenied'), { op: 'push' }, null)).toBe(
+      'The host did not accept the sign-in of this Git profile.',
+    );
+    expect(failureText(fail('readOnly'), null, null)).toBe('A file cannot be written.');
   });
 
   it('says what runs for every operation, without a hole', () => {

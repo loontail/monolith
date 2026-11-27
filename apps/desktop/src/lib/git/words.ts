@@ -145,25 +145,34 @@ export function failureText(
   const code = failureCode(failure.code);
   const { subject, files, line } = failure;
   const detail = repo?.detail ?? null;
-  const branch = branchOf(op) ?? detail?.brief.head.branch ?? t('git.fail.theBranch');
   const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? op.onto : null;
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
+  const template = t(FAILURES[code].text);
+  /** The words for what is not known, as the sentence's first word or within it. */
+  const unknown = (key: MessageKey, name: string): string => {
+    const words = t(key);
+    return template.startsWith(`{${name}}`) ? words : words.charAt(0).toLowerCase() + words.slice(1);
+  };
+  const theBranch = branchOf(op) ?? detail?.brief.head.branch;
   return t(FAILURES[code].text, {
-    profile: detail?.identity.name || t('git.fail.thisProfile'),
-    host: subject ?? detail?.identity.remote?.host ?? t('git.fail.theHost'),
+    profile: detail?.identity.name || unknown('git.fail.thisProfile', 'profile'),
+    host: subject ?? detail?.identity.remote?.host ?? unknown('git.fail.theHost', 'host'),
     remote:
-      detail?.push?.remote ?? detail?.upstream?.remote ?? detail?.remotes[0]?.name ?? t('git.fail.theRemote'),
-    upstream: detail?.push?.name ?? detail?.upstream?.name ?? t('git.fail.theRemote'),
+      detail?.push?.remote ??
+      detail?.upstream?.remote ??
+      detail?.remotes[0]?.name ??
+      unknown('git.fail.theRemote', 'remote'),
+    upstream: detail?.push?.name ?? detail?.upstream?.name ?? unknown('git.fail.theRemote', 'upstream'),
     reason: subject ?? line,
     repo: repo?.view.name ?? '',
     hook: subject ?? '',
-    branch,
+    branch: theBranch ?? unknown('git.fail.theBranch', 'branch'),
     name: subject ? last(subject) : '',
-    file: files[0] ?? subject ?? t('git.fail.aFile'),
-    a: branch,
-    b: merged ?? detail?.upstream?.name ?? t('git.fail.theBranch'),
+    file: files[0] ?? subject ?? unknown('git.fail.aFile', 'file'),
+    a: theBranch ?? unknown('git.fail.theBranch', 'a'),
+    b: merged ?? detail?.upstream?.name ?? unknown('git.fail.theBranch', 'b'),
   });
 }
 
