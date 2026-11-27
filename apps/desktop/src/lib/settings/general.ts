@@ -1,6 +1,6 @@
 // The rows of General that are settings and nothing else (docs/design/redesign/accounts-settings.md
 // 2.2): the groups "Notify when", "Chats" and "Git", in their order. A row is here once its effect
-// is: "Archive after" comes with CH-4, "Pull" and "Fetch in the background" with the Git area.
+// is: "Pull" and "Fetch in the background" come with the Git area.
 
 import type { SettingKey } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';

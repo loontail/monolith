@@ -293,7 +293,7 @@
 
 <Row name="select">
   <Select
-    label="Archive after"
+    label="Keep for"
     items={LIMITS.map((value) => ({ value, label: value }))}
     bind:value={days}
     data-measure="select"

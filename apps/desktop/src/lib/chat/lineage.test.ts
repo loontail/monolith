@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { LineageLink, SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { branchMenuItem, branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
+import { branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
 import { ChatTimeline, type ChatItem } from './timeline.svelte';
 
 let seq = 0;
@@ -164,20 +164,5 @@ describe('Branch from here (W3-12)', () => {
     const t = new ChatTimeline((run) => run());
     t.addLocal('not confirmed yet', []);
     expect(branchPoint(t.items, facts)).toBeNull();
-  });
-});
-
-describe('the chat menu’s Branch chat (W3-12)', () => {
-  it('is the same item in every state; it waits for a running turn and needs the runtime', () => {
-    const idle = { working: false, busy: false, starting: false };
-    expect(branchMenuItem(idle, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem(null, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem({ ...idle, working: true }, true)).toEqual({
-      disabled: true,
-      hint: 'branch.afterTurn',
-    });
-    expect(branchMenuItem({ ...idle, busy: true }, true).disabled).toBe(true);
-    expect(branchMenuItem({ ...idle, starting: true }, true).disabled).toBe(true);
-    expect(branchMenuItem(idle, false).disabled).toBe(true);
   });
 });

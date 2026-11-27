@@ -475,7 +475,6 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     wsWatch: async () => okData(1) as never,
     ...PREVIEW_DOCS,
-    wsPickFile: async () => okData(null) as never,
     fsReadText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
       if (typeof text !== 'string') return fail('notFound');

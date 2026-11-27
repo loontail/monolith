@@ -5,7 +5,6 @@
 import type {
   AutostartView_Serialize,
   LinkEnd,
-  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
   ContinuePreview_Serialize,
@@ -38,8 +37,6 @@ export type {
   AccountPlan,
   LinkEnd,
   LinkPhase,
-  Shell,
-  ShellCommand,
   BackgroundResult,
   Busy,
   BusySession,
@@ -149,9 +146,6 @@ export type FileProblem = FileProblem_Serialize;
 export type AutostartView = AutostartView_Serialize;
 /** A limit of an account has reset; it names that account only (C5). */
 export type LimitReset = LimitReset_Serialize;
-
-/** "Continue in a terminal…": the command lines and whether Monolith holds the chat. */
-export type TerminalCommand = TerminalCommand_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.

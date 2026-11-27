@@ -249,7 +249,8 @@
       queued: session.timeline.queued.length,
     }),
   );
-  let idle = $derived(!session.working && !session.sending && sessions.available);
+  // An archived chat takes no message: no Retry, Try again or Compact from its rows.
+  let idle = $derived(!session.working && !session.sending && sessions.available && !chat.session.archived);
 
   let account = $derived(accounts.view(chat.session.profileId)?.profile.label ?? '');
   let model = $derived.by(() => {
@@ -319,7 +320,7 @@
         {@const item = r.item}
         <UserBubble
           {item}
-          onBranch={branchFrom?.key === r.key ? () => chatActions.askBranch(id, item.itemId) : undefined}
+          onBranch={branchFrom?.key === r.key ? () => void chatActions.branch(id, item.itemId) : undefined}
           onRetry={idle && session.timeline.lastUserMessage() === item
             ? () => void sessions.retry(id)
             : undefined}

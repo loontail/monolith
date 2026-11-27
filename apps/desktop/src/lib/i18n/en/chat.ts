@@ -8,9 +8,6 @@ export const chat = area(
   ['chat.', 'user.', 'tool.', 'work.', 'live.', 'record.', 'line.', 'divider.', 'todo.', 'queue.', 'stop.'],
   {
     'chat.list': 'Conversation',
-    'chat.rename': 'Rename',
-    'chat.stop': 'Stop Claude Code',
-    'chat.stopHint': 'Ends the process. Your next message resumes the chat.',
     'chat.actionError': 'That did not work: {message}',
     'chat.toEnd': 'To the end',
     'chat.failed': 'This chat did not load',

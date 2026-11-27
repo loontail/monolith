@@ -96,5 +96,6 @@ Scenes: `scripts/ui/accounts.mjs` (`ref:sai`, `ref:slink`, `ref:acc` and the `ac
 ## Deviations
 
 - Only the Claude tile is drawn in the link dialog (Codex is postponed).
+- The chat menu has no account items: "Continue in" is the account chip's menu (CH-4, chat-structured.md §25).
 - Continue in another account ships before the real-CLI run S4 (plan R11): every move is checked at its first launch, mechanism A (the path form) is not built, and copies stay until the chat goes (`STAGED_COPY_SELF_CONTAINED` is `false`).
 - There is no migration of earlier account data: kinds, folder rules, project defaults and the default for new chats are gone, and so is adopting the terminal's login.

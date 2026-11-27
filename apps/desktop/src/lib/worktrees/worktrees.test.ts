@@ -257,7 +257,6 @@ function worktreeRuntime(over: Partial<Runtime['worktrees']> = {}) {
         ok(removal([check('changes', 'ok'), check('outsideSessions', 'unknown')])),
       ),
       remove: vi.fn(async () => ok({ linksRemoved: 0 })),
-      openFolder: vi.fn(async () => ok(null)),
       ...over,
     },
   };

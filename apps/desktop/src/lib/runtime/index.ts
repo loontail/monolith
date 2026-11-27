@@ -59,8 +59,8 @@ export const notConnected: Runtime = {
     archive: refuse,
     remove: refuse,
     exportMarkdown: refuse,
+    exportShow: refuse,
     thumbnail: refuse,
-    terminalCommand: refuse,
     branch: refuse,
     continuePreview: refuse,
     continueIn: refuse,
@@ -79,7 +79,6 @@ export const notConnected: Runtime = {
     list: refuse,
     removalCheck: refuse,
     remove: refuse,
-    openFolder: refuse,
   },
   usage: { view: refuse, limits: refuse, refresh: refuse, check: refuse, onChanged: () => () => {} },
   extensions: {

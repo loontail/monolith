@@ -431,11 +431,11 @@ export const ipcRuntime: Runtime = {
       run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     sendNow: (sessionId, itemId) => map(() => commands.sessionSendNow(sessionId, itemId), sendResultOf),
-    archive: (sessionId, archived) => run(() => commands.sessionArchive(sessionId, archived)),
+    archive: (sessionId, archived, stop) => run(() => commands.sessionArchive(sessionId, archived, stop)),
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
+    exportShow: (path) => run(() => commands.sessionExportShow(path)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
-    terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
         () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),
@@ -483,7 +483,6 @@ export const ipcRuntime: Runtime = {
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
-    openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
   },
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),

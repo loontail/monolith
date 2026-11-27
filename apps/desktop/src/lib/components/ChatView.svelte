@@ -117,7 +117,7 @@
     {/if}
   </div>
   {#if session}
-    <ChatDock bind:this={dock} {session} {visible} onSignIn={signIn} />
+    <ChatDock bind:this={dock} {chat} {session} {visible} onSignIn={signIn} />
     <StopDialog {session} />
   {/if}
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
