@@ -144,7 +144,9 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      // Cleared, the next Esc goes back to the list, on the row it was at.
       if (filter !== '') filter = '';
+      else if (list) list.focus();
       else event.currentTarget.blur();
     } else if (event.key === 'ArrowDown' && rows.length > 0) {
       event.preventDefault();

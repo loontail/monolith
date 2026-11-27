@@ -38,8 +38,24 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      event.currentTarget.blur();
+      leave(event.currentTarget);
     }
+  }
+
+  /**
+   * Esc leaves the field for the pane's files, on the row Tab comes back to; without files for the
+   * graph of the Git tab, else for the next control of the block. The focus never falls to the page.
+   */
+  function leave(field: HTMLElement) {
+    const pane = field.closest('[data-git-pane]');
+    const rows = [...(pane?.querySelectorAll<HTMLElement>('[data-file-row] button') ?? [])];
+    const graph = field.closest('[data-git-tab]')?.querySelector<HTMLElement>('[data-git-rows]');
+    const own = [
+      ...(field.closest('[data-foot]')?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
+    ];
+    const to = rows.find((b) => b.tabIndex === 0) ?? rows[0] ?? graph ?? own[0];
+    if (to) to.focus();
+    else field.blur();
   }
 
   // A command asked for it.
