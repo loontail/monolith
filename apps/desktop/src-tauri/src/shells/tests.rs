@@ -248,9 +248,8 @@ fn shells_and_sessions_do_not_know_each_other() {
         "OpenOptions",
     ];
     for file in shell_sources {
-        let text = read(file);
-        // The unit tests at the end of a file are not the host's code.
-        let code = text.split("#[cfg(test)]").next().unwrap();
+        // Its test items, wherever they are, are not the host's code.
+        let code = crate::source_scan::production_code(&read(file).replace("\r\n", "\n"));
         for word in forbidden {
             assert!(!code.contains(word), "{file} mentions {word}");
         }

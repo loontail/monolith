@@ -1675,23 +1675,10 @@ mod tests {
         assert_eq!(named, 1, "only the wire name of the subtype");
     }
 
-    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
+    /// The production code of this crate, file by file: every line but the test items,
+    /// wherever they are in a file ([`crate::source_scan`]).
     fn production_sources() -> Vec<(String, String)> {
-        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") && path.file_name() != Some("tests.rs".as_ref()) {
-                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
-                    out.push((path.display().to_string(), code));
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
-        out
+        crate::source_scan::production_sources()
     }
 
     /// The name of the function a line belongs to (the nearest `fn` above it).
