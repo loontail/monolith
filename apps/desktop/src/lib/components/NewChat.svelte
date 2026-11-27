@@ -14,7 +14,7 @@
   import { composerProject, lastActivity } from '$lib/chats';
   import { projectMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
-  import { startMode } from '$lib/chat/startMode';
+  import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
   import { Button, ConfirmDialog, Divider, IconButton, Notice } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
@@ -100,13 +100,10 @@
   });
   let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, projectId));
   let info = $derived(findModel(catalog, options.model, null));
-  // The draft's pick, else the mode of Settings, General.
-  let mode = $derived(
-    startMode(options.permissionMode, settings.get('chat.defaultPermission'), {
-      policyOff: autoPolicy,
-      model: info,
-    }),
-  );
+  // The draft's pick, else the mode of Settings, General; Ask first where Auto is not to be had.
+  let auto = $derived({ policyOff: autoPolicy, model: info });
+  let mode = $derived(startMode(options.permissionMode, settings.get('chat.defaultPermission'), auto));
+  let modeOff = $derived(startModeOff(options.permissionMode, settings.get('chat.defaultPermission'), auto));
 
   /** The model and effort a new chat starts with next time: this draft's. */
   function remember(): void {
@@ -316,6 +313,7 @@
             {mode}
             model={info}
             {autoPolicy}
+            off={modeOff}
             disabled={starting}
             side="bottom"
             onpick={(permissionMode) => home.setOptions({ permissionMode })}

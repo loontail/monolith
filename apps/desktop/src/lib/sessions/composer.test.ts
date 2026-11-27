@@ -23,6 +23,7 @@ import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
 import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
 import ComposerNotice from '$lib/components/chat/dock/ComposerNotice.svelte';
 import EffortMenu from '$lib/components/composer/EffortMenu.svelte';
+import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
 import { sessions as appSessions } from '$lib/stores';
 import { chipView } from '$lib/stores/options.svelte';
@@ -310,6 +311,23 @@ describe('the effort chip says what the CLI applies (chat.md 2.10)', () => {
     });
     expect(same).toContain('aria-label="Effort: High"');
     expect(same).not.toContain('capped');
+  });
+});
+
+describe('the permission chip of New chat (chat.md 2.1)', () => {
+  it('reads Ask first where Auto was wanted, with the reason as its tooltip', () => {
+    const markup = show(PermissionMenu, {
+      mode: 'default',
+      model: null,
+      autoPolicy: true,
+      off: 'policy',
+      onpick: () => {},
+    });
+    const chip = /<button[^>]*data-chip="mode"[^>]*>/u.exec(markup)?.[0] ?? '';
+    expect(chip).toContain('aria-label="Permission mode: Ask first"');
+    expect(chip).toContain(`aria-description="${en['mode.off.policy']}"`);
+    const plain = show(PermissionMenu, { mode: 'default', model: null, onpick: () => {} });
+    expect(/<button[^>]*data-chip="mode"[^>]*>/u.exec(plain)?.[0]).not.toContain('aria-description');
   });
 });
 

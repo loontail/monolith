@@ -18,6 +18,7 @@
     model,
     autoPolicy = false,
     bypass = null,
+    off = null,
     pending = false,
     later = false,
     disabled = false,
@@ -33,6 +34,8 @@
     autoPolicy?: boolean;
     /** The chat's Bypass row; null: New chat, which never offers it. */
     bypass?: BypassRow | null;
+    /** New chat: why it asks first though Auto was wanted (the chip's tooltip). */
+    off?: 'policy' | 'model' | null;
     pending?: boolean;
     later?: boolean;
     disabled?: boolean;
@@ -49,13 +52,18 @@
   /** The chip shows its icon only: its name is in its tooltip. */
   let narrow = $derived(width() < NARROW.mode);
 
-  function why(m: string): string | undefined {
-    const off = modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) });
-    if (off === 'policy') return t('mode.off.policy');
-    if (off === 'model')
+  function reason(kind: 'policy' | 'model' | null): string | undefined {
+    if (kind === 'policy') return t('mode.off.policy');
+    if (kind === 'model')
       return model ? t('mode.off.model', { model: modelTitle(model) }) : t('mode.off.unknown');
     return undefined;
   }
+
+  function why(m: string): string | undefined {
+    return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
+  }
+
+  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (narrow ? label : '')));
 
   function pick(value: string): void {
     if (value !== BYPASS_MODE) onpick(value as ChatMode);
@@ -67,7 +75,7 @@
 <Menu.Root kind="pick">
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={later ? t('composer.later') : narrow ? label : ''}>
+      <Tip text={tip}>
         {#snippet children({ props: tip })}
           <Button
             {...props}
