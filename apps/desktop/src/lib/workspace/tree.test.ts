@@ -3,15 +3,19 @@ import type { FsEntry } from '$lib/ipc/bindings';
 import { detectIndent } from './indent';
 import { languageFor, shebangOf } from './editor/languages';
 import {
+  ancestorsOf,
   canMoveInto,
   duplicateName,
   flatten,
   type Folder,
+  mergeGhosts,
   movedPath,
   nameProblem,
   rangeBetween,
+  siblingsOf,
   sortEntries,
   topmost,
+  typeAhead,
 } from './tree';
 import { bandFor, longestLine } from './editor/setup';
 
@@ -23,7 +27,7 @@ const folder = (...entries: FsEntry[]): Folder => ({
   truncated: false,
 });
 
-describe('the Files tree (W3-14)', () => {
+describe('the Files tree (files-editor.md 2.1)', () => {
   const folders = new Map<string, Folder>([
     ['', folder(entry('src', true), entry('README.md'), entry('.main.rs.1a2b3c4d.monolith-tmp'))],
     ['src', folder(entry('main.rs'), entry('lib.rs'))],
@@ -48,9 +52,58 @@ describe('the Files tree (W3-14)', () => {
     expect(rename.find((r) => r.path === 'src/main.rs')?.kind).toBe('edit');
   });
 
-  it('shows loading for a folder still being read', () => {
+  it('shows loading for a folder still being read, and the top folder’s states not as rows', () => {
     const rows = flatten(new Map([['', folder(entry('a', true))]]), new Set(['a']));
-    expect(rows.at(-1)).toMatchObject({ kind: 'note', note: 'loading', depth: 1 });
+    expect(rows.at(-1)).toMatchObject({ kind: 'note', note: 'loading', depth: 1, folder: 'a' });
+    expect(flatten(new Map(), new Set())).toEqual([]);
+    const failed = new Map<string, Folder>([
+      ['', folder(entry('a', true))],
+      ['a', { status: 'failed', entries: [], truncated: false }],
+    ]);
+    expect(flatten(failed, new Set(['a'])).at(-1)).toMatchObject({
+      kind: 'note',
+      note: 'failed',
+      folder: 'a',
+    });
+  });
+
+  it('sorts folders first, case aside, numbers by value, without .git', () => {
+    const sorted = sortEntries([
+      entry('a10.rs'),
+      entry('B.rs'),
+      entry('a2.rs'),
+      entry('.git', true),
+      entry('z', true),
+      entry('A1.rs'),
+    ]);
+    expect(sorted.map((e) => e.name)).toEqual(['z', 'A1.rs', 'a2.rs', 'a10.rs', 'B.rs']);
+  });
+
+  it('shows the deleted files git tracks in their sorted place, once', () => {
+    const entries = sortEntries([entry('a.rs'), entry('c.rs'), entry('src', true)]);
+    const merged = mergeGhosts(entries, ['b.rs', 'C.RS']);
+    expect(merged.map((e) => `${e.name}${e.ghost ? '*' : ''}`)).toEqual(['src', 'a.rs', 'b.rs*', 'c.rs']);
+    expect(mergeGhosts(entries, [])).toBe(entries);
+    const rows = flatten(folders, new Set(['src']), null, (f) => (f === 'src' ? ['gone.rs'] : []));
+    expect(rows.map((r) => r.path)).toEqual(['src', 'src/gone.rs', 'src/lib.rs', 'src/main.rs', 'README.md']);
+  });
+
+  it('walks by typing, and picks siblings and ancestors', () => {
+    const rows = flatten(
+      new Map([['', folder(entry('alpha'), entry('apple'), entry('beta'), entry('Bravo'))]]),
+      new Set(),
+    );
+    expect(typeAhead(rows, null, 'b')).toBe('beta');
+    expect(typeAhead(rows, 'beta', 'b')).toBe('Bravo');
+    expect(typeAhead(rows, 'Bravo', 'b')).toBe('beta');
+    expect(typeAhead(rows, 'alpha', 'ap')).toBe('apple');
+    expect(typeAhead(rows, 'alpha', 'aa')).toBe('apple');
+    expect(typeAhead(rows, 'alpha', 'x')).toBeNull();
+    const all = flatten(folders, new Set(['src']));
+    expect(siblingsOf(all, 'src/main.rs')).toEqual(['src/lib.rs', 'src/main.rs']);
+    expect(siblingsOf(all, 'src')).toEqual(['src', 'README.md']);
+    expect(ancestorsOf('a/b/c.rs')).toEqual(['a', 'a/b']);
+    expect(ancestorsOf('top.rs')).toEqual([]);
   });
 
   it('refuses names Windows refuses', () => {

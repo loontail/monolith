@@ -26,7 +26,11 @@ export type FixedId =
   | 'commands'
   | 'settings'
   | 'findInFiles'
+  | 'replaceInFiles'
   | 'filesPanel'
+  | 'problems'
+  | 'nextResult'
+  | 'prevResult'
   | 'closeTab'
   | 'reopenTab'
   | 'nextRecent'
@@ -105,8 +109,14 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   // Search with `>`: the commands.
   { id: 'commands', group: null, chord: 'Ctrl+Shift+KeyP' },
   { id: 'settings', group: null, chord: 'Ctrl+Comma' },
+  // The Files panel (files-editor.md 2.16): find and replace in files, the tree, Problems, and the
+  // results one by one from anywhere but a terminal.
   { id: 'findInFiles', group: null, chord: 'Ctrl+Shift+KeyF' },
+  { id: 'replaceInFiles', group: null, chord: 'Ctrl+Shift+KeyH' },
   { id: 'filesPanel', group: null, chord: 'Ctrl+Shift+KeyE' },
+  { id: 'problems', group: null, chord: 'Ctrl+Shift+KeyM' },
+  { id: 'nextResult', group: null, chord: 'F4' },
+  { id: 'prevResult', group: null, chord: 'Shift+F4' },
   { id: 'closeTab', group: null, chord: 'Ctrl+KeyW', aliases: ['Ctrl+F4'] },
   { id: 'reopenTab', group: null, chord: 'Ctrl+Shift+KeyT' },
   { id: 'nextRecent', group: null, chord: 'Ctrl+Tab' },

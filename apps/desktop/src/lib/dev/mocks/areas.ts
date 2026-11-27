@@ -18,6 +18,7 @@ import { composer } from './composer';
 import { extensions } from './extensions';
 import { fileGit } from './fileGit';
 import { git } from './git';
+import { gitProfilesMocks } from './gitProfiles';
 import { library } from './library';
 import { lsp } from './lsp';
 import { mcpLibrary } from './mcpLibrary';
@@ -79,6 +80,9 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   workspace,
   // Git of the picture's first project (its own port, $lib/git/api).
   git,
+  // The Git profiles of the pictures (their own port, $lib/git-profiles/port); after git: a pick
+  // changes its repositories.
+  gitProfiles: gitProfilesMocks,
   // After git: where a file is in those repositories, and one file's changes and authors.
   fileGit,
   // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).

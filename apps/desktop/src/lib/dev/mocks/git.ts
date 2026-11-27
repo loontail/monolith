@@ -51,7 +51,10 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 const SAM = { name: 'Sam', email: 'sam@home.example' };
-const KIM = { name: 'Kim', email: 'kim@work.example' };
+/** The author name of the user's Git profiles. */
+const SAM_REED = 'Sam Reed';
+// The ring of the pictures: her address hashes to rust (AUTHOR_RINGS[0]).
+const KIM = { name: 'Kim', email: 'k.kim@work.example' };
 
 /** A commit's id from a few letters: always the same one. */
 const oid = (seed: string): string => {
@@ -135,17 +138,22 @@ const change = (
   ...over,
 });
 
-const identity = (name: string, email: string, signIn: string | null = null): RepoIdentity => ({
-  profileId: null,
-  source: 'own',
+/** Who commits in a repository: a profile of the Git profiles mock (gitProfiles.ts), or Git's own. */
+const identity = (
+  name: string,
+  email: string,
+  profileId: string | null,
+  signIn: string | null = null,
+): RepoIdentity => ({
+  profileId,
+  source: profileId ? 'assigned' : 'own',
   name,
   email,
   signing: false,
   drift: null,
   driftDetail: null,
   remote: null,
-  signIn:
-    signIn === null ? null : { hostName: signIn, address: 'https://gitlab.example.invalid', kind: 'gitlab' },
+  signIn: signIn === null ? null : { hostName: signIn, address: 'gitlab.work.example', kind: 'gitlab' },
 });
 
 const remote = (name: string, path: string): RemoteView => ({
@@ -279,7 +287,7 @@ function atlas(now: number): Repo {
   });
   return {
     view: viewOf({ id: 'atlas', name: 'atlas', path: 'C:\\src\\atlas', kind: 'root' }),
-    identity: identity(SAM.name, SAM.email),
+    identity: identity(SAM_REED, SAM.email, 'personal'),
     content: {
       branch: 'main',
       head: at(1),
@@ -348,7 +356,7 @@ function billing(now: number): Repo {
       path: 'C:\\src\\atlas\\libs\\billing-sdk',
       rel: 'libs/billing-sdk',
     }),
-    identity: identity('Sam Reed', 's.reed@work.example'),
+    identity: identity(SAM_REED, 's.reed@work.example', 'work'),
     content: {
       branch: 'fix/rounding',
       head: at(1),
@@ -384,8 +392,8 @@ function others(now: number): Repo[] {
   proto.content.branch = null;
   proto.content.tags = [{ name: 'v2.3.1', oid: proto.content.head ?? '', annotated: false, at: now - DAY }];
   const infra = sub('infra', 'infra', 'infra');
-  infra.view.identity = identity(SAM.name, SAM.email, 'GitLab');
-  infra.identity = identity(SAM.name, SAM.email, 'GitLab');
+  infra.identity = identity(SAM_REED, 's.reed@work.example', 'work', 'GitLab');
+  infra.view.identity = infra.identity;
   return [web, billing(now), sub('docs', 'docs-site', 'docs-site'), proto, infra];
 }
 
@@ -440,6 +448,18 @@ export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish
 /** The operations that reach a remote, where SSH may ask something. */
 const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish'];
 
+/** The repositories of the running mock, for the Git profiles mock: who commits in each. */
+let running: MockGit | null = null;
+
+export function mockRepoIdentity(repoId: string): RepoIdentity | null {
+  return running?.repos.find((r) => r.view.id === repoId)?.identity ?? null;
+}
+
+/** A profile was picked: the repository's settings changed, and the views hear of it. */
+export function setMockRepoIdentity(repoId: string, next: RepoIdentity): boolean {
+  return running?.setIdentity(repoId, next) ?? false;
+}
+
 class MockGit {
   readonly repos: Repo[];
   readonly #world: MockWorld;
@@ -462,6 +482,11 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    if (on('git-identity-own')) main.identity = identity(SAM_REED, 'sam@laptop.example', null);
+    if (on('git-identity-none')) main.identity = { ...identity('', '', null), source: 'none' };
+    if (on('git-identity-drift'))
+      main.identity = { ...main.identity, drift: 'changed', driftDetail: 'user.email' };
+    for (const repo of this.repos) repo.view.identity = repo.identity;
     if (on('git-local')) {
       main.content.remotes = [];
       main.content.remoteBranches = [];
@@ -654,6 +679,15 @@ class MockGit {
       submodulesBehind: this.#world.flags.has('git-submodules') ? ['proto'] : [],
       fetchedAt: repo.fetchedAt,
     };
+  }
+
+  setIdentity(repoId: string, next: RepoIdentity): boolean {
+    const repo = this.repos.find((r) => r.view.id === repoId);
+    if (!repo) return false;
+    repo.identity = next;
+    repo.view.identity = next;
+    for (const send of this.#channels.values()) send({ kind: 'changed', repo: repoId, what: ['config'] });
+    return true;
   }
 
   refs(repo: Repo): RefsView {
@@ -1500,6 +1534,9 @@ export const git: MockArea = {
     'git-big': '20 000 commits',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
+    'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',
+    'git-identity-none': 'Git has no name or e-mail for the repository',
+    'git-identity-drift': 'something else changed the profile written into the repository',
   },
   init: (world) => {
     gitMockValues.error = '';
@@ -1523,6 +1560,7 @@ export const git: MockArea = {
       return;
     }
     const mock = new MockGit(world);
+    running = mock;
     const api = mock.api();
     const none = () => ok({ folder: { state: 'none' as const }, repos: [], scanning: false, partial: false });
     // Only the first project has them.

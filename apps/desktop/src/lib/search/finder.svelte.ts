@@ -22,9 +22,9 @@ const POLL_MS = 150;
 const TYPE_MS = 20;
 
 const REFUSED: Readonly<Record<RootRefusal, MessageKey>> = {
-  dataRoot: 'layout.files.refused.dataRoot',
-  denied: 'layout.files.refused.denied',
-  unavailable: 'layout.files.refused.unavailable',
+  dataRoot: 'files.refused.dataRoot',
+  denied: 'files.refused.denied',
+  unavailable: 'files.refused.unavailable',
 };
 
 export interface FinderInput {

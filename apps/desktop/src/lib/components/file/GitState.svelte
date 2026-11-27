@@ -7,7 +7,7 @@
   import type { FolderState, GitError } from '$lib/git/api';
   import type { RootInfo } from '$lib/ipc/bindings';
   import type { GitFileView } from '$lib/workspace/gitFile.svelte';
-  import RefusedFolder from '../workspace/RefusedFolder.svelte';
+  import RefusedFolder from '../files/RefusedFolder.svelte';
 
   interface Props {
     view: GitFileView<unknown>;

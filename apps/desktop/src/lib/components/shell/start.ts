@@ -1,6 +1,7 @@
 // What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
 // and the chats that still run after a reload. Reads only.
 
+import { gitProfiles } from '$lib/git-profiles';
 import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
@@ -37,6 +38,8 @@ export async function start(): Promise<void> {
   quitFlow.listen();
   void keymap.load();
   await app.load();
+  // Search finds the Git profiles, and the Git views know whose commits are the user's.
+  void gitProfiles.ensure();
   // Notification clicks open their chat or card from now on.
   attention.listen();
   // The chats may be read later, with "Try again": until then no card has a place.

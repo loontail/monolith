@@ -1,0 +1,281 @@
+// The Files panel by keys alone (files-editor.md 2.1, 2.2): the tree and the results are windowed,
+// and the row that has the focus is always there, however far the keys walk.
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
+import type { FoundFile } from '$lib/workspace/find/merge';
+import { FindSession } from '$lib/workspace/find/session.svelte';
+import { NO_MARKS } from '$lib/workspace/treeMarks';
+import { TreeState } from '$lib/workspace/treeState.svelte';
+import FileTree from './FileTree.svelte';
+import FindField from './FindField.svelte';
+import FindResults from './FindResults.svelte';
+
+const ROOT = {
+  id: 'r1',
+  kind: 'project',
+  name: 'p',
+  path: 'C:\\src\\p',
+  readOnly: false,
+  isFile: false,
+} as RootInfo;
+const SCOPE: WsScope = { kind: 'project', id: 'p1' };
+
+const entry = (name: string, isDir = false): FsEntry =>
+  ({ name, isDir, size: 1, mtimeMs: 0, kind: 'code', link: null, ignored: false, hidden: false }) as FsEntry;
+
+const at = () => (document.activeElement as HTMLElement | null)?.dataset ?? {};
+
+afterEach(async () => {
+  await cleanup();
+});
+
+describe('the tree by keys', () => {
+  it('walks 200 rows of 300 with only the window and the focused row drawn', async () => {
+    const files = Array.from({ length: 300 }, (_, i) => entry(`f${String(i).padStart(3, '0')}.rs`));
+    const tree = new TreeState(
+      ROOT.path,
+      { fsList: async () => ({ status: 'ok', data: { entries: files, truncated: false } }) } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    await click('[data-file-row="f000.rs"]');
+    expect(at().fileRow).toBe('f000.rs');
+    for (let i = 0; i < 200; i++) await press('ArrowDown');
+    expect(at().fileRow).toBe('f200.rs');
+    expect(all('[data-file-row]').length).toBeLessThan(60);
+    await press('End');
+    expect(at().fileRow).toBe('f299.rs');
+    await press('Home');
+    expect(at().fileRow).toBe('f000.rs');
+    await press('ArrowDown', { shiftKey: true });
+    expect([...tree.selected]).toEqual(['f000.rs', 'f001.rs']);
+    await press('f');
+    await press('2');
+    expect(at().fileRow).toBe('f200.rs');
+  }, 60_000);
+
+  it('opens and closes folders with Right and Left, and keeps them across a new view', async () => {
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => ({
+          status: 'ok',
+          data: {
+            entries: path === '' ? [entry('src', true), entry('a.rs')] : [entry('main.rs')],
+            truncated: false,
+          },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    await click('[data-file-row="src"]');
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
+    await press('ArrowLeft');
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'a.rs']);
+    await press('ArrowRight');
+    await press('ArrowRight');
+    expect(at().fileRow).toBe('src/main.rs');
+    await cleanup();
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
+  });
+});
+
+function session(): FindSession {
+  const s = new FindSession(ROOT.path, {
+    api: {} as never,
+    overlays: () => [],
+    openPaths: () => [],
+    editor: () => null,
+    blocked: () => null,
+    replaced: () => {},
+    undone: () => {},
+    remember: () => {},
+  });
+  s.setRoot(ROOT, SCOPE);
+  s.query = 'size';
+  s.files = Array.from({ length: 40 }, (_, i) => found(`src/m${String(i).padStart(2, '0')}.rs`));
+  s.status = 'done';
+  s.ran = { root: ROOT, options: s.options() };
+  return s;
+}
+
+const line = (n: number): SearchLine => ({
+  line: n,
+  preview: `let size = ${n};`,
+  previewStart: 0,
+  cutBefore: false,
+  matches: [{ start: 4, end: 8 }],
+});
+
+const found = (path: string, lines = 10): FoundFile => ({
+  path,
+  version: { size: 1, mtimeMs: 0, tag: 't', sha256: 's' },
+  lines: Array.from({ length: lines }, (_, j) => line(j + 1)),
+  context: [],
+  overlay: false,
+  guarded: false,
+  lossy: false,
+});
+
+const results = (s: FindSession, onreplaceall = () => {}) =>
+  show(FindResults as never, { session: s, root: ROOT, marks: NO_MARKS, onquery: () => {}, onreplaceall });
+
+describe('the results by keys', () => {
+  it('walks 200 rows of 440, folds, dismisses and goes back to the field', async () => {
+    const s = session();
+    let back: string | undefined | null = null;
+    show(FindResults as never, {
+      session: s,
+      root: ROOT,
+      marks: NO_MARKS,
+      onquery: (letter?: string) => (back = letter),
+      onreplaceall: () => {},
+    });
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    expect(at().rowKey).toBe('f:src/m00.rs');
+    for (let i = 0; i < 200; i++) await press('ArrowDown');
+    // 200 rows on: the 19th file's row (11 rows a file).
+    expect(at().rowKey).toBe('l:src/m18.rs\n2');
+    expect(all('[data-row-key]').length).toBeLessThan(60);
+    await press('ArrowLeft');
+    expect(at().rowKey).toBe('f:src/m18.rs');
+    await press('ArrowLeft');
+    expect(s.collapsed.has('src/m18.rs')).toBe(true);
+    await press('ArrowRight');
+    expect(s.collapsed.has('src/m18.rs')).toBe(false);
+    await press('ArrowDown');
+    await press('Delete');
+    expect(s.dismissed.has('src/m18.rs\n1')).toBe(true);
+    expect(at().rowKey).toBe('l:src/m18.rs\n2');
+    await press('Escape');
+    expect(back).toBeUndefined();
+    await press('x');
+    expect(back).toBe('x');
+  }, 60_000);
+});
+
+describe('the results by the mouse and as they stream', () => {
+  it('replaces all by its keys only as the button would', async () => {
+    const s = session();
+    let asked = 0;
+    results(s, () => asked++);
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('Enter', { ctrlKey: true, altKey: true });
+    expect(asked).toBe(0);
+    s.showReplace = true;
+    s.status = 'running';
+    await press('Enter', { ctrlKey: true, altKey: true });
+    expect(asked).toBe(0);
+    s.status = 'done';
+    await press('Enter', { ctrlKey: true, altKey: true });
+    expect(asked).toBe(1);
+  });
+
+  it('runs a note’s action once per click', async () => {
+    const s = session();
+    s.files = [found('a.rs', 1)];
+    s.status = 'stopped';
+    let runs = 0;
+    s.run = async () => void runs++;
+    results(s);
+    await settle();
+    await click('[data-find-note="stopped"] [data-find-note-action]');
+    expect(runs).toBe(1);
+  });
+
+  it('draws a match line from its first character, as its context lines', async () => {
+    const s = session();
+    s.files = [
+      { ...found('a.rs', 1), context: [{ line: 2, text: 'let other = 2;' }] },
+      { ...found('b.rs', 0), lines: [{ ...line(7), cutBefore: true }] },
+    ];
+    s.context = true;
+    s.ran = { root: ROOT, options: s.options() };
+    results(s);
+    await settle();
+    const text = (selector: string) => $(selector).querySelector('span.flex-1')?.textContent;
+    expect(text('[data-find-line="1"]')).toBe('let size = 1;');
+    expect(text('[data-find-context="2"]')).toBe('let other = 2;');
+    expect(text('[data-find-line="7"]')).toBe('...let size = 7;');
+  });
+
+  it('keeps the row with the focus in place when a batch comes in above it at the top', async () => {
+    // happy-dom lays nothing out: every element is as high as a panel.
+    const high = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 600 });
+    try {
+      const s = session();
+      results(s);
+      await settle();
+      const list = document.querySelector('[data-find-results] [role="tree"]') as HTMLElement;
+      list.focus();
+      await settle();
+      for (let i = 0; i < 3; i++) await press('ArrowDown');
+      expect(at().rowKey).toBe('l:src/m00.rs\n3');
+      expect(list.scrollTop).toBe(0);
+      // A file that sorts first: its row and its 10 lines go above.
+      s.files = [found('a/early.rs'), ...s.files];
+      await settle();
+      expect(list.scrollTop).toBe(28 + 10 * 24);
+      expect(at().rowKey).toBe('l:src/m00.rs\n3');
+      // Without the focus or the pointer, at the top, they come in above as they are.
+      s.current = null;
+      (document.activeElement as HTMLElement | null)?.blur();
+      list.scrollTop = 0;
+      list.dispatchEvent(new Event('scroll'));
+      await settle();
+      s.files = [found('a/earlier.rs'), ...s.files];
+      await settle();
+      expect(list.scrollTop).toBe(0);
+    } finally {
+      if (high) Object.defineProperty(HTMLElement.prototype, 'clientHeight', high);
+    }
+  });
+});
+
+describe('the field', () => {
+  const field = (s: FindSession) =>
+    show(FindField as never, {
+      session: s,
+      projectId: 'p1',
+      onfirst: () => {},
+      onleave: () => {},
+      onreplaceall: () => {},
+    });
+
+  it('shows and folds the filter row from its chip, also while a filter is set', async () => {
+    const s = session();
+    s.include = 'src/**';
+    s.showFilter = true;
+    field(s);
+    await settle();
+    expect(all('[data-find-filter]')).toHaveLength(1);
+    await click('[data-find-chip="filter"]');
+    expect(all('[data-find-filter]')).toHaveLength(0);
+    // Folded, the chip still says a filter is on.
+    expect($('[data-find-chip="filter"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-find-chip="filter"]').getAttribute('aria-expanded')).toBe('false');
+    await click('[data-find-chip="filter"]');
+    expect(all('[data-find-filter]')).toHaveLength(1);
+    expect(s.include).toBe('src/**');
+  });
+
+  it('names Esc on its clear button', async () => {
+    field(session());
+    await settle();
+    const clear = document.querySelector('[data-find] button[aria-label="Clear"]');
+    expect(clear?.getAttribute('aria-keyshortcuts')).toBe('Escape');
+  });
+});
