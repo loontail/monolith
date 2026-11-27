@@ -39,11 +39,22 @@
   {@attach overlay('notice', RADIUS)}
 >
   <Icon size={15} class={cn('shrink-0', toneText[tone])} />
-  <span class="line-clamp-4 min-w-0 flex-1 wrap-anywhere select-text" use:fullText>
-    {@render children()}
+  <!-- The action stands 10 px beside the words while they keep 8rem, else under them with its label
+       in line with theirs; words break between themselves, a word only where it is longer than the
+       line. -->
+  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[18px]">
+    <span
+      class="line-clamp-4 min-w-[min(100%,8rem)] flex-[1_1_0] wrap-break-word select-text"
+      use:fullText
+      data-notice-text
+    >
+      {@render children()}
+    </span>
+    {#if action}
+      <Button variant="ghost" size="sm" busy={action.busy} class="-ml-2" onclick={action.onclick}>
+        {action.label}
+      </Button>
+    {/if}
   </span>
-  {#if action}
-    <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
-  {/if}
   <IconButton label={t('ui.close')} icon={X} size="sm" tip="top" onclick={onclose} />
 </div>

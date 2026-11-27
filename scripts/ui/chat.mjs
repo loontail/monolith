@@ -376,10 +376,15 @@ export const scenes = {
   // An archived chat opened from Search: the bar in place of the composer.
   'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
   'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
+  // Its notice in the side bar's foot: "Exported" whole on its line, Show in Explorer under it.
   'chat-export': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await chatMenuItem(page, /^Export/);
     await pause(page, 900);
+    const lines = await page
+      .locator('[data-notice] [data-notice-text]')
+      .evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    if (lines !== 1) throw new Error(`"Exported" takes ${lines} lines`);
   }),
   'chat-delete': mock('demo,archived,open:m3', async (page) => {
     await pause(page, 600);
