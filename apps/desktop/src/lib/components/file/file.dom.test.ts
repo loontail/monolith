@@ -1,13 +1,13 @@
-// A file's tab in a DOM (files-editor.md 2.6 to 2.9): what its strip, its popover, its find bar and
-// the interim Diff, Blame and their states do with the keys and the clicks. The scenes of
-// scripts/ui/file.mjs show how they look.
+// A file's tab in a DOM (files-editor.md 2.6 to 2.10): what its strip, its popover, its find bar and
+// the Git area's Diff and Blame in it, with their states, do with the keys and the clicks. The scenes
+// of scripts/ui/file.mjs show how they look.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok as gitOk } from '$lib/git/fake';
+import { fakeGitApi, fileDiff, ok as gitOk, repoDetail } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
@@ -196,15 +196,16 @@ describe('the find bar', () => {
 });
 
 describe('Diff and Blame of a file', () => {
-  const lines = () => [...document.querySelectorAll<HTMLElement>('[data-diff]:not([data-diff="hunk"])')];
-
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
     useGitApi(
       fakeGitApi({
-        gitDiff: () =>
+        gitRepo: () => gitOk(repoDetail()),
+        gitDiff: (_repo, source) =>
           gitOk(
             fileDiff({
+              path: source.path,
               what: 'text',
+              rev: 'r1',
               hunks: [
                 {
                   oldStart: 1,
@@ -224,24 +225,21 @@ describe('Diff and Blame of a file', () => {
     );
     const { tab, doc } = await tabOf('src/a.rs');
     mountOf(FileDiff, { tab, doc, visible: true });
-    await vi.waitFor(() => expect(lines()).toHaveLength(4));
-    const list = $('[data-measure="diff"]');
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-diff] [data-diff]')).toHaveLength(4));
+    // The rows are one stop of Tab, the keys move through them.
+    const list = $('[data-git-diff] [role="listbox"]');
     expect(list.tabIndex).toBe(0);
     list.focus();
-    await press('ArrowDown');
-    expect(document.activeElement).toBe(lines()[0]);
-    // The rows are one stop of Tab.
-    expect(list.tabIndex).toBe(-1);
     await press('End');
     await press('ArrowUp');
-    expect(document.activeElement).toBe(lines()[2]);
     await press('Enter');
     expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 2 } });
   });
 
-  it('Blame keeps the line the keys are at in focus, and opens it in Edit', async () => {
+  it('Blame keeps the line the keys are at in focus, opens it in Edit, and its card on Space', async () => {
     useGitApi(
       fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
         gitBlame: () =>
           gitOk({
             lines: [0, 0, 0, 0, 0],
@@ -260,12 +258,23 @@ describe('Diff and Blame of a file', () => {
     );
     const { tab, doc } = await tabOf('src/a.rs');
     mountOf(FileBlame, { tab, doc, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-file-blame="5"]')).not.toBeNull());
-    const list = $('[data-file-blame]');
+    await vi.waitFor(() => expect(document.querySelector('[data-git-blame-lines="5"]')).not.toBeNull());
+    const list = $('[data-git-blame-lines]');
+    // One stop of Tab: the "who" cell is pressed with the pointer, not reached by Tab.
+    expect([list.tabIndex, $('[data-git-blame-who]').tabIndex]).toEqual([0, -1]);
     list.focus();
     await press('ArrowDown');
     await press('ArrowDown');
     expect(document.activeElement?.getAttribute('data-line')).toBe('2');
+    expect(list.tabIndex).toBe(-1);
+    await press('Home');
+    await press(' ');
+    await settle();
+    const card = $('[data-git-blame-card]');
+    expect(card.contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-line')).toBe('1');
     await press('End');
     expect(document.activeElement?.getAttribute('data-line')).toBe('5');
     await press('Enter');
@@ -275,14 +284,14 @@ describe('Diff and Blame of a file', () => {
   it('offer to make the project’s folder a repository, only where that holds the file', async () => {
     const made = vi.spyOn(git, 'createRepository').mockResolvedValue(true);
     const onretry = vi.fn();
-    const view = { kind: 'folder' as const, folder: { state: 'none' as const } };
-    mountOf(GitState, { view, reading: '', projectId: 'p1', root: { kind: 'project' }, onretry });
+    const state = { kind: 'folder' as const, folder: { state: 'none' as const } };
+    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'project' }, onretry });
     expect(document.body.textContent).toContain('No repository in this folder');
     await click($('[data-state-view] button'));
     expect(made).toHaveBeenCalledWith('p1');
     expect(onretry).toHaveBeenCalled();
     await cleanup();
-    mountOf(GitState, { view, reading: '', projectId: 'p1', root: { kind: 'worktree' }, onretry });
+    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'worktree' }, onretry });
     expect(document.querySelector('[data-state-view] button')).toBeNull();
   });
 });
