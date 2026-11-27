@@ -552,11 +552,11 @@ export function cardHeadline(
       const shared = permissionPayload(request).displayTitle;
       if (shared) return shared;
       if (fields.length === 1) return asStr(first?.description) ?? asStr(first?.title) ?? request.title;
-      const joined = fields
+      // Questions under one header ("Currency" twice) name it once.
+      const headers = fields
         .map((f) => asStr(f?.description) ?? asStr(f?.title) ?? '')
-        .filter((s) => s !== '')
-        .join(' · ');
-      return joined || request.title;
+        .filter((s) => s !== '');
+      return [...new Set(headers)].join(' · ') || request.title;
     }
     case 'plan': {
       const line = planText(request)

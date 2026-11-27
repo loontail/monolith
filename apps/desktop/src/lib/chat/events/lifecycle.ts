@@ -93,8 +93,6 @@ export function chatStateOf(state: string): ChatState | null {
       return state;
     case 'blocked':
       return 'needsYou';
-    case 'background':
-      return 'working';
     case 'failed':
       return 'error';
     default:
