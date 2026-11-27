@@ -147,6 +147,23 @@ describe('the stack', () => {
     expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
   });
 
+  it('looks where to stand only while it holds a notice: an empty stack keeps the window idle', async () => {
+    vi.useFakeTimers();
+    layout.setSideBar(false);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = vi.getTimerCount();
+    show(Notices, { place: 'floating' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(vi.getTimerCount()).toBe(before);
+    // An error stays until it is closed: the stack's look is its only timer.
+    notices.push('error', 'The folder could not be opened');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(before + 1);
+    clear();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(before);
+  });
+
   it('shows the newest when one comes', async () => {
     show(Notices, { place: 'side' });
     await settle();

@@ -82,8 +82,9 @@
     void keepNewest();
   }
 
+  // Only while it holds a notice: an empty stack has nothing to place, and the window stays idle.
   $effect(() => {
-    if (!floating || !here || !stack) return;
+    if (!floating || !here || !stack || notices.items.length === 0) return;
     void [notices.items, layout.active, layout.terminalOpen, layout.panelShown, overlays.list];
     placeAgain();
     const looking = setInterval(placeAgain, LOOK_MS);
