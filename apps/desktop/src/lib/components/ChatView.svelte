@@ -1,366 +1,140 @@
 <script lang="ts">
-  // The chat (docs/design/chat-structured.md 5): the conversation in a centred column
-  // (windowed for long chats) and the composer pinned at the bottom with the activity line
-  // above it (W3-01a: what the turn does, background work; W3-01c: its checklist chip
-  // replaced the sticky todo list). Its title and menu are in its header
-  // (chat/header/ChatHeader.svelte), its state on its tab. There is no
-  // terminal. Every action here is a click or a key of the user; nothing is sent, resumed or
-  // answered on its own. A branch (W3-12) shows its parents' history above dividers,
-  // read-only and by reference, before its own messages.
-  import ArrowDown from '@lucide/svelte/icons/arrow-down';
-  import Clock from '@lucide/svelte/icons/clock';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import X from '@lucide/svelte/icons/x';
+  // A chat (docs/design/redesign/chat.md 2.0): the conversation in a centred column and its dock. The
+  // header is the tab's (chat/header/ChatHeader.svelte). Every action here is a click or a key of the
+  // user; nothing is sent, resumed or answered on its own.
   import { untrack } from 'svelte';
-  import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
-  import { revealKey, showHit } from '$lib/chat/reveal';
-  import { chatRows } from '$lib/chat/timeline.svelte';
-  import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
+  import { ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import { cardTitle } from '$lib/cards/decision';
+  import { ArrowDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, chatActions, lineage, link, links, sessions, ui } from '$lib/stores';
-  import { createResolver, touchedPaths } from '$lib/workspace/links';
-  import { fileUrl, workspace } from '$lib/workspace';
-  import { openResolved } from '$lib/workspace/open';
-  import { viewerOf } from '$lib/workspace/preview';
-  import { setMarkdownImages } from './markdown/images';
-  import { setChatPaths } from './chat/paths';
-  import { PathMenuState } from './chat/pathMenuState.svelte';
-  import ActivityLine from './activity/ActivityLine.svelte';
-  import KeptNote from './activity/KeptNote.svelte';
-  import LineageDivider from './chat/LineageDivider.svelte';
-  import ChatComposer from './chat/ChatComposer.svelte';
-  import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import { modalOpen } from '$lib/keys/modal';
+  import { accounts, app, keymap, sessions } from '$lib/stores';
+  import ChatDock from './chat/dock/ChatDock.svelte';
+  import { provideChatPaths } from './chat/paths';
   import { provideRowSources } from './chat/rows/sources';
-  import StopConfirm from './chat/StopConfirm.svelte';
-  import TailRow from './chat/rows/TailRow.svelte';
-  import UserBubble from './chat/rows/UserBubble.svelte';
-  import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
-  import VirtualList from './chat/VirtualList.svelte';
-  import { whenThere } from './settings/focus';
+  import StopDialog from './chat/StopDialog.svelte';
+  import Transcript from './chat/Transcript.svelte';
 
-  // 'visible': its tab is the one on screen (a hidden chat tab stays mounted, W3-13).
+  // `visible`: its tab is the one on screen (a hidden chat stays mounted).
   let { chat, visible = true }: { chat: SessionListItem; visible?: boolean } = $props();
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
-  let live = $derived(sessions.get(id));
-  // The rows' source chips read this chat's servers and breakdown (W3-02c).
-  provideRowSources(() => live);
-  let project = $derived(app.project(chat.session.projectId));
-  let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
-
-  // Paths in this chat open as tabs (docs/design/ide-layout.md §7): resolved by the core in
-  // the chat's roots, else the one file the chat touched that ends with the path. W3-06b:
-  // the rows on screen resolve together (one batch per tick), a file opens in the tab its
-  // kind wants (a viewer, or the source at a line), a right click opens the path menu, and
-  // a Markdown image inside the roots loads through `monolith-fs`.
-  const resolver = createResolver(workspace, { kind: 'chat', id: untrack(() => chat.session.id) }, () => {
-    const timeline = live?.timeline;
-    const tools = timeline ? [...timeline.edits, ...timeline.items.filter((i) => 'toolKind' in i)] : [];
-    return touchedPaths(tools.map((tool) => ('input' in tool ? tool.input : null)));
-  });
-  const pathMenu = new PathMenuState();
-  setChatPaths({
-    chatId: untrack(() => chat.session.id),
-    resolve: (path) => resolver.resolve(path),
-    peek: (path) => resolver.peek(path),
-    open: (resolved, line, options) => openResolved(resolved, line, options),
-    menu: (event, item) => pathMenu.show(event, item),
-  });
-  setMarkdownImages({
-    resolve: async (href) => {
-      const resolved = await resolver.resolve(href);
-      const viewer = resolved && !resolved.isDir ? viewerOf(resolved.target.path, resolved.stat) : null;
-      return resolved && (viewer === 'image' || viewer === 'svg')
-        ? fileUrl(resolved.root, resolved.target.path)
-        : null;
-    },
-  });
+  let session = $derived(sessions.get(id));
+  // The steps' sources read this chat's servers and breakdown (W3-02c).
+  provideRowSources(() => session);
+  const pathMenu = provideChatPaths(untrack(() => chat.session.id));
+  let cwd = $derived(session?.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null);
 
   // Showing a chat attaches its events (stored ones replay first). Reads only.
   $effect(() => {
     void sessions.open(id);
   });
 
-  let items = $derived(live?.timeline.items ?? []);
+  // ---- While it is read, and when it cannot be ----
 
-  // W3-12: a branch reads its parents' history up to each fork point (a read, once per fork
-  // point the list knows).
-  let fork = $derived(chat.session.fork ?? null);
+  const PATIENCE_MS = 300;
+  let empty = $derived(session === undefined || session.timeline.items.length === 0);
+  let failed = $derived(session?.attachError ?? null);
+  let reading = $derived(sessions.available && empty && failed === null && session?.loaded !== true);
+  let slow = $state(false);
   $effect(() => {
-    if (fork && sessions.available) void lineage.load(id, `:${fork.forkPointSeq}`);
-  });
-  let parents = $derived.by(() => {
-    if (!fork) return [];
-    const view = lineage.get(id);
-    const sections =
-      view && !view.loading && view.sections.length > 0
-        ? view.sections
-        : [
-            {
-              link: provisionalLink(fork),
-              items: [],
-              loading: view?.loading ?? true,
-              error: view?.error?.message ?? null,
-            },
-          ];
-    return lineageRows(sections);
-  });
-  // Branch from here: the chat's latest message, once nothing runs or waits after it.
-  let branchFrom = $derived(
-    live
-      ? branchPoint(items, {
-          working: live.working || live.sending,
-          turnOpen: live.timeline.turnOpen,
-          queued: live.timeline.queued.length,
-        })
-      : null,
-  );
-  let rows = $derived.by((): ListRow[] => {
-    if (!live) return [...parents, ...chatRows(items)];
-    const timeline = live.timeline;
-    const base: ListRow[] = chatRows(items, (item) =>
-      foldsIntoRow(
-        item,
-        (id) => sessions.card(id),
-        (key) => timeline.get(key),
-      ),
-    );
-    const tail = tailRow({
-      state: live.state,
-      running: live.running,
-      refused: live.refusal !== null,
-      turnOpen: live.timeline.turnOpen,
-      last: items.at(-1),
-      empty: items.length === 0 && parents.length === 0,
-      attachFailed: live.attachError !== null,
-    });
-    const withTail = [...parents, ...base, ...(tail ? [tail] : [])];
-    // Messages that wait for the running turn come last (CU-06).
-    const queued = live.timeline.queued;
-    return queued.length > 0 ? [...withTail, ...queuedRows(queued, withTail.length > 0)] : withTail;
+    slow = false;
+    if (!reading) return;
+    const timer = setTimeout(() => (slow = true), PATIENCE_MS);
+    return () => clearTimeout(timer);
   });
 
-  let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
+  let transcript: Transcript | undefined = $state();
+  let dock: ChatDock | undefined = $state();
   let atEnd = $state(true);
-  let waiting = $derived(live?.openCards ?? []);
-  // The polite live region (CU-22): a live finished turn or a new card, never a replay.
-  let announcement = $derived(live?.parts.activity.announcement ?? null);
 
-  // The Inbox asked for a card of this chat: bring its row into view (the card focuses).
-  $effect(() => {
-    const request = sessions.focusRequest;
-    if (!request || !list || !live?.cards.some((c) => c.request.id === request)) return;
-    list.scrollToKey(`card:${request}`);
-  });
-
-  // "Show in chat" on an Activity row: the row of its call, or of the block it runs in, or
-  // the group that holds it (a view change only). The request is used once, so new rows
-  // never pull the view back to it.
-  $effect(() => {
-    const activity = live?.parts.activity;
-    const reveal = activity?.reveal;
-    if (!activity || !reveal || !list || !live) return;
-    activity.reveal = null;
-    let key = reveal.key;
-    for (let item = live.timeline.get(key); item && 'parent' in item && item.parent;) {
-      key = item.parent;
-      item = live.timeline.get(key);
-    }
-    const shown = untrack(() => rows);
-    const row = shown.find(
-      (r) => r.key === key || (r.kind === 'group' && r.tools.some((tool) => tool.key === key)),
-    );
-    if (row) list.scrollToKey(row.key);
-  });
-
-  // Search opened the chat at what was written in it: its row, then the words there.
-  let view: HTMLElement | undefined = $state();
-  $effect(() => {
-    const asked = sessions.revealing;
-    if (asked?.id !== id || !list || !view) return;
-    const key = revealKey(items, asked.target);
-    if (key === null || !list.scrollToKey(key)) return;
-    sessions.revealing = null;
-    whenThere(view, `[data-key="${CSS.escape(key)}"]`, (row) => showHit(row, asked.target));
-  });
-
-  function jumpToCard(): void {
-    const first = waiting[0];
-    if (!first) return;
-    sessions.requestFocus(first.request.id);
-  }
-
+  // The chat's own account signs in again: from the line of a failed turn and a refused send.
   function signIn(): void {
     void accounts.signInAgain(chat.session.profileId);
   }
 
-  // Esc interrupts a running turn when focus is outside the composer (which handles it).
+  // Ctrl+. in the chat's column (the button does the same); Esc never stops.
   function onkeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
-    // must not stop a hidden chat).
-    if (!visible) return;
-    if (!live?.working || ui.search.open || ui.settings.open || link.kind !== null || sessions.trust) return;
-    if (links.pending || links.problem) return;
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"], input, textarea, [data-own-esc]')
-    )
-      return;
+    if (event.defaultPrevented || !visible) return;
+    if (keymap.match(event, { terminal: false, modal: modalOpen(), chat: true }) !== 'chat.stop') return;
     event.preventDefault();
-    void sessions.interrupt(id);
+    void sessions.stopWork(id);
   }
+
+  // What the screen reader is told: a live finished turn or a new card, never a replay (CU-22).
+  let announcement = $derived(session?.parts.activity.announcement ?? null);
 </script>
 
-<svelte:window {onkeydown} />
-
-<div class="flex h-full min-h-0">
-  <section
-    bind:this={view}
-    class="@container/chat flex min-w-0 flex-1 flex-col"
-    aria-label={live?.title ?? chat.session.title}
-  >
-    <div class="relative min-h-0 flex-1">
-      <VirtualList
-        bind:this={list}
-        {rows}
-        estimate={estimateRow}
-        label={t('chat.list')}
-        class="h-full pt-7 pb-10"
-        innerClass="mx-auto w-full max-w-[820px]"
-        rowClass="px-6 @max-[560px]/chat:px-4"
-        onBottomChange={(bottom) => (atEnd = bottom)}
-      >
-        {#snippet row(r)}
-          {#if r.kind === 'queued'}
-            <div style:padding-top="{spacePx(r.space)}px" data-queued>
-              {#if r.first}
-                <p
-                  class="mb-1.5 flex items-center justify-end gap-1.5 text-caption text-faint"
-                  title={t('chat.queuedHint')}
-                >
-                  <Clock class="size-3" />{t('chat.queued')}
-                </p>
-              {/if}
-              <UserBubble item={r.item}>
-                {#snippet actions()}
-                  {#if live}<QueuedActions item={r.item} session={live} />{/if}
-                {/snippet}
-              </UserBubble>
-            </div>
-          {:else if r.kind === 'lineage'}
-            <div style:padding-top="{spacePx(r.space)}px">
-              <LineageDivider
-                divider={r.divider}
-                onOpen={(parent) => ui.openChat(parent, chat.session.projectId)}
-              />
-            </div>
-          {:else if r.kind === 'tail'}
-            {#if live}
-              <div style:padding-top="{spacePx(r.space)}px">
-                <TailRow
-                  tail={r.tail}
-                  session={live}
-                  onRetry={() => void sessions.retry(id)}
-                  onResend={() => void sessions.send(id)}
-                  onSignIn={signIn}
-                  onOpenCli={() => ui.openSettings('about')}
-                  onReload={() => void sessions.reload(id)}
-                />
-              </div>
-            {/if}
-          {:else}
-            <ChatRowView
-              row={r}
-              {cwd}
-              branchKey={branchFrom?.key ?? null}
-              onBranch={(item) => chatActions.askBranch(id, item.itemId)}
-            />
-          {/if}
-        {/snippet}
-      </VirtualList>
-    </div>
-
-    {#if live}
-      <div class="relative mx-auto w-full max-w-[820px] shrink-0 px-6 pb-4 @max-[560px]/chat:px-4">
-        <div
-          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-ground to-transparent"
-          aria-hidden="true"
-        ></div>
-        <!-- At the column's edge, not over the text in its middle (ux-audit P2-10). -->
-        <div class="absolute -top-12 right-6 z-sticky flex items-center gap-2 @max-[560px]/chat:right-4">
-          {#if waiting.length > 0 && !atEnd}
-            <button
-              type="button"
-              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention transition-colors hover:bg-hover"
-              onclick={jumpToCard}
-            >
-              <CircleAlert class="size-3.5" />
-              {waiting.length === 1 ? t('chat.needsYou.one') : t('chat.needsYou', { count: waiting.length })}
-            </button>
-          {/if}
-          {#if !atEnd}
-            <button
-              type="button"
-              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
-              aria-label={t('chat.jumpToLatest')}
-              title={t('chat.jumpToLatest')}
-              onclick={() => list?.scrollToBottom()}
-            >
-              <ArrowDown class="size-4" />
-            </button>
-          {/if}
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section
+  class="@container/chat flex h-full min-h-0 min-w-0 flex-col"
+  aria-label={session?.title ?? chat.session.title}
+  {onkeydown}
+  data-chat-column
+>
+  <div class="relative min-h-0 flex-1">
+    {#if session}
+      <Transcript
+        bind:this={transcript}
+        {chat}
+        {session}
+        {cwd}
+        onBottomChange={(now) => (atEnd = now)}
+        onModel={() => dock?.openModels()}
+        onSignIn={signIn}
+      />
+    {/if}
+    {#if failed && empty}
+      <div class="absolute inset-0 overflow-y-auto pt-5">
+        <div class="mx-auto w-full max-w-[748px] px-6">
+          <ErrorState
+            scale="panel"
+            title={t('chat.failed')}
+            text={failed.message}
+            actions={[{ label: t('line.retry'), onclick: () => void sessions.reload(id) }]}
+            data-attach-failed
+          />
         </div>
-
-        <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
-        <StopConfirm session={live} />
-        <!-- W3-01a: an interrupt spared the background tasks. -->
-        <KeptNote session={live} />
-
-        {#if live.actionError}
-          <div
-            class="mb-2 flex items-center gap-2.5 rounded-md border border-line surface-card px-3 py-2 text-label text-nav"
-            role="alert"
-          >
-            <CircleAlert class="size-3.5 shrink-0 text-error" />
-            <span class="min-w-0 flex-1 select-text">
-              {t('chat.actionError', { message: live.actionError.message })}
-            </span>
-            <button
-              type="button"
-              class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
-              aria-label={t('common.dismiss')}
-              onclick={() => sessions.dismissActionError(id)}
-            >
-              <X class="size-3.5" />
-            </button>
-          </div>
-        {/if}
-
-        <ActivityLine session={live} {cwd} />
-
-        <ChatComposer session={live} />
+      </div>
+    {:else if reading && slow}
+      <div class="absolute inset-0 flex justify-center pt-5">
+        <LoadingState scale="row" />
       </div>
     {/if}
-    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
-      {#if announcement}
-        {#key announcement.n}
-          <p>
-            {announcement.kind === 'finished'
-              ? t('chat.announce.finished')
-              : t('chat.announce.card', { tool: announcement.tool })}
-          </p>
-        {/key}
-      {/if}
-    </div>
-  </section>
-  {#if pathMenu.used}
-    <!-- The path menu loads the first time it opens (W3-06b). -->
-    {#await import('./chat/PathMenu.svelte') then m}
-      <m.default menu={pathMenu} sessionId={id} {cwd} />
-    {/await}
+    {#if !atEnd}
+      <span class="absolute bottom-3 left-1/2 z-sticky -translate-x-1/2 rounded-md surface-card">
+        <IconButton
+          variant="outline"
+          size="lg"
+          label={t('chat.toEnd')}
+          icon={ArrowDown}
+          onclick={() => transcript?.toEnd()}
+          data-to-end
+        />
+      </span>
+    {/if}
+  </div>
+  {#if session}
+    <ChatDock bind:this={dock} {chat} {session} {visible} onSignIn={signIn} />
+    <StopDialog {session} />
   {/if}
-</div>
+  <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
+    {#if announcement}
+      {#key announcement.n}
+        <p>
+          {announcement.kind === 'finished' || !announcement.request
+            ? t('chat.announce.finished', { agent: t('line.agent') })
+            : cardTitle(announcement.request, t)}
+        </p>
+      {/key}
+    {/if}
+  </div>
+</section>
+{#if pathMenu.used}
+  <!-- The path menu loads the first time it opens (W3-06b). -->
+  {#await import('./chat/PathMenu.svelte') then m}
+    <m.default menu={pathMenu} sessionId={id} {cwd} />
+  {/await}
+{/if}

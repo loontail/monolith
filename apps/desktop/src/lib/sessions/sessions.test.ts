@@ -10,8 +10,8 @@ import {
   type DraftAttachment,
 } from '$lib/chat/composer';
 import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
-import { tailRow } from '$lib/chat/view';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+import type { UserItem } from '$lib/chat/timeline.svelte';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -140,26 +140,6 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
     expect(needsTrust({ kind: 'refused', code: 'trustRequired', message: '' })).toBe(true);
     expect(needsTrust(null)).toBe(false);
   });
-
-  it('adds one tail row for what the conversation does not show', () => {
-    const base = {
-      state: 'idle' as const,
-      running: true,
-      refused: false,
-      turnOpen: false,
-      last: undefined,
-      empty: false,
-    };
-    expect(tailRow(base)).toBeNull();
-    expect(tailRow({ ...base, empty: true })).toMatchObject({ tail: 'empty', space: 'none' });
-    expect(tailRow({ ...base, state: 'starting' })).toMatchObject({ tail: 'starting' });
-    // A running turn shows on the activity line above the composer (W3-01a), not as a row.
-    expect(tailRow({ ...base, state: 'working' })).toBeNull();
-    expect(tailRow({ ...base, state: 'idle', turnOpen: true })).toBeNull();
-    expect(tailRow({ ...base, state: 'error', running: false })).toMatchObject({ tail: 'error' });
-    expect(tailRow({ ...base, running: false, state: 'exited' })).toMatchObject({ tail: 'exited' });
-    expect(tailRow({ ...base, refused: true, state: 'error' })).toMatchObject({ tail: 'refusal' });
-  });
 });
 
 describe('IPC shapes, read tolerantly', () => {
@@ -228,13 +208,11 @@ describe('IPC shapes, read tolerantly', () => {
           flags: [],
         },
       ],
-      gateUpdated: true,
     });
     expect(status).toMatchObject({
       trusted: false,
       fingerprint: 'fp',
       changed: true,
-      gateUpdated: true,
       blocking: true,
     });
     expect(status.items.slice(0, 2)).toEqual([
@@ -279,11 +257,10 @@ describe('IPC shapes, read tolerantly', () => {
         fingerprint: 'f',
         acceptedAt: null,
         blocking: false,
-        gateUpdated: false,
         folder: '',
         items: [],
       }),
-    ).toMatchObject({ changed: false, gateUpdated: false, folder: null });
+    ).toMatchObject({ changed: false, folder: null });
   });
 
   it("reads a login's events as the browser sign-in reports them", () => {
@@ -344,7 +321,6 @@ const trust = (trusted: boolean): TrustStatus => ({
   fingerprint: 'fp-1',
   items: [],
   changed: false,
-  gateUpdated: false,
   blocking: false,
   folder: 'C:\\src\\p1',
 });
@@ -362,7 +338,7 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       ...notConnected.sessions,
       start: vi.fn(async (_p, _a, _o, onEvents) => {
         handler = onEvents;
-        return ok({ sessionId: 's1' });
+        return ok({ sessionId: 's1', setup: null });
       }),
       send,
       interrupt: vi.fn(async () => ok(null)),
@@ -422,6 +398,8 @@ describe('SessionsStore', () => {
     const live = store.get('s1');
     expect(live?.state).toBe('starting');
     expect(live?.timeline.items[0]).toMatchObject({ kind: 'user', text: 'fix the build' });
+    // A new chat has nothing stored to read: a refused first message leaves no "Loading…".
+    expect(live?.loaded).toBe(true);
     expect(h.reloadSessions).toHaveBeenCalled();
     expect(onStarted).toHaveBeenCalledWith('s1');
     // An empty text starts nothing.
@@ -438,11 +416,11 @@ describe('SessionsStore', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('asks for trust; only "Trust this folder" records it, and then the start continues', async () => {
+  it('asks for trust; only "Trust" records it, and then the start continues', async () => {
     const start = vi
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))
-      .mockResolvedValueOnce(ok({ sessionId: 's1' }));
+      .mockResolvedValueOnce(ok({ sessionId: 's1', setup: null }));
     const { rt, send } = runtime({ start });
     const onStarted = vi.fn();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
@@ -507,17 +485,62 @@ describe('SessionsStore', () => {
     expect(rt.trust.accept).not.toHaveBeenCalled();
   });
 
+  it('tells its listeners each trust given or taken back, and nothing that was not', async () => {
+    const revoke = vi.fn<Runtime['trust']['revoke']>(async () => ok(null));
+    const { rt } = runtime({}, { status: vi.fn(async () => ok(trust(true))), revoke });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    const heard = vi.fn();
+    const stop = store.onTrust(heard);
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    store.cancelTrust();
+    expect(heard).not.toHaveBeenCalled();
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    expect(await store.acceptTrust()).toBe(true);
+    expect(heard.mock.calls).toEqual([['p1', true]]);
+    store.askTrust('p1', 'settings', async () => undefined);
+    await settle();
+    revoke.mockResolvedValueOnce(refused('storage'));
+    expect(await store.revokeTrust()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(await store.revokeTrust()).toBe(true);
+    expect(heard.mock.calls).toEqual([
+      ['p1', true],
+      ['p1', false],
+    ]);
+    stop();
+    store.askTrust('p1', 'lsp', async () => undefined);
+    await settle();
+    await store.acceptTrust();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
   it('sends the draft on the call; a refused send puts the text back', async () => {
     const { rt, send } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     store.editDraft('s1', 'hello');
-    store.addAttachments('s1', [attachment]);
+    const pdf: DraftAttachment = {
+      id: 'a2',
+      name: 'spec.pdf',
+      mediaType: 'application/pdf',
+      size: 4,
+      dataBase64: 'JVBE',
+      url: 'data:application/pdf;base64,JVBE',
+    };
+    store.addAttachments('s1', [attachment, pdf]);
     expect(await store.send('s1')).toBe(true);
     const live = store.get('s1');
     expect(live?.draft).toBe('');
     expect(live?.attachments).toEqual([]);
     expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
+    // Its bubble shows the image's preview and the PDF's name (N1).
+    const bubble = live?.timeline.items.at(-1) as UserItem;
+    expect(bubble.attachments.map((a) => [a.kind, a.url])).toEqual([
+      ['image', attachment.url],
+      ['file', null],
+    ]);
     // An empty draft sends nothing.
     expect(await store.send('s1')).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
@@ -647,6 +670,33 @@ describe('SessionsStore', () => {
     expect(await store.retry('s1')).toBe(false);
     expect(send).not.toHaveBeenCalled();
     expect(store.get('s1')?.draft).toBe('look');
+  });
+
+  it('sends a message it sent with its files again on Try again, files and all', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const live = store.get('s1');
+    if (!live) throw new Error('not open');
+    store.editDraft('s1', 'look');
+    live.attachments = [attachment];
+    expect(await store.send('s1')).toBe(true);
+    emit([
+      event(
+        'userPrompt',
+        { text: 'look', attachments: [{ kind: 'image', name: 'shot.png', mediaType: 'image/png' }] },
+        { itemId: 'u1' },
+      ),
+      event('processExited', { exitCode: 1, stopRequested: false, error: 'panic' }),
+    ]);
+    send.mockClear();
+    expect(await store.retry('s1')).toBe(true);
+    expect(send).toHaveBeenCalledWith('s1', {
+      text: 'look',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
+    // The box keeps what the user typed since.
+    expect(live.draft).toBe('');
   });
 
   it('keeps the commands, model and mode the CLI reports, and idle exits are not errors', async () => {

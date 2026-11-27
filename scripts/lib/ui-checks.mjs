@@ -211,7 +211,10 @@ export function hiddenFocus(page) {
           outline: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 ? parse(s.outlineColor) : null,
           reach: parseFloat(s.outlineOffset),
           width: parseFloat(s.outlineWidth),
-          border: parseFloat(s.borderTopWidth) > 0 ? s.borderTopColor : '',
+          // Each side: a field among controls says its focus with the line under it alone.
+          border: ['Top', 'Right', 'Bottom', 'Left'].map((side) =>
+            parseFloat(s[`border${side}Width`]) > 0 ? s[`border${side}Color`] : '',
+          ),
           shadow: s.boxShadow,
           underline: s.textDecorationLine,
           ground: ground(e),
@@ -307,10 +310,18 @@ export function hiddenFocus(page) {
       }
       let best = 1;
       let other = false;
+      /** A colour as it shows over `under` (a transparent border is its ground). */
+      const over = (css, under) => {
+        const [r, g, b, alpha] = parse(css);
+        return [r, g, b].map((v, k) => under[k] + (v - under[k]) * (alpha / 255)).concat(255);
+      };
       after.forEach((a, i) => {
         const was = before[i];
-        if (a.border !== was.border && a.border && was.border)
-          best = Math.max(best, contrast(parse(a.border), parse(was.border)));
+        a.border.forEach((side, k) => {
+          const then = was.border[k];
+          if (side !== then && side && then)
+            best = Math.max(best, contrast(over(side, a.ground), over(then, was.ground)));
+        });
         if (a.shadow !== was.shadow && a.shadow !== 'none') other = true;
         if (a.underline !== was.underline && a.underline.includes('underline')) other = true;
         best = Math.max(best, contrast(a.ground, was.ground));

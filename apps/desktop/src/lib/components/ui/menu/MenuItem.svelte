@@ -9,6 +9,8 @@
     danger = false,
     disabled = false,
     why,
+    tip,
+    dim = false,
     busy = false,
     keys,
     detail,
@@ -46,6 +48,8 @@
       tall={Boolean(detail || leading)}
       {danger}
       {why}
+      {tip}
+      {dim}
       {busy}
       {keys}
     >

@@ -8,7 +8,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import { ToolItem } from '$lib/chat/timeline.svelte';
-import { toolStatus } from '$lib/chat/tools';
+import { stepMark } from '$lib/chat/steps';
 import { SessionsStore, type LiveSession } from '$lib/stores/sessions.svelte';
 
 let seq = 0;
@@ -106,8 +106,8 @@ describe('an exit after an error (BT-12)', () => {
     ]);
     expect(chat(s).state).toBe('error');
     expect(chat(s).stateReason).toBe('apiKeySource');
-    // The note says why (the warning row), and the exit did not turn it into "exited".
-    expect(chat(s).timeline.items.map((i) => i.kind)).toEqual(['notice']);
+    // The exit did not turn it into "exited"; the warning is no row of the transcript.
+    expect(chat(s).timeline.items.map((i) => i.kind)).toEqual([]);
     r.emit([
       ev('statusChanged', { state: 'error', reason: 'turnFailed' }),
       ev('processExited', { exitCode: 0, stopRequested: false, idleExit: false }),
@@ -144,16 +144,22 @@ describe('the live region (CU-22)', () => {
     expect(chat(s).parts.activity.announcement).toBeNull();
     r.emit([ev('toolCallStarted', { toolUseId: 't1', name: 'Bash', kind: 'bash', input: {} })]);
     r.emit([ev('interactionOpened', { request: request('c1') })]);
-    expect(chat(s).parts.activity.announcement).toMatchObject({ kind: 'card', tool: 'Bash', n: 1 });
+    expect(chat(s).parts.activity.announcement).toMatchObject({
+      kind: 'card',
+      request: { title: 'Bash' },
+      n: 1,
+    });
     // The row the card asks about waits (E8).
     const row = chat(s).timeline.get('t1') as ToolItem;
-    expect(toolStatus(row)).toBe('waiting');
+    const mark = () => stepMark({ kind: 'call', key: 't1', item: row }, s.cardForTool('t1'));
+    expect(mark()).toBe('waits');
     expect(s.cardForTool('t1')?.status).toBe('open');
     r.emit([
       ev('interactionAnswered', { requestId: 'c1', optionId: 'allow-once' }),
       ev('turnCompleted', { durationMs: 1, usage: {} }),
     ]);
     expect(chat(s).parts.activity.announcement).toMatchObject({ kind: 'finished', n: 2 });
-    expect(toolStatus(row)).toBe('done');
+    expect(row.phase).toBe('done');
+    expect(mark()).toBeNull();
   });
 });

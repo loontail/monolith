@@ -1,5 +1,5 @@
-// English UI strings for Bypass permissions in a chat, in any folder (W3-03, W3-03b, ADR
-// 0011; brief 3.7): the mode menu's row, its opt-in dialog, the badges and the plan-mode hint
+// English UI strings for Bypass permissions in a chat, in any folder (ADR 0011;
+// docs/design/redesign/chat.md 2.16): the mode menu's row, its opt-in dialog and the plan-mode hint
 // while the chat is opted in.
 
 import { area } from './area';
@@ -19,24 +19,11 @@ export const bypass = area(['bypass.'], {
 
   'bypass.planHint': 'Plans first. With Bypass permissions on for this chat, plan mode does not block edits.',
 
-  'bypass.dialog.title': 'Bypass permissions for this chat?',
-  'bypass.dialog.lead':
-    'Claude Code stops asking before it acts in this chat. Read what that means before you turn it on.',
-  'bypass.dialog.anything':
-    'Claude can change or delete anything in this folder and run any command, without asking.',
-  'bypass.dialog.noPrompts':
-    'No prompts for edits, commands or network access, including in .git, .claude, Monolith’s runtime plugin and the --settings file of this chat.',
-  'bypass.dialog.notSandbox':
-    'This folder is not the container or virtual machine the Claude Code documentation asks for, and neither is a worktree.',
-  'bypass.dialog.noBashSandbox': 'Native Windows has no Bash sandbox: commands run with your own rights.',
-  'bypass.dialog.plan': 'Plan mode stops blocking edits.',
-  'bypass.dialog.remain':
-    'Deny rules, ask rules and the actions Claude Code always asks about still ask, and Monolith’s browser site approvals still apply.',
-  'bypass.dialog.scope': 'This chat only, until you turn it off. It is never a default for other chats.',
-  'bypass.dialog.worktree':
-    'Safer: a worktree chat works on a copy of the project. Start one with the Worktree chip in a new chat.',
-  'bypass.dialog.restart':
-    'Turning it on restarts the chat at your next message. Approvals you gave in this chat will be asked again.',
-  'bypass.dialog.confirm': 'Turn on bypass',
+  'bypass.dialog.title': 'Bypass permissions?',
+  'bypass.dialog.runs': 'Commands run and files change without asking.',
+  'bypass.dialog.asks': 'Ask rules you set still ask.',
+  'bypass.dialog.scope': 'This chat only.',
+  'bypass.dialog.restart': 'The chat restarts with your next message.',
+  'bypass.dialog.confirm': 'Turn on',
   'bypass.dialog.error': 'Not turned on: {message}',
 });

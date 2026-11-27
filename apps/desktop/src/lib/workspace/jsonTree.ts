@@ -268,10 +268,106 @@ export function parseJson(text: string, jsonc: boolean): { value: unknown; resul
   }
 }
 
+// --- Expand all, filter (the viewer's bar) ---------------------------------------------------
+
+/** Nodes Expand all lists at most; the rest stays folded. */
+export const EXPAND_CAP = 5000;
+/** Matches a filter lists at most. */
+export const FILTER_CAP = 500;
+
+/** The children shown under each open node, by `pathId`; every listed container is open. */
+export interface TreeView {
+  kids: Record<string, ChildPage>;
+  /** Matching nodes (a filter), or listed nodes (Expand all). */
+  count: number;
+  /** The cap was reached: not everything is listed. */
+  cut: boolean;
+}
+
+/** A node's id in the view: its path as JSON. */
+export const pathId = (path: JsonPath): string => JSON.stringify(path);
+
+function entries(node: unknown): [step: string | number, value: unknown][] {
+  if (Array.isArray(node)) return node.map((v, i) => [i, v]);
+  if (node !== null && typeof node === 'object') return Object.entries(node);
+  return [];
+}
+
+/** Every container's first page of children, breadth first, until `cap` nodes are listed. */
+export function expandAll(root: unknown, cap = EXPAND_CAP): TreeView {
+  const kids: Record<string, ChildPage> = {};
+  const queue: JsonPath[] = [[]];
+  let count = 0;
+  let cut = false;
+  for (let i = 0; i < queue.length; i++) {
+    const path = queue[i] as JsonPath;
+    const page = childrenOf(root, path);
+    if (count + page.items.length > cap) {
+      cut = true;
+      break;
+    }
+    kids[pathId(path)] = page;
+    count += page.items.length;
+    for (const item of page.items) if (item.size > 0) queue.push([...path, item.step]);
+  }
+  return { kids, count, cut };
+}
+
+/**
+ * The nodes whose key or value holds `query` (any case), with the nodes on the way to them: at
+ * most `cap` matches, in the order of the file. Nothing is evaluated; values are matched as the
+ * tree shows them.
+ */
+export function filterTree(root: unknown, query: string, cap = FILTER_CAP): TreeView {
+  const needle = query.trim().toLowerCase();
+  const kids: Record<string, ChildPage> = {};
+  if (!needle) return { kids, count: 0, cut: false };
+  const add = (path: JsonPath, step: string | number, value: unknown) => {
+    const id = pathId(path);
+    const page = (kids[id] ??= { items: [], total: 0 });
+    if (page.items.some((x) => x.step === step)) return;
+    page.items.push({ ...summarize(String(step), value), step });
+    page.total = page.items.length;
+  };
+  /** Lists `path` and the nodes above it. */
+  const reach = (path: JsonPath) => {
+    let node: unknown = root;
+    for (let i = 0; i < path.length; i++) {
+      const step = path[i] as string | number;
+      node = at(node, [step]);
+      add(path.slice(0, i), step, node);
+    }
+  };
+  const stack: { path: JsonPath; value: unknown }[] = [{ path: [], value: root }];
+  let count = 0;
+  while (stack.length > 0) {
+    const { path, value } = stack.pop() as { path: JsonPath; value: unknown };
+    const children = entries(value);
+    // Last first, so the file's order comes off the stack.
+    for (let i = children.length - 1; i >= 0; i--) {
+      const [step, child] = children[i] as [string | number, unknown];
+      stack.push({ path: [...path, step], value: child });
+    }
+    if (path.length === 0) continue;
+    const key = String(path[path.length - 1]);
+    const shown =
+      typeOf(value) === 'object' || typeOf(value) === 'array' ? '' : summarize(key, value).preview;
+    if (!key.toLowerCase().includes(needle) && !shown.toLowerCase().includes(needle)) continue;
+    if (count === cap) return { kids, count, cut: true };
+    count++;
+    reach(path);
+  }
+  return { kids, count, cut: false };
+}
+
 /** The worker's messages. */
 export type JsonRequest =
   | { id: number; op: 'parse'; text: string; jsonc: boolean }
-  | { id: number; op: 'children'; path: JsonPath; start: number; count: number };
+  | { id: number; op: 'children'; path: JsonPath; start: number; count: number }
+  | { id: number; op: 'expandAll' }
+  | { id: number; op: 'filter'; query: string };
 
 export type JsonResponse =
-  { id: number; op: 'parse'; result: ParseResult } | { id: number; op: 'children'; page: ChildPage };
+  | { id: number; op: 'parse'; result: ParseResult }
+  | { id: number; op: 'children'; page: ChildPage }
+  | { id: number; op: 'tree'; view: TreeView };

@@ -55,6 +55,7 @@ const keysIn = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     if (el?.closest('[data-tab-view]:not([inert]) [data-composer]')) return 'composer';
+    if (el?.closest('[data-tab-view]:not([inert]) [data-dock] [data-decision]')) return 'card';
     if (el?.closest('[data-tab-view]:not([inert]) .cm-content')) return 'editor';
     return el?.tagName ?? '';
   });
@@ -125,12 +126,16 @@ export const scenes = {
     await press(page, 'Enter');
     same('the Inbox', await activeTab(page), 'inbox');
   }),
-  // What a row opens has the keys: a chat's composer, a file's editor.
+  // What a row opens has the keys: a chat's composer, or the card in its place; a file's editor.
   'search-focus': checked('search-focus', 'ref,open:done', async (page) => {
     await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await page.locator('[data-tab-view]:not([inert]) [data-composer] textarea').click();
     await search(page, 'invoice');
+    await press(page, 'Enter');
+    await pause(page, 900);
+    same('a chat that asks', await keysIn(page), 'card');
+    await search(page, 'tray menu');
     await press(page, 'Enter');
     await pause(page, 900);
     same('a chat', await keysIn(page), 'composer');
@@ -140,10 +145,11 @@ export const scenes = {
       await page.locator('[data-tab-view]:not([inert]) [data-composer] textarea').inputValue(),
       'hello',
     );
+    // The message is in "Review hook responses", whose permission waits in the composer's place.
     await search(page, 'pseudo console');
     await press(page, 'ArrowDown', 'Enter');
     await pause(page, 900);
-    same('a message', await keysIn(page), 'composer');
+    same('a message', await keysIn(page), 'card');
     await search(page, 'resize.rs');
     await press(page, 'Enter');
     // The editor may still load.

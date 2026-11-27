@@ -1,38 +1,98 @@
 <script lang="ts">
-  // The chat menu until CH-4 draws it: every item of HEADER_MENU_ITEMS, and the session's details,
-  // which are the Context panel's Session group (context-tools.md 2.1).
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { IconButton } from '$lib/components/ui';
-  import { Ellipsis, Info } from '$lib/components/ui/icons';
+  // The chat menu (docs/design/redesign/chat.md 2.3; plan R29): Rename, Branch, Export, Archive; of
+  // an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now stays and
+  // says why. Branch keeps the menu open with its spinner until the new chat opened.
+  import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
+  import { IconButton, Menu, type IconComponent } from '$lib/components/ui';
+  import { Archive, ArchiveRestore, Branch, Download, Ellipsis, Pen, Trash2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { Slot } from '$lib/slots';
-  import { ui } from '$lib/stores';
-  import { HEADER_MENU_ITEMS, type HeaderMenuProps } from './slots';
+  import type { SessionListItem } from '$lib/ipc/client';
+  import { chatActions, sessions } from '$lib/stores';
+  import type { LiveSession } from '$lib/stores/sessions.svelte';
 
-  let {
-    chat,
-    session,
-    rename,
-    items = HEADER_MENU_ITEMS,
-  }: HeaderMenuProps & { items?: Slot<HeaderMenuProps> } = $props();
+  interface Props {
+    chat: SessionListItem;
+    session: LiveSession | undefined;
+    /** Starts the title's edit in the header. */
+    rename: () => void;
+  }
+
+  let { chat, session, rename }: Props = $props();
   const t = i18n.t;
+
+  const ICONS: Readonly<Record<ChatMenuId, IconComponent>> = {
+    rename: Pen,
+    branch: Branch,
+    export: Download,
+    archive: Archive,
+    unarchive: ArchiveRestore,
+    delete: Trash2,
+  };
+
+  let open = $state(false);
+  let id = $derived(chat.session.id);
+  let entries = $derived(
+    chatMenu({
+      archived: chat.session.archived,
+      available: sessions.available,
+      started: hasConversation(session, chat.session.title),
+      working:
+        session !== undefined &&
+        (session.working || session.sending || session.pending !== null || session.state === 'starting'),
+    }),
+  );
+
+  async function branch(event: Event): Promise<void> {
+    // The menu stays with the row's spinner until the new chat opened.
+    event.preventDefault();
+    await chatActions.branch(id);
+    open = false;
+  }
+
+  function run(which: ChatMenuId, event: Event): void {
+    switch (which) {
+      case 'rename':
+        rename();
+        break;
+      case 'branch':
+        void branch(event);
+        break;
+      case 'export':
+        void chatActions.exportMarkdown(id);
+        break;
+      case 'archive':
+        void chatActions.archive(id);
+        break;
+      case 'unarchive':
+        void chatActions.unarchive(id);
+        break;
+      case 'delete':
+        chatActions.askDelete(id);
+        break;
+    }
+  }
 </script>
 
-<span class="flex shrink-0">
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger>
-      {#snippet child({ props })}
-        <IconButton {...props} label={t('shell.chat.menu')} icon={Ellipsis} />
-      {/snippet}
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="w-64">
-      {#each items as item (item.id)}
-        <item.component {chat} {session} {rename} />
-      {/each}
-      <DropdownMenu.Separator />
-      <DropdownMenu.Item onSelect={() => ui.openContext('loaded', 'session')}>
-        <Info />{t('shell.chat.details')}
-      </DropdownMenu.Item>
-    </DropdownMenu.Content>
-  </DropdownMenu.Root>
-</span>
+<Menu.Root kind="action" bind:open>
+  <Menu.Trigger>
+    {#snippet child({ props })}
+      <IconButton {...props} label={t('shell.chat.menu')} icon={Ellipsis} data-chat-menu-button />
+    {/snippet}
+  </Menu.Trigger>
+  <Menu.Content align="end" width={200} label={t('shell.chat.menu')}>
+    {#each entries as entry (entry.id)}
+      {#if entry.divider}<Menu.Divider />{/if}
+      <Menu.Item
+        icon={ICONS[entry.id]}
+        iconSize={16}
+        danger={entry.danger}
+        why={entry.why ? t(entry.why) : undefined}
+        busy={entry.id === 'branch' && chatActions.branchingId === id}
+        keys={entry.id === 'rename' ? 'F2' : undefined}
+        onselect={(event) => run(entry.id, event)}
+      >
+        {t(entry.label)}
+      </Menu.Item>
+    {/each}
+  </Menu.Content>
+</Menu.Root>

@@ -14,12 +14,27 @@
     tall?: boolean;
     danger?: boolean;
     why?: string;
+    /** A tooltip of a row that is on. */
+    tip?: string;
+    /** Shown as off; it still acts. */
+    dim?: boolean;
     busy?: boolean;
     keys?: string;
     children: Snippet;
   }
 
-  let { props, look, tall = false, danger = false, why, busy = false, keys, children }: Props = $props();
+  let {
+    props,
+    look,
+    tall = false,
+    danger = false,
+    why,
+    tip,
+    dim = false,
+    busy = false,
+    keys,
+    children,
+  }: Props = $props();
 
   let reason = $derived(
     why
@@ -29,7 +44,9 @@
           'aria-disabled': 'true',
           'data-why': '',
         }
-      : {},
+      : tip
+        ? { ...tipProps({ text: tip, side: 'right' }), 'aria-description': tip }
+        : {},
   );
 </script>
 
@@ -37,6 +54,7 @@
   {...props}
   {...reason}
   aria-busy={busy ? 'true' : undefined}
+  data-dim={dim ? '' : undefined}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   class={menuRow({ tall, danger, compact: look === 'context' })}
 >

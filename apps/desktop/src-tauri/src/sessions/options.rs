@@ -383,6 +383,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         })
         .unwrap();
         assert_eq!(stored_options(&rt, &id).unwrap(), ChatOptions::default(), "nothing stored yet");

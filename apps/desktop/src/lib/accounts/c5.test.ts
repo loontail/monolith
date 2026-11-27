@@ -9,8 +9,8 @@ import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { resolveAccount } from '$lib/accounts/resolve';
 import { chatEvent } from '$lib/chat/events';
-import { ChatTimeline, NoticeItem } from '$lib/chat/timeline.svelte';
-import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
+import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
+import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 import UsageTab from '$lib/components/context/UsageTab.svelte';
 import RefusalCard from '$lib/components/session/RefusalCard.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
@@ -28,7 +28,7 @@ const ACCOUNT_ACTIONS =
 /** Labels of accounts other than the chat's own ("Work"). */
 const OTHER_ACCOUNTS = /Personal|Client project|Old laptop/u;
 const buttons = (markup: string): string[] =>
-  [...markup.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)]
+  [...markup.matchAll(/<button(?:"[^"]*"|[^>"])*>([\s\S]*?)<\/button>/gu)]
     .map((m) =>
       (m[1] ?? '')
         .replace(/<[^>]+>/gu, '')
@@ -110,10 +110,23 @@ describe('R1: refusals and limit notices offer no account', () => {
     // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
     expect(usage.split('<button').length - 1).toBe(1);
     expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
-    const notice = show(NoteRow, {
-      item: new NoticeItem('n1', 'notification', 'The plan’s included usage is used up.', 'warning'),
+    const failure = {
+      cause: 'limit' as const,
+      subtype: 'error_during_execution',
+      message: 'usage limit reached',
+      limit: { resetsAt: null, window: 'credits' },
+      reason: null,
+      details: '',
+    };
+    const notice = show(TurnLineRow, {
+      line: { kind: 'failed', item: new FailedItem('turn:9', 1, null, failure) },
+      account: 'Work',
+      model: 'opus',
+      movedTo: 'Personal',
+      act: () => {},
     });
     expect(notice).toContain('used up');
+    expect(notice).not.toMatch(OTHER_ACCOUNTS);
     expect(notice).not.toMatch(ACCOUNT_ACTIONS);
     expect(buttons(notice)).toEqual([]);
     const timeline = new ChatTimeline((run) => run());
@@ -161,14 +174,15 @@ describe('R1-R5: where an account can change (source scan)', () => {
     const limitUi = Object.keys(SOURCES).filter(
       (p) =>
         p.startsWith('components/') &&
-        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|Inbox/u.test(p.split('/').pop() ?? '') &&
+        /Refusal|Notice|Note|Warning|Banner|Usage|Cap|Alert|TurnLine|Inbox/u.test(p.split('/').pop() ?? '') &&
         p.endsWith('.svelte'),
     );
     expect(limitUi).toEqual(
       expect.arrayContaining([
         'components/session/RefusalCard.svelte',
         'components/session/CapRefusal.svelte',
-        'components/chat/rows/NoteRow.svelte',
+        'components/chat/rows/TurnLineRow.svelte',
+        'components/chat/dock/ComposerNotice.svelte',
         'components/context/UsageTab.svelte',
         'components/composer/WarningBanner.svelte',
         'components/inbox/InboxView.svelte',
@@ -202,13 +216,37 @@ describe('R1-R5: where an account can change (source scan)', () => {
     ]);
     expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/Composer.svelte']);
+    // The chat's menu names no account and continues nowhere else (chat.md 2.3).
+    expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
+    expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);
     // Signing in again is that account's own, from where it says so.
     expect(uses(/accounts\.signInAgain\(/u)).toEqual([
       'components/ChatView.svelte',
       'components/Composer.svelte',
       'components/Home.svelte',
       'components/accounts/AccountMenu.svelte',
+      'components/accounts/ContinueDialog.svelte',
+      'components/accounts/HandOffDialog.svelte',
       'components/accounts/SignInCard.svelte',
+    ]);
+    // A move and a hand-off happen only in their dialogs, on their buttons; the account menu opens
+    // the move's, and the summary is offered where the CLI no longer has the conversation (a removed
+    // account's chat, the dialog's refusal, the chat's line) or did not take the move (plan R11).
+    // Undo is the divider's.
+    expect(uses(/continuing\.confirm\(/u)).toEqual(['components/accounts/ContinueDialog.svelte']);
+    expect(uses(/continuing\.startHandOff\(/u)).toEqual(['components/accounts/HandOffDialog.svelte']);
+    expect(uses(/continuing\.ask\(/u)).toEqual([
+      'components/accounts/AccountMenu.svelte',
+      'components/accounts/ContinueDialog.svelte',
+    ]);
+    expect(uses(/continuing\.openHandOff\(/u)).toEqual([
+      'components/accounts/AccountMenu.svelte',
+      'components/accounts/ContinueDialog.svelte',
+      'components/chat/Transcript.svelte',
+    ]);
+    expect(uses(/continuing\.undo\(/u)).toEqual(['components/chat/Transcript.svelte']);
+    expect(uses(/sessions\.(continueIn|continueUndo|handOffDraft|continuePreview)\(/u)).toEqual([
+      'stores/continue.svelte.ts',
     ]);
   });
 
@@ -218,7 +256,15 @@ describe('R1-R5: where an account can change (source scan)', () => {
       .filter((line) => !line.trimStart().startsWith('//'))
       .join('\n');
     expect(menu).toContain("mode === 'new' ? accounts.live : [current]");
-    expect(menu).not.toMatch(/\.sort\(|\.filter\(|disabled|why=/u);
+    // Continue in: every other account, in the same order; the chat's own is the only one left out.
+    expect(menu).toContain('accounts.live.filter((v) => v.profile.id !== current.profile.id)');
+    expect(menu.match(/\.filter\(/gu)).toHaveLength(1);
+    expect(menu).not.toMatch(/\.sort\(|why=/u);
+    // Held back only while the chat answers, and only the rows that would move it; and the switch
+    // of a removed account, which cannot be reached any more. Never by a limit.
+    expect(menu.match(/disabled=\{[^}]*\}/gu)).toEqual([
+      "disabled={(step === 'continue' && answering) || (step === 'switch' && source.removed)}",
+    ]);
     expect(menu).not.toMatch(/limits\.(state|of)\(/u);
   });
 

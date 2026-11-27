@@ -14,6 +14,7 @@ import type {
 } from '$lib/chat/events';
 import { isConnector, serverRows } from '$lib/extensions/model';
 import type { ContextFileProblem, ContextFiles, ContextHook, ToolScope } from '$lib/ipc/bindings';
+import type { SessionListItem } from '$lib/ipc/client';
 import type { MarkState, Tone } from '$lib/components/ui';
 import type { PanelContext, PanelMark } from '$lib/components/shell/registry';
 import { baseName, clock, hookTime, logClock, seconds, share, type Translate } from './format';
@@ -958,6 +959,12 @@ interface MarkSession {
     };
     context: { files: ContextFiles | null; hookRuns: readonly HookRun[] };
   };
+}
+
+/** The Session group's id: the chat's latest Claude Code session id (`claude --resume <id>`). */
+export function cliSessionId(chat: SessionListItem): string | null {
+  const id = chat.session.vendorSessions.at(-1)?.vendorSessionId ?? '';
+  return /^[A-Za-z0-9-]{1,64}$/u.test(id) ? id : null;
 }
 
 /**

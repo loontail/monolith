@@ -3,11 +3,12 @@
 
 import type { Component } from 'svelte';
 import AccountDialogs from '../accounts/AccountDialogs.svelte';
+import ContinueDialog from '../accounts/ContinueDialog.svelte';
+import HandOffDialog from '../accounts/HandOffDialog.svelte';
 import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
-import TerminalDialog from '../accounts/TerminalDialog.svelte';
-import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import CompactDialog from '../context/CompactDialog.svelte';
+import ChatWorkDialog from '../chat/lifecycle/ChatWorkDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
@@ -34,15 +35,16 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'link-account', component: LinkAccountDialog },
   { id: 'sign-in', component: SignInDialog },
   { id: 'account-question', component: AccountDialogs },
+  { id: 'continue-in', component: ContinueDialog },
+  { id: 'hand-off', component: HandOffDialog },
   { id: 'connect-host', component: ConnectHostDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'git', component: GitDialogs },
   { id: 'trust', component: TrustDialog },
   { id: 'delete-chat', component: DeleteChatDialog },
+  { id: 'chat-work', component: ChatWorkDialog },
   { id: 'compact', component: CompactDialog },
-  { id: 'branch', component: BranchDialog },
-  { id: 'account-terminal', component: TerminalDialog },
   // Over the dialogs that ask for a change of the user's own setup.
   { id: 'own-setup', component: OwnSetup },
 ];

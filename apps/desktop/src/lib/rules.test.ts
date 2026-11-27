@@ -121,15 +121,20 @@ describe('a selected row', () => {
 });
 
 describe('a primary button', () => {
-  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button.
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button,
+  // also the mark of a done task in Markdown.
   it('answers the pointer wherever it is drawn', () => {
-    const drawn = components.filter(({ path }) => path !== 'lib/components/ui/Checkbox.svelte');
+    const drawn = components.filter(
+      ({ path }) =>
+        path !== 'lib/components/ui/Checkbox.svelte' && path !== 'lib/components/markdown/Blocks.svelte',
+    );
     const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
-    expect(buttons.length).toBeGreaterThan(10);
+    // The scan finds the hand-made ones that are left (the list only gets shorter).
+    expect(buttons.length).toBeGreaterThan(5);
     const still = buttons.filter(
       ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
     );
@@ -270,18 +275,19 @@ describe('the focus', () => {
         // A field that exists only while it has the focus.
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
-    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree and `Textarea` (their border is in the next string),
-    // the panels of a dialog and of the settings window, a pick list
-    // whose highlighted row says where its keys go, and an edge whose line shows.
+    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree
+    // and `Textarea` (their border is in the next string), the panels of a dialog, of a card in place
+    // of the composer (its border says where it is) and of the settings window, a pick list whose
+    // highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'composer/PromptBox.svelte',
+      'ui/DecisionFrame.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.
     expect(

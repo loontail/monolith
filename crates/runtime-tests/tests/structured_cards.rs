@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use monolith_core::{EventKind, InteractionAnswer, SendOutcome, SessionHandle};
+use monolith_core::{Event, EventKind, InteractionAnswer, SendOutcome, SessionHandle};
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -38,6 +38,12 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let id = request_id(&opened);
     chat.answer(id.clone(), pick("allow-once")).await.unwrap();
     assert!(chat.answer(id, pick("allow-once")).await.is_err(), "a card is answerable once");
+    // What was answered stays with the answer (chat.md 6.1).
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "mode": null, "scope": null, "note": null })
+    );
     rec.next_kind(from, EventKind::ToolCallFinished).await;
     rec.next_kind(from, EventKind::TurnCompleted).await;
     let answers = h.log_events("permission_answer");
@@ -54,6 +60,10 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     chat.send(text("perm again")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     chat.answer(request_id(&opened), pick("always-0")).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(answered.payload["record"]["outcome"], "allowAlways");
+    assert_eq!(answered.payload["record"]["scope"], "localSettings");
+    assert_eq!(answered.payload["record"]["rule"], "Bash(echo fake-claude)");
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(h.log_events("permission_answer")[1]["updated_permissions"], 1);
 
@@ -69,6 +79,11 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), deny).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "permission", "outcome": "deny", "rule": null, "mode": null, "scope": null, "note": "not now" })
+    );
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
     assert_eq!(failed.payload["error"], "not now");
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -135,6 +150,13 @@ async fn ask_user_question_answers_reach_the_cli() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "question", "skipped": false, "note": null, "answers": [
+            { "question": "Which color should the button be?", "header": "Color", "chosen": [{ "text": "Green", "own": true }] }
+        ] })
+    );
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("You chose Green"));
     assert_eq!(
@@ -173,6 +195,11 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), keep).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "plan", "approved": false, "mode": null, "note": "add tests first" })
+    );
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("add tests first"));
     assert_eq!(chat.permission_mode(), "plan");
@@ -182,6 +209,9 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
     chat.send(text("plan again")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     chat.answer(request_id(&opened), pick("approve-mode-0")).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(answered.payload["record"]["mode"], "acceptEdits");
+    assert_eq!(answered.payload["record"]["approved"], true);
     let changed = rec.wait_from(from, "mode change", |e| is_other(e, "permissionModeChanged")).await;
     assert_eq!(changed.payload["permissionMode"], "acceptEdits");
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -213,6 +243,37 @@ async fn a_plan_card_without_suggestions_is_approved_and_the_mode_follows_on_the
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// A plain approve leaves plan mode for the mode before it, not for Ask first: a chat that went
+/// from Accept edits into plan mode is in Accept edits again. So "then Ask first" is the host's own
+/// `set_permission_mode default` on the click (chat.md 2.18), never the approve alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plain_approve_goes_back_to_the_mode_before_the_plan() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("acceptEdits"), Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let mode_is = |mode: &'static str| {
+        move |e: &Event| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == mode
+    };
+    let from = rec.mark();
+    chat.set_permission_mode("plan").await.unwrap();
+    rec.wait_from(from, "plan mode", mode_is("plan")).await;
+    let from = rec.mark();
+    chat.send(text("plan it")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    chat.answer(request_id(&opened), pick("approve")).await.unwrap();
+    // The CLI's own way back, without a word from the host.
+    rec.wait_from(from, "the mode before the plan", mode_is("acceptEdits")).await;
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(chat.permission_mode(), "acceptEdits");
+    let from = rec.mark();
+    chat.set_permission_mode("default").await.unwrap();
+    rec.wait_from(from, "Ask first", mode_is("default")).await;
+    assert_eq!(chat.permission_mode(), "default");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
     let h = Harness::new(Options::default()).await;
@@ -230,8 +291,17 @@ async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    let record = &answered.payload["record"];
+    assert_eq!(record["kind"], "elicitation");
+    assert_eq!(record["outcome"], "accepted");
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(h.log_events("elicitation_answer")[0]["action"], "accept");
+    // What was typed into the form is in no event of the chat.
+    rec.drain().await;
+    for e in &rec.seen[from..] {
+        assert!(!e.payload.to_string().contains("teal"), "{:?} holds a form value", e.kind);
+    }
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -354,8 +424,8 @@ async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     chat.send(text("hidden please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let p = &opened.payload["request"]["payload"];
-    assert_eq!(p["hiddenCharacters"], true);
-    assert_eq!(p["defaultToNo"], true, "hidden characters open the card on Deny");
+    assert_eq!(p["hiddenCharacters"], true, "hidden characters open the card on Deny");
+    assert_eq!(p["defaultToNo"], false, "the CLI did not advise it: no line says it did");
     assert_eq!(p["toolInput"]["command"], "echo fake\u{202e}-claude", "the input stays as the CLI sent it");
     chat.answer(request_id(&opened), pick("deny")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;

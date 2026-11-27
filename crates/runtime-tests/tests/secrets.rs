@@ -60,6 +60,47 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     chat.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 
+    // The chat goes on in another account (accounts-settings.md 6.12): its copy, its fork and its
+    // first message there log no folder, e-mail or message text.
+    let other = h.signed_in_profile().await;
+    let mut session = h.chat_session(&profile);
+    session.id = chat.session_id().clone();
+    let source = chat.vendor_session().unwrap();
+    session.vendor_sessions[0].vendor_session_id = source.clone();
+    monolith_adapter_claude::stage::stage(
+        profile.home_dir.as_ref().unwrap(),
+        other.home_dir.as_ref().unwrap(),
+        &source,
+    )
+    .unwrap();
+    session.move_account(monolith_core::Moving {
+        to: other.id.clone(),
+        from_name: "Claude Work".into(),
+        to_name: "Claude Personal".into(),
+        source: Some(source),
+        vendor_session: monolith_adapter_claude::adapter::new_vendor_session_id(),
+        identity: other.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint),
+        at: monolith_core::Timestamp(5),
+    });
+    let moved = h
+        .adapter
+        .open_chat(monolith_adapter_claude::structured::ChatRequest {
+            start: h.start_request(&other, session),
+            trusted_fingerprint: Some(h.trusted()),
+            resume: true,
+            ultracode: false,
+            add_dirs: vec![],
+            bypass_opt_in: false,
+            extensions: Default::default(),
+            probe: false,
+        })
+        .unwrap();
+    let mut moved_rec = Recorder::of(&moved);
+    moved.send(text("the private word is quillfeather")).await.unwrap();
+    moved_rec.wait_kind(EventKind::TurnCompleted).await;
+    moved.stop().await.unwrap();
+    moved_rec.wait_kind(EventKind::ProcessExited).await;
+
     let starts = h.log_events("start");
     assert!(starts.iter().any(|l| l["argv"].as_array().is_some_and(|a| a.iter().any(|x| x == "--settings"))));
     for line in &starts {
@@ -78,4 +119,9 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     assert!(!logs.contains("Bearer"), "no authorization header in the logs");
     assert!(!logs.contains("example.invalid"), "the account e-mail in the logs");
     assert!(!logs.contains("Example Org"), "the organization name in the logs");
+    assert!(!logs.contains("quillfeather"), "a message's text in the logs");
+    for p in [&profile, &other] {
+        let folder = p.home_dir.as_ref().unwrap().display().to_string();
+        assert!(!logs.contains(&folder), "an account folder in the logs");
+    }
 }

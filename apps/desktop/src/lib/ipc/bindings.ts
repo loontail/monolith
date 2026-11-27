@@ -74,6 +74,23 @@ export const commands = {
 	 *  way. The Remove dialog asks when it opens.
 	 */
 	projectRunning: (projectId: ProjectId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("project_running", { projectId }, options)),
+	/**
+	 *  The card "New worktree" of a project: the patterns of `.worktreeinclude` with the file's
+	 *  version, and the command (reads only).
+	 */
+	projectWorktreeGet: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectWorktree_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_worktree_get", { projectId }, options)),
+	/**
+	 *  Saves what the user typed in "Copy files" or "Run" (the dialog's Save). Patterns that were
+	 *  edited from another version of the file are `conflict`, and nothing is written.
+	 */
+	projectWorktreeSet: (projectId: ProjectId, change: ProjectWorktreeChange_Deserialize, options?: InvokeOptions) => typedError<ProjectWorktree_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_worktree_set", { projectId, change }, options)),
+	/**
+	 *  Starts a new worktree's setup (the window asks once its first chat started, which answered
+	 *  `setup`): the user's default shell in the chat's folder, running the project's command first.
+	 *  Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`), for
+	 *  a worktree made without one (`noSetup`) and the second time (`setupStarted`).
+	 */
+	shellOpenSetup: (worktreeId: WorktreeId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open_setup", { worktreeId, cols, rows, onOutput, onEvents }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**
@@ -82,8 +99,8 @@ export const commands = {
 	 */
 	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
 	/**
-	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
-	 *  opens it as a file tab.
+	 *  Makes the licences' file a read-only root (a `pick` root: one file, read-only): the UI opens it
+	 *  as a file tab.
 	 */
 	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
 	/**
@@ -192,9 +209,12 @@ export const commands = {
 	 *  `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
 	 *  when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
-	 *  each stored event carries its `seq`.
+	 *  each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
+	 *  with (accounts-settings.md 6.7; its own project and worktree, under the organization gate
+	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
+	 *  `handedOff` divider.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, onEvents }, _options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, onEvents }, _options)),
 	/**
 	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
@@ -331,10 +351,13 @@ export const commands = {
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
-	 *  Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
-	 *  Archived section, or comes back. Its process, if one runs, is not touched.
+	 *  Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
+	 *  leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
+	 *  process ends quietly. Work that would stop (a turn, an open card, background tasks, a watcher, a
+	 *  schedule) is refused with `chatWorking` unless `stop`, the answer of "Stop and archive?": then
+	 *  it stops first, as Stop does ([`ChatSession::archive`]). An archived chat takes no message.
 	 */
-	sessionArchive: (sessionId: SessionId, archived: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived }, options)),
+	sessionArchive: (sessionId: SessionId, archived: boolean, stop: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived, stop }, options)),
 	/**
 	 *  Delete…: the chat leaves Monolith (module docs). A running process is stopped first,
 	 *  with Stop's graceful end (open cards are denied), then closed through the job.
@@ -346,6 +369,11 @@ export const commands = {
 	 *  when the user cancelled (or another picker is open). Nothing reaches a CLI.
 	 */
 	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
+	/**
+	 *  "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
+	 *  with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+	 */
+	sessionExportShow: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_export_show", { path }, options)),
 	/**
 	 *  Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
 	 *  Take back does (`cancel_async_message`, the receipt), then the same message again with
@@ -361,11 +389,37 @@ export const commands = {
 	 *  `noTranscript`, `branchPointUnavailable`, the trust gate's, and the launch's
 	 *  (`profileRemoved`, `signInRunning`, `profileCap`, `notSignedIn`, ...); none leaves a row.
 	 */
-	sessionBranch: (sessionId: SessionId, fromItem: string | null, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_branch", { sessionId, fromItem, onEvents }, options)),
+	sessionBranch: (sessionId: SessionId, fromItem: string | null, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_branch", { sessionId, fromItem, onEvents }, options)),
 	/**  The parents a branch continues, oldest first: the lineage view's dividers (a read). */
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
+	/**
+	 *  What a continue of the chat into `target` would do and say (a read; nothing is copied or
+	 *  launched).
+	 */
+	sessionContinuePreview: (sessionId: SessionId, target: ProfileId, options?: InvokeOptions) => typedError<ContinuePreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_continue_preview", { sessionId, target }, options)),
+	/**
+	 *  "Continue" in the dialog (6.6.3): the chat goes on in `target`, in place. Nothing is launched
+	 *  and nothing reaches a CLI; the user's next message does. Refusals: 6.6.6.
+	 */
+	sessionContinue: (sessionId: SessionId, target: ProfileId, token: string, options?: InvokeOptions) => typedError<ContinueResult, CommandError_Serialize>(__TAURI_INVOKE("session_continue", { sessionId, target, token }, options)),
+	/**
+	 *  Undo on the divider of a move no message followed: the chat is where it was. Refused:
+	 *  `cannotUndo`, `sourceBusy`.
+	 */
+	sessionContinueUndo: (sessionId: SessionId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("session_continue_undo", { sessionId }, options)),
+	/**
+	 *  "Chats may continue in" (Settings, AI accounts, an organization's account): the user's switch
+	 *  for one target. Returns the targets switched on now. Refused: `notOrganization`,
+	 *  `profileRemoved`.
+	 */
+	accountContinueSet: (profileId: ProfileId, targetId: ProfileId, on: boolean, options?: InvokeOptions) => typedError<ProfileId[], CommandError_Serialize>(__TAURI_INVOKE("account_continue_set", { profileId, targetId, on }, options)),
+	/**
+	 *  The summary a hand-off of the chat to `target` starts with (a read; no model is asked).
+	 *  Refused: `continueNotAllowed`, `notSignedIn`, `programMissing`, `trustRequired`.
+	 */
+	sessionHandoffDraft: (sessionId: SessionId, target: ProfileId, options?: InvokeOptions) => typedError<HandOffDraft, CommandError_Serialize>(__TAURI_INVOKE("session_handoff_draft", { sessionId, target }, options)),
 	/**
 	 *  The chats in which every word of `query` occurs in one text (as the start of a word), best first,
 	 *  each once. `limit` is 1 to 50; a long query is cut.
@@ -680,8 +734,6 @@ export const commands = {
 	 *  not run is not in `confirmed`. The branch stays.
 	 */
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
-	/**  Opens Explorer on the worktree's folder. */
-	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
 	/**
 	 *  The account the last chat of each project started under (a read; a project without one is not
 	 *  in it). A removed account stays until its projects are used again; the UI skips it.
@@ -689,12 +741,6 @@ export const commands = {
 	projectAccounts: (options?: InvokeOptions) => typedError<{ [key in ProjectId]: ProfileId }, CommandError_Serialize>(__TAURI_INVOKE("project_accounts", undefined, options)),
 	/**  Renames an account. Refused: `labelInvalid`, `labelTaken`. */
 	profileRename: (profileId: ProfileId, label: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_rename", { profileId, label }, options)),
-	/**
-	 *  "Continue in a terminal…": the command lines that resume the chat in the user's own
-	 *  terminal, and whether Monolith's process still holds the conversation. A read; the UI
-	 *  shows the line before it copies it, and Monolith runs nothing.
-	 */
-	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
 	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
@@ -705,11 +751,6 @@ export const commands = {
 	 *  views can say it instead of showing nothing.
 	 */
 	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
-	/**
-	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
-	 *  cancels.
-	 */
-	wsPickFile: (options?: InvokeOptions) => typedError<RootInfo | null, CommandError_Serialize>(__TAURI_INVOKE("ws_pick_file", undefined, options)),
 	/**
 	 *  Sends the root's change batches to `on_changes` (at most every 100 ms) until
 	 *  `ws_unwatch` with the returned id.
@@ -935,21 +976,23 @@ export const commands = {
 	 */
 	lspRemove: (language: string, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { language }, options)),
 	/**
-	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
-	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+	 *  The launch `lsp_start` would make for `language` in the folder, its trust, and whether it
+	 *  waits for the user's Review (a program inside the folder). Local only; checks the managed
 	 *  executable's hash before its first start in this run.
 	 */
 	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
 	/**
-	 *  The user's first-start confirmation (a click, L16) for exactly the launch the dialog
-	 *  showed. Refused with `launchChanged` when the launch changed since, and with
-	 *  `trustRequired` while the folder is not trusted.
+	 *  The user's Start in the Review of a program inside the folder (a click, L16), for exactly the
+	 *  launch the dialog showed. Refused with `launchChanged` when the launch changed since, with
+	 *  `trustRequired` while the folder is not trusted, and with `notNeeded` for a launch from
+	 *  outside the folder, which needs no confirmation.
 	 */
 	lspConfirmStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, fingerprint: string, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_confirm_start", { language, projectId, worktreeId, fingerprint }, options)),
 	/**
 	 *  Starts `language`'s server in the project (or worktree) folder, or attaches to the one
-	 *  running there. Refused with `trustRequired` until the folder is trusted and with
-	 *  `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+	 *  running there. Refused with `trustRequired` until the folder is trusted, and, for a program
+	 *  inside the folder, with `confirmationNeeded` until `lsp_confirm_start` recorded this exact
+	 *  launch.
 	 */
 	lspStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent_Deserialize>, options?: InvokeOptions) => typedError<HostInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_start", { language, projectId, worktreeId, onMessage, onEvent }, options)),
 	/**  One message to the server (the client's `send`). */
@@ -1233,6 +1276,66 @@ export type AccountChanged = {
 	profileId: ProfileId,
 };
 
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove = AccountMove_Serialize | AccountMove_Deserialize;
+
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove_Deserialize = {
+	from: ProfileId,
+	to: ProfileId,
+	/**  The accounts' names then: the divider keeps them after an account is renamed or removed. */
+	fromName: string,
+	toName: string,
+	at: Timestamp,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	/**
+	 *  The conversation the first launch in `to` forks; `None` when nothing had been said yet
+	 *  (it starts a conversation of its own there).
+	 */
+	sourceVendorSession?: string | null,
+	/**  The conversation id assigned in `to`. */
+	vendorSession: string,
+	/**  The chat's `started_identity` before the move (Undo puts it back). */
+	fromIdentity?: string | null,
+	state: MoveState,
+	/**  How many conversation refs the chat had before the move (Undo keeps those). */
+	refsBefore: number,
+};
+
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove_Serialize = {
+	from: ProfileId,
+	to: ProfileId,
+	/**  The accounts' names then: the divider keeps them after an account is renamed or removed. */
+	fromName: string,
+	toName: string,
+	at: Timestamp,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	/**
+	 *  The conversation the first launch in `to` forks; `None` when nothing had been said yet
+	 *  (it starts a conversation of its own there).
+	 */
+	sourceVendorSession: string | null,
+	/**  The conversation id assigned in `to`. */
+	vendorSession: string,
+	/**  The chat's `started_identity` before the move (Undo puts it back). */
+	fromIdentity: string | null,
+	state: MoveState,
+	/**  How many conversation refs the chat had before the move (Undo keeps those). */
+	refsBefore: number,
+};
+
 /**  A plan as the vendor's adapter maps its own word for it; nothing else reads that word. */
 export type AccountPlan = {
 	/**  The vendor's word ("max", "team_premium"). */
@@ -1353,13 +1456,13 @@ export type AppInfo_Serialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Deserialize = {
@@ -1368,7 +1471,7 @@ export type AppWarning_Deserialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Serialize = {
@@ -1649,7 +1752,7 @@ export type BrowserChanged = BrowserChanged_Serialize | BrowserChanged_Deseriali
  */
 export type BrowserChanged_Deserialize = {
 	events: EngineEvent_Deserialize[],
-	/**  Refusals left out because there were too many at once. */
+	/**  Refusals and links left out because there were too many at once. */
 	dropped: number,
 };
 
@@ -1659,7 +1762,7 @@ export type BrowserChanged_Deserialize = {
  */
 export type BrowserChanged_Serialize = {
 	events: EngineEvent_Serialize[],
-	/**  Refusals left out because there were too many at once. */
+	/**  Refusals and links left out because there were too many at once. */
 	dropped: number,
 };
 
@@ -2440,6 +2543,79 @@ export type ContextLine = {
 	line: number,
 	text: string,
 };
+
+/**  Why it cannot happen now, with the refusal's code (6.6.6). */
+export type ContinueBlock = {
+	code: string,
+	message: string,
+};
+
+/**  What a continue does with the conversation. */
+export type ContinueKind = 
+/**  The conversation is forked in the target. */
+"fork" | 
+/**  Nothing has been said yet: the chat just changes its account. */
+"fresh" | 
+/**  The CLI no longer has the conversation: a new chat with a summary is what is left. */
+"summary";
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview = ContinuePreview_Serialize | ContinuePreview_Deserialize;
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview_Deserialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
+	allowed: boolean,
+	block?: ContinueBlock | null,
+	kind: ContinueKind,
+	warnings: ContinueWarning[],
+	model?: ModelChange_Deserialize | null,
+	/**  What this preview saw; `session_continue` refuses with `continueStale` when it changed. */
+	token: string,
+};
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview_Serialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
+	allowed: boolean,
+	block: ContinueBlock | null,
+	kind: ContinueKind,
+	warnings: ContinueWarning[],
+	model: ModelChange_Serialize | null,
+	/**  What this preview saw; `session_continue` refuses with `continueStale` when it changed. */
+	token: string,
+};
+
+/**  What `session_continue` did. */
+export type ContinueResult = {
+	profileId: ProfileId,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	modelDropped: boolean,
+};
+
+/**  The lines of the dialog that apply (2.11). */
+export type ContinueWarning = 
+/**  "The whole conversation is sent again." */
+"resent" | 
+/**  "Work conversation moves to a personal plan and its data terms." */
+"toPersonal" | 
+/**  "<target>'s organization can see this conversation." */
+"intoOrganization" | 
+/**  "This conversation moves to another organization." */
+"otherOrganization" | 
+/**  "<model> is not offered there, the default model answers." */
+"modelDropped" | 
+/**  "Both accounts are the same sign-in." */
+"sameSignIn";
 
 export type DataColumn = {
 	name: string,
@@ -3481,26 +3657,31 @@ export type ForeignWorktree_Serialize = {
 	locked: boolean,
 };
 
-/**  How a chat came from another one (profiles.md §4.1). */
+/**  How a chat came from another one. */
 export type ForkKind = 
 /**  "Branch chat": a new chat of the same account (W3-12). */
 "branch" | 
-/**  "Continue in another account…" (W4-09). */
-"account";
+/**
+ *  A new chat started with a summary of another one (accounts-settings.md 6.7): nothing of
+ *  the parent's conversation is forked and none of its events are shown.
+ */
+"handOff";
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin = ForkOrigin_Serialize | ForkOrigin_Deserialize;
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin_Deserialize = {
 	parent: SessionId,
@@ -3521,10 +3702,11 @@ export type ForkOrigin_Deserialize = {
 };
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin_Serialize = {
 	parent: SessionId,
@@ -4077,6 +4259,13 @@ export type GraphRow = {
 	author: number,
 	at: Timestamp,
 	subject: string,
+};
+
+/**  What the hand-off dialog starts with. */
+export type HandOffDraft = {
+	text: string,
+	/**  The chat is still working: the summary covers what is done so far. */
+	working: boolean,
 };
 
 export type HeadKind = "branch" | "detached" | 
@@ -4675,9 +4864,14 @@ export type LaunchPreview_Deserialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
+	/**
+	 *  It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
+	 *  it is project-local and not confirmed yet.
+	 */
+	needsConfirm: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -4692,9 +4886,14 @@ export type LaunchPreview_Serialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
+	/**
+	 *  It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
+	 *  it is project-local and not confirmed yet.
+	 */
+	needsConfirm: boolean,
 };
 
 /**  Where a launch comes from. */
@@ -5547,6 +5746,21 @@ export type ModelCatalog_Serialize = {
 	updatedAt: Timestamp | null,
 };
 
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange = ModelChange_Serialize | ModelChange_Deserialize;
+
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange_Deserialize = {
+	from: string,
+	to?: string | null,
+};
+
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange_Serialize = {
+	from: string,
+	to: string | null,
+};
+
 /**  One model the CLI offers (`initialize.models`, cleaned by the adapter). */
 export type ModelInfo = ModelInfo_Serialize | ModelInfo_Deserialize;
 
@@ -5577,6 +5791,15 @@ export type ModelInfo_Serialize = {
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
 };
+
+/**  Where a move to another account stands (accounts-settings.md 6.6). */
+export type MoveState = 
+/**  Nothing ran in the new account yet: the first launch continues the conversation there. */
+"pending" | 
+/**  The CLI took the conversation in the new account. */
+"done" | 
+/**  The CLI did not fork it: the chat cannot go on until the move is undone. */
+"failed";
 
 export type NamedScope = NamedScope_Serialize | NamedScope_Deserialize;
 
@@ -6414,6 +6637,11 @@ export type ProfileView_Deserialize = {
 	pendingIdentity?: string | null,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan?: AccountPlan | null,
+	/**
+	 *  An organization's account: the accounts its chats may continue in (the user's switches,
+	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 */
+	continueTo: ProfileId[],
 };
 
 /**  One profile as the UI shows it. */
@@ -6445,6 +6673,11 @@ export type ProfileView_Serialize = {
 	pendingIdentity: string | null,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan: AccountPlan | null,
+	/**
+	 *  An organization's account: the accounts its chats may continue in (the user's switches,
+	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 */
+	continueTo: ProfileId[],
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -6607,6 +6840,56 @@ export type ProjectSettings_Serialize = {
 	/**  `None` while the folder is missing: there is nothing to look at. */
 	trust: TrustSummary_Serialize | null,
 	missing: boolean,
+};
+
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree = ProjectWorktree_Serialize | ProjectWorktree_Deserialize;
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange = ProjectWorktreeChange_Serialize | ProjectWorktreeChange_Deserialize;
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange_Deserialize = {
+	/**  The new patterns, one per line; an empty list removes the file. */
+	patterns?: string[] | null,
+	/**  The version of `.worktreeinclude` the patterns were edited from; none: there was no file. */
+	version?: FileVersion_Deserialize | null,
+	/**  The new command; an empty one is none. */
+	run?: string | null,
+};
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange_Serialize = {
+	/**  The new patterns, one per line; an empty list removes the file. */
+	patterns: string[] | null,
+	/**  The version of `.worktreeinclude` the patterns were edited from; none: there was no file. */
+	version: FileVersion_Serialize | null,
+	/**  The new command; an empty one is none. */
+	run: string | null,
+};
+
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree_Deserialize = {
+	/**  The project is in a repository, so worktrees can be made of it. */
+	repository: boolean,
+	/**  The patterns of `.worktreeinclude`, without its comments and blank lines. */
+	patterns: string[],
+	/**  The file's version; none while there is no file. */
+	version?: FileVersion_Deserialize | null,
+	/**  The command a new worktree's first chat runs. */
+	run?: string | null,
+};
+
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree_Serialize = {
+	/**  The project is in a repository, so worktrees can be made of it. */
+	repository: boolean,
+	/**  The patterns of `.worktreeinclude`, without its comments and blank lines. */
+	patterns: string[],
+	/**  The file's version; none while there is no file. */
+	version: FileVersion_Serialize | null,
+	/**  The command a new worktree's first chat runs. */
+	run: string | null,
 };
 
 export type Prompt = Prompt_Serialize | Prompt_Deserialize;
@@ -8128,8 +8411,28 @@ export type SessionListItem_Serialize = {
 };
 
 /**  What `session_start` returns. */
-export type SessionStarted = {
+export type SessionStarted = SessionStarted_Serialize | SessionStarted_Deserialize;
+
+/**  What `session_start` returns. */
+export type SessionStarted_Deserialize = {
 	sessionId: SessionId,
+	/**
+	 *  The chat is the first one in a worktree whose setup is due (the worktree was made while the
+	 *  project had a command, which still has one, and the setup has not started): the window opens
+	 *  it in a terminal tab (`shell_open_setup`).
+	 */
+	setup?: WorktreeId | null,
+};
+
+/**  What `session_start` returns. */
+export type SessionStarted_Serialize = {
+	sessionId: SessionId,
+	/**
+	 *  The chat is the first one in a worktree whose setup is due (the worktree was made while the
+	 *  project had a command, which still has one, and the setup has not started): the window opens
+	 *  it in a terminal tab (`shell_open_setup`).
+	 */
+	setup: WorktreeId | null,
 };
 
 export type SessionStatus = 
@@ -8162,11 +8465,16 @@ export type Session_Deserialize = {
 	 */
 	startedIdentity?: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat. `parent_session_id` names the
-	 *  same parent.
+	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
+	 *  parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
+	/**
+	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  `profile_id` is the last one's `to`.
+	 */
+	moves?: AccountMove_Deserialize[],
 };
 
 export type Session_Serialize = {
@@ -8189,11 +8497,16 @@ export type Session_Serialize = {
 	 */
 	startedIdentity: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat. `parent_session_id` names the
-	 *  same parent.
+	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
+	 *  parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
+	/**
+	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  `profile_id` is the last one's `to`.
+	 */
+	moves: AccountMove_Serialize[],
 };
 
 export type SettingKey = 
@@ -8228,8 +8541,6 @@ export type SettingKey =
  *  task tools while it is on.
  */
 "chat.checklist" | 
-/**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
-"chat.archiveAfterDays" | 
 /**
  *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
  *  "merge". A branch's own `branch.<name>.rebase` wins.
@@ -8313,16 +8624,6 @@ export type SettingsResult_Serialize = {
 	effective: EffectiveView_Serialize | null,
 	/**  The chat's stored options after the call ([`keep_change`]). */
 	options: ChatOptions_Serialize,
-};
-
-/**  The shell a command line is written for. */
-export type Shell = "powershell" | "cmd" | 
-/**  Git Bash and other POSIX shells. */
-"posix";
-
-export type ShellCommand = {
-	shell: Shell,
-	line: string,
 };
 
 /**  What a shell reports besides its bytes. */
@@ -8849,49 +9150,6 @@ export type TaskOutputView = {
 	cached: boolean,
 };
 
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand = TerminalCommand_Serialize | TerminalCommand_Deserialize;
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Deserialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId?: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir?: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
-};
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Serialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
-};
-
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 
@@ -9278,11 +9536,6 @@ export type TrustStatus_Deserialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt?: Timestamp | null,
-	/**
-	 *  The folder was trusted before Monolith checked as much as it does now (an older
-	 *  gate): it asks once more, and the dialog says why.
-	 */
-	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };
@@ -9298,11 +9551,6 @@ export type TrustStatus_Serialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt: Timestamp | null,
-	/**
-	 *  The folder was trusted before Monolith checked as much as it does now (an older
-	 *  gate): it asks once more, and the dialog says why.
-	 */
-	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };
@@ -9407,28 +9655,38 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
 	transcriptPath?: string | null,
 	startedAt: Timestamp,
+	/**
+	 *  The account whose folder holds the conversation. `None`: the session's own account; a
+	 *  move to another account names it on every ref it had ([`Session::moves`]).
+	 */
+	profileId?: ProfileId | null,
 };
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,
 	transcriptPath: string | null,
 	startedAt: Timestamp,
+	/**
+	 *  The account whose folder holds the conversation. `None`: the session's own account; a
+	 *  move to another account names it on every ref it had ([`Session::moves`]).
+	 */
+	profileId: ProfileId | null,
 };
 
 /**  How an install was found. */
@@ -9595,6 +9853,8 @@ export type WorktreePlan_Deserialize = {
 	ports?: PortRange | null,
 	/**  Worktrees the CLI created in this repository. */
 	cliWorktrees: ForeignWorktree_Deserialize[],
+	/**  The command the worktree's first chat runs in a terminal (Settings › Projects). */
+	run?: string | null,
 };
 
 /**  What "New chat in a worktree" would do in a project (reads only). */
@@ -9637,6 +9897,8 @@ export type WorktreePlan_Serialize = {
 	ports: PortRange | null,
 	/**  Worktrees the CLI created in this repository. */
 	cliWorktrees: ForeignWorktree_Serialize[],
+	/**  The command the worktree's first chat runs in a terminal (Settings › Projects). */
+	run: string | null,
 };
 
 export type WorktreeRef = WorktreeRef_Serialize | WorktreeRef_Deserialize;

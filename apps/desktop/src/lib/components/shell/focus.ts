@@ -5,9 +5,12 @@ import { modalOpen } from '$lib/keys/modal';
 import type { TabKind } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 
-/** What takes the keys in a view of this kind; in the others the tab in the strip takes the focus. */
+/**
+ * What takes the keys in a view of this kind; in the others the tab in the strip takes the focus. A
+ * chat's composer, or the card that waits in its place (it is read, no key answers it).
+ */
 const KEYS: Partial<Record<TabKind, string>> = {
-  chat: '[data-composer] textarea',
+  chat: '[data-composer] textarea, [data-dock] [data-decision]',
   new: '[data-composer] textarea',
   file: '.cm-content',
 };

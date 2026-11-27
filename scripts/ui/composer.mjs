@@ -5,11 +5,11 @@ import {
   attachImage,
   chatBox,
   mock,
-  openChatMenu,
   openModeMenu,
-  openSessionDetails,
+  openWork,
   pause,
   pickChip,
+  step,
   startFromHome,
   typeInComposer,
 } from './lib.mjs';
@@ -85,13 +85,12 @@ export const scenes = {
   'chat-attach-failed': mock('attach-failed,open:m1', (page) => pause(page, 900)),
   'chat-attach-reload': mock('attach-failed,open:m1', async (page) => {
     await pause(page, 900);
-    await page.getByRole('button', { name: 'Reload' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 900);
   }),
   'chat-queued': mock('demo,queued,open:m1', async (page) => {
     await pause(page, 1600);
-    await page.locator('[data-queued-actions]').first().scrollIntoViewIfNeeded();
-    await page.locator('[data-queued-actions] button').first().hover();
+    await page.locator('[data-queue-row] button').first().hover();
     await pause(page, 500);
   }),
   'chat-queued-taken-back': mock('demo,queued,open:m1', async (page) => {
@@ -184,12 +183,6 @@ export const scenes = {
   'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
   'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
-  'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
-    await pause(page, 500);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
-    await pause(page, 800);
-  }),
 
   // W2-07a: honest chips, the Fable confirmation, the Session popover, the account chip,
   // the BT-05 banner, the `/` menu and the home chips' labels.
@@ -226,11 +219,6 @@ export const scenes = {
     await page.keyboard.type('Refactor the session store into sub-stores.');
     await pickChip(page, 'Model', '[data-model="fable"]');
     await pause(page, 300);
-  }),
-  'session-popover': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await openSessionDetails(page);
-    await pause(page, 400);
   }),
   'slash-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 700);
@@ -282,7 +270,8 @@ export const scenes = {
   }),
   'ext-chips': mock('demo,ext,open:m1', async (page) => {
     await pause(page, 1200);
-    await page.locator('[data-subagent] button[aria-expanded]').last().click();
+    await openWork(page);
+    await step(page, 'agent').last().scrollIntoViewIfNeeded();
     await pause(page, 500);
   }),
   'home-chips': mock('demo', (page) => pause(page, 900)),

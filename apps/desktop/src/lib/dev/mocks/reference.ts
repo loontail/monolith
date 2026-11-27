@@ -7,13 +7,13 @@
 // ahead of it. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { AccountPlan, InteractionRequest, PlanWindow } from '$lib/runtime/types';
+import type { AccountPlan, InteractionRequest, PlanWindow, TaskOutputView } from '$lib/runtime/types';
 import { rememberFile } from '$lib/workspace/quickOpen';
 import { ui } from '$lib/stores';
 import { mockProfile, mockView, PLAN } from './accounts';
 import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
-import type { MockArea } from './registry';
+import { later, type MockArea } from './registry';
 import { Script } from './script';
 import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
@@ -288,6 +288,8 @@ interface Task {
 }
 
 const TRACE = 'ref_trace';
+const CRON_CALL = 'working-cron';
+const CRON_ID = 'cron:check-the-build';
 /** What runs in "Map the session runtime", in the order it started. */
 const TASKS: readonly Task[] = [
   {
@@ -344,7 +346,7 @@ const started = (task: Task): Record<string, Value> => ({
   taskId: task.id,
   runId: `run_${task.id}`,
   toolUseId: task.call,
-  rootToolUseId: task.parent ? 'working-trace' : task.call,
+  rootToolUseId: task.call,
   parentTaskId: task.parent,
   depth: task.kind === 'shell' ? 0 : task.parent ? 2 : 1,
   taskType: task.kind === 'shell' ? 'local_bash' : 'local_agent',
@@ -464,15 +466,28 @@ function workingTurn(s: Script, now: number): void {
     },
     10,
   );
+  // The check it planned: a one-shot cron at 20:15.
+  s.add('toolCallStarted', {
+    toolUseId: CRON_CALL,
+    name: 'CronCreate',
+    kind: 'schedule',
+    input: { cron: '15 20 * * *', prompt: 'Check the build', recurring: false },
+    parentToolUseId: null,
+    mcpServer: null,
+  });
+  s.add(
+    'toolCallFinished',
+    { toolUseId: CRON_CALL, result: { text: 'Scheduled job check-the-build.', truncated: false, bytes: 30 } },
+    10,
+  );
   s.add(
     'scheduleChanged',
     {
       jobs: [
         {
-          id: 'cron:check-the-build',
+          id: CRON_ID,
           source: 'cron',
-          toolUseId: null,
-          prompt: 'Check the build',
+          toolUseId: CRON_CALL,
           humanSchedule: 'at 20:15',
           recurring: false,
           durable: true,
@@ -522,13 +537,182 @@ function workingTurn(s: Script, now: number): void {
   agent(s, after(3), tests, { prompt: 'Find the tests that resize.', model: 'haiku' });
   step(s, after(5), trace, 'Grep', 'search', { pattern: 'fn launch' });
   step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/lifecycle.rs') }, false);
+  step(s, 0, callers, 'Grep', 'search', { pattern: 'size_for', path: file('crates') }, false);
   s.add('backgroundTasksChanged', liveSet(TASKS), 0);
+}
+
+/** What still runs in the working chat: its Stop takes a task away. */
+const stillRunning = new WeakMap<MockSession, Set<string>>();
+function runningOf(s: MockSession): Set<string> {
+  let live = stillRunning.get(s);
+  if (!live) {
+    live = new Set(TASKS.map((t) => t.id));
+    stillRunning.set(s, live);
+  }
+  return live;
+}
+
+/**
+ * Stop on a task of the working chat: it and what it started end as the CLI ends them, the
+ * deepest first (`task_updated killed`, `task_notification stopped`, the smaller set).
+ */
+export function stopRefTask(world: MockWorld, s: MockSession, taskId: string): boolean {
+  if (!world.flags.has('ref') || s.chat.id !== CHAT.working) return false;
+  const live = runningOf(s);
+  if (!live.has(taskId)) return false;
+  const ending: Task[] = [];
+  const walk = (id: string) => {
+    for (const child of TASKS) if (child.parent === id && live.has(child.id)) walk(child.id);
+    const own = TASKS.find((t) => t.id === id);
+    if (own) ending.push(own);
+  };
+  walk(taskId);
+  later(350, () => {
+    for (const task of ending) {
+      live.delete(task.id);
+      const run = `run_${task.id}`;
+      s.emit('taskUpdated', { taskId: task.id, runId: run, status: 'killed' });
+      s.emit('taskEnded', {
+        taskId: task.id,
+        toolUseId: task.call,
+        runId: run,
+        status: 'stopped',
+        summary: task.kind === 'shell' ? task.description : `Agent "${task.description}" was stopped`,
+        usage: task.progress
+          ? { tokens: task.progress.tokens, toolUses: task.progress.uses, durationMs: task.progress.ms }
+          : null,
+      });
+    }
+    s.emit('backgroundTasksChanged', liveSet(TASKS.filter((t) => live.has(t.id))));
+  });
+  return true;
+}
+
+/** What the dev server of the working chat printed: the end of 41 KB. */
+export function refOutput(world: MockWorld, taskId: string): TaskOutputView | null {
+  if (!world.flags.has('ref') || taskId !== 'ref_dev') return null;
+  const lines = [
+    '> atlas@0.1.0 dev',
+    '> vite --port 5173',
+    '',
+    '  VITE v8.3.8  ready in 412 ms',
+    '',
+    '  ➜  Local:   http://localhost:5173/',
+    '  ➜  Network: use --host to expose',
+    '19:02:11 [vite] page reload src/lib/session.ts',
+    '19:14:40 [vite] hmr update /src/lib/terminal.ts',
+    '19:28:05 [vite] hmr update /src/lib/terminal.ts, /src/app.css',
+  ];
+  return {
+    text: `${lines.join('\n')}\n`,
+    totalBytes: 41_960,
+    truncated: true,
+    source: 'file',
+    cached: false,
+  };
+}
+
+// ---- A workflow in "Nightly audit" (flag `ref-workflow`) ----
+
+const AUDIT_CALL = 'audit-workflow';
+const AUDIT_ID = 'ref_audit';
+const AUDIT_SCRIPT = `export const meta = {
+  name: 'ledger-audit',
+  description: 'Compare every account with its entries and list what does not add up',
+  phases: ['Collect the accounts', 'Compare the entries', 'Write the report'],
+}
+
+phase('Collect the accounts')
+`;
+
+function auditWorkflow(s: Script): void {
+  s.add('toolCallStarted', {
+    toolUseId: AUDIT_CALL,
+    name: 'Workflow',
+    kind: 'workflow',
+    input: { script: AUDIT_SCRIPT },
+    parentToolUseId: null,
+    mcpServer: null,
+  });
+  s.add(
+    'taskStarted',
+    {
+      taskId: AUDIT_ID,
+      runId: 'wf_ref_audit',
+      toolUseId: AUDIT_CALL,
+      rootToolUseId: AUDIT_CALL,
+      parentTaskId: null,
+      depth: 0,
+      taskType: 'local_workflow',
+      kind: 'workflow',
+      workflowName: 'ledger-audit',
+      description: 'Compare every account with its entries',
+      background: true,
+      ambient: false,
+    },
+    10,
+  );
+  s.add(
+    'toolCallFinished',
+    {
+      toolUseId: AUDIT_CALL,
+      result: { text: 'Workflow launched in background.', truncated: false, bytes: 32 },
+      structured: {
+        v: 1,
+        kind: 'workflow',
+        tool: 'Workflow',
+        status: 'async_launched',
+        taskId: AUDIT_ID,
+        workflowName: 'ledger-audit',
+      },
+    },
+    10,
+  );
+  const ledger = (rel: string) => `${folder(BILLING)}\\${rel.replaceAll('/', '\\')}`;
+  for (const [i, path] of ['ledger/accounts.ts', 'ledger/entries.ts', 'ledger/rounding.ts'].entries()) {
+    const toolUseId = `${AUDIT_CALL}-read-${i}`;
+    s.add(
+      'toolCallStarted',
+      {
+        toolUseId,
+        name: 'Read',
+        kind: 'read',
+        input: { file_path: ledger(path) },
+        parentToolUseId: AUDIT_CALL,
+      },
+      (i + 1) * 9_000,
+    );
+    s.add(
+      'toolCallFinished',
+      { toolUseId, result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 0 },
+      0,
+    );
+  }
+  s.add(
+    'backgroundTasksChanged',
+    {
+      tasks: [
+        {
+          taskId: AUDIT_ID,
+          runId: 'wf_ref_audit',
+          kind: 'workflow',
+          taskType: 'local_workflow',
+          description: 'Compare every account with its entries',
+          subagentType: null,
+          parentTaskId: null,
+        },
+      ],
+      ambient: 0,
+    },
+    0,
+  );
 }
 
 /** What every agent reported last; live only, so it is told again to every view. */
 function report(s: MockSession): void {
+  const live = runningOf(s);
   for (const task of TASKS) {
-    if (!task.progress) continue;
+    if (!task.progress || !live.has(task.id)) continue;
     s.emit(
       'taskProgress',
       {
@@ -552,7 +736,7 @@ const asked = (project: string) => ({
 });
 
 /** "Review hook responses" waits on a command. */
-const decision = (): InteractionRequest =>
+const decision = (toolUseId: string | null = null): InteractionRequest =>
   request(
     'ref-decide',
     CHAT.decide,
@@ -561,10 +745,10 @@ const decision = (): InteractionRequest =>
     {
       ...asked(ATLAS),
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+      toolUseId,
       route: 'canUseTool',
-      decisionReason: 'No allow rule matches Bash(cargo test:*)',
-      decisionReasonType: 'rule',
     },
     [
       opt('allow-once', 'Allow once', 'allowOnce'),
@@ -581,6 +765,313 @@ const decision = (): InteractionRequest =>
     null,
     null,
   );
+
+// ---- What else "Review hook responses" may wait on (flags `chat-question`, `chat-plan`, …) ----
+
+const ownWords = { type: 'string', minLength: 1, maxLength: 4000 };
+
+/** It asks how to check the responses: one answer, or several, or the user's own words. */
+function hookQuestion(): InteractionRequest {
+  const questions = [
+    {
+      question: 'Which responses should the bridge tests check?',
+      header: 'Responses',
+      multiSelect: true,
+      options: [
+        { label: 'Permission requests', description: 'Allow, deny and the rules they save.' },
+        { label: 'Elicitations', description: 'Forms and addresses of MCP servers.' },
+        { label: 'Stop hooks', description: 'What may keep a turn going.' },
+      ],
+    },
+    {
+      question: 'How should a response the CLI does not document be treated?',
+      header: 'Unknown fields',
+      multiSelect: false,
+      options: [
+        { label: 'Refuse it', description: 'The answer is not sent and the card says why.' },
+        { label: 'Drop the field', description: 'Send the documented part only.' },
+      ],
+    },
+  ];
+  return request(
+    'ref-question',
+    CHAT.decide,
+    { type: 'question' },
+    'AskUserQuestion',
+    { ...asked(ATLAS), toolName: 'AskUserQuestion', toolInput: { questions } },
+    [opt('submit', 'Submit answers', 'allowOnce'), opt('decline', 'Decline', 'deny')],
+    {
+      type: 'object',
+      properties: Object.fromEntries(
+        questions.map((q, i) => {
+          const choice = { anyOf: [{ type: 'string', enum: q.options.map((o) => o.label) }, ownWords] };
+          const prop = q.multiSelect
+            ? { type: 'array', items: choice, uniqueItems: true, minItems: 1 }
+            : choice;
+          return [
+            `q${i}`,
+            {
+              ...prop,
+              title: q.question,
+              description: q.header,
+              'x-optionDescriptions': q.options.map((o) => o.description),
+            },
+          ];
+        }),
+      ),
+      additionalProperties: false,
+    },
+    null,
+  );
+}
+
+const HOOK_PLAN = [
+  '# Plan: check every hook response against its documented shape',
+  '',
+  '1. Load the documented shapes of PermissionRequest and Elicitation.',
+  '2. Check each response the bridge writes before it goes out.',
+  '3. Refuse a response with a field the CLI does not document, and say which.',
+  '4. Run the bridge tests with the fake CLI.',
+  '',
+  '## Files',
+  '',
+  '- `crates/bridge/src/response.rs`',
+  '- `crates/bridge/tests/shapes.rs`',
+].join('\n');
+
+/** It asks to approve the plan for the checks. */
+const hookPlan = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-plan',
+    CHAT.decide,
+    { type: 'planApproval' },
+    'ExitPlanMode',
+    {
+      ...asked(ATLAS),
+      toolName: 'ExitPlanMode',
+      toolInput: { plan: HOOK_PLAN },
+      toolUseId,
+      route: 'canUseTool',
+    },
+    [
+      opt('approve', 'Approve', 'allowOnce'),
+      opt(
+        'approve-mode-0',
+        'Approve and accept edits',
+        'allowSession',
+        'session',
+        JSON.stringify({ type: 'setMode', mode: 'acceptEdits', destination: 'session' }),
+      ),
+      opt('keep-planning', 'Keep planning', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** An MCP server of the project asks for the issue to file. */
+const hookElicitation = (): InteractionRequest =>
+  request(
+    'ref-elicit',
+    CHAT.decide,
+    { type: 'elicitation' },
+    'issue-tracker',
+    {
+      hookEvent: 'Elicitation',
+      cwd: folder(ATLAS),
+      mcpServerName: 'issue-tracker',
+      message: 'File the missing check as an issue?',
+      mode: 'form',
+      route: 'elicitation',
+      displayTitle: 'File an issue',
+      propertyOrder: ['title', 'severity', 'notify'],
+    },
+    [
+      opt('accept', 'Submit', 'allowOnce'),
+      opt('decline', 'Decline', 'deny'),
+      opt('cancel', 'Cancel', 'cancel'),
+    ],
+    {
+      type: 'object',
+      properties: {
+        title: { type: 'string', title: 'Title', maxLength: 120 },
+        severity: { type: 'string', title: 'Severity', enum: ['low', 'medium', 'high'] },
+        notify: { type: 'boolean', title: 'Notify the owners' },
+      },
+      required: ['title'],
+    },
+    null,
+  );
+
+/** It asks to edit the response check. */
+const hookEdit = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-edit',
+    CHAT.decide,
+    { type: 'permission' },
+    'Edit',
+    {
+      ...asked(ATLAS),
+      toolName: 'Edit',
+      toolKind: 'edit',
+      toolUseId,
+      toolInput: {
+        file_path: file('crates/bridge/src/response.rs'),
+        old_string: [
+          'pub fn check(body: &Value) -> Vec<String> {',
+          '    let mut problems = Vec::new();',
+          '    walk(body, "", &mut problems);',
+          '    problems',
+          '}',
+        ].join('\n'),
+        new_string: [
+          'pub fn check(body: &Value) -> Vec<String> {',
+          '    let mut problems = Vec::new();',
+          '    walk(body, "", &mut problems);',
+          '    if body.get("hookSpecificOutput").is_none() {',
+          '        problems.push("no hookSpecificOutput".into());',
+          '    }',
+          '    problems',
+          '}',
+        ].join('\n'),
+      },
+      route: 'canUseTool',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Allow Edit for this chat',
+        'allowSession',
+        'session',
+        JSON.stringify({
+          type: 'addRules',
+          rules: [{ toolName: 'Edit' }],
+          behavior: 'allow',
+          destination: 'session',
+        }),
+        pickable('session'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** A tool of an MCP server. */
+const hookMcp = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-mcp',
+    CHAT.decide,
+    { type: 'permission' },
+    'mcp__issue-tracker__create_issue',
+    {
+      ...asked(ATLAS),
+      toolName: 'mcp__issue-tracker__create_issue',
+      toolKind: 'mcp',
+      toolUseId,
+      toolInput: { title: 'Refuse undocumented hook fields', labels: ['bridge', 'security'], priority: 2 },
+      mcpServer: { name: 'issue-tracker', source: 'project' },
+      route: 'canUseTool',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Always allow mcp__issue-tracker__create_issue in this project (for you)',
+        'allowAlways',
+        'localSettings',
+        JSON.stringify({
+          type: 'addRules',
+          rules: [{ toolName: 'mcp__issue-tracker__create_issue' }],
+          behavior: 'allow',
+          destination: 'localSettings',
+        }),
+        pickable('localSettings'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** A command with a right-to-left override, which the CLI suggests denying: no key approves it. */
+const hookGuard = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-guard',
+    CHAT.decide,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...asked(ATLAS),
+      toolName: 'Bash',
+      toolKind: 'bash',
+      toolUseId,
+      toolInput: { command: 'node scripts/clean.js --keep \u202esj.lla\u202c', description: 'Clean up' },
+      route: 'canUseTool',
+      hiddenCharacters: true,
+      defaultToNo: true,
+      decisionReason: 'The command holds characters that change how it reads',
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    null,
+  );
+
+/** What "Review hook responses" waits on: the command, or the card a flag asks for. */
+function hookCard(world: MockWorld, review: Script): void {
+  const f = world.flags;
+  if (f.has('chat-question')) {
+    review.card(hookQuestion());
+    return;
+  }
+  if (f.has('chat-elicitation')) {
+    review.card(hookElicitation());
+    return;
+  }
+  if (f.has('chat-plan')) {
+    const id = review.tool('ExitPlanMode', 'plan', { plan: HOOK_PLAN }, null);
+    review.card(hookPlan(id));
+    return;
+  }
+  if (f.has('chat-diff-card')) {
+    const edit = hookEdit(null);
+    const id = review.tool(
+      'Edit',
+      'edit',
+      (edit.payload as Record<string, Value>).toolInput as Record<string, Value>,
+      null,
+    );
+    review.card(hookEdit(id));
+    return;
+  }
+  if (f.has('chat-mcp-card')) {
+    const mcp = hookMcp(null);
+    const input = (mcp.payload as Record<string, Value>).toolInput as Record<string, Value>;
+    const id = review.tool('mcp__issue-tracker__create_issue', 'mcp', input, null, {
+      mcpServer: 'issue-tracker',
+    });
+    review.card(hookMcp(id));
+    return;
+  }
+  if (f.has('chat-guard')) {
+    const guard = hookGuard(null);
+    const id = review.tool(
+      'Bash',
+      'bash',
+      (guard.payload as Record<string, Value>).toolInput as Record<string, Value>,
+      null,
+    );
+    review.card(hookGuard(id));
+    return;
+  }
+  const id = review.tool(
+    'Bash',
+    'bash',
+    { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+    null,
+  );
+  review.card(decision(id));
+}
 
 /** "Invoice rounding" asks two questions about currency. */
 function currency(): InteractionRequest {
@@ -664,6 +1155,19 @@ function histories(world: MockWorld): void {
   const map = new Script(CHAT.working);
   firstTurn(map);
   workingTurn(map, world.now);
+  if (world.flags.has('chat-todos'))
+    map.todos([
+      ['Read the session runtime', 'Reading the session runtime', 'completed'],
+      ['Find every resize caller', 'Finding every resize caller', 'in_progress'],
+      ['Write down what each caller expects', 'Writing down what each caller expects', 'pending'],
+    ]);
+  if (world.flags.has('chat-queue'))
+    map.add(
+      'userPrompt',
+      { text: 'Also note which callers run on the UI thread.', attachments: [], queued: true },
+      400,
+      { itemId: `${map.id}-queued` },
+    );
   endNow(world, working, map);
 
   const decide = running(world, CHAT.decide);
@@ -671,40 +1175,38 @@ function histories(world: MockWorld): void {
   firstTurn(review);
   review.user('Review the hook responses and run the bridge tests.');
   review.status('working', 30);
-  review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
+  // The picture's "Worked" line above the text: the responses were read first.
   review.tool(
-    'Bash',
-    'bash',
-    { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
-    null,
+    'Read',
+    'read',
+    { file_path: file('crates/bridge/src/hooks.rs') },
+    'pub fn respond(event: &HookEvent) -> HookResponse {',
   );
-  review.card(decision()).status('needsYou');
+  review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
+  hookCard(world, review);
+  review.status('needsYou');
   endNow(world, decide, review);
 
   const done = running(world, CHAT.done);
   const clamp = new Script(CHAT.done);
   firstTurn(clamp);
   clampTurn(clamp, refTurn);
+  if (world.flags.has('chat-long')) longTurn(clamp);
   endNow(world, done, clamp);
 
   const limit = running(world, CHAT.limit);
   const migration = new Script(CHAT.limit);
   firstTurn(migration);
-  clampTurn(migration);
-  migration.user('Now update the docs.');
-  migration.status('working', 30);
-  const until = next(world.now, 21, 0);
-  migration.add('rateLimitUpdated', {
-    status: 'rejected',
-    resetsAt: until,
-    utilization: 1,
-    rateLimitType: 'five_hour',
-  });
-  migration.add('turnFailed', {
-    subtype: 'usage_limit',
-    message: 'You have reached your limit.',
-    interrupted: false,
-  });
+  if (world.flags.has('moved')) {
+    // The chat went on in the personal account after its first answer (accounts 6.6).
+    migration.add('accountMoved', { from: { name: 'Claude Work' }, to: { name: 'Claude Personal' } }, 60);
+    clampTurn(migration);
+  } else {
+    clampTurn(migration);
+    migration.user('Now update the docs.');
+    migration.status('working', 30);
+    failure(migration, world.now, failedCause(world));
+  }
   migration.status('idle', 30);
   endNow(world, limit, migration);
 
@@ -742,12 +1244,100 @@ function histories(world: MockWorld): void {
   nightly.text('Comparing every account with its entries.');
   responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
+  if (world.flags.has('ref-workflow')) auditWorkflow(nightly);
   endNow(world, audit, nightly);
+}
+
+// ---- How a turn ends badly (chat.md 2.7; flag `chat-failed:<cause>`) ----
+
+/** What the CLI says, by the cause of a failed turn. */
+const SAYS: Readonly<Record<string, string>> = {
+  limit: 'You have reached your limit.',
+  auth: 'Your session has expired.',
+  overloaded: 'API Error: 529 Overloaded.',
+  contextFull: 'Prompt is too long.',
+  modelNotFound: 'There is no model claude-opus-5-5 for this account.',
+  network: 'API Error: Connection error.',
+  maxTurns: 'Reached the maximum number of turns (20).',
+  budget: 'Reached the budget of $5.00.',
+  start: 'No conversation found with session ID: 0b3f6d2e',
+  other: 'An unexpected error occurred.',
+};
+
+/** The cause `chat-failed:<cause>` names; a limit without it. */
+function failedCause(world: MockWorld): string {
+  const flag = [...world.flags].find((f) => f.startsWith('chat-failed:'));
+  return flag?.slice('chat-failed:'.length) || 'limit';
+}
+
+function failure(s: Script, now: number, cause: string): void {
+  if (cause === 'exit') {
+    s.add('processExited', {
+      exitCode: 3221225477,
+      stopRequested: false,
+      error: 'thread main panicked at crates/runtime/src/host.rs:212',
+    });
+    return;
+  }
+  if (cause === 'limit')
+    s.add('rateLimitUpdated', {
+      status: 'rejected',
+      resetsAt: next(now, 21, 0),
+      utilization: 1,
+      rateLimitType: 'five_hour',
+    });
+  s.add('turnFailed', {
+    subtype: cause === 'maxTurns' ? 'error_max_turns' : 'error_during_execution',
+    cause,
+    message: SAYS[cause] ?? SAYS.other ?? '',
+    ...(cause === 'limit' ? { limit: { resetsAt: next(now, 21, 0), window: 'five_hour' } } : {}),
+    ...(cause === 'start' ? { startupFailureReason: 'conversationNotFound' } : {}),
+    interrupted: false,
+  });
+}
+
+// ---- A long turn (flag `chat-long`): the steps of one line are rows of the list ----
+
+function longTurn(s: Script): void {
+  s.user('Check every caller of resize across the crates.');
+  s.status('working', 30);
+  for (let i = 0; i < 2_000; i++) {
+    const crate = ['runtime', 'pty', 'host', 'view'][i % 4] ?? 'runtime';
+    if (i % 3 === 0)
+      s.tool('Read', 'read', { file_path: file(`crates/${crate}/src/part_${i}.rs`) }, 'fn resize() {}', {
+        ms: 40,
+      });
+    else if (i % 3 === 1)
+      s.tool(
+        'Grep',
+        'search',
+        { pattern: `resize_${i}`, path: file(`crates/${crate}`) },
+        'part.rs:1:resize',
+        {
+          ms: 40,
+        },
+      );
+    else s.tool('Bash', 'bash', { command: `cargo check -p ${crate}` }, 'Finished', { ms: 40 });
+  }
+  s.text('Every caller now goes through `size_for`; none of them passes a size of its own.');
+  turnEnds(s, { ms: 412_000, contextTokens: 61_000, costUsd: 0.9 }, [[OPUS, 210_000]]);
+  s.status('idle', 30);
 }
 
 export const reference: MockArea = {
   flags: {
     ref: 'the world of the approved picture: its projects, accounts and chats in place of the demo ones',
+    moved: 'with ref: "Fix flaky migration" went on in the personal account after its first answer',
+    'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
+    'chat-todos': 'with ref: the working chat has a checklist that moves',
+    'chat-queue': 'with ref: a message waits in the working chat’s queue',
+    'chat-question': 'with ref: "Review hook responses" asks two questions in place of the command',
+    'chat-plan': 'with ref: "Review hook responses" asks to approve a plan',
+    'chat-elicitation': 'with ref: an MCP server of "Review hook responses" asks to fill in a form',
+    'chat-diff-card': 'with ref: "Review hook responses" asks to edit a file',
+    'chat-mcp-card': 'with ref: "Review hook responses" asks to use a tool of an MCP server',
+    'chat-guard': 'with ref: "Review hook responses" asks to run a command with hidden characters',
+    'ref-workflow': 'with ref: "Nightly audit" runs a workflow with three planned phases in the background',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
@@ -758,6 +1348,10 @@ export const reference: MockArea = {
     }));
     world.trusted = new Set(world.projects.map((p) => p.id));
     world.chats = CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
+    if (world.flags.has('moved')) {
+      const moved = world.chats.find((c) => c.id === CHAT.limit);
+      if (moved) moved.profileId = ACCOUNT.P;
+    }
     accounts(world);
     histories(world);
     // A result the user has not seen, and the files picked before, in the + menu's order.
@@ -766,5 +1360,18 @@ export const reference: MockArea = {
   },
   afterAttach: (world, s) => {
     if (world.flags.has('ref') && s.chat.id === CHAT.working) report(s);
+    if (world.flags.has('ref-workflow') && s.chat.id === CHAT.audit)
+      s.emit(
+        'taskProgress',
+        {
+          taskId: AUDIT_ID,
+          runId: 'wf_ref_audit',
+          usage: { tokens: 142_300, toolUses: 3, durationMs: 27_000 },
+          lastTool: 'Read',
+          description: null,
+          summary: null,
+        },
+        { transient: true },
+      );
   },
 };

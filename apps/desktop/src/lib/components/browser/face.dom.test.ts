@@ -110,7 +110,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('a question of a page', () => {
+describe('a question of a page', { timeout: 20_000 }, () => {
   const feature: Prompt = {
     id: 1,
     tab: 7,

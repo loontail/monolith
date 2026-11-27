@@ -58,6 +58,8 @@ pub struct ShellProgram {
     /// Absolute; started through `lpApplicationName` (no search).
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// What follows the arguments on the command line as it is (a setup's command for cmd).
+    pub raw_tail: Option<String>,
 }
 
 fn value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -134,7 +136,7 @@ pub fn detect_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> V
                 ShellKind::GitBash => monolith_git::locate_in(env, is_file).and_then(|git| git_bash(&git, is_file)),
                 ShellKind::Wsl => wsl(env, is_file),
             }?;
-            Some(ShellProgram { kind, program, args: kind.args() })
+            Some(ShellProgram { kind, program, args: kind.args(), raw_tail: None })
         })
         .collect()
 }

@@ -5,6 +5,7 @@ import { errorKey, paneKey, staysInPage } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
 import { BrowserStore } from '$lib/browser/store.svelte';
+import { continueSource } from '$lib/accounts/moves';
 import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
@@ -15,10 +16,12 @@ import { runtime } from '$lib/runtime';
 import { toolsPort } from '$lib/tools/port';
 import { ToolsStore } from '$lib/tools/store.svelte';
 import type { ProfileId } from '$lib/runtime/types';
+import { WorktreeSetupStore } from '$lib/worktrees/setup.svelte';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { ContinueStore, handOffOptions } from './continue.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
@@ -64,6 +67,7 @@ export const keymap = new KeymapStore({
   write: (value) => settings.set('ui.keymap', value),
   hand: (chords) => void browserPort().setChords(chords),
   labels: layoutLabels,
+  fromPage: (e) => e instanceof Event && browser.pageKeys.has(e),
 });
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
@@ -74,10 +78,13 @@ export const sessions = new SessionsStore(runtime, {
   resultArrived: (id) => ui.resultArrived(id),
   ownSetup: (profileId, call) => ownSetup.run(profileId, call),
   started: () => void accounts.reload(),
+  setupDue: (worktreeId, projectId) => worktrees.setupDue(worktreeId, projectId),
 });
 /** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
 // As the core asks (extcli::is_own_setup): an account without a folder of its own.
 export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.profile.homeDir === null);
+/** What each project gives its new worktrees (Settings, Projects). */
+export const worktreeSetup = new WorktreeSetupStore(() => api);
 /** What Settings, Projects shows of each project. */
 export const projectSettings = new ProjectSettingsStore(api, {
   reloadProjects: () => app.reloadProjects(),
@@ -159,6 +166,52 @@ export const attention = new AttentionStore({
 sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
+/** Continue in another account, its Undo, and the hand-off (accounts-settings.md 6.6, 6.7). */
+/** The account a continue of the chat starts from ($lib/accounts/moves). */
+function continueFrom(id: string): ProfileId | null {
+  const row = app.chat(id)?.session;
+  if (!row) return null;
+  const there = (account: ProfileId) => {
+    const view = accounts.view(account);
+    return view !== undefined && !view.removed;
+  };
+  // The conversation shows a message after the move: it is no longer the move's to take back.
+  const move = sessions.get(id)?.timeline.items.findLast((i) => i.kind === 'accountMove');
+  return continueSource(row, there, move !== undefined && !move.undoable);
+}
+
+export const continuing = new ContinueStore({
+  rt: runtime,
+  chat: (id) => {
+    const chat = app.chat(id);
+    return chat ? { projectId: chat.session.projectId, worktreeId: chat.session.worktreeId ?? null } : null;
+  },
+  source: continueFrom,
+  quietly: (id, target) => {
+    const own = app.chat(id)?.session.profileId;
+    if (own !== undefined && own !== target && continueFrom(id) === target) return true;
+    const live = sessions.get(id);
+    return live?.loaded === true && !live.timeline.items.some((i) => i.kind === 'user');
+  },
+  newOptions: () => handOffOptions(settings.get('chat.defaultPermission')),
+  launch: (start) =>
+    sessions.launch({
+      projectId: start.projectId,
+      profileId: start.profileId,
+      options: start.options,
+      text: start.text,
+      attachments: [],
+      worktreeId: start.worktreeId,
+      handoffFrom: start.handoffFrom,
+    }),
+  moved: async (id) => {
+    await sessions.moved(id);
+    await accounts.reload();
+  },
+  open: (id, projectId) => ui.openChat(id, projectId),
+  notice: (message) => notices.push('error', message),
+  undoFailed: (reason) => i18n.t('continue.undoFailed', { reason }),
+});
 export const policy = new PolicyStore(runtime);
 /** The account Settings, Tools and Permissions are about. */
 export const settingsAccount = new SettingsAccountStore({
@@ -210,12 +263,16 @@ export const browser = new BrowserStore({
   pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
+// A page that has the keyboard is the user in this window: the title bar stays as it is, and the chat
+// beside it counts as seen.
+win.followEngine(() => browser.focusedTab !== null);
 links.pane = {
   open: (url) => {
     // The page would stand behind it.
     ui.closeSettings();
     void browser.open(url);
   },
+  check: (url) => browser.check(url),
 };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController({
@@ -263,22 +320,6 @@ export const chatActions = new ChatActionsStore({
   leave: (id, projectId) => {
     if (projectId) ui.composerProjectId = projectId;
     layout.dropChat(id);
-  },
-  openFolder: async (chat) => {
-    const worktreeId = chat.session.worktreeId ?? null;
-    if (worktreeId) {
-      await worktrees.openFolder(worktreeId);
-      return true;
-    }
-    return projects.reveal(chat.session.projectId);
-  },
-  copy: async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
   },
   notify: (kind, text, options) => notices.push(kind, text, options),
   t: i18n.t,

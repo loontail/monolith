@@ -37,6 +37,8 @@ export interface KeymapDeps {
   hand(chords: EngineChord[]): void;
   /** The names of the keys in the user's layout, when the system says. */
   labels?(): Promise<ReadonlyMap<string, string> | null>;
+  /** The key came from a page of the browser pane: never one of the chat's (browser.md 2.12). */
+  fromPage?(e: KeyLike): boolean;
 }
 
 export interface MatchContext {
@@ -157,7 +159,8 @@ export class KeymapStore {
     if (ctx.modal === 'search' && id !== 'search' && id !== 'commands') return null;
     if (ctx.terminal && !isTerminalChord(pressed)) return null;
     if (FIXED.get(id)?.file && !ctx.file) return null;
-    return BY_ID.get(id)?.group === 'chat' && !ctx.chat ? null : id;
+    if (BY_ID.get(id)?.group !== 'chat') return id;
+    return ctx.chat && this.#deps.fromPage?.(e) !== true ? id : null;
   }
 
   /** The chord an action is bound to now; null: none. */

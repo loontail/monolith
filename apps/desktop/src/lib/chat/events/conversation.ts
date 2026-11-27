@@ -31,6 +31,28 @@ export interface TurnOrigin {
   runId: string | null;
 }
 
+/** Why a turn failed, in one word (`turnFailed.cause`); the conversation has a line for each. */
+export const FAIL_CAUSES = [
+  'limit',
+  'auth',
+  'overloaded',
+  'contextFull',
+  'modelNotFound',
+  'network',
+  'maxTurns',
+  'budget',
+  'start',
+  'exit',
+  'other',
+] as const;
+export type FailCause = (typeof FAIL_CAUSES)[number];
+
+/** The window of the plan that refused a turn; null where the CLI did not say. */
+export interface FailLimit {
+  resetsAt: number | null;
+  window: string | null;
+}
+
 export type ConversationEvent =
   | {
       type: 'userPrompt';
@@ -39,6 +61,8 @@ export type ConversationEvent =
       /** Sent while a turn ran or a card was open: the CLI takes it after its current step. */
       queued: boolean;
     }
+  /** A message another session or a channel put into the conversation (`origin`). */
+  | { type: 'injected'; text: string; origin: string | null }
   | {
       type: 'textDelta' | 'thinkingDelta';
       messageId: string;
@@ -56,6 +80,8 @@ export type ConversationEvent =
       interrupted: boolean;
       /** The structured copy of a typed `/context` or `/usage` answer (shown as a table). */
       report: AnswerReport | null;
+      /** The code of an error this is the CLI's own sentence about: not an answer. */
+      apiError: string | null;
     }
   | {
       type: 'thinking';
@@ -90,11 +116,14 @@ export type ConversationEvent =
   | {
       type: 'turnFailed';
       subtype: string;
+      cause: FailCause;
+      limit: FailLimit | null;
       message: string;
       interrupted: boolean;
-      /** The process refused to start (no turn ran); the CLI's reason when it has one. */
-      startFailed: boolean;
+      /** Why the process refused to start, when the CLI said. */
       startReason: string | null;
+      /** The account a moved chat's first launch was refused in (`continueFailed`). */
+      account: { id: string; name: string } | null;
       /** As on `turnCompleted`: an interrupted turn's result has the totals too. */
       modelUsage: ModelUsage[] | null;
       queuedTurns: number;
@@ -135,6 +164,7 @@ export type ConversationEvent =
       trigger: string | null;
       /** What the context held before it, when the CLI said. */
       preTokens: number | null;
+      /** The CLI could not compact, or the process ended meanwhile. */
       failed: boolean;
       error: string | null;
     }
@@ -152,6 +182,21 @@ function originOf(v: Value | undefined): TurnOrigin | null {
   const o = obj(v);
   const kind = str(o?.kind);
   return o && kind ? { kind, runId: str(o.runId) } : null;
+}
+
+const isCause = (v: string | null): v is FailCause => (FAIL_CAUSES as readonly (string | null)[]).includes(v);
+
+/** An account as an event names it: its id and its name then. */
+function accountOf(v: Value | undefined): { id: string; name: string } | null {
+  const a = obj(v);
+  const id = str(a?.id);
+  const name = str(a?.name);
+  return id && name ? { id, name } : null;
+}
+
+function limitOf(v: Value | undefined): FailLimit | null {
+  const l = obj(v);
+  return l ? { resetsAt: num(l.resetsAt), window: str(l.window) } : null;
 }
 
 function attachments(v: Value | undefined, sessionId: string): MessageAttachment[] {
@@ -185,7 +230,8 @@ const compaction: EventParser<ConversationEvent> = ({ p, base, kind }) => ({
   phase: kind === 'compactionStarted' ? 'started' : 'finished',
   trigger: str(p.trigger),
   preTokens: num(p.preTokens),
-  failed: p.failed === true,
+  // The CLI could not compact, or the process ended meanwhile.
+  failed: p.failed === true || str(p.ended) !== null,
   error: str(p.error),
 });
 
@@ -197,6 +243,11 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     attachments: attachments(p.attachments, event.sessionId),
     queued: p.queued === true,
   }),
+  userMessage: ({ p, base, parent }) => {
+    const message = text(p.text);
+    if (p.injected !== true || parent !== null || message.trim() === '') return null;
+    return { ...base, type: 'injected', text: message, origin: str(p.origin) };
+  },
   agentTextDelta: delta,
   agentThinkingDelta: delta,
   agentText: ({ p, base, event, parent }) => ({
@@ -208,6 +259,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     parent,
     interrupted: p.interrupted === true,
     report: parent === null ? answerReportOf(p) : null,
+    apiError: str(p.apiError) || null,
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -241,10 +293,12 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     ...base,
     type: 'turnFailed',
     subtype: text(p.subtype) || 'error',
+    cause: isCause(str(p.cause)) ? (p.cause as FailCause) : 'other',
+    limit: limitOf(p.limit),
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
-    startFailed: p.startFailed === true,
     startReason: str(p.startupFailureReason),
+    account: accountOf(p.account),
     modelUsage: modelUsageOf(p.modelUsage),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),

@@ -114,3 +114,34 @@ Merge of `main` (8b1295e): `BufferHandle` has both sides' methods, FE-2's `diskV
 | `pnpm -C apps/desktop test` | 218 files, 2745 tests, and the viewers' 92: all pass (the LSP end-to-end test needed `cargo build -p fake-lsp`: the slot's binary was older than FE-2's references) |
 | `cargo test -p monolith-desktop --lib -- quit drafts project_settings bindings`; `-p monolith-workspace --test write` | 26 and 15 passed; bindings unchanged after the merge |
 | scenes over a dev build | `file-untitled-new` (new), `file-untitled`, `-saved`, `-outside`, `file-guarded`, `file-restored`, `-conflict`, `-untitled`, `file-unsaved-close`, `quit-files`, `git-conflict-kept`, `ref:chd`: all get there |
+
+## On main with GT-4 and CH-1 landed (2026-11-27)
+
+`main` cc2d8ad merged (f76d620) without conflicts: GT-4 as it landed (its tree was already here, plus a test of CH-1's Changed files that opens a file's Diff against HEAD), CH-1's transcript, the adapter's failed turns and the browser's stop. Nothing of FE-3's files changed on `main`: the merge brought the chat's focus selector, a dev-mock flag (`chat-failed`), a date format in `quit.test.ts` and CH-1's scene helpers. No Rust IPC type changed, so `bindings.ts` stays (its test passes). Nothing of FE-3 waited any more: AS-4's switch, a removed project's drafts and a conflict view's draft were finished in the early review, and CH-1's Changed files opens the file tab's Diff and Edit hosts as they are.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed |
+| `cargo test -p monolith-desktop --lib` | 629 passed, 1 ignored (bindings included) |
+| `cargo test -p monolith-workspace -p monolith-core` | all pass |
+| `pnpm -C apps/desktop test` | 224 files, 2798 tests, and the viewers' 92: all pass |
+| `node --test scripts/*.test.mjs` | 78 pass, 1 skipped |
+| scenes over a dev build | `ref:chd` and `ref-light:chd` (as the pictures but the first tab's chat state), `ref:file`, `file-untitled`, `-saved`, `-new`, `-outside`, `file-unsaved-close`, `file-restored`, `-conflict`, `-untitled`, `file-guarded`, `quit-files`, `quit-both`, `git-conflict-kept`, `-file`, `-resolve`, `file-diff-none`, `file-blame`: all get there; the only console line is the mocks' `history.replaceState` warning |
+
+## On main with FE-4, AS-3, GP-4, CH-4, BR-4, AI-2 and CH-2 landed (2026-11-27)
+
+`main` moved six times during the integration gate; each was merged and the full gate run again.
+
+- FE-4 (8375992): the strip's actions hold FE-3's Discard and the user's own Save (`byUser`) beside FE-4's Output, Restart, Trust this folder and Review; `editor.ts` has both sides' words; the strip table test has every row now (FE-3's 5 and FE-4's 12 to 14), with both sides' own tests. Both packages had fixed the file tab's Git watch that started itself again: the tab keeps FE-4's `diff` derived (the watch follows only whether the tab shows and has a Diff) and FE-3's untracked `ensure` and `attach`.
+- AS-3 (ccabe66) and GP-4 (7722f1d): no conflicts.
+- CH-4 (b516ca0): CH-4 removed `ws_pick_file` and its open dialog; `external.rs` keeps FE-3's save dialog (`save_file`, used by `ws_save_as`) with the imports it needs and drops `pick_file`. FE-3's removal of the `shell.untitled.*` words stays (nothing reads them), with CH-4's comment on the chat's header. The strip's note on a file root no longer names a picked file.
+- BR-4 (066ab24), AI-2 (cbe49e2) and CH-2 (f66f4a5): no conflicts; CH-2's removal of the old cards' `DiffView` touches nothing of FE-3's (the file tab's Diff host is GT-4's).
+
+`bindings.ts` was regenerated after each merge and did not change. No store migration or ADR number clashed (ADR 0035 is FE-3's alone).
+
+| What | Result |
+|---|---|
+| `check.ps1`, full, on b516ca0, 10c3057 and cbe49e2 | 12 of 12 PASS each time (on b516ca0: Rust 2345 tests, desktop 235 files and 2911 tests, viewers 93) |
+| flaky under load, each passing alone three times | `monolith-workspace --test watch` `batches_are_throttled_and_bursts_collapse_to_folders` (the burst came slower than the collapse threshold, 14 s against 2 s alone); `monolith-browser` `windows::live::the_browser_ends_with_a_crashed_app` (the sweep met a folder still held); three DOM tests that ran over vitest's 5 s (`face.dom.test.ts`, `pages.dom.test.ts`, `settings.dom.test.ts`). None is FE-3's code; none was changed |
+
+Followup: FE-3's save dialog (`external::platform::save_file`: start folder, any name) and the chat export's `platform::pick_save_file` (one file type, default extension) are two wrappers of `IFileSaveDialog`; one function with an optional folder and type would do for both.

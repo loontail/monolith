@@ -172,6 +172,7 @@ pub(super) fn plan_branch(
             vendor_session_id: new_vendor_session_id(),
             transcript_path: None,
             started_at: ts,
+            profile_id: Some(profile.id.clone()),
         }],
         title: source.title.clone(),
         status: SessionStatus::Starting,
@@ -190,6 +191,7 @@ pub(super) fn plan_branch(
             at: ts,
             failed: false,
         }),
+        moves: Vec::new(),
     };
     db.upsert_session(&session)?;
     Ok(BranchPlan { session, profile, project, worktree, trusted, options })
@@ -272,7 +274,7 @@ pub async fn session_branch(
     }
     save_options(&rt, &id, &options);
     tracing::info!(session = %id, parent = %session_id, "chat branched");
-    Ok(SessionStarted { session_id: id })
+    Ok(SessionStarted { session_id: id, setup: None })
 }
 
 /// The parents `id` continues, oldest first (empty for a chat that is no branch). The walk
@@ -296,6 +298,10 @@ pub(super) fn lineage(db: &Store, id: &SessionId) -> Result<Vec<LineageLink>, Co
             at: origin.at,
             kind: origin.kind,
         });
+        // A hand-off names its source only: none of its history is this chat's.
+        if origin.kind == ForkKind::HandOff {
+            break;
+        }
         match parent {
             Some(p) => current = p,
             None => break,
@@ -366,7 +372,10 @@ pub(super) fn check_pending_fork(rt: &Runtime, id: &SessionId) -> Result<(), Com
 /// The store side of a branch's launch events (`persist`): a fork launch takes the parent's
 /// history up to its last seq now; a fork the CLI did not make is never tried again.
 pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(), monolith_store::StoreError> {
-    let forked = e.kind == EventKind::ProcessStarted && e.payload["fork"]["source"].is_string();
+    // A moved chat's fork launch continues its own conversation, not a parent's.
+    let forked = e.kind == EventKind::ProcessStarted
+        && e.payload["fork"]["source"].is_string()
+        && e.payload["fork"]["move"] != true;
     let failed = e.kind == EventKind::TurnFailed && e.payload["subtype"] == "forkFailed";
     if !forked && !failed {
         return Ok(());
@@ -461,6 +470,7 @@ mod tests {
                 vendor_session_id: vendor.into(),
                 transcript_path: None,
                 started_at: Timestamp(1),
+                profile_id: None,
             }],
             title: "Fix login bug".into(),
             status: SessionStatus::Exited,
@@ -469,6 +479,7 @@ mod tests {
             archived: false,
             started_identity: super::super::identity::current(profile),
             fork: None,
+            moves: Vec::new(),
         }
     }
 

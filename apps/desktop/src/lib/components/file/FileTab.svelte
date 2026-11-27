@@ -108,24 +108,26 @@
   });
 
   // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
-  // read, and the checkout that holds the file is kept up to date while the tab shows. What the
-  // reading changes in the Git state is not this effect's: read as its own, a watch that starts
-  // anew would start it again, and again, and the window would stop answering.
+  // read, and the checkout that holds the file is kept up to date while the tab shows. The watch
+  // follows only whether the tab shows and has a Diff: what the reading changes in the Git state, a
+  // list it reads or a new version of the file would otherwise end it and start the next one, which
+  // reads again, for good, and the window would stop answering.
+  let diff = $derived(modes.includes('diff'));
   $effect(() => {
     const project = tab.projectId;
-    if (!visible || !project || !modes.includes('diff')) return;
+    if (!visible || !project || !diff) return;
     return untrack(() => {
       void git.ensure(project);
       return git.attach(project);
     });
   });
   $effect(() => {
-    if (!visible || !doc || !modes.includes('diff')) return;
+    if (!visible || !doc || !diff) return;
     return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
   });
   let merge = $derived(
     doc !== null &&
-      modes.includes('diff') &&
+      diff &&
       (git.diffSource(tab.id).kind === 'conflict' || git.conflicted(tab.projectId, doc.path)),
   );
   let labels = $derived<Readonly<Record<FileMode, string>>>({

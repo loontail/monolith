@@ -54,3 +54,9 @@ Opt-in runs of `MONOLITH_LSP_LIVE=1 cargo test -p monolith-lsp-manager --test li
 | Date | Server | Version | Source | Asset (size, pinned SHA-256) | Checks | Store | Layout | Result |
 |---|---|---|---|---|---|---|---|---|
 | 2026-11-24 | rust-analyzer (W4-10) | 2026-11-23 | GitHub releases of rust-lang/rust-analyzer | `rust-analyzer-x86_64-pc-windows-msvc.zip`, 18,147,240 bytes, `6d0c3835…a6a4add2` (matched) | catalog SHA-256, GitHub asset `digest` | `%LOCALAPPDATA%\Monolith-dev\w4-10\lsp\rust-analyzer\2026-11-23\` (54,847,488 bytes on disk) | `rust-analyzer.exe` and `rust_analyzer.pdb` at the archive root; the catalog's launch `rust-analyzer.exe` resolves as written | passed; the catalog entry needs no change |
+
+## S4, a conversation continued in another account (AS-3)
+
+**Not run yet** (2026-11-25): the agent that built AS-3 had no signed-in dev accounts, and real-CLI runs need the user's (plan R11). The move ships on; its first launch is guarded at run time (a CLI that keeps the source's id is stopped with `continueFailed` and the move is taken back, ADR 0033).
+
+To run, with `spike-a` and `spike-b` signed in through `scripts\login-profile.ps1`: `powershell -NoProfile -ExecutionPolicy Bypass -File spikes\s3-s4\run-s4.ps1 spike-a spike-b` (about eight Haiku turns, cwd `scratch\MONOLITH-CANARY-s4`). Its six steps and verdict are in the script's help: mechanism B as built (step 2), whether a fork's transcript resumes without its copy (step 3, `STAGED_COPY_SELF_CONTAINED` in `crates/monolith-adapter-claude/src/stage.rs`, `false` until then), mechanism A by path (step 4), `get_usage` in an empty chat (step 5), and back (step 6). Log the run in a table here, as above.

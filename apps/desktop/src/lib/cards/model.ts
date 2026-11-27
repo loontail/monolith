@@ -1,9 +1,8 @@
-// Interaction cards (brief 8.4, docs/design/ui-sessions.md 4): what a request shows and
-// which answer a click sends. Options are exactly the ones the runtime supplied, in its
-// order and with its labels; "always" options also show the scope they were offered with,
-// named exactly. Nothing here picks an answer: answers are built only for the option the
-// user clicked. There is no approve-all, and in structured chats no hand-back to a
-// terminal (docs/design/chat-structured.md 3): a request nobody answers is denied.
+// Interaction cards (brief 8.4, docs/design/redesign/chat.md 2.13, 2.18): what a request holds and
+// which answer a click sends. Options are exactly the ones the runtime supplied, in its order;
+// "always" options carry the scopes they were offered with. Nothing here picks an answer: answers
+// are built only for the option the user clicked. There is no approve-all, and in structured chats
+// no hand-back to a terminal (docs/design/chat-structured.md 3): a request nobody answers is denied.
 
 import { workflowPlan } from '$lib/activity/workflow';
 import type { Value } from '$lib/ipc/client';
@@ -33,20 +32,6 @@ export function cardKind(kind: InteractionKind): CardKind {
   }
 }
 
-/**
- * The card-variant registry's key (components/cards/variants.ts): the card's kind, or a tool
- * whose permission card has a body of its own. W3-01c: a Workflow call's card shows the
- * workflow's name, its planned phases and a usage caution. Its options stay the runtime's;
- * only the body differs, and everything else (keys, focus, rules) stays a permission card's.
- */
-export type CardVariantKey = CardKind | 'workflow';
-
-export function cardVariant(request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>): CardVariantKey {
-  const kind = cardKind(request.kind);
-  if (kind === 'permission' && permissionPayload(request).tool === 'Workflow') return 'workflow';
-  return kind;
-}
-
 /** Where a card stands. Only `open` cards can be answered. */
 export type CardStatus =
   | 'open'
@@ -61,49 +46,19 @@ export type CardStatus =
   /** A URL-mode elicitation the MCP server confirmed while it was open (W3-07). */
   | 'completed';
 
-export function isAnswerable(status: CardStatus, expiresAt: number | null, now: number): boolean {
-  return status === 'open' && (expiresAt === null || expiresAt > now);
-}
-
 // ---------------------------------------------------------------------------------------
 // Options
-
-/** The exact names of the four scopes an "always" answer can be saved to (brief 8.4). */
-export const SCOPE_LABELS: Readonly<Record<string, MessageKey>> = {
-  session: 'card.scope.session',
-  localSettings: 'card.scope.localSettings',
-  projectSettings: 'card.scope.projectSettings',
-  userSettings: 'card.scope.userSettings',
-};
-
-/** Where a rule saved to each scope goes (the picker's second line). */
-export const SCOPE_WHERE: Readonly<Record<string, MessageKey>> = {
-  session: 'card.scope.session.where',
-  localSettings: 'card.scope.localSettings.where',
-  projectSettings: 'card.scope.projectSettings.where',
-  userSettings: 'card.scope.userSettings.where',
-};
-
-/** The end of an option's text for each scope ("… in this project, for everyone"). */
-export const SCOPE_PHRASE: Readonly<Record<string, MessageKey>> = {
-  session: 'card.scope.session.phrase',
-  localSettings: 'card.scope.localSettings.phrase',
-  projectSettings: 'card.scope.projectSettings.phrase',
-  userSettings: 'card.scope.userSettings.phrase',
-};
 
 export interface ScopeView {
   /** The scope as the runtime sent it. */
   raw: string;
-  /** Its exact name, or null for a scope this build does not know (then `raw` is shown). */
-  label: MessageKey | null;
   /** Saved for everyone who clones the repository. */
   shared: boolean;
 }
 
 export function scopeView(scope: string | null): ScopeView | null {
   if (scope === null || scope === '') return null;
-  return { raw: scope, label: SCOPE_LABELS[scope] ?? null, shared: scope === 'projectSettings' };
+  return { raw: scope, shared: scope === 'projectSettings' };
 }
 
 export type OptionTone = 'primary' | 'outline' | 'danger' | 'ghost';
@@ -217,14 +172,14 @@ export function ruleText(detail: string | null): string | null {
 
 /**
  * The answer for the option the user clicked. `destination` is the scope the user picked
- * for an "always" rule: sent only when the option offers it, never another one.
+ * for an "always" rule: sent only when the option offers it, never another one. A deny-kind
+ * option carries what the user typed; nothing a card sends ends the turn (Stop does).
  */
 export function answerFor(
   view: OptionView,
   formValues: Value | null,
   message: string,
   destination: string | null = null,
-  interrupt = false,
 ): InteractionAnswer {
   const text = message.trim();
   const picked =
@@ -236,8 +191,7 @@ export function answerFor(
     formValues: view.carriesForm ? formValues : null,
     message: view.carriesMessage && text !== '' ? text : null,
     destination: picked,
-    // "Deny and stop": only a deny ends the turn with it (the runtime refuses it elsewhere).
-    interrupt: interrupt && view.option.kind === 'deny',
+    interrupt: false,
   };
 }
 
@@ -280,7 +234,7 @@ export interface PermissionPayload {
   matchedAskRule: AskRule | null;
   /** The card is the place to answer: no session or always option, no key approves. */
   requiresUserInteraction: boolean;
-  /** The CLI's `default_to_no` (also set for hidden characters): the card opens on Deny. */
+  /** The CLI's `default_to_no`: the card opens on Deny. */
   defaultToNo: boolean;
   /** The input holds hidden or zero-width characters (shown as tokens). */
   hiddenCharacters: boolean;
@@ -357,56 +311,36 @@ export function askedBecause(p: PermissionPayload): AskedBecause {
   return p.decisionReason ? { kind: 'reason', reason: p.decisionReason } : null;
 }
 
+/** Why no key approves a card: hidden characters, the user's own decision, the CLI's advice. */
+export type GuardWhy = 'hidden' | 'interaction' | 'defaultToNo';
+
 /**
- * How carefully a card takes its answer. A permission card that needs the user's own
- * interaction, holds hidden characters or came with `default_to_no` opens on Deny (Deny is
- * its default button) and no key approves it; `requires_user_interaction` also turns off
- * key approval on the other kinds.
+ * How carefully a card takes its answer. A permission card that holds hidden characters, needs
+ * the user's own interaction or came with `default_to_no` opens on Deny (Deny is its default
+ * button) and no key approves it; so does a plan that holds hidden characters or that the CLI
+ * suggests not to approve (every plan asks for the user's own interaction: that alone leaves its
+ * key, chat.md 2.18). On a question or a server's form the user's own choices are the answer: the
+ * primary key may send them.
  */
 export interface CardGuard {
-  /** Enter and the number keys may approve. */
+  /** `card.allow` (Ctrl+Enter) may press the primary button. */
   keyApprove: boolean;
-  /** Deny is the default action: styled first, focused when the card is. */
+  /** The refusal is the default action: styled first, focused when the card is. */
   denyFirst: boolean;
-  /** Why (for the card's note). */
-  why: 'interaction' | 'hidden' | 'defaultToNo' | null;
+  /** Every reason that holds, in the order the card's lines say them. */
+  why: GuardWhy[];
 }
 
 export function cardGuard(request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>): CardGuard {
+  const kind = cardKind(request.kind);
+  if (kind !== 'permission' && kind !== 'plan') return { keyApprove: true, denyFirst: false, why: [] };
   const p = permissionPayload(request);
-  const permission = cardKind(request.kind) === 'permission';
-  const why = p.requiresUserInteraction
-    ? 'interaction'
-    : permission && p.hiddenCharacters
-      ? 'hidden'
-      : permission && p.defaultToNo
-        ? 'defaultToNo'
-        : null;
-  const careful = permission && why !== null;
-  return { keyApprove: !careful && !p.requiresUserInteraction, denyFirst: careful, why };
-}
-
-/**
- * The option a key answers on a focused card (ux-audit P0-4), or null: Enter is the first
- * allow-once, Esc the first deny, 1-4 the approve options in the order shown (allow once,
- * then the session and always ones). Without key approval only Esc answers.
- */
-export function keyOption(
-  key: string,
-  groups: Pick<OptionGroups, 'main' | 'always'>,
-  guard: Pick<CardGuard, 'keyApprove'>,
-  numbers = true,
-): OptionView | null {
-  if (key === 'Escape') return groups.main.find((v) => v.option.kind === 'deny') ?? null;
-  if (!guard.keyApprove) return null;
-  if (key === 'Enter') return groups.main.find((v) => v.option.kind === 'allowOnce') ?? null;
-  if (numbers && /^[1-4]$/u.test(key)) return keyedOptions(groups)[Number(key) - 1] ?? null;
-  return null;
-}
-
-/** The options the number keys 1-4 answer, in order. */
-export function keyedOptions(groups: Pick<OptionGroups, 'main' | 'always'>): OptionView[] {
-  return [...groups.main.filter((v) => v.option.kind === 'allowOnce'), ...groups.always].slice(0, 4);
+  const why: GuardWhy[] = [];
+  if (p.hiddenCharacters) why.push('hidden');
+  if (kind === 'permission' && p.requiresUserInteraction) why.push('interaction');
+  if (p.defaultToNo) why.push('defaultToNo');
+  const careful = why.length > 0;
+  return { keyApprove: !careful, denyFirst: careful, why };
 }
 
 /** The countdown shows only in the last 10 minutes before the request is denied. */
@@ -470,56 +404,6 @@ export function planApproval(
   return approve ? { optionId: approve.id, thenMode: mode } : null;
 }
 
-/**
- * Free text after a question's "Other…" (ux-audit P1-6) goes as the answer: V1 saw the CLI
- * take an answer outside the offered labels (spike-v1.md, b1-main:67: "Green" to a Red/Blue
- * question). The card offers it where the form does (`FormField.freeText`); without it, the
- * user's own words go with Decline.
- */
-export const QUESTION_FREE_TEXT_VERIFIED = true;
-
-/**
- * The form values with each question's "Other…" text: in place of a single choice, beside
- * the picked ones where several may be picked. A question without its own text keeps its
- * choice. Only with QUESTION_FREE_TEXT_VERIFIED.
- */
-export function withOtherAnswers(
-  values: Readonly<Record<string, Value>>,
-  other: Readonly<Record<string, string>>,
-  verified = QUESTION_FREE_TEXT_VERIFIED,
-): Record<string, Value> {
-  if (!verified) return { ...values };
-  const out: Record<string, Value> = { ...values };
-  for (const [key, raw] of Object.entries(other)) {
-    const text = raw.trim();
-    if (text === '') continue;
-    const picked = out[key];
-    out[key] = Array.isArray(picked) ? [...picked.filter((v) => v !== text), text] : text;
-  }
-  return out;
-}
-
-/** A long text cut for a view: at most `lines` lines and `chars` characters until "Show all". */
-export const CODE_LINE_CAP = 400;
-export const CODE_CHAR_CAP = 20_000;
-
-export function capText(
-  text: string,
-  lines = CODE_LINE_CAP,
-  chars = CODE_CHAR_CAP,
-): { text: string; more: boolean; lines: number } {
-  let count = 1;
-  let cut = -1;
-  for (let i = 0; i < text.length; i++) {
-    if (text.charCodeAt(i) !== 10) continue;
-    if (count === lines && cut < 0) cut = i;
-    count++;
-  }
-  let end = cut < 0 ? text.length : cut;
-  if (end > chars) end = chars;
-  return { text: end < text.length ? text.slice(0, end) : text, more: end < text.length, lines: count };
-}
-
 /** The command or target a permission card shows in full above its input. */
 export function commandText(tool: string, input: Value): string {
   const f = asObj(input);
@@ -528,14 +412,6 @@ export function commandText(tool: string, input: Value): string {
     if (command) return command;
   }
   return toolSummary(tool, input);
-}
-
-/**
- * Bash and Read show their whole request in their command line: their full input starts
- * closed. Edits start open (a big diff starts collapsed inside, with its size).
- */
-export function inputStartsOpen(tool: string): boolean {
-  return !['Bash', 'PowerShell', 'Read'].includes(tool);
 }
 
 const firstLine = (text: string): string => {
@@ -696,60 +572,4 @@ export function cardHeadline(
     default:
       return request.title;
   }
-}
-
-/** What a tool's call asks for, in Monolith's words (2.1.331 sends no `title`, V1 F16). */
-const TOOL_ASK: Readonly<Record<string, MessageKey>> = {
-  Bash: 'card.ask.command',
-  PowerShell: 'card.ask.command',
-  Read: 'card.ask.read',
-  Edit: 'card.ask.edit',
-  MultiEdit: 'card.ask.edit',
-  Write: 'card.ask.write',
-  NotebookEdit: 'card.ask.notebook',
-  Glob: 'card.ask.search',
-  Grep: 'card.ask.search',
-  WebFetch: 'card.ask.fetch',
-  WebSearch: 'card.ask.webSearch',
-  Skill: 'card.ask.skill',
-  Agent: 'card.ask.agent',
-  Task: 'card.ask.agent',
-};
-
-/**
- * A permission card's title without the CLI's own sentence: its display name when that is not
- * just the tool's, else what the tool does; null when the tool's name says it best (a
- * Workflow's name, an MCP tool).
- */
-export function askTitle(
-  p: Pick<PermissionPayload, 'tool' | 'displayTitle' | 'displayName'>,
-): { text: string } | { key: MessageKey } | null {
-  if (p.displayTitle) return null;
-  if (p.displayName && p.displayName !== p.tool) return { text: p.displayName };
-  const key = TOOL_ASK[p.tool];
-  return key ? { key } : null;
-}
-
-/**
- * The line under the command or path: the CLI's description, else the one the call carries
- * (Bash's `description`); null when it only repeats what is shown above it (V1: the command
- * itself, or the path with `~` for the home folder).
- */
-export function askDescription(p: Pick<PermissionPayload, 'tool' | 'input' | 'description'>): string | null {
-  const own = asStr(asObj(p.input)?.description)?.trim() ?? '';
-  const text = p.description ?? (own === '' ? null : own);
-  if (text === null) return null;
-  const fold = (t: string) => t.replaceAll('\\', '/').toLowerCase();
-  const shown = fold(commandText(p.tool, p.input));
-  const said = fold(text);
-  const repeats = said.startsWith('~') ? shown.endsWith(said.slice(1)) : shown === said;
-  return repeats ? null : text;
-}
-
-/**
- * Requests this build cannot show, or that offer no option: they are shown read-only and
- * the CLI denies the call when it times out (nothing is ever approved by the app).
- */
-export function cannotAnswer(request: Pick<InteractionRequest, 'kind' | 'options'>): boolean {
-  return cardKind(request.kind) === 'other' || request.options.length === 0;
 }

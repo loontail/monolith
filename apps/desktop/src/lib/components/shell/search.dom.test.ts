@@ -408,6 +408,18 @@ describe('the focus', () => {
     expect(document.activeElement?.id).toBe('box');
   });
 
+  it('goes to the card that waits in the composer’s place', async () => {
+    await open('tray');
+    await press('Enter');
+    await settle();
+    view(
+      layout.active.id,
+      '<div data-dock><section tabindex="-1" data-decision="question" id="card"></section></div>',
+    );
+    await wait(80);
+    expect(document.activeElement?.id).toBe('card');
+  });
+
   it('goes to the composer of the chat of a message', async () => {
     hits = [hit('c4', 7)];
     await open('clamped');

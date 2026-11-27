@@ -1,272 +1,384 @@
-// Scenes of the chat: the transcript, the header and its menu, branches, banners, and the frame
-// budget while it streams and scrolls.
+// Scenes of the chat (docs/design/redesign/chat.md): the transcript as the reference draws it, opened
+// work and its steps, the lines a turn ends with, the dock's checklist and queue, a long turn and its
+// frames, a fold that keeps what is read in place; and the chat's menu, branches and states.
 
 import {
+  findInChat,
   framesP95,
+  longestFrame,
   mock,
+  chatMenuItem,
   openChatMenu,
-  openFirstChat,
+  openWork,
   pause,
+  ref,
   renameChat,
   scrollChat,
-  typeInComposer,
+  step,
 } from './lib.mjs';
 
+// ---- The reference (chat.md 2.0, 2.4 to 2.7, 2.17) ----
+
+const LOG = '[role="log"][aria-label="Conversation"]';
+/** The transcript as drawn: a 700 px column, the first message, the lines; the foot of a turn. */
+const TRANSCRIPT = {
+  'the column': { at: `${LOG} [data-key] > div`, w: 700 },
+  'the first message': {
+    at: `${LOG} [data-key]:first-child [data-measure="bubble"]`,
+    w: 304,
+    h: 38,
+    text: true,
+  },
+  bubble: { h: 38, radius: 14 },
+  'work-line': { h: 26 },
+};
+const FOOT = { ...TRANSCRIPT, foot: { h: 26 } };
+const LIMIT = { ...FOOT, 'turn-notice': { w: 700, h: 42, radius: 8 } };
+const MOVED = { ...FOOT, 'chat-divider': { h: 19 } };
+
+/**
+ * Throws when what is read moved while `run` went on: the first of the rows in view (the one at the
+ * view's top, also when it began above it) that is still there must stand where it stood. A row may
+ * go meanwhile (the foot of an answer that is no longer the last loses its Copy).
+ */
+const expectStill = async (page, run) => {
+  const inView = () =>
+    page.evaluate((log) => {
+      const list = document.querySelector(log);
+      if (!list) return [];
+      const { top, bottom } = list.getBoundingClientRect();
+      return [...list.querySelectorAll('[data-key]')]
+        .map((r) => ({ key: r.dataset.key, box: r.getBoundingClientRect() }))
+        .filter((r) => r.box.bottom > top && r.box.top < bottom)
+        .map((r) => ({ key: r.key, top: r.box.top }))
+        .sort((a, b) => a.top - b.top);
+    }, LOG);
+  const before = await inView();
+  if (before.length === 0) throw new Error('no row in view');
+  await run();
+  const after = await page.evaluate(
+    ([log, keys]) =>
+      keys.map(
+        (key) =>
+          document.querySelector(`${log} [data-key="${CSS.escape(key)}"]`)?.getBoundingClientRect().top ??
+          null,
+      ),
+    [LOG, before.map((r) => r.key)],
+  );
+  const kept = before.findIndex((_, i) => after[i] !== null);
+  if (kept < 0) throw new Error(`no row of ${before.map((r) => r.key).join(', ')} is left`);
+  const was = before[kept];
+  if (Math.abs(after[kept] - was.top) > 1)
+    throw new Error(`the row ${was.key} moved from ${was.top} to ${after[kept]}`);
+};
+
+/** Every cause a failed turn can have, each a scene (`chat-failed:<cause>`). */
+const CAUSES = [
+  'auth',
+  'overloaded',
+  'contextFull',
+  'modelNotFound',
+  'network',
+  'maxTurns',
+  'budget',
+  'start',
+  'exit',
+  'other',
+];
+
 export const scenes = {
-  chat: async (page) => openFirstChat(page),
+  ...ref('work', { sizes: TRANSCRIPT }),
+  ...ref('one', { sizes: TRANSCRIPT }),
+  ...ref('limit', { sizes: LIMIT }),
+  ...ref('moved', { flags: 'moved', sizes: TRANSCRIPT }),
+  ...ref('changes', { sizes: TRANSCRIPT }),
 
-  // Chat view on the structured transport (docs/design/chat-structured.md 5)
-  'chat-demo': mock('demo,open:m1', (page) => pause(page, 900)),
-  'chat-demo-top': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await scrollChat(page, 0);
-  }),
-  'chat-demo-mid': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await scrollChat(page, 0.42);
-  }),
-  'chat-expanded': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await scrollChat(page, 0);
-    await page
-      .getByRole('button', { name: /^Thought for/ })
-      .first()
-      .click();
-    await page.locator('[data-tool-group] > button').first().click();
-    await pause(page, 300);
-  }),
-  'chat-tools': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await scrollChat(page, 0.42);
-    await page.locator('[data-tool-row="edit"] > button').first().click();
-    await page.locator('[data-tool-row="bash"][data-phase="failed"] > button').first().click();
-    await pause(page, 300);
-    await page.locator('[data-tool-row="bash"][data-phase="failed"]').first().scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
-  'chat-subagent': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await page.locator('[data-subagent]').first().scrollIntoViewIfNeeded();
-    await page.locator('[data-subagent] > button').first().click();
-    await pause(page, 300);
-    await page.locator('[data-subagent]').first().scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
-  'chat-streaming': mock('working,open:m1', (page) => pause(page, 2600)),
-  'chat-send': mock('demo,open:m1', async (page) => {
-    await typeInComposer(page, 'Move the status-line parsing into its own function.');
-    await pause(page, 1600);
-  }),
-  'chat-done': mock('demo,open:m1', async (page) => {
-    await typeInComposer(page, 'Move the status-line parsing into its own function.');
-    await pause(page, 9000);
-  }),
-  'chat-interrupt': mock('working,open:m1', async (page) => {
-    await pause(page, 1500);
-    await page.getByRole('button', { name: 'Stop (Esc)' }).click();
+  // Opened work: the lines, a group of edits, one edit's change, a command and its output.
+  'chat-work-open': mock('ref,open:done', async (page) => {
     await pause(page, 700);
-  }),
-  'chat-thinking-live': mock('thinking,open:m1', (page) => pause(page, 4200)),
-
-  // W2-04: the CLI-version notice, a notification, a refusal fallback, an interrupted
-  // partial with its mark, a message Stop cancelled; Settings › Chats.
-  // W2-05: a call waiting for approval, a streaming Write, the 2.1.330 tool rows, denials
-  // without a card, the classifier notice, warning notes, an edit group, a failed attach.
-  'chat-rows-waiting': mock('rows-waiting,open:m1', (page) => pause(page, 900)),
-  'chat-rows-writing': mock('rows-writing,open:m1', (page) => pause(page, 2600)),
-  'chat-rows-named': mock('rows-named,open:m1', (page) => pause(page, 900)),
-  'chat-rows-named-open': mock('rows-named,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-tool-row="skill"] > button').first().click();
-    await page.locator('[data-tool-row="web"] > button').first().click();
-    await page.locator('[data-fetch-agent] > button').first().click();
-    await pause(page, 500);
-    await page
-      .locator('[data-tool-row="skill"]')
-      .first()
-      .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await openWork(page);
+    await step(page, 'group').last().click();
+    await pause(page, 200);
+    await step(page, 'edit', 'session.rs').last().click();
     await pause(page, 400);
   }),
-  'chat-rows-denied': mock('rows-denied,open:m1', (page) => pause(page, 900)),
-  'chat-rows-denied-open': mock('rows-denied,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-status="denied"] > button').first().click();
+  'chat-work-command': mock('ref,open:done', async (page) => {
+    await pause(page, 700);
+    await openWork(page);
+    await step(page, 'bash').last().click();
     await pause(page, 400);
-  }),
-  'chat-rows-classifier': mock('rows-classifier,open:m1', (page) => pause(page, 900)),
-  'chat-rows-warnings': mock('rows-warnings,open:m1', (page) => pause(page, 900)),
-  'chat-rows-edits': mock('rows-edits,open:m1', (page) => pause(page, 900)),
-  'chat-rows-edits-open': mock('rows-edits,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-tool-group="edit"] > button').first().click();
-    await pause(page, 400);
-  }),
-  'chat-notices': mock('notices,open:m1', async (page) => {
-    await pause(page, 900);
     await scrollChat(page, 1);
   }),
-  'chat-action-error': mock('demo,action-error,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-    await page.getByRole('menuitem', { name: 'Haiku' }).click();
+  // Copy stands under the chat's last answer, with nothing pointed at (H19).
+  'chat-foot': mock('ref,open:done', async (page) => {
+    await pause(page, 700);
+    const seen = await page
+      .locator('[data-turn-foot] [data-copy-answer]')
+      .last()
+      .evaluate((el) => {
+        for (let at = el; at; at = at.parentElement)
+          if (Number(getComputedStyle(at).opacity) < 1) return false;
+        return el.getBoundingClientRect().width > 0;
+      });
+    if (!seen) throw new Error('Copy does not stand under the last answer');
+  }),
+  'chat-changed-files': mock('ref,open:done', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-changed-files]').last().click();
+    await pause(page, 500);
+  }),
+  // "Started agents" opens the Agents panel on its agents.
+  'chat-agents-line': mock('ref,open:working', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-agents-line]').last().click();
+    await pause(page, 600);
+    if ((await page.locator('[data-panel="agents"]').count()) === 0)
+      throw new Error('the Agents panel did not open');
+  }),
+
+  // How a turn ends badly: one line, its words, the CLI's sentence, at most one action.
+  ...Object.fromEntries(
+    CAUSES.map((cause) => [
+      `chat-failed-${cause}`,
+      mock(`ref,chat-failed:${cause},open:limit`, (page) => pause(page, 700)),
+    ]),
+  ),
+
+  // A line's action goes with what it does (a message goes out): the focus stays in the transcript.
+  ...Object.fromEntries(
+    ['overloaded', 'contextFull'].map((cause) => [
+      `chat-failed-${cause}-act`,
+      mock(`ref,chat-failed:${cause},open:limit`, async (page) => {
+        await pause(page, 700);
+        await page.locator('[data-line-action]').last().click();
+        await pause(page, 600);
+        const at = await page.evaluate(() => {
+          const el = document.activeElement;
+          return !el || el === document.body ? 'body' : (el.getAttribute('role') ?? el.tagName);
+        });
+        if (at === 'body') throw new Error('the focus fell to the page');
+      }),
+    ]),
+  ),
+  // What the CLI no longer has goes on as a summary, in the chat's own account (Claude Work).
+  'chat-failed-start-act': mock('ref,chat-failed:start,open:limit', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-line-action]').last().click();
+    await page.locator('[data-handoff-dialog="refwork"] [data-handoff-text]').waitFor();
     await pause(page, 600);
   }),
+
+  // The dock: the checklist line, opened; a message in the queue.
+  'chat-todos': mock('ref,chat-todos,open:working', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-todo-line] button[aria-expanded]').click();
+    await pause(page, 300);
+  }),
+  'chat-queue': mock('ref,chat-queue,open:working', (page) => pause(page, 700)),
+
+  // A turn of 2,000 steps is one line; it opens without a long frame and scrolls in budget.
+  'chat-long': mock('ref,chat-long,open:done', async (page) => {
+    await pause(page, 900);
+    const line = page.locator(`${LOG} [data-work][aria-expanded="false"]`).last();
+    await line.scrollIntoViewIfNeeded();
+    const longest = await longestFrame(page, () => line.click());
+    console.log(`ui-snapshot: opening 2,000 steps, longest frame ${longest.toFixed(1)} ms`);
+    if (longest > 50) throw new Error(`opening 2,000 steps took a frame of ${longest.toFixed(1)} ms`);
+    const scroller = page.getByRole('log', { name: 'Conversation' });
+    const box = await scroller.boundingBox();
+    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const measuring = framesP95(page, 180);
+    for (let i = 0; i < 30; i++) {
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(16);
+    }
+    console.log(`ui-snapshot: scrolling 2,000 steps, rAF p95 ${(await measuring).toFixed(1)} ms`);
+  }),
+
+  // A fold never moves what is read: scrolled up while a reply streams and ends, nothing in view
+  // moves; at the end again, the turn folds.
+  'chat-fold-holds': mock('demo,working,open:m1', async (page) => {
+    await pause(page, 1500);
+    await scrollChat(page, 0.5);
+    await pause(page, 400);
+    await expectStill(page, () => pause(page, 9000));
+    await page.getByRole('button', { name: 'To the end' }).click();
+    await pause(page, 600);
+  }),
+  // The view is the user's (2.20): the wheel, the scrollbar and the keys move it, and it stays where
+  // it was left while the rows that come into view are measured. Alt+Up and Alt+Down go from message
+  // to message, answers among them, and bring each into view; Shift+F10 opens the focused one's menu.
+  'chat-scroll': mock('ref,chat-long,open:done', async (page, { resize }) => {
+    await resize(1440, 600);
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-work][aria-expanded="false"]`).last().click();
+    await pause(page, 600);
+    const log = page.locator(LOG);
+    const box = await log.boundingBox();
+    if (!box) throw new Error('no conversation');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const top = () => log.evaluate((el) => el.scrollTop);
+    /** `what` moved the view, and it stays there. */
+    const moved = async (what, before) => {
+      await pause(page, 300);
+      const now = await top();
+      if (Math.abs(now - before) < 40) throw new Error(`${what} did not move the view (${before} to ${now})`);
+      await pause(page, 900);
+      const later = await top();
+      if (Math.abs(later - now) > 1) throw new Error(`after ${what} the view went from ${now} to ${later}`);
+      return later;
+    };
+    let at = await top();
+    await page.mouse.wheel(0, -600);
+    at = await moved('a wheel up', at);
+    await page.mouse.wheel(0, 360);
+    at = await moved('a wheel down', at);
+    await log.evaluate((el) => (el.scrollTop = 5000));
+    at = await moved('the scrollbar', at);
+    await log.focus();
+    await page.keyboard.press('PageUp');
+    at = await moved('PageUp', at);
+    await page.keyboard.press('Home');
+    at = await moved('Home', at);
+    await page.keyboard.press('End');
+    at = await moved('End', at);
+    // The answer, then the message of its turn, 2,000 steps above it.
+    const focused = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        const row = el?.closest('[data-key]');
+        const view = el?.closest('[role="log"]')?.getBoundingClientRect();
+        const box = el?.getBoundingClientRect();
+        return {
+          key: row?.getAttribute('data-key') ?? null,
+          message: el?.hasAttribute('data-message') ?? false,
+          shown: Boolean(view && box && box.bottom > view.top && box.top < view.bottom),
+        };
+      });
+    await page.keyboard.press('Alt+ArrowUp');
+    await pause(page, 400);
+    const answer = await focused();
+    if (!answer.message || !answer.key?.startsWith('t:') || !answer.shown)
+      throw new Error(`Alt+Up did not focus the last answer: ${JSON.stringify(answer)}`);
+    await page.keyboard.press('Shift+F10');
+    await pause(page, 300);
+    if (!(await page.getByRole('menuitem', { name: 'Copy answer' }).isVisible()))
+      throw new Error('Shift+F10 did not open the answer’s menu');
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
+    await page.keyboard.press('Alt+ArrowUp');
+    at = await moved('Alt+Up', at);
+    const message = await focused();
+    if (!message.message || !message.key?.startsWith('user:') || !message.shown)
+      throw new Error(`Alt+Up did not bring the message into view: ${JSON.stringify(message)}`);
+    await page.keyboard.press('Shift+F10');
+    await pause(page, 300);
+    if (!(await page.getByRole('menuitem', { name: 'Copy', exact: true }).isVisible()))
+      throw new Error('Shift+F10 did not open the message’s menu');
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
+  }),
+  // Opening a line keeps it where it is.
+  'chat-open-holds': mock('ref,chat-long,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 0.3);
+    const line = page.locator(`${LOG} [data-work]`).first();
+    await expectStill(page, async () => {
+      await line.click();
+      await pause(page, 400);
+    });
+  }),
+
+  // The smallest window, with a panel beside the chat.
+  'chat-narrow': mock('ref,bare,open:done,panel:changes', async (page, { resize }) => {
+    await resize(900, 560);
+    await pause(page, 600);
+  }),
+
+  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.15; plan R29).
   'chat-menu': mock('demo,open:m1', async (page) => {
-    await openChatMenu(page);
-  }),
-
-  // W3-08: the chat lifecycle (docs/design/chat-structured.md 15).
-  'chat-lifecycle-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
   }),
-  'chat-delete': mock('demo,open:m1', async (page) => {
+  'chat-menu-light': mock('demo,theme:light,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Delete/ }).click();
-    await pause(page, 500);
   }),
-  'chat-compact': mock('demo,open:m1', async (page) => {
+  'chat-menu-archived': mock('demo,archived,open:m3', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Compact now/ }).click();
-    await pause(page, 400);
-    await page.locator('[data-compact-dialog] textarea').fill('the resize limits and the open questions');
-    await pause(page, 300);
-  }),
-  'chat-goal': mock('demo,goal,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-goal-chip]').hover();
-    await pause(page, 700);
-  }),
-
-  // W3-12: Branch chat (docs/design/chat-structured.md 20).
-  'branch-menu': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').hover();
-    await pause(page, 300);
-  }),
-  'branch-dialog': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 400);
-    await page
-      .locator('[data-branch-dialog] textarea')
-      .fill('Try the other approach: keep the host, move the resize.');
-    await pause(page, 300);
-  }),
-  'branch-here': mock('demo,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-branch-here]').scrollIntoViewIfNeeded();
-    await page
-      .locator('[data-user-message]')
-      .filter({ has: page.locator('[data-branch-here]') })
-      .hover();
-    await pause(page, 400);
-  }),
-  'branch-here-dialog': mock('demo,open:m1', async (page) => {
-    await pause(page, 900);
-    await page
-      .locator('[data-user-message]')
-      .filter({ has: page.locator('[data-branch-here]') })
-      .hover();
-    await page.locator('[data-branch-here]').click();
-    await pause(page, 500);
-  }),
-  'branch-refused': mock('demo,branch-busy,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 300);
-    await page.locator('[data-branch-confirm]').click();
-    await pause(page, 700);
-  }),
-  'branch-done': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 300);
-    await page
-      .locator('[data-branch-dialog] textarea')
-      .fill('Now keep the host and move the resize into the view.');
-    await page.locator('[data-branch-confirm]').click();
-    await pause(page, 2600);
-  }),
-  'branch-chat': mock('demo,branched,open:m7', async (page) => {
-    await pause(page, 1200);
-  }),
-  'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
-    await pause(page, 1200);
-    // The list is windowed: scroll it to the top, where the parent's divider is.
-    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
-    await pause(page, 600);
   }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await renameChat(page);
     await pause(page, 300);
   }),
-  'chat-stopped': mock('demo,open:m1', async (page) => {
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
+  // Archive at once: New chat of the project, the notice with Undo.
+  'chat-archive': mock('demo,open:m2', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Archive/);
     await pause(page, 900);
   }),
-  'chat-starting': mock('starting,open:m1', (page) => pause(page, 500)),
-  'chat-not-running': mock('open:m3', (page) => pause(page, 500)),
-  'chat-exited': mock('open:m4', (page) => pause(page, 500)),
-  'chat-error': mock('error,open:m5', (page) => pause(page, 500)),
-  'chat-retry': mock('error,open:m5', async (page) => {
-    await page.getByRole('button', { name: 'Retry' }).click();
-    await pause(page, 1300);
-  }),
-  'usage-footer': mock('demo,open:m1', async (page) => {
+  // While a turn runs it asks first and lists what stops.
+  'chat-archive-ask': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
     await pause(page, 600);
-    await page.locator('[data-turn-footer]').first().scrollIntoViewIfNeeded();
+  }),
+  'chat-archive-ask-light': mock('demo,queued,theme:light,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  // Agents, a command and a wakeup: each is listed.
+  'chat-archive-ask-background': mock('act,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  // An archived chat opened from Search: the bar in place of the composer.
+  'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
+  'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
+  'chat-export': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Export/);
+    await pause(page, 900);
+  }),
+  'chat-delete': mock('demo,archived,open:m3', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Delete/);
+    await pause(page, 500);
+  }),
+  // Branch from here is in the menu of the chat's last message.
+  'branch-here': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    const last = await findInChat(page, page.locator('[data-user-message] [data-measure="bubble"]'));
+    await last.click({ button: 'right' });
     await pause(page, 400);
   }),
+  'branch-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Branch in the chat menu: the new chat shows its parent's history and a composer, no "Loading…".
+  'chat-branch': mock('demo,open:m2', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Branch/);
+    await pause(page, 1500);
+  }),
+  'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+    await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 600);
+  }),
+  'chat-starting': mock('starting,open:m1', (page) => pause(page, 500)),
+  'chat-exited': mock('open:m4', (page) => pause(page, 500)),
+  'chat-error': mock('error,open:m5', (page) => pause(page, 500)),
   'usage-report': mock('demo,usage-report,open:m1', async (page) => {
     await pause(page, 700);
     await scrollChat(page, 1);
   }),
-  'chat-narrow': mock('demo,open:m1,panel:changes', async (page, { resize }) => {
-    await resize(900, 560);
-    await pause(page, 600);
-  }),
-  'chat-long': mock('long,open:m1', (page) => pause(page, 900)),
-  'chat-long-top': mock('long,open:m1', async (page) => {
-    await pause(page, 600);
-    await scrollChat(page, 0);
-  }),
 
-  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms), and while
-  // the user scrolls a 2,000-message history.
+  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms).
   perf: mock('perf,open:m1', async (page) => {
     await pause(page, 1200);
     const p95 = await framesP95(page, 300);
     console.log(`ui-snapshot: streaming rAF p95 ${p95.toFixed(1)} ms`);
-  }),
-  'perf-scroll': mock('long,open:m1', async (page) => {
-    await pause(page, 800);
-    const scroller = page.getByRole('log', { name: 'Conversation' });
-    const box = await scroller.boundingBox();
-    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const measuring = framesP95(page, 240);
-    for (let i = 0; i < 40; i++) {
-      await page.mouse.wheel(0, -900);
-      await page.waitForTimeout(16);
-    }
-    const p95 = await measuring;
-    console.log(`ui-snapshot: scrolling rAF p95 ${p95.toFixed(1)} ms`);
-  }),
-  'banner-runtime-files': mock('demo,runtime-files,open:m1', (page) => pause(page, 1200)),
-  'banner-internal-error': mock('demo,internal-error,open:m1', (page) => pause(page, 1200)),
-  'chat-menu-closed': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await openChatMenu(page);
-    // Stop with the mouse: the menu hands the focus back to its button (no tooltip then).
-    await page.getByRole('menuitem', { name: /Stop Claude Code/ }).click();
-    await page.mouse.move(700, 400);
-    await pause(page, 900);
   }),
 };

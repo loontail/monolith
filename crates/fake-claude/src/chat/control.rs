@@ -380,6 +380,9 @@ impl Chat {
             Some("reload_output_styles") => ok(self.reload_output_styles()),
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
+                if mode == "plan" && self.s.permission_mode != "plan" {
+                    self.s.pre_plan_mode = self.s.permission_mode.clone();
+                }
                 self.s.permission_mode = mode.clone();
                 log("set_permission_mode", json!({ "mode": mode }));
                 ok(json!({ "mode": mode }));

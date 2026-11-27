@@ -370,7 +370,7 @@ describe('the Fable confirmation (L18)', () => {
 
   it('a Fable pick in a home draft asks once, and the chat it starts does not ask again', async () => {
     const { rt } = runtime({
-      start: vi.fn(async () => ok({ sessionId: 'n1' })),
+      start: vi.fn(async () => ok({ sessionId: 'n1', setup: null })),
       send: vi.fn(async () => ok({ queued: false, held: false, reason: null, itemId: 'u1' })),
     });
     const store = new SessionsStore(() => rt, hooks(), noFrames);

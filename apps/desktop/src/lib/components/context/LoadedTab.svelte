@@ -18,12 +18,12 @@
   } from '$lib/components/ui';
   import { Bot, FileText } from '$lib/components/ui/icons';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
-  import { cliSessionId } from '$lib/chat/lifecycle';
   import { isEffort, modelLabel } from '$lib/chat/models';
   import { effortGap } from '$lib/chat/usage';
   import { baseName, clock } from '$lib/context/format';
   import {
     agentItems,
+    cliSessionId,
     groupMark,
     hookItems,
     instructionItems,

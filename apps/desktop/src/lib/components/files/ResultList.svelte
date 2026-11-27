@@ -112,12 +112,12 @@
     return from ? `${t(LABEL[item.severity])}: ${from}` : t(LABEL[item.severity]);
   }
 
-  /** The open chat, while one is: Add to message writes into its draft. */
+  /** The open chat, while one is: Add to message writes into its draft, unless it is archived. */
   let chat = $derived(layout.chatId ? app.chat(layout.chatId) : undefined);
   let session = $derived(layout.chatId ? sessions.get(layout.chatId) : undefined);
 
   function addToMessage(file: ProblemFile, item: ProblemItem): void {
-    if (!chat || !session) return;
+    if (!chat || !session || chat.session.archived) return;
     const cwd = session.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null;
     const what = `${mention(mentionPath(uriPath(file.uri) ?? file.display, cwd))} line ${item.line}: ${item.message}`;
     const draft = session.draft;
@@ -294,7 +294,7 @@
             <ContextMenu.Item onselect={() => void copyText(item.message)}>
               {t('list.copyText')}
             </ContextMenu.Item>
-            {#if chat && session}
+            {#if chat && session && !chat.session.archived}
               <ContextMenu.Item onselect={() => addToMessage(file, item)}>
                 {t('list.addToMessage')}
               </ContextMenu.Item>

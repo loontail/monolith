@@ -205,8 +205,11 @@ export interface SelectProps<V extends string> extends RootButton {
   tone?: 'attention';
   /** What the menu says when there is nothing to choose. */
   empty?: string;
-  /** The button's width in px, where there is room. */
-  width?: number;
+  /**
+   * The button's width in px, where there is room; `full`: the width and height of a field, in a
+   * form's row.
+   */
+  width?: number | 'full';
   /** The menu's width in px, where the design gives one; else it fits its rows. */
   menuWidth?: number;
   why?: string;
@@ -245,8 +248,12 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
-  /** Without a box. */
-  bare?: boolean;
+  /**
+   * Without a box: in a strip that is the field and shows its focus. `line`: without a box among
+   * other controls (a card's reason, a choice's own words), a line under the text while it has the
+   * focus.
+   */
+  bare?: boolean | 'line';
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -289,6 +296,8 @@ export interface TextareaProps extends Omit<HTMLTextareaAttributes, 'title' | 'c
   /** It grows with its text between these heights in px. */
   minHeight?: number;
   maxHeight?: number;
+  /** It grows to this many lines, then scrolls (where `maxHeight` is not given). */
+  maxRows?: number;
   invalid?: boolean;
 }
 
@@ -386,6 +395,21 @@ export interface ProgressBarProps extends Root {
   label: string;
 }
 
+export interface TagProps extends Root {
+  text: string;
+  /** `attention`: what runs on its own or could not be checked. */
+  tone?: 'muted' | 'attention' | 'error';
+}
+
+export interface StepDotsProps extends Root {
+  /** One per step: whether it is done. */
+  done: readonly boolean[];
+  /** The step shown now. */
+  current: number;
+  /** What the dots say: "Question 2 of 3". */
+  label: string;
+}
+
 export interface DividerProps extends Root {
   vertical?: boolean;
   label?: string;
@@ -434,6 +458,8 @@ export interface MenuTriggerProps {
 export interface MenuContentProps {
   /** Px; without it as wide as its rows, at least 200. */
   width?: number;
+  /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
+  at?: { x: number; y: number };
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -453,8 +479,8 @@ export interface MenuItemProps {
   /** A mark (an avatar, a ring): its row is higher. */
   leading?: Snippet;
   children: Snippet;
-  /** A second line, in `tone`. */
-  detail?: string;
+  /** A second line, in `tone`; a snippet gives parts of it a tone of their own. */
+  detail?: string | Snippet;
   tone?: Tone | 'faint';
   /** The keys that do the same: "Ctrl F". */
   keys?: string;
@@ -464,6 +490,10 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
+  /** More about the row, in a tooltip (where it saves). */
+  tip?: string;
+  /** Shown as off, though it still acts: it leads to where it is switched on. */
+  dim?: boolean;
   busy?: boolean;
   /**
    * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
@@ -673,6 +703,12 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   busy?: boolean;
   /** How long the action must be on screen before it takes a click, ms. */
   settleMs?: number;
+  /**
+   * What the action applies to (a list that arrives or changes while it is open): a new value is a
+   * new question, and the action settles again before it takes a click. Null: nothing to apply to
+   * yet, the action is held.
+   */
+  settleOn?: string | null;
   children: Snippet;
   actions?: Snippet<[Gate]>;
   /** Left in the footer. */
@@ -696,6 +732,21 @@ export interface ConfirmDialogProps {
   onconfirm: (event: UserEvent) => void;
   oncancel: () => void;
   children?: Snippet;
+}
+
+export interface LightboxProps {
+  open: boolean;
+  /** What the picture is. */
+  label: string;
+  /** Its address; null while it is found. */
+  src: string | null;
+  /** Why there is none. */
+  failed?: string | undefined;
+  onprev?: (() => void) | undefined;
+  onnext?: (() => void) | undefined;
+  onclose: () => void;
+  /** What can be done with it: icon buttons. */
+  actions?: Snippet;
 }
 
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
@@ -1020,14 +1071,24 @@ export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'>
 
 export interface DecisionFrameProps extends Plain {
   title: string;
+  /** A word over the title (a question's header). */
+  label?: string;
   context?: string;
   tone?: 'attention' | 'plain';
+  /** In the title's row, before the context: the way to the other questions. */
+  before?: Snippet;
+  /** In the title's row, after the context: the time left. */
+  after?: Snippet;
+  /** Lines right under the title, 12.5: who asks, why. */
+  sub?: Snippet;
   children: Snippet;
   actions: Snippet;
 }
 
 export interface DecisionBoxProps extends Plain {
   mono?: boolean;
+  /** It scrolls from this height, px. */
+  max?: number;
   children: Snippet;
 }
 
@@ -1040,6 +1101,8 @@ export interface CodeBlockProps extends Plain {
   runs?: readonly (readonly { text: string; cls: string | null }[])[];
   /** Copies it; without it the block does. */
   oncopy?: () => void;
+  /** Under the code, inside the block. */
+  foot?: Snippet | undefined;
 }
 
 export type DiffLine =

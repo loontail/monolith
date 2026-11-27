@@ -181,6 +181,7 @@ mod tests {
                 archived: false,
                 started_identity: None,
                 fork: None,
+                moves: Vec::new(),
             };
             std::fs::create_dir_all(&project.path).unwrap();
             std::fs::create_dir_all(profile.home_dir.as_ref().unwrap()).unwrap();

@@ -203,7 +203,7 @@ pub(crate) fn spawn(config: &PtyConfig) -> Result<Spawned> {
     };
     let funcs = load(&config.conpty)?;
     let env_block = environment_block(&config.env);
-    let mut cmdline = command_line(&config.program, &config.args)?;
+    let mut cmdline = command_line(&config.program, &config.args, config.raw_tail.as_deref())?;
     let program_w = wide(config.program.as_os_str());
     let cwd_w = wide(config.cwd.as_os_str());
 

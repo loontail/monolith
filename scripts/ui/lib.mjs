@@ -206,9 +206,10 @@ export const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat menu' }).click();
   await pause(page);
 };
-export const openSessionDetails = async (page) => {
+/** An item of the chat menu, picked. */
+export const chatMenuItem = async (page, name) => {
   await openChatMenu(page);
-  await page.getByRole('menuitem', { name: 'Session details' }).click();
+  await page.getByRole('menuitem', { name }).click();
 };
 /** The chat's title as a field, with F2. */
 export const renameChat = async (page) => {
@@ -227,6 +228,35 @@ export const scrollChat = async (page, fraction) => {
     }, fraction);
     await pause(page, 250);
   }
+};
+/** A step of opened work by its kind (`read`, `edit`, `group`, `agent`, …), with these words. */
+export const step = (page, kind, text) => {
+  const rows = page.locator(`[data-step="${kind}"]`);
+  return (text ? rows.filter({ hasText: text }) : rows).locator('button[aria-labelledby]');
+};
+/** Opens every folded line of work of the conversation on screen, the last first. */
+export const openWork = async (page) => {
+  const lines = page.locator('[role="log"][aria-label="Conversation"] [data-work][aria-expanded="false"]');
+  for (let n = await lines.count(); n > 0; n--) {
+    await lines.last().click();
+    await pause(page, 200);
+  }
+};
+/** The longest frame while `run` goes on, ms. */
+export const longestFrame = async (page, run, ms = 1000) => {
+  await page.evaluate(() => {
+    window.__frames = [];
+    let last = performance.now();
+    const tick = (now) => {
+      window.__frames.push(now - last);
+      last = now;
+      if (window.__frames.length < 600) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await run();
+  await pause(page, ms);
+  return page.evaluate(() => Math.max(...window.__frames.slice(1)));
 };
 /** Scrolls the windowed conversation up from its end until `locator` is rendered (W3-06b). */
 export const findInChat = async (page, locator) => {

@@ -12,6 +12,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import {
   chatEvent,
+  isAgentWork,
   kindName,
   storedStatus,
   type ChatEvent,
@@ -21,6 +22,7 @@ import {
 import type { RevealTarget } from '$lib/chat/reveal';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
+import { topKey } from '$lib/chat/turns';
 import type { Value } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
@@ -56,6 +58,7 @@ import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
 import { UsageStore } from './usage.svelte';
+import { SessionView } from './view.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
 export type { BranchRequest } from './branch.svelte';
@@ -75,6 +78,7 @@ export class LiveSession {
     context: new SessionContext(),
     alerts: new SessionAlerts(),
     bypass: new SessionBypass(),
+    view: new SessionView(),
   };
   /** The live state from the runtime; null until it reports one. */
   state = $state<ChatState | null>(null);
@@ -94,10 +98,12 @@ export class LiveSession {
   pending = $state<SessionAction | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
-  /** Why the chat's events could not be read (CU-20): the tail offers Reload. */
+  /** Why the chat's events could not be read (CU-20): the view offers to try again. */
   attachError = $state.raw<CommandError | null>(null);
   /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
   replaying = false;
+  /** Its stored events were read: what the view shows is all there is. */
+  loaded = $state(false);
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
   lastSeq = 0;
   /**
@@ -154,7 +160,7 @@ export class LiveSession {
     return this.parts.cards.open;
   }
 
-  /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
+  /** The CLI retries an API call (attempt, of how many): shown on the live line. */
   get retrying(): SessionActivity['retrying'] {
     return this.parts.activity.retrying;
   }
@@ -170,7 +176,7 @@ export class LiveSession {
     this.parts.activity.warnings = value;
   }
 
-  /** A turn runs (Send becomes Stop, Esc interrupts). */
+  /** A turn runs (Send becomes Stop), or waits for the user. */
   get working(): boolean {
     return this.running && (this.state === 'working' || this.state === 'needsYou');
   }
@@ -187,7 +193,7 @@ export interface TrustPrompt {
   error: CommandError | null;
   busy: boolean;
   /**
-   * What the user was doing; it continues after "Trust this folder" (the same click).
+   * What the user was doing; it continues after "Trust" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
@@ -232,6 +238,8 @@ export interface SessionHooks {
     profileId: ProfileId | null,
     call: (confirmed: boolean) => Promise<Result<T>>,
   ): Promise<Result<T> | null>;
+  /** The first chat of a worktree started, and the worktree's setup is due (git-profiles.md 6.16). */
+  setupDue?(worktreeId: WorktreeId, projectId: ProjectId): void;
 }
 
 /** Stored statuses of a chat whose process may still run (after a webview reload). */
@@ -247,6 +255,12 @@ const outgoing = (text: string, attachments: readonly DraftAttachment[]): Outgoi
   text,
   attachments: attachments.map((a) => ({ name: a.name, mediaType: a.mediaType, dataBase64: a.dataBase64 })),
 });
+
+/** A text the user typed elsewhere goes into the composer: the draft, or after it. */
+function keepInDraft(session: LiveSession, text: string): void {
+  const draft = session.draft.trimEnd();
+  session.draft = draft === '' ? text : `${draft}\n\n${text}`;
+}
 
 export class SessionsStore {
   readonly live = new SvelteMap<SessionId, LiveSession>();
@@ -275,6 +289,10 @@ export class SessionsStore {
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
+  /** What Cancel in the trust gate keeps of it (a text the user typed elsewhere). */
+  #trustCancelled: (() => void) | null = null;
+  /** Told when the user trusted a project's folder, or took the project's trust back (`onTrust`). */
+  readonly #trustListeners: ((projectId: ProjectId, trusted: boolean) => void)[] = [];
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -302,7 +320,9 @@ export class SessionsStore {
     this.extensions = new ExtensionsStore(ctx);
     this.context = new ContextStore(ctx);
     this.alerts = new AlertsStore();
-    this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
+    this.bypass = new BypassStore(ctx, async (id, mode) => {
+      await this.options.setPermissionMode(id, mode);
+    });
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
     this.#parts = [
@@ -379,6 +399,33 @@ export class SessionsStore {
     return this.home.start(request);
   }
 
+  /** Starts a chat and sends its first message on one click; the refusal is the caller's (the hand-off). */
+  launch(request: StartRequest): Promise<Result<SessionId>> {
+    return this.home.launch(request);
+  }
+
+  /**
+   * The chat went on in another account, or back (accounts-settings.md 6.6): what its view knew of
+   * the account it left goes (the model catalog, the process's extensions and commands), its stored
+   * options come again, and the chat list follows. The bypass opt-in follows the move's own events
+   * (none in the other account, the one it had after an undo: the bypass sub-store).
+   */
+  async moved(id: SessionId): Promise<void> {
+    const session = this.live.get(id);
+    if (session) {
+      session.models = [];
+      session.effective = null;
+      session.init = null;
+      session.refusal = null;
+      session.parts.extensions = new SessionExtensions();
+      session.parts.bypass.restartPending = false;
+      session.parts.bypass.flag = null;
+      const options = await call(() => this.#rt().sessions.options(id));
+      if (options.status === 'ok') session.options = options.data;
+    }
+    await this.#hooks.reloadSessions();
+  }
+
   dismissStartError(): void {
     this.home.dismissStartError();
   }
@@ -400,8 +447,20 @@ export class SessionsStore {
     return this.options.setModel(id, model);
   }
 
-  setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
+  setPermissionMode(id: SessionId, mode: ChatMode): Promise<boolean> {
     return this.options.setPermissionMode(id, mode);
+  }
+
+  /**
+   * The mode an approved plan goes on in, on the same click (chat.md 2.18). One that could not be
+   * set is the composer's notice: the CLI's reason, else `notSet` (another pick was on its way).
+   */
+  async setModeAfterPlan(id: SessionId, mode: ChatMode, notSet: string): Promise<boolean> {
+    if (await this.options.setPermissionMode(id, mode)) return true;
+    const session = this.live.get(id);
+    if (session && session.actionError === null)
+      session.actionError = { kind: 'refused', code: 'modeNotChanged', message: notSet };
+    return false;
   }
 
   applySettings(id: SessionId, settings: EffortSettings): Promise<void> {
@@ -428,12 +487,11 @@ export class SessionsStore {
     this.cards.requestFocus(requestId);
   }
 
-  /** What a chat is asked to show (Search found it there); its view takes it once it has the row. */
+  /**
+   * What Search found in a chat for its view to show (`reveal`): its transcript takes it once it has
+   * the row of the stored event.
+   */
   revealing = $state.raw<{ id: SessionId; target: RevealTarget } | null>(null);
-
-  reveal(id: SessionId, target: RevealTarget): void {
-    this.revealing = { id, target };
-  }
 
   refreshCards(sessionId: SessionId | null): Promise<void> {
     return this.cards.refresh(sessionId);
@@ -468,6 +526,7 @@ export class SessionsStore {
     session.attachError = null;
     if (marker) return;
     session.running = result.data;
+    session.loaded = true;
     // The replay rebuilt every card of the chat's history; the open ones come back below.
     this.cards.closeOpen(session, 'sessionEnded', true);
     await this.refreshCards(id);
@@ -510,6 +569,7 @@ export class SessionsStore {
   /** The replay ended (`replayDone`): what it means for the chat now. */
   #replayDone(session: LiveSession, e: Extract<ChatEvent, { type: 'replayDone' }>): void {
     session.replaying = false;
+    session.loaded = true;
     session.running = e.running;
     if (
       !e.running &&
@@ -532,29 +592,47 @@ export class SessionsStore {
   }
 
   /**
-   * Sends one message: the composer's draft (`send`), or the user's last message again
-   * (`retry`, which never touches the draft). A refusal that needs the folder's trust opens
-   * the trust gate, which continues exactly this send on "Trust this folder" (CU-13).
+   * Sends one message: the composer's draft (`send`), the user's last message again (`retry`,
+   * which never touches the draft), or a text the user typed elsewhere (`kept`: a plan card's
+   * feedback, which has no other place; one that cannot go is kept in the draft). A refusal that
+   * needs the folder's trust opens the trust gate, which continues exactly this send on "Trust"
+   * (CU-13).
    */
   async #send(
     session: LiveSession,
     text: string,
     attachments: DraftAttachment[],
-    via: 'send' | 'retry' = 'send',
+    via: 'send' | 'retry' | 'kept' = 'send',
   ): Promise<boolean> {
     session.sending = true;
     session.refusal = null;
-    const retry = via === 'retry';
+    const retry = via !== 'send';
+    /** The text goes back where the user finds it again: to an empty box, or a kept one after the draft. */
+    const giveBack = () => {
+      if (via === 'kept') keepInDraft(session, text);
+      else if (session.draft === '') session.draft = text;
+    };
     // The message shows at once and the box clears; a refused send puts both back.
     // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
       text,
-      attachments.map((a) => ({ kind: 'image', name: a.name, mediaType: a.mediaType, url: a.url })),
+      attachments.map((a) => {
+        // Only an image has a picture; a PDF or a text file is a chip with its name (N1).
+        const image = a.mediaType.startsWith('image/');
+        return {
+          kind: image ? 'image' : 'file',
+          name: a.name,
+          mediaType: a.mediaType,
+          url: image ? a.url : null,
+        };
+      }),
       Date.now(),
       session.working,
     );
     if (!retry && session.draft === text) session.draft = '';
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
+    session.parts.view.lastSent = { text, attachments };
+    session.parts.view.release();
     try {
       const result = await call(() => this.#rt().sessions.send(session.id, outgoing(text, attachments)));
       if (result.status === 'error') {
@@ -564,16 +642,27 @@ export class SessionsStore {
           if (!retry && session.draft === '') session.draft = text;
           if (!retry) session.attachments = [...attachments, ...session.attachments];
           const project = this.#hooks.projectOf(session.id);
-          if (project)
+          if (!project) {
+            if (via === 'kept') keepInDraft(session, text);
+          } else if (via === 'kept')
+            this.#askTrust(
+              project,
+              'retry',
+              () => this.#resend(session, text),
+              session.id,
+              null,
+              () => keepInDraft(session, text),
+            );
+          else
             this.#askTrust(
               project,
               via,
-              () => (retry ? this.#retry(session, text) : this.send(session.id)),
+              () => (retry ? this.#retry(session, text, attachments) : this.send(session.id)),
               session.id,
             );
           return false;
         }
-        if (session.draft === '') session.draft = text;
+        giveBack();
         session.attachments = [...attachments, ...session.attachments];
         session.refusal = result.error;
         return false;
@@ -581,7 +670,7 @@ export class SessionsStore {
       if (result.data.held) {
         // Nothing was written (an internal error): the text goes back, with the reason.
         session.timeline.removeLocal(local);
-        if (session.draft === '') session.draft = text;
+        giveBack();
         session.attachments = [...attachments, ...session.attachments];
         session.refusal = { kind: 'refused', code: result.data.reason, message: result.data.reason ?? '' };
         return false;
@@ -602,18 +691,36 @@ export class SessionsStore {
   /**
    * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
    * Clear), sent on that click as the user's visible message. The draft stays as it is; a
-   * refusal shows like a send's, and the trust gate continues this same text.
+   * refusal shows like a send's, and the trust gate continues this same text. `keep`: the user
+   * typed it elsewhere (a plan card's feedback, chat.md 2.18) and it has no other place: what
+   * cannot go now (another send on its way, a refusal, Cancel in the trust gate) is kept in the
+   * draft, after what is there.
    */
-  async sendText(id: SessionId, text: string): Promise<boolean> {
+  async sendText(id: SessionId, text: string, keep = false): Promise<boolean> {
     const session = this.#ensure(id);
-    if (session.pending || session.sending || text.trim() === '') return false;
-    return this.#send(session, text, [], 'retry');
+    if (text.trim() === '') return false;
+    if (session.pending || session.sending) {
+      if (keep) keepInDraft(session, text);
+      return false;
+    }
+    return keep ? this.#resend(session, text) : this.#send(session, text, [], 'retry');
+  }
+
+  /** A kept text again (its continuation after the trust gate). */
+  async #resend(session: LiveSession, text: string): Promise<boolean> {
+    session.pending = 'retry';
+    try {
+      return await this.#send(session, text, [], 'kept');
+    } finally {
+      session.pending = null;
+    }
   }
 
   editDraft(id: SessionId, text: string): void {
     const session = this.#ensure(id);
     session.draft = text;
     session.refusal = null;
+    session.parts.view.typedAt = Date.now();
   }
 
   addAttachments(id: SessionId, added: DraftAttachment[]): void {
@@ -678,19 +785,29 @@ export class SessionsStore {
   // Controls: each is the user's click or key
 
   /**
-   * [Stop] while working, or Esc: the control-protocol interrupt. With
-   * `perTaskStopAffordance` (W3-01a, L4) it spares the background tasks, and the note "N
-   * background tasks keep running · Stop all" follows. A process without it ends them, so
-   * the confirm that lists what ends opens instead and nothing is written until "Stop all"
-   * (W2-10).
+   * Stop of a chat (the composer's button, Ctrl+.): the turn first; without one the chat's agents.
+   * Commands in the background run on.
+   */
+  async stopWork(id: SessionId): Promise<boolean> {
+    const session = this.live.get(id);
+    if (!session) return false;
+    if (session.working) return this.interrupt(id);
+    let stopped = false;
+    for (const task of session.parts.activity.stoppable)
+      if (isAgentWork(task.kind) && (await this.stopTask(id, task.taskId))) stopped = true;
+    return stopped;
+  }
+
+  /**
+   * The control-protocol interrupt. With `perTaskStopAffordance` (W3-01a, L4) it spares the
+   * background tasks. A process without it ends them, so the question that lists what ends
+   * opens instead and nothing is written until "Stop all" (W2-10).
    */
   async interrupt(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session?.working) return false;
     if (this.#confirmFirst(session, 'interrupt')) return false;
-    const ok = await this.#interruptNow(session);
-    if (ok) this.activity.afterInterrupt(session);
-    return ok;
+    return this.#interruptNow(session);
   }
 
   /**
@@ -705,48 +822,33 @@ export class SessionsStore {
   }
 
   /**
-   * Stop on the "finishing background work" refusal (BT-14): the confirm lists what ends,
-   * then "Stop all" ends the process (its input is closed already, so through the job).
+   * Stop on the "finishing background work" refusal (BT-14): its sentence says what ends; the
+   * process ends through its job (its input is closed already).
    */
-  endBackgroundWork(id: SessionId): boolean {
+  async endBackgroundWork(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;
-    return this.#confirmFirst(session, 'end');
+    const ok = await this.#stopNow(session, true);
+    if (ok) session.refusal = null;
+    return ok;
   }
 
-  /**
-   * "Stop all" in the open confirm: the listed tasks' Stops, then the Stop it stood for.
-   * `endNow` is the chat Stop's "End process" (W3-01a): the process ends at once instead
-   * of after its input closed.
-   */
-  async confirmStop(id: SessionId, endNow = false): Promise<boolean> {
+  /** "Stop all" in the open question: the listed tasks' Stops, then the Stop it stood for. */
+  async confirmStop(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;
-    return this.activity.confirmStop(session, async (action) => {
-      if (action === 'interrupt') return this.#interruptNow(session);
-      const ok = await this.#stopNow(session, action === 'end' || endNow);
-      if (ok && action === 'end') session.refusal = null;
-      return ok;
-    });
+    return this.activity.confirmStop(session, (action) =>
+      action === 'interrupt' ? this.#interruptNow(session) : this.#stopNow(session, false),
+    );
   }
 
-  /**
-   * "Stop all" of a chat's background tasks (the Activity tab's, the note's after an
-   * interrupt): the confirm that lists them opens; nothing is written until its Stop all.
-   */
-  stopAll(id: SessionId, place: 'chat' | 'panel'): boolean {
-    const session = this.live.get(id);
-    if (!session) return false;
-    return this.activity.askStopAll(session, place);
-  }
-
-  /** Cancel in the open confirm: nothing is written. */
+  /** Cancel in the open question: nothing is written. */
   cancelStop(id: SessionId): void {
     const session = this.live.get(id);
     if (session) this.activity.cancelStop(session);
   }
 
-  /** Stop on one background task (its block's Stop): `session_stop_task` on the click. */
+  /** Stop on one task (an agent's or command's view): `session_stop_task` on the click. */
   async stopTask(id: SessionId, taskId: string): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;
@@ -761,6 +863,20 @@ export class SessionsStore {
     return null;
   }
 
+  /**
+   * The chat's view goes to what Search or a panel found: the words Search found in a message or an
+   * answer (by its stored event, `revealing` until the transcript has its row), or a call by its key.
+   * What folds it opens.
+   */
+  reveal(id: SessionId, what: RevealTarget | { key: string }): void {
+    if ('key' in what) {
+      const session = this.#ensure(id);
+      session.parts.view.show(topKey((key) => session.timeline.get(key), what.key));
+      return;
+    }
+    this.revealing = { id, target: what };
+  }
+
   /** The pending wakeup or cron a call scheduled (W3-01c: its row says when it fires next). */
   jobForTool(toolUseId: string): ScheduledJob | null {
     for (const session of this.live.values()) {
@@ -771,7 +887,7 @@ export class SessionsStore {
   }
 
   /** Opens the confirm when `action` would end background work; true when it did. */
-  #confirmFirst(session: LiveSession, action: 'interrupt' | 'stop' | 'end'): boolean {
+  #confirmFirst(session: LiveSession, action: 'interrupt' | 'stop'): boolean {
     const confirm = this.activity.confirmFor(session, action);
     if (!confirm) return false;
     session.parts.activity.confirm = confirm;
@@ -787,27 +903,30 @@ export class SessionsStore {
   }
 
   /**
-   * [Retry] after an error. The runtime starts a chat again on its next message, so Retry
-   * sends the user's last message again, on this click. A message with images cannot be
-   * sent again (their data is not stored): its text goes back to the composer instead.
+   * "Try again" after a failed turn: the user's last message again, with its files, on this click
+   * (the runtime starts a chat again on its next message). Files of an earlier run of Monolith are
+   * not kept as they were sent: the text goes back to the composer instead.
    */
   async retry(id: SessionId): Promise<boolean> {
     const session = this.#ensure(id);
     if (session.pending || session.sending) return false;
     const last = session.timeline.lastUserMessage();
     if (!last) return false;
+    const sent = session.parts.view.lastSent;
+    if (sent && sent.text === last.text && sent.attachments.length === last.attachments.length)
+      return this.#retry(session, sent.text, [...sent.attachments]);
     if (last.attachments.length > 0 || last.text.trim() === '') {
       if (session.draft.trim() === '') session.draft = last.text;
       return false;
     }
-    return this.#retry(session, last.text);
+    return this.#retry(session, last.text, []);
   }
 
-  /** Sends `text` again (Retry, or its continuation after the trust gate). */
-  async #retry(session: LiveSession, text: string): Promise<boolean> {
+  /** Sends the message again (Try again, or its continuation after the trust gate). */
+  async #retry(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean> {
     session.pending = 'retry';
     try {
-      return await this.#send(session, text, [], 'retry');
+      return await this.#send(session, text, attachments, 'retry');
     } finally {
       session.pending = null;
     }
@@ -861,7 +980,7 @@ export class SessionsStore {
 
   /**
    * Opens the trust gate from a user action outside a start or send (the worktree dialog's
-   * "Review folder…", W2-11); `resume` runs only on "Trust this folder".
+   * "Review folder…", W2-11); `resume` runs only on "Trust".
    */
   askTrust(
     projectId: ProjectId,
@@ -879,8 +998,12 @@ export class SessionsStore {
     resume: () => Promise<unknown>,
     sessionId: SessionId | null = null,
     worktreeId: WorktreeId | null = null,
+    cancelled: (() => void) | null = null,
   ): void {
+    // A gate that was open is replaced: what it would have kept is kept now.
+    this.#trustCancelled?.();
     this.#afterTrust = resume;
+    this.#trustCancelled = cancelled;
     this.trust = { projectId, sessionId, worktreeId, status: null, error: null, busy: true, then };
     void call(() => this.#trustStatus(projectId, sessionId, worktreeId)).then((result) => {
       if (this.trust?.projectId !== projectId) return;
@@ -897,7 +1020,7 @@ export class SessionsStore {
   }
 
   /**
-   * "Trust this folder": records the trust for exactly the fingerprint the user saw, then
+   * "Trust": records the trust for exactly the fingerprint the user saw, then
    * continues what they were doing (the start, the send), as part of this click.
    */
   async acceptTrust(): Promise<boolean> {
@@ -928,14 +1051,45 @@ export class SessionsStore {
     }
     const resume = this.#afterTrust;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, true);
     await resume?.();
     return true;
   }
 
+  /** The folder's items could not be read: read them again ("Try again"). */
+  retryTrust(): void {
+    const prompt = this.trust;
+    if (!prompt || prompt.busy) return;
+    this.trust = { ...prompt, busy: true, error: null };
+    void call(() => this.#trustStatus(prompt.projectId, prompt.sessionId, prompt.worktreeId)).then(
+      (result) => {
+        if (this.trust?.projectId !== prompt.projectId) return;
+        this.trust =
+          result.status === 'ok'
+            ? { ...this.trust, status: result.data, busy: false }
+            : { ...this.trust, error: result.error, busy: false };
+      },
+    );
+  }
+
+  /**
+   * Hears every "Trust this folder" and "Stop trusting" of the user, wherever it was clicked (the
+   * editor's language servers start, or end, then).
+   */
+  onTrust(listener: (projectId: ProjectId, trusted: boolean) => void): () => void {
+    this.#trustListeners.push(listener);
+    return () => {
+      const at = this.#trustListeners.indexOf(listener);
+      if (at >= 0) this.#trustListeners.splice(at, 1);
+    };
+  }
+
   /**
    * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
-   * mods goes. What runs goes on; the next start asks.
+   * mods goes. What runs goes on, except the editor's language servers (`onTrust`); the next start
+   * asks.
    */
   async revokeTrust(): Promise<boolean> {
     const prompt = this.trust;
@@ -948,15 +1102,20 @@ export class SessionsStore {
     }
     const resume = this.#afterTrust;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, false);
     await resume?.();
     return true;
   }
 
-  /** Cancel: nothing starts; the draft stays where it was. */
+  /** Cancel: nothing starts; the draft stays where it was, and a text typed elsewhere joins it. */
   cancelTrust(): void {
+    const cancelled = this.#trustCancelled;
     this.#afterTrust = null;
+    this.#trustCancelled = null;
     this.trust = null;
+    cancelled?.();
   }
 
   // -------------------------------------------------------------------------------------
@@ -1027,7 +1186,9 @@ export class SessionsStore {
         .find((l) => l.trim() !== '')
         ?.trim() ?? '';
     if (!line) return;
-    const title = [...line].slice(0, 80).join('');
+    // As the core cuts it (sessions/lifecycle.rs `title_from`).
+    const chars = [...line.replace(/\p{Cc}/gu, '')];
+    const title = chars.slice(0, 80).join('') + ([...line].length > 80 ? '…' : '');
     session.title = title;
     this.#hooks.patchSession(session.id, { title });
   }
@@ -1070,6 +1231,11 @@ export class SessionsStore {
       case 'processStarted':
         if (!session.replaying) session.running = true;
         session.exitCode = null;
+        break;
+      case 'accountMoved':
+      case 'accountMoveUndone':
+        // A move the view did not make itself (the CLI refused it, another window).
+        if (!session.replaying) void this.moved(session.id);
         break;
       case 'turnCompleted':
         // News only when it happens, not when an opened chat replays its history.

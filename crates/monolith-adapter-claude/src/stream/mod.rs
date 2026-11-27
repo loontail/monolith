@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 mod assistant;
 mod checklist;
 pub mod extensions;
+mod failure;
 pub mod hooks;
 mod init;
 pub(crate) mod mask;
@@ -215,6 +216,15 @@ fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 
 fn u(v: &Value, key: &str) -> u64 {
     v.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// The turn this `turnFailed` payload ends was interrupted: it did not fail of anything.
+pub fn interrupted(payload: &mut Value) {
+    if let Some(p) = payload.as_object_mut() {
+        p.insert("interrupted".into(), Value::Bool(true));
+        p.remove("cause");
+        p.remove("limit");
+    }
 }
 
 /// `{input, output, cacheRead, cacheWrite}` from an API usage object.
@@ -426,6 +436,8 @@ pub struct StreamMapper {
     mcp: extensions::McpTools,
     /// The running process's hook runs (`hooks.rs`).
     hooks: hooks::HookTracker,
+    /// What the running turn ran into (`failure.rs`).
+    trouble: failure::Trouble,
 }
 
 impl StreamMapper {
@@ -463,6 +475,7 @@ impl StreamMapper {
             checklist: Vec::new(),
             mcp: extensions::McpTools::default(),
             hooks: hooks::HookTracker::default(),
+            trouble: failure::Trouble::default(),
         }
     }
 
@@ -538,6 +551,7 @@ impl StreamMapper {
         self.by_uuid.clear();
         self.uuid_order.clear();
         self.notified.clear();
+        self.trouble.clear();
         if self.compacting {
             self.compacting = false;
             out.push(self.event(ts, EventKind::CompactionFinished, json!({ "ended": reason })));

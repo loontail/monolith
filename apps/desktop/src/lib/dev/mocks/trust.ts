@@ -11,7 +11,6 @@ const TRUST_FLAGS = [
   'trust-empty',
   'trust-blocking',
   'trust-extensions',
-  'trust-updated',
   'trust-mods',
 ];
 
@@ -115,7 +114,7 @@ function trustStatus(
   const blocking = world.flags.has('trust-blocking');
   const items: TrustItem[] = world.flags.has('trust-empty')
     ? []
-    : world.flags.has('trust-extensions') || world.flags.has('trust-updated')
+    : world.flags.has('trust-extensions')
       ? extensionItems()
       : [
           item('hook', 'PreToolUse', 'node .claude/hooks/check-paths.js', '.claude\\settings.json'),
@@ -144,8 +143,7 @@ function trustStatus(
   return {
     trusted,
     fingerprint: `fp-${key}`,
-    changed: (world.flags.has('trust-changed') || world.flags.has('trust-updated')) && !trusted,
-    gateUpdated: world.flags.has('trust-updated') && !trusted,
+    changed: world.flags.has('trust-changed') && !trusted,
     blocking,
     folder: world.folders.get(key) ?? world.project(projectId)?.path ?? null,
     items,
@@ -159,7 +157,6 @@ export const trust: MockArea = {
     'trust-empty': 'a folder that runs nothing on its own',
     'trust-blocking': 'a folder with its own apiKeyHelper: chats are refused there',
     'trust-extensions': 'a folder whose skills, commands and agents run things (both sections)',
-    'trust-updated': 'trusted under an older gate: asked once more, with the note why',
     'trust-mods': 'a send in a chat whose resume loads session mods',
   },
   init: (world) => {

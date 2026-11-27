@@ -43,7 +43,7 @@ export class BranchStore {
 
   /**
    * The dialog's Branch: the new chat's id, the runtime's refusal, or null (another branch
-   * is on its way, or the trust gate opened and continues it on "Trust this folder").
+   * is on its way, or the trust gate opened and continues it on "Trust").
    */
   async branch(request: BranchRequest): Promise<Result<SessionId> | null> {
     if (this.branching) return null;
@@ -69,9 +69,11 @@ export class BranchStore {
       }
       const id = result.data.sessionId;
       const session = this.#ctx.ensure(id);
-      // Its events come on the channel of this call (as for a start): attached and running.
+      // Its events come on the channel of this call (as for a start): attached and running. It has
+      // nothing stored to read (its parents' history comes from the lineage), so the view does not wait.
       session.attached = true;
       session.running = true;
+      session.loaded = true;
       const source = this.#ctx.live.get(request.sourceId);
       if (source) session.options = branchOptions(source.options);
       // The runtime gives the branch its source's title; the first message does not rename it.

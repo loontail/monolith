@@ -219,6 +219,13 @@ describe('buttons', () => {
     expect(onclick).not.toHaveBeenCalled();
   });
 
+  it('one that waits for what it shows says so to a screen reader, without a spinner', () => {
+    const root = show(Button, { 'aria-busy': 'true', disabled: true, children: words('Who commits') });
+    const button = one(root, 'button');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(all(root, '.spinner')).toHaveLength(0);
+  });
+
   it('a running one without an icon keeps its words, which are its name, under the spinner', () => {
     const root = show(Button, { busy: true, children: words('Delete') });
     const button = one(root, 'button');
@@ -515,7 +522,7 @@ describe.each([
 
 describe('a select', () => {
   async function open(props: Record<string, unknown>): Promise<{ button: HTMLElement; menu: HTMLElement }> {
-    const root = show(Select, join({ label: 'Archive after', items: CHOICES }, props));
+    const root = show(Select, join({ label: 'Keep for', items: CHOICES }, props));
     const button = one(root, 'button');
     button.focus();
     key(button, 'Enter');
@@ -529,8 +536,8 @@ describe('a select', () => {
   };
 
   it('says what it is and what is chosen', () => {
-    const button = one(show(Select, { label: 'Archive after', items: CHOICES, value: 'b' }), 'button');
-    expect(button.getAttribute('aria-label')).toBe('Archive after: Two');
+    const button = one(show(Select, { label: 'Keep for', items: CHOICES, value: 'b' }), 'button');
+    expect(button.getAttribute('aria-label')).toBe('Keep for: Two');
     expect(button.textContent.trim()).toBe('Two');
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
     const empty = one(show(Select, { label: 'Profile', items: CHOICES, placeholder: 'Choose' }), 'button');
@@ -820,6 +827,8 @@ describe('fields', () => {
     const rows = one(show(Textarea, { rows: 3, maxHeight: 200 }), 'textarea');
     expect(rows.style.minHeight).toContain('3lh');
     expect(rows.style.maxHeight).toBe('200px');
+    const lines = one(show(Textarea, { rows: 5, maxRows: 10 }), 'textarea');
+    expect(lines.style.maxHeight).toContain('10lh');
     const bare = one(show(Textarea, { bare: true }), 'textarea');
     expect(bare.style.minHeight).toBe('');
   });

@@ -7,6 +7,7 @@
 
 import { accounts } from './accounts';
 import { activity } from './activity';
+import { agents } from './agents';
 import { app } from './app';
 import { attachments } from './attachments';
 import { branch } from './branch';
@@ -28,7 +29,6 @@ import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { mark } from './mark';
-import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
@@ -54,13 +54,13 @@ export const EN_AREAS = {
   composer,
   chat,
   session,
-  panel,
   usage,
   trust,
   policy,
   attachments,
   worktrees,
   activity,
+  agents,
   bypass,
   extensions,
   context,

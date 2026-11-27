@@ -51,6 +51,8 @@ function lineageOf(world: MockWorld, id: string): LineageLink[] {
       at: fork.at,
       kind: fork.kind,
     });
+    // A hand-off names its source only.
+    if (fork.kind === 'handOff') break;
     current = parent;
   }
   return out.reverse();

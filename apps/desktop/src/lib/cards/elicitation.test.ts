@@ -1,19 +1,21 @@
-// Elicitations from the chat's own channel (docs/design/permissions.md "The elicitation route"): the
-// server's copy, the form in the server's order, and its confirmation of a URL request.
+// Elicitations from the chat's own channel (docs/design/redesign/chat.md 2.18): the server's copy,
+// the form in the server's order, and its confirmation of an opened page in the transcript.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
+import { recordOf } from '$lib/chat/records';
 import { cardHeadline, elicitationPayload } from '$lib/cards/model';
 import { formModel } from '$lib/cards/schemaForm';
-import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
+import ElicitationCard from '$lib/components/cards/ElicitationCard.svelte';
 import { elicitationFormCard, elicitationUrlCard } from '$lib/dev/mocks/cards';
+import { Gate } from '$lib/gate.svelte';
 import type { InteractionRequest, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { sessions } from '$lib/stores';
 import { LiveSession, type CardEntry } from '$lib/stores/sessions.svelte';
 
-describe('elicitation cards', () => {
+describe('a server’s form (chat.md 2.18)', () => {
   const NOW = 1_800_000_000_000;
   const entry = (request: InteractionRequest, extra: Partial<CardEntry> = {}): CardEntry => ({
     request,
@@ -23,10 +25,9 @@ describe('elicitation cards', () => {
     ...extra,
   });
   const html = (e: CardEntry) =>
-    render(SlotHarness, { props: { component: InteractionCard, props: { entry: e } } }).body.replace(
-      /<!--[^>]*-->/g,
-      '',
-    );
+    render(SlotHarness, {
+      props: { component: ElicitationCard, props: { entry: e, gate: new Gate(0) } },
+    }).body.replace(/<!--[^>]*-->/g, '');
 
   it('shows the server’s display copy and the form in the server’s order', () => {
     const url = elicitationUrlCard('s1', NOW);
@@ -40,7 +41,9 @@ describe('elicitation cards', () => {
     expect(cardHeadline(url)).toBe('Connect your tracker account');
     const out = html(entry(url));
     expect(out).toContain('Connect your tracker account');
-    expect(out).toContain('data-elicitation-description');
+    expect(out).toContain('https://tracker.example.com/');
+    expect(out).toContain('Open');
+    expect(out).toContain('Decline');
     const form = elicitationFormCard('s1', NOW);
     expect(formModel(form.form).fields.map((f) => f.key)).toEqual(['area', 'severity', 'title']);
     expect(formModel(form.form, elicitationPayload(form).propertyOrder).fields.map((f) => f.key)).toEqual([
@@ -49,18 +52,23 @@ describe('elicitation cards', () => {
       'area',
     ]);
     const shown = html(entry(form));
-    expect(shown.indexOf('Title')).toBeLessThan(shown.indexOf('Severity'));
-    expect(shown.indexOf('Severity')).toBeLessThan(shown.indexOf('Area'));
+    expect(shown.indexOf('data-field="title"')).toBeLessThan(shown.indexOf('data-field="severity"'));
+    expect(shown.indexOf('data-field="severity"')).toBeLessThan(shown.indexOf('data-field="area"'));
+    expect(shown).toContain('Submit');
     // A hook-route card keeps its own shape.
     expect(elicitationPayload({ title: 'srv', payload: { mcpServerName: 'srv' } }).route).toBe('hook');
   });
 
-  it('an answered URL request waits for its server, then says it confirmed; completed closes', () => {
+  it('an opened page waits for its server in the transcript, then says it confirmed', () => {
     const session = new LiveSession('s-elicit');
     sessions.live.set(session.id, session);
     const url = elicitationUrlCard(session.id, NOW);
     const answered = entry(url, { status: 'answered', answeredWith: 'open-url' });
-    expect(html(answered)).toContain('Waiting for Issue Tracker to confirm');
+    expect(recordOf(answered, false, true)).toEqual({
+      kind: 'elicitation',
+      outcome: 'waiting',
+      server: 'issue-tracker',
+    });
     const raw: SessionEvent = {
       seq: 1,
       ts: 1,
@@ -76,8 +84,9 @@ describe('elicitation cards', () => {
     expect(ev).toMatchObject({ type: 'elicitationCompleted', elicitationId: 'mr-elicit-url-elicitation' });
     if (ev) sessions.cards.onEvent(session, ev);
     expect(session.parts.cards.completed.has('mr-elicit-url-elicitation')).toBe(true);
-    expect(html(answered)).toContain('Issue Tracker confirmed');
-    expect(html(entry(url, { status: 'completed' }))).toContain('Completed in your browser');
+    expect(recordOf(answered, true, true)).toMatchObject({ outcome: 'confirmed' });
+    // After the run, an opened page that was never confirmed was answered.
+    expect(recordOf(answered, false, false)).toMatchObject({ outcome: 'answered' });
     // An open card the server confirmed closes as `completed`.
     const open = elicitationUrlCard(session.id, NOW, 'mr-open');
     sessions.cards.onEvent(session, { seq: 2, ts: 2, itemId: null, type: 'cardOpened', request: open });

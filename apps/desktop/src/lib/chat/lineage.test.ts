@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { LineageLink, SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { branchMenuItem, branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
+import { branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
 import { ChatTimeline, type ChatItem } from './timeline.svelte';
 
 let seq = 0;
@@ -53,33 +53,55 @@ const section = (l: LineageLink, items: ChatItem[] = []): LineageSection => ({
 });
 
 describe('the lineage view (W3-12)', () => {
-  it('shows each parent’s history above its divider, then the Branched divider', () => {
+  it('shows each parent’s history above its Branched divider, read-only', () => {
     const parent = timeline(
       ev('userPrompt', { text: 'remember the word lantern', attachments: [] }, 'u1'),
       ev('agentText', { text: 'Noted.', messageId: 'm1', blockIndex: 0 }),
       ev('turnCompleted', { usage: { input: 1, output: 1 } }),
+      ev('userPrompt', { text: 'and now?', attachments: [] }, 'u2'),
+      ev('turnFailed', { subtype: 'error_during_execution', cause: 'overloaded', message: 'busy' }),
     );
     const rows = lineageRows([section(link('a'), []), section(link('b'), parent)]);
-    const kinds = rows.map((r) => (r.kind === 'lineage' ? `divider:${r.divider.type}` : r.kind));
-    expect(kinds[0]).toBe('divider:parent');
-    expect(kinds.at(-1)).toBe('divider:branched');
-    expect(kinds.filter((k) => k === 'divider:parent')).toHaveLength(2);
+    const kinds = rows.map((r) => (r.kind === 'divider' ? `divider:${r.divider.kind}` : r.kind));
+    expect(kinds).toEqual(['divider:branched', 'user', 'text', 'user', 'line', 'divider:branched']);
     // The parent's rows are its own items, keyed apart from the branch's.
-    const own = rows.filter((r) => r.kind !== 'lineage');
-    expect(own.length).toBeGreaterThan(1);
+    const own = rows.filter((r) => r.kind !== 'divider');
     expect(own.every((r) => r.key.startsWith('parent:b:'))).toBe(true);
     const first = own[0];
-    expect(first?.kind === 'item' && first.item.kind === 'user' && first.item.text).toBe(
-      'remember the word lantern',
-    );
+    expect(first?.kind === 'user' && first.item.text).toBe('remember the word lantern');
+    // Its last line offers nothing: Try again would go to the branch.
+    expect(own.find((r) => r.kind === 'line')).toMatchObject({ last: false });
     // Keys are unique across the view.
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
     const branched = rows.at(-1);
-    expect(branched?.kind === 'lineage' && branched.divider).toEqual({
-      type: 'branched',
+    expect(branched?.kind === 'divider' && branched.divider).toEqual({
+      kind: 'branched',
+      sessionId: 'b',
+      title: 'Chat b',
+      exists: true,
       at: 1_800_000_000_000,
     });
     expect(lineageRows([])).toEqual([]);
+  });
+
+  it('names the chat a summary came from, without any of its history (accounts-settings.md 2.11)', () => {
+    const rows = lineageRows([section(link('src', { kind: 'handOff', upToSeq: 0 }))]);
+    expect(rows.map((r) => r.kind === 'divider' && r.divider)).toEqual([
+      { kind: 'handedFrom', sessionId: 'src', title: 'Chat src', exists: true, at: 1_800_000_000_000 },
+    ]);
+  });
+
+  it('says a parent is read, or why it could not be', () => {
+    const rows = lineageRows([
+      { ...section(link('a')), loading: true },
+      { ...section(link('b')), error: 'database is locked' },
+    ]);
+    expect(rows.map((r) => r.kind === 'divider' && r.divider)).toEqual([
+      { kind: 'parent', title: 'Chat a', error: null },
+      expect.objectContaining({ kind: 'branched', sessionId: 'a' }),
+      { kind: 'parent', title: 'Chat b', error: 'database is locked' },
+      expect.objectContaining({ kind: 'branched', sessionId: 'b' }),
+    ]);
   });
 
   it('leaves the parent’s cards out: nothing here answers the parent', () => {
@@ -101,7 +123,7 @@ describe('the lineage view (W3-12)', () => {
     );
     expect(parent.some((i) => i.kind === 'card')).toBe(true);
     const rows = lineageRows([section(link('p'), parent)]);
-    expect(rows.some((r) => r.kind === 'item' && r.item.kind === 'card')).toBe(false);
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'divider']);
   });
 
   it('a branch whose lineage is not read yet shows its origin’s divider', () => {
@@ -142,20 +164,5 @@ describe('Branch from here (W3-12)', () => {
     const t = new ChatTimeline((run) => run());
     t.addLocal('not confirmed yet', []);
     expect(branchPoint(t.items, facts)).toBeNull();
-  });
-});
-
-describe('the chat menu’s Branch chat (W3-12)', () => {
-  it('is the same item in every state; it waits for a running turn and needs the runtime', () => {
-    const idle = { working: false, busy: false, starting: false };
-    expect(branchMenuItem(idle, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem(null, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem({ ...idle, working: true }, true)).toEqual({
-      disabled: true,
-      hint: 'branch.afterTurn',
-    });
-    expect(branchMenuItem({ ...idle, busy: true }, true).disabled).toBe(true);
-    expect(branchMenuItem({ ...idle, starting: true }, true).disabled).toBe(true);
-    expect(branchMenuItem(idle, false).disabled).toBe(true);
   });
 });

@@ -84,7 +84,7 @@
 
   /** The file or its selected lines, into the open chat's draft. */
   function addToMessage(): void {
-    if (!chat || !session) return;
+    if (!chat || !session || chat.session.archived) return;
     const cwd = session.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null;
     const path = mentionPath(doc.path, cwd);
     const what = selected ? rangeMention(path, selectedLines(buffer.state)) : mention(path);
@@ -151,7 +151,7 @@
       <ContextMenu.Item keys="Ctrl V" onselect={() => void paste()}>{t('file.menu.paste')}</ContextMenu.Item>
     {/if}
     {#if selected || doc.writable}<ContextMenu.Divider />{/if}
-    {#if chat && session}
+    {#if chat && session && !chat.session.archived}
       <ContextMenu.Item onselect={addToMessage}>{t('file.menu.addToMessage')}</ContextMenu.Item>
     {/if}
     {#if selected}

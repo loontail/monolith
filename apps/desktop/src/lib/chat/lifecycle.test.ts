@@ -1,13 +1,12 @@
-// W3-08: the session commands the chat menu sends, the goal chip, the withdrawn queued
-// bubble, and which lifecycle actions the menus offer.
+// W3-08: the session commands sent as the user's visible message, the goal chip, the withdrawn
+// queued bubble; C5 for every word of a chat's lifecycle.
 
 import { describe, expect, it } from 'vitest';
-import type { SessionListItem, Value } from '$lib/ipc/client';
+import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { lifecycle } from '$lib/i18n/en/lifecycle';
 import { chatEvent, type ChatEvent } from './events';
-import { cliSessionId, compactText, GOAL_CLEAR_TEXT, goalAfter, RECAP_TEXT } from './lifecycle';
-import { lifecycleActions } from './lifecycleMenu';
+import { compactText, GOAL_CLEAR_TEXT, goalAfter } from './lifecycle';
 import { ChatTimeline } from './timeline.svelte';
 
 let seq = 0;
@@ -30,41 +29,12 @@ function ev(kind: string, payload: Record<string, Value> = {}, itemId: string | 
 const events = (...list: SessionEvent[]): ChatEvent[] =>
   list.map(chatEvent).filter((e): e is ChatEvent => e !== null);
 
-function chatItem(patch: Partial<SessionListItem['session']> = {}): SessionListItem {
-  return {
-    session: {
-      id: 's1',
-      providerId: 'claude',
-      profileId: 'p',
-      projectId: 'proj',
-      worktreeId: null,
-      vendorSessions: [
-        { vendorSessionId: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e', transcriptPath: null, startedAt: 1 },
-      ],
-      title: 'Fix the build',
-      status: { state: 'idle' },
-      parentSessionId: null,
-      createdAt: 1,
-      archived: false,
-      ...patch,
-    } as SessionListItem['session'],
-    projectPath: 'C:\\src\\demo',
-    profileLabel: 'Work',
-    profileColor: '#4f9fd5',
-    lastEventAt: 1,
-    openInteractions: 0,
-    runningSubagents: 0,
-    interrupted: false,
-  } as SessionListItem;
-}
-
 describe('session commands as the user’s visible message', () => {
   it('Compact sends exactly the dialog’s text', () => {
     expect(compactText('')).toBe('/compact');
     expect(compactText('   ')).toBe('/compact');
     expect(compactText('  keep the API notes ')).toBe('/compact keep the API notes');
     expect(compactText('line one\nline two')).toBe('/compact line one\nline two');
-    expect(RECAP_TEXT).toBe('/recap');
     expect(GOAL_CLEAR_TEXT).toBe('/goal clear');
   });
 
@@ -79,15 +49,6 @@ describe('session commands as the user’s visible message', () => {
     expect(goalAfter('/goals are nice')).toBeUndefined();
     expect(goalAfter('please /goal x')).toBeUndefined();
     expect(goalAfter(`/goal ${'x'.repeat(5000)}`)?.length).toBe(4000);
-  });
-
-  it('copies the Claude Code session id, never anything else', () => {
-    expect(cliSessionId(chatItem())).toBe('0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e');
-    expect(cliSessionId(chatItem({ vendorSessions: [] }))).toBeNull();
-    const odd = chatItem({
-      vendorSessions: [{ vendorSessionId: '../x y', transcriptPath: null, startedAt: 1 }],
-    });
-    expect(cliSessionId(odd)).toBeNull();
   });
 });
 
@@ -160,43 +121,7 @@ describe('the timeline (W3-08)', () => {
   });
 });
 
-describe('the lifecycle menus', () => {
-  const ids = (list: ReturnType<typeof lifecycleActions>) => list.map((a) => a.id);
-
-  it('the chat menu has the session commands; the row menu does not', () => {
-    expect(ids(lifecycleActions(chatItem(), null, 'header'))).toEqual([
-      'recap',
-      'copyId',
-      'openFolder',
-      'export',
-      'archive',
-      'delete',
-    ]);
-    expect(ids(lifecycleActions(chatItem(), null, 'row'))).toEqual([
-      'copyId',
-      'openFolder',
-      'export',
-      'archive',
-      'delete',
-    ]);
-    // An archived chat offers Unarchive; a worktree chat's folder is W2-11's item in the header.
-    expect(ids(lifecycleActions(chatItem({ archived: true }), null, 'row'))).toContain('unarchive');
-    expect(ids(lifecycleActions(chatItem({ worktreeId: 'w1' }), null, 'header'))).not.toContain('openFolder');
-    expect(ids(lifecycleActions(chatItem({ worktreeId: 'w1' }), null, 'row'))).toContain('openFolder');
-  });
-
-  it('the session commands wait for the turn', () => {
-    const working = lifecycleActions(chatItem(), { running: true, working: true, busy: false }, 'header');
-    const recap = working.find((a) => a.id === 'recap');
-    expect(recap?.disabled).toBe(true);
-    expect(recap?.hint).toBe('lifecycle.afterTurn');
-    const idle = lifecycleActions(chatItem(), { running: true, working: false, busy: false }, 'header');
-    expect(idle.find((a) => a.id === 'recap')?.disabled).toBe(false);
-    // Nothing without a runtime; Copy session id needs an id.
-    const off = lifecycleActions(chatItem({ vendorSessions: [] }), null, 'row', false);
-    expect(off.every((a) => a.disabled)).toBe(true);
-  });
-
+describe('the lifecycle words', () => {
   it('C5: no lifecycle text offers another account', () => {
     const account = /another account|other account|switch account|move to|continue in|use account|sign in/iu;
     for (const [key, text] of Object.entries(lifecycle.strings)) expect(text, key).not.toMatch(account);

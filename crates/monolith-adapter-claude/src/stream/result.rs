@@ -15,6 +15,10 @@
 //! `startup_failure_reason` or, where it sends none (a conversation it does not know, V1
 //! F14), [`start_reason`] of the errors.
 //!
+//! A failed turn nobody interrupted says why in one word, `cause` (`failure.rs`): `limit`, `auth`,
+//! `overloaded`, `contextFull`, `modelNotFound`, `network`, `maxTurns`, `budget`, `start` or
+//! `other`; and `limit` is `{resetsAt, window}` (ms; each null when the CLI did not say).
+//!
 //! Both turn events carry what the result says about the turn beyond its outcome:
 //! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …; an `aborted_*`
 //! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
@@ -35,6 +39,7 @@
 use monolith_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
 
+use super::failure::Failed;
 use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, truncate, u, usage};
 
 /// What starts an internal diagnostic the CLI puts into `errors` (V1, spike-v1.md F5); it is
@@ -198,11 +203,17 @@ impl StreamMapper {
             if start {
                 p["startFailed"] = Value::Bool(true);
             }
-            if let Some(status) = v.get("api_error_status").filter(|x| !x.is_null()) {
+            let status = v.get("api_error_status").filter(|x| !x.is_null());
+            if let Some(status) = status {
                 p["apiErrorStatus"] = status.clone();
             }
             if aborted {
                 p["interrupted"] = Value::Bool(true);
+            } else {
+                let status = status.and_then(Value::as_i64);
+                let (cause, limit) = self.trouble.of(&Failed { subtype, start, status, message: &message });
+                p["cause"] = json!(cause);
+                p["limit"] = limit;
             }
             p["terminalReason"] = json!(terminal);
             p["queuedTurns"] = json!(queued);
@@ -252,6 +263,7 @@ impl StreamMapper {
             out.events.push(self.event(ts, EventKind::TurnCompleted, p));
         }
         self.blocks.clear();
+        self.trouble.clear();
         self.end_stream_message();
         let kind = v.get("origin").and_then(|o| s(o, "kind"));
         self.schedule_fired(kind, ts, out);
@@ -265,12 +277,14 @@ impl StreamMapper {
         let own = windows.iter().find(|w| w["window"].as_str() == window);
         let from_own = |key: &str| own.map_or(Value::Null, |w| w[key].clone());
         let utilization = info.get("utilization").filter(|u| !u.is_null()).cloned();
+        let resets_at = resets_ms(&info).or_else(|| from_own("resetsAt").as_i64());
+        self.trouble.rate_limit(s(&info, "status"), resets_at, window);
         out.events.push(self.event(
             ts,
             EventKind::RateLimitUpdated,
             json!({
                 "status": s(&info, "status"),
-                "resetsAt": resets_ms(&info).map_or_else(|| from_own("resetsAt"), |r| json!(r)),
+                "resetsAt": resets_at,
                 "utilization": utilization.unwrap_or_else(|| from_own("utilization")),
                 "rateLimitType": window,
                 "errorCode": s(&info, "errorCode"),
@@ -280,6 +294,7 @@ impl StreamMapper {
             }),
         ));
         if s(&info, "errorCode") == Some("credits_required") {
+            self.trouble.credits();
             out.events.push(Event::new(
                 self.session.clone(),
                 ts,

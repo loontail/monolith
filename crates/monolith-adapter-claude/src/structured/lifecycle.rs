@@ -76,6 +76,18 @@ impl CloseFacts {
         }
         out
     }
+
+    /// What archiving would stop (chat.md 2.15, "Stop and archive?"): `turn` (a turn, or a card
+    /// that waits), then what [`CloseFacts::held_by`] names. A control request on its way is not
+    /// work of the user's: it ends with the process, and the next start applies what it asked.
+    pub fn work(&self) -> Vec<&'static str> {
+        let held = self.held_by();
+        if !self.turn && self.open_cards == 0 {
+            return held;
+        }
+        // The CLI says it runs because of the turn.
+        std::iter::once("turn").chain(held.into_iter().filter(|h| *h != "cliBusy")).collect()
+    }
 }
 
 /// The chat's background facts at a process start or end: nothing of the last process holds.
@@ -425,12 +437,21 @@ impl ChatShared {
                     "Claude Code did not branch this chat's conversation; it stays readable, branch the original again",
                 ));
             }
+            // A move the CLI did not take (accounts-settings.md 6.6.5): nothing runs until it is
+            // undone.
+            if st.start.session.moves.last().is_some_and(|m| m.state == MoveState::Failed) {
+                return Err(policy(
+                    "continueFailed",
+                    "Claude Code did not continue this chat's conversation here; undo the move to go on",
+                ));
+            }
             (st.vendor.clone(), st.start.profile.clone())
         };
         // BT-07: `--resume` only when the conversation has a transcript; otherwise the same
         // id again with `--session-id` (a process that ended before its first message left
-        // none, and neither does a `/clear` before the next message). A branch whose own
-        // conversation has none yet forks its parent's again (W3-12).
+        // none, and neither does a `/clear` before the next message). A chat whose own
+        // conversation has none yet forks what it continues: a pending move's copy in this
+        // account (6.6.3), or a branch's parent (W3-12).
         let adapter = Arc::clone(&self.adapter);
         let resume = tokio::task::spawn_blocking(move || {
             let dir = adapter.account_config_dir(&profile)?;
@@ -440,7 +461,14 @@ impl ChatShared {
         .unwrap_or(None);
         let fork = match &resume {
             Some(_) => None,
-            None => lock(&self.state).start.session.pending_fork().map(|f| f.parent_vendor_session.clone()),
+            None => {
+                let st = lock(&self.state);
+                let s = &st.start.session;
+                match s.pending_move() {
+                    Some(m) => m.source_vendor_session.clone(),
+                    None => s.pending_fork().map(|f| f.parent_vendor_session.clone()),
+                }
+            }
         };
         let (req, trusted, ultracode, choices) = {
             let mut st = lock(&self.state);
@@ -584,6 +612,8 @@ impl ChatShared {
             tool_env,
             ..
         } = prepared;
+        // The fork continues a moved chat's conversation, not a branch's parent.
+        let moved = fork.is_some() && req.start.session.pending_move().is_some();
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
         let child = tokio::task::spawn_blocking(move || PipeChild::spawn(&config))
             .await
@@ -639,7 +669,7 @@ impl ChatShared {
             tool_env_changed: AtomicBool::new(false),
             choices: Mutex::new(choices.clone()),
             tools_epoch,
-            fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
+            fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone(), moved }),
             fork_checked: AtomicBool::new(false),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
@@ -693,8 +723,9 @@ impl ChatShared {
                 "elicitationHook": hook_route,
                 // How many extension choices this launch wrote.
                 "extensionChoices": choices.count(),
-                // W3-12: a branch's first launch forks the parent's conversation into its own.
-                "fork": fork.as_ref().map(|source| json!({ "source": source })),
+                // A fork launch: a branch's parent (W3-12), or a moved chat's conversation in
+                // this account's copy (`move`, accounts-settings.md 6.6.3).
+                "fork": fork.as_ref().map(|source| json!({ "source": source, "move": moved })),
             }),
         )];
         initial.extend(policy_events);
@@ -784,9 +815,9 @@ impl ChatShared {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
         }
-        // W3-12: what a process the init guard stopped still printed belongs to the parent's
-        // conversation, not to this chat.
-        if proc.refused_by.get() == Some(&"forkFailed") {
+        // W3-12, 6.6.5: what a process the init guard stopped still printed belongs to the
+        // source's conversation, not to this chat.
+        if matches!(proc.refused_by.get(), Some(&"forkFailed" | &"continueFailed")) {
             return;
         }
         let ts = now();
@@ -897,7 +928,7 @@ impl ChatShared {
                                     }
                                 }
                                 EventKind::TurnFailed if *failed && interrupted => {
-                                    e.payload["interrupted"] = Value::Bool(true);
+                                    crate::stream::interrupted(&mut e.payload);
                                 }
                                 _ => {}
                             }
@@ -1437,6 +1468,10 @@ impl ChatSession {
     pub async fn send_message(&self, msg: ChatMessage) -> Result<SentMessage, CoreError> {
         let MessageParts { blocks, listed: attachments, images } = message_parts(&msg)?;
         let _one = self.shared.launch_lock.lock().await;
+        // Checked under the lock: a send that waited for an archive does not start a turn in it.
+        if lock(&self.shared.state).start.session.archived {
+            return Err(policy("chatArchived", "this chat is archived; unarchive it to continue"));
+        }
         if lock(&self.shared.state).faulted {
             return Ok(SentMessage { outcome: SendOutcome::Held("internalError".into()), item_id: None });
         }
@@ -1565,6 +1600,56 @@ impl ChatSession {
         true
     }
 
+    /// Archive, on the user's click (docs/design/redesign/chat.md 2.15). One send or launch at a
+    /// time: a message on its way is sent first and then counts as the turn. Without a process, or
+    /// with one that ends already, nothing more happens; an idle one (a process still starting
+    /// included) ends quietly: its input closes, nothing is written. Work that would stop refuses
+    /// with what it is ([`CloseFacts::work`]) unless `stop`, the answer of "Stop and archive?":
+    /// then it stops as Stop does. From here on the chat takes no message (`chatArchived`) until
+    /// [`ChatSession::unarchive`].
+    pub async fn archive(&self, by: &UserAction, stop: bool) -> Result<(), Vec<&'static str>> {
+        let one = self.shared.launch_lock.lock().await;
+        let mut stops = false;
+        if let Some(proc) = self.shared.current().filter(|p| !*p.exited.borrow()) {
+            let ending = proc.stop_requested.load(Ordering::Acquire)
+                || proc.idle_exit.load(Ordering::Acquire)
+                || proc.refused.load(Ordering::Acquire);
+            if !ending {
+                let work = {
+                    let st = lock(&self.shared.state);
+                    self.shared.close_facts(&st, &proc).work()
+                };
+                if work.is_empty() {
+                    proc.stop_requested.store(true, Ordering::Release);
+                    tracing::info!(session = %self.id, by = by.command(), "archive closes an idle chat's input");
+                    self.shared.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
+                    self.shared.close_input(&proc, self.shared.options.stop_grace);
+                } else if stop {
+                    stops = true;
+                } else {
+                    return Err(work);
+                }
+            }
+        }
+        lock(&self.shared.state).start.session.archived = true;
+        drop(one);
+        if stops && let Err(e) = self.stop_process().await {
+            // A Stop the user sent meanwhile ends it as well.
+            tracing::debug!(session = %self.id, error = %e, "stop before archive");
+        }
+        Ok(())
+    }
+
+    /// Unarchive (the bar, the menu, Undo): the chat takes messages again. Nothing reaches the CLI.
+    pub fn unarchive(&self) {
+        lock(&self.shared.state).start.session.archived = false;
+    }
+
+    /// Whether the chat is archived: it takes no message.
+    pub fn archived(&self) -> bool {
+        lock(&self.shared.state).start.session.archived
+    }
+
     /// The user's click on a Git profile may have changed what the programs of this chat's folder
     /// get (docs/design/redesign/git-profiles.md 6.14). A process started with something else
     /// ends like an idle one: at once when the close predicate holds, else after its turn. The
@@ -1640,5 +1725,21 @@ mod tests {
         let tail = Tail { lines: ["x".into(), "Authorization: Bearer abcdefabcdef".into()].into_iter().collect() };
         let e = tail.excerpt().unwrap();
         assert!(!e.contains("abcdefabcdef"), "{e}");
+    }
+
+    #[test]
+    fn archive_names_the_turn_a_card_and_what_holds_the_process() {
+        let idle = CloseFacts { running: true, ..CloseFacts::default() };
+        assert!(idle.work().is_empty());
+        // A control request on its way, or a process not ready yet, is no work of the user's.
+        assert!(CloseFacts { control_requests: 1, ..idle }.work().is_empty());
+        assert!(CloseFacts::default().work().is_empty());
+        assert_eq!(CloseFacts { turn: true, cli_busy: true, ..idle }.work(), ["turn"]);
+        assert_eq!(CloseFacts { open_cards: 1, scheduled: 2, ..idle }.work(), ["turn", "schedule"]);
+        assert_eq!(
+            CloseFacts { background_tasks: 2, ambient_tasks: 1, schedule_unknown: true, ..idle }.work(),
+            ["background", "watcher", "schedule"]
+        );
+        assert_eq!(CloseFacts { cli_busy: true, ..idle }.work(), ["cliBusy"]);
     }
 }

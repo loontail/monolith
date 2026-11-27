@@ -41,6 +41,8 @@ export { default as ProfileRing } from './ProfileRing.svelte';
 export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';
 export { default as StatusLetter } from './StatusLetter.svelte';
+export { default as StepDots } from './StepDots.svelte';
+export { default as Tag } from './Tag.svelte';
 
 export { default as CodeText } from './CodeText.svelte';
 export { default as Divider } from './Divider.svelte';
@@ -57,6 +59,7 @@ export { PickControl, type PickOptions } from './pick.svelte';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';
+export { default as Lightbox } from './Lightbox.svelte';
 export { default as Window } from './Window.svelte';
 
 export { default as AddRow } from './AddRow.svelte';

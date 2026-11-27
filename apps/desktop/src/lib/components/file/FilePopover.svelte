@@ -15,11 +15,11 @@
   } from '$lib/components/ui';
   import { Copy, ExternalLink, File, FolderOpen, RotateCcw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { ExternalTarget } from '$lib/ipc/bindings';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainPlace } from '$lib/layout/title';
-  import { ui } from '$lib/stores';
+  import { lsp, ui } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { copyText, defaultAppAllows, installedApps, openWith } from '$lib/workspace/external';
   import {
@@ -32,12 +32,12 @@
     languageText,
     positionText,
     relativeOf,
+    serverRowText,
   } from '$lib/workspace/fileFacts';
   import { reopenDoc } from '$lib/workspace/files';
   import type { Indentation } from '$lib/workspace/indent';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { servedLanguage } from '$lib/workspace/lsp/languages';
-  import type { LspServer } from '$lib/workspace/lsp/server.svelte';
   import { openFile } from '$lib/workspace/open';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { filePath } from '../shell/paths';
@@ -83,6 +83,8 @@
   $effect(() => {
     if (open) {
       void installedApps().then((list) => (installed = list));
+      // What Settings says of the file's language, for the Language server row.
+      void lsp.ensure();
       const name = doc.name;
       void defaultAppAllows(name).then((ok) => (defaultApp = ok && doc.name === name));
     } else {
@@ -161,37 +163,20 @@
 
   // ---- The language server ----
 
-  const SERVER: Readonly<Record<LspServer['status'], MessageKey | null>> = {
-    starting: 'file.pop.server.starting',
-    restarting: 'file.pop.server.starting',
-    running: null,
-    crashed: 'file.pop.server.stopped',
-    failed: 'file.pop.server.stopped',
-    stopped: 'file.pop.server.stopped',
-  };
-
   let clients = $derived(activeLsp.clients);
   let entry = $derived(clients?.entryKeyOf(doc.key) ?? null);
   let served = $derived(clients?.stateOf(doc.key) ?? null);
   let server = $derived(served?.kind === 'server' ? served.server : null);
-  let serverText = $derived.by((): string | null => {
-    if (clients?.isOff(doc.name)) return t('file.pop.server.off');
-    if (!served) return null;
-    if (server) {
-      const key = SERVER[server.status];
-      return key ? t(key) : server.name;
-    }
-    switch (served.kind) {
-      case 'checking':
-        return t('file.pop.server.starting');
-      case 'untrusted':
-        return t('file.pop.server.untrusted');
-      case 'notConfigured':
-        return t('file.pop.server.missing');
-      default:
-        return t('file.pop.server.stopped');
-    }
-  });
+  /** The catalog's language of the file, and what the manager says of it (Settings). */
+  let catalogLanguage = $derived(servedLanguage(doc.name)?.language ?? null);
+  let view = $derived(catalogLanguage ? lsp.language(catalogLanguage) : null);
+  let serverText = $derived(serverRowText(view, served));
+
+  /** Settings, Editor and terminal, at the file's language. */
+  function languageSettings(): void {
+    open = false;
+    ui.openSettings('editor', catalogLanguage ? { row: catalogLanguage } : null);
+  }
 
   // ---- Where else ----
 
@@ -318,18 +303,18 @@
           {@const key = entry}
           <ActionRow
             label={t('file.pop.trust')}
-            onclick={() => {
+            onclick={(e) => {
               open = false;
-              clients?.trust(key);
+              clients?.trust(key, e);
             }}
           />
-        {:else if entry && served?.kind === 'declined'}
+        {:else if entry && served?.kind === 'needsReview'}
           {@const key = entry}
           <ActionRow
-            label={t('file.pop.start')}
+            label={t('file.pop.review')}
             onclick={() => {
               open = false;
-              clients?.ask(key);
+              activeLsp.reviewing = key;
             }}
           />
         {:else if entry && served?.kind === 'error'}
@@ -341,16 +326,10 @@
               void clients?.restart(key, e);
             }}
           />
+        {:else if view?.state === 'notInstalled' || served?.kind === 'notConfigured'}
+          <ActionRow label={t('file.pop.install')} onclick={languageSettings} />
         {:else}
-          <ActionRow
-            label={t('file.pop.install')}
-            onclick={() => {
-              open = false;
-              // At the language's row (files-editor.md 2.14).
-              const row = servedLanguage(doc.name)?.language;
-              ui.openSettings('editor', row ? { row } : null);
-            }}
-          />
+          <ActionRow label={t('file.pop.settings')} onclick={languageSettings} />
         {/if}
       </div>
     {:else}
@@ -508,8 +487,12 @@
           {/if}
         </CardList>
       {:else if doc.stat}
+        <!-- What the viewer knows of the file; rows without a value are absent. -->
         <CardList>
           <KeyValueRow name={t('file.pop.type')} value={kindText(doc.stat.kind)} />
+          {#each doc.facts as fact (fact.key)}
+            <KeyValueRow name={t(fact.key)} value={fact.value} data-fact={fact.key} />
+          {/each}
           <KeyValueRow name={t('file.pop.size')} value={formatBytes(doc.stat.size)} />
         </CardList>
       {/if}

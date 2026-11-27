@@ -10,6 +10,7 @@ export const SETTINGS_SECTIONS = [
   'keyboard',
   'aiAccounts',
   'gitProfiles',
+  'browserProfiles',
   'projects',
   'tools',
   'permissions',

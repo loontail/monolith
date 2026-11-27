@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { ChatTimeline, type ChatItem } from '$lib/chat/timeline.svelte';
 import { chatEvent } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
+import { notConnected } from '$lib/runtime';
 import type { SessionEvent } from '$lib/runtime/types';
+import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { hitRanges, revealKey, type RevealTarget } from './reveal';
 
 const item = (kind: ChatItem['kind'], key: string, extra: object = {}) =>
@@ -57,6 +59,13 @@ describe('the row of what was found', () => {
     // A turn without a text: its end.
     expect(revealKey(items, answer(11, 'resize'))).toBe('turn:11');
     expect(revealKey(items, answer(12, 'resize'))).toBeNull();
+  });
+
+  it('is of its own turn: the turn before ends where it failed or was stopped', () => {
+    const before = item('text', 'text:a', { text: 'The resize first.' });
+    const rest = [item('tool', 'tool:b'), item('turn', 'turn:5')];
+    expect(revealKey([before, item('failed', 'failed:3'), ...rest], answer(5, 'resize'))).toBe('turn:5');
+    expect(revealKey([before, item('stopped', 'stopped:3'), ...rest], answer(5, 'resize'))).toBe('turn:5');
   });
 
   it('has the keys of a conversation that is read from the store', () => {
@@ -129,5 +138,23 @@ describe('the words of what was found', () => {
     expect(hitRanges(root('<p>text</p>'), [{ text: 'text', hit: false }])).toEqual([]);
     expect(hitRanges(root('<p>text</p>'), [{ text: 'other', hit: true }])).toEqual([]);
     expect(hitRanges(root(''), [])).toEqual([]);
+  });
+});
+
+describe('what a chat is asked to show', () => {
+  it('is the words Search found until the transcript has their row, or a call by its key', () => {
+    const hooks = { reloadSessions: async () => {}, patchSession: () => {}, projectOf: () => 'p1' };
+    const store = new SessionsStore(
+      () => notConnected,
+      hooks,
+      (run) => run(),
+    );
+    const found = answer(7, 'resize');
+    store.reveal('s1', found);
+    expect(store.revealing).toEqual({ id: 's1', target: found });
+    // A panel's call goes to the chat's view, as the call at the top it runs in.
+    store.reveal('s1', { key: 'tool:1' });
+    expect(store.get('s1')?.parts.view.reveal).toMatchObject({ key: 'tool:1' });
+    expect(store.revealing).toEqual({ id: 's1', target: found });
   });
 });

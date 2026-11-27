@@ -1,31 +1,34 @@
 // W3-01c: workflows, schedules and the checklist (docs/design/activity.md "Workflows,
 // schedules and the checklist"). A Workflow call's plan comes from its input's literal
-// `meta` only; its card is the card-variant registry's Workflow body (name, planned phases,
-// the usage caution, the Ultracode note) with the runtime's own options, answered only on a
-// click; a workflow run and a cron appear in the Activity tab and on their rows; "Ask to
-// cancel" only fills the draft; the checklist keeps the task tools' ids, and its section
-// says where the account's switch is when it is off.
+// `meta` only; its permission card (chat.md 2.13) shows the name and the planned phases with the
+// runtime's own options, answered only on a click; a workflow run and a cron appear in the
+// Agents panel and on their rows; "Cancel this schedule" asks Claude in the user's own message,
+// on the click only; the checklist keeps the task tools' ids, and its line above the composer
+// stays away while the setting Checklist is off.
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { cardHeadline, cardKind, cardVariant } from '$lib/cards/model';
+import { askKind } from '$lib/cards/decision';
+import { cardHeadline, cardKind } from '$lib/cards/model';
 import { chatEvent, todosOf, type ChatEvent } from '$lib/chat/events';
-import { formatClock } from '$lib/chat/format';
+import { formatClock, formatMoment } from '$lib/chat/format';
 import type { ToolItem } from '$lib/chat/timeline.svelte';
-import ActivityLine from '$lib/components/activity/ActivityLine.svelte';
-import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
-import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
-import { CARD_VARIANTS } from '$lib/components/cards/variants';
-import ToolRow from '$lib/components/chat/rows/ToolRow.svelte';
-import { en } from '$lib/i18n/en';
+import TodoLine from '$lib/components/chat/dock/TodoLine.svelte';
+import AgentList from '$lib/components/agents/AgentList.svelte';
+import AgentView from '$lib/components/agents/AgentView.svelte';
+import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
+import { Gate } from '$lib/gate.svelte';
+import StepRow from '$lib/components/chat/rows/StepRow.svelte';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { sessions } from '$lib/stores';
+import { sessions, settings } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
+import { CANCEL_ASKED_MS } from '$lib/stores/activity.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import { cancelMessage, jobCall, scheduleWords, withCancelMessage } from './schedule';
+import { agentsView } from '$lib/agents/model';
+import { cancelMessage, jobCall, scheduleWords } from './schedule';
 import { MAX_PHASES, workflowPlan } from './workflow';
 
 const SCRIPT = `// Written by Claude for this task.
@@ -57,6 +60,7 @@ function ev(kind: string, payload: Record<string, Value> = {}): SessionEvent {
 const textOf = (html: string): string =>
   html
     .replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/\s(?:class|style)="[^"]*"/gu, '')
     .replace(/<[^>]+>/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
@@ -250,7 +254,13 @@ const workflowRequest = (over: Partial<InteractionRequest> = {}): InteractionReq
   itemId: null,
   kind: { type: 'permission' },
   title: 'Workflow',
-  payload: { toolName: 'Workflow', toolInput: { script: SCRIPT }, toolUseId: 'wf1', route: 'canUseTool' },
+  payload: {
+    toolName: 'Workflow',
+    toolKind: 'workflow',
+    toolInput: { script: SCRIPT },
+    toolUseId: 'wf1',
+    route: 'canUseTool',
+  },
   options: [
     { id: 'allow-once', label: 'Once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
     {
@@ -274,45 +284,41 @@ const entry = (request: InteractionRequest): CardEntry => ({
   error: null,
 });
 
-describe('the Workflow card (card-variant registry)', () => {
-  it('is a permission card with a body of its own, keyed by the tool', () => {
+describe('the Workflow card', () => {
+  const card = (e: CardEntry) =>
+    render(SlotHarness, { props: { component: PermissionCard, props: { entry: e, gate: new Gate(0) } } })
+      .body;
+
+  it('is a permission card that asks to run the workflow', () => {
     const request = workflowRequest();
     expect(cardKind(request.kind)).toBe('permission');
-    expect(cardVariant(request)).toBe('workflow');
-    expect(cardVariant({ ...request, payload: { toolName: 'Bash', toolInput: {} } })).toBe('permission');
-    expect(cardVariant({ ...request, kind: { type: 'question' } })).toBe('question');
-    expect(en[CARD_VARIANTS.workflow.label]).toBe('Workflow');
-    expect(CARD_VARIANTS.workflow.body).toBeTypeOf('function');
-    // Without the CLI's own sentence, the title is the workflow's name.
+    expect(askKind(request)).toBe('workflow');
+    expect(askKind({ ...request, payload: { toolName: 'Bash', toolKind: 'bash', toolInput: {} } })).toBe(
+      'bash',
+    );
+    // The Inbox names it by the workflow.
     expect(cardHeadline(request)).toBe('audit-routes');
   });
 
-  it('shows the name, the planned phases, the caution and the runtime’s options', () => {
-    const html = render(SlotHarness, {
-      props: { component: InteractionCard, props: { entry: entry(workflowRequest()) } },
-    }).body;
+  it('shows the name, the planned phases as rows and the runtime’s options', () => {
+    const html = card(entry(workflowRequest()));
     const text = textOf(html);
+    expect(text).toContain('Run this workflow?');
     expect(text).toContain('audit-routes');
     expect(text).toContain('Audit every route handler for missing auth checks');
     expect(html).toContain('data-workflow-phases');
-    expect(text).toMatch(/1 Discover → 2 Audit → 3 Verify/u);
-    expect(text).toContain('can use much more of your plan’s usage');
-    // Ultracode is off for this chat: no note.
-    expect(html).not.toContain('data-workflow-ultracode');
-    for (const label of ['Once', 'Always', 'Deny']) expect(text).toContain(label);
+    expect(text).toMatch(/Planned phases[\s\S]*Discover Audit Verify/u);
+    for (const label of ['Allow once', 'Deny']) expect(text).toContain(label);
     // A saved workflow by name: the card says it does not know the phases.
-    const named = render(SlotHarness, {
-      props: {
-        component: InteractionCard,
-        props: {
-          entry: entry(
-            workflowRequest({ payload: { toolName: 'Workflow', toolInput: { name: 'docs-sweep' } } }),
-          ),
-        },
-      },
-    }).body;
-    expect(textOf(named)).toContain('The request does not list its phases.');
-    expect(textOf(named)).toContain('Runs the saved or built-in workflow “docs-sweep”.');
+    const named = card(
+      entry(
+        workflowRequest({
+          payload: { toolName: 'Workflow', toolKind: 'workflow', toolInput: { name: 'docs-sweep' } },
+        }),
+      ),
+    );
+    expect(textOf(named)).toContain('The request does not list its phases');
+    expect(textOf(named)).toContain('The saved workflow docs-sweep');
   });
 
   it('answers only on a click: opening and showing it writes nothing', async () => {
@@ -322,46 +328,39 @@ describe('the Workflow card (card-variant registry)', () => {
     ]);
     emit([ev('interactionOpened', { request: workflowRequest() as unknown as Value })]);
     expect(session.openCards.map((c) => c.request.id)).toEqual(['r-wf']);
-    render(SlotHarness, {
-      props: { component: InteractionCard, props: { entry: session.openCards[0], focus: true } },
-    });
+    const first = session.openCards[0];
+    if (first) card(first);
     expect(calls).toEqual([]);
-  });
-
-  it('notes Ultracode while it is on for the chat', async () => {
-    const { session, emit } = await opened([ev('processStarted', { pid: 1 })]);
-    session.options = { ...session.options, ultracode: true };
-    emit([ev('interactionOpened', { request: workflowRequest() as unknown as Value })]);
-    // The card reads its chat from the global store; here the chat is in its own store.
-    const get = vi.spyOn(sessions, 'get').mockImplementation(() => session);
-    try {
-      const html = render(SlotHarness, {
-        props: { component: InteractionCard, props: { entry: session.openCards[0] } },
-      }).body;
-      expect(html).toContain('data-workflow-ultracode');
-      expect(textOf(html)).toContain('Ultracode is on for this chat');
-    } finally {
-      get.mockRestore();
-    }
   });
 });
 
-describe('a workflow and a cron appear (Activity tab and rows)', () => {
-  it('lists the workflow with its planned phases, the cron and the wakeup, and the checklist', async () => {
+describe('a workflow and a cron appear (Agents panel and rows)', () => {
+  it('lists the workflow with its planned phases, the cron and the wakeup', async () => {
     const { session } = await opened(work());
-    const html = render(ActivityTab, { props: { session, cwd: null } }).body;
-    const text = textOf(html);
-    expect(text).toContain('1 workflow · 2 scheduled');
-    expect(html).toMatch(/data-task-row="w1"[^>]*data-kind="workflow"/u);
-    expect(text).toContain('Workflow audit-routes');
-    expect(text).toContain('Planned phases: Discover → Audit → Verify');
-    expect(text).toContain(`Every 5 minutes Ask to cancel next ${formatClock(NOW + 300_000)}`);
-    expect(text).toContain('“Check the deploy”');
-    expect(text).toContain(`Wakeup Ask to cancel at ${formatClock(NOW + 600_000)}`);
-    expect(text).toContain('Checklist 1/3');
-    expect(html).toMatch(/data-todo-id="2"[^>]*data-todo-status="in_progress"/u);
-    expect(text).toContain('#2 Fixing the bug');
-    expect(text).toContain('#3 Run the tests');
+    const view = agentsView(session);
+    const list = textOf(
+      render(AgentList, { props: { view, marked: new Set<string>(), onopen: () => {} } }).body,
+    );
+    expect(list).toContain('Working Audit every route handler for missing auth checks');
+    expect(list).toContain(`Background Check the deploy ${formatMoment(NOW + 300_000)}`);
+    expect(list).toContain(`the build runs ${formatMoment(NOW + 600_000)}`);
+    const node = view.find('w1');
+    if (node?.type !== 'agent') throw new Error('no workflow');
+    expect(node).toMatchObject({
+      kind: 'workflow',
+      title: 'Audit every route handler for missing auth checks',
+    });
+    const one = render(AgentView, {
+      props: { node, view, session, cwd: null, onback: () => {}, onopen: () => {} },
+    }).body;
+    const text = textOf(one);
+    expect(text).toContain('Workflow');
+    expect(text).toContain('Phases Discover Audit Verify');
+    expect(text).toContain('Task Audit every route handler for missing auth checks');
+    // A workflow has no model, and no steps while no frame came under its call.
+    expect(text).not.toContain('Model');
+    expect(text).not.toContain('Steps');
+    expect(text).toContain('Stop this workflow');
   });
 
   it('the Workflow row follows its run; the cron row says when it fires next', async () => {
@@ -373,21 +372,23 @@ describe('a workflow and a cron appear (Activity tab and rows)', () => {
       .mockImplementation((id) => session.parts.activity.schedule.find((j) => j.toolUseId === id) ?? null);
     try {
       emit([ev('taskProgress', { taskId: 'w1', usage: { tokens: 9100, toolUses: 3, durationMs: 31_000 } })]);
-      const wf = render(ToolRow, {
-        props: { tool: session.timeline.get('wf1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(wf)).toMatch(
-        /Started workflow audit-routes · running in background · 3 tools · 9\.1k tokens/u,
-      );
-      const cron = render(ToolRow, {
-        props: { tool: session.timeline.get('c1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(cron)).toContain(`next ${formatClock(NOW + 300_000)}`);
+      const row = (key: string) =>
+        textOf(
+          render(StepRow, {
+            props: {
+              step: { kind: 'call', key, item: session.timeline.get(key) as ToolItem },
+              cwd: null,
+              open: false,
+              onToggle: () => {},
+            },
+          }).body,
+        );
+      // What came of it in a word; the counts are the Agents panel's.
+      expect(row('wf1')).toMatch(/Started workflow audit-routes running/u);
+      expect(row('wf1')).not.toContain('tokens');
+      expect(row('c1')).toContain(`next ${formatClock(NOW + 300_000)}`);
       emit([ev('taskEnded', { taskId: 'w1', toolUseId: 'wf1', status: 'completed', summary: 'done' })]);
-      const ended = render(ToolRow, {
-        props: { tool: session.timeline.get('wf1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(ended)).toContain('Done');
+      expect(row('wf1')).toContain('finished');
       expect(store.get('s1')).toBe(session);
     } finally {
       owner.mockRestore();
@@ -395,38 +396,92 @@ describe('a workflow and a cron appear (Activity tab and rows)', () => {
     }
   });
 
-  it('the workflow’s Stop asks first, then writes stop_task on the click', async () => {
+  it('the workflow’s Stop writes stop_task on the click, and nothing before it', async () => {
     const { store, session, calls } = await opened(work());
-    expect(await store.activity.stopFromRow(session, 'w1')).toBe('asked');
-    expect(textOf(render(ActivityTab, { props: { session, cwd: null } }).body)).toContain(
-      'Stop this workflow? The results it saved stay.',
-    );
     expect(calls).toEqual([]);
-    expect(await store.activity.stopFromRow(session, 'w1', true)).toBe('sent');
+    expect(await store.activity.stopMany(session, ['w1'])).toEqual({ sent: 1, failed: 0, error: null });
     expect(calls).toEqual(['stopTask:w1']);
+    expect(agentsView(session).find('w1')).toMatchObject({ stopping: true });
   });
 });
 
-describe('"Ask to cancel" only fills the draft', () => {
-  it('puts a message for Claude in the composer and sends nothing', async () => {
-    const { store, session, calls } = await opened(work());
+describe('"Cancel this schedule" asks Claude as the user', () => {
+  it('sends a message for Claude on the click, then waits for the job to go', async () => {
+    const { store, session, calls, emit } = await opened(work());
     const [cron, wakeup] = session.parts.activity.schedule;
     if (!cron || !wakeup) throw new Error('no jobs');
-    const message = store.activity.askToCancel(session, cron);
-    expect(message).toBe('Please cancel the scheduled job cron_ab12 (every 5 minutes, “Check the deploy”).');
-    expect(session.draft).toBe(message);
     expect(calls).toEqual([]);
-    // Twice: the message is there once.
-    store.activity.askToCancel(session, cron);
-    expect(session.draft).toBe(message);
-    // What the user typed stays; the wakeup's message follows it.
-    session.draft = 'Also: ';
-    const second = store.activity.askToCancel(session, wakeup);
-    expect(second).toBe(
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+    expect(calls).toEqual(['send']);
+    const sent = session.timeline.lastUserMessage();
+    expect(sent?.text).toBe(
+      'Please cancel the scheduled job cron_ab12 (every 5 minutes, “Check the deploy”).',
+    );
+    expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+    // Asked once: a second click sends nothing.
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+    expect(calls).toEqual(['send']);
+    // The job is gone: nothing waits for it any more.
+    emit([
+      ev('scheduleChanged', { jobs: [{ id: 'wakeup:k1', source: 'wakeup', toolUseId: 'k1' }], reason: 'x' }),
+    ]);
+    expect(session.parts.activity.askedToCancel.size).toBe(0);
+    // The wakeup names when it fires and what it was for.
+    expect(await store.activity.cancelSchedule(session, wakeup)).toBe(true);
+    expect(session.timeline.lastUserMessage()?.text).toBe(
       `Please cancel the wakeup you scheduled at ${formatClock(NOW + 600_000)} (“the build runs”) and do not schedule another one.`,
     );
-    expect(session.draft).toBe(`Also:\n\n${second}`);
-    expect(calls).toEqual([]);
+    // Without a process nothing fires: nothing is sent.
+    emit([ev('processExited', { exitCode: 0 })]);
+    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+    expect(calls).toEqual(['send', 'send']);
+  });
+
+  it('asks again on a click once a minute passed and the job is still there', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, calls } = await opened(work());
+      const [cron] = session.parts.activity.schedule;
+      if (!cron) throw new Error('no job');
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      vi.advanceTimersByTime(CANCEL_ASKED_MS - 1);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+      vi.advanceTimersByTime(2);
+      // Claude did not cancel it: the button works again, and the click asks again.
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(false);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      expect(calls).toEqual(['send', 'send']);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a refused send leaves the job as it was; a later ask keeps its own minute', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, rt } = await opened(work());
+      const [cron] = session.parts.activity.schedule;
+      if (!cron) throw new Error('no job');
+      const send = rt.sessions.send;
+      rt.sessions.send = vi.fn(async () => ({
+        status: 'error' as const,
+        error: { kind: 'refused' as const, code: 'busy', message: 'busy' },
+      }));
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+      expect(session.parts.activity.askedToCancel.size).toBe(0);
+      rt.sessions.send = send;
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      // The refused ask's minute ends; the later one's goes on.
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2 + 1);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('builds its words from the job and its call', () => {
@@ -443,7 +498,6 @@ describe('"Ask to cancel" only fills the draft', () => {
     expect(call).toEqual({ prompt: null, cron: null });
     expect(cancelMessage(job, call, String)).toBe('Please cancel the scheduled job x1.');
     expect(scheduleWords({ humanSchedule: 'every weekday at 9:00' })).toBe('Every weekday at 9:00');
-    expect(withCancelMessage('  ', 'M')).toBe('M');
   });
 });
 
@@ -462,16 +516,28 @@ describe('Claude’s checklist (task tools)', () => {
     expect(legacy.source).toBe('todo');
   });
 
-  it('replaces the sticky card with a chip on the activity line that expands the list', async () => {
+  it('is one line above the composer: what is done now, and how far it is', async () => {
     const { session } = await opened(work());
-    let html = render(ActivityLine, { props: { session, cwd: null } }).body;
-    expect(textOf(html)).toContain('Checklist 1/3');
+    const html = render(TodoLine, { props: { session } }).body;
+    expect(html).toContain('data-todo-line');
+    expect(textOf(html)).toContain('Fixing the bug');
+    expect(textOf(html)).not.toContain('Run the tests');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('data-activity-checklist-open');
-    session.parts.activity.checklistOpen = true;
-    html = render(ActivityLine, { props: { session, cwd: null } }).body;
-    expect(html).toContain('data-activity-checklist-open');
-    expect(textOf(html)).toContain('#2 Fixing the bug');
+    expect(html).toContain('aria-valuenow="33');
+  });
+
+  it('never stands above the composer while the setting Checklist is off', async () => {
+    const { session } = await opened(work());
+    const get = settings.get.bind(settings);
+    const off = vi
+      .spyOn(settings, 'get')
+      .mockImplementation(((key) => (key === 'chat.checklist' ? false : get(key))) as typeof settings.get);
+    try {
+      expect(render(TodoLine, { props: { session } }).body).not.toContain('data-todo-line');
+    } finally {
+      off.mockRestore();
+    }
+    expect(render(TodoLine, { props: { session } }).body).toContain('data-todo-line');
   });
 
   it('records whether the process started with the task tools', async () => {

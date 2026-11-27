@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { applyPlan, bufferChanges, type EditHost, type Resolved, planEdit } from './edits';
+import { placesOf } from './features';
 import { servedLanguage } from './languages';
 import { displayOf, itemOf, ProblemsStore } from './problems.svelte';
 import { applyTextEdits, lineStarts, offsetAt, ResponseError } from './protocol';
@@ -339,5 +340,60 @@ describe('problems', () => {
     ).toHaveLength(2001);
     expect(displayOf('file:///C:/proj/src/a.rs', 'C:\\proj')).toBe('src\\a.rs');
     expect(displayOf('file:///C:/elsewhere/a.rs', 'C:\\proj')).toBe('C:\\elsewhere\\a.rs');
+  });
+});
+
+// ---- References ----
+
+describe('references', () => {
+  const at = (line: number, from: number, toLine: number, to: number) => ({
+    start: { line, character: from },
+    end: { line: toLine, character: to },
+  });
+
+  it('are the places in the folder’s roots, in the server’s order, each file resolved once', async () => {
+    const asked: string[] = [];
+    const resolve = async (uri: string): Promise<TabTarget | null> => {
+      asked.push(uri);
+      const path = uriPath(uri);
+      if (!path || !within('C:\\proj', path)) return null;
+      return {
+        scope: { kind: 'project', id: 'p' },
+        base: 'C:\\proj',
+        path: path.slice('C:\\proj\\'.length).replaceAll('\\', '/'),
+      };
+    };
+    const places = await placesOf(
+      [
+        { uri: 'file:///C:/proj/src/lib.rs', range: at(1, 3, 1, 9) },
+        // Outside the folder's roots: the guard does not resolve it.
+        { uri: 'file:///C:/elsewhere/x.rs', range: at(0, 0, 0, 1) },
+        { uri: 'file:///C:/proj/main.rs', range: at(0, 12, 0, 18) },
+        { uri: 'file:///C:/proj/src/lib.rs', range: at(0, 7, 0, 13) },
+        // Over two lines: only its start column is kept.
+        { uri: 'file:///C:/proj/main.rs', range: at(4, 2, 5, 1) },
+      ],
+      resolve,
+    );
+    expect(places.map((p) => [p.target.path, p.line, p.columns])).toEqual([
+      ['src/lib.rs', 2, [3, 9]],
+      ['main.rs', 1, [12, 18]],
+      ['src/lib.rs', 1, [7, 13]],
+      ['main.rs', 5, [2, 2]],
+    ]);
+    expect(asked).toEqual([
+      'file:///C:/proj/src/lib.rs',
+      'file:///C:/elsewhere/x.rs',
+      'file:///C:/proj/main.rs',
+    ]);
+  });
+
+  it('are listed up to 2000', async () => {
+    const many = Array.from({ length: 2500 }, (_, i) => ({
+      uri: 'file:///C:/proj/a.rs',
+      range: at(i, 0, i, 1),
+    }));
+    const target: TabTarget = { scope: { kind: 'project', id: 'p' }, base: 'C:\\proj', path: 'a.rs' };
+    expect(await placesOf(many, async () => target)).toHaveLength(2000);
   });
 });

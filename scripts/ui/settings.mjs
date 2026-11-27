@@ -655,7 +655,7 @@ export const scenes = {
     await page.locator("[data-trust-revoke]").click();
     await page.locator('[data-project-trust="untrusted"]').waitFor();
     await pressIn(page, row, "Review");
-    await page.getByRole("button", { name: "Trust this folder" }).click();
+    await page.getByRole("button", { name: "Trust", exact: true }).click();
     await page.locator('[data-project-trust="trusted"]').waitFor();
     if (!(await isOpen(page)))
       throw new Error("the trust dialog closed the window");
@@ -940,7 +940,7 @@ export const scenes = {
   "settings-editor-crashed": mock(
     "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs,lang-crashed",
     async (page) => {
-      await page.locator("[data-lsp-crashed]").waitFor({ timeout: 20_000 });
+      await page.locator('[data-file-strip="serverStopped"]').waitFor({ timeout: 20_000 });
       await openSettings(page, "Editor and terminal");
       await says(page, language("rust"), "Stopped after 2 crashes");
       await pause(page, 200);
