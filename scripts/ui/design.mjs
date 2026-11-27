@@ -9,7 +9,7 @@
 // Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
 // what it must be; the runner captures what is on screen then.
 
-import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
+import { hiddenFocus, lowContrast, moving } from '../lib/ui-checks.mjs';
 import layerScenes from './layers.mjs';
 import { readNames } from './names.mjs';
 import { checkFit, checkSizes, GALLERY_SIZES, MENU_SIZES } from './sizes.mjs';
@@ -545,19 +545,13 @@ async function targets(page, tools) {
 
 async function motionOff(page, tools) {
   await openGallery(page, tools, '', { reducedMotion: 'reduce' });
-  const moving = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) => a.playState === 'running')
-      .map((a) => `${a.effect?.target?.className ?? ''}: ${a.animationName ?? a.transitionProperty ?? 'animation'}`),
-  );
   // A spinner stands still with its quarter lit.
   const lit = await page.evaluate(() => {
     const ring = document.querySelector('[data-measure="spinner-16"] span');
     const style = getComputedStyle(ring);
     return style.transform === 'none' && style.borderTopColor !== style.borderBottomColor;
   });
-  fail('reduced motion', [...moving.map((m) => `still moves: ${m}`), ...(lit ? [] : ['a spinner is not lit'])]);
+  fail('reduced motion', [...(await moving(page)), ...(lit ? [] : ['a spinner is not lit'])]);
 }
 
 /**

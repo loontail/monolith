@@ -19,6 +19,10 @@
 //   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
 //   ... --focus   (lists controls whose keyboard focus cannot be seen)
 //   ... --a11y   (fails on what axe-core finds of serious or critical impact)
+//   ... --media=forced-colors[-light|-dark],reduced-motion,contrast-more   (every capture under
+//       these media features: Windows high contrast, with Windows light or dark; less motion;
+//       more contrast)
+//   ... --scale=<n>   (every capture on a display scaled by n, 2 for 200 %)
 //
 // Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
@@ -48,7 +52,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 import { buildUi, serve } from './lib/ui-build.mjs';
-import { axeFindings, hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
+import { axeFindings, hiddenFocus, lowContrast, moving, smallText } from './lib/ui-checks.mjs';
 import { fileName, shootCompare, writeCompare } from './ui/compare.mjs';
 import { CLOCK, WINDOW } from './ui/reference.mjs';
 import { loadScenes } from './ui/scenes.mjs';
@@ -81,6 +85,29 @@ const checkFocus = args.includes('--focus');
 /** axe-core's engine, read once (a devDependency of the desktop app). */
 const axeSource = args.includes('--a11y') ? readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') : null;
 
+/** The media features of --media, as Playwright emulates them. */
+const MEDIA = {
+  'forced-colors': { forcedColors: 'active' },
+  'forced-colors-light': { forcedColors: 'active', colorScheme: 'light' },
+  'forced-colors-dark': { forcedColors: 'active', colorScheme: 'dark' },
+  'reduced-motion': { reducedMotion: 'reduce' },
+  'contrast-more': { contrast: 'more' },
+};
+const media = {};
+for (const name of option('media')?.split(',') ?? []) {
+  if (!MEDIA[name]) {
+    console.error(`ui-snapshot: --media knows ${Object.keys(MEDIA).join(', ')}, not ${name}`);
+    process.exit(2);
+  }
+  Object.assign(media, MEDIA[name]);
+}
+/** The display's scaling of every capture (--scale=2 for 200 %); 0 leaves it as it is. */
+const displayScale = Number(option('scale') ?? 0);
+if (!(displayScale >= 0 && displayScale <= 4)) {
+  console.error('ui-snapshot: --scale is a number from 0 to 4');
+  process.exit(2);
+}
+
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
   const match = /^--(click|hover|press|type|select)=(.*)$/s.exec(a);
@@ -90,8 +117,8 @@ const actions = args.flatMap((a) => {
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it. */
-async function emulateSize(page, width, height, scale = 0) {
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it (or takes --scale). */
+async function emulateSize(page, width, height, scale = displayScale) {
   // A browser of our own (--launch) is simply resized.
   if (launch && scale === 0) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
@@ -243,6 +270,9 @@ try {
     const flags = mocks && lookFlags ? `${mocks},${lookFlags}` : mocks;
     if (flags?.split(',').includes('narrow')) await emulateSize(page, 900, 560);
     else if (ref) await emulateSize(page, WINDOW.width, WINDOW.height);
+    else if (displayScale > 0 && launch) await emulateSize(page, 1280, 820);
+    // A scene that emulates media of its own (design:*) sets them again.
+    if (Object.keys(media).length > 0) await page.emulateMedia(media);
     const target = new URL(home);
     if (flags) target.searchParams.set('devMocks', flags);
     if (page.url() !== target.href)
@@ -318,6 +348,7 @@ try {
     }
     if (sizes) fail(name, 'sizes', await checkSizes(page, sizes));
     fail(name, 'text under 12 px', await smallText(page));
+    if (media.reducedMotion) fail(name, 'reduced motion', await moving(page));
     if (checkContrast)
       for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${name}: ${line}`);
     if (axeSource) fail(name, 'accessibility (axe, serious and critical)', await axeFindings(page, axeSource));
