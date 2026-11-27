@@ -1,6 +1,6 @@
 // The rows of General that are settings and nothing else (docs/design/redesign/accounts-settings.md
 // 2.2): the groups "Notify when", "Chats" and "Git", in their order. A row is here once its effect
-// is: "Pull" and "Fetch in the background" come with the Git area.
+// is: Pull is what the Git area's Pull does (git.md 6.4), Fetch in the background its fetcher (6.14).
 
 import type { SettingKey } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -92,4 +92,21 @@ export const CHAT_ROWS: readonly GeneralRow[] = [
   },
 ];
 
-export const GIT_ROWS: readonly GeneralRow[] = [];
+export const GIT_ROWS: readonly GeneralRow[] = [
+  choice({
+    kind: 'segmented',
+    row: 'git-pull',
+    setting: 'git.pull',
+    label: 'settings.general.pull',
+    items: [
+      { value: 'merge', label: 'settings.general.pull.merge' },
+      { value: 'rebase', label: 'settings.general.pull.rebase' },
+    ],
+  }),
+  {
+    kind: 'switch',
+    row: 'git-background-fetch',
+    setting: 'git.backgroundFetch',
+    label: 'settings.general.backgroundFetch',
+  },
+];

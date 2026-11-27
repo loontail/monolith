@@ -137,8 +137,6 @@ export interface ProjectsDeps {
   /** Opens the dialog of a new worktree, and the one that removes a worktree. */
   askWorktree: (request: WorktreeRequest) => void;
   askRemoval: (target: { worktreeId: string } | { repoId: string; path: string }) => void;
-  /** A view comes. */
-  onattach: () => void;
   /** The root that holds a tab's file. */
   rootOf: (target: TabTarget) => Promise<{ id: string } | null>;
 }
@@ -165,7 +163,6 @@ export class GitProjects {
       now: deps.now ?? Date.now,
       askWorktree: deps.askWorktree ?? (() => {}),
       askRemoval: deps.askRemoval ?? (() => {}),
-      onattach: deps.onattach ?? (() => {}),
       rootOf: deps.rootOf ?? (async () => null),
     };
   }
@@ -540,7 +537,6 @@ export class GitProjects {
   attach(id: string, need: LookWhere = 'panel'): () => void {
     return untrack(() => {
       const book = this.#book(id);
-      this.#deps.onattach();
       book.views++;
       if (need === 'tree') {
         book.trees++;

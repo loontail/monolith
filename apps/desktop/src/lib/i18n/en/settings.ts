@@ -47,6 +47,10 @@ export const settings = area(['settings.'], {
   'settings.general.thinking': 'Thinking summaries',
   'settings.general.checklist': 'Checklist',
   'settings.general.needs': 'Needs {program} {version} or newer',
+  'settings.general.pull': 'Pull',
+  'settings.general.pull.merge': 'Merge',
+  'settings.general.pull.rebase': 'Rebase',
+  'settings.general.backgroundFetch': 'Fetch in the background',
 
   'settings.look.theme': 'Theme',
   'settings.look.theme.dark': 'Black',

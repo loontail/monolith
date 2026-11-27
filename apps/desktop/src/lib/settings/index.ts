@@ -43,6 +43,7 @@ const ROWS: readonly SettingsHit[] = [
     row: r.row,
     label: r.label,
     ...(NOTIFY_ROWS.some((n) => n.row === r.row) ? { words: 'notifications notify' } : {}),
+    ...(GIT_ROWS.some((g) => g.row === r.row) ? { words: 'git remote rebase merge' } : {}),
   })),
   { section: 'appearance', row: 'theme', label: 'settings.look.theme', words: 'black fog dark light' },
   { section: 'appearance', row: 'text-size', label: 'settings.look.size', words: 'text font' },

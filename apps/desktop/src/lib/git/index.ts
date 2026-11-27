@@ -1,7 +1,6 @@
 // The app's Git state: the projects' repositories, the operations in them, and the dialogs they ask for.
 // Nothing else of this folder's stores is made elsewhere.
 
-import { api } from '$lib/ipc/client';
 import { layout, ui, worktrees } from '$lib/stores';
 import { gitApi, type WorktreeRef } from './api';
 import { GitDialogs } from './dialogs.svelte';
@@ -55,19 +54,8 @@ export const git = new GitProjects({
       },
     }),
   askRemoval: (target) => void worktrees.openRemoval(target),
-  // "Pull origin/main, rebase": what Settings says, read as a view comes.
-  onattach: () => void readPull(),
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
 });
-
-async function readPull(): Promise<void> {
-  try {
-    const r = await api.settingsGet('git.pull');
-    if (r.status === 'ok') gitUi.pull = r.data === 'merge' ? 'merge' : 'rebase';
-  } catch {
-    // No core: the tooltip says less.
-  }
-}
 
 // Worktrees Monolith did not make are Git's to check and to remove.
 worktrees.listed = {

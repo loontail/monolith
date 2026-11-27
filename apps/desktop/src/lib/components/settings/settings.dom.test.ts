@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api, useApi, type Api, type ProgramRow } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
+import { gitUi } from '$lib/git/ui.svelte';
 import { en } from '$lib/i18n/en';
 import { SETTINGS_INDEX } from '$lib/settings';
 import type { SettingsSection } from '$lib/settings/sections';
@@ -275,6 +276,41 @@ describe('General', () => {
       'permissions',
       'thinking-summaries',
       'checklist',
+      'git-pull',
+      'git-background-fetch',
+    ]);
+  });
+
+  it('has the Git group: Pull as Merge or Rebase, and Fetch in the background, off at first', async () => {
+    await page('general');
+    const group = $('[data-settings-group="git"]');
+    expect(group.textContent).toContain('Git');
+    const radios = () => [...row('git-pull').querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios().map((r) => [r.textContent?.trim(), r.getAttribute('aria-checked')])).toEqual([
+      ['Merge', 'false'],
+      ['Rebase', 'true'],
+    ]);
+    await click(radios()[0] as HTMLElement);
+    expect(core.settingsSet).toHaveBeenCalledWith('git.pull', 'merge');
+    expect(settings.get('git.pull')).toBe('merge');
+    // The Pull tool's tooltip says it at once.
+    expect(gitUi.pull).toBe('merge');
+    expect(radios()[0]?.getAttribute('aria-checked')).toBe('true');
+    const fetch = row('git-background-fetch').querySelector('[role="switch"]') as HTMLElement;
+    expect(fetch.getAttribute('aria-checked')).toBe('false');
+    await click(fetch);
+    expect(core.settingsSet).toHaveBeenCalledWith('git.backgroundFetch', true);
+    await click(radios()[1] as HTMLElement);
+    await click(fetch);
+    expect(settings.get('git.pull')).toBe('rebase');
+    expect(settings.get('git.backgroundFetch')).toBe(false);
+  });
+
+  it('is found by Search at its Git rows', () => {
+    const git = SETTINGS_INDEX.filter((hit) => hit.row?.startsWith('git-'));
+    expect(git.map((hit) => [hit.section, hit.row, en[hit.label]])).toEqual([
+      ['general', 'git-pull', 'Pull'],
+      ['general', 'git-background-fetch', 'Fetch in the background'],
     ]);
   });
 });
