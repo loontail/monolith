@@ -182,6 +182,13 @@ export class LiveSession {
   }
 }
 
+/** What the chat's Stop stops now: its turn, else the agents that run without one; null: nothing. */
+export function stopTarget(session: LiveSession): 'turn' | 'agents' | null {
+  if (!session.running) return null;
+  if (session.working) return 'turn';
+  return session.parts.activity.stoppable.some((task) => isAgentWork(task.kind)) ? 'agents' : null;
+}
+
 /** The trust gate in front of a start, send or retry (chat-structured.md 1). */
 export interface TrustPrompt {
   projectId: ProjectId;
@@ -681,13 +688,42 @@ export class SessionsStore {
    */
   async stopWork(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
-    if (!session) return false;
-    session.parts.view.stopAt ??= Date.now();
-    if (session.working) return this.interrupt(id);
-    let stopped = false;
-    for (const task of session.parts.activity.stoppable)
-      if (isAgentWork(task.kind) && (await this.stopTask(id, task.taskId))) stopped = true;
-    return stopped;
+    if (!session || this.#stopping(session)) return false;
+    if (session.working) {
+      // The question that lists what would end with the turn: its "Stop all" takes the Stop.
+      if (this.#confirmFirst(session, 'interrupt')) return false;
+      return this.#pressStop(session, 'turn', () => this.#interruptNow(session));
+    }
+    const agents = session.parts.activity.stoppable.filter((task) => isAgentWork(task.kind));
+    if (agents.length === 0) return false;
+    return this.#pressStop(session, 'agents', async () => {
+      let stopped = false;
+      for (const task of agents) if (await this.stopTask(id, task.taskId)) stopped = true;
+      return stopped;
+    });
+  }
+
+  /** A Stop was taken of what a Stop would stop now, and it has not ended: another press waits. */
+  #stopping(session: LiveSession): boolean {
+    const press = session.parts.view.stopAt;
+    return press !== null && press.what === stopTarget(session);
+  }
+
+  /**
+   * Stop is pressed on `what`: the composer's Stop waits (a spinner, "Stop now" after a while)
+   * until that ends. A Stop the CLI did not take leaves the button as it was.
+   */
+  async #pressStop(
+    session: LiveSession,
+    what: 'turn' | 'agents',
+    run: () => Promise<boolean>,
+  ): Promise<boolean> {
+    const view = session.parts.view;
+    const press = { at: Date.now(), what };
+    view.stopAt = press;
+    const ok = await run();
+    if (!ok && view.stopAt === press) view.stopAt = null;
+    return ok;
   }
 
   /**
@@ -742,7 +778,9 @@ export class SessionsStore {
     const session = this.live.get(id);
     if (!session) return false;
     return this.activity.confirmStop(session, (action) =>
-      action === 'interrupt' ? this.#interruptNow(session) : this.#stopNow(session, false),
+      action === 'interrupt'
+        ? this.#pressStop(session, 'turn', () => this.#interruptNow(session))
+        : this.#stopNow(session, false),
     );
   }
 
@@ -1008,6 +1046,8 @@ export class SessionsStore {
   #setState(session: LiveSession, state: ChatState, reason: string | null, ts?: number): void {
     session.state = state;
     session.stateReason = reason;
+    // The turn a Stop was taken for ended: the next Stop is a new one (the agents' that run on).
+    if (session.parts.view.stopAt?.what === 'turn' && !session.working) session.parts.view.stopAt = null;
     if (!session.replaying) this.#hooks.patchSession(session.id, { status: storedStatus(state), ts });
   }
 

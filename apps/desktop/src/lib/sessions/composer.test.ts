@@ -551,6 +551,26 @@ describe('Send and Stop (chat.md 2.9)', () => {
   });
 });
 
+describe('a pressed Stop (chat.md 2.9)', () => {
+  /** The Stop button's opening tag. */
+  const stopTag = (markup: string) => /<button[^>]*data-stop[^>]*>/u.exec(markup)?.[0] ?? '';
+
+  it('spins while what it stopped runs, and is a new Stop once that is another', () => {
+    const s = new LiveSession('s1');
+    s.running = true;
+    s.state = 'working';
+    s.parts.view.stopAt = { at: Date.now(), what: 'turn' };
+    const pressed = stopTag(show(ChatComposer, { session: s }));
+    expect(pressed).toContain('aria-busy="true"');
+    expect(pressed).toContain('aria-label="Stop"');
+    // A Stop of the agents does not hold the turn's: it stops the turn.
+    s.parts.view.stopAt = { at: Date.now(), what: 'agents' };
+    const fresh = stopTag(show(ChatComposer, { session: s }));
+    expect(fresh).not.toContain('aria-busy');
+    expect(fresh).toContain('aria-label="Stop"');
+  });
+});
+
 describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
   it('lists up to 200 commands and counts the rest (CU-10)', () => {
     const names = Array.from({ length: 250 }, (_, i) => `cmd-${String(i).padStart(3, '0')}`);

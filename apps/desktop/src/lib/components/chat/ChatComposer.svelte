@@ -9,13 +9,12 @@
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { chatMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel } from '$lib/chat/models';
-  import { isAgentWork } from '$lib/chat/events/tasks';
   import { ConfirmDialog, IconButton } from '$lib/components/ui';
   import { ArrowUp, Stop } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
-  import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import { stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
   import BypassDialog from '../bypass/BypassDialog.svelte';
   import EffortMenu from '../composer/EffortMenu.svelte';
   import ModelMenu from '../composer/ModelMenu.svelte';
@@ -36,18 +35,20 @@
 
   // ---- Send and Stop ----
 
-  let agents = $derived(session.parts.activity.stoppable.some((task) => isAgentWork(task.kind)));
-  let stoppable = $derived(session.running && (session.working || agents));
-  let stopAt = $derived(session.parts.view.stopAt);
-  // Nothing runs any more: the next Stop is a new one.
+  let target = $derived(stopTarget(session));
+  let stoppable = $derived(target !== null);
+  let press = $derived(session.parts.view.stopAt);
+  /** Stop was taken of what it would stop now, and that still runs. */
+  let pressed = $derived(press !== null && press.what === target);
+  // What it stopped ended: the next Stop is a new one (the agents' after the turn's).
   $effect(() => {
-    if (!stoppable && stopAt !== null) session.parts.view.stopAt = null;
+    if (press !== null && !pressed) session.parts.view.stopAt = null;
   });
   let late = $state(false);
   $effect(() => {
     late = false;
-    if (stopAt === null) return;
-    const timer = setTimeout(() => (late = true), Math.max(0, stopAt + STOP_NOW_MS - Date.now()));
+    if (press === null || !pressed) return;
+    const timer = setTimeout(() => (late = true), Math.max(0, press.at + STOP_NOW_MS - Date.now()));
     return () => clearTimeout(timer);
   });
 
@@ -66,8 +67,8 @@
   }
 
   function stop(): void {
-    if (late) void sessions.stopNow(session.id);
-    else if (stopAt === null) void sessions.stopWork(session.id);
+    if (pressed && late) void sessions.stopNow(session.id);
+    else if (!pressed) void sessions.stopWork(session.id);
   }
 
   // ---- The chips ----
@@ -165,16 +166,17 @@
   {/snippet}
   {#snippet end()}
     <ContextLeft {session} />
-    {#if stoppable || stopAt !== null}
+    {#if stoppable}
+      {@const now = pressed && late}
       <IconButton
         variant="outline"
         size="lg"
         icon={Stop}
         iconSize={14}
-        label={late ? t('composer.stopNow') : t('composer.stop')}
-        keys={late ? undefined : keymap.caps('chat.stop')}
+        label={now ? t('composer.stopNow') : t('composer.stop')}
+        keys={now ? undefined : keymap.caps('chat.stop')}
         tip="top"
-        busy={stopAt !== null && !late}
+        busy={pressed && !late}
         data-stop
         data-measure="stop"
         onclick={stop}

@@ -302,6 +302,53 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
     expect(calls).toEqual(['interrupt']);
   });
 
+  it('a Stop waits for what it stopped: once the turn ended, Stop stops the agents that run on', async () => {
+    const { store, session, calls, emit } = await opened();
+    emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
+    expect(await store.stopWork('s1')).toBe(true);
+    expect(calls).toEqual(['interrupt']);
+    expect(session.parts.view.stopAt).toMatchObject({ what: 'turn' });
+    // Pressed again while the turn runs: nothing goes out (the button waits, then says "Stop now").
+    expect(await store.stopWork('s1')).toBe(false);
+    expect(calls).toEqual(['interrupt']);
+    // The turn ended and its agent runs on: the next Stop is a new one, and stops the agent.
+    emit([ev('turnCompleted', { durationMs: 10, usage: {} }), ev('statusChanged', { state: 'idle' })]);
+    expect(session.parts.view.stopAt).toBeNull();
+    expect(await store.stopWork('s1')).toBe(true);
+    expect(calls).toEqual(['interrupt', 'stopTask:a5c2']);
+    expect(session.parts.view.stopAt).toMatchObject({ what: 'agents' });
+  });
+
+  it('a Stop that opens the question, or that the CLI refuses, leaves Stop as it was', async () => {
+    const { store, session, calls, emit } = await opened();
+    emit([ev('processStarted', { pid: 2, perTaskStopAffordance: false })]);
+    emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
+    expect(await store.stopWork('s1')).toBe(false);
+    expect(session.parts.activity.confirm).toMatchObject({ action: 'interrupt' });
+    expect(session.parts.view.stopAt).toBeNull();
+    // Cancel: Stop asks again on the next press.
+    store.cancelStop('s1');
+    expect(await store.stopWork('s1')).toBe(false);
+    expect(session.parts.activity.confirm).not.toBeNull();
+    expect(calls).toEqual([]);
+    // Stop all takes it: the Stop waits for the turn's end.
+    expect(await store.confirmStop('s1')).toBe(true);
+    expect(calls).toEqual(['stopTask:a5c2', 'interrupt']);
+    expect(session.parts.view.stopAt).toMatchObject({ what: 'turn' });
+
+    const other = await opened();
+    vi.mocked(other.rt.sessions.interrupt).mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'notRunning', message: 'no turn' },
+    });
+    other.emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
+    expect(await other.store.stopWork('s1')).toBe(false);
+    expect(other.session.parts.view.stopAt).toBeNull();
+    // The next press is a Stop again, never "Stop now".
+    expect(await other.store.stopWork('s1')).toBe(true);
+    expect(other.calls).toEqual(['interrupt']);
+  });
+
   it('a background agent block can be stopped on the click', async () => {
     const { store, session, calls, emit } = await opened();
     const owner = store.taskOwner('a5c2', 'task1');

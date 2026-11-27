@@ -13,6 +13,12 @@ export interface Reveal {
   n: number;
 }
 
+/** A Stop the chat took: when, and of what. */
+export interface StopPress {
+  at: number;
+  what: 'turn' | 'agents';
+}
+
 /** One chat's view (`session.parts.view`). */
 export class SessionView {
   /** What the user opened: lines of work, steps, withdrawn answers. */
@@ -30,8 +36,11 @@ export class SessionView {
   lastSent: { text: string; attachments: readonly DraftAttachment[] } | null = null;
   /** The files of each message sent in this run, by its bubble: Edit of a queued one keeps them. */
   readonly files = new WeakMap<object, readonly DraftAttachment[]>();
-  /** When Stop was pressed and the turn or the agents have not ended since; null: not pressed. */
-  stopAt = $state<number | null>(null);
+  /**
+   * When Stop was taken and what it stopped (the turn, or the agents that ran without one), while
+   * that has not ended; null: not pressed, or what it stopped ended.
+   */
+  stopAt = $state.raw<StopPress | null>(null);
   /** Why a file the user gave could not be attached (the dock's notice, until it is closed). */
   problem = $state.raw<{ text: string } | null>(null);
   /** Asks the composer's box for the focus, the caret at this place (a new request each time). */
