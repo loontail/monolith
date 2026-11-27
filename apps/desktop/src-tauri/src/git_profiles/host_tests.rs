@@ -204,6 +204,14 @@ impl Hosted {
         assert!(changed.identity.drift.is_none());
     }
 
+    /// The app's own identities ask the fixture, with the same programs beside git (none).
+    fn app_asks_the_fixture(&self) {
+        let app = &self.f.rt.git_identities;
+        *super::lock(&app.client) =
+            Some(Arc::new(Client::with_test_root("0.0.0-test", &self.fixture.ca_der, &self.fixture.origin())));
+        *super::lock(&app.tools) = Some((Instant::now(), self.ids.tools(&self.git())));
+    }
+
     fn local(&self) -> String {
         self.f.git(&self.f.repo, &["config", "--local", "--list"])
     }
@@ -432,7 +440,8 @@ fn the_hosts_interface_gets_the_sign_in_for_one_call() {
     let login = h
         .ids
         .api(&git, &host.host.id, |api| match api {
-            HostApi::Https { client, base, auth } => {
+            HostApi::Https { client, auth } => {
+                let base = monolith_hosts::api_base(host.host.kind, &host.host.address).unwrap();
                 client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["login"]
                     .as_str()
                     .unwrap()
@@ -447,6 +456,140 @@ fn the_hosts_interface_gets_the_sign_in_for_one_call() {
     h.f.rt.store.database().unwrap().upsert_git_host(&only_git).unwrap();
     let e = h.ids.api(&git, &only_git.id, |_| ()).unwrap_err();
     assert_eq!(e.code.as_deref(), Some("hostScope"));
+}
+
+#[test]
+fn pull_requests_are_asked_through_the_repositorys_sign_in_and_never_without_one() {
+    use crate::git::views::{PrItemState, PrState};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let id = h.f.root_id();
+    let before = h.fixture.requests();
+    let list = crate::git::prs::list(&h.f.rt, &h.f.open(&id).unwrap(), true);
+    assert_eq!(list.state, PrState::SignIn { host: "GitHub".into() });
+    assert!(list.items.is_empty());
+    assert_eq!(h.fixture.requests(), before, "no request without a sign-in");
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-81");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    let o = h.f.open(&id).unwrap();
+    let list = crate::git::prs::list(&h.f.rt, &o, true);
+    assert_eq!(list.state, PrState::Ok);
+    let states: Vec<(u32, PrItemState, bool)> =
+        list.items.iter().map(|i| (i.number, i.state, i.same_repository)).collect();
+    assert_eq!(states, [(57, PrItemState::Review, true), (55, PrItemState::Approved, true)]);
+    assert!(list.items.iter().all(|i| i.remote == "origin"));
+    let asked: Vec<_> = h.fixture.seen().into_iter().filter(|s| s.path == "/graphql").collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].authorization.as_deref(), Some("Bearer fake-sam-81"));
+    // Kept a while: no request, unless the user asks.
+    let n = h.fixture.requests();
+    assert_eq!(crate::git::prs::list(&h.f.rt, &o, false), list);
+    assert_eq!(h.fixture.requests(), n);
+    // A sign-in that may read repositories only.
+    let mut only_git = h.hosts(&work).remove(0);
+    only_git.api = ApiAccess::GitOnly;
+    h.f.rt.store.database().unwrap().upsert_git_host(&only_git).unwrap();
+    let list = crate::git::prs::list(&h.f.rt, &o, true);
+    assert_eq!(list.state, PrState::Scope { host: "GitHub".into() });
+    assert_eq!(h.fixture.requests(), n, "it is not asked");
+}
+
+#[test]
+fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
+    use crate::git::views::{GitOp, OpAnswer, OpNeed, OpResult, PublishTo};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-91");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    h.f.git(&h.f.repo, &["remote", "remove", "origin"]);
+    let id = h.f.root_id();
+    let o = h.f.open(&id).unwrap();
+    // Where it can go: the host, its account first.
+    let options = crate::git::prs::options(&h.f.rt, &o);
+    assert_eq!(options.name, "proj");
+    let host = options.hosts.first().cloned().unwrap();
+    assert_eq!((host.name.as_str(), host.login.as_str()), ("GitHub", "sam"));
+    assert_eq!(host.owners, ["sam", "acme"]);
+    // The new repository's address leads to a repository on disk here, never to the host.
+    let bare = h.f.tmp.path().join("made.git");
+    h.f.git(h.f.tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+    let config = h.f.tmp.path().join("gitconfig");
+    let mut own = std::fs::read_to_string(&config).unwrap();
+    let url = bare.display().to_string().replace('\\', "/");
+    own.push_str(&format!("[url \"{url}\"]\n\tinsteadOf = https://github.com/acme/proj.git\n"));
+    std::fs::write(&config, own).unwrap();
+    let made = r#"{"clone_url":"https://github.com/acme/proj.git","ssh_url":"git@github.com:acme/proj.git"}"#;
+    h.fixture.route("/orgs/acme/repos", Route::Answer { status: 201, body: made.into(), headers: Vec::new() });
+    h.fixture.route(
+        "/user/repos",
+        Route::Answer {
+            status: 422,
+            body: r#"{"errors":[{"message":"name already exists on this account"}]}"#.into(),
+            headers: Vec::new(),
+        },
+    );
+    let run = |answer: Option<OpAnswer>| match answer {
+        Some(answer) => h.f.answer(&id, GitOp::Publish, answer),
+        None => h.f.op(&id, GitOp::Publish),
+    };
+    let publish = |owner: &str| OpAnswer::Publish {
+        to: PublishTo::Host { host_id: host.host_id.clone(), owner: owner.into(), name: "proj".into(), private: true },
+    };
+    assert!(matches!(run(None).unwrap(), OpResult::Need { need: OpNeed::Publish }));
+    let taken = run(Some(publish("sam"))).unwrap();
+    let OpResult::Failed { failure, .. } = taken else { panic!("{taken:?}") };
+    assert_eq!(failure.code, "repoExists");
+    assert_eq!(h.f.git(&h.f.repo, &["remote"]), "", "nothing is added when nothing was made");
+    assert!(matches!(run(None).unwrap(), OpResult::Need { need: OpNeed::Publish }));
+    let done = run(Some(publish("acme"))).unwrap();
+    assert!(matches!(done, OpResult::Done { .. }), "{done:?}");
+    assert_eq!(h.f.git(&h.f.repo, &["config", "remote.origin.url"]), "https://github.com/acme/proj.git");
+    assert_eq!(h.f.git(&bare, &["rev-parse", "main"]), h.f.head());
+    let asked = h.fixture.seen().into_iter().find(|s| s.path == "/orgs/acme/repos").unwrap();
+    assert_eq!(asked.authorization.as_deref(), Some("Bearer fake-sam-91"));
+    assert!(asked.body.contains(r#""private":true"#));
+}
+
+/// The push of a Publish signs in at the address that was just made, as the profile: its sign-in
+/// is of that remote, which was not there when the operation began.
+#[test]
+fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
+    use crate::git::views::{GitOp, OpAnswer, OpResult, PublishTo};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-92");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    h.f.git(&h.f.repo, &["remote", "remove", "origin"]);
+    let id = h.f.root_id();
+    let host = crate::git::prs::options(&h.f.rt, &h.f.open(&id).unwrap()).hosts.first().cloned().unwrap();
+    // Git reaches no host here: every request of it goes to a proxy that is not there.
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let config = h.f.tmp.path().join("gitconfig");
+    let own = std::fs::read_to_string(&config).unwrap() + &format!("[http]\n\tproxy = http://127.0.0.1:{gone}\n");
+    std::fs::write(&config, own).unwrap();
+    let made = r#"{"clone_url":"https://github.com/sam/proj.git","ssh_url":"git@github.com:sam/proj.git"}"#;
+    h.fixture.route("/user/repos", Route::Answer { status: 201, body: made.into(), headers: Vec::new() });
+    h.f.op(&id, GitOp::Publish).unwrap();
+    let to = PublishTo::Host { host_id: host.host_id, owner: "sam".into(), name: "proj".into(), private: true };
+    let mut result = None;
+    let started = h.f.runs.started_of(|| result = Some(h.f.answer(&id, GitOp::Publish, OpAnswer::Publish { to })));
+    let result = result.unwrap().unwrap();
+    assert!(matches!(result, OpResult::Failed { .. }), "{result:?}");
+    assert_eq!(h.f.git(&h.f.repo, &["config", "remote.origin.url"]), "https://github.com/sam/proj.git");
+    let (_, env) = started.iter().find(|(args, _)| args.iter().any(|a| a == "push")).unwrap();
+    let keys: Vec<&str> =
+        env.iter().filter(|(k, _)| k.starts_with("GIT_CONFIG_KEY_")).map(|(_, v)| v.as_str()).collect();
+    assert!(keys.contains(&"credential.https://github.com.helper"), "{keys:?}");
+    assert!(keys.contains(&"credential.https://github.com.namespace"), "{keys:?}");
 }
 
 /// A profile has a host of a kind at an address once: another way to it is refused before any
@@ -637,7 +780,8 @@ fn a_gitlab_token_signs_out_alone() {
     // The profile's runs ask for its own login.
     let git = h.git();
     let looked = h.ids.api(&git, &host.host.id, |api| match api {
-        HostApi::Https { client, base, auth } => {
+        HostApi::Https { client, auth } => {
+            let base = monolith_hosts::api_base(host.host.kind, &host.host.address).unwrap();
             client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["username"]
                 .as_str()
                 .unwrap()

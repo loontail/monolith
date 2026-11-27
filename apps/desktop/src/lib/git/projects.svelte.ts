@@ -512,7 +512,7 @@ export class GitProjects {
       // The folder: its list is asked for again whenever it shows.
       else this.#book(id).folderLost = true;
     } else if (event.kind === 'changed') this.#repos.get(event.repo)?.changed(event.what);
-    else this.#repos.get(event.repo)?.changed(['fetch', 'refs']);
+    else this.#repos.get(event.repo)?.fetched();
   }
 
   /** The window has the focus again. */
