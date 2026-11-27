@@ -88,7 +88,6 @@ git_worktree_check(repo, path) -> RemovalCheck               // a worktree Monol
 worktree_list(project_id: Option<ProjectId>) -> Vec<Worktree> // removed ones included
 worktree_removal_check(worktree_id) -> RemovalCheck
 worktree_remove(worktree_id, confirmed: Vec<String>) -> RemovalDone // worktreeNotClean, confirmationNeeded
-worktree_open_folder(worktree_id) -> ()
 // changed signatures
 session_start(project_id, profile_id, options, worktree_id: Option<WorktreeId>, on_events)
 project_trust_status(project_id, session_id, worktree_id: Option<WorktreeId>)
@@ -113,7 +112,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
 - **Create dialog** (`CreateWorktreeDialog.svelte`). It shows the branch and base, the folder, the ports, the git path and version, the hooks git will run with their resolved paths and `core.hooksPath`, the `.worktreeinclude` files, and the CLI's own worktrees (read-only, with the agent-view warning).
   - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
   - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
-- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
+- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. Open folder and Remove worktree… left the chat menu (CH-4): they are Git's (the worktree's menu in the refs: Show in Explorer, Remove) and the Files panel's; `worktree_open_folder` went with them.
 - **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the CLI's own worktrees of the repository with their branch and lock (V1, F18: EnterWorktree leaves `.claude\worktrees\<name>` on `worktree-<name>`, locked; `CliWorktrees.svelte`, shared with the create dialog; Monolith never unlocks or removes one), the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
 - Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
 
@@ -123,7 +122,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
   - `worktree`: a repository project with branches, a post-checkout hook through `core.hooksPath`, `.worktreeinclude` files, a CLI worktree and the seeded worktree chat `mw1`;
   - `worktree-untrusted`: the project folder not trusted yet, so creation is refused;
   - `worktree-dirty`: changed and untracked files, so removal refuses.
-- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`, `worktree-remove-refused`.
+- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`; the removal's are Git's (`git-dialog-remove-worktree`, `git-remove-worktree`).
 
 ## fake-claude and tests
 

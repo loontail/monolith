@@ -4,7 +4,7 @@
 // budget with twenty agents; and the chat's "Started agents" and live line. The walks fail the run
 // when the panel does not do what it must.
 
-import { chatBox, framesP95, mock, openChatMenu, pause, ref, typeInComposer } from './lib.mjs';
+import { chatBox, framesP95, mock, pause, ref, typeInComposer } from './lib.mjs';
 import { WINDOW } from './reference.mjs';
 
 // ---- What the panel measures, as the reference does ----
@@ -263,20 +263,6 @@ export const scenes = {
     await pause(page, 700);
     if ((await page.getByRole('alertdialog').count()) > 0)
       throw new Error('Stop asked, yet the tasks run on');
-  }),
-
-  // Stop chat while background work runs: what ends, with End process.
-  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
-  }),
-  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
   }),
 
   // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.

@@ -1,7 +1,10 @@
 //! W3-08 end to end with fake-claude: the rename as the CLI's own title
 //! (`rename_session`), Take back (W2-10's `cancel_queued`: `cancel_async_message` and its
 //! receipt), Send now (the same take back, then `priority: "now"`), and `/compact`,
-//! `/recap` and `/goal` sent as the user's messages.
+//! `/recap` and `/goal` sent as the user's messages. Archive (docs/design/redesign/chat.md
+//! 2.15): an idle process ends quietly, work is refused with what runs (`chatWorking`'s list)
+//! until "Stop and archive", a send that is still launching goes first, and an archived chat
+//! takes no message.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -251,4 +254,116 @@ async fn compact_recap_and_goal_go_out_as_the_users_messages() {
     assert_eq!(h.log_events("slash_command")[0]["args"], "");
     rec.next_kind(from, EventKind::TurnCompleted).await;
     chat.terminate().await.unwrap();
+}
+
+/// Archive on the click (chat.md 2.15).
+fn archive_click() -> UserAction {
+    UserAction::clicked("session_archive")
+}
+
+/// Waits until the chat's process holds `what` (the facts come with the turn's last events).
+async fn held(chat: &ChatSession, what: &str) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !chat.close_facts().is_some_and(|f| f.held_by().contains(&what)) {
+        assert!(std::time::Instant::now() < deadline, "{what} never held the chat: {:?}", chat.close_facts());
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn archive_ends_an_idle_process_quietly_and_the_chat_takes_no_message_until_unarchived() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    reply_to(&chat, &mut rec, "hello").await;
+    rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+
+    let stdin = h.log_events("stdin").len();
+    let from = rec.mark();
+    chat.archive(&archive_click(), false).await.unwrap();
+    assert!(chat.archived());
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["exitCode"], 0, "it ended on its own, not through the job");
+    assert_eq!(exit.payload["stopRequested"], true);
+    assert_eq!(h.log_events("stdin").len(), stdin, "nothing written: the input closed");
+
+    // An archived chat starts no process for a message, a retry or a command.
+    let starts = h.chat_starts().len();
+    let err = chat.send(text("one more thing")).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("chatArchived"), "{err}");
+    assert_eq!(h.chat_starts().len(), starts, "no launch");
+    assert!(!chat.is_running());
+
+    // Unarchive writes nothing and starts nothing; the next message resumes the chat.
+    chat.unarchive();
+    assert!(!chat.archived());
+    assert_eq!(h.chat_starts().len(), starts);
+    let reply = reply_to(&chat, &mut rec, "one more thing").await;
+    assert!(reply.is_string(), "{reply}");
+    assert_eq!(h.chat_starts().len(), starts + 1);
+    chat.terminate().await.unwrap();
+
+    // A chat without a process is archived at once.
+    let (fresh, _rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    fresh.archive(&archive_click(), false).await.unwrap();
+    assert!(fresh.archived() && !fresh.is_running());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn archive_refuses_work_with_what_runs_and_stop_ends_it_first() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+
+    // A turn: refused and named, nothing stops, the chat stays.
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow story")).await.unwrap();
+    rec.next_kind(from, EventKind::AgentTextDelta).await;
+    assert_eq!(chat.archive(&archive_click(), false).await.unwrap_err(), ["turn"]);
+    assert!(!chat.archived() && chat.is_running());
+    assert_eq!(h.log_events("interrupt").len(), 0, "nothing stopped");
+    // "Stop and archive": the turn stops as Stop does, then the chat is archived.
+    chat.archive(&archive_click(), true).await.unwrap();
+    assert!(chat.archived());
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(h.log_events("interrupt").len(), 1, "the turn was interrupted first");
+    assert!(!chat.is_running());
+
+    // A pending wakeup and a watcher hold an idle process: refused and named.
+    for (prompt, what) in [("wakeup please", "schedule"), ("watcher please", "watcher")] {
+        let (chat, mut rec) = h.started_chat(&profile).await;
+        let from = rec.mark();
+        chat.send(text(prompt)).await.unwrap();
+        rec.next_kind(from, EventKind::TurnCompleted).await;
+        held(&chat, what).await;
+        assert_eq!(chat.archive(&archive_click(), false).await.unwrap_err(), [what], "{what}");
+        assert!(!chat.archived() && chat.is_running(), "{what}: still there");
+        let from = rec.mark();
+        chat.archive(&archive_click(), true).await.unwrap();
+        rec.next_kind(from, EventKind::ProcessExited).await;
+        assert!(chat.archived(), "{what}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn archive_waits_for_a_send_that_is_still_launching_the_cli() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    // The launch checks the sign-in first (seconds); the chat says `starting` meanwhile.
+    let slow = h.with_options(Options::default().knob("FAKE_CLAUDE_AUTH_DELAY_MS", "1500"));
+    let (chat, mut rec) = h.open_chat(&slow, &profile, None, Some(h.trusted()));
+    let (sent, archived) = tokio::join!(chat.send(text("slow story")), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(chat.state(), "starting", "the launch is under way");
+        assert!(!chat.is_running(), "no process yet");
+        chat.archive(&archive_click(), false).await
+    });
+    assert_eq!(sent.unwrap(), SendOutcome::Sent);
+    assert_eq!(archived.unwrap_err(), ["turn"], "the message went first and its turn counts");
+    assert!(!chat.archived());
+    let from = rec.mark();
+    chat.archive(&archive_click(), true).await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    assert!(chat.archived());
 }

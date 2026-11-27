@@ -569,6 +569,8 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s) return fail('notFound', 'No such chat.', 'notFound');
         await wait(120);
+        // As the core: an archived chat takes no message.
+        if (s.chat.archived) return fail('chatArchived', 'this chat is archived; unarchive it to continue');
         const refused = world.gate(s.chat.worktreeId ?? s.chat.projectId);
         if (refused) return refused;
         const resumed = !s.running;
