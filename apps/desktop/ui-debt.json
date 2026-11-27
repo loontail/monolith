@@ -1,22 +1,10 @@
 {
-  "max": 17,
+  "max": 5,
   "files": [
-    "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/IconButton.svelte",
-    "src/lib/components/bypass/BypassModeItem.svelte",
     "src/lib/components/chat/PathsHarness.svelte",
-    "src/lib/components/chat/lifecycle/GoalChip.svelte",
     "src/lib/components/chat/panel/PanelEmpty.svelte",
-    "src/lib/components/composer/AtPicker.svelte",
-    "src/lib/components/composer/AttachmentChips.svelte",
-    "src/lib/components/composer/FableConfirm.svelte",
-    "src/lib/components/composer/OptionChips.svelte",
-    "src/lib/components/composer/PromptBox.svelte",
-    "src/lib/components/composer/WarningBanner.svelte",
-    "src/lib/components/session/CapRefusal.svelte",
-    "src/lib/components/session/RefusalCard.svelte",
-    "src/lib/components/worktrees/WorktreeChip.svelte",
     "src/lib/slots/SlotHarness.svelte"
   ]
 }

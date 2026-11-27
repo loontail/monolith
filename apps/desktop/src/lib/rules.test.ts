@@ -133,8 +133,10 @@ describe('a primary button', () => {
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
-    // The scan finds the hand-made ones that are left (the list only gets shorter).
-    expect(buttons.length).toBeGreaterThan(5);
+    // The scan finds the primitives' own primary look, so it can find a hand-made one too.
+    expect(buttons.map((b) => b.path)).toEqual(
+      expect.arrayContaining(['lib/components/ui/Button.svelte', 'lib/components/ui/IconButton.svelte']),
+    );
     const still = buttons.filter(
       ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
     );
@@ -280,7 +282,6 @@ describe('the focus', () => {
     // of the composer (its border says where it is) and of the settings window, a pick list whose
     // highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
-      'composer/PromptBox.svelte',
       'ui/DecisionFrame.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',

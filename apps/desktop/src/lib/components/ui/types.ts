@@ -572,6 +572,8 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   initialFocus?: 'first' | 'none';
   /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /** What it stays inside (a tab's view, under the tab strip); null: the window. */
+  boundary?: Element | null;
   /**
    * What a press does not close it from: the field its rows belong to (with `initialFocus="none"`
    * that is the anchor), or a button that opens and closes it and is not its trigger.
@@ -671,6 +673,9 @@ export interface PickAddProps {
   /** Must differ from the rows' values. */
   value?: string;
   label: string;
+  disabled?: boolean;
+  /** Why it is disabled: its tooltip. */
+  why?: string;
   onselect: () => void;
 }
 

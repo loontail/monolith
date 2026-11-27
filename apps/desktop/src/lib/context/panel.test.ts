@@ -281,7 +281,7 @@ describe('Loaded (2.1)', () => {
     expect(text).toContain('Settings read from account, project, local');
     expect(text).toContain('Extra folders shared');
     expect(text).toContain('Folder C:\\src\\atlas');
-    expect(text).toContain('Permissions Manual');
+    expect(text).toContain('Permissions Ask first');
   });
 });
 

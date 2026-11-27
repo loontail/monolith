@@ -19,8 +19,12 @@ export interface MentionItem {
 }
 
 export interface MentionSource {
+  /** The matches; rejects with a {@link MentionError} when the folder cannot be read. */
   suggest(query: string): Promise<MentionItem[]>;
 }
+
+/** The folder could not be read: the list says why. */
+export class MentionError extends Error {}
 
 /** Matches listed at most. */
 export const MAX_MENTIONS = 50;
@@ -96,11 +100,20 @@ export async function folderMatches(scope: WsScope, query: string): Promise<Ment
 /** One folder of the scope's first root, filtered by the name prefix. */
 export async function listFolder(scope: WsScope, query: string): Promise<MentionItem[]> {
   const { folder, prefix } = splitQuery(query);
+  let listing: Awaited<ReturnType<typeof workspace.fsList>>;
   try {
     const root = await mentionRoot(scope);
     if (!root) return [];
-    const listing = await workspace.fsList(root.id, folder);
-    if (listing.status !== 'ok') return [];
+    listing = await workspace.fsList(root.id, folder);
+  } catch (e) {
+    throw new MentionError(e instanceof Error ? e.message : String(e));
+  }
+  // A folder the word names that is not there has nothing in it.
+  if (listing.status !== 'ok') {
+    if (folder !== '' && listing.error.kind === 'notFound') return [];
+    throw new MentionError(listing.error.message);
+  }
+  {
     const want = prefix.toLowerCase();
     const starts = listing.data.entries.filter((e) => e.name.toLowerCase().startsWith(want));
     const contains = want
@@ -116,8 +129,6 @@ export async function listFolder(scope: WsScope, query: string): Promise<Mention
         isDir: e.isDir,
         from: 'folder' as const,
       }));
-  } catch {
-    return [];
   }
 }
 
@@ -126,7 +137,12 @@ export function chatMentions(sessionId: string): MentionSource {
   return { suggest: (query) => folderMatches({ kind: 'chat', id: sessionId }, query) };
 }
 
-/** The home composer's source: the chosen project's folder. */
+/** New chat's source: the chosen project's folder. */
 export function projectMentions(projectId: string): MentionSource {
   return { suggest: (query) => folderMatches({ kind: 'project', id: projectId }, query) };
+}
+
+/** New chat's source with a worktree picked: the folder its chat will run in. */
+export function worktreeMentions(worktreeId: string): MentionSource {
+  return { suggest: (query) => folderMatches({ kind: 'worktree', id: worktreeId }, query) };
 }

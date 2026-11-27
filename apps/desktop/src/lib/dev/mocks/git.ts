@@ -45,6 +45,7 @@ import { MockFiles } from './gitFiles';
 import { ATLAS } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
+import { repositoryProject } from './worktrees';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -605,6 +606,10 @@ class MockGit {
     tree.content.head = main.content.commits[2]?.id ?? null;
     tree.content.files = [change('crates/git/src/hunks.rs', 'M', 18, 2)];
     this.repos.push(tree);
+    // The repository's own list names it as Monolith's.
+    main.content.worktrees = main.content.worktrees.map((w) =>
+      w.name === 'git-hunks' ? { ...w, origin: 'monolith', worktreeId: 'wt-mock1' } : w,
+    );
   }
 
   // ---- Reads ----
@@ -1676,9 +1681,16 @@ export const git: MockArea = {
     gitMockValues.prompt = '';
     gitMockValues.publish = '';
     if (!world.flags.has('ref')) {
+      // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).
       useGitApi(
         fakeGitApi({
-          gitRepos: () => ok({ folder: { state: 'none' }, repos: [], scanning: false, partial: false }),
+          gitRepos: (project) =>
+            ok({
+              folder: { state: repositoryProject(world, project) ? 'ok' : 'none' },
+              repos: [],
+              scanning: false,
+              partial: false,
+            }),
         }),
       );
       return;

@@ -10,10 +10,14 @@ import type { SessionEvent } from '$lib/runtime/types';
 import WorkEnd from '$lib/components/chat/rows/WorkEnd.svelte';
 import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
+import ContextLeft from '$lib/components/chat/dock/ContextLeft.svelte';
+import contextLeftSource from '$lib/components/chat/dock/ContextLeft.svelte?raw';
+import { contextUse } from '$lib/context/usage';
 import { settings } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chatEvent, type ChatEvent } from './events';
 import { ChatTimeline, TextItem } from './timeline.svelte';
-import { CONTEXT_LEFT, contextLeft, effortGap } from './usage';
+import { CONTEXT_LOW, contextLeft, effortGap } from './usage';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): SessionEvent {
@@ -32,6 +36,14 @@ function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): Ses
   };
 }
 const parse = (e: SessionEvent): ChatEvent => chatEvent(e) as ChatEvent;
+const turn = (contextTokens: number, contextWindow: number | null = 200_000) =>
+  ev('turnCompleted', {
+    durationMs: 900,
+    numTurns: 1,
+    usage: { input: 100, output: 300, cacheRead: 40, cacheWrite: 0, thinking: 120 },
+    contextTokens,
+    ...(contextWindow === null ? {} : { contextWindow }),
+  });
 const BREAKDOWN = {
   model: 'claude-opus-5-5',
   totalTokens: 42_000,
@@ -66,15 +78,35 @@ describe('effective effort', () => {
   });
 });
 
-describe('context left (CH 2.12, the Usage bar)', () => {
-  it('is 20 % or less of the auto-compact threshold left, else of the window', () => {
-    expect(CONTEXT_LEFT).toBe(0.2);
-    expect(contextLeft(42_000, 200_000, 167_000)).toBe(false);
-    expect(contextLeft(133_600, 200_000, 167_000)).toBe(true);
-    expect(contextLeft(133_599, 200_000, 167_000)).toBe(false);
-    expect(contextLeft(160_000, 200_000, null)).toBe(true);
-    expect(contextLeft(159_000, 200_000, null)).toBe(false);
-    expect(contextLeft(10, null, null)).toBe(false);
+describe('what is left of the context (CH 2.12, the Usage bar)', () => {
+  it('is the share left of where the CLI compacts, else of the window', () => {
+    expect(CONTEXT_LOW).toBe(0.2);
+    expect(contextLeft(160_000, 200_000, null)).toBeCloseTo(0.2);
+    expect(contextLeft(150_000, 200_000, 167_000)).toBeCloseTo(17 / 167, 3);
+    expect(contextLeft(190_000, 200_000, 167_000)).toBe(0);
+    expect(contextLeft(5_000, null, null)).toBeNull();
+    // The Usage bar takes the attention tone exactly when the chat shows the figure.
+    const use = (contextTokens: number) =>
+      contextUse({ contextTokens, contextWindow: 200_000, contextAt: 1 }, null);
+    expect(use(160_000)).toMatchObject({ left: 0.2, low: true });
+    expect(use(159_000)?.low).toBe(false);
+  });
+
+  it('shows in the chat only at 20 % or less, and not while the context is compacted', () => {
+    const session = new LiveSession('s1', (run) => run());
+    session.timeline.apply([parse(turn(150_000))]);
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
+    const low = render(ContextLeft, { props: { session } }).body;
+    expect(low).toContain('data-context-left');
+    expect(low).toContain('12% context left');
+    session.timeline.compacting = true;
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    // No usage yet: nothing.
+    const fresh = new LiveSession('s2', (run) => run());
+    expect(render(ContextLeft, { props: { session: fresh } }).body).not.toContain('data-context-left');
+    // It never asks the runtime: the figure is the turns' and the reports' that came.
+    expect(contextLeftSource).not.toMatch(/usage\.|trackUsageReads|runtime/u);
   });
 });
 

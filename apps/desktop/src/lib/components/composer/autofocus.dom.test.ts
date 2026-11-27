@@ -8,11 +8,14 @@ import PromptBox from './PromptBox.svelte';
 
 const props = {
   value: '',
+  files: [],
   placeholder: 'Message',
   label: 'Message to Claude Code',
-  canSend: false,
   autofocus: true,
   onInput: () => undefined,
+  onAttach: () => undefined,
+  onRemoveFile: () => undefined,
+  onProblem: () => undefined,
   onSend: () => undefined,
 };
 const box = () => document.querySelector('textarea');

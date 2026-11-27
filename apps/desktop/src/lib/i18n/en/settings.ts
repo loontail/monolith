@@ -6,7 +6,7 @@
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const settings = area(['settings.', 'cli.'], {
+export const settings = area(['settings.'], {
   'settings.title': 'Settings',
   'settings.sections': 'Settings sections',
 
@@ -208,10 +208,4 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.editor.shell.wsl': 'WSL',
   'settings.editor.shell.distribution': '{name} (WSL)',
   'settings.editor.shell.gone': 'Not found',
-
-  // The refusal of a chat's start without a usable CLI.
-  'cli.installed': 'Installed',
-  'cli.required': 'Required',
-  'cli.atLeast': '{version} or later',
-  'cli.unknownVersion': 'unknown',
 });

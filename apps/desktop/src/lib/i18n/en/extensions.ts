@@ -36,15 +36,6 @@ export const extensions = area(['extensions.'], {
   // W3-02b: per-chat choices (docs/design/extensions.md "Per-chat choices").
   // D5: the switch of a chat on the adopted default login.
   // W3-02c: the `/` menu's groups and the timeline's source chips.
-  'extensions.menu.recent': 'Recent',
-  'extensions.menu.custom': 'Yours and this project’s',
-  'extensions.menu.plugin': 'Plugins',
-  'extensions.menu.account': 'From your account',
-  'extensions.menu.mcpPrompt': 'MCP prompts',
-  'extensions.menu.builtin': 'Built-in',
-  'extensions.menu.other': 'Other commands',
-  'extensions.menu.aliases': 'also {names}',
-  'extensions.menu.alias': 'as /{alias}',
   'extensions.chip.plugin': 'Plugin {name}',
   'extensions.chip.builtin': 'Built-in',
   'extensions.chip.project': 'This project',

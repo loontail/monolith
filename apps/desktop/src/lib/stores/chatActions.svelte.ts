@@ -2,13 +2,15 @@
 // once (W3-12), Export with "Show in Explorer", Archive at once with Undo (only the user archives a
 // chat), Unarchive, and Delete after its dialog. Archive asks first while work runs ("Stop and
 // archive?") and lists it. Also the compact dialog (Context's), the goal's Clear and the queue's
-// Take back and Send now. Every method runs on the user's click; the session commands go out as the
-// user's visible message (C4). Nothing here offers another account (C5): a branch runs under the
-// chat's own.
+// Edit, Remove and Send now (2.11). Every method runs on the user's click; the session commands go
+// out as the user's visible message (C4). Nothing here offers another account (C5): a branch runs
+// under the chat's own.
 
 import { SvelteSet } from 'svelte/reactivity';
+import type { DraftAttachment } from '$lib/chat/composer';
 import { compactText, GOAL_CLEAR_TEXT } from '$lib/chat/lifecycle';
 import { chatWork, refusedWork, type ChatWork } from '$lib/chat/menu';
+import { editCaret, mergeDraft } from '$lib/chat/queue';
 import type { UserItem } from '$lib/chat/timeline.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -39,7 +41,7 @@ export interface ChatActionsDeps {
   leave(id: SessionId, projectId: string | null): void;
   notify(kind: NoticeKind, text: string, options?: NoticeOptions): void;
   t(key: MessageKey, params?: Params): string;
-  /** Branch chat (W3-12): `sessions.branch`. */
+  /** Branch (W3-12): `sessions.branch`. */
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
   /** Opens a chat's view. */
   openChat(id: SessionId, projectId: string): void;
@@ -105,8 +107,10 @@ export class ChatActionsStore {
   /** A refusal: in the open chat's dock, else a notice. */
   #failed(error: CommandError, id: SessionId): void {
     const live = this.#d.live(id);
-    if (live && this.#d.openChatId() === id) live.actionError = error;
-    else this.#d.notify('error', this.#d.t('lifecycle.failed', { message: error.message }));
+    if (live && this.#d.openChatId() === id) {
+      live.actionError = error;
+      live.failedAction = null;
+    } else this.#d.notify('error', this.#d.t('lifecycle.failed', { message: error.message }));
   }
 
   /** What archiving would stop in a chat (the dialog's list). */
@@ -326,29 +330,59 @@ export class ChatActionsStore {
   }
 
   /**
-   * Take back on a queued bubble: W2-10's cancel. The bubble goes when the CLI's receipt
-   * comes (`messagesCancelled`, `takenBack`); its text returns to an empty composer.
+   * Takes a queued message back from the CLI (W2-10's cancel); its row goes when the events say so.
+   * Its files as they were sent, while this run has them.
    */
-  async takeBack(id: SessionId, item: UserItem): Promise<boolean> {
-    if (!item.itemId || item.withdrawing) return false;
+  async #takeBack(id: SessionId, item: UserItem): Promise<readonly DraftAttachment[] | null> {
+    if (!item.itemId || item.withdrawing) return null;
     item.withdrawing = 'takeBack';
     try {
       const r = await call(() => this.#d.cancelQueued(id, item.itemId as string));
       if (r.status === 'error') {
         this.#failed(r.error, id);
-        return false;
+        return null;
       }
-      const live = this.#d.live(id);
-      if (live && live.draft.trim() === '' && live.attachments.length === 0) live.draft = item.text;
-      return true;
+      return this.#d.live(id)?.parts.view.files.get(item) ?? [];
     } finally {
       item.withdrawing = null;
     }
   }
 
+  /** Puts a message that came back before what the composer holds, and the focus into the box. */
+  #intoComposer(id: SessionId, message: { text: string; attachments: readonly DraftAttachment[] }): void {
+    const live = this.#d.live(id);
+    if (!live) return;
+    const merged = mergeDraft({ text: live.draft, attachments: live.attachments }, message);
+    live.draft = merged.text;
+    live.attachments = merged.attachments;
+    live.parts.view.focusBox(editCaret(message));
+  }
+
   /**
-   * Send now on a queued bubble (one click): taken back, then the same message with
-   * `priority: "now"`; the events move the bubble.
+   * Edit on a queued message (or Up in an empty box): taken back, its text and files before what
+   * the composer holds, the focus in the box. Nothing typed is lost.
+   */
+  async editQueued(id: SessionId, item: UserItem): Promise<boolean> {
+    const files = await this.#takeBack(id, item);
+    if (files === null) return false;
+    this.#intoComposer(id, { text: item.text, attachments: files });
+    return true;
+  }
+
+  /** Remove on a queued message: taken back and dropped; the notice's Undo puts it into the composer. */
+  async removeQueued(id: SessionId, item: UserItem): Promise<boolean> {
+    const files = await this.#takeBack(id, item);
+    if (files === null) return false;
+    const message = { text: item.text, attachments: files };
+    this.#d.notify('info', this.#d.t('queue.removed'), {
+      action: { label: this.#d.t('queue.undo'), run: () => this.#intoComposer(id, message) },
+    });
+    return true;
+  }
+
+  /**
+   * Send now on a queued message (one click): taken back, then the same message with
+   * `priority: "now"`, which interrupts the turn; the events move it into the transcript.
    */
   async sendNow(id: SessionId, item: UserItem): Promise<boolean> {
     if (!item.itemId || item.withdrawing) return false;

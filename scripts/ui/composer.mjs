@@ -1,278 +1,271 @@
-// Scenes of the composer and New chat: the chips and their menus, `/` commands, attachments, the
-// queue, worktrees and Bypass.
+// Scenes of the composer, its menus and lists, the dock, and New chat (docs/design/redesign/chat.md
+// 2.1, 2.7, 2.9 to 2.12, 2.14): the reference's New chat and the composer of its chats, each picker
+// and its states, the `/` and `@` lists with and without matches, files, the queue, the checklist,
+// the context figure, Stop and "Stop now", the notices and the bars, narrow places.
 
 import {
   attachImage,
   chatBox,
+  checked,
+  homeBox,
   mock,
   openModeMenu,
-  openWork,
   pause,
   pickChip,
-  step,
+  ref,
+  same,
   startFromHome,
   typeInComposer,
 } from './lib.mjs';
+import { checkComposer } from './sizes.mjs';
+
+// ---- The reference (chat.md 2.0, 2.1, 2.9) ----
+
+const SEND = { send: { w: 32, h: 32, radius: 8 } };
+/** New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page too). */
+const IN_NEW = '[data-new-chat]';
+const NEW = {
+  'the New chat box': { at: `${IN_NEW} [data-measure="composer"]`, w: 760, h: 120, radius: 8 },
+  'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 8 },
+  'project-chip': { w: 83, h: 30, text: true },
+  'the model chip': { at: `${IN_NEW} [data-chip="model"]`, w: 108.5, h: 30, text: true },
+  'the mode chip': { at: `${IN_NEW} [data-chip="mode"]`, w: 104.7, h: 30, text: true },
+  'the effort chip': { at: `${IN_NEW} [data-chip="effort"]`, w: 102.6, h: 30, text: true },
+};
+/** A chat's box of 700 x 90; Stop beside Send while a turn runs. */
+const CHAT = { ...SEND, composer: { w: 700, h: 90, radius: 8 } };
+const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 8 } };
+
+const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
+const done = (flags = '') => `ref,open:done${flags ? `,${flags}` : ''}`;
+const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
+
+/** Opens a chip's menu by the start of its name ("Model", "Permission mode", "Effort", "Project"). */
+const openChip = async (page, name) => {
+  await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+  await pause(page, 400);
+};
 
 export const scenes = {
-  'chat-slash': mock('demo,open:m1', async (page) => {
-    await chatBox(page).click();
-    await page.keyboard.type('/re');
+  ...ref('new', { sizes: NEW }),
+  ...ref('work', { sizes: WORKING }),
+  ...ref('limit', { sizes: CHAT }),
+
+  // The pickers (chat.md 2.10): upwards in a chat, downwards in New chat.
+  'composer-model-menu': mock(done(), (page) => openChip(page, 'Model')),
+  'composer-mode-menu': mock(done(), (page) => openChip(page, 'Permission mode')),
+  'composer-effort-menu': mock(done(), (page) => openChip(page, 'Effort')),
+  'composer-model-loading': mock('demo,no-catalog,open:m1', (page) => openChip(page, 'Model')),
+  'composer-mode-policy': mock('policy,open:m1', (page) => openChip(page, 'Permission mode')),
+  'composer-pick-pending': mock('demo,slow-options,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Permission mode', /^Plan/);
+    await pause(page, 500);
+  }),
+  'composer-pick-refused': mock('demo,action-error,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', /^Haiku/);
+    await pause(page, 700);
+  }),
+  'composer-pick-later': mock('demo,open:m3', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', /^Sonnet/);
+    await page.locator('[data-chip="model"]').hover();
+    await pause(page, 900);
+  }),
+  'composer-credits': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', /^Fable/);
+    await pause(page, 500);
+  }),
+  'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
+  'new-model-menu': mock(NEW_CHAT, (page) => openChip(page, 'Model')),
+  'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
+  'new-effort-menu': mock(NEW_CHAT, (page) => openChip(page, 'Effort')),
+  'new-account-menu': mock(NEW_CHAT, async (page) => {
+    await page.locator('[data-draft-account]').click();
     await pause(page, 400);
   }),
-  'chat-attach': mock('demo,open:m1', async (page) => {
+
+  // Bypass: only in a chat, behind its dialog (H17).
+  'composer-bypass-dialog': mock('demo,open:m1', async (page) => {
+    await openModeMenu(page);
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 600);
+  }),
+  'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
+  'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
+
+  // The `/` and `@` lists (chat.md 2.11): matches, none, Esc closes and nothing stops.
+  'composer-slash': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 400);
+  }),
+  'composer-slash-match': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/tri');
+    await pause(page, 400);
+  }),
+  'composer-slash-none': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/zzzz');
+    await pause(page, 400);
+  }),
+  'composer-slash-esc': mock(working(), async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/zzzz');
+    await pause(page, 300);
+    await page.keyboard.press('Escape');
+    await pause(page, 400);
+    if ((await page.locator('[data-slash-list]').count()) > 0) throw new Error('Esc left the list open');
+    if ((await page.locator('[data-stop]').count()) === 0) throw new Error('Esc stopped the turn');
+  }),
+  'composer-mention': mock(done(), async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('Look at @src');
+    await pause(page, 900);
+  }),
+  // With a worktree picked, `@` lists the folder its chat will run in (chat.md 2.1).
+  'new-worktree-mention': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: /cedar-3f2/u }).click();
+    await pause(page, 400);
+    await homeBox(page).click();
+    await page.keyboard.type('Look at @');
+    await pause(page, 900);
+    if ((await page.locator('[data-mention-list] [role="option"]').count()) === 0)
+      throw new Error('the @ list of the worktree is empty');
+  }),
+  'new-slash': mock(NEW_CHAT, async (page) => {
+    await pause(page, 700);
+    await homeBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 400);
+  }),
+
+  // Files (chat.md 2.9): a picture and a refused file.
+  'composer-files': mock(done(), async (page) => {
+    await pause(page, 600);
     await attachImage(page);
     await chatBox(page).click();
     await page.keyboard.type('What is wrong with this frame?');
     await pause(page, 300);
   }),
-  'chat-sent-image': mock('demo,open:m1', async (page) => {
+  'composer-file-refused': mock(done(), async (page) => {
+    await pause(page, 600);
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: 'photo.bmp',
+        mimeType: 'image/bmp',
+        buffer: Buffer.from('BM'),
+      });
+    await pause(page, 500);
+  }),
+  'new-files-only': mock(NEW_CHAT, async (page) => {
+    await pause(page, 600);
     await attachImage(page);
-    await typeInComposer(page, 'What is wrong with this frame?');
-    await pause(page, 900);
-  }),
-  'chat-model-menu': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-  }),
-  'chat-mode-menu': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Permission mode:/ }).click();
-    await pause(page);
-  }),
-  'chat-effort-menu': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Effort:/ }).click();
-    await pause(page);
-  }),
-
-  // Wave 1: the CLI's model catalog, effort and Ultracode, Auto and the disabled Bypass row
-  'chat-model-fable': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-    await page.locator('[data-model="fable"]').hover();
-    await pause(page);
-  }),
-  'chat-effort-ultracode': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Effort:/ }).click();
-    await pause(page);
-    await page.locator('[data-ultracode]').click();
-    await pause(page, 500);
-  }),
-  'chat-effort-haiku': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-    await page.locator('[data-model="haiku"]').click();
-    await pause(page, 500);
-    await page.getByRole('button', { name: /^Effort:/ }).click();
-    await pause(page);
-  }),
-  'chat-mode-haiku': mock('demo,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-    await page.locator('[data-model="haiku"]').click();
-    await pause(page, 500);
-    await page.getByRole('button', { name: /^Permission mode:/ }).click();
-    await pause(page);
-  }),
-  'chat-no-catalog': mock('demo,no-catalog,open:m1', async (page) => {
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-  }),
-  'home-model-menu': mock('demo', async (page) => {
-    await pause(page, 500);
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page);
-  }),
-  'chat-attach-failed': mock('attach-failed,open:m1', (page) => pause(page, 900)),
-  'chat-attach-reload': mock('attach-failed,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.getByRole('button', { name: 'Try again' }).click();
-    await pause(page, 900);
-  }),
-  'chat-queued': mock('demo,queued,open:m1', async (page) => {
-    await pause(page, 1600);
-    await page.locator('[data-queue-row] button').first().hover();
-    await pause(page, 500);
-  }),
-  'chat-queued-taken-back': mock('demo,queued,open:m1', async (page) => {
-    await pause(page, 1600);
-    await page.getByRole('button', { name: 'Take back' }).click();
-    await pause(page, 900);
-  }),
-  'chat-resume-send': mock('open:m3', async (page) => {
-    await typeInComposer(page, 'Add the plan limits next.');
-    await pause(page, 1800);
-  }),
-
-  'home-ready': mock('demo', (page) => pause(page, 300)),
-  'home-typed': mock('demo', async (page) => {
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Add a Usage pane with context, tokens and plan limits');
     await pause(page, 300);
   }),
-  'home-start': mock('demo', (page) => startFromHome(page, 'Add a Usage pane', 1600)),
-  'policy-mode-menu': mock('policy,open:m1', async (page) => {
-    await pause(page, 400);
-    await page.getByRole('button', { name: /^Permission mode:/ }).click();
-    await pause(page);
-  }),
-  'policy-home-mode-menu': mock('policy,demo', async (page) => {
-    await pause(page, 500);
-    await page.getByRole('button', { name: /^Permission mode:/ }).click();
-    await pause(page);
-  }),
 
-  // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
-  // its base branch, the create dialog naming the hook it will run (and refusing before the
-  // project's trust), a worktree chat in the sidebar and the header, and the removal dialog
-  // refusing with the changed files listed.
-  'worktree-home': mock('worktree,demo', async (page) => {
-    await pause(page, 400);
-    await page.locator('[data-worktree-chip]').click();
-    await pause(page, 500);
-    await page.locator('[data-worktree-base]').click();
-    await pause(page);
-  }),
-  'worktree-create': mock('worktree,demo', async (page) => {
-    await pause(page, 400);
-    await page.locator('[data-worktree-chip]').click();
-    await pause(page, 500);
-    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
-  }),
-  'worktree-create-untrusted': mock('worktree,worktree-untrusted,demo', async (page) => {
-    await pause(page, 400);
-    await page.locator('[data-worktree-chip]').click();
-    await pause(page, 500);
-    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
-  }),
-
-  // After Create: the new worktree's folder asks for its own trust, then the chat starts.
-  'worktree-trust': mock('worktree,demo', async (page) => {
-    await pause(page, 400);
-    await page.locator('[data-worktree-chip]').click();
-    await pause(page, 500);
-    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
-    await page.getByRole('button', { name: 'Create and start' }).click();
-    await pause(page, 1200);
-  }),
-  'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
-
-  // W3-03, W3-03b: Bypass permissions in any chat (behind Monolith's dialog, where policy
-  // allows). The dialog of a project chat recommends a worktree chat in one line; a worktree
-  // chat's dialog does not.
-  'bypass-menu': mock('worktree,open:mw1', (page) => openModeMenu(page)),
-  'bypass-dialog': mock('demo,open:m1', async (page) => {
-    await openModeMenu(page);
-    await page.locator('[data-bypass="setup"]').click();
-    await pause(page, 500);
-  }),
-  'bypass-dialog-worktree': mock('worktree,open:mw1', async (page) => {
-    await openModeMenu(page);
-    await page.locator('[data-bypass="setup"]').click();
-    await pause(page, 500);
-  }),
-  'bypass-turned-on': mock('worktree,open:mw1', async (page) => {
-    await openModeMenu(page);
-    await page.locator('[data-bypass="setup"]').click();
-    await pause(page, 400);
-    await page.locator('[data-bypass-confirm]').click();
+  // The dock (chat.md 2.11, 2.12): the queue, Edit, the checklist, the context figure.
+  'dock-queue': mock(working('chat-queue'), (page) => pause(page, 900)),
+  'dock-queue-edit': mock(working('chat-queue'), async (page) => {
+    await pause(page, 900);
+    await chatBox(page).click();
+    await page.keyboard.type('and keep the tests green');
+    await page.locator('[data-queue-edit]').first().click();
     await pause(page, 900);
   }),
-
-  // A project chat outside a worktree: available since 2026-11-24 ("Set up…").
-  'bypass-menu-not-worktree': mock('demo,open:m1', (page) => openModeMenu(page)),
-  'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
-  'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
-  'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
-
-  // W2-07a: honest chips, the Fable confirmation, the Session popover, the account chip,
-  // the BT-05 banner, the `/` menu and the home chips' labels.
-  'chips-pending': mock('demo,slow-options,open:m1', async (page) => {
-    await pause(page, 700);
-    await pickChip(page, 'Permission mode', '[data-mode="plan"]');
-    await pause(page, 500);
+  'dock-todos': mock(working('chat-todos'), (page) => pause(page, 900)),
+  'dock-todos-open': mock(working('chat-todos'), async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-todo-line] [aria-expanded]').click();
+    await pause(page, 400);
   }),
-  'chips-rollback': mock('demo,action-error,open:m1', async (page) => {
+  'dock-context-low': mock(working('chat-context-low'), (page) => pause(page, 900)),
+  'dock-goal': mock('demo,goal,open:m1', (page) => pause(page, 900)),
+
+  // Stop and Send together; Stop that nothing ends becomes "Stop now" (chat.md 2.9).
+  'composer-queues': mock(working(), async (page) => {
     await pause(page, 700);
-    await pickChip(page, 'Model', '[data-model="haiku"]');
+    await typeInComposer(page, 'Also check the bridge.');
     await pause(page, 600);
   }),
-  'chips-next-start': mock('demo,open:m3', async (page) => {
+  'composer-stop-now': mock(working('stop-hangs'), async (page) => {
     await pause(page, 700);
-    await pickChip(page, 'Model', '[data-model="sonnet"]');
-    await pickChip(page, 'Permission mode', '[data-mode="acceptEdits"]');
-    await pause(page, 400);
-  }),
-  'chips-stored': mock('demo,stored-options,open:m3', (page) => pause(page, 900)),
-  'fable-chat': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await pickChip(page, 'Model', '[data-model="fable"]');
-    await pause(page, 300);
-  }),
-  'fable-chat-menu': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await page.getByRole('button', { name: /^Model:/ }).click();
-    await pause(page, 400);
-  }),
-  'fable-home': mock('demo', async (page) => {
+    await page.locator('[data-stop]').click();
+    await pause(page, 8600);
+    await page.locator('[data-stop]').hover();
     await pause(page, 600);
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Refactor the session store into sub-stores.');
-    await pickChip(page, 'Model', '[data-model="fable"]');
-    await pause(page, 300);
-  }),
-  'slash-menu': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await chatBox(page).click();
-    await page.keyboard.type('/');
-    await pause(page, 300);
-    await page.keyboard.press('ArrowDown');
-    await pause(page, 300);
   }),
 
-  // W3-02c: the `/` menu over m1's 96 commands (the ext mock): grouped by source, a
-  // description word, an alias, recently sent commands first; the timeline's source chips.
-  'slash-grouped': mock('demo,ext,open:m1', async (page) => {
-    await pause(page, 700);
-    await chatBox(page).click();
-    await page.keyboard.type('/');
-    await pause(page, 300);
+  // Bars in the composer's place (chat.md 2.14).
+  'dock-archived': mock('demo,archived,open:m3', (page) => pause(page, 900)),
+  'dock-worktree-removed': mock('worktree,worktree-removed,open:mw1', (page) => pause(page, 900)),
+  'dock-cannot-continue': mock('ref,chat-failed:start,open:limit', (page) => pause(page, 900)),
+
+  // New chat: a refused start keeps text and files; a signed-out account signs in in Send's place.
+  'new-refused': mock(`${NEW_CHAT},refusal-busy`, (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'new-signed-out': mock(`${NEW_CHAT},acc-signedout`, (page) => pause(page, 900)),
+  // The project's folder is missing: Locate picks it (the mock's picker answers at once), or says why not.
+  'new-missing': mock(`${NEW_CHAT},proj-missing`, (page) => pause(page, 900)),
+  'new-missing-located': mock(`${NEW_CHAT},proj-missing`, async (page) => {
+    await page.getByRole('button', { name: 'Locate', exact: true }).click();
+    await pause(page, 900);
   }),
-  'slash-search': mock('demo,ext,open:m1', async (page) => {
-    await pause(page, 700);
-    await chatBox(page).click();
-    await page.keyboard.type('/spreadsheet');
-    await pause(page, 300);
+  'new-missing-refused': mock(`${NEW_CHAT},proj-missing,proj-refused`, async (page) => {
+    await page.getByRole('button', { name: 'Locate', exact: true }).click();
+    await pause(page, 900);
   }),
-  'slash-fuzzy': mock('demo,ext,open:m1', async (page) => {
-    await pause(page, 700);
-    await chatBox(page).click();
-    await page.keyboard.type('/tri');
-    await pause(page, 300);
+  // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
+  'new-worktree': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: 'New worktree' }).click();
+    await pause(page, 900);
   }),
-  'slash-alias': mock('demo,ext,open:m1', async (page) => {
-    await pause(page, 700);
-    await chatBox(page).click();
-    await page.keyboard.type('/reset');
-    await pause(page, 300);
-  }),
-  'slash-recent': mock('demo,ext,open:m1', async (page) => {
-    await pause(page, 700);
-    await page.evaluate(() => localStorage.removeItem('monolith.composer.recentCommands'));
-    await typeInComposer(page, '/ship:tag v1.4.0');
-    await pause(page, 2500);
-    await typeInComposer(page, '/compact keep the API notes');
-    await pause(page, 2500);
-    await chatBox(page).click();
-    await page.keyboard.type('/');
-    await pause(page, 300);
-    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
-    await pause(page, 300);
-  }),
-  'ext-chips': mock('demo,ext,open:m1', async (page) => {
+  'new-worktree-picked': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: 'New worktree' }).click();
+    await pause(page, 900);
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await pause(page, 1200);
-    await openWork(page);
-    await step(page, 'agent').last().scrollIntoViewIfNeeded();
-    await pause(page, 500);
   }),
-  'home-chips': mock('demo', (page) => pause(page, 900)),
+
+  // Narrow (chat.md 2.9, 2.21): the chips give way to their icons; Send and Stop stay.
+  'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
+  'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
+    pause(page, 1200),
+  ),
+  // A turn runs and the context runs low beside a page: the figure is its percentage, the chips their
+  // icons; Stop and Send stay in the box, at 374 px and in a 360 px column (a composer of 328).
+  ...Object.fromEntries(
+    [
+      ['composer-split-context', null],
+      ['composer-360-context', [1100, 700]],
+    ].map(([name, size]) => [
+      name,
+      checked(
+        name,
+        working('chat-context-low,tabs:git=atlas+browser=localhost:5173,split'),
+        async (page, tools) => {
+          if (size) await tools.resize(...size);
+          await pause(page, 1200);
+          same('what leaves the composer', await checkComposer(page), []);
+          same(
+            'the context figure',
+            (await page.locator('[data-context-left]').textContent())?.trim(),
+            '12%',
+          );
+        },
+      ),
+    ]),
+  ),
 };

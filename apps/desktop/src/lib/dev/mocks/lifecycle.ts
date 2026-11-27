@@ -1,6 +1,6 @@
-// DEV ONLY. The chat lifecycle in the dev mocks (chat.md 2.3, 2.15): Archive (asking first while
-// work runs) and Unarchive, Delete, Export as Markdown with "Show in Explorer", and the queued
-// bubble's Take back (W2-10's cancel) and Send now. The flags seed what the screenshots show:
+// DEV ONLY. The chat lifecycle in the dev mocks (chat.md 2.3, 2.11, 2.15): Archive (asking first while
+// work runs) and Unarchive, Delete, Export as Markdown with "Show in Explorer", and a queued
+// message's Edit and Remove (W2-10's cancel) and Send now. The flags seed what the screenshots show:
 // archived chats, a goal set, a message queued behind a running turn.
 
 import type { Value } from '$lib/ipc/client';
@@ -48,8 +48,8 @@ function queueOne(s: MockSession): void {
 export const lifecycle: MockArea = {
   flags: {
     archived: 'm3 and m4 are archived (opened, the bar says so and offers Unarchive)',
-    goal: 'm1’s history ends with a typed /goal (the goal chip)',
-    queued: 'm1 works on a slow turn with one message queued behind it (Take back, Send now)',
+    goal: 'm1’s history ends with a typed /goal (the goal line)',
+    queued: 'm1 works on a slow turn with one message queued behind it (Send now, Edit, Remove)',
   },
   init: (world) => {
     if (world.flags.has('archived'))
@@ -100,7 +100,7 @@ export const lifecycle: MockArea = {
       },
       exportShow: async (path) =>
         path.endsWith('.md') ? ok(null) : fail('notExported', 'only a file an export wrote can be shown'),
-      // Take back (W2-10's cancel): the bubble goes after the receipt.
+      // Edit and Remove take it back (W2-10's cancel): the row goes after the receipt.
       cancelQueued: async (sessionId, itemId) => {
         const s = world.sessions.get(sessionId);
         if (!s?.running || !queuedPrompt(s, itemId))

@@ -7,6 +7,7 @@
 
 import { EditorState } from '@codemirror/state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RootInfo } from '$lib/ipc/bindings';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import type { LaunchPreview, LspHostPort } from './port';
 
@@ -42,7 +43,8 @@ vi.mock('./settings.svelte', () => ({
   },
 }));
 
-const { LspClients } = await import('./clients.svelte');
+const { folderOf, LspClients } = await import('./clients.svelte');
+const stores = await import('$lib/stores');
 const { useHostPort } = await import('./port');
 
 type Knobs = {
@@ -520,5 +522,20 @@ describe('what Settings says of a language', () => {
     const clients = setup({ errorCode: 'tampered' });
     await clients.attach(buffer('main.rs'));
     expect(clients.health('rust')).toEqual({ kind: 'tampered' });
+  });
+});
+
+describe('the server folder of a file tab', () => {
+  const root = (kind: string) => ({ kind, path: 'C:\\trees\\aspen' }) as RootInfo;
+
+  it('is the worktree’s for the roots of a worktree, also before a chat runs in it', async () => {
+    const byId = stores.worktrees.byId as Map<string, unknown>;
+    byId.set('wt1', { id: 'wt1', projectId: 'p1', path: 'C:\\trees\\aspen' });
+    const scope = { kind: 'worktree', id: 'wt1' } as const;
+    expect(await folderOf(scope, root('worktree'))).toEqual({ projectId: 'p1', worktreeId: 'wt1' });
+    expect(await folderOf(scope, root('chatCwd'))).toEqual({ projectId: 'p1', worktreeId: 'wt1' });
+    expect(await folderOf(scope, root('addedDir'))).toBeNull();
+    expect(await folderOf({ kind: 'worktree', id: 'gone' }, root('worktree'))).toBeNull();
+    byId.clear();
   });
 });

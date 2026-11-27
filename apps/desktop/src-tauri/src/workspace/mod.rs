@@ -4,7 +4,10 @@
 //! - **Roots.** `ws_roots({kind:"chat", id})` gives the chat's project root (or, for a
 //!   worktree chat, its worktree and, when the chat runs deeper, its cwd), its `--add-dir`
 //!   folders and its attachments (read-only); `{kind:"project", id}` the project and its
-//!   live worktrees. `ws_refused_roots` says which folders of a scope were left out and why.
+//!   live worktrees; `{kind:"worktree", id}` what a chat started in that worktree sees before
+//!   it has options of its own (New chat's `@` list: the worktree, its cwd when deeper, the
+//!   project's added folders). `ws_refused_roots` says which folders of a scope were left out
+//!   and why.
 //! - **The deny rules** come from here: the data root (the worktrees and the accounts' own skills,
 //!   commands, agents, rules and instructions aside), `%APPDATA%\Anthropic`,
 //!   `%USERPROFILE%\.claude` and every profile's config folder (with the adapter's skip
@@ -31,7 +34,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use monolith_core::workspace::{FsChangeBatch, FsErrorCode, RefusedRoot, RootInfo, RootKind};
-use monolith_core::{Paths, Profile, ProjectId, RootId, SessionId};
+use monolith_core::{Paths, Profile, ProjectId, RootId, SessionId, WorktreeId};
 use monolith_workspace::{DenyRulesSpec, RootSpec, WatchId, Workspace};
 use serde::Deserialize;
 use tauri::State;
@@ -103,12 +106,13 @@ pub fn fs_error(code: FsErrorCode) -> CommandError {
     CommandError::new(kind, Some(code.as_str()), message)
 }
 
-/// Whose roots: a chat's or a project's.
+/// Whose roots: a chat's, a project's, or those a chat started in a worktree will have.
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(tag = "kind", content = "id", rename_all = "camelCase")]
 pub enum WsScope {
     Chat(SessionId),
     Project(ProjectId),
+    Worktree(WorktreeId),
 }
 
 impl WsScope {
@@ -116,6 +120,7 @@ impl WsScope {
         match self {
             WsScope::Chat(id) => format!("chat:{id}"),
             WsScope::Project(id) => format!("project:{id}"),
+            WsScope::Worktree(id) => format!("worktree:{id}"),
         }
     }
 }
@@ -168,6 +173,19 @@ fn root_specs(rt: &Runtime, ws: &Workspace, paths: &Paths, scope: &WsScope) -> R
             specs.push((RootKind::Project, project.path.clone(), false));
             for w in db.list_worktrees(Some(id), false)? {
                 specs.push((RootKind::Worktree, w.path.clone(), false));
+            }
+        }
+        WsScope::Worktree(id) => {
+            let w = db.get_worktree(id)?.ok_or_else(|| CommandError::not_found(format!("no worktree {id}")))?;
+            // A removed worktree: nothing of it is left to show.
+            if !w.is_removed() {
+                specs.push((RootKind::Worktree, w.path.clone(), false));
+                if w.chat_dir() != w.path {
+                    specs.push((RootKind::ChatCwd, w.chat_dir(), false));
+                }
+                for dir in crate::project_settings::folders(&rt.store, &w.project_id) {
+                    specs.push((RootKind::AddedDir, PathBuf::from(dir), false));
+                }
             }
         }
     }
@@ -340,6 +358,64 @@ mod tests {
         assert_eq!(refused(&scope_of("out", outside)), None);
         let gone = scope_of("gone", tmp.path().join("gone"));
         assert_eq!(refused(&gone), Some((RootKind::Project, RootRefusal::Unavailable)));
+    }
+
+    #[test]
+    fn a_worktree_scope_is_its_folder_its_chat_folder_and_the_project_added_folders() {
+        use monolith_core::{Project, Timestamp, Worktree};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().join("home") };
+        let store = Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap());
+        let rt = Runtime::for_tests(&paths, store);
+        let ws = create(&paths, &[]);
+        let checkout = tmp.path().join("repo");
+        // Each worktree's folder is named after its id.
+        let tree = |id: &str| paths.worktrees().join(id);
+        let added = tmp.path().join("shared");
+        for dir in
+            [checkout.join("app"), tree("deep").join("app"), tree("top"), tree("gone").join("app"), added.clone()]
+        {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let project = Project { id: ProjectId::new("p"), name: "app".into(), path: checkout.join("app"), repo: None };
+        rt.db().unwrap().upsert_project(&project).unwrap();
+        crate::project_settings::add_folder(&rt, &ws, &project.id, &added.to_string_lossy()).unwrap();
+        let worktree = |id: &str, subdir: &str, removed: bool| Worktree {
+            id: WorktreeId::new(id),
+            project_id: project.id.clone(),
+            path: tree(id),
+            branch: format!("monolith/{id}"),
+            base: "main".into(),
+            base_commit: None,
+            main_checkout: checkout.clone(),
+            subdir: subdir.into(),
+            ports: None,
+            created_at: Timestamp(0),
+            removed_at: removed.then_some(Timestamp(1)),
+        };
+        let kinds = |id: &str| -> Vec<(RootKind, PathBuf)> {
+            let roots = build_roots(&rt, &ws, &paths, &WsScope::Worktree(WorktreeId::new(id))).unwrap();
+            roots.into_iter().map(|r| (r.kind, PathBuf::from(r.path))).collect()
+        };
+        let db = rt.db().unwrap();
+        db.upsert_worktree(&worktree("deep", "app", false)).unwrap();
+        db.upsert_worktree(&worktree("top", "", false)).unwrap();
+        db.upsert_worktree(&worktree("gone", "app", true)).unwrap();
+
+        let deep = kinds("deep");
+        assert_eq!(
+            deep.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+            [RootKind::Worktree, RootKind::ChatCwd, RootKind::AddedDir]
+        );
+        assert!(
+            deep[1].1.ends_with(std::path::Path::new("deep").join("app")),
+            "a project below the repository's top runs there in the worktree"
+        );
+        assert_eq!(kinds("top").iter().map(|(k, _)| *k).collect::<Vec<_>>(), [RootKind::Worktree, RootKind::AddedDir]);
+        assert!(kinds("gone").is_empty(), "a removed worktree shows nothing");
+        let unknown = build_roots(&rt, &ws, &paths, &WsScope::Worktree(WorktreeId::new("nope")));
+        assert!(unknown.is_err());
     }
 
     #[test]

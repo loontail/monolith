@@ -25,7 +25,7 @@ import type {
 } from '$lib/runtime/types';
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import { needsTrust, pillOf, refusalOf, sessionPill } from './state';
+import { needsTrust, refusalOf } from './state';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string, message = code): Result<never> => ({
@@ -36,37 +36,40 @@ const refused = (code: string, message = code): Result<never> => ({
 const key = (init: Partial<KeyboardEvent>) =>
   ({
     key: '',
-    code: '',
     ctrlKey: false,
     shiftKey: false,
     altKey: false,
     metaKey: false,
     isComposing: false,
+    keyCode: 0,
     ...init,
   }) as KeyboardEvent;
 
-describe('composer (chat-structured.md 5)', () => {
-  it('maps keys: Enter sends, Shift+Enter breaks, Esc interrupts only while working', () => {
-    const idle = { working: false, menu: false };
-    expect(composerKey(key({ key: 'Enter' }), idle)).toBe('send');
-    expect(composerKey(key({ key: 'Enter', shiftKey: true }), idle)).toBe('newline');
-    // Ctrl+J is the window's (the next chat that needs the user).
-    expect(composerKey(key({ key: 'j', code: 'KeyJ', ctrlKey: true }), idle)).toBeNull();
-    expect(composerKey(key({ key: 'Enter', isComposing: true }), idle)).toBeNull();
-    expect(composerKey(key({ key: 'Escape' }), idle)).toBeNull();
-    expect(composerKey(key({ key: 'Escape' }), { working: true, menu: false })).toBe('interrupt');
-    // Enter while working still sends: the CLI queues it.
-    expect(composerKey(key({ key: 'Enter' }), { working: true, menu: false })).toBe('send');
+describe('composer (chat.md 2.9)', () => {
+  it('sends and breaks lines by the keymap, and never stops a turn', () => {
+    const ctx = { action: null, empty: false, queued: false };
+    expect(composerKey(key({ key: 'Enter' }), { ...ctx, action: 'chat.send' })).toBe('send');
+    expect(composerKey(key({ key: 'Enter', shiftKey: true }), { ...ctx, action: 'chat.newLine' })).toBe(
+      'newline',
+    );
+    // Ctrl+J is the window's (the next chat that needs the user), Ctrl+. the chat's Stop.
+    expect(composerKey(key({ key: 'j', ctrlKey: true }), { ...ctx, action: 'nextNeedsYou' })).toBeNull();
+    expect(composerKey(key({ key: '.', ctrlKey: true }), { ...ctx, action: 'chat.stop' })).toBeNull();
+    // Esc is no key of the box: an open list closes, nothing else happens.
+    expect(composerKey(key({ key: 'Escape' }), ctx)).toBeNull();
+    // An open IME composition owns its keys.
+    expect(composerKey(key({ key: 'Enter', isComposing: true }), { ...ctx, action: 'chat.send' })).toBeNull();
+    expect(composerKey(key({ key: 'Process', keyCode: 229 }), { ...ctx, action: 'chat.send' })).toBeNull();
   });
 
-  it('drives the command menu with arrows, Enter or Tab, and Esc', () => {
-    const menu = { working: true, menu: true };
-    expect(composerKey(key({ key: 'ArrowDown' }), menu)).toBe('menuDown');
-    expect(composerKey(key({ key: 'ArrowUp' }), menu)).toBe('menuUp');
-    expect(composerKey(key({ key: 'Enter' }), menu)).toBe('menuPick');
-    expect(composerKey(key({ key: 'Tab' }), menu)).toBe('menuPick');
-    // Esc closes the menu instead of interrupting.
-    expect(composerKey(key({ key: 'Escape' }), menu)).toBe('menuClose');
+  it('edits the last queued message with Up, only in an empty box', () => {
+    const up = key({ key: 'ArrowUp' });
+    expect(composerKey(up, { action: null, empty: true, queued: true })).toBe('editQueued');
+    expect(composerKey(up, { action: null, empty: false, queued: true })).toBeNull();
+    expect(composerKey(up, { action: null, empty: true, queued: false })).toBeNull();
+    expect(
+      composerKey(key({ key: 'ArrowUp', shiftKey: true }), { action: null, empty: true, queued: true }),
+    ).toBeNull();
   });
 
   it('finds the command being typed and inserts the pick without sending', () => {
@@ -113,30 +116,24 @@ describe('composer (chat-structured.md 5)', () => {
   });
 });
 
-describe('states, refusals and tails (chat-structured.md 5)', () => {
-  it('shows the live state, and "not running" without a process', () => {
-    expect(pillOf('working', true)).toBe('working');
-    expect(pillOf('needsYou', true)).toBe('needsYou');
-    expect(pillOf('idle', true)).toBe('idle');
-    expect(pillOf('idle', false)).toBe('exited');
-    expect(pillOf('working', false)).toBe('exited');
-    expect(pillOf('error', false)).toBe('error');
-    expect(pillOf('starting', false)).toBe('starting');
-    // Stored statuses in the older vocabulary (the quit dialog, the sidebar).
-    expect(sessionPill({ status: { state: 'blocked' }, running: true, exitCode: null })).toBe('needsYou');
-    expect(sessionPill({ status: { state: 'failed' }, running: false, exitCode: 1 })).toBe('error');
-    expect(sessionPill({ status: { state: 'exited' }, running: false, exitCode: 3 })).toBe('error');
-  });
-
+describe('refusals (chat.md 2.7)', () => {
   it('words each refusal from its code and keeps the exact reason', () => {
     const r = (code: string) => refusalOf({ kind: 'refused', code, message: `detail ${code}` });
-    expect(r('noInstallation')).toMatchObject({ kind: 'cliMissing', action: 'openCli' });
-    expect(r('belowGate')).toMatchObject({ kind: 'belowGate', action: 'openCli' });
-    expect(r('identityMismatch')).toMatchObject({ kind: 'identity', detail: 'detail identityMismatch' });
+    expect(r('noInstallation')).toMatchObject({ kind: 'cliMissing', action: 'install' });
+    expect(r('belowGate')).toMatchObject({ kind: 'belowGate', action: 'update' });
+    expect(r('identityMismatch')).toMatchObject({
+      kind: 'identity',
+      detail: 'detail identityMismatch',
+      action: null,
+    });
+    expect(r('chatIdentityChanged')).toMatchObject({ kind: 'chatIdentity', action: null });
+    expect(r('profileCap')).toMatchObject({ kind: 'cap', action: 'stopIdle' });
+    expect(r('profileRemoved')).toMatchObject({ kind: 'removed', action: 'newChat' });
+    expect(r('backgroundWork')).toMatchObject({ kind: 'backgroundWork', action: 'stop' });
     expect(r('bridgeUnavailable')).toMatchObject({ kind: 'bridge', action: 'retry' });
     expect(r('notSignedIn')).toMatchObject({ kind: 'notSignedIn', action: 'signIn' });
     expect(r('apiKeySource')).toMatchObject({ kind: 'apiKey', action: null });
-    expect(r('whatever')).toMatchObject({ kind: 'other' });
+    expect(r('whatever')).toMatchObject({ kind: 'other', action: 'retry', text: 'refusal.other' });
     expect(needsTrust({ kind: 'refused', code: 'trustRequired', message: '' })).toBe(true);
     expect(needsTrust(null)).toBe(false);
   });

@@ -48,6 +48,9 @@ setting_keys! {
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
     ChatChecklist = "chat.checklist",
+    /// The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+    /// starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
+    ChatDefaultsClaude = "chat.defaults.claude",
     /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
     /// "merge". A branch's own `branch.<name>.rebase` wins.
     GitPull = "git.pull",
@@ -84,6 +87,7 @@ const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jet
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
 const PULLS: [&str; 2] = ["merge", "rebase"];
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// One of the words `allowed` lists, exactly as written.
 fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -160,6 +164,7 @@ impl SettingKey {
             | SettingKey::UiCodeFont
             | SettingKey::UiKeymap
             | SettingKey::ChatDefaultPermission
+            | SettingKey::ChatDefaultsClaude
             | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell => None,
         }
@@ -173,6 +178,7 @@ impl SettingKey {
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
             SettingKey::UiKeymap => validate_keymap(value),
             SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
+            SettingKey::ChatDefaultsClaude => validate_defaults(value),
             SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
@@ -251,6 +257,26 @@ fn is_chord(text: &str) -> bool {
                 || key.strip_prefix('F').is_some_and(f_key)
         }
     }
+}
+
+/// `{ "model"?: string | null, "effort"?: level | null, "ultracode"?: bool }`: a model's catalog value
+/// or id (printable, at most 200 characters), an effort level.
+fn validate_defaults(value: &Value) -> Result<(), String> {
+    let map = value.as_object().ok_or("expected { model, effort, ultracode }")?;
+    for (k, v) in map {
+        let ok = match (k.as_str(), v) {
+            ("model", Value::Null) | ("effort", Value::Null) | ("ultracode", Value::Bool(_)) => true,
+            ("model", Value::String(m)) => {
+                !m.is_empty() && m.chars().count() <= 200 && !m.chars().any(char::is_control)
+            }
+            ("effort", Value::String(e)) => EFFORTS.contains(&e.as_str()),
+            _ => false,
+        };
+        if !ok {
+            return Err(format!("unexpected {k:?}"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -333,6 +359,26 @@ mod tests {
         }
         for bad in [Value::from("bypassPermissions"), Value::from("Plan"), Value::from(""), Value::Null] {
             assert!(mode.validate(&bad).is_err(), "{bad}");
+        }
+        let defaults = SettingKey::ChatDefaultsClaude;
+        assert_eq!(defaults.as_str(), "chat.defaults.claude");
+        for good in [
+            serde_json::json!({ "model": "opus", "effort": "high", "ultracode": false }),
+            serde_json::json!({ "model": null, "effort": null, "ultracode": true }),
+            serde_json::json!({}),
+        ] {
+            assert!(defaults.validate(&good).is_ok(), "{good}");
+        }
+        for bad in [
+            serde_json::json!({ "model": "" }),
+            serde_json::json!({ "model": "a\u{7}b" }),
+            serde_json::json!({ "model": "x".repeat(201) }),
+            serde_json::json!({ "effort": "huge" }),
+            serde_json::json!({ "ultracode": "yes" }),
+            serde_json::json!({ "permissionMode": "bypassPermissions" }),
+            Value::from("opus"),
+        ] {
+            assert!(defaults.validate(&bad).is_err(), "{bad}");
         }
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");

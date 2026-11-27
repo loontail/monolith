@@ -1,13 +1,13 @@
-// The home composer's draft and its start, a sub-store of the session store (W2-00b): one
-// click or Enter starts the chat and sends its first message (docs/design/chat-structured.md
-// 5); a refused start keeps the text and says why. Nothing starts later on its own (C4).
+// New chat's draft and its start (docs/design/redesign/chat.md 2.1), a sub-store of the session
+// store: one click or Enter starts the chat and sends its first message, text, files or both; a
+// refused start keeps text and files and says why. Nothing starts later on its own (C4).
 //
-// The draft (text, images and the chips' options) lives here, not in the component, so it
-// survives opening a chat and coming back (CU-16). The first Fable pick of a draft asks
-// once (L18); a chat started from a confirmed draft counts as confirmed.
+// The draft (text, files and the chips' picks) lives here, not in the component, so it survives
+// opening a chat and coming back. The first pick of a model that bills usage credits asks once
+// (L18); a chat started from a confirmed draft counts as confirmed.
 //
-// The account's pick belongs to the draft too (accounts-settings.md A9): it chooses the account of this
-// one chat in this one project, and ends when the project changes or the chat starts.
+// The account's and the worktree's picks belong to the draft too (accounts-settings.md A9): they
+// choose for this one chat in this one project, and end when the project changes or the chat starts.
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
@@ -18,6 +18,7 @@ import {
   type CommandError,
   type ModelInfo,
   type PermissionMode,
+  type Effort,
   type ProfileId,
   type ProjectId,
   type Result,
@@ -62,7 +63,13 @@ export class HomeStore {
   /** The account picked for this draft, in this project (null: `resolveAccount` decides). */
   accountPick = $state.raw<{ id: ProfileId; projectId: ProjectId | null } | null>(null);
   /** The draft's model is not offered for the chosen account: it fell back to the default. */
-  modelDropped = $state<{ account: string } | null>(null);
+  modelDropped = $state<{ account: string; model: string } | null>(null);
+  /** The worktree picked for this draft, in this project (null: the project's own folder). */
+  worktreePick = $state.raw<{ id: WorktreeId; projectId: ProjectId } | null>(null);
+  /** The user picked a model or an effort for this draft: the remembered defaults do not apply. */
+  #picked = false;
+  /** The remembered defaults were applied to this draft: a later change of a setting is no pick. */
+  #defaulted = false;
 
   readonly #ctx: SessionsContext;
   readonly #markFable: (id: SessionId) => void;
@@ -81,6 +88,11 @@ export class HomeStore {
 
   addAttachments(added: DraftAttachment[]): void {
     this.attachments = [...this.attachments, ...added];
+  }
+
+  /** The draft holds something to send: text or files. */
+  get sendable(): boolean {
+    return this.draft.trim() !== '' || this.attachments.length > 0;
   }
 
   removeAttachment(id: string): void {
@@ -103,8 +115,25 @@ export class HomeStore {
     }
     this.fableAsk = null;
     this.modelDropped = null;
+    this.#picked = true;
     this.setOptions({ model });
     return false;
+  }
+
+  /** The effort menu's pick for the draft. */
+  pickEffort(effort: Effort | null, ultracode: boolean): void {
+    this.#picked = true;
+    this.setOptions({ effort, ultracode });
+  }
+
+  /**
+   * The model and effort the last new chat used, once per draft, unless it picked its own already.
+   * A model the account does not offer was dropped since: it does not come back.
+   */
+  useDefaults(defaults: { model: string | null; effort: Effort | null; ultracode: boolean }): void {
+    if (this.#picked || this.#defaulted) return;
+    this.#defaulted = true;
+    this.setOptions(defaults);
   }
 
   /** "Use Fable": confirmed for this draft, and the pick is the draft's model. */
@@ -113,6 +142,7 @@ export class HomeStore {
     this.fableAsk = null;
     if (!ask) return;
     this.fableConfirmed = true;
+    this.#picked = true;
     this.setOptions({ model: ask.model });
   }
 
@@ -127,9 +157,20 @@ export class HomeStore {
     this.modelDropped = null;
   }
 
-  /** The draft stands in this project now: a pick made in another one is over. */
+  /** The draft stands in this project now: picks made in another one are over. */
   inProject(projectId: ProjectId | null): void {
     if (this.accountPick && this.accountPick.projectId !== projectId) this.accountPick = null;
+    if (this.worktreePick && this.worktreePick.projectId !== projectId) this.worktreePick = null;
+  }
+
+  /** The project menu's pick of a worktree (null: the project's own folder). */
+  pickWorktree(projectId: ProjectId, id: WorktreeId | null): void {
+    this.worktreePick = id === null ? null : { id, projectId };
+  }
+
+  /** The worktree that holds in this project. */
+  worktreeFor(projectId: ProjectId | null): WorktreeId | null {
+    return this.worktreePick?.projectId === projectId ? (this.worktreePick?.id ?? null) : null;
   }
 
   /** The pick that holds in this project. */
@@ -141,16 +182,16 @@ export class HomeStore {
    * The chosen account does not offer the draft's model (its CLI's catalog, T13): the draft
    * starts on the account's default model, and a note says so.
    */
-  dropModel(account: string): void {
+  dropModel(account: string, model: string): void {
     this.setOptions({ model: null });
-    this.modelDropped = { account };
+    this.modelDropped = { account, model };
   }
 
   /**
-   * The home composer's Send for the draft: the start request for `projectId` under
-   * `profileId` with the draft's options, text and images (run by `start`, or by the
-   * worktree dialog, W2-11), in the mode the composer shows. The sent text and images leave the
-   * draft once the chat started, and the mode that was picked for it; a later edit stays.
+   * New chat's Send for the draft: the start request for `projectId` under `profileId` (in the
+   * picked worktree) with the draft's options, text and files, in the mode the composer shows. The
+   * sent text and files leave the draft once the chat started, and the mode that was picked for it;
+   * a later edit stays.
    */
   draftRequest(
     projectId: ProjectId,
@@ -167,6 +208,7 @@ export class HomeStore {
       options: { ...this.options, permissionMode: mode },
       text,
       attachments: sent,
+      worktreeId: this.worktreeFor(projectId),
       // Also after the trust gate, when the user's "Trust" continued it.
       onStarted: (id) => {
         if (this.draft === text) this.draft = '';
@@ -177,9 +219,13 @@ export class HomeStore {
         this.fableConfirmed = false;
         this.fableAsk = null;
         this.setOptions({ permissionMode: null });
-        // The pick was this draft's; the next draft resolves its account again.
+        // The picks were this draft's; the next draft resolves its account again and starts
+        // from the remembered model and effort.
         this.accountPick = null;
+        this.worktreePick = null;
         this.modelDropped = null;
+        this.#picked = false;
+        this.#defaulted = false;
         onStarted?.(id);
       },
     };
@@ -199,12 +245,12 @@ export class HomeStore {
   // The start
 
   /**
-   * The home composer's Send: starts the chat and sends the typed text as its first
-   * message, both as the result of that one click (chat-structured.md 5). Returns the new
-   * chat's id, or null (refused, or waiting for the trust gate).
+   * New chat's Send: starts the chat and sends the typed text and files as its first message, both
+   * as the result of that one click. Returns the new chat's id, or null (refused, or waiting for the
+   * trust gate).
    */
   async start(request: StartRequest): Promise<SessionId | null> {
-    if (this.starting || request.text.trim() === '') return null;
+    if (this.starting || (request.text.trim() === '' && request.attachments.length === 0)) return null;
     this.starting = true;
     this.startError = null;
     this.refused = null;

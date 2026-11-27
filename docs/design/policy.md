@@ -108,9 +108,9 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 ## UI
 
 - Settings › AI accounts: the account's "Organization rules" card (`$lib/policy/model.ts` `orgRules`), for the account in any folder; there are no badges.
-- Mode menu (`OptionChips.svelte`, `autoPolicy`): Auto disabled with "Turned off by policy"; a chat whose stored mode is Auto shows Manual.
+- Permission menu (`components/composer/PermissionMenu.svelte`, `autoPolicy`): Auto off with "Set by your organization"; a chat whose stored mode is Auto shows Ask first.
 - Cards (`cards/model.ts` `optionGroups(request, { rulesOff })`): options that save rules left out, with "Options that save rules are turned off by policy."
-- Refusal card: `policyVersionBlocked` → "Blocked by your organization's policy", no action.
+- Refusal line (`chat/dock/RefusalNotice.svelte`): `policyVersionBlocked` → "Your organization blocks this version of Claude Code", no action.
 
 ## fake-claude and fixtures
 

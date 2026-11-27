@@ -1,9 +1,10 @@
 // What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
 // once, Archive with Undo (asking first while work runs; only the user archives a chat), Unarchive,
-// Export with Show in Explorer, Delete after its dialog; Compact, the goal's Clear and the queue's
-// Take back and Send now as before (C4).
+// Export with Show in Explorer, Delete after its dialog; Compact and the goal's Clear (C4), and the
+// queue's Edit, Remove and Send now (2.11).
 
 import { describe, expect, it, vi } from 'vitest';
+import type { DraftAttachment } from '$lib/chat/composer';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
@@ -139,7 +140,7 @@ describe('Branch (chat.md 2.3)', () => {
     expect(store.branchingId).toBeNull();
   });
 
-  it('a refusal shows in the open chat; the trust gate takes a branch over', async () => {
+  it('a refusal shows in the open chat; the trust gate takes a branch over; an unknown chat does nothing', async () => {
     const { store, deps, live, opened } = setup();
     vi.mocked(deps.branch).mockResolvedValueOnce(refused('sourceBusy'));
     expect(await store.branch('s1')).toBe(false);
@@ -147,6 +148,8 @@ describe('Branch (chat.md 2.3)', () => {
     vi.mocked(deps.branch).mockResolvedValueOnce(null);
     expect(await store.branch('s1')).toBe(false);
     expect(opened).toEqual([]);
+    expect(await store.branch('nope')).toBe(false);
+    expect(deps.branch).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -312,16 +315,54 @@ describe('Compact, the goal and the queue (C4)', () => {
     expect(sent).toEqual(['/compact keep the API notes', '/goal clear']);
   });
 
-  it('Take back goes through W2-10’s cancel and returns the text to an empty box', async () => {
+  const file = (id: string): DraftAttachment => ({
+    id,
+    name: `${id}.png`,
+    mediaType: 'image/png',
+    size: 3,
+    dataBase64: 'AAA',
+    url: 'data:image/png;base64,AAA',
+  });
+
+  it('Edit takes a queued message back before what the composer holds, with its files', async () => {
     const { store, deps, live } = setup();
-    const queued = new UserItem('k1', 1, 'later please', [], false);
-    queued.itemId = 'u5';
-    expect(await store.takeBack('s1', queued)).toBe(true);
-    expect(deps.cancelQueued).toHaveBeenCalledWith('s1', 'u5');
-    expect(live.draft).toBe('later please');
-    live.draft = 'mine';
-    await store.takeBack('s1', queued);
-    expect(live.draft).toBe('mine');
+    const queued = new UserItem('k1', 1, 'and then this', [], false);
+    // Not confirmed by the runtime yet: nothing to take back.
+    expect(await store.editQueued('s1', queued)).toBe(false);
+    expect(deps.cancelQueued).not.toHaveBeenCalled();
+    queued.itemId = 'u2';
+    live.parts.view.files.set(queued, [file('shot')]);
+    live.draft = 'my next thought';
+    live.attachments = [file('mine')];
+    expect(await store.editQueued('s1', queued)).toBe(true);
+    expect(deps.cancelQueued).toHaveBeenCalledWith('s1', 'u2');
+    // Nothing typed is lost (bug N3): the message first, a blank line, then the draft.
+    expect(live.draft).toBe('and then this\n\nmy next thought');
+    expect(live.attachments.map((a) => a.id)).toEqual(['shot', 'mine']);
+    expect(live.parts.view.focus).toEqual({ caret: 'and then this'.length, n: 1 });
+    expect(queued.withdrawing).toBeNull();
+    // The CLI read it first: the refusal shows; nothing else changes.
+    (deps.cancelQueued as ReturnType<typeof vi.fn>).mockResolvedValueOnce(refused('notQueued'));
+    live.draft = 'kept';
+    expect(await store.editQueued('s1', queued)).toBe(false);
+    expect(live.actionError?.code).toBe('notQueued');
+    expect(live.draft).toBe('kept');
+  });
+
+  it('Remove drops a queued message; Undo puts it into the composer', async () => {
+    const { store, live, notices } = setup();
+    const queued = new UserItem('k1', 1, 'never mind', [], false);
+    queued.itemId = 'u3';
+    live.parts.view.files.set(queued, [file('log')]);
+    live.draft = 'other';
+    expect(await store.removeQueued('s1', queued)).toBe(true);
+    expect(live.draft).toBe('other');
+    const notice = notices.at(-1);
+    expect([notice?.kind, notice?.text]).toEqual(['info', 'queue.removed']);
+    expect(notice?.options?.action?.label).toBe('queue.undo');
+    notice?.options?.action?.run();
+    expect(live.draft).toBe('never mind\n\nother');
+    expect(live.attachments.map((a) => a.id)).toEqual(['log']);
   });
 
   it('Send now is one call with the bubble’s id', async () => {
@@ -329,6 +370,11 @@ describe('Compact, the goal and the queue (C4)', () => {
     const queued = new UserItem('k2', 1, 'now', [], false);
     queued.itemId = 'u6';
     expect(await store.sendNow('s1', queued)).toBe(true);
+    expect(sessions.sendNow).toHaveBeenCalledTimes(1);
     expect(sessions.sendNow).toHaveBeenCalledWith('s1', 'u6');
+    // While one is on its way the bubble's buttons wait.
+    queued.withdrawing = 'takeBack';
+    expect(await store.sendNow('s1', queued)).toBe(false);
+    expect(sessions.sendNow).toHaveBeenCalledTimes(1);
   });
 });

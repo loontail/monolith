@@ -3,7 +3,7 @@
 
 import type { ContextReport } from '$lib/chat/events';
 import { modelName } from '$lib/chat/models';
-import { contextLeft } from '$lib/chat/usage';
+import { CONTEXT_LOW, contextLeft } from '$lib/chat/usage';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
 import { kTokens, kTokens1, type ModelUsage } from '$lib/usage/tokens';
 import { share, type Translate } from './format';
@@ -14,7 +14,9 @@ export interface ContextUse {
   /** Of the window, 0 to 100. */
   percent: number | null;
   autoCompactAt: number | null;
-  /** CH's "context left" shows: the bar takes the attention tone. */
+  /** What is left of it, 0 to 1 (`contextLeft`); null without a window. */
+  left: number | null;
+  /** The chat shows what is left (CH 2.12): the bar takes the attention tone. */
   low: boolean;
 }
 
@@ -34,7 +36,8 @@ export function contextUse(
   const auto =
     report?.report.autoCompactEnabled === false ? null : (report?.report.autoCompactThreshold ?? null);
   const percent = window && window > 0 ? Math.min(100, Math.round((used / window) * 100)) : null;
-  return { used, window, percent, autoCompactAt: auto, low: contextLeft(used, window, auto) };
+  const left = contextLeft(used, window, auto);
+  return { used, window, percent, autoCompactAt: auto, left, low: left !== null && left <= CONTEXT_LOW };
 }
 
 /** The bar's tooltip: "42k of 200k, compacts at 167k". */

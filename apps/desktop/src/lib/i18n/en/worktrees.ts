@@ -1,22 +1,11 @@
 // English UI strings for worktrees (docs/design/worktrees.md, docs/design/redesign/git.md 2.9): the
-// home composer's Worktree chip, the dialog of a new worktree, and the removal dialog with its checks
+// dialog of a new worktree (Git's and New chat's project menu) and the removal dialog with its checks
 // (BG-56).
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const worktrees = area(['worktree.'], {
-  'worktree.chip': 'Worktree',
-  'worktree.chip.on': 'New chat in a worktree: on',
-  'worktree.chip.off': 'New chat in a worktree: off',
-  'worktree.chip.hint': 'Runs the chat on a new branch in its own git worktree',
-  'worktree.chip.loading': 'Reading the repository…',
-  'worktree.chip.unavailable': 'Worktree unavailable: {reason}',
-  'worktree.chip.ready': 'Starts in {branch}',
-  'worktree.base': 'Base branch',
-  'worktree.base.label': 'Base branch: {base}',
-  'worktree.base.current': 'checked out',
-
   'worktree.problem.projectMissing': 'the project folder does not exist',
   'worktree.problem.notARepository': 'the project folder is not in a git repository',
   'worktree.problem.noCommits': 'the repository has no commit yet',
@@ -43,8 +32,6 @@ export const worktrees = area(['worktree.'], {
   'worktree.new.review': 'Review folder…',
   'worktree.new.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',
-
-  'worktree.chat.removed': 'This chat’s worktree was removed',
 
   'worktree.remove.title': 'Remove the worktree {name}?',
   'worktree.remove.refused': 'It cannot be removed yet. Commit, move or delete the work listed below first.',

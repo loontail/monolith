@@ -195,7 +195,7 @@ describe('the Log (2.6)', () => {
       ['notice', 'Auto mode is on', 'muted'],
       ['session', 'Model Opus 5.5', 'fg'],
       ['session', 'Effort High', 'fg'],
-      ['session', 'Permissions Manual', 'fg'],
+      ['session', 'Permissions Ask first', 'fg'],
       ['session', 'issue-tracker off in this chat', 'fg'],
       ['session', 'Stopped to make room for another chat', 'attention'],
       ['session', 'Ended, exit code 3', 'error'],

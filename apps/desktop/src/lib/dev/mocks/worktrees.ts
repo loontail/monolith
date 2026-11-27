@@ -16,6 +16,16 @@ const CHECKOUT = 'C:\\src\\monolith';
 const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\worktrees\\5d1c0e9a2b7f';
 const FLAGS = ['worktree', 'worktree-untrusted', 'worktree-dirty'];
 
+/** The project the worktree flags make a repository (Git's look at its folder finds one). */
+export function repositoryProject(world: MockWorld, projectId: string): boolean {
+  return projectId === 'mockp1' && FLAGS.some((f) => world.flags.has(f));
+}
+
+/** A mock worktree's project: its folder holds the project's files in the mocks. */
+export function worktreeProject(world: MockWorld, worktreeId: string): string | null {
+  return state(world).worktrees.find((w) => w.id === worktreeId && !w.removedAt)?.projectId ?? null;
+}
+
 interface State {
   worktrees: Worktree[];
   /** Plans made so far (each has a fresh name). */
@@ -47,7 +57,7 @@ function seeded(world: MockWorld): Worktree {
     subdir: '',
     ports: { start: 41000, count: 10 },
     createdAt: world.now - 3 * 3_600_000,
-    removedAt: null,
+    removedAt: world.flags.has('worktree-removed') ? world.now - 600_000 : null,
   };
 }
 
@@ -184,6 +194,7 @@ export const worktrees: MockArea = {
       'a repository project with branches, a post-checkout hook (core.hooksPath), .worktreeinclude files, a CLI worktree and a seeded worktree chat (mw1)',
     'worktree-untrusted': 'with worktree: the project folder is not trusted yet (creation is refused)',
     'worktree-dirty': 'with worktree: the worktree has changed and untracked files (removal refuses)',
+    'worktree-removed': 'with worktree: the worktree of mw1 was removed (its chat can only be read)',
   },
   init: (world) => {
     const s = state(world);

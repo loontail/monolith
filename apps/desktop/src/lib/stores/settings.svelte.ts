@@ -7,7 +7,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { Api, SettingKey, Value } from '$lib/ipc/client';
 import type { ShellKind } from '$lib/ipc/bindings';
-import type { PermissionMode } from '$lib/runtime/types';
+import { EFFORTS, type Effort, type PermissionMode } from '$lib/runtime/types';
 import {
   CODE_FONTS,
   DEFAULT_CODE_FONT,
@@ -35,6 +35,12 @@ export const START_MODES = ['default', 'acceptEdits', 'plan', 'auto'] as const s
 export type StartMode = (typeof START_MODES)[number];
 export const PULLS = ['merge', 'rebase'] as const;
 export type Pull = (typeof PULLS)[number];
+/** The model and effort a new chat starts with: what the last one picked (chat.md 2.1). */
+export interface ChatDefaults {
+  model: string | null;
+  effort: Effort | null;
+  ultracode: boolean;
+}
 /** The chords the user changed: action to chord, null for none (stores/keymap.svelte.ts reads it). */
 export type KeymapSetting = Record<string, string | null>;
 
@@ -47,6 +53,7 @@ export interface SettingValues {
   'chat.defaultPermission': StartMode;
   'chat.thinkingSummaries': boolean;
   'chat.checklist': boolean;
+  'chat.defaults.claude': ChatDefaults;
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
   'terminal.defaultShell': ShellSetting;
@@ -68,6 +75,16 @@ const flag = (value: Value): boolean | null => (typeof value === 'boolean' ? val
 function record<T>(value: Value): T | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as T) : null;
 }
+/** A stored pick of model and effort; what is not one of them is left at its default. */
+function chatDefaults(value: Value): ChatDefaults | null {
+  const v = record<Record<string, Value>>(value);
+  if (!v) return null;
+  return {
+    model: typeof v.model === 'string' && v.model !== '' ? v.model : null,
+    effort: (EFFORTS as readonly Value[]).includes(v.effort ?? null) ? (v.effort as Effort) : null,
+    ultracode: v.ultracode === true,
+  };
+}
 
 /** The default of every setting, and how a stored value is read; null: it is none. */
 const SETTINGS: {
@@ -83,6 +100,7 @@ const SETTINGS: {
   'chat.defaultPermission': { unset: 'default', read: oneOf(START_MODES) },
   'chat.thinkingSummaries': { unset: false, read: flag },
   'chat.checklist': { unset: true, read: flag },
+  'chat.defaults.claude': { unset: { model: null, effort: null, ultracode: false }, read: chatDefaults },
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },

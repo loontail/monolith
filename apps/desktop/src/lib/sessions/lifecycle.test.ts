@@ -319,12 +319,14 @@ describe('"Stop idle chats of <account>" (BT-10, the click part)', () => {
 
 describe('lifecycle refusals', () => {
   const error = (code: string): CommandError => ({ kind: 'refused', code, message: code });
-  it('name their kind and offer no account action', () => {
+  it('name their kind and offer no account action (chat.md 2.7)', () => {
     expect(refusalOf(error('profileCap')).kind).toBe('cap');
     expect(refusalOf(error('profileBusy')).kind).toBe('profileBusy');
     expect(refusalOf(error('conversationOpen')).kind).toBe('busy');
     expect(refusalOf(error('chatIdentityChanged')).kind).toBe('chatIdentity');
-    for (const code of ['profileCap', 'profileBusy', 'chatIdentityChanged'])
-      expect(refusalOf(error(code)).action).toBeNull();
+    // The cap stops idle chats of the same account; the others try again or offer nothing.
+    expect(refusalOf(error('profileCap')).action).toBe('stopIdle');
+    expect(refusalOf(error('profileBusy')).action).toBe('retry');
+    expect(refusalOf(error('chatIdentityChanged')).action).toBeNull();
   });
 });

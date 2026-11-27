@@ -1,6 +1,6 @@
-// W2-07a: the composer, its chips and the Fable confirmation (roadmap W2-07a "Accept").
-// Store-level tests with a stub runtime, and server renders of the components (what the
-// markup holds, without a browser).
+// The composer, its chips and the credits question (docs/design/redesign/chat.md 2.9, 2.10; W2-07a).
+// Store-level tests with a stub runtime, and server renders of the components (what the markup
+// holds, without a browser).
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { pasteAction, slashMenu } from '$lib/chat/composer';
@@ -18,16 +18,17 @@ import {
   type Result,
   type SessionEvent,
 } from '$lib/runtime/types';
-import Composer from '$lib/components/Composer.svelte';
+import NewChat from '$lib/components/NewChat.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
-import OptionChips from '$lib/components/composer/OptionChips.svelte';
+import ComposerNotice from '$lib/components/chat/dock/ComposerNotice.svelte';
+import EffortMenu from '$lib/components/composer/EffortMenu.svelte';
+import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
-import WarningBanner from '$lib/components/composer/WarningBanner.svelte';
 import { sessions as appSessions } from '$lib/stores';
 import { chipView } from '$lib/stores/options.svelte';
-import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
+import { chatCommands, LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
+import { chat as listItem } from '$lib/testing';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import type { Component } from 'svelte';
 
@@ -139,7 +140,7 @@ const text = (markup: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 const buttons = (markup: string): string[] =>
-  [...markup.matchAll(/<(button|a)\b[^>]*>([\s\S]*?)<\/\1>/gu)].map((m) => text(m[2] ?? ''));
+  [...markup.matchAll(/<(button|a)\b(?:"[^"]*"|[^>"])*>([\s\S]*?)<\/\1>/gu)].map((m) => text(m[2] ?? ''));
 /** An action that would buy or turn on usage credits (amendments 3.4). */
 const CREDITS_ACTION =
   /\b(buy|purchase|turn on|enable|top up|get more|add|upgrade|manage)\b[^.]*\bcredits?\b/iu;
@@ -178,7 +179,7 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     expect(chipView(s).mode).toBe('default');
   });
 
-  it('keeps the stored options the runtime returns, and nextStart shows its note', async () => {
+  it('keeps the stored options the runtime returns, and the chip says when a pick applies', async () => {
     const stored: ChatOptions = { ...DEFAULT_OPTIONS, model: 'opus' };
     const { rt, emit } = runtime(
       { setModel: vi.fn(async () => applied('nextStart', stored)) },
@@ -191,8 +192,8 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     await store.setModel('s1', 'opus');
     expect(s.options).toEqual(stored);
     expect(s.parts.options.nextStart).toEqual({ model: 'opus' });
-    const markup = show(ChatComposer, { session: s, chips: [] });
-    expect(text(markup)).toContain('Applies when the chat resumes: Opus 5.5');
+    const markup = show(ChatComposer, { session: s });
+    expect(markup).toMatch(/aria-description="Applies with the next message"[^>]*data-chip="model"/u);
     // The next process starts with it: the note goes.
     emit([ev('processStarted', {}, { kind: { type: 'processStarted' } })]);
     expect(s.parts.options.nextStart).toEqual({});
@@ -234,7 +235,7 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
 });
 
 describe('Ultracode where the running model does not have it (F8)', () => {
-  it('is never shown as on: the chip and the switch say that it stays off', async () => {
+  it('is never shown as on: the chip says what the CLI applies, and why', async () => {
     const { rt, emit } = runtime({
       applySettings: vi.fn(async () =>
         ok({
@@ -249,31 +250,83 @@ describe('Ultracode where the running model does not have it (F8)', () => {
     const s = store.get('s1') as LiveSession;
     await store.applySettings('s1', { effort: null, ultracode: true });
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: true });
+    const xhigh = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'high', 'xhigh'] });
     const chips = (view = chipView(s)) =>
-      show(OptionChips, {
-        model: null,
-        catalog,
-        mode: 'default',
+      text(
+        show(EffortMenu, {
+          model: xhigh,
+          effort: view.effort,
+          ultracode: view.ultracode,
+          effective: s.effective,
+          onpick: () => {},
+        }),
+      );
+    expect(chips()).toContain('Default');
+    expect(chips()).not.toContain('Ultracode');
+    expect(
+      show(EffortMenu, {
+        model: xhigh,
         effort: null,
-        ultracode: view.ultracode,
-        ultracodeOff: view.ultracodeOff,
+        ultracode: true,
         effective: s.effective,
-        onModel: () => {},
-        onMode: () => {},
-        onEffort: () => {},
-      });
-    expect(chips()).toContain('data-ultracode-chip="off"');
-    expect(chips()).toContain(en['effort.ultracode.off']);
+        onpick: () => {},
+      }),
+    ).toContain(`aria-description="${en['effort.ultracode.off']}"`);
     // Another model: not known until the CLI says it; then it is on.
     emit([ev('modelChanged', { model: 'opus', applied: 'now' })]);
     expect(chipView(s).ultracodeOff).toBe(false);
     emit([ev('settingsReported', { effort: 'high', ultracode: true, ultracodeAvailable: true })]);
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: false });
-    expect(chips()).toContain('data-ultracode-chip="on"');
+    expect(chips()).toContain('Ultracode');
     // A stopped chat shows the pick only.
     s.running = false;
     emit([ev('settingsReported', { effort: null, ultracode: false, ultracodeAvailable: false })]);
     expect(chipView(s).ultracodeOff).toBe(false);
+  });
+});
+
+describe('the effort chip says what the CLI applies (chat.md 2.10)', () => {
+  it('names the applied level, and the capped pick in its tooltip', () => {
+    const levels = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] });
+    const markup = show(EffortMenu, {
+      model: levels,
+      effort: 'high',
+      ultracode: false,
+      effective: { effort: 'medium', ultracode: false, ultracodeAvailable: false },
+      onpick: () => {},
+    });
+    const at = markup.indexOf('data-chip="effort"');
+    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at));
+    expect(chip).toContain('aria-label="Effort: Medium"');
+    expect(chip).toContain('aria-description="High, capped"');
+    expect(text(chip.slice(chip.indexOf('data-chip="effort"')))).toMatch(/Medium$/u);
+    // What the CLI applies is the pick: nothing to say.
+    const same = show(EffortMenu, {
+      model: levels,
+      effort: 'high',
+      ultracode: false,
+      effective: { effort: 'high', ultracode: false, ultracodeAvailable: false },
+      onpick: () => {},
+    });
+    expect(same).toContain('aria-label="Effort: High"');
+    expect(same).not.toContain('capped');
+  });
+});
+
+describe('the permission chip of New chat (chat.md 2.1)', () => {
+  it('reads Ask first where Auto was wanted, with the reason as its tooltip', () => {
+    const markup = show(PermissionMenu, {
+      mode: 'default',
+      model: null,
+      autoPolicy: true,
+      off: 'policy',
+      onpick: () => {},
+    });
+    const chip = /<button[^>]*data-chip="mode"[^>]*>/u.exec(markup)?.[0] ?? '';
+    expect(chip).toContain('aria-label="Permission mode: Ask first"');
+    expect(chip).toContain(`aria-description="${en['mode.off.policy']}"`);
+    const plain = show(PermissionMenu, { mode: 'default', model: null, onpick: () => {} });
+    expect(/<button[^>]*data-chip="mode"[^>]*>/u.exec(plain)?.[0]).not.toContain('aria-description');
   });
 });
 
@@ -398,18 +451,21 @@ describe('the Fable confirmation (L18)', () => {
     expect(home.pickModel('fable', catalog)).toBe(true);
   });
 
-  it('the confirmation says it in plain words, offers no credits action and names no account', () => {
-    for (const draft of [false, true]) {
-      const markup = render(FableConfirm, {
-        props: { model: 'Fable 5.2', draft, onConfirm: () => {}, onCancel: () => {} },
-      }).body;
-      expect(text(markup)).toContain('In Monolith chats Fable bills usage credits without asking');
-      expect(buttons(markup)).toEqual(['Use Fable 5.2', 'Keep the current model']);
-      for (const b of buttons(markup)) expect(b).not.toMatch(/credit/iu);
-      expect(text(markup)).not.toMatch(CREDITS_ACTION);
-      expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
-      expect(text(markup)).not.toMatch(/\baccount\b/iu);
+  it('the question says it in plain words, offers no credits action and names no account', () => {
+    const asked = [
+      en['model.credits.title'],
+      en['model.credits.text'],
+      en['model.credits.use'],
+      en['model.credits'],
+    ];
+    expect(en['model.credits.title']).toBe('Use {model}?');
+    expect(en['model.credits.text']).toBe('It is billed to usage credits.');
+    for (const words of asked) {
+      expect(words).not.toMatch(CREDITS_ACTION);
+      expect(words).not.toMatch(ACCOUNT_ACTIONS);
+      expect(words).not.toMatch(/\baccount\b/iu);
     }
+    expect(en['model.credits.use']).not.toMatch(/credit/iu);
   });
 });
 
@@ -421,11 +477,11 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
     s.parts.alerts.banner = 'runtimeFilesChanged';
     s.running = true;
     const markups = [
-      show(ChatComposer, { session: s, chips: [] }),
-      show(Composer, { homeChips: [] }),
-      render(WarningBanner, { props: { code: 'internalError', running: true, onStop: () => {} } }).body,
+      show(ChatComposer, { session: s }),
+      show(NewChat),
+      show(ComposerNotice, { chat: listItem('s1', 'p1'), session: s, onSignIn: () => {} }),
     ];
-    expect(markups[0]).toContain('data-fable-confirm');
+    expect(markups[2]).toContain('data-warning-banner="runtimeFilesChanged"');
     for (const markup of markups) {
       for (const b of buttons(markup)) expect(b, b).not.toMatch(CREDITS_ACTION);
       expect(markup).not.toMatch(/href=/u);
@@ -446,18 +502,22 @@ describe('the BT-05 banner', () => {
     expect(s.parts.alerts.banner).toBeNull();
     emit([ev('warning', { code: 'runtimeFilesChanged', message: 'x' }, { kind: { type: 'warning' } })]);
     expect(s.parts.alerts.banner).toBe('runtimeFilesChanged');
-    const markup = render(WarningBanner, {
-      props: { code: 'runtimeFilesChanged', running: true, onStop: () => {} },
-    }).body;
-    expect(buttons(markup)).toEqual(['Stop the chat']);
+    const notice = () => show(ComposerNotice, { chat: listItem('s1', 'p1'), session: s, onSignIn: () => {} });
+    const markup = notice();
+    expect(buttons(markup)).toEqual(['Stop the chat', '']);
     expect(markup).toContain('role="alert"');
+    expect(text(markup)).toContain('Monolith’s files for this chat changed');
     expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
     expect(text(markup)).not.toMatch(/\baccount\b/iu);
-    const internal = render(WarningBanner, {
-      props: { code: 'internalError', running: false, onStop: () => {} },
-    }).body;
-    expect(buttons(internal)).toEqual([]);
+    s.parts.alerts.banner = 'internalError';
+    s.running = false;
+    const internal = notice();
+    // Only its close button: nothing runs to stop.
+    expect(buttons(internal)).toEqual(['']);
+    expect(text(internal)).toContain('Monolith hit an error in this chat');
     expect(text(internal)).not.toMatch(/\baccount\b/iu);
+    s.running = true;
+    s.parts.alerts.banner = 'runtimeFilesChanged';
     // The process ends: its files go with it.
     emit([ev('processExited', { exitCode: 0, stopRequested: true }, { kind: { type: 'processExited' } })]);
     expect(s.parts.alerts.banner).toBeNull();
@@ -483,6 +543,64 @@ describe('the BT-05 banner', () => {
   });
 });
 
+describe('Send and Stop (chat.md 2.9)', () => {
+  it('stand together while a turn runs: Send queues; without a turn or agents there is no Stop', () => {
+    const s = new LiveSession('s1');
+    s.running = true;
+    s.state = 'working';
+    const working = show(ChatComposer, { session: s });
+    expect(working).toContain('data-stop');
+    expect(working).toContain('data-send');
+    expect(working).toContain('aria-label="Add to the queue"');
+    expect(working).toContain('placeholder="Add a message to the queue…"');
+    s.state = 'idle';
+    const idle = show(ChatComposer, { session: s });
+    expect(idle).not.toContain('data-stop');
+    expect(idle).toContain('aria-label="Send"');
+    expect(idle).toContain('placeholder="Reply…"');
+    // The chat's agents run on after the turn: Stop stops them.
+    s.parts.activity.tasks = new Map([
+      ['a1', { taskId: 'a1', kind: 'agent', status: 'running', ambient: false, background: true } as never],
+    ]);
+    expect(show(ChatComposer, { session: s })).toContain('data-stop');
+  });
+});
+
+describe("a chat's `/` list (chat.md 2.11)", () => {
+  it('offers what its CLI said, without what needs a terminal, with its skills (New chat too)', () => {
+    const s = new LiveSession('s1');
+    s.init = { commands: [{ name: 'review', description: 'Review', argumentHint: null }] } as never;
+    s.parts.extensions.loaded = { terminalCommands: ['login', 'config'], skills: ['release-notes'] } as never;
+    expect(chatCommands(s)).toEqual({
+      items: [{ name: 'review', description: 'Review', argumentHint: null }],
+      hidden: ['login', 'config'],
+      skills: ['release-notes'],
+    });
+    const none = new LiveSession('s2');
+    expect(chatCommands(none)).toEqual({ items: [], hidden: [], skills: [] });
+  });
+});
+
+describe('a pressed Stop (chat.md 2.9)', () => {
+  /** The Stop button's opening tag. */
+  const stopTag = (markup: string) => /<button[^>]*data-stop[^>]*>/u.exec(markup)?.[0] ?? '';
+
+  it('spins while what it stopped runs, and is a new Stop once that is another', () => {
+    const s = new LiveSession('s1');
+    s.running = true;
+    s.state = 'working';
+    s.parts.view.stopAt = { at: Date.now(), what: 'turn' };
+    const pressed = stopTag(show(ChatComposer, { session: s }));
+    expect(pressed).toContain('aria-busy="true"');
+    expect(pressed).toContain('aria-label="Stop"');
+    // A Stop of the agents does not hold the turn's: it stops the turn.
+    s.parts.view.stopAt = { at: Date.now(), what: 'agents' };
+    const fresh = stopTag(show(ChatComposer, { session: s }));
+    expect(fresh).not.toContain('aria-busy');
+    expect(fresh).toContain('aria-label="Stop"');
+  });
+});
+
 describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
   it('lists up to 200 commands and counts the rest (CU-10)', () => {
     const names = Array.from({ length: 250 }, (_, i) => `cmd-${String(i).padStart(3, '0')}`);
@@ -490,26 +608,29 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(all.matches).toHaveLength(200);
     expect(all.more).toBe(50);
     expect(slashMenu(names, 'cmd-24').more).toBe(0);
-    expect(en['composer.commandsMore']).toBe('{count} more, keep typing');
+    expect(en['composer.slash.more']).toBe('Type to find more');
   });
 
-  it('is an ARIA 1.2 combobox while the chat has commands (CU-22)', () => {
+  it("draws the drawn box: files, text, Attach, the caller's chips and end (chat.md 2.0)", () => {
     const props = {
-      value: '',
-      placeholder: 'x',
-      label: 'Message to Claude Code',
-      canSend: false,
+      value: 'Map the session runtime',
+      files: [],
+      placeholder: 'Reply…',
+      label: 'Message',
       onInput: () => {},
+      onAttach: () => {},
+      onRemoveFile: () => {},
+      onProblem: () => {},
       onSend: () => {},
     };
-    const withMenu = render(PromptBox, {
-      props: { ...props, commands: [{ name: 'review', description: null, argumentHint: null }] },
-    }).body;
-    expect(withMenu).toMatch(/<textarea[^>]*role="combobox"/u);
-    expect(withMenu).toMatch(/<textarea[^>]*aria-autocomplete="list"/u);
-    expect(withMenu).toMatch(/<textarea[^>]*aria-expanded="false"/u);
-    const plain = render(PromptBox, { props }).body;
-    expect(plain).not.toContain('role="combobox"');
+    const markup = show(PromptBox, props);
+    expect(markup).toContain('data-measure="composer"');
+    expect(markup).toMatch(/<textarea[^>]*aria-label="Message"/u);
+    expect(markup).toContain('placeholder="Reply…"');
+    expect(markup).toMatch(/aria-label="Attach"/u);
+    // One line of text in a chat, three in New chat.
+    expect(markup).toContain('min-height: 24px');
+    expect(show(PromptBox, { ...props, tall: true })).toContain('min-height: 54px');
   });
 
   it('Esc cancels a title edit and the blur after it saves nothing (CU-12)', () => {
@@ -533,16 +654,15 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(pasteAction({ files: 0, text: 'hi', asImage: true })).toBe('text');
   });
 
-  it('the home draft survives opening a chat and coming back (CU-16)', () => {
+  it('the New chat draft survives opening a chat and coming back (CU-16)', () => {
     const home = appSessions.home;
     home.editDraft('A long first prompt about the parser');
     home.setOptions({ permissionMode: 'plan' });
-    const first = show(Composer, { homeChips: [] });
-    // The composer unmounts while a chat is open; a new one shows the same draft.
-    const again = show(Composer, { homeChips: [] });
+    const first = show(NewChat);
+    // New chat unmounts while a chat is open; a new one shows the same draft.
+    const again = show(NewChat);
     for (const markup of [first, again]) {
       expect(markup).toContain('A long first prompt about the parser');
-      // P2-5: the home chips show their labels.
       expect(text(markup)).toContain('Plan');
     }
     home.editDraft('');

@@ -75,7 +75,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // After chat: it adds m1's extension lists, MCP servers and hook runs; with `ref`, after
   // reference, the Context panel's parts of its pictures.
   context,
-  // W3-08: archived chats, a goal, a queued message; Take back and Send now.
+  // W3-08: archived chats, a goal, a queued message; Send now, Edit and Remove.
   lifecycle,
   // What was written in the chats, for Search.
   search,

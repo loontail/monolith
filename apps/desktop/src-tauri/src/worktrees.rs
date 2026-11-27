@@ -1171,10 +1171,17 @@ mod tests {
     }
 
     #[test]
-    fn the_worktree_folder_asks_for_its_own_trust() {
+    fn the_worktree_folder_asks_for_its_own_trust_once_it_runs_something_else() {
         let Some(f) = fixture() else { return };
         trust_project(&f);
         let w = create(&f).worktree;
+        // It runs what the trusted project runs: trusted as the project was (chat.md 6.7, R25).
+        assert!(crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).is_ok());
+        // A hook of its own: it asks, for its own folder.
+        let settings = w.chat_dir().join(".claude").join("settings.local.json");
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(&settings, r#"{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "x" }] }] } }"#)
+            .unwrap();
         let err = crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let s = crate::trust::status_of(&f.rt, &f.project.id, None, Some(&w.id)).unwrap();

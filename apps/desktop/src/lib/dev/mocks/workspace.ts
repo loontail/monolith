@@ -38,6 +38,7 @@ import { PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
+import { worktreeProject } from './worktrees';
 import type { MockWorld } from './world';
 
 const SESSION_RS = `//! One pseudo console with its child process (brief 4.2).
@@ -178,6 +179,7 @@ export function rootOf(world: MockWorld, projectId: string): RootInfo | null {
 
 function projectOfScope(world: MockWorld, scope: WsScope): string | null {
   if (scope.kind === 'project') return scope.id;
+  if (scope.kind === 'worktree') return worktreeProject(world, scope.id);
   return world.chats.find((c) => c.id === scope.id)?.projectId ?? null;
 }
 

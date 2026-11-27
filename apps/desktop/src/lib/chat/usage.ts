@@ -2,17 +2,25 @@
 
 import { EFFORTS, type EffectiveSettings, type Effort } from '$lib/runtime/types';
 
-/** CH's "context left" (2.12) and the Usage bar's attention tone: at most this share is left. */
-export const CONTEXT_LEFT = 0.2;
+/**
+ * What is left of the context from this share on: the composer shows it (chat.md 2.12) and the
+ * Context panel's Usage bar takes the attention tone (context-tools.md 2.5).
+ */
+export const CONTEXT_LOW = 0.2;
 
 /**
- * Whether the context is nearly full: 20 % or less left of the auto-compact threshold, else of
- * the window. One function for the chat and the Context panel.
+ * The share of the context still free (0 to 1), of where the CLI compacts on its own when that is
+ * known, else of the window; null while neither is known. One function for the chat and the
+ * Context panel.
  */
-export function contextLeft(used: number, window: number | null, autoCompactAt: number | null): boolean {
-  const limit = autoCompactAt ?? window;
-  if (limit === null || limit <= 0) return false;
-  return (limit - used) / limit <= CONTEXT_LEFT;
+export function contextLeft(
+  used: number,
+  window: number | null,
+  autoCompactAt: number | null,
+): number | null {
+  const of = autoCompactAt ?? window;
+  if (of === null || of <= 0) return null;
+  return Math.min(1, Math.max(0, (of - used) / of));
 }
 
 /** How the effort the CLI applies differs from the one picked, if it does. */
