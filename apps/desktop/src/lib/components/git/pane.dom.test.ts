@@ -116,6 +116,21 @@ describe('the lists of a pane (2.1)', () => {
     ]);
   });
 
+  it('gives the focus of a row that left later to the row in its place, and takes none from elsewhere', async () => {
+    const repo = await pane('panel');
+    rowButton('src/a.rs').focus();
+    // A discard after its question: the core's answer has the file no more.
+    repo.take(detail({ files: FILES.filter((e) => e.path !== 'src/a.rs') }));
+    await settle();
+    expect(focusedRow()).toBe('unstaged src/b.rs');
+    // The user went elsewhere: a row that leaves then takes nothing.
+    (document.activeElement as HTMLElement).blur();
+    await new Promise((done) => setTimeout(done, 50));
+    repo.take(detail({ files: FILES.filter((e) => !e.path.startsWith('src/')) }));
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('keeps a row selected while the centre shows its file, also once the file is tracked', async () => {
     const repo = await pane('tab');
     repo.open({ kind: 'untracked', path: 'src/new.rs' });

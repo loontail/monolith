@@ -35,6 +35,7 @@
   const picked = new PaneSelection();
 
   let lists = $state<HTMLElement>();
+  let body = $state<HTMLElement | null>(null);
   let groups = $derived(repo.groups);
   let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
   let empty = $derived(order.length === 0);
@@ -104,6 +105,43 @@
     (buttons[which] ?? buttons[0])?.focus();
   }
 
+  /**
+   * The row the focus was on last while it was in the lists, and on which of its buttons. When that row
+   * leaves later (a discard after its question, a stash or an ignore from the menu, a change on disk),
+   * the focus goes to the row that takes its place, else to the message: it never falls to the page.
+   */
+  let held: { el: Element; at: number; which: number } | null = null;
+
+  function onfocusout(event: FocusEvent) {
+    const to = event.relatedTarget;
+    const from = event.target;
+    // A row's menu or question gives the focus back to it.
+    if (to instanceof Element && !lists?.contains(to) && !to.closest('[data-overlay]')) held = null;
+    else if (to === null && from instanceof Element)
+      // The page or another window took it, while the row stays.
+      requestAnimationFrame(() => {
+        if (held?.el === from && from.isConnected) held = null;
+      });
+  }
+
+  $effect(() => {
+    const el = body;
+    if (!el) return;
+    const observer = new MutationObserver(() => {
+      const now = document.activeElement;
+      if (held === null || held.el.isConnected) return;
+      if (now !== null && now !== document.body && now.isConnected) return;
+      const left = rows();
+      const next = left[Math.min(held.at, left.length - 1)];
+      const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
+      const to =
+        buttons[held.which] ?? buttons[0] ?? el.querySelector<HTMLElement>('textarea[data-git-message]');
+      to?.focus();
+    });
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  });
+
   /** Stage all, Unstage all: when their group goes, the focus goes to the other one. */
   async function moveAll(run: () => void, other: string) {
     const on = document.activeElement;
@@ -158,10 +196,12 @@
 
   /** Tab comes back to the row that had the focus last. */
   function onfocusin(event: FocusEvent) {
-    const on = event.target instanceof Element ? event.target.closest('[data-file-row]') : null;
+    const on = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
     if (!on) return;
-    for (const row of rows())
-      for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+    const all = rows();
+    for (const row of all) for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+    const which = [...on.querySelectorAll('button')].indexOf(event.target as HTMLButtonElement);
+    held = { el: event.target as Element, at: all.indexOf(on), which: Math.max(0, which) };
   }
 
   // ---- The menu ----
@@ -179,7 +219,7 @@
   }
 </script>
 
-<PanelBody data-git-scroll data-git-pane={where} data-measure="git-pane">
+<PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane">
   {#if where === 'panel'}<OpStrip {projectId} {repo} look="notice" />{/if}
   {#if repo.detail === null && repo.error}
     <ErrorState
@@ -202,6 +242,7 @@
             {oncontextmenucapture}
             {onkeydown}
             {onfocusin}
+            {onfocusout}
           >
             {#if groups.conflicts.length > 0}
               <FileList
