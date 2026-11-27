@@ -126,6 +126,12 @@ const signInAs = async (page, name) => {
   await pause(page, 300);
 };
 
+/** The pointer leaves the bar for the page: what opened a menu shows as it does at rest. */
+const awayFromBar = async (page) => {
+  await page.mouse.move(760, 640);
+  await pause(page, 300);
+};
+
 // ---- Checks ----
 
 /** A scene that must get there: what it finds wrong fails the run. */
@@ -206,7 +212,7 @@ export const scenes = {
       await signInAs(page, 'Work');
       await page.locator('[data-browser-identity]').click();
       await page.getByRole('menuitemradio', { name: 'Work', checked: true }).waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...PROFILES },
   }),
@@ -215,7 +221,7 @@ export const scenes = {
       await arrived(page);
       await page.locator('[data-browser-menu]').click();
       await page.locator('[data-browser-more]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...MORE },
   }),
@@ -286,6 +292,12 @@ export const scenes = {
       await pause(page, 300);
       const focus = await page.evaluate(() => document.activeElement?.textContent?.trim());
       if (focus !== 'Open here') throw new Error(`the focus is on ${focus}`);
+      // The dialog opens without input here; a click on a link opens it: the focus is not drawn then.
+      await page.locator('[data-link-dialog] [data-dialog-title]').click();
+      await page.locator('[data-link-pane]').focus();
+      if (await page.locator('[data-link-pane]:focus-visible').count())
+        throw new Error('after a click the focus of Open here is drawn');
+      await pause(page, 200);
     },
     sizes: LINK,
   }),

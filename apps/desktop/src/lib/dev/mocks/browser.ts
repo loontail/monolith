@@ -296,8 +296,8 @@ function mockPort(world: MockWorld): BrowserPort {
     for (const b of site.blocks) {
       if ('h' in b)
         body.append(el('h2', 'margin:0 0 18px;font-size:26px;line-height:1.2;font-weight:600', ...text(b.h)));
-      else if ('small' in b)
-        body.append(el('small', 'display:block;color:#5a6470;font-size:13px', ...text(b.small)));
+      // Inline, as drawn: its line is as high as the page's own.
+      else if ('small' in b) body.append(el('small', 'color:#5a6470;font-size:13px', ...text(b.small)));
       else if ('p' in b) body.append(el('p', 'margin:0 0 12px;max-width:62ch', ...text(b.p)));
       else if ('quote' in b)
         body.append(
@@ -339,7 +339,9 @@ function mockPort(world: MockWorld): BrowserPort {
           'div',
           'display:flex;align-items:flex-end;gap:6px;height:220px;max-width:640px;margin-bottom:16px',
         );
-        for (const h of b.bars) chart.append(el('span', `flex:0 0 26px;height:${h}%;background:#2f7a55`));
+        // A hundred is 210 of the chart's 220 px, as drawn.
+        for (const h of b.bars)
+          chart.append(el('span', `flex:0 0 26px;height:${h * 2.1}px;background:#2f7a55`));
         body.append(chart);
       }
     }
