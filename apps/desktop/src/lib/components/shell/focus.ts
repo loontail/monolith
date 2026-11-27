@@ -10,7 +10,7 @@ import { layout } from '$lib/stores';
  * chat's composer, or the card that waits in its place (it is read, no key answers it).
  */
 const KEYS: Partial<Record<TabKind, string>> = {
-  chat: '[data-composer] textarea, [data-dock] [data-card-kind]',
+  chat: '[data-composer] textarea, [data-dock] [data-decision]',
   new: '[data-composer] textarea',
   file: '.cm-content',
 };

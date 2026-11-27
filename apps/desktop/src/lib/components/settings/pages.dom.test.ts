@@ -97,11 +97,9 @@ describe('Projects', () => {
     await there('[data-project-trust="trusted"]');
     await click(button(row('trust'), 'Review'));
     await there('[data-trust-revoke]');
-    // What it runs is said as it is now: the folder is trusted.
-    expect($('[data-trust-section="now"]').textContent).toContain(
-      'Claude Code runs or loads these in every chat in this folder.',
-    );
-    expect($('[data-trust-dialog]').textContent).not.toContain('once you trust it here');
+    // It says the folder is trusted and offers no second trust.
+    expect($('[data-trust-dialog]').textContent).toContain('You trust');
+    expect(document.querySelector('[data-trust-accept]')).toBeNull();
     expect(revoke).not.toHaveBeenCalled();
     await press('Escape');
     await gone('[data-trust-revoke]');

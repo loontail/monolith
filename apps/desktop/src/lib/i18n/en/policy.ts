@@ -27,6 +27,4 @@ export const policy = area(['policy.'], {
   'policy.source.userSettings': 'This account’s settings',
   'policy.source.projectSettings': 'The project’s shared settings',
   'policy.source.localSettings': 'The project’s local settings',
-
-  'policy.card.rulesOff': 'Options that save rules are turned off by policy.',
 });

@@ -45,10 +45,20 @@ export class SessionView {
   problem = $state.raw<{ text: string } | null>(null);
   /** Asks the composer's box for the focus, the caret at this place (a new request each time). */
   focus = $state.raw<{ caret: number; n: number } | null>(null);
+  /**
+   * The plan the plan document shows, by its card or call, while no newer plan came than the
+   * `versions` the chat had when it was asked for (a record opens its own version).
+   */
+  planPick = $state.raw<{ key: string; versions: number } | null>(null);
 
   /** The composer's box takes the focus, the caret at `caret`. */
   focusBox(caret: number): void {
     this.focus = { caret, n: (this.focus?.n ?? 0) + 1 };
+  }
+
+  /** The plan document shows this plan: a record's, or a card's. */
+  showPlan(key: string, versions: number): void {
+    this.planPick = { key, versions };
   }
 
   show(key: string): void {

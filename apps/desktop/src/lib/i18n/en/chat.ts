@@ -25,7 +25,6 @@ export const chat = area(
     'chat.toEnd': 'To the end',
     'chat.failed': 'This chat did not load',
     'chat.announce.finished': '{agent} finished',
-    'chat.announce.card': 'Approval needed: {tool}',
     'chat.session.model': 'Model',
     'chat.session.mode': 'Permission mode',
     'chat.session.effort': 'Effort',
@@ -192,6 +191,7 @@ export const chat = area(
     'record.elicitation.answered': 'Answered {server}',
     'record.elicitation.declined': 'Declined {server}',
     'record.elicitation.confirmed': '{server} confirmed',
+    'record.elicitation.waiting': 'Waiting for {server}',
 
     // The one name of who answers; every line takes it from here.
     'line.agent': 'Claude',

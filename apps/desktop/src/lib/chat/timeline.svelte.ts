@@ -402,7 +402,7 @@ export type ChatItem =
   | AccountMoveItem
   | HandOffItem;
 
-/** The latest ExitPlanMode plan of a chat (the Plan tab, brief 8.1). */
+/** A plan the agent asked to approve (ExitPlanMode), one version of the chat's plan document. */
 export interface PlanDoc {
   text: string;
   ts: number;
@@ -460,8 +460,34 @@ export class ChatTimeline {
   edits = $state.raw<ToolItem[]>([]);
   /** Every subagent of the chat at any depth, in the order they came (the Agents panel). */
   agents = $state.raw<SubagentItem[]>([]);
-  /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
-  plan = $state.raw<PlanDoc | null>(null);
+  /** Every plan the agent asked to approve, oldest first; they stay after the answer. */
+  plans = $state.raw<readonly PlanDoc[]>([]);
+
+  /** The latest plan (the plan document shows it unless a record asked for its own). */
+  get plan(): PlanDoc | null {
+    return this.plans.at(-1) ?? null;
+  }
+
+  /** A plan by its card or its call; null for one this chat never had. */
+  planOf(key: string): PlanDoc | null {
+    return this.plans.find((p) => p.requestId === key || p.toolUseId === key) ?? null;
+  }
+
+  /** A plan came: a new version, or the call's own when its card names it. */
+  #plan(next: PlanDoc): void {
+    const at = this.plans.findIndex(
+      (p) =>
+        (next.toolUseId !== null && p.toolUseId === next.toolUseId) ||
+        (next.requestId !== null && p.requestId === next.requestId),
+    );
+    if (at < 0) {
+      this.plans = [...this.plans, next];
+      return;
+    }
+    const known = this.plans[at];
+    const merged = { ...known, ...next, requestId: next.requestId ?? known?.requestId ?? null };
+    this.plans = this.plans.map((p, i) => (i === at ? merged : p));
+  }
   /** A turn is in progress since the last user message. */
   turnOpen = $state(false);
   /** The CLI compacts the context now. */
@@ -943,8 +969,7 @@ export class ChatTimeline {
         if (this.#waitingFor.delete(e.toolUseId)) tool.waiting = true;
         if (e.kind === 'plan') {
           const text = planOf(e.input);
-          if (text)
-            this.plan = { text, ts: e.ts, toolUseId: e.toolUseId, requestId: this.plan?.requestId ?? null };
+          if (text) this.#plan({ text, ts: e.ts, toolUseId: e.toolUseId, requestId: null });
         }
         if (e.kind === 'todo') {
           const todos = todosOf((e.input as Record<string, Value> | null)?.todos);
@@ -1054,7 +1079,7 @@ export class ChatTimeline {
           const text =
             planOf(payload?.toolInput) ?? (typeof payload?.plan === 'string' ? payload.plan : null);
           const toolUseId = typeof payload?.toolUseId === 'string' ? payload.toolUseId : null;
-          if (text) this.plan = { text, ts: e.ts, toolUseId, requestId: e.request.id };
+          if (text) this.#plan({ text, ts: e.ts, toolUseId, requestId: e.request.id });
         }
         break;
       }

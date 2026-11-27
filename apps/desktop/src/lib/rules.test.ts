@@ -277,12 +277,14 @@ describe('the focus', () => {
         // A field that exists only while it has the focus.
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
-    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree and `Textarea` (their border is in the next string),
-    // the panels of a dialog and of the settings window, a pick list
-    // whose highlighted row says where its keys go, and an edge whose line shows.
+    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree
+    // and `Textarea` (their border is in the next string), the panels of a dialog, of a card in place
+    // of the composer (its border says where it is) and of the settings window, a pick list whose
+    // highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
+      'ui/DecisionFrame.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',

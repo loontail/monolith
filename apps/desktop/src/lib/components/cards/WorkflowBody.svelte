@@ -1,129 +1,80 @@
 <script lang="ts">
-  // The body of a Workflow call's approval card (W3-01c; workflows.md "Approve the plan
-  // before it runs": Desktop's card shows the name, the phase list and a token caution with
-  // Once, Always and Deny). It shows what the call's input says and nothing more: the
-  // workflow's name and description, its planned phases from the script's literal `meta`
-  // (or that the request does not list them), where the workflow comes from (an inline
-  // script, a saved name, a file, a relaunch), the usage caution, the Ultracode note while
-  // the chat's Ultracode is on, and the full script and input on a click. The buttons stay
-  // the runtime's options, answered only on the user's click (InteractionCard, C4).
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { workflowPlan } from '$lib/activity/workflow';
-  import { cardHeadline, permissionPayload, prettyJson } from '$lib/cards/model';
+  // What a Workflow call would run (docs/design/redesign/chat.md 2.13): its name and description, its
+  // planned phases as rows, where it comes from (a saved name, a file), and the script and input on a
+  // click. Only what the call's input says; the card's buttons answer it.
+  import { CardList, CodeBlock, MonoText, Pressable } from '$lib/components/ui';
+  import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
+  import type { WorkflowPlan } from '$lib/activity/workflow';
+  import { prettyJson } from '$lib/cards/model';
+  import { visibleRuns, visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Value } from '$lib/ipc/client';
-  import { sessions } from '$lib/stores';
-  import { chipView } from '$lib/stores/options.svelte';
-  import { cn } from '$lib/utils';
-  import CodeBlock from './CodeBlock.svelte';
-  import type { CardBodyProps } from './variants';
   import VisibleText from './VisibleText.svelte';
 
-  let { entry }: CardBodyProps = $props();
+  let { plan, input }: { plan: WorkflowPlan; input: Value } = $props();
   const t = i18n.t;
 
-  let perm = $derived(permissionPayload(entry.request));
-  let plan = $derived(workflowPlan(perm.input));
-  // The name once: the card's title names it already unless the CLI's own sentence does not.
-  let showName = $derived(!!plan.name && !cardHeadline(entry.request).includes(plan.name));
   let args = $derived.by((): Value | null => {
-    const f = perm.input;
+    const f = input;
     return f !== null && typeof f === 'object' && !Array.isArray(f) && f.args !== undefined ? f.args : null;
   });
-  let live = $derived(sessions.get(entry.request.sessionId));
-  let ultracode = $derived.by(() => {
-    const view = live ? chipView(live, false) : null;
-    return view !== null && view.ultracode && !view.ultracodeOff;
-  });
-  let scriptOpen = $state(false);
+  let open = $state(false);
+  let script = $derived(plan.script ?? '');
+  let argsText = $derived(args === null ? '' : prettyJson(args));
 </script>
 
-<div class="flex flex-col gap-2.5" data-workflow-card={plan.name || 'unnamed'}>
-  {#if showName}
-    <p class="flex min-w-0 items-baseline gap-2 text-base">
-      <code class="min-w-0 truncate font-mono text-code text-fg" data-workflow-name>
-        <VisibleText text={plan.name} />
-      </code>
-      {#if plan.description}
-        <span class="min-w-0 flex-1 truncate text-nav select-text" title={plan.description}>
+<div class="grid gap-3" data-workflow-card={plan.name || 'unnamed'}>
+  {#if plan.name || plan.description}
+    <div class="grid gap-0.5 select-text">
+      {#if plan.name}<MonoText text={visibleText(plan.name)} data-workflow-name />{/if}
+      {#if plan.description}<p class="text-label text-muted wrap-anywhere">
           <VisibleText text={plan.description} />
-        </span>
-      {/if}
-    </p>
-  {:else if plan.description}
-    <p class="text-label leading-[18px] text-nav select-text"><VisibleText text={plan.description} /></p>
+        </p>{/if}
+    </div>
   {/if}
-
-  {#if plan.source === 'name'}
-    <p class="text-caption leading-[18px] text-muted">
-      {t('card.workflow.saved', { name: plan.name })}
-    </p>
+  {#if plan.source === 'name' && !plan.script}
+    <p class="text-label text-muted">{t('card.workflow.saved', { name: visibleText(plan.name) })}</p>
   {:else if plan.source === 'scriptPath' && plan.scriptPath}
-    <p class="font-mono text-caption leading-[18px] break-all text-muted select-text">
-      {t('card.workflow.file', { path: '' })}<VisibleText text={plan.scriptPath} />
-    </p>
-  {/if}
-  {#if plan.resumeFromRunId}
-    <p class="text-caption leading-[18px] text-muted">
-      {t('card.workflow.resume', { run: plan.resumeFromRunId })}
+    <p class="text-label wrap-anywhere text-muted">
+      {t('card.workflow.file', { path: visibleText(plan.scriptPath) })}
     </p>
   {/if}
 
-  <div>
-    <p class="mb-1 text-label text-faint">{t('card.workflow.phases')}</p>
-    {#if plan.phases}
-      <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label" data-workflow-phases>
-        {#each plan.phases as phase, i (i)}
-          {#if i > 0}<li class="text-faint" aria-hidden="true">→</li>{/if}
-          <li class="flex items-center gap-1.5 rounded-sm border border-line surface-ground px-2 py-0.5">
-            <span class="text-caption text-faint tabular-nums">{i + 1}</span>
-            <span class="text-nav"><VisibleText text={phase} /></span>
-          </li>
-        {/each}
-        {#if plan.morePhases > 0}
-          <li class="text-caption text-faint">
-            {t('card.workflow.phases.more', { count: plan.morePhases })}
-          </li>
-        {/if}
-      </ol>
-    {:else}
-      <p class="text-label text-muted" data-workflow-phases="none">
-        {t('card.workflow.phases.none')}
-      </p>
-    {/if}
-  </div>
-
-  <p
-    class="flex items-start gap-2 rounded-md border border-attention-fill/30 bg-attention-fill/8 px-2.5 py-2 text-caption leading-[18px] text-nav"
-    data-workflow-caution
-  >
-    <TriangleAlert class="mt-px size-3.5 shrink-0 text-attention" />
-    <span>{t('card.workflow.caution')}</span>
-  </p>
-  {#if ultracode}
-    <p class="text-caption leading-[18px] text-muted" data-workflow-ultracode>
-      {t('card.workflow.ultracode')}
-    </p>
+  {#if plan.phases}
+    <CardList label={t('card.workflow.phases')} data-workflow-phases>
+      {#each plan.phases as phase, i (i)}
+        <div class="flex min-h-[30px] items-center px-[13px] py-[5px] wrap-anywhere">
+          <VisibleText text={phase} />
+        </div>
+      {/each}
+      {#if plan.morePhases > 0}
+        <div class="flex min-h-[30px] items-center px-[13px] py-[5px] text-muted">
+          {t('card.workflow.phases.more', { count: plan.morePhases })}
+        </div>
+      {/if}
+    </CardList>
+  {:else}
+    <p class="text-label text-muted" data-workflow-phases="none">{t('card.workflow.phases.none')}</p>
   {/if}
 
-  {#if plan.script || args !== null}
-    <div>
-      <button
-        type="button"
-        class="mb-1.5 flex items-center gap-1 rounded-sm py-0.5 pr-1.5 text-caption text-muted hover:text-fg"
-        aria-expanded={scriptOpen}
-        onclick={() => (scriptOpen = !scriptOpen)}
+  {#if script || args !== null}
+    <div class="grid gap-2">
+      <Pressable
+        class="flex min-h-[26px] w-fit items-center gap-[9px] rounded-sm text-muted over:text-fg"
+        aria-expanded={open}
+        onclick={() => (open = !open)}
         data-workflow-script-toggle
       >
-        <ChevronRight class={cn('size-3.5 transition-transform', scriptOpen && 'rotate-90')} />
-        {t(plan.script ? 'card.workflow.script' : 'card.workflow.args')}
-      </button>
-      {#if scriptOpen}
-        <div class="flex flex-col gap-2">
-          {#if plan.script}<CodeBlock text={plan.script} label={t('card.workflow.script')} />{/if}
-          {#if args !== null}<CodeBlock text={prettyJson(args)} label={t('card.workflow.args')} />{/if}
-        </div>
+        <span>{t(script ? 'card.workflow.script' : 'card.workflow.args')}</span>
+        {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+      </Pressable>
+      {#if open}
+        {#if script}<CodeBlock code={visibleText(script)} runs={visibleRuns(script)} language="js" />{/if}
+        {#if args !== null}<CodeBlock
+            code={visibleText(argsText)}
+            runs={visibleRuns(argsText)}
+            language="json"
+          />{/if}
       {/if}
     </div>
   {/if}

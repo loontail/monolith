@@ -58,8 +58,6 @@ pub(crate) fn mods_key(id: &SessionId) -> String {
 struct TrustRecord {
     fingerprint: String,
     accepted_at: Timestamp,
-    /// The [`trust::SCHEME`] the fingerprint was computed with.
-    scheme: u32,
     /// The folder's fingerprint without its path ([`TrustReport::portable`]): what a new worktree
     /// of the project must equal to inherit the trust.
     portable: Option<String>,
@@ -114,9 +112,6 @@ pub struct TrustStatus {
     pub blocking: bool,
     /// When the user last trusted this folder (possibly for an older fingerprint).
     pub accepted_at: Option<Timestamp>,
-    /// The folder was trusted before Monolith checked as much as it does now (an older
-    /// gate): it asks once more, and the dialog says why.
-    pub gate_updated: bool,
     /// The inspected folder.
     pub folder: String,
 }
@@ -174,13 +169,12 @@ fn mods_record(rt: &Runtime, session: &SessionId) -> Option<ModsRecord> {
     rt.store.setting_get(&mods_key(session)).ok().flatten().and_then(|v| serde_json::from_value(v).ok())
 }
 
-/// A worktree that runs exactly what the user trusted in its project (6.7): the project's record,
-/// of the current scheme, carries the worktree's portable fingerprint.
+/// A worktree that runs exactly what the user trusted in its project (6.7): the project's record
+/// carries the worktree's portable fingerprint.
 fn inherits(rt: &Runtime, project: &Project, worktree: Option<&Worktree>, report: &TrustReport) -> bool {
     worktree.is_some()
         && report.blocking().is_none()
-        && record(rt, &key(&project.id))
-            .is_some_and(|r| r.scheme == trust::SCHEME && r.portable.as_deref() == Some(report.portable.as_str()))
+        && record(rt, &key(&project.id)).is_some_and(|r| r.portable.as_deref() == Some(report.portable.as_str()))
 }
 
 fn status(
@@ -202,7 +196,6 @@ fn status(
     TrustStatus {
         trusted,
         blocking: report.blocking().is_some(),
-        gate_updated: !folder_trusted && rec.as_ref().is_some_and(|r| r.scheme < trust::SCHEME),
         items: report
             .items
             .iter()
@@ -305,7 +298,6 @@ fn write_record(rt: &Runtime, key: &str, report: &TrustReport) -> Result<Timesta
     let rec = TrustRecord {
         fingerprint: report.fingerprint.clone(),
         accepted_at: at,
-        scheme: trust::SCHEME,
         portable: Some(report.portable.clone()),
     };
     let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
@@ -358,12 +350,7 @@ pub(crate) fn rebase_after_own_edit(
         return Ok(false);
     }
     if after.fingerprint != rec.fingerprint {
-        let rec = TrustRecord {
-            fingerprint: after.fingerprint,
-            scheme: trust::SCHEME,
-            portable: Some(after.portable),
-            ..rec
-        };
+        let rec = TrustRecord { fingerprint: after.fingerprint, portable: Some(after.portable), ..rec };
         let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
         rt.store.setting_set(&key, &v)?;
         tracing::info!(project = %project.id, "the folder's trust follows an edit made here");
@@ -566,59 +553,19 @@ mod tests {
         let err = require_trusted(&rt, &project).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let report = inspect(&project, None).unwrap();
-        let rec = TrustRecord {
-            fingerprint: report.fingerprint.clone(),
-            accepted_at: Timestamp(1),
-            scheme: trust::SCHEME,
-            portable: None,
-        };
+        let rec = TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(1), portable: None };
         rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap(), report.fingerprint);
         assert!(status(&rt, &project, None, None, inspect(&project, None).unwrap()).trusted);
         std::fs::write(folder.join(".mcp.json"), r#"{ "mcpServers": { "x": { "command": "x" } } }"#).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap_err().code.as_deref(), Some("trustRequired"));
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
-        assert!(!s.trusted && s.accepted_at.is_some() && !s.gate_updated);
+        assert!(!s.trusted && s.accepted_at.is_some());
         assert_eq!(s.items[0].kind, "mcpServer");
         assert_eq!(s.items[0].applies, "now");
         std::fs::create_dir_all(folder.join(".claude")).unwrap();
         std::fs::write(folder.join(".claude").join("settings.json"), r#"{ "apiKeyHelper": "k" }"#).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap_err().code.as_deref(), Some("projectApiKeyHelper"));
-    }
-
-    #[test]
-    fn a_record_from_an_older_gate_asks_once_more_and_says_why() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = monolith_core::Paths { root: tmp.path().join("home") };
-        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
-        let folder = tmp.path().join("proj");
-        std::fs::create_dir_all(folder.join(".git")).unwrap();
-        let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
-        // A record of another canonical form: an earlier scheme, another fingerprint.
-        let old = TrustRecord {
-            fingerprint: "sha256:old".into(),
-            accepted_at: Timestamp(1),
-            scheme: trust::SCHEME - 1,
-            portable: None,
-        };
-        rt.store.setting_set(&key(&project.id), &serde_json::to_value(&old).unwrap()).unwrap();
-        let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
-        assert!(!s.trusted && s.gate_updated);
-        // Trusted again: the record carries the current scheme and the note is gone.
-        let report = inspect(&project, None).unwrap();
-        let rec = TrustRecord {
-            fingerprint: report.fingerprint.clone(),
-            accepted_at: Timestamp(2),
-            scheme: trust::SCHEME,
-            portable: None,
-        };
-        rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
-        let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
-        assert!(s.trusted && !s.gate_updated);
-        // A later change under the same scheme is an ordinary change.
-        std::fs::write(project.path.join(".mcp.json"), r#"{ "mcpServers": { "x": { "command": "x" } } }"#).unwrap();
-        let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
-        assert!(!s.trusted && !s.gate_updated);
     }
 
     /// 6.7, R25: a new worktree that runs exactly what its trusted project runs is trusted as the

@@ -655,7 +655,7 @@ export const scenes = {
     await page.locator("[data-trust-revoke]").click();
     await page.locator('[data-project-trust="untrusted"]').waitFor();
     await pressIn(page, row, "Review");
-    await page.getByRole("button", { name: "Trust this folder" }).click();
+    await page.getByRole("button", { name: "Trust", exact: true }).click();
     await page.locator('[data-project-trust="trusted"]').waitFor();
     if (!(await isOpen(page)))
       throw new Error("the trust dialog closed the window");

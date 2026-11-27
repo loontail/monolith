@@ -414,7 +414,7 @@ describe('the focus', () => {
     await settle();
     view(
       layout.active.id,
-      '<div data-dock><article tabindex="-1" data-card-kind="question" id="card"></article></div>',
+      '<div data-dock><section tabindex="-1" data-decision="question" id="card"></section></div>',
     );
     await wait(80);
     expect(document.activeElement?.id).toBe('card');

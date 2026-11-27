@@ -10,6 +10,8 @@
     RefPill,
     StateMark,
     StatusLetter,
+    StepDots,
+    Tag,
     type AccountAvatarProps,
     type BrowserProfileMarkProps,
     type FileStatus,
@@ -124,6 +126,15 @@
       data-measure="ref"
     />{/each}
   <RefPill kind="local" name="task/a-branch-with-a-long-name" data-measure="ref-cut" />
+</Row>
+<Row name="tags">
+  <Tag text="runs a program" tone="attention" data-measure="tag" />
+  <Tag text="parent folder" />
+  <Tag text="blocks chats" tone="error" />
+</Row>
+<Row name="steps">
+  <StepDots done={[true, false, false]} current={1} label="Question 2 of 3" />
+  <StepDots done={[true, true]} current={1} label="Question 2 of 2" />
 </Row>
 <Row name="Git letters">
   {#each LETTERS as status (status)}

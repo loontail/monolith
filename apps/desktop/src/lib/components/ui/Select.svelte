@@ -66,7 +66,7 @@
         bind:ref
         {...mergeProps(rest, props)}
         variant="outline"
-        size="sm"
+        size={width === 'full' ? 'md' : 'sm'}
         icon={current?.icon}
         leading={current?.leading}
         chevron
@@ -76,9 +76,10 @@
         class={cn(
           'max-w-full min-w-0 shrink gap-2 font-normal',
           width !== undefined && 'justify-start',
+          width === 'full' && 'w-full',
           className,
         )}
-        style={width === undefined ? undefined : `width: ${width}px`}
+        style={typeof width === 'number' ? `width: ${width}px` : undefined}
       >
         <span
           class={cn(

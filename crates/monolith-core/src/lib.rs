@@ -39,7 +39,10 @@ pub use ids::{
     BrowserProfileId, GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId,
     TaskId, Timestamp, TurnId, WorktreeId,
 };
-pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
+pub use interaction::{
+    AnswerRecord, ChosenAnswer, ElicitationOutcome, InteractionAnswer, InteractionKind, InteractionOption,
+    InteractionRequest, OptionKind, PermissionOutcome, QuestionAnswer,
+};
 pub use model::*;
 pub use paths::Paths;
 pub use permissions::{RuleBehavior, RuleRef, RuleRow, RulesView};

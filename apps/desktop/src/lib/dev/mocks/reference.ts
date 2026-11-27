@@ -734,7 +734,7 @@ const asked = (project: string) => ({
 });
 
 /** "Review hook responses" waits on a command. */
-const decision = (): InteractionRequest =>
+const decision = (toolUseId: string | null = null): InteractionRequest =>
   request(
     'ref-decide',
     CHAT.decide,
@@ -743,10 +743,10 @@ const decision = (): InteractionRequest =>
     {
       ...asked(ATLAS),
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+      toolUseId,
       route: 'canUseTool',
-      decisionReason: 'No allow rule matches Bash(cargo test:*)',
-      decisionReasonType: 'rule',
     },
     [
       opt('allow-once', 'Allow once', 'allowOnce'),
@@ -763,6 +763,313 @@ const decision = (): InteractionRequest =>
     null,
     null,
   );
+
+// ---- What else "Review hook responses" may wait on (flags `chat-question`, `chat-plan`, …) ----
+
+const ownWords = { type: 'string', minLength: 1, maxLength: 4000 };
+
+/** It asks how to check the responses: one answer, or several, or the user's own words. */
+function hookQuestion(): InteractionRequest {
+  const questions = [
+    {
+      question: 'Which responses should the bridge tests check?',
+      header: 'Responses',
+      multiSelect: true,
+      options: [
+        { label: 'Permission requests', description: 'Allow, deny and the rules they save.' },
+        { label: 'Elicitations', description: 'Forms and addresses of MCP servers.' },
+        { label: 'Stop hooks', description: 'What may keep a turn going.' },
+      ],
+    },
+    {
+      question: 'How should a response the CLI does not document be treated?',
+      header: 'Unknown fields',
+      multiSelect: false,
+      options: [
+        { label: 'Refuse it', description: 'The answer is not sent and the card says why.' },
+        { label: 'Drop the field', description: 'Send the documented part only.' },
+      ],
+    },
+  ];
+  return request(
+    'ref-question',
+    CHAT.decide,
+    { type: 'question' },
+    'AskUserQuestion',
+    { ...asked(ATLAS), toolName: 'AskUserQuestion', toolInput: { questions } },
+    [opt('submit', 'Submit answers', 'allowOnce'), opt('decline', 'Decline', 'deny')],
+    {
+      type: 'object',
+      properties: Object.fromEntries(
+        questions.map((q, i) => {
+          const choice = { anyOf: [{ type: 'string', enum: q.options.map((o) => o.label) }, ownWords] };
+          const prop = q.multiSelect
+            ? { type: 'array', items: choice, uniqueItems: true, minItems: 1 }
+            : choice;
+          return [
+            `q${i}`,
+            {
+              ...prop,
+              title: q.question,
+              description: q.header,
+              'x-optionDescriptions': q.options.map((o) => o.description),
+            },
+          ];
+        }),
+      ),
+      additionalProperties: false,
+    },
+    null,
+  );
+}
+
+const HOOK_PLAN = [
+  '# Plan: check every hook response against its documented shape',
+  '',
+  '1. Load the documented shapes of PermissionRequest and Elicitation.',
+  '2. Check each response the bridge writes before it goes out.',
+  '3. Refuse a response with a field the CLI does not document, and say which.',
+  '4. Run the bridge tests with the fake CLI.',
+  '',
+  '## Files',
+  '',
+  '- `crates/bridge/src/response.rs`',
+  '- `crates/bridge/tests/shapes.rs`',
+].join('\n');
+
+/** It asks to approve the plan for the checks. */
+const hookPlan = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-plan',
+    CHAT.decide,
+    { type: 'planApproval' },
+    'ExitPlanMode',
+    {
+      ...asked(ATLAS),
+      toolName: 'ExitPlanMode',
+      toolInput: { plan: HOOK_PLAN },
+      toolUseId,
+      route: 'canUseTool',
+    },
+    [
+      opt('approve', 'Approve', 'allowOnce'),
+      opt(
+        'approve-mode-0',
+        'Approve and accept edits',
+        'allowSession',
+        'session',
+        JSON.stringify({ type: 'setMode', mode: 'acceptEdits', destination: 'session' }),
+      ),
+      opt('keep-planning', 'Keep planning', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** An MCP server of the project asks for the issue to file. */
+const hookElicitation = (): InteractionRequest =>
+  request(
+    'ref-elicit',
+    CHAT.decide,
+    { type: 'elicitation' },
+    'issue-tracker',
+    {
+      hookEvent: 'Elicitation',
+      cwd: folder(ATLAS),
+      mcpServerName: 'issue-tracker',
+      message: 'File the missing check as an issue?',
+      mode: 'form',
+      route: 'elicitation',
+      displayTitle: 'File an issue',
+      propertyOrder: ['title', 'severity', 'notify'],
+    },
+    [
+      opt('accept', 'Submit', 'allowOnce'),
+      opt('decline', 'Decline', 'deny'),
+      opt('cancel', 'Cancel', 'cancel'),
+    ],
+    {
+      type: 'object',
+      properties: {
+        title: { type: 'string', title: 'Title', maxLength: 120 },
+        severity: { type: 'string', title: 'Severity', enum: ['low', 'medium', 'high'] },
+        notify: { type: 'boolean', title: 'Notify the owners' },
+      },
+      required: ['title'],
+    },
+    null,
+  );
+
+/** It asks to edit the response check. */
+const hookEdit = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-edit',
+    CHAT.decide,
+    { type: 'permission' },
+    'Edit',
+    {
+      ...asked(ATLAS),
+      toolName: 'Edit',
+      toolKind: 'edit',
+      toolUseId,
+      toolInput: {
+        file_path: file('crates/bridge/src/response.rs'),
+        old_string: [
+          'pub fn check(body: &Value) -> Vec<String> {',
+          '    let mut problems = Vec::new();',
+          '    walk(body, "", &mut problems);',
+          '    problems',
+          '}',
+        ].join('\n'),
+        new_string: [
+          'pub fn check(body: &Value) -> Vec<String> {',
+          '    let mut problems = Vec::new();',
+          '    walk(body, "", &mut problems);',
+          '    if body.get("hookSpecificOutput").is_none() {',
+          '        problems.push("no hookSpecificOutput".into());',
+          '    }',
+          '    problems',
+          '}',
+        ].join('\n'),
+      },
+      route: 'canUseTool',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Allow Edit for this chat',
+        'allowSession',
+        'session',
+        JSON.stringify({
+          type: 'addRules',
+          rules: [{ toolName: 'Edit' }],
+          behavior: 'allow',
+          destination: 'session',
+        }),
+        pickable('session'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** A tool of an MCP server. */
+const hookMcp = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-mcp',
+    CHAT.decide,
+    { type: 'permission' },
+    'mcp__issue-tracker__create_issue',
+    {
+      ...asked(ATLAS),
+      toolName: 'mcp__issue-tracker__create_issue',
+      toolKind: 'mcp',
+      toolUseId,
+      toolInput: { title: 'Refuse undocumented hook fields', labels: ['bridge', 'security'], priority: 2 },
+      mcpServer: { name: 'issue-tracker', source: 'project' },
+      route: 'canUseTool',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Always allow mcp__issue-tracker__create_issue in this project (for you)',
+        'allowAlways',
+        'localSettings',
+        JSON.stringify({
+          type: 'addRules',
+          rules: [{ toolName: 'mcp__issue-tracker__create_issue' }],
+          behavior: 'allow',
+          destination: 'localSettings',
+        }),
+        pickable('localSettings'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    null,
+  );
+
+/** A command with a right-to-left override, which the CLI suggests denying: no key approves it. */
+const hookGuard = (toolUseId: string | null): InteractionRequest =>
+  request(
+    'ref-guard',
+    CHAT.decide,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...asked(ATLAS),
+      toolName: 'Bash',
+      toolKind: 'bash',
+      toolUseId,
+      toolInput: { command: 'node scripts/clean.js --keep \u202esj.lla\u202c', description: 'Clean up' },
+      route: 'canUseTool',
+      hiddenCharacters: true,
+      defaultToNo: true,
+      decisionReason: 'The command holds characters that change how it reads',
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    null,
+  );
+
+/** What "Review hook responses" waits on: the command, or the card a flag asks for. */
+function hookCard(world: MockWorld, review: Script): void {
+  const f = world.flags;
+  if (f.has('chat-question')) {
+    review.card(hookQuestion());
+    return;
+  }
+  if (f.has('chat-elicitation')) {
+    review.card(hookElicitation());
+    return;
+  }
+  if (f.has('chat-plan')) {
+    const id = review.tool('ExitPlanMode', 'plan', { plan: HOOK_PLAN }, null);
+    review.card(hookPlan(id));
+    return;
+  }
+  if (f.has('chat-diff-card')) {
+    const edit = hookEdit(null);
+    const id = review.tool(
+      'Edit',
+      'edit',
+      (edit.payload as Record<string, Value>).toolInput as Record<string, Value>,
+      null,
+    );
+    review.card(hookEdit(id));
+    return;
+  }
+  if (f.has('chat-mcp-card')) {
+    const mcp = hookMcp(null);
+    const input = (mcp.payload as Record<string, Value>).toolInput as Record<string, Value>;
+    const id = review.tool('mcp__issue-tracker__create_issue', 'mcp', input, null, {
+      mcpServer: 'issue-tracker',
+    });
+    review.card(hookMcp(id));
+    return;
+  }
+  if (f.has('chat-guard')) {
+    const guard = hookGuard(null);
+    const id = review.tool(
+      'Bash',
+      'bash',
+      (guard.payload as Record<string, Value>).toolInput as Record<string, Value>,
+      null,
+    );
+    review.card(hookGuard(id));
+    return;
+  }
+  const id = review.tool(
+    'Bash',
+    'bash',
+    { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
+    null,
+  );
+  review.card(decision(id));
+}
 
 /** "Invoice rounding" asks two questions about currency. */
 function currency(): InteractionRequest {
@@ -868,14 +1175,16 @@ function histories(world: MockWorld): void {
   firstTurn(review);
   review.user('Review the hook responses and run the bridge tests.');
   review.status('working', 30);
-  review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
+  // The picture's "Worked" line above the text: the responses were read first.
   review.tool(
-    'Bash',
-    'bash',
-    { command: 'cargo test -p bridge -- --nocapture', description: 'Run the bridge tests' },
-    null,
+    'Read',
+    'read',
+    { file_path: file('crates/bridge/src/hooks.rs') },
+    'pub fn respond(event: &HookEvent) -> HookResponse {',
   );
-  review.card(decision()).status('needsYou');
+  review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
+  hookCard(world, review);
+  review.status('needsYou');
   endNow(world, decide, review);
 
   const done = running(world, CHAT.done);
@@ -1023,6 +1332,12 @@ export const reference: MockArea = {
     'chat-todos': 'with ref: the working chat has a checklist that moves',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
     'chat-context-low': 'with ref: 12 % of the working chat’s context is left',
+    'chat-question': 'with ref: "Review hook responses" asks two questions in place of the command',
+    'chat-plan': 'with ref: "Review hook responses" asks to approve a plan',
+    'chat-elicitation': 'with ref: an MCP server of "Review hook responses" asks to fill in a form',
+    'chat-diff-card': 'with ref: "Review hook responses" asks to edit a file',
+    'chat-mcp-card': 'with ref: "Review hook responses" asks to use a tool of an MCP server',
+    'chat-guard': 'with ref: "Review hook responses" asks to run a command with hidden characters',
     'ref-workflow': 'with ref: "Nightly audit" runs a workflow with three planned phases in the background',
   },
   reference: (world) => {
