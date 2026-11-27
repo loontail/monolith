@@ -365,6 +365,18 @@ impl HookEntry {
     fn cut(&self, level: HookLevel) -> Option<&Cut> {
         self.taken.as_ref().filter(|t| t.level == level).map(|t| &t.cut)
     }
+
+    /// The handler to write where no text of it stood: one that came out of a file keeps its own
+    /// text; a new one (a form's) is written in the manner of the file it goes into.
+    fn json(&self) -> Json {
+        if self.exact || self.taken.is_some() {
+            return Json::Raw(self.handler.clone());
+        }
+        match json_edit::parse(&self.handler) {
+            Ok(node) => json_edit::shaped(&self.handler, &node),
+            Err(_) => Json::Raw(self.handler.clone()),
+        }
+    }
 }
 
 /// One change of a settings file.
@@ -728,7 +740,7 @@ fn new_group(at: &HookPlace, entry: &HookEntry) -> Json {
     if let Some(matcher) = &at.matcher {
         members.push(("matcher".to_string(), Json::Text(matcher.clone())));
     }
-    members.push((HOOKS.to_string(), Json::Array(vec![Json::Raw(entry.handler.clone())])));
+    members.push((HOOKS.to_string(), Json::Array(vec![entry.json()])));
     Json::Object(members)
 }
 
@@ -762,7 +774,7 @@ fn put_hook(text: &str, at: &HookPlace, entry: &HookEntry) -> Result<Edited, Set
         let place = at.handler.min(handlers.items().map_or(0, <[Node]>::len));
         let more = match entry.cut(HookLevel::Handler) {
             Some(cut) => doc.put_back(handlers, place, cut),
-            None => doc.insert(handlers, place, None, &Json::Raw(entry.handler.clone())),
+            None => doc.insert(handlers, place, None, &entry.json()),
         };
         return Ok((more, Some(undo(index, place))));
     }
@@ -779,16 +791,53 @@ fn replace_hook(text: &str, hook: &HookRef, entry: &HookEntry) -> Result<Edited,
     let found = find_hook(&doc, hook)?;
     let old = text[found.handler.span.clone()].to_string();
     let value: Value = serde_json::from_str(&entry.handler).map_err(|_| SettingsError::Verify)?;
-    let new = if entry.exact {
-        Splice { at: found.handler.span.clone(), with: entry.handler.clone() }
+    let next = if entry.exact {
+        Splice { at: found.handler.span.clone(), with: entry.handler.clone() }.apply(text)
     } else {
-        json_edit::replace(text, found.handler, &Json::Raw(entry.handler.clone()), &doc.style)
+        match changed_values(&doc, found.handler, &entry.handler) {
+            Some(next) => next,
+            None => json_edit::replace(text, found.handler, &entry.json(), &doc.style).apply(text),
+        }
     };
     let undo = SettingsOp::ReplaceHook {
         hook: HookRef { digest: hook_digest(&value), ..hook.clone() },
         entry: HookEntry { handler: old, exact: true, taken: None },
     };
-    Ok((new.apply(text), Some(undo)))
+    Ok((next, Some(undo)))
+}
+
+/// The text of a hook's handler as it stands in a settings file's `text`.
+pub fn handler_text(text: &str, hook: &HookRef) -> Result<String, SettingsError> {
+    let doc = Doc::of(text)?;
+    let found = find_hook(&doc, hook)?;
+    Ok(text[found.handler.span.clone()].to_string())
+}
+
+/// A handler changed in its place: when the new one has the same keys (in any order), only the
+/// values that differ are written, where they stand (an edited command changes the command and
+/// nothing else); `None` when the keys differ.
+fn changed_values(doc: &Doc<'_>, old: &Node, new: &str) -> Option<String> {
+    let new_root = json_edit::parse(new).ok()?;
+    let (was, now) = (old.members()?, new_root.members()?);
+    if was.len() != now.len() {
+        return None;
+    }
+    let pairs: Vec<(&json_edit::Member, &json_edit::Member)> =
+        was.iter().map(|a| now.iter().find(|b| b.key == a.key).map(|b| (a, b))).collect::<Option<_>>()?;
+    let same = |a: &Node, b: &Node| {
+        let a: Option<Value> = serde_json::from_str(&doc.text[a.span.clone()]).ok();
+        let b: Option<Value> = serde_json::from_str(&new[b.span.clone()]).ok();
+        a.is_some() && a == b
+    };
+    let mut next = doc.text.to_string();
+    // From the end, so that the places of the ones before stay.
+    for (a, b) in pairs.into_iter().rev() {
+        if !same(&a.value, &b.value) {
+            let value = json_edit::shaped(new, &b.value);
+            next = json_edit::replace(&next, &a.value, &value, &doc.style).apply(&next);
+        }
+    }
+    Some(next)
 }
 
 // ---------------------------------------------------------------------------------------

@@ -421,6 +421,18 @@ pub enum Json {
     Raw(String),
 }
 
+/// A parsed value as a [`Json`] to write: its keys in their order, its strings, numbers and words
+/// as they stand in `text`.
+pub fn shaped(text: &str, node: &Node) -> Json {
+    match &node.kind {
+        Kind::Object(members) => {
+            Json::Object(members.iter().map(|m| (m.key.clone(), shaped(text, &m.value))).collect())
+        }
+        Kind::Array(items) => Json::Array(items.iter().map(|n| shaped(text, n)).collect()),
+        Kind::Text(_) | Kind::Other => Json::Raw(text[node.span.clone()].to_string()),
+    }
+}
+
 /// The indent of the line `at` is in.
 fn indent_at(text: &str, at: usize) -> &str {
     let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
