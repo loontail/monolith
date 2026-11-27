@@ -1,6 +1,6 @@
 # QA-files: files, editor, viewers, language servers (report)
 
-Date: 2026-11-27. Branch `task/qa-files` from `main` a9426121 (no dependencies; `main` did not move). Acceptance: [quality.md](../design/redesign/quality.md) section 1 and the row qa-files; design: [files-editor.md](../design/redesign/files-editor.md).
+Date: 2026-11-27. Branch `task/qa-files` from `main` a9426121 (no dependencies); `main` merged in twice, with qa-changes (c4dc80a0) and with qa-perf (1d2d5139), without conflicts. Acceptance: [quality.md](../design/redesign/quality.md) section 1 and the row qa-files; design: [files-editor.md](../design/redesign/files-editor.md).
 
 ## What was checked
 
@@ -48,6 +48,8 @@ Fixed: 0 (NUL bytes), 8 (long names checked live in tree, results and header), 1
 | `cargo test -p monolith-desktop --lib` | 685 passed, 2 ignored; `git::tests::list::a_repository_that_leads_to_another_computer...` failed once under load (654 s run) and passes alone |
 | `pnpm -C apps/desktop exec vitest run` | 3109 of 3109 (a first run under load timed out in `settings/projects/cards` and one other file; the rerun passed whole) |
 | New tests | `treeState` (open folder renamed), `modes` (picture Diff, large text), `file.dom` (picture chips, also outside the project's repositories), `pure` (lsp-client words), `trust.dom`, `preview.dom`, `drafts.dom` (a guessed encoding in a draft's conflict), `session` (locked results), `tree` (`isViewOnly`), `files.dom` (focus after replace, dismiss, a dropped result, tree Delete and outside deletes, the panel kept, guarded rows, Recent, References' letters and back row), `file.dom` (Create repository in Diff and Blame before the text is read); Rust `every_watch_ends_with_the_page_that_asked_for_it`, `the_index_keeps_its_watch_when_the_page_goes` |
+| Full gate after merging `main` (qa-changes) | 11 passed, 1 failed: js-test timed out once in `settings/projects/cards.dom.test.ts` ("puts the old profile back when the pick cannot be written", 5491 ms under load, 663 ms alone); the file passed alone three times and the js-test step passed whole on its rerun |
+| After merging `main` (qa-perf) | the gate was stopped before it ended; the merge train (`task/qa-train`) runs it |
 | Scenes after the fixes | the area's `file-*`, `files-*`, `find*`, `lsp-*`, `quit-files`, `ref:file`, `ref:files`, `ref:chd`, `ref:tabs` with `--a11y --focus`: all get there with no axe or focus finding (`quit-files` once timed out in a batch under load, passes alone) |
 
 ## Not verified
