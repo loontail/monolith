@@ -11,7 +11,7 @@ Dev-only stand-ins for the programs beside git that sign in, connect and sign, a
 | `fake-ssh-keyscan` | `ssh-keyscan`: a host's key (from the store, else a fixed one made from its name); `*.invalid` cannot be reached |
 | `fake-gpg` | GnuPG: `--list-secret-keys --with-colons` and `-bsau` |
 | `fake-askpass` | the window that asks an SSH passphrase |
-| `fake-git-host` | the hosts' interfaces, and git's reading of a repository (an empty one, over smart HTTP, for a basic pair): an HTTPS server on 127.0.0.1 with its own test CA |
+| `fake-git-host` | the hosts' interfaces, and git's reading of a repository (an empty one, over smart HTTP, for a basic pair): an HTTPS server on 127.0.0.1 with its own test CA; who a sign-in is, two open pull requests per repository in each host's shape (`pulls.rs`), and the owners a new repository may have. It makes no repository: what git would push to is no stand-in |
 
 The library holds the same HTTPS fixture for tests (`host::HostFixture`) and the store.
 

@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Puts Monolith's native files next to monolith.exe: the bundled ConPTY.
+    Puts Monolith's native helpers next to monolith.exe: the bundled ConPTY and the relay.
 
 .DESCRIPTION
     Monolith starts every terminal in the bundled ConPTY (conpty.dll with x64\ and arm64\
-    OpenConsole.exe, ADR 0002). The files must sit next to monolith.exe, built for the same
-    machine.
+    OpenConsole.exe, ADR 0002), and gives git's SSH monolith-relay.exe as SSH_ASKPASS for an
+    operation the user started (the Prompt dialog, plan R7a). Both must sit next to
+    monolith.exe, built for the same machine.
 
     0. The target is TAURI_ENV_TARGET_TRIPLE (set by the Tauri CLI) or the rustc host
        (rustc --print host-tuple). Supported: x86_64-pc-windows-msvc and
@@ -13,18 +14,23 @@
     1. scripts\fetch-conpty.ps1 verifies the pinned ConPTY package files in the cache (pinned
        SHA-256 and a valid Microsoft Authenticode signature, on every run) and downloads them
        first when the cache is empty or lacks a file. Nothing unverified is ever copied.
-    2. The verified ConPTY files for the host's machine (the win-x64 or the win-arm64
+    2. cargo builds monolith-relay (debug, or release with -Release). For an arm64 bundle,
+       or a bundle for a target other than the host, it builds with --target <triple>
+       (output in <target>\<triple>\<profile>\); the Rust target must be installed.
+    3. The verified ConPTY files for the host's machine (the win-x64 or the win-arm64
        conpty.dll as conpty.dll, plus both OpenConsole.exe builds) are copied to
-       <target>\<profile>\, the folder of monolith.exe for `pnpm dev` and `cargo run`.
-       Without -Bundle the target must be the host.
-    3. With -Bundle (the installer build): the ConPTY files for the target's machine are
-       staged under apps\desktop\src-tauri\native\ (bundle.resources); see
-       apps\desktop\src-tauri\tauri.bundle.conf.json.
+       <target>\<profile>\, the folder of monolith.exe for `pnpm dev` and `cargo run` (the
+       relay is built there already). Without -Bundle the target must be the host.
+    4. With -Bundle (the installer build): the relay is staged as
+       apps\desktop\src-tauri\binaries\monolith-relay-<target triple>.exe (bundle.externalBin)
+       and the ConPTY files for the target's machine under apps\desktop\src-tauri\native\
+       (bundle.resources); see apps\desktop\src-tauri\tauri.bundle.conf.json.
 
     Fail closed: every copied ConPTY file is hashed again against its pin
-    (scripts\lib\ConptyPins.psm1), and the PE machine of the copied conpty.dll must match the
-    machine it is for (0x8664 x64, 0xAA64 arm64). A file that fails is deleted and the script
-    stops.
+    (scripts\lib\ConptyPins.psm1), the staged relay must be byte-identical to the one cargo
+    built, and the PE machine of the copied conpty.dll and the staged relay must match the
+    machine they are for (0x8664 x64, 0xAA64 arm64). A file that fails is deleted and the
+    script stops.
 
     Offline with an empty cache (or, on an arm64 host, a cache without the win-arm64
     conpty.dll) the ConPTY step is skipped with a warning (Monolith then falls back to the
@@ -127,7 +133,7 @@ $hostTarget = Get-Target $hostTriple 'rustc host'
 $targetTriple = if ($env:TAURI_ENV_TARGET_TRIPLE) { $env:TAURI_ENV_TARGET_TRIPLE.Trim() } else { $hostTriple }
 $target = Get-Target $targetTriple 'target'
 if (-not $Bundle -and $targetTriple -ne $hostTriple) {
-    throw "prepare-native: the target is $targetTriple (TAURI_ENV_TARGET_TRIPLE), but without -Bundle the files go next to the host build ($hostTriple) in $outDir"
+    throw "prepare-native: the target is $targetTriple (TAURI_ENV_TARGET_TRIPLE), but without -Bundle the helpers go next to the host build ($hostTriple) in $outDir"
 }
 Write-Step "host $hostTriple, target $targetTriple"
 
@@ -151,7 +157,25 @@ if ($Bundle -and -not (Test-Path -LiteralPath (Join-Path $conptyDir $target.Conp
     throw "prepare-native: $($target.ConptyDll) for $targetTriple is not in the verified cache $conptyDir (offline?)"
 }
 
-# 2. Next to monolith.exe (the host build).
+# 2. The relay.
+$cargoArgs = @('build', '-p', 'monolith-relay')
+if ($Release) { $cargoArgs += '--release' }
+$relayDir = $outDir
+if ($Bundle -and ($target.Arch -eq 'arm64' -or $targetTriple -ne $hostTriple)) {
+    $libDir = [string](& rustc --print target-libdir --target $targetTriple)
+    if ($LASTEXITCODE -ne 0 -or -not $libDir.Trim() -or -not (Test-Path -LiteralPath $libDir.Trim() -PathType Container)) {
+        throw "prepare-native: the Rust target $targetTriple is not installed (rustup target add $targetTriple)"
+    }
+    $cargoArgs += @('--target', $targetTriple)
+    $relayDir = Join-Path (Join-Path $targetRoot $targetTriple) $profileName
+}
+& cargo @cargoArgs
+if ($LASTEXITCODE -ne 0) { throw "cargo $($cargoArgs -join ' ') failed with exit code $LASTEXITCODE" }
+$relay = Join-Path $relayDir 'monolith-relay.exe'
+if (-not (Test-Path -LiteralPath $relay -PathType Leaf)) { throw "the relay was not built at $relay" }
+Write-Step "relay built: $relay"
+
+# 3. Next to monolith.exe (the host build).
 if ($conptyDir) {
     if (Test-Path -LiteralPath (Join-Path $conptyDir $hostTarget.ConptyDll) -PathType Leaf) {
         Copy-ConptyFiles $conptyDir $outDir $hostTarget
@@ -161,9 +185,19 @@ if ($conptyDir) {
     }
 }
 
-# 3. Installer staging.
+# 4. Installer staging.
 if ($Bundle) {
+    $binaries = Join-Path $tauriDir 'binaries'
+    New-Item -ItemType Directory -Force -Path $binaries | Out-Null
+    $stagedRelay = Join-Path $binaries "monolith-relay-$targetTriple.exe"
+    Copy-Item -LiteralPath $relay -Destination $stagedRelay -Force
+    $builtHash = (Get-FileHash -LiteralPath $relay -Algorithm SHA256).Hash
+    $stagedHash = (Get-FileHash -LiteralPath $stagedRelay -Algorithm SHA256).Hash
+    if ($stagedHash -ne $builtHash -or (Get-Item -LiteralPath $stagedRelay).Length -ne (Get-Item -LiteralPath $relay).Length) {
+        Remove-Failed $stagedRelay "the staged relay $stagedRelay differs from the built $relay"
+    }
+    Assert-PeMachine $stagedRelay $target
     Copy-ConptyFiles $conptyDir (Join-Path $tauriDir 'native') $target
-    Write-Step "staged the ConPTY files for $targetTriple ($($target.Arch))"
+    Write-Step "staged the relay and the ConPTY files for $targetTriple ($($target.Arch))"
 }
 exit 0
