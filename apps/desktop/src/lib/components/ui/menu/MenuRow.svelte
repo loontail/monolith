@@ -15,7 +15,7 @@
     iconSize?: number;
     leading?: Snippet;
     children: Snippet;
-    detail?: string;
+    detail?: string | Snippet;
     tone?: Tone | 'faint';
     mark?: MarkState;
     markLabel?: string;
@@ -53,15 +53,17 @@
 {:else if Icon}
   <Icon size={iconSize} class="shrink-0 text-muted" />
 {/if}
+{#snippet line()}{#if typeof detail === 'string'}{detail}{:else if detail}{@render detail()}{/if}{/snippet}
+
 <span class="grid min-w-0 flex-1 gap-0.5">
   <span class="truncate" use:fullText>{@render children()}</span>
   {#if detail && working}
     <span class={cn('flex min-w-0 items-center gap-1.5 text-label', menuDetail[tone])}>
       <Spinner />
-      <span class="truncate" use:fullText>{detail}</span>
+      <span class="truncate" use:fullText>{@render line()}</span>
     </span>
   {:else if detail}
-    <span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>
+    <span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{@render line()}</span>
   {/if}
 </span>
 {#if busy && leading}<Spinner />{/if}

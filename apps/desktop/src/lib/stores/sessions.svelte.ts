@@ -392,6 +392,33 @@ export class SessionsStore {
     return this.home.start(request);
   }
 
+  /** Starts a chat and sends its first message on one click; the refusal is the caller's (the hand-off). */
+  launch(request: StartRequest): Promise<Result<SessionId>> {
+    return this.home.launch(request);
+  }
+
+  /**
+   * The chat went on in another account, or back (accounts-settings.md 6.6): what its view knew of
+   * the account it left goes (the model catalog, the process's extensions and commands), its stored
+   * options come again, and the chat list follows. The bypass opt-in follows the move's own events
+   * (none in the other account, the one it had after an undo: the bypass sub-store).
+   */
+  async moved(id: SessionId): Promise<void> {
+    const session = this.live.get(id);
+    if (session) {
+      session.models = [];
+      session.effective = null;
+      session.init = null;
+      session.refusal = null;
+      session.parts.extensions = new SessionExtensions();
+      session.parts.bypass.restartPending = false;
+      session.parts.bypass.flag = null;
+      const options = await call(() => this.#rt().sessions.options(id));
+      if (options.status === 'ok') session.options = options.data;
+    }
+    await this.#hooks.reloadSessions();
+  }
+
   dismissStartError(): void {
     this.home.dismissStartError();
   }
@@ -1188,6 +1215,11 @@ export class SessionsStore {
       case 'processStarted':
         if (!session.replaying) session.running = true;
         session.exitCode = null;
+        break;
+      case 'accountMoved':
+      case 'accountMoveUndone':
+        // A move the view did not make itself (the CLI refused it, another window).
+        if (!session.replaying) void this.moved(session.id);
         break;
       case 'turnCompleted':
         // News only when it happens, not when an opened chat replays its history.

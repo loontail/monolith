@@ -21,6 +21,7 @@ import {
   type Effort,
   type ProfileId,
   type ProjectId,
+  type Result,
   type SessionId,
   type WorktreeId,
 } from '$lib/runtime/types';
@@ -35,6 +36,8 @@ export interface StartRequest {
   attachments: DraftAttachment[];
   /** Start in this Monolith worktree (W2-11): its folder asks for its own trust. */
   worktreeId?: WorktreeId | null;
+  /** The chat whose summary this one starts with (the hand-off, accounts-settings.md 6.7). */
+  handoffFrom?: SessionId | null;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
 }
@@ -253,13 +256,7 @@ export class HomeStore {
     this.refused = null;
     const worktreeId = request.worktreeId ?? null;
     try {
-      const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
-      const sessions = this.#ctx.rt().sessions;
-      const result = await call(() =>
-        worktreeId
-          ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
-          : sessions.start(request.projectId, request.profileId, request.options, onEvents),
-      );
+      const result = await this.launch(request);
       if (result.status === 'error') {
         // A worktree's own folder asks for its own trust (W2-11).
         if (needsTrust(result.error))
@@ -270,20 +267,47 @@ export class HomeStore {
         }
         return null;
       }
-      const session = this.#ctx.ensure(result.data.sessionId);
-      session.attached = true;
-      session.running = true;
-      session.options = request.options;
-      if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
-      await this.#ctx.send(session, request.text, request.attachments);
-      await this.#ctx.hooks.reloadSessions();
-      // The project remembers the account now.
-      this.#ctx.hooks.started?.();
-      request.onStarted?.(session.id);
-      return session.id;
+      return result.data;
     } finally {
       this.starting = false;
     }
+  }
+
+  /**
+   * Starts a chat and sends its first message, both as the result of one click; the refusal is
+   * the caller's (the home composer's line, or the hand-off dialog's).
+   */
+  async launch(request: StartRequest): Promise<Result<SessionId>> {
+    const worktreeId = request.worktreeId ?? null;
+    const handoffFrom = request.handoffFrom ?? null;
+    const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
+    const sessions = this.#ctx.rt().sessions;
+    const result = await call(() =>
+      handoffFrom
+        ? sessions.start(
+            request.projectId,
+            request.profileId,
+            request.options,
+            onEvents,
+            worktreeId,
+            handoffFrom,
+          )
+        : worktreeId
+          ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
+          : sessions.start(request.projectId, request.profileId, request.options, onEvents),
+    );
+    if (result.status === 'error') return result;
+    const session = this.#ctx.ensure(result.data.sessionId);
+    session.attached = true;
+    session.running = true;
+    session.options = request.options;
+    if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
+    await this.#ctx.send(session, request.text, request.attachments);
+    await this.#ctx.hooks.reloadSessions();
+    // The project remembers the account now.
+    this.#ctx.hooks.started?.();
+    request.onStarted?.(session.id);
+    return { status: 'ok', data: session.id };
   }
 
   dismissStartError(): void {

@@ -91,7 +91,7 @@ describe('a refused start (F14)', () => {
     ).toMatchObject({
       text: 'Claude no longer has this conversation',
       says: 'No conversation found with session ID: x',
-      action: 'newChat',
+      action: 'handOff',
     });
     expect(line({ subtype: 'error_during_execution', cause: 'start', message: 'Disk full' })).toMatchObject({
       text: 'Claude did not start',

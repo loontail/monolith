@@ -71,6 +71,7 @@ Tests: one per key in `policy.rs` over fixture files in a temporary managed fold
 ## When the policy is read
 
 - Before every launch: `ClaudeAdapter::prepare` reads the view for the profile and the launch folder after resolving the CLI (so `versionBlocked` uses the version that would run). A blocked version refuses the launch before anything is locked or spawned.
+- Before a chat continues in another account (ADR 0033): the target's view for the chat's folder and the CLI that would run. `versionBlocked` refuses the move with `policyVersionBlocked`; Auto that the target's view turns off becomes Ask first; the view is part of the dialog's token, so a change in between asks again (`continueStale`).
 - Chats keep the view of their latest launch (`ChatShared.policy`): it decides the launch mode and whether cards drop rule-saving options.
 - For the UI: `policy_view` reads on demand, and every view the UI asked for (the latest 32) is read again every 3 s; a change is sent as `policy-changed`. This is how a settings-file edit reaches the badge and the disabled options while the app runs. The watch resolves each view's folders once (when the UI asks) and looks up the CLI's version only for views with a version range, at most once a minute.
 
