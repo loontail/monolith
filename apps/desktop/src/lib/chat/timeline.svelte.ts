@@ -308,6 +308,8 @@ export interface Failure {
   reason: string | null;
   /** What a process that ended printed last, with its exit code, or ''. */
   details: string;
+  /** The account a moved chat's first launch was refused in: the line names it and offers it the summary. */
+  account?: { id: string; name: string } | null;
 }
 
 export class FailedItem extends TurnEnd {
@@ -1092,6 +1094,7 @@ export class ChatTimeline {
                 limit: e.limit,
                 reason: e.startReason,
                 details: '',
+                account: e.account,
               }),
         );
         this.#totals(e.modelUsage, true);

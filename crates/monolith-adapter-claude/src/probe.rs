@@ -45,6 +45,7 @@ impl ClaudeAdapter {
                 vendor_session_id: new_vendor_session_id(),
                 transcript_path: None,
                 started_at: now,
+                profile_id: None,
             }],
             title: String::new(),
             status: SessionStatus::Starting,
@@ -53,6 +54,7 @@ impl ClaudeAdapter {
             archived: false,
             started_identity: profile.identity_pin.as_ref().map(identity::pin_fingerprint),
             fork: None,
+            moves: Vec::new(),
         };
         self.open_chat(ChatRequest {
             start: StartSession {

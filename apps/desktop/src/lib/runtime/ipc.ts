@@ -381,14 +381,22 @@ export const ipcRuntime: Runtime = {
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
     projectAccounts: () => run(() => commands.projectAccounts()),
+    continueSet: (profileId, targetId, on) => run(() => commands.accountContinueSet(profileId, targetId, on)),
     onChanged: (handler) =>
       follow(() => events.accountChanged.listen((event) => handler(event.payload.profileId))),
   },
   sessions: {
-    start: (projectId, profileId, options, onEvents, worktreeId) =>
+    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom) =>
       map(
         () =>
-          commands.sessionStart(projectId, profileId, options, worktreeId ?? null, eventsChannel(onEvents)),
+          commands.sessionStart(
+            projectId,
+            profileId,
+            options,
+            worktreeId ?? null,
+            handoffFrom ?? null,
+            eventsChannel(onEvents),
+          ),
         (started) => ({ sessionId: started.sessionId, setup: started.setup }),
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
@@ -434,6 +442,10 @@ export const ipcRuntime: Runtime = {
         () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),
         (started) => ({ sessionId: started.sessionId }),
       ),
+    continuePreview: (sessionId, target) => run(() => commands.sessionContinuePreview(sessionId, target)),
+    continueIn: (sessionId, target, token) => run(() => commands.sessionContinue(sessionId, target, token)),
+    continueUndo: (sessionId) => run(() => commands.sessionContinueUndo(sessionId)),
+    handOffDraft: (sessionId, target) => run(() => commands.sessionHandoffDraft(sessionId, target)),
     lineage: (sessionId) => run(() => commands.sessionLineage(sessionId)),
     lineageEvents: (sessionId, parentId, afterSeq) =>
       run(() => commands.sessionLineageEvents(sessionId, parentId, afterSeq)),

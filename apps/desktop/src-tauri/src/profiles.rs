@@ -100,6 +100,9 @@ pub struct ProfileView {
     pub pending_identity: Option<String>,
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
+    /// An organization's account: the accounts its chats may continue in (the user's switches,
+    /// accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+    pub continue_to: Vec<ProfileId>,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -144,6 +147,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
         plan: crate::accounts::load_meta(rt, &profile.id).plan,
+        continue_to: crate::sessions::continue_in::continue_to(rt, &profile.id),
         profile,
     }
 }
@@ -670,7 +674,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile: Profile, op: OpGuard) -> Res
             include_archived: true,
             ..SessionFilter::default()
         })?;
-        crate::accounts::forget_account(&rt2, &profile_id)?;
+        crate::accounts::forget_account(&rt2, &profile_id, !sessions.is_empty())?;
         if sessions.is_empty() {
             db.delete_profile(&profile_id)?;
             crate::attachments::remove_profile(&rt2.adapter.config().paths, &profile_id);

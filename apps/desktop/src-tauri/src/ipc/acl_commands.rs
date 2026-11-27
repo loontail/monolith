@@ -89,6 +89,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
+    "session_continue_preview",
+    "session_continue",
+    "session_continue_undo",
+    "account_continue_set",
+    "session_handoff_draft",
     // ---- Search (chats_search.rs) ----
     "chats_search",
     // ---- Attachments (attachments.rs) ----
