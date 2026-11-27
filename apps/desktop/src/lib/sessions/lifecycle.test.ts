@@ -89,7 +89,7 @@ function runtime(
   const stopIdle = vi.fn(async (_p: string, ids: string[]) => ok({ stopped: ids, skipped: [] }));
   const start = vi.fn(async (_p, _a, _o, onEvents: EventsHandler) => {
     handler = onEvents;
-    return ok({ sessionId: 's9' });
+    return ok({ sessionId: 's9', setup: null });
   });
   const rt: Runtime = {
     ...notConnected,

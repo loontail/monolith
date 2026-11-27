@@ -94,6 +94,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     includesTotal: 0,
     ports: null,
     cliWorktrees: [],
+    run: world.runs.get(projectId) ?? null,
   };
   // The reference's atlas has a repository too (dev/mocks/git.ts).
   if (projectId === ATLAS)
@@ -242,6 +243,8 @@ export const worktrees: MockArea = {
         };
         s.worktrees = [...s.worktrees, w];
         world.folders.set(w.id, w.path);
+        // Its first chat runs the project's command (the plan said "Runs …").
+        if (world.runs.has(projectId)) world.setupsOwed.add(w.id);
         return ok({ worktree: w, copied: 3, skipped: 0, warning: null });
       },
       list: async (projectId) => {

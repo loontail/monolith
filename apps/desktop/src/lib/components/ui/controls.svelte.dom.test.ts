@@ -219,6 +219,13 @@ describe('buttons', () => {
     expect(onclick).not.toHaveBeenCalled();
   });
 
+  it('one that waits for what it shows says so to a screen reader, without a spinner', () => {
+    const root = show(Button, { 'aria-busy': 'true', disabled: true, children: words('Who commits') });
+    const button = one(root, 'button');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(all(root, '.spinner')).toHaveLength(0);
+  });
+
   it('a running one without an icon keeps its words, which are its name, under the spinner', () => {
     const root = show(Button, { busy: true, children: words('Delete') });
     const button = one(root, 'button');
@@ -820,6 +827,8 @@ describe('fields', () => {
     const rows = one(show(Textarea, { rows: 3, maxHeight: 200 }), 'textarea');
     expect(rows.style.minHeight).toContain('3lh');
     expect(rows.style.maxHeight).toBe('200px');
+    const lines = one(show(Textarea, { rows: 5, maxRows: 10 }), 'textarea');
+    expect(lines.style.maxHeight).toContain('10lh');
     const bare = one(show(Textarea, { bare: true }), 'textarea');
     expect(bare.style.minHeight).toBe('');
   });

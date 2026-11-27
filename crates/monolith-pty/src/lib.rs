@@ -75,6 +75,9 @@ pub struct PtyConfig {
     /// Absolute path; started through lpApplicationName (no search).
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// Appended to the command line as it is, after the quoted arguments, for a program that reads
+    /// its own command line instead of the MSVC rules (`cmd.exe /s /k "…"`). `None` for every other.
+    pub raw_tail: Option<String>,
     /// The complete child environment (nothing is inherited).
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
@@ -100,6 +103,7 @@ impl PtyConfig {
         PtyConfig {
             program,
             args,
+            raw_tail: None,
             env,
             cwd,
             cols: 120,
@@ -217,6 +221,9 @@ fn check_size(cols: u16, rows: u16) -> Result<()> {
 
 fn validate(config: &PtyConfig) -> Result<()> {
     validate_process(&config.program, &config.args, &config.env, &config.cwd)?;
+    if config.raw_tail.as_deref().is_some_and(|tail| tail.contains(char::from(0))) {
+        return Err(PtyError::Config("the command line contains a NUL character".into()));
+    }
     check_size(config.cols, config.rows)?;
     if config.max_frame_bytes == 0 {
         return Err(PtyError::Config("max_frame_bytes must be at least 1".into()));
