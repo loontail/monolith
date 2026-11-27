@@ -449,7 +449,8 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
 /// The §9.4 restriction-only deny rules: every other profile's `profiles\<id>\` and
 /// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
 /// default login), the session's own account files, and all of `archive\`, `runtime\`,
-/// `db\` and `browser\`. Never allow rules, never Bash rules (B2 SET-27).
+/// `db\`, `browser\`, `git\` and `bin\` (Monolith's own programs). Never allow rules, never Bash
+/// rules (B2 SET-27).
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let mut others: Vec<&ProfileId> = plan.other_profiles.iter().filter(|p| *p != plan.profile).collect();
@@ -478,7 +479,7 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
         rule_pair(&mut out, &permission_path(&file)?);
     }
     let paths = plan.paths;
-    for dir in [paths.archive(), paths.runtime(), paths.db(), paths.browser(), paths.git()] {
+    for dir in [paths.archive(), paths.runtime(), paths.db(), paths.browser(), paths.git(), paths.bin()] {
         rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
     }
     out.dedup();
@@ -648,6 +649,7 @@ mod tests {
             format!("{root}/db/**"),
             format!("{root}/browser/**"),
             format!("{root}/git/**"),
+            format!("{root}/bin/**"),
         ]
         .iter()
         .flat_map(|pat| [format!("Read({pat})"), format!("Edit({pat})")])

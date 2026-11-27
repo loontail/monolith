@@ -52,6 +52,11 @@ impl Paths {
     pub fn shadow(&self) -> PathBuf {
         self.root.join("shadow")
     }
+    /// Monolith's own programs that others start: the SSH prompt (`monolith-relay.exe`), copied
+    /// here from beside `monolith.exe` and checked by its hash.
+    pub fn bin(&self) -> PathBuf {
+        self.root.join("bin")
+    }
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
     }
