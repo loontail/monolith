@@ -1848,7 +1848,18 @@ fn answers_that_cannot_be_read_are_not_lost() {
     let (new, late) = (camera("https://new.example/", false), camera("https://late.example/", true));
     // Nobody else may read it; whether they may put another one in its place is the share mode.
     const FILE_SHARE_DELETE: u32 = 4;
-    let alone = |share| std::fs::OpenOptions::new().read(true).share_mode(share).open(&file).unwrap();
+    // Another reader of a fresh file (a virus scanner) can hold it a moment: the test waits for it.
+    let alone = |share| {
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            match std::fs::OpenOptions::new().read(true).share_mode(share).open(&file) {
+                Err(e) if e.raw_os_error() == Some(32) && std::time::Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                opened => break opened.unwrap(),
+            }
+        }
+    };
     set_keep(&pane.state, &work, true).unwrap();
     let before = std::fs::read(&file).unwrap();
     let not_stored = || Err("browserNotStored".to_string());

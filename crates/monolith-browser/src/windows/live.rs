@@ -1900,7 +1900,8 @@ fn pages_ask_and_the_user_answers() {
     let confirm = live.asked(tab);
     match &confirm.ask {
         Ask::Dialog { dialog, message, host, .. } => {
-            assert_eq!((*dialog, &**message, host.as_deref()), (DialogKind::Confirm, "go on?", Some("localhost")));
+            let site = format!("localhost:{}", server.port);
+            assert_eq!((*dialog, &**message, host.as_deref()), (DialogKind::Confirm, "go on?", Some(&*site)));
         }
         other => panic!("{other:?}"),
     }
@@ -1969,10 +1970,8 @@ fn downloads_wait_for_the_user() {
     let prompt = fetch("/file.zip");
     match &prompt.ask {
         Ask::Download { file_name, host, size, runs } => {
-            assert_eq!(
-                (&**file_name, host.as_deref(), *size, *runs),
-                ("file.zip", Some("localhost"), Some(2.0), false)
-            );
+            let site = format!("localhost:{}", server.port);
+            assert_eq!((&**file_name, host.as_deref(), *size, *runs), ("file.zip", Some(&*site), Some(2.0), false));
         }
         other => panic!("{other:?}"),
     }

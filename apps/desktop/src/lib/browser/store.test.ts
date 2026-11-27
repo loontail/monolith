@@ -263,7 +263,7 @@ function another(known: Known = core) {
     layout,
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
-    notify: (_kind, code) => void notices.push(code),
+    failed: (code) => void notices.push(code),
     project: () => known.inView?.() ?? layout.projectId,
     key: (init) => void keys.push(init),
     focusLeft: () => {},
@@ -1701,6 +1701,41 @@ describe('what pages ask', () => {
     expect(store.shownDownloads).toEqual([{ ...d, received: 2, state: 'done' }]);
     store.dismissDownload(3);
     expect(store.shownDownloads).toEqual([]);
+  });
+
+  it('says a Cancel that did not happen, not one of a download that ended meanwhile', async () => {
+    let code = 'browserFailed';
+    const asked: number[] = [];
+    engine({ cancelDownload: async (id) => (asked.push(id), failed(code)) });
+    const { store, notices } = make();
+    await store.ensure();
+    await store.cancelDownload(3);
+    expect([asked, notices]).toEqual([[3], ['browserFailed']]);
+    code = 'noDownload';
+    await store.cancelDownload(3);
+    expect([asked, notices]).toEqual([[3, 3], ['browserFailed']]);
+  });
+});
+
+describe('the developer tools', () => {
+  it('open for the page, and why they did not is its note', async () => {
+    let answer: BrowserResult<null> = failed('noTab');
+    const asked: number[] = [];
+    engine({ devTools: async (tab) => (asked.push(tab), answer) });
+    const { store, notices } = make();
+    const blank = store.newTab();
+    const id = store.newTab('example.org');
+    await tick();
+    await store.devTools(blank);
+    expect(asked).toEqual([]);
+    await store.devTools(id);
+    expect(asked).toEqual([1]);
+    expect(store.page(id)?.note).toMatchObject({ code: 'noTab' });
+    expect(notices).toEqual([]);
+    // Pressed again, the old note goes; now they open.
+    answer = { status: 'ok', data: null };
+    await store.devTools(id);
+    expect([asked, store.page(id)?.note]).toEqual([[1, 1], null]);
   });
 });
 

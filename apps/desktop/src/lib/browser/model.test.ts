@@ -24,6 +24,7 @@ import {
   PRIVATE,
   REASON_LABEL,
   REFUSED_LABEL,
+  ruleSite,
   siteOf,
   siteState,
   sizeDone,
@@ -51,6 +52,13 @@ describe('addresses (W4-08b)', () => {
     expect(siteOf('nonsense')).toEqual({ host: '', connection: 'none' });
     // A local page's own random host is never shown as a site.
     expect(siteOf('https://0123.monolith.test/x', true)).toEqual({ host: '', connection: 'file' });
+  });
+
+  it('names the site of a rule by its host, an unencrypted one with its scheme', () => {
+    expect(ruleSite('https://example.org')).toBe('example.org');
+    expect(ruleSite('http://localhost:5173')).toBe('localhost:5173');
+    expect(ruleSite('http://plain.example:8080')).toBe('http://plain.example:8080');
+    expect(ruleSite('null')).toBe('null');
   });
 
   it('names the site of what was typed without a scheme, and of nothing else', () => {

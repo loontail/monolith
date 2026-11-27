@@ -243,8 +243,9 @@ describe('a menu of actions', () => {
     expect(all('[role="menu"]')).toHaveLength(1);
     // The value's button goes with a press on it; the row has the keys.
     await mouse('Smaller');
-    await mouse('Reset zoom');
-    expect(all('[aria-label="Reset zoom"]')).toEqual([]);
+    // Its name begins with what it shows (WCAG 2.5.3), then says what a press does.
+    await mouse('90%, Reset zoom');
+    expect(all('[aria-label$="Reset zoom"]')).toEqual([]);
     expect(focused()).toBe('Zoom 100%');
     await press('ArrowRight');
     expect(focused()).toBe('Zoom 110%');

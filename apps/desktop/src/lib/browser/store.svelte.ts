@@ -163,7 +163,8 @@ export interface BrowserDeps {
   rootOf(target: TabTarget): Promise<{ id: string } | null>;
   /** The link dialog (the full address first). */
   askLink(url: string): void;
-  notify(kind: 'info' | 'error', code: string | null, message: string): void;
+  /** Something the user asked for failed where nothing on screen says it: the corner's notice does. */
+  failed(code: string | null, message: string): void;
   /** The project in view, if any. */
   project(): string | null;
   /** A key pressed in a page that the app keeps for itself. */
@@ -878,7 +879,7 @@ export class BrowserStore {
   async answer(prompt: Prompt, answer: Answer): Promise<void> {
     this.prompts = this.prompts.filter((p) => p.id !== prompt.id);
     const r = await browserPort().answer(prompt.tab, prompt.id, answer);
-    if (isError(r) && r.error.code !== 'noPrompt') this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r) && r.error.code !== 'noPrompt') this.#deps.failed(r.error.code, r.error.message);
   }
 
   // ---- Choices ----
@@ -985,7 +986,7 @@ export class BrowserStore {
   #say(error: PageError, said: Said | undefined): void {
     const gone = said?.profile !== undefined && this.profileGone({ kind: 'profile', id: said.profile });
     if (said?.onerror && !gone) said.onerror(error);
-    else this.#deps.notify('info', error.code, error.message);
+    else this.#deps.failed(error.code, error.message);
   }
 
   /** The profiles and the projects' choices as they are now. */
@@ -1062,13 +1063,15 @@ export class BrowserStore {
     this.#dismissed = [...this.#dismissed, id];
   }
 
+  /** A Cancel that did not happen is said; one of a download that ended meanwhile is no failure. */
   async cancelDownload(id: number): Promise<void> {
-    await browserPort().cancelDownload(id);
+    const r = await browserPort().cancelDownload(id);
+    if (isError(r) && r.error.code !== 'noDownload') this.#deps.failed(r.error.code, r.error.message);
   }
 
   async showDownload(id: number): Promise<void> {
     const r = await browserPort().showDownload(id);
-    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r)) this.#deps.failed(r.error.code, r.error.message);
   }
 
   // ---- The page on screen ----
@@ -1083,9 +1086,13 @@ export class BrowserStore {
     if (page.tab !== null) await browserPort().focus(page.tab);
   }
 
+  /** The developer tools of the page; why they did not open is its note, as for the bar's other calls. */
   async devTools(id: string): Promise<void> {
-    const tab = this.pages.get(id)?.tab;
-    if (tab !== null && tab !== undefined) await browserPort().devTools(tab);
+    const page = this.pages.get(id);
+    if (!page || page.tab === null) return;
+    page.note = null;
+    const r = await browserPort().devTools(page.tab);
+    if (isError(r) && this.#has(page)) page.note = r.error;
   }
 
   // ---- Find ----

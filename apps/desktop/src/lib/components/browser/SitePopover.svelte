@@ -4,7 +4,14 @@
   // what it loads from the web or wants to. It opens from the site's mark, the blocked mark and a
   // file's chip, under the field's left edge. Allowing the web for a file and going offline are the
   // user's clicks here; nothing else is decided in it.
-  import { displayAddress, REASON_LABEL, REFUSED_LABEL, siteState, type SiteState } from '$lib/browser/model';
+  import {
+    displayAddress,
+    REASON_LABEL,
+    REFUSED_LABEL,
+    ruleSite,
+    siteState,
+    type SiteState,
+  } from '$lib/browser/model';
   import type { SiteFeature, SiteRule } from '$lib/browser/port';
   import type { Page } from '$lib/browser/store.svelte';
   import { Button, CardList, ErrorState, IconButton, ItemRow, Popover, Tip } from '$lib/components/ui';
@@ -75,7 +82,8 @@
         ),
     ),
   );
-  let host = $derived(origin ? new URL(origin).host : null);
+  /** The page's own host, as the engine names a refused one: without the port. */
+  let host = $derived(origin ? new URL(origin).hostname : null);
   let managed = $derived(browser.status?.managed.blockExternal === true);
 
   /** How the page is connected; for nothing that arrived yet, no word: it would not be true. */
@@ -109,8 +117,13 @@
 </script>
 
 {#snippet forget(rule: SiteRule)}
+  <!-- Named as in Settings › Browser: every rule of the popover has one. -->
   <IconButton
     label={t('browser.site.forget')}
+    aria-label={t('browser.settings.forgetOf', {
+      feature: t(FEATURE[rule.feature].text),
+      host: ruleSite(rule.origin),
+    })}
     icon={X}
     size="sm"
     iconSize={14}

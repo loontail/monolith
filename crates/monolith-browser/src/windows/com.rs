@@ -44,11 +44,14 @@ const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALID_STATE: i32 = 0x8007_139F_u32 as i32;
 /// HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND): no runtime.
 const E_FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
+/// HRESULT_FROM_WIN32(ERROR_BUSY): the browser of the folder that was just stopped still holds it
+/// (an open right after a stop, under load). Trying again shortly opens it.
+const E_BUSY: i32 = 0x8007_00AA_u32 as i32;
 
 /// A failed environment or controller creation.
 pub fn creation_error(e: &windows::core::Error) -> EngineError {
     match e.code().0 {
-        E_UNEXPECTED | E_INVALID_STATE => EngineError::FolderInUse,
+        E_UNEXPECTED | E_INVALID_STATE | E_BUSY => EngineError::FolderInUse,
         E_FILE_NOT_FOUND => EngineError::RuntimeMissing,
         code => EngineError::Os(format!("0x{code:08X}")),
     }
@@ -284,6 +287,7 @@ mod tests {
         let of = |code: u32| creation_error(&Error::from_hresult(HRESULT(code as i32)));
         assert_eq!(of(0x8000_FFFF), EngineError::FolderInUse);
         assert_eq!(of(0x8007_139F), EngineError::FolderInUse);
+        assert_eq!(of(0x8007_00AA), EngineError::FolderInUse);
         assert_eq!(of(0x8007_0002), EngineError::RuntimeMissing);
         assert_eq!(of(0x8007_0005), EngineError::Os("0x80070005".into()));
     }

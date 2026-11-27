@@ -168,12 +168,10 @@
   };
 </script>
 
+<!-- Editing, its edge is in the text colour: drawn by the focus itself, so it is there at once. -->
 <div
   bind:this={box}
-  class={cn(
-    'relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border surface-card pr-[5px] pl-1',
-    editing ? 'border-fg' : 'border-line',
-  )}
+  class="relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-1 has-[[data-browser-address]:focus]:border-fg"
   data-browser-field={site}
   data-measure="browser-field"
 >
@@ -226,21 +224,28 @@
       data-browser-address
     />
     {#if parts}
-      <!-- The site stands out from the rest of the address; a file's name from its folder. Under forced
-           colours the field's own text shows, which they would not hide. -->
+      <!--
+        The site stands out from the rest of the address; a file's name from its folder. What is
+        too long gives way with an ellipsis: the rest of the address, or the folder, first. The site
+        or the name never shrinks while that has room; it is cut only where it alone is too long.
+        Under forced colours the field's own text shows, which they would not hide.
+      -->
       <span
-        class="pointer-events-none absolute inset-0 flex items-center truncate text-base whitespace-pre forced-colors:hidden"
+        class="pointer-events-none absolute inset-0 flex items-center text-base whitespace-pre forced-colors:hidden"
         aria-hidden="true"
         data-browser-shown-address
       >
         {#if local}
-          <span class="text-faint">{file.dir}</span><span class="font-semibold text-fg">{file.name}</span>
-        {:else}
-          {#if shown.scheme}<span class="text-attention">{shown.scheme}</span>{/if}<span
-            class="font-semibold text-fg"
+          <span class="min-w-0 truncate text-faint">{file.dir}</span><span
+            class="max-w-full shrink-0 truncate font-semibold text-fg"
+            data-browser-shown-site
           >
-            {shown.host}
-          </span><span class="truncate text-faint">{shown.rest}</span>
+            {file.name}
+          </span>
+        {:else}
+          <span class="max-w-full shrink-0 truncate font-semibold text-fg" data-browser-shown-site>
+            {#if shown.scheme}<span class="font-normal text-attention">{shown.scheme}</span>{/if}{shown.host}
+          </span><span class="min-w-0 truncate text-faint">{shown.rest}</span>
         {/if}
       </span>
     {/if}

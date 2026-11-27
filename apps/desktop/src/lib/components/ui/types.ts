@@ -1078,6 +1078,8 @@ export interface StripProps extends Plain {
   role?: 'status' | 'alert' | 'alertdialog';
   actions?: Snippet;
   onclose?: () => void;
+  /** The close button's name where strips of a kind stand together (its tooltip stays "Close"). */
+  closeLabel?: string;
   children: Snippet;
 }
 

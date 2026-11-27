@@ -47,10 +47,11 @@
   data-measure="browser-find"
 >
   <Search size={15} class="shrink-0 text-muted" />
+  <!-- Among the strip's buttons its focus is the line under the text (design-system.md 2.10). -->
   <Input
     bind:ref={input}
     value={find.text}
-    bare
+    bare="line"
     placeholder={t('browser.find.placeholder')}
     aria-label={t('browser.find.placeholder')}
     class="flex-1"

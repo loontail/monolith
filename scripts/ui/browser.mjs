@@ -126,6 +126,12 @@ const signInAs = async (page, name) => {
   await pause(page, 300);
 };
 
+/** The pointer leaves the bar for the page: what opened a menu shows as it does at rest. */
+const awayFromBar = async (page) => {
+  await page.mouse.move(760, 640);
+  await pause(page, 300);
+};
+
 // ---- Checks ----
 
 /** A scene that must get there: what it finds wrong fails the run. */
@@ -195,7 +201,7 @@ export const scenes = {
       await signInAs(page, 'Work');
       await page.locator('[data-browser-blocked]').click();
       await page.locator('[data-browser-site-popover]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...SITE, ...SITE_BUTTON },
   }),
@@ -206,7 +212,7 @@ export const scenes = {
       await signInAs(page, 'Work');
       await page.locator('[data-browser-identity]').click();
       await page.getByRole('menuitemradio', { name: 'Work', checked: true }).waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...PROFILES },
   }),
@@ -215,7 +221,7 @@ export const scenes = {
       await arrived(page);
       await page.locator('[data-browser-menu]').click();
       await page.locator('[data-browser-more]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...MORE },
   }),
@@ -267,7 +273,7 @@ export const scenes = {
       await arrived(page);
       await page.locator('[data-browser-web]').click();
       await page.locator('[data-browser-site-group="wants"]').waitFor();
-      await pause(page, 300);
+      await awayFromBar(page);
     },
     sizes: { ...BAR, ...SITE },
   }),
@@ -286,6 +292,12 @@ export const scenes = {
       await pause(page, 300);
       const focus = await page.evaluate(() => document.activeElement?.textContent?.trim());
       if (focus !== 'Open here') throw new Error(`the focus is on ${focus}`);
+      // The dialog opens without input here; a click on a link opens it: the focus is not drawn then.
+      await page.locator('[data-link-dialog] [data-dialog-title]').click();
+      await page.locator('[data-link-pane]').focus();
+      if (await page.locator('[data-link-pane]:focus-visible').count())
+        throw new Error('after a click the focus of Open here is drawn');
+      await pause(page, 200);
     },
     sizes: LINK,
   }),
@@ -368,6 +380,66 @@ export const scenes = {
       await arrived(page);
       await page.locator('[data-browser-beside="narrow"]').waitFor();
       await pause(page, 500);
+    },
+  ),
+  // An address longer than the field beside the chat (browser.md 2.2): the rest of it gives way
+  // first, then the site, each with an ellipsis, in the field.
+  'browser-long-address': checked(
+    'browser-long-address',
+    'ref,open:done,split,tabs:git=atlas+chat+browser=feature-branch-name-preview-1234-myteam.vercel.app/dashboard/settings',
+    async (page) => {
+      await arrived(page);
+      await pause(page, 300);
+      const parts = () =>
+        page.locator('[data-browser-shown-address]').evaluate((shown) => {
+          const end = shown.getBoundingClientRect().right;
+          return [...shown.children].map((el) => ({
+            cut: el.scrollWidth > el.clientWidth,
+            ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+            inside: el.getBoundingClientRect().right <= end + 0.5,
+            shown: el.clientWidth > 0,
+          }));
+        });
+      const whole = { cut: false, ellipsis: true, inside: true, shown: true };
+      const cut = { ...whole, cut: true };
+      same('a long site', await parts(), [cut, { ...cut, shown: false }]);
+      await page.locator('[data-browser-address]').fill(`localhost:5173/sessions/${'long/'.repeat(20)}`);
+      await page.keyboard.press('Enter');
+      await pause(page, 600);
+      same('a long path', await parts(), [whole, cut]);
+    },
+  ),
+  // A blank tab beside the chat in a small window: the servers' projects give way, every port stays
+  // whole (a pick list's label is cut only after what follows it).
+  'browser-list-narrow': checked(
+    'browser-list-narrow',
+    'ref,open:done,split,tabs:git=atlas+chat+browser',
+    async (page, { resize }) => {
+      await resize(1032, 700);
+      await page.locator('[data-browser-list] [data-pick-row]').nth(1).waitFor();
+      await pause(page, 300);
+      const widths = await page.locator('[data-browser-list] [data-pick-row]').evaluateAll((rows) =>
+        rows.flatMap((row) =>
+          [...row.querySelectorAll('span')]
+            .filter(
+              (s) => s.children.length === 0 && /^(localhost:\d+|atlas|billing-api)$/u.test(s.textContent),
+            )
+            .map((s) => {
+              const copy = s.cloneNode(true);
+              copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+              document.body.append(copy);
+              const whole = copy.getBoundingClientRect().width;
+              copy.remove();
+              return [s.textContent, s.getBoundingClientRect().width >= whole - 0.01];
+            }),
+        ),
+      );
+      same('whole', widths, [
+        ['localhost:5173', true],
+        ['atlas', true],
+        ['localhost:8080', true],
+        ['billing-api', false],
+      ]);
     },
   ),
   // More over a live page: it is a hole, and Larger makes the page grow while the menu stays.
@@ -684,7 +756,7 @@ export const scenes = {
     await page.locator('[data-profile-add]').click();
     await page.keyboard.type('work');
     await page.keyboard.press('Enter');
-    await page.getByText('Another profile has this name.').waitFor();
+    await page.getByText('Another profile has this name').waitFor();
     await pause(page, 300);
   }),
   // A row that is dragged, then moved with the arrows (browser-profiles-order-1-drag.png); the
@@ -771,10 +843,12 @@ export const scenes = {
     same(
       'the notice',
       (await page.locator('[data-overlay="notice"]').first().textContent())?.includes(
-        'Some files are still held. They are deleted when Monolith starts again.',
+        'Some files are still held. They go when Monolith starts again.',
       ),
       true,
     );
+    // An error notice, not an info's check mark that goes by itself.
+    same('its role', await page.locator('[data-overlay="notice"]').first().getAttribute('role'), 'alert');
   }),
   // A move by the keys that cannot be stored: the row goes back, says why, and keeps the focus.
   'browser-profiles-refused-move': checked(

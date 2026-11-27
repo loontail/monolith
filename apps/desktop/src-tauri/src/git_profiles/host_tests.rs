@@ -204,12 +204,16 @@ impl Hosted {
         assert!(changed.identity.drift.is_none());
     }
 
-    /// The app's own identities ask the fixture, with the same programs beside git (none).
+    /// The app's own identities ask the fixture, with the same programs beside git (none), for
+    /// the whole test: they are kept as found an hour from now, since a loaded machine can take
+    /// longer than the app keeps what it found, and a fresh look of its own (it has no stand-ins)
+    /// would find this computer's real programs. `Instant::elapsed` of a later instant is zero.
     fn app_asks_the_fixture(&self) {
         let app = &self.f.rt.git_identities;
         *super::lock(&app.client) =
             Some(Arc::new(Client::with_test_root("0.0.0-test", &self.fixture.ca_der, &self.fixture.origin())));
-        *super::lock(&app.tools) = Some((Instant::now(), self.ids.tools(&self.git())));
+        let found = Instant::now() + Duration::from_secs(3600);
+        *super::lock(&app.tools) = Some((found, self.ids.tools(&self.git())));
     }
 
     fn local(&self) -> String {

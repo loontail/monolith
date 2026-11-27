@@ -283,8 +283,14 @@ pub fn dialog(c: &Ctx, a: &ICoreWebView2ScriptDialogOpeningEventArgs) -> windows
     }
 }
 
+/// The site as the strips name it: its host, with the port where it is not the scheme's own (two
+/// servers on this computer differ only by it).
 fn host_of(url: &Url) -> Option<String> {
-    url.host_str().filter(|h| !h.is_empty()).map(|h| h.chars().take(253).collect())
+    let host: String = url.host_str().filter(|h| !h.is_empty())?.chars().take(253).collect();
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    })
 }
 
 // ---- Downloads ---------------------------------------------------------------------------
@@ -458,6 +464,7 @@ pub fn by_user(a: &ICoreWebView2NavigationStartingEventArgs) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
 
     #[test]
@@ -472,6 +479,18 @@ mod tests {
                 COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ.0
             ]
         );
+    }
+
+    #[test]
+    fn a_site_is_named_with_its_port() {
+        let of = |u: &str| host_of(&Url::parse(u).unwrap());
+        assert_eq!(of("http://localhost:5173/x"), Some("localhost:5173".into()));
+        assert_eq!(of("http://[::1]:8080/"), Some("[::1]:8080".into()));
+        assert_eq!(of("https://tracker.example.org:443/issues"), Some("tracker.example.org".into()));
+        assert_eq!(of("http://example.org/"), Some("example.org".into()));
+        assert_eq!(of("data:text/plain,x"), None);
+        let long = format!("http://{}.example:9000/", "a".repeat(300));
+        assert_eq!(of(&long).map(|h| h.len()), Some(253 + ":9000".len()));
     }
 
     #[test]

@@ -59,7 +59,7 @@
         <Pressable
           class="h-[30px] w-[46px] rounded-sm text-center tabular-nums over:bg-hover"
           tabindex={-1}
-          aria-label={reset.label}
+          aria-label="{value}, {reset.label}"
           {disabled}
           {...own(reset.onselect)}
         >

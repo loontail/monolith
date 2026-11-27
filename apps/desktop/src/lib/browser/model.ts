@@ -63,6 +63,12 @@ export function siteOf(url: string, local = false): Site {
   return { host: parsed.host, connection: parsed.protocol === 'https:' ? 'secure' : 'plain' };
 }
 
+/** The site a rule of the sites is for, by name: its host, an unencrypted one with its scheme. */
+export function ruleSite(origin: string): string {
+  const site = siteOf(origin);
+  return site.connection === 'plain' ? origin : site.host || origin;
+}
+
 /** The site an address names, also of one as it was typed (without a scheme); none for words. */
 export function hostOf(address: string): string {
   const { host } = siteOf(address);

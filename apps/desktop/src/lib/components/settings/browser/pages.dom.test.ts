@@ -275,7 +275,7 @@ describe('Settings › Browser profiles', () => {
     await type('work');
     await submit();
     expect(calls).toEqual([`create work ${RING_COLORS[2]}`]);
-    expect(text('[data-profile-form] [role="alert"]')).toEqual(['Another profile has this name.']);
+    expect(text('[data-profile-form] [role="alert"]')).toEqual(['Another profile has this name']);
     expect($('[data-profile-form] input').getAttribute('aria-invalid')).toBe('true');
     wrong = null;
     await type('Open source');
@@ -343,7 +343,7 @@ describe('Settings › Browser profiles', () => {
     await pick('w', 'Clear data…');
     await trusted(dialogButton('Clear data'));
     expect(text('[data-profile-row="w"] [role="alert"]')).toEqual([
-      'Some files are still held. They are deleted when Monolith starts again.',
+      'Some files are still held. They go when Monolith starts again.',
     ]);
     expect(notices.items).toEqual([]);
   });
@@ -357,8 +357,9 @@ describe('Settings › Browser profiles', () => {
     expect(calls).toEqual(['remove w']);
     expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['p']);
     expect(all('[data-browser-profiles] [role="alert"]')).toEqual([]);
-    expect(notices.items.map((n) => n.text)).toEqual([
-      'Some files are still held. They are deleted when Monolith starts again.',
+    // An error notice: it stays until it is closed, and is not drawn as a success.
+    expect(notices.items.map((n) => [n.kind, n.text])).toEqual([
+      ['error', 'Some files are still held. They go when Monolith starts again.'],
     ]);
   });
 
