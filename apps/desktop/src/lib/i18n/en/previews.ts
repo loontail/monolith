@@ -40,7 +40,6 @@ export const previews = area(['preview.', 'paths.', 'mention.', 'attachDoc.'], {
   'paths.menu.open': 'Open',
   'paths.menu.attach': 'Add to message',
   'paths.menu.explorer': 'Show in Explorer',
-  'paths.menu.defaultApp': 'Open with the default app',
   'paths.menu.copyPath': 'Copy path',
   'paths.menu.copyRelative': 'Copy relative path',
   'paths.open.executable': 'Windows would run this file. Use Show in Explorer instead.',
