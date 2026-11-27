@@ -6,7 +6,7 @@
   import { chatMark } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, keymap, layout, projects, sessions, ui, waitingChats } from '$lib/stores';
-  import { addProject } from './actions';
+  import { addProject, newChat } from './actions';
   import Notices from './Notices.svelte';
   import { projectRow, sideGroups, sideRows } from './side';
   import SideList from './SideList.svelte';
@@ -100,7 +100,7 @@
     icon={Plus}
     label={t('shell.tab.new')}
     selected={ready() && layout.active.kind === 'new'}
-    onclick={() => ui.newChat()}
+    onclick={newChat}
     class="shrink-0"
     data-side-row="new"
     data-measure="side-row"

@@ -4,11 +4,13 @@
   // focuses its shell; hiding it gives the focus back. The panel and its terminal emulator are a chunk
   // of their own, loaded at that first showing: the start loads neither. A chunk that could not be
   // loaded says so, and is asked for again.
+  import { untrack } from 'svelte';
   import { ErrorState, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
+  import { focusInto } from './focus';
   import { keepsClear } from './notices';
 
   const terminalPanel = () => import('../terminal/TerminalPanel.svelte');
@@ -32,8 +34,9 @@
     mounted = true;
   });
 
-  // Hidden, its shells run on; the keyboard goes back to where it was, else to the composer. With its
-  // last tab the focus in it is gone already.
+  // Hidden, its shells run on; the keyboard goes back to where it was, else to the composer, else into
+  // the tab on screen as any hand-over does (the card or bar in a chat's composer place, an editor,
+  // the tab in the strip). With its last tab the focus in it is gone already.
   $effect(() => {
     if (layout.terminalOpen || !mounted) return;
     const focused = document.activeElement;
@@ -44,7 +47,10 @@
     const composer = document.querySelector<HTMLElement>(
       '[data-tab-view]:not([inert]) [data-composer] textarea',
     );
-    (back ?? composer)?.focus({ preventScroll: true });
+    const to = back ?? composer;
+    to?.focus({ preventScroll: true });
+    if (to && document.activeElement === to) return;
+    return untrack(() => focusInto(layout.active.id));
   });
 </script>
 

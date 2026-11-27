@@ -285,13 +285,23 @@
   }
 
   /**
+   * The words of the open lists, as the last update drew them. The blur reads these, not the lists'
+   * deriveds: a box whose chat goes is blurred while its view comes down, when those are no longer
+   * read (Svelte's `derived_inert`).
+   */
+  let openWords: { slash: string | null; at: string | null } = { slash: null, at: null };
+  $effect.pre(() => {
+    openWords = { slash: slashOpen ? slashWord : null, at: atOpen ? (atWord?.query ?? null) : null };
+  });
+
+  /**
    * The focus left the box for another control (Tab, a click elsewhere): the open lists close. A
    * press in a list keeps the focus in the box; the window losing the focus is no leaving.
    */
   function onblur(): void {
     if (!document.hasFocus()) return;
-    if (slashOpen) slashDone = slashWord;
-    if (atOpen) atDone = atWord?.query ?? null;
+    if (openWords.slash !== null) slashDone = openWords.slash;
+    if (openWords.at !== null) atDone = openWords.at;
   }
 
   /** A press in a list never takes the focus from the box. */

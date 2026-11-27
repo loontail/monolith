@@ -777,7 +777,7 @@ describe('what is entered in the address bar', () => {
     for (const id of [b, c]) expect(store.page(id)).toMatchObject({ pending: null, tab: null, busy: false });
     // A tab that was closed before it opened opens there again.
     layout.reopen();
-    store.show(layout.set.tabs.find((t) => t.id === d) as TabRef);
+    store.show(layout.tabs.find((t) => t.id === d) as TabRef);
     await tick();
     expect(e.calls.at(-1)).toBe('open private d.example');
   });

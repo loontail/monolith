@@ -38,7 +38,7 @@
   let mounted = $derived.by(() => {
     if (!ready()) return [];
     const active = layout.active.id;
-    const recent = layout.set.recent.filter((id) =>
+    const recent = layout.recent.filter((id) =>
       layout.tabs.some((tab) => tab.id === id && TABS[tab.kind].keep === 'recent'),
     );
     // A tab that never was on screen has nothing to keep.

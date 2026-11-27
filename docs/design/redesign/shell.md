@@ -151,6 +151,7 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 
 **Behaviour**
 - The first tab is the chat that is open on the left. Picking a chat in the side bar, Inbox or Search shows it there and activates the tab; beside a page (`layout.split`, a browser tab active) the browser tab stays active and only the chat beside it changes. There are no other chat tabs ("Open in a new tab", middle click on a chat and `chat:<id>` tabs go).
+- **The keys follow the tab on screen.** A chat picked in the side bar, New chat from its row or its key, and what Search opens take the keys: the composer, the card in its place or the one button of a chat that takes no message (Unarchive), a file's editor, else the tab in the strip (`components/shell/focus.ts`). Any other switch (a key, a command, Ctrl+W) hands them over only when they were in the view that gave way or on another tab of the strip; anywhere else they stay.
 - New tabs are appended at the end; a preview replaces the preview in place. Opening something already open activates its tab (files by folder and path without case, Git by project).
 - Closing the active tab goes to its left neighbour. Ctrl+Shift+T reopens the last closed (20 kept).
 - **Temporary tabs.** New chat and Inbox appear at the end of the strip while they are on screen, active, with a close mark. Activating any other tab removes them; their drafts live in stores. Closing one returns to the tab that was active before it (the prototype jumps to the chat tab; the place the user came from is the natural meaning). New chat pressed while Inbox shows swaps the temporary tab and keeps the return place. Settings is never a tab.
@@ -243,7 +244,7 @@ The shell owns the temporary tab, the side bar row and its count. The page is `c
 - Head 42, padding 0 16, gap 8: "Terminal" bold; tabs; + (30 x 30, icon 15, "New terminal"); spacer; x (30 x 30, icon 15, "Close" = hide). Tab: ghost small button 26, 12.5/500, padding 0 9, radius 8; active `selected` + `text`, others `textMuted`. A tab shows `x` 13 at its right on hover ("Close <name>", ends its shell): extension, there is no other way to end one. Tabs scroll when they do not fit.
 - Tab name: "<title or shell>, <project>": the program's own title when it set one (`shownTitle`), else PowerShell, Command Prompt, Git Bash, WSL; then the project whose folder holds the start folder, else that folder's name.
 - + starts the default shell (Settings, Editor and terminal, Shell) in the project in view: the open chat's folder or worktree on its tab, else the project's, else home.
-- Hidden at every start (shells do not survive a restart); the first opening starts a shell or attaches the ones a UI reload left. Title-bar button or Ctrl+\`. Opening focuses the shell; hiding returns focus to the element that had it, else the composer.
+- Hidden at every start (shells do not survive a restart); the first opening starts a shell or attaches the ones a UI reload left. Title-bar button or Ctrl+\`. Opening focuses the shell; hiding returns focus to the element that had it, else the composer, else into the tab on screen as any hand-over does (the card or bar in the composer's place, the editor, the tab in the strip).
 - Text: the code font (Geist Mono by default) 12.5, row 18.75 (xterm `lineHeight` 1.2), padding 0 16, following the theme: ground `side`, text and cursor `text`, selection rgb(255 255 255/20%) and rgb(0 0 0/12%), the 16 ANSI colours of `design-system.md` 2.3 (`terminalTheme(theme)` in `lib/palette.ts`), `minimumContrastRatio: 4.5`. A change of theme, text size or code font updates open terminals and refits them.
 - **Setup tab** (a project's "Run" for a new worktree, drawn in Settings, Projects): `git-profiles.md` 2 and 6.16. The panel opens one tab in the new worktree, named "Setup, <project>", whose default shell was started by the core with the stored command as its argument (`shell_open_setup(worktreeId)`; the command never comes from the webview and is never typed into a shell, so the input rule holds). The panel's side is `shellPanel.openSetup(worktreeId)`; it opens the panel without taking the focus.
 - A background command's output is not here: it opens in the Agents panel (`agents-inbox.md` D1). The mock's click on a Background row, which toggles this panel, is dropped: the panel holds the user's own shells and no chat reaches it (ADR 0013).
@@ -432,7 +433,7 @@ export interface Strip {
 export function tabsOf(s: Strip): TabRef[];   // chat (or 'new' when chatId is null), open, temp
 showChat, showTemp, openTab, activate, closeTabs, closeOthers, closeToRight, reopenClosed, moveTab,
 keepTab, patchTab, retargetTab, neighbour(step, 'recent'|'strip'), dropProject, dropChat,
-storable, restore(raw, { chats, projects }), migrateV2(storage, projects)
+storable, restore(raw, { chats, projects })
 ```
 
 `closeTabs`: left neighbour of the active one. `openTab`: append; preview replaces in place; over 60 the least recent clean `file`/`preview` (a `dirty(id)` callback decides) closes through the guard. `targetId` folds the folder and the path (today only the folder, B15) through one helper `pathKey()`, so a port can change the rule in one place.
@@ -456,9 +457,9 @@ class LayoutStore {
 }
 ```
 
-Storage: one key `monolith.layout.v3` = `{ v:3, chatId, open, active, recent, closed, projectId, sideBar, panel, lastPanel, panelWidth, terminalHeight, split, context: { tab, open } }`, written debounced 200 ms. **Migration** once, when it is absent: from every `monolith.layout.tabs.<project>` (and the same suffix under the pre-rename prefix, if such keys exist) take `file`, `preview` and HTML-file `browser` tabs that are not previews and turn `gitRepo` into one `git:<project>`; 12 tabs at most by each set's recency; `panelWidth` (340 becomes 392), `monolith.bottomPanel.height` as terminal height; then delete `monolith.layout.tabs.*`, `.panel.*`, `.bottom.*`, `.panelWidth`, `monolith.bottomPanel.height`, `monolith.terminal.tipSeen`. `restore` drops tabs of unknown projects, a chat that is gone or archived, and web tabs; nothing loads before its tab is activated.
+Storage: one key `monolith.layout` = `{ chatId, open, active, recent, closed, projectId, sideBar, panel, lastPanel, panelWidth, terminalHeight, split, context: { tab, open } }`, written debounced 200 ms and when the page goes. No migration (plan R20): an unknown or unreadable record is the default layout. `restore` drops tabs of unknown projects, a chat that is gone or archived, and web tabs; nothing loads before its tab is activated.
 
-Compatibility getters for other areas, removed by the last mover: `key` (= `projectId ?? ''`), `set` (`{tabs, active, recent, closed}`), `sets`, `pinnedChat` (= `chatId`), `chatOf(tab)`, no-op `use`/`followChat`, `panel`-object calls removed. The split lives in the layout record, not under a key of its own.
+The strip's recency and closed tabs are `layout.recent` and `layout.closed`; the compatibility getters of the move (`key`, `set`, `pinnedChat`, `use`, `followChat`) are gone. The split lives in the layout record, not under a key of its own.
 
 | Old call | New call |
 |---|---|

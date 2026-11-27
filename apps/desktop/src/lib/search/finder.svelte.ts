@@ -154,7 +154,7 @@ export class FileFinder {
     if (projectId === null || query.kind !== 'files') return [];
     if (query.text !== '')
       return this.root && this.#result ? foundRows(this.root.path, this.#result.answer.items) : [];
-    const open = layout.set.recent.flatMap((id) => layout.tabs.find((tab) => tab.id === id) ?? []);
+    const open = layout.recent.flatMap((id) => layout.tabs.find((tab) => tab.id === id) ?? []);
     return emptyRows({
       projectId,
       open: open.filter((tab) => tab.id !== layout.active.id),

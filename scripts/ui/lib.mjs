@@ -134,6 +134,8 @@ export const expectSafeFocus = async (page, button, asks) => {
 
 /** The rows of the chats in the side bar; the first project is expanded when none is. */
 export const chatRows = async (page) => {
+  // Right after a reload the side bar still reads its lists.
+  await page.locator('[data-side-list]').waitFor({ timeout: 15_000 });
   const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
     await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
@@ -450,8 +452,9 @@ export const redactUser = async (page) => {
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode())
       if (n.nodeValue?.includes(user)) n.nodeValue = swap(n.nodeValue);
-    for (const el of document.querySelectorAll('[title]'))
-      el.setAttribute('title', swap(el.getAttribute('title') ?? ''));
+    for (const name of ['title', 'data-tip', 'aria-description'])
+      for (const el of document.querySelectorAll(`[${name}]`))
+        el.setAttribute(name, swap(el.getAttribute(name) ?? ''));
   }, name);
 };
 /** W4-10: the scratch project's file in the editor, from the Files panel. */

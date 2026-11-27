@@ -214,7 +214,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.reopenTab',
     icon: Undo2,
     action: 'reopenTab',
-    shown: () => layout.set.closed.length > 0,
+    shown: () => layout.closed.length > 0,
     run: () => layout.reopen(),
   },
   { id: 'open-logs', label: 'shell.command.openLogs', icon: ScrollText, run: () => void openLogs() },

@@ -310,6 +310,14 @@ try {
       );
     });
     if (size?.length === 2) await emulateSize(page, size[0], size[1]);
+    // A screen of the reference always has its tabs: a cold dev server may still be compiling the
+    // first page after the load, and what it measures before that is not the window.
+    if (ref)
+      await page
+        .locator('[data-tab-strip] [role="tab"]')
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .catch(() => {});
     await page.waitForTimeout(waitMs);
     if (run) {
       const tools = {

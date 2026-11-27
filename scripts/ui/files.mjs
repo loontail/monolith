@@ -115,17 +115,18 @@ const caretOn = async (page, line, word) => {
   await pause(page, 200);
 };
 
+/** The tree as the pictures `files` and `term` draw it: those folders open, nothing selected. */
+const drawn = async (page) => {
+  await unfold(page);
+  // Nothing selected, as drawn: a click beside the rows.
+  await page.locator(`${PANEL} [data-tree-top]`).click({ position: { x: 200, y: 600 } });
+  await page.mouse.move(700, 600);
+  await pause(page, 400);
+};
+
 export const scenes = {
-  ...ref('files', {
-    run: async (page) => {
-      await unfold(page);
-      // Nothing selected, as drawn: a click beside the rows.
-      await page.locator(`${PANEL} [data-tree-top]`).click({ position: { x: 200, y: 600 } });
-      await page.mouse.move(700, 600);
-      await pause(page, 400);
-    },
-    sizes: FILES,
-  }),
+  ...ref('files', { run: drawn, sizes: FILES }),
+  ...ref('term', { run: drawn }),
 
   // The tree's menu, the name box with its problem, the question before Delete, an empty folder.
   'files-menu': mock(SCREEN, async (page) => {
