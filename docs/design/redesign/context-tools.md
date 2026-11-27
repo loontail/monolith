@@ -623,6 +623,7 @@ These win over the sections above; the reports of the packages say why.
 | 2.7, 2.9 file problems | an unreadable settings file stands in a card of its own above the groups (one file holds entries of every group), with "Open" or "Show in folder" |
 | 2.9 rows | a rule's tooltip is the rule as written and its file, a line each; rules are read verbatim up to 4,000 characters and only forms whose meaning the words keep are read (`describe.ts`) |
 | 2.7 Options | the plugin options dialog is DS `Dialog md` (500 px); the design system has no 480 |
+| 2.5, 2.8, 2.11 dialogs | a dialog that asks puts the focus on its safe button; a form starts at its first control (Compact in "Focus on", Add in its kinds, a plugin's Options in its first field). Add is a steady dialog: centred as it opens, then its top stays while the kind, the search and the results change, and it rises only as far as content that no longer fits needs |
 | 6.1 `hookRun` | carries `order` (the run's start in its process) for the attribution of parallel runs; `ElicitationResult` frames are the user's (Monolith registers no such hook) |
 | 6.2 safe arguments | stricter: positionals only for interpreters and package runners, `cmd /c` read through |
 | 6.5 types | `ContextHook` (the name `HookView` was taken), `PluginInfo.name`, `ContextFiles.serversOff`, `ToolScope` with a `plugin` kind; the panel's unreadable file is `ContextFileProblem` |

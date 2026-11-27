@@ -8,6 +8,7 @@ Branch `task/qa-context` from main a9426121 (main did not move). Acceptance: [qu
 - **States.** The area's 126 other scenes (`ctx-*`, `stools-*`, `sperm-*`, `settings-tools`, `settings-narrow-permissions`) with `--a11y --contrast --focus`: no text under 12 px, no low contrast, no hidden focus; the one axe finding is fixed (below). Three scenes failed only for `ERR_INSUFFICIENT_RESOURCES` of the dev server under load and passed when run again.
 - **Live.** Dev app with fake-claude (`FAKE_CLAUDE_SETTINGS_LAYERS`, `_SETTINGS_RULES`, `_MCP=mixed`, `_EXTENSIONS=rich`; ports 1560, 9306; data root `qa-context`; a throwaway Git project under the scratch folder): account linked, project trusted, chat started; Loaded, Usage, Log; a skill, a hook, an account server and a plugin switched off and on (each wrote exactly its key: `skillOverrides` in `settings.local.json`, the hook parked and put back byte for byte, `deniedMcpServers`, `enabledPlugins` through the CLI); the next message restarted the chat with one notice and the server off; a rule removed (one line) and undone (byte for byte); a hook added from Add and removed from its menu; a skill created and opened in the editor; Compact sent `/compact the resize fix`; `hookrun` filled Hooks and Log (blocked run attributed to `check-path.ps1`, its Why masked). The app was killed and started again: switches, parked hook, choices and the Log were as before, no trust question after Monolith's own changes. No ERROR or WARN line beyond the dev notes in the app's log, no console error.
 - **Code.** The area's frontend and the writer, tools and rules paths of the adapter and the desktop read for dead code, half-wired controls and wrong writes; an unused-export scan over the area.
+- **Review round.** The findings of the fresh review were checked against the code and the pictures, all fixed (below). The area's 129 scenes again with `--a11y --focus --contrast --against`, the 80 design gallery and link-dialog scenes (the steady dialog; not the timing scene `design:diff-400`), and `stools-add-steady`: all pass; ctxe and stools measured against the reference html.
 - **Gate.** `check.ps1 -Fast` 8 PASS; `cargo test -p monolith-adapter-claude -p monolith-desktop` all passed (419 and 686 in the libraries); `pnpm -C apps/desktop test` 3,094 and the viewers' 93 passed.
 
 ## Fixed
@@ -21,6 +22,10 @@ Branch `task/qa-context` from main a9426121 (main did not move). Acceptance: [qu
 | Dead code: `serverTone`, `statusKey`, `skillKey`, `pluginKey`, `missingInputs`, 16 `extensions.*` words; the dictionary usage test now covers Tools, Permissions and the source words | eba450e2 |
 | The Log repeated the restarts the conversation shows (`toolsRestart`, `bypassRestart`) as notice rows (spec 2.6) | 9fd45bc6 |
 | The spec says what CT-1 to CT-4 built differently (context-tools.md 7.2) | 294bc8f5 |
+| Review: Context never read the settings files again after Tools or Permissions wrote them (Settings stands over the window, which keeps the focus). It listens to `tools-changed` for the shown chat's account and project; a read asked for during a read follows it; the false 7.2 clause is gone | 0b96f23d |
+| Review: Add was centred again at each change of its height (segments jumped 60 to 90 px). Add is `steady`; the DS steady dialog now rises only as far as content that no longer fits needs, never goes down (shared primitive, API unchanged; `stools-add-steady` checks it) | ca96dc07, f99a4f74 |
+| Review: a detail near the panel's bottom opened out of sight; "Show all" (skills, a server's tools) dropped the focus on the page | 5904b6b3 |
+| Review: the once-a-frame test of `textScrollStop` could not fail; a server's "none" was sans; the account select's name was 500 and 7 px apart (AS's `AccountSelect`, used by Tools and Permissions only) | 24f2405a, b0b708a2, 160e1880, 06f153e9 |
 
 ## Deviations kept
 
@@ -28,7 +33,7 @@ Branch `task/qa-context` from main a9426121 (main did not move). Acceptance: [qu
 - Mock paths use `<user>` where the picture says `me` (CLAUDE.md placeholder rule); the mock clock reads 18:21 where the picture says 19:40 (CT-1).
 - The row menu's ellipsis is Lucide's (2.5 px dots, picture 1.5 px): a DS icon, for QA-DS.
 - Settings lists "Browser profiles" (R27); the Log shows init's plugin errors (spec 2.6), which the `ctxl` picture leaves out.
-- The Compact dialog puts the focus in its "Focus on" field (a form), not on Cancel.
+- The Compact dialog puts the focus in its "Focus on" field (a form), not on Cancel: written into 7.2.
 
 ## Leftovers
 
