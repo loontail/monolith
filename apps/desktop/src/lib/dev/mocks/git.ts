@@ -44,6 +44,7 @@ import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { ATLAS } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
+import { repositoryProject } from './worktrees';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -1507,9 +1508,16 @@ export const git: MockArea = {
     gitMockValues.prompt = '';
     gitMockValues.publish = '';
     if (!world.flags.has('ref')) {
+      // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).
       useGitApi(
         fakeGitApi({
-          gitRepos: () => ok({ folder: { state: 'none' }, repos: [], scanning: false, partial: false }),
+          gitRepos: (project) =>
+            ok({
+              folder: { state: repositoryProject(world, project) ? 'ok' : 'none' },
+              repos: [],
+              scanning: false,
+              partial: false,
+            }),
         }),
       );
       return;

@@ -56,6 +56,8 @@
   $effect(() => void worktrees.ensure());
   let projectWorktrees = $derived(worktrees.of(projectId));
   let worktree = $derived(worktrees.get(home.worktreeFor(projectId)) ?? null);
+  /** Git found no repository in the project's folder (its menu read it): no worktree can be made. */
+  let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
   let signedIn = $derived(account ? hasSignIn(account) : false);
@@ -281,6 +283,8 @@
               {project}
               worktrees={projectWorktrees}
               {worktree}
+              worktreesState={worktrees.listState}
+              newWorktreeWhy={noRepository ? t('git.state.none') : null}
               disabled={starting}
               onproject={(id) => (ui.composerProjectId = id)}
               onworktree={(id) => projectId && home.pickWorktree(projectId, id)}
@@ -292,7 +296,9 @@
                     oncreated: (made) => made.worktreeId && home.pickWorktree(id, made.worktreeId),
                   });
               }}
+              onretryworktrees={() => void worktrees.reload()}
               onadd={() => void addProject()}
+              onopen={() => void git.ensure(project.id)}
             />
           {/if}
           {#if account}

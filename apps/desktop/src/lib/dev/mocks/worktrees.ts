@@ -16,6 +16,11 @@ const CHECKOUT = 'C:\\src\\monolith';
 const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\worktrees\\5d1c0e9a2b7f';
 const FLAGS = ['worktree', 'worktree-untrusted', 'worktree-dirty'];
 
+/** The project the worktree flags make a repository (Git's look at its folder finds one). */
+export function repositoryProject(world: MockWorld, projectId: string): boolean {
+  return projectId === 'mockp1' && FLAGS.some((f) => world.flags.has(f));
+}
+
 interface State {
   worktrees: Worktree[];
   /** Plans made so far (each has a fresh name). */

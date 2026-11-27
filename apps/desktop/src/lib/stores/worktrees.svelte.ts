@@ -82,6 +82,8 @@ export class WorktreesStore {
   create = $state.raw<CreatePrompt | null>(null);
   removal = $state.raw<RemovalPrompt | null>(null);
   loaded = $state(false);
+  /** The registry is being read, or why it could not be; null: neither. */
+  listState = $state.raw<'loading' | CommandError | null>(null);
   listed: ListedWorktrees | null = null;
 
   readonly #rt: () => Runtime;
@@ -118,8 +120,13 @@ export class WorktreesStore {
   }
 
   async reload(): Promise<void> {
+    this.listState = 'loading';
     const result = await call(() => this.#rt().worktrees.list(null));
-    if (result.status !== 'ok') return;
+    if (result.status !== 'ok') {
+      this.listState = result.error;
+      return;
+    }
+    this.listState = null;
     this.byId.clear();
     for (const w of result.data) this.byId.set(w.id, w);
     this.loaded = true;

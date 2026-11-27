@@ -625,6 +625,9 @@ export interface PickAddProps {
   /** Must differ from the rows' values. */
   value?: string;
   label: string;
+  disabled?: boolean;
+  /** Why it is disabled: its tooltip. */
+  why?: string;
   onselect: () => void;
 }
 
