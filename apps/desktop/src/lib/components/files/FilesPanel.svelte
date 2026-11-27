@@ -20,7 +20,7 @@
     trees,
     wantOf,
   } from '$lib/workspace/filesPanel.svelte';
-  import type { ReplacePlan } from '$lib/workspace/find/plan';
+  import { planFiles, type ReplacePlan } from '$lib/workspace/find/plan';
   import { escapeRegex } from '$lib/workspace/find/preview';
   import { folderGlob } from '$lib/workspace/find/session.svelte';
   import { checkoutsAt, lookAt, marksOf } from '$lib/workspace/gitMarks';
@@ -177,7 +177,26 @@
   function askReplaceAll(): void {
     if (!find?.canReplaceAll) return;
     const plan = find.plan();
-    if (plan && plan.disk.length + plan.editors.length > 0) confirming = plan;
+    if (plan && planFiles(plan) > 0) confirming = plan;
+  }
+
+  /**
+   * The confirmed replace runs. The focus went back to what asked for it: Replace all, which is off
+   * once the results are replaced, or a result row, which leaves the list. Then it goes to the first
+   * result that stays (one that changed meanwhile, or one left out), else to the query.
+   */
+  async function replaceAll(plan: ReplacePlan): Promise<void> {
+    confirming = null;
+    const s = find;
+    if (!s) return;
+    await s.replace(plan);
+    await tick();
+    const now = document.activeElement;
+    const lost =
+      !now ||
+      now === document.body ||
+      now.closest('[data-replace-dialog], [data-find-replace-all], [data-find-results]') !== null;
+    if (lost && !results?.enter()) query?.focus();
   }
 
   function reveal(): void {
@@ -237,10 +256,7 @@
   <ReplaceDialog
     plan={confirming}
     session={find}
-    onconfirm={(plan) => {
-      confirming = null;
-      void find?.replace(plan);
-    }}
+    onconfirm={(plan) => void replaceAll(plan)}
     oncancel={() => (confirming = null)}
   />
 {/if}
