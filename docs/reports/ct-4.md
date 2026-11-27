@@ -95,6 +95,8 @@ Then main f96311e (CH-3, 18 conflicts), CT-1 against CH-3:
 
 Checks after f96311e: `cargo check --workspace --tests` clean, bindings unchanged; `cargo test` adapter-claude, desktop and runtime-tests: 38 binaries, 1,318 passed; `pnpm -C apps/desktop test` 3,076 and the viewers' 93 passed; `check.ps1 -Fast` 8 PASS (after prettier over the three files of the merge). Scenes over Vite (port 1640): `ref:stools`, `stools-add-server`, `stools-menu`, `composer-split-context` and `composer-360-context` (both checked: the figure reads 12%), `ctx-usage-high`, `ref:ctxu`.
 
+Landing gate on 9202e12 (main f96311e merged, nothing left to merge or commit, no migration or ADR number taken twice): the full `check.ps1`, 12 PASS (fmt, clippy, cargo-test 556 s, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331).
+
 ## Deviations
 
 1. Rows are ordered by name, then scope (spec 2.7); the picture orders them otherwise.
