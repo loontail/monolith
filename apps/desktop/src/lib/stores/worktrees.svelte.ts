@@ -92,6 +92,7 @@ export class WorktreesStore {
   /** Setups that are due before anything opens them (`onSetup`). */
   #setups: { worktreeId: WorktreeId; projectId: ProjectId }[] = [];
   #opensSetup: ((worktreeId: WorktreeId, projectId: ProjectId) => void) | null = null;
+  #removed: ((worktree: Worktree) => void) | null = null;
 
   constructor(rt: () => Runtime, deps: WorktreeDeps) {
     this.#rt = rt;
@@ -213,6 +214,14 @@ export class WorktreesStore {
     else this.#setups.push({ worktreeId, projectId });
   }
 
+  /**
+   * What follows the removal of a worktree Monolith made (Git's views read the project's checkouts
+   * again); one Monolith did not make goes through Git, which follows it itself.
+   */
+  onRemoved(follow: (worktree: Worktree) => void): void {
+    this.#removed = follow;
+  }
+
   /** What opens a worktree's setup; setups that were due meanwhile open at once. */
   onSetup(open: (worktreeId: WorktreeId, projectId: ProjectId) => void): void {
     this.#opensSetup = open;
@@ -283,7 +292,11 @@ export class WorktreesStore {
       return false;
     }
     this.removal = null;
+    const id = 'worktreeId' in target ? target.worktreeId : null;
+    const known = this.get(id);
     await this.reload();
+    const made = known ?? this.get(id);
+    if (made) this.#removed?.(made);
     if (branch !== '') this.#deps.notify('info', this.#deps.t('worktree.removed', { branch }));
     return true;
   }
