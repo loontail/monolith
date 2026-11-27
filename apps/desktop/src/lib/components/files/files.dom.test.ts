@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
+import { remember } from '$lib/workspace/find/history';
 import type { FoundFile } from '$lib/workspace/find/merge';
 import { FindSession } from '$lib/workspace/find/session.svelte';
 import { NO_MARKS } from '$lib/workspace/treeMarks';
@@ -329,6 +330,26 @@ describe('the field', () => {
     await click('[data-find-chip="filter"]');
     expect(all('[data-find-filter]')).toHaveLength(1);
     expect(s.include).toBe('src/**');
+  });
+
+  it('opens Recent from an empty field only with searches in it, and closes it with the last', async () => {
+    localStorage.removeItem('monolith.find.recent.p1');
+    const s = session();
+    s.query = '';
+    field(s);
+    await settle();
+    $('[data-find] input').focus();
+    await press('ArrowDown');
+    expect(all('[data-recent-searches]')).toHaveLength(0);
+    remember('p1', { ...s.entry(), query: 'size' });
+    await press('ArrowDown');
+    expect(all('[data-recent-searches] [role="option"]').map((el) => el.textContent?.trim())).toEqual([
+      'size',
+      'Clear recent',
+    ]);
+    await press('Delete');
+    expect(all('[data-recent-searches]')).toHaveLength(0);
+    localStorage.removeItem('monolith.find.recent.p1');
   });
 
   it('names Esc on its clear button', async () => {
