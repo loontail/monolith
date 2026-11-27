@@ -600,13 +600,21 @@ export const scenes = {
     await pause(page, 400);
   }),
   // The profile button shows the profile the core gives a clone of the address: only Work is
-  // connected to the company's GitHub.
+  // connected to the company's GitHub. Its ring stands in the column of Address.
   'git-dialog-clone-work': tab('git-none', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
     await page.locator('[data-git-address]').fill('https://github.work.example/team/infra.git');
     await pause(page, 400);
     const chip = page.locator('[data-clone-profile] [data-identity-picker]');
     same('the profile', await chip.getAttribute('aria-label'), 'Commit and push as Work');
+    const edges = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('[role="dialog"] label')].find(
+        (l) => l.textContent?.trim() === 'Address',
+      );
+      const ring = document.querySelector('[data-clone-profile] [data-identity]');
+      return [label, ring].map((el) => Math.round(el?.getBoundingClientRect().left ?? -1));
+    });
+    same('the ring’s left edge', edges[1], edges[0]);
   }),
   // Add a Git profile over Clone: New profile stands over it, and the profile made is the pick.
   'git-dialog-clone-new-profile': tab('git-none', async (page) => {
