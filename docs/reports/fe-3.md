@@ -28,9 +28,9 @@ Date: 2026-11-26. Branch `task/fe-3` from `main` 523bbb6 with `task/gt-4` merged
 ## Deviations
 
 1. `.codex/config.toml` is not guarded (R12: nothing of Codex).
-2. The setting `editor.autosave` and its wiring are AS-4's (`followAutosave`, not landed); here `Autosave.enabled` is that switch, the mocks' `autosave-off` sets it. `SaveOptions.byUser` is apart from `explicit`, which AS-4 renames `format`.
+2. The setting `editor.autosave` and its wiring are AS-4's (`followAutosave`); `Autosave.enabled` is that switch. `SaveOptions.byUser` is apart from `explicit`, which AS-4 renamed `format`. (Built before AS-4 landed; wired since the early review below.)
 3. Drafts name their chat and an unsaved new file's number (spec: `untitled: bool`), so a tab the stored strip lost comes back; `DraftInfo` carries that and the size.
-4. A removed project's drafts go as its tabs close and at the core's next list; `project_remove` is not touched (AS-4 moves it).
+4. A removed project's drafts go as its tabs close, with `project_remove` (since the early review below, AS-4 having moved it), and at the core's next list for what that missed.
 5. A Save clicked in a strip or "Save your changes?" counts as the user's own save of a guarded file, as Ctrl+S does; autosave and a quit never.
 6. Edits from last time do not save themselves until Save or Discard (block `restored`).
 7. "Save and quit" never opens a save dialog: an unsaved new file stays listed there (only when its draft failed).
@@ -40,3 +40,47 @@ Date: 2026-11-26. Branch `task/fe-3` from `main` 523bbb6 with `task/gt-4` merged
 
 - The native save dialog itself (not drivable over CDP): save as is tested through the mocks and Rust's `save_as`.
 - Autosave off in the live app (its setting comes with AS-4); a crash in the middle of a draft write (atomic by rename); other platforms (typed `unsupported`).
+
+## Early review, step 1: main and GT-4 merged (2026-11-27)
+
+`task/gt-4` ea1f4e2 merged (b191a35; it holds `main` 67c3dfa, so AS-4, BR-3, AS-2, GT-2, FE-1 and SH-3), then `main` 5314e26 with SH-4 (f8a44dc), then GT-4's new tip d66313c, which only merges that `main` (feac357, the tree unchanged). Both moved during the step: `main` a3a4426 with GT-3 (283a837; the mocks' value flags and `git/open.ts`'s imports of both sides), and GT-4's review fixes up to d1f1ae1 (48685a2), whose conflict view follows the checkout and kept what was typed in a map of its own until its editor went: FE-3's keeper takes the map's place there (each change goes to it; another text on disk, a resolve in the view or elsewhere drops it; the first read of a file asks it), and both sides' tests stay. The first merge had been stopped half-way by an earlier agent with every conflict staged; its 14 resolutions were checked against both sides before it was committed:
+
+- `FilePopover`, `FileStrip`, `FileTab`: main's (FE-1, GT-4's Merge chip and labels, the core's answer for the default app, `tried`) with FE-3's unsaved new file (no path rows, Reopen, server row or actions), strip 5 with Discard, and saves the user clicked (`byUser`); `StripState.name` is gone, strip 7 reads `access === 'guarded'`.
+- `store.svelte.ts`, `editor/buffer.ts`, `autosave.ts`: AS-4's `format` (was `explicit`), `autosaves(on)`, `triedEncoding` and `retrySave`, beside FE-3's drafts, guarded and unsaved new files; `Autosave.enabled` is FE-3's state, which AS-4's `followAutosave` drives.
+- `lsp/clients.svelte.ts`: main's, with FE-3's rule that no server formats or edits a guarded file and its writes pass `guardedOk: false`.
+- `AppShell`, `dialogs.ts`, `files.ts`: FE-3's; the untitled pane, its dialog and its storage stay deleted (`git grep` empty).
+- `workspace/mod.rs`: both doc lines, and main's project folders (`project_settings::folders`) as added roots.
+- `ui-debt.json`: main's list. ADR 0018: both amendments.
+
+Finished now that AS-4 and GT-4 are in:
+
+- **AS-4's switch** (75072d2): the mocks' `autosave-off` is the setting's value (it set the store's field, which `followAutosave` undoes); closing a tab reads `off` from the blocker alone.
+- **A removed project's drafts** (52ba1ec): `project_remove` (AS-4's, in `project_settings.rs`) calls `Drafts::forget_project` once the records are gone; a failure is logged as a code, and the next list deletes what is left. Rust test `the_drafts_of_a_removed_project_go_with_it`.
+- **What is typed into a conflict view is a draft** (e7dd407). GT-4 kept it for the run; git.md 2.10 has it kept as FE's draft. `DraftOf.merge` names it by the checkout's folder and the path in the repository, over the version the view read. `ConflictView` hands each change to the keeper of `lib/git/conflict/kept.ts`, which the app's drafts are (`drafts.conflicts`, wired in `files.ts`); the file tab passes its project, the Git tab's view uses the project that lists the checkout. It is written 500 ms after the last change and by a quit's `flushForQuit`; it is back when the view of that file opens again over the same version; it goes when the file changed, when the text is the file's again, or when the file is marked resolved. It opens no tab at a start: the Changes panel lists the conflict. Tests: Rust `a_conflict_views_text_is_of_a_file_in_a_checkout`; `drafts.dom.test.ts` (a kill and the next run, another version, back to the file's text, Mark resolved, a quit, a checkout no project lists); `views.dom.test.ts` (the view again shows what was typed, a changed file its own text, nothing after Mark resolved); scene `git-conflict-kept` (f78d904).
+
+Found by the scenes and fixed:
+
+- **A double click on a file in the Files panel froze the window** (3013119; on `main` too). `FileTab`'s effect that reads the project's repositories called `git.ensure` in its own tracking. `ensure` reads the project's list state, and a watch that starts while the list is unknown marks it as being read, so the effect ran again, let its watch go and started another, without end, once the tab was kept (its `tab` changed) and no other view held the project. The reading is untracked now. DOM test in `file.dom.test.ts`: one watch while Git's list is read again; without the fix it fails (a spy ends the loop at the twentieth attach) instead of hanging. Scene `quit-files` got stuck there and passes now.
+
+### Checks of this step
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | after the first merges: svelte-check failed in `drafts.dom.test.ts` (the merged `StripState` fields), fixed in 75072d2; after e7dd407, and after the last merge (48685a2): 8 passed, 0 failed |
+| `cargo test -p monolith-desktop --lib` | 601 passed, 1 ignored (drafts: 10, with the two new ones); after the last merges `-- drafts project_settings`: 15 passed |
+| `bindings.ts` | regenerated (`DraftOf.merge`, `project_remove`'s doc), and again after the last merges (unchanged); the bindings test passes |
+| vitest | `src/lib/workspace`, `components/file`, `components/git`, `lib/git`, `quit`, `components/settings`, `components/shell`: 64 files, 646 tests pass; then `pnpm -C apps/desktop test` after 3013119: 204 files, 2578 tests, and the viewers' 92; after the last merge: 207 files, 2601 tests, and the viewers' 92, all pass |
+| `node --test scripts/*.test.mjs` | 78 pass, 1 skipped |
+| scenes over a dev build (`--launch=build`), dark | `git-conflict-kept`, `git-conflict-file`, `git-conflict-resolve`, `file-unsaved-close`, `file-restored`, `-conflict`, `-untitled`, `file-untitled`, `-saved`, `-outside`, `file-guarded`, `settings-editor-autosave-off`, `quit-files`, `quit-both`, `ref:chd`, `ref-light:chd`: all get there (`quit-files` after 3013119); after the last merge `git-conflict-kept`, `-file`, `-resolve`, `quit-files`, `file-restored`, `file-untitled-saved`, `ref:chd` again |
+
+### Deviations of this step
+
+1. A conflict view's text whose draft cannot be written (a full drafts folder, a core that does not answer; the view reads files up to 16 MiB, under a draft's 20 MiB) stays for the run and is tried again at the next change and at a quit, but the quit dialog does not list it: its rows are open files that Save and quit can save, and a conflict's only way out is Mark resolved in its view.
+2. Typed over a version that changed meanwhile, it goes (as GT-4 had it): it was typed into another conflict.
+3. A checkout that no project lists (only a file's tab found it, and that tab had no project) keeps it for the run only.
+4. The subject of the merge commit b191a35 starts with a byte-order mark (a PowerShell pipe); history is not rewritten.
+
+### Not verified in this step
+
+- A live run with fake-claude and a real repository in conflict, killed with typed text: the restart path is covered by `drafts.dom.test.ts` over the in-memory core and by Rust's drafts tests.
+- Whether the frozen window happened in the Tauri app as it did over the mocks: the loop needs a project whose list is unknown when the last view lets it go.
