@@ -62,6 +62,17 @@ pub fn sweep(roots: &RepoRoots, since: SystemTime) -> Vec<PathBuf> {
     candidates.into_iter().filter(|lock| remove(lock, since)).collect()
 }
 
+/// Waits, as [`retry`] would, while another process holds the index of the checkout whose git
+/// folder is `git_dir`: for what must not run twice, such as a pull, which reaches the remote
+/// before it takes the index.
+pub fn wait_for_index(git_dir: &Path, cancel: &CancelToken) {
+    let mut left = RETRIES;
+    while left > 0 && git_dir.join("index.lock").exists() && !cancel.is_cancelled() {
+        left -= 1;
+        std::thread::sleep(RETRY_PAUSE);
+    }
+}
+
 /// How long `index.lock` has stood untouched, when there is one.
 pub fn index_lock_age(git_dir: &Path) -> Option<Duration> {
     let written = std::fs::symlink_metadata(git_dir.join("index.lock")).and_then(|m| m.modified()).ok()?;

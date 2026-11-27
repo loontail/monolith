@@ -51,3 +51,14 @@ export function cloneName(address: string): string {
   const name = path.split(/[/\\:]/u).at(-1) ?? '';
   return name.replace(/\.git$/iu, '');
 }
+
+/** A new repository's name on a host: what the hosts take in common (`crates/monolith-hosts/src/create.rs`). */
+export function validRepoName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name.length <= 100 &&
+    !/^[.-]/u.test(name) &&
+    !/\.git$/iu.test(name) &&
+    /^[A-Za-z0-9._-]+$/u.test(name)
+  );
+}

@@ -34,6 +34,9 @@ pub struct Tools {
     /// Git's own shell, which starts the SSH command git would start.
     pub sh: Option<PathBuf>,
     pub gpg: Option<PathBuf>,
+    /// Monolith's own prompt for SSH's questions (`monolith-relay`), when it is installed: SSH
+    /// asks an operation the user started through it, in Monolith's window (plan R7a).
+    pub prompt: Option<PathBuf>,
 }
 
 /// A program's file name.
@@ -74,6 +77,7 @@ impl Tools {
                 ssh_add: None,
                 sh: in_git(&["usr/bin", "bin"], "sh"),
                 gpg: stand_in("fake-gpg"),
+                prompt: None,
                 git_root: root,
             };
         }
@@ -122,6 +126,7 @@ impl Tools {
             ssh_add: in_git(&["usr/bin"], "ssh-add").or_else(|| on_path("ssh-add")),
             sh: in_git(&["usr/bin", "bin"], "sh"),
             gpg: in_git(&["usr/bin"], "gpg").or_else(|| on_path("gpg")),
+            prompt: None,
             git_root: root,
         }
     }

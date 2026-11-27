@@ -62,7 +62,7 @@
     if (result.kind === 'done') {
       git.cloned(projectId);
       onclose();
-    } else if (result.kind === 'failed') failure = result.failure;
+    } else if (result.kind === 'failed' && result.failure.code !== 'cancelled') failure = result.failure;
   }
 
   function cancel() {
@@ -73,7 +73,14 @@
 
 <Dialog {open} title={t('git.dialog.clone')} busy={progress !== null} {onclose}>
   <form id={form} class="grid gap-2.5" onsubmit={clone}>
-    <AddressField value={address} disabled={progress !== null} onchange={(text) => (address = text)} />
+    <AddressField
+      value={address}
+      disabled={progress !== null}
+      onchange={(text) => {
+        address = text;
+        failure = null;
+      }}
+    />
     {#if into}
       <p class="truncate text-label text-faint">{t('git.dialog.cloneTo', { path: visibleText(into) })}</p>
     {/if}
@@ -83,6 +90,10 @@
       <p class="truncate text-label text-muted">{phase}</p>
       <ProgressBar value={progress.percent ?? 0} width="full" label={phase} />
     </div>
+  {:else if failure?.code === 'nameTaken'}
+    <p class="text-error" role="alert">
+      {t('git.dialog.folderTaken', { name: visibleText(cloneName(address)) })}
+    </p>
   {:else if failure}
     <p class="text-error" role="alert">{visibleText(failureText(failure, null, null))}</p>
   {/if}
