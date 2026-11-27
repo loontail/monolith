@@ -143,7 +143,8 @@ impl Chat {
     pub(super) fn echo(&self, v: &mut Value) {
         if let Some(u) = &self.answering {
             v["user_message_uuid"] = json!(u);
-            v["user_message_uuids"] = json!([u]);
+            let all: Vec<&String> = std::iter::once(u).chain(&self.folded).collect();
+            v["user_message_uuids"] = json!(all);
         }
     }
 
@@ -560,6 +561,7 @@ impl Chat {
         }
         self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
         self.answering_origin = msg.pointer("/origin/kind").and_then(Value::as_str).map(str::to_string);
+        self.folded.clear();
         if let Some(uuid) = self.answering.clone() {
             self.lifecycle(&uuid, "started");
         }

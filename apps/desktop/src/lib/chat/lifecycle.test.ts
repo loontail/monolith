@@ -143,6 +143,99 @@ describe('the timeline (W3-08)', () => {
     expect(s.items.map((i) => i.kind)).toEqual(['user', 'stopped']);
   });
 
+  const shown = (t: ChatTimeline) =>
+    t.items.map((i) => (i.kind === 'text' ? i.text : i.kind === 'user' ? `user:${i.text}` : i.kind));
+
+  it('a Send now the running turn read stopped nothing: that turn ends as it ends', () => {
+    const read = (end: SessionEvent) => {
+      const t = new ChatTimeline((run) => run());
+      t.apply(
+        events(
+          ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+          ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Once upon' }),
+          ev('userPrompt', { text: 'do this first', attachments: [], queued: false, priority: 'now' }, 'u9'),
+          ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Sure, doing it first' }),
+          end,
+          ev('status', { state: 'idle' }),
+        ),
+      );
+      return t;
+    };
+    // The user's Stop: the runtime marks no `sendNow`, and the line ends the turn where it is.
+    const stopped = read(ev('turnFailed', { subtype: 'error_during_execution', interrupted: true }));
+    const order = ['user:slow story', 'Once upon', 'user:do this first', 'Sure, doing it first'];
+    expect(shown(stopped)).toEqual([...order, 'stopped']);
+    expect(stopped.turnOpen).toBe(false);
+    // The idle process ends later: nothing more stops.
+    stopped.apply(events(ev('processExited', { idleExit: true, exitCode: 0 })));
+    expect(shown(stopped)).toEqual([...order, 'stopped']);
+    // A limit: its line, with its limit.
+    const limited = read(
+      ev('turnFailed', {
+        subtype: 'api_error',
+        cause: 'limit',
+        limit: { resetsAt: 1_800_000_000, window: 'session' },
+        message: 'You have hit your session limit',
+      }),
+    );
+    expect(shown(limited)).toEqual([...order, 'failed']);
+    const end = limited.items.at(-1);
+    if (end?.kind !== 'failed') throw new Error('the turn has no failure line');
+    expect([end.failure.cause, end.failure.limit?.window]).toEqual(['limit', 'session']);
+    expect(limited.turnOpen).toBe(false);
+  });
+
+  it('a replayed Send now keeps the next turn’s own cut text after its message', () => {
+    // The next turn was stopped too: its cut text is its own, after the message.
+    const t = new ChatTimeline((run) => run());
+    t.apply(
+      events(
+        ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+        ev('userPrompt', { text: 'do this first', attachments: [], queued: false, priority: 'now' }, 'u9'),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Once upon', interrupted: true }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, sendNow: true }),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Doing it', interrupted: true }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true }),
+      ),
+    );
+    expect(shown(t)).toEqual([
+      'user:slow story',
+      'Once upon',
+      'stopped',
+      'user:do this first',
+      'Doing it',
+      'stopped',
+    ]);
+    expect(t.turnOpen).toBe(false);
+    // Two Send nows in a row: each stopped the turn before it.
+    const r = new ChatTimeline((run) => run());
+    r.apply(
+      events(
+        ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+        ev('userPrompt', { text: 'do this first', attachments: [], queued: false, priority: 'now' }, 'u9'),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Once upon', interrupted: true }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, sendNow: true }),
+        ev('userPrompt', { text: 'no, this', attachments: [], queued: false, priority: 'now' }, 'u10'),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Doing it', interrupted: true }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, sendNow: true }),
+        ev('agentText', { messageId: 'm3', blockIndex: 0, text: 'This, then.' }),
+        ev('turnCompleted', { durationMs: 10 }),
+      ),
+    );
+    expect(shown(r)).toEqual([
+      'user:slow story',
+      'Once upon',
+      'stopped',
+      'user:do this first',
+      'Doing it',
+      'stopped',
+      'user:no, this',
+      'This, then.',
+      'turn',
+    ]);
+    expect(r.turnOpen).toBe(false);
+  });
+
   it('a message sent mid-turn joins the conversation when Claude reads it (E5)', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(

@@ -558,8 +558,6 @@ export class ChatTimeline {
   #lastMove: AccountMoveItem | null = null;
   /** A Send now message that came while a turn ran: that turn may stop for it. */
   #sentNow: UserItem | null = null;
-  /** The line of a turn stopped for a Send now, which stands before that message. */
-  #nowStop: StoppedItem | null = null;
 
   constructor(schedule: Schedule = defaultSchedule) {
     this.#schedule = schedule;
@@ -741,7 +739,6 @@ export class ChatTimeline {
     item.edits = this.edits.filter((edit) => edit.turn === this.#turns);
     this.#ends.set(item.turn, item);
     if (!before) {
-      this.#nowStop = null;
       this.#append(null, item);
       return;
     }
@@ -1137,14 +1134,14 @@ export class ChatTimeline {
         const now = e.interrupted && e.sendNow ? this.#sentNow : null;
         this.#sentNow = null;
         if (now && this.#root.includes(now)) {
-          // The CLI stopped this turn to read a Send now message, which stands after it already:
-          // what the turn said after it (a cut text the CLI stored on stopping) and the turn's line
-          // go before that message, and the message's own turn runs on.
+          // The CLI stopped this turn to read a Send now message it had not read in it (the
+          // runtime's `sendNow`), which stands after it already: what the turn said after it (a cut
+          // text the CLI stored on stopping) and the turn's line go before that message, and the
+          // message's own turn runs on.
           const at = this.#root.indexOf(now);
           const late = this.#root.splice(at + 1);
           this.#root.splice(at, 0, ...late);
-          this.#nowStop = new StoppedItem(key, e.ts, e.origin);
-          this.#end(this.#nowStop, now);
+          this.#end(new StoppedItem(key, e.ts, e.origin), now);
           this.#totals(e.modelUsage, true);
           this.#lastStep = e.ts;
           this.#turns += 1;
@@ -1316,12 +1313,10 @@ export class ChatTimeline {
     if (known instanceof TextItem) return known;
     const last = this.#root.at(-1);
     const item = this.#streamed('text', e, prevTs) as TextItem;
-    // The cut text goes before the line of its turn: the last one, or the one a Send now stopped.
-    const stop = last instanceof StoppedItem ? last : this.#nowStop;
-    if (e.parent === null && stop && this.#root.includes(stop)) {
+    if (e.parent === null && last instanceof StoppedItem) {
       const at = this.#root.indexOf(item);
       this.#root.splice(at, 1);
-      this.#root.splice(this.#root.indexOf(stop), 0, item);
+      this.#root.splice(this.#root.indexOf(last), 0, item);
       this.#dirty.add(null);
     }
     return item;

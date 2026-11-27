@@ -888,7 +888,9 @@ impl ChatShared {
                     }
                     Signal::MessageStarted(uuid) => {
                         // E5: a queued message Claude reads now can no longer be taken back;
-                        // its bubble joins the conversation here.
+                        // its bubble joins the conversation here. A Send now read here
+                        // stopped nothing (W3-08).
+                        st.queue.started(uuid);
                         let before = st.queued.len();
                         st.queued.retain(|q| q.uuid != *uuid);
                         if st.queued.len() < before {
@@ -918,8 +920,9 @@ impl ChatShared {
                         if let Some(t) = total_cost_usd {
                             st.last_total_cost = Some(*t);
                         }
-                        // What still waits; a Send now's interrupt (W3-08).
-                        self.queue_on_result(&mut st, *failed, *queued, &mut events);
+                        // What still waits; a Send now's interrupt (W3-08), marked once Stop's
+                        // own has made the turn an abort.
+                        let for_now = st.queue.on_result(*queued, answered);
                         for e in events.iter_mut() {
                             match e.kind {
                                 EventKind::TurnCompleted => {
@@ -932,6 +935,9 @@ impl ChatShared {
                                 }
                                 _ => {}
                             }
+                        }
+                        if *failed && for_now {
+                            super::actions::mark_send_now(&mut events);
                         }
                     }
                     Signal::EmptyResult { total_cost_usd, queued } => {

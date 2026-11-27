@@ -200,6 +200,32 @@ async fn send_now_takes_the_message_back_and_sends_it_with_priority_now() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_send_now_the_running_turn_reads_stops_nothing() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_SEND_NOW", "fold")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let start = rec.mark();
+    let queued = queue_one(&chat, &mut rec, "do this first").await;
+    let new = chat.send_now(&item_id(&queued)).await.unwrap().item_id.unwrap().as_str().to_string();
+    // The CLI reads it in the running turn (it moved that turn's work to the background).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h.log_events("priority_now").is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the message never reached the CLI");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(h.log_events("priority_now")[0]["fold"], true);
+    // The user stops that turn: its end is Stop's, not a Send now's interrupt.
+    chat.interrupt().await.unwrap();
+    let failed = rec.next_kind(start, EventKind::TurnFailed).await;
+    assert_eq!(failed.payload["interrupted"], true);
+    assert!(failed.payload.get("sendNow").is_none(), "{}", failed.payload);
+    assert!(failed.payload["userMessageIds"].as_array().unwrap().contains(&json!(new)), "{}", failed.payload);
+    rec.wait_from(start, "idle", |e| state(e, "idle")).await;
+    assert!(rec.seen[start..].iter().all(|e| e.kind != EventKind::TurnCompleted), "no turn of its own");
+    chat.terminate().await.unwrap();
+}
+
 /// The reply text of the turn that answered `msg` (its result's last message).
 async fn reply_to(chat: &ChatSession, rec: &mut Recorder, msg: &str) -> Value {
     let from = rec.mark();
