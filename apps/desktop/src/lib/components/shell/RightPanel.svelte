@@ -2,7 +2,7 @@
   // The right panel's frame (shell.md 2.6, 2.13): a header with the panel's name, its own action and
   // the four buttons, and the panel's view under it. It stands beside the centre and its terminal;
   // under 1100 px it floats over them, and a click outside closes it.
-  import { Bar, ResizeHandle } from '$lib/components/ui';
+  import { Bar, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
@@ -80,7 +80,11 @@
       onend={(width) => layout.setPanelWidth(width)}
     />
     <Bar inset="panel" data-measure="panel-header">
-      <span class="min-w-0 truncate font-semibold">{t(panel.label)}</span>
+      <Tip text={panel.tip?.() ?? ''}>
+        {#snippet children({ props })}
+          <span {...props} class="min-w-0 truncate font-semibold" data-panel-title>{t(panel.label)}</span>
+        {/snippet}
+      </Tip>
       {#if Actions}
         <span class="ml-1 flex shrink-0"><Actions {context} /></span>
       {/if}

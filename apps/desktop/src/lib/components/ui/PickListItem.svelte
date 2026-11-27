@@ -20,6 +20,7 @@
     right,
     more = false,
     muted = false,
+    mono = false,
     disabled = false,
     onselect,
   }: PickItemProps = $props();
@@ -64,7 +65,7 @@
   <span class="grid min-w-0 flex-1 gap-[3px]">
     <span class="flex min-w-0 gap-1">
       <!-- What comes after the label gives way first. -->
-      <span class="min-w-0 shrink truncate" use:fullText>
+      <span class={cn('min-w-0 shrink truncate', mono && 'font-mono text-code')} use:fullText>
         {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
               {part.text}
             </span>{:else}{part.text}{/if}{/each}

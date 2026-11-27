@@ -179,7 +179,7 @@ export const scenes = {
     await editor(page);
     await strip('lossy')(page);
   }),
-  'file-guarded': mock(at('.mcp.json'), async (page) => {
+  'file-guarded': mock(`${at('.mcp.json')},mcp-file`, async (page) => {
     await editor(page);
     await strip('guarded')(page);
   }),

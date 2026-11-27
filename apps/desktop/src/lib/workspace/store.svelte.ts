@@ -67,6 +67,19 @@ export interface BufferHandle {
   renamed?(oldKey: string): void;
   /** The text as a draft keeps it. */
   kept?(): KeptText | null;
+  /** The text, `\n` between lines (find in files searches it in place of the disk's). */
+  text?(): string;
+  /** The disk's version the text was read at or last saved as; none for a text without a file. */
+  diskVersion?(): FileVersion | null;
+  /** The selection when it is one range on one line (find in files takes it as its text). */
+  selection?(): string;
+  /**
+   * Takes `next` as the whole text in one undoable edit (a replace in files); the way back while
+   * the text is still `next`, or null when nothing changed or it may not be written.
+   */
+  replaceText?(next: string): (() => boolean) | null;
+  /** Runs a language server's command at the caret (Problems' Quick fix); false: it has none. */
+  command?(name: 'quickFix'): boolean;
   dispose(): void;
 }
 
