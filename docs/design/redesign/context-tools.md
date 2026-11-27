@@ -618,7 +618,7 @@ These win over the sections above; the reports of the packages say why.
 |---|---|
 | 2.1 Skills | ordered by name inside each source (the picture shows `pdf` before `code-review`); a skill's tokens are those of its list entry only |
 | 2.1 Plugins | a plugin known only by its name (no `name@marketplace` reported) offers Reload, not "Turn off here" |
-| 2.6 Log | more than 200 rows are drawn in chunks the browser skips off screen (`content-visibility`), not a windowed list; a tools change has no app event of its own: the files are read again on open, focus and each new process; the restarts the conversation shows (`toolsRestart`, `bypassRestart`) are not notice rows (their Stopped and Started rows are) |
+| 2.6 Log | more than 200 rows are drawn in chunks the browser skips off screen (`content-visibility`), not a windowed list; the restarts the conversation shows (`toolsRestart`, `bypassRestart`) are not notice rows (their Stopped and Started rows are) |
 | 2.8 Add, MCP server | the primary reads "Search" while the field holds search words and "Review" once the form is filled; nothing that reads as a command line or a key is sent to a registry |
 | 2.7, 2.9 file problems | an unreadable settings file stands in a card of its own above the groups (one file holds entries of every group), with "Open" or "Show in folder" |
 | 2.9 rows | a rule's tooltip is the rule as written and its file, a line each; rules are read verbatim up to 4,000 characters and only forms whose meaning the words keep are read (`describe.ts`) |

@@ -45,6 +45,8 @@ function setup(answer: McpRead = { asked: true, nextInMs: null }) {
   const reads = new ContextReads({ files, mcp, usage }, time.clock);
   let view: ContextView = {
     id: 's1',
+    profileId: 'a1',
+    projectId: 'p1',
     open: true,
     tab: 'loaded',
     ready: true,
@@ -89,6 +91,28 @@ describe('the Context panel’s reads (2.4)', () => {
     expect(s.files.mock.calls.at(-1)).toEqual(['s2']);
     expect(s.mcp.mock.calls.at(-1)).toEqual(['s2', true]);
     expect(s.usage).not.toHaveBeenCalled();
+  });
+
+  it('a change Monolith made to the shown chat’s settings files reads them once, and nothing else', async () => {
+    const s = setup();
+    await s.show({ ready: false });
+    expect(s.files.mock.calls).toEqual([['s1']]);
+    // Settings stands over the window, which keeps the focus: the change itself reads the files.
+    s.reads.toolsChanged('a1', null);
+    expect(s.files.mock.calls).toEqual([['s1'], ['s1']]);
+    s.reads.toolsChanged('a1', 'p1');
+    expect(s.files).toHaveBeenCalledTimes(3);
+    // Another account's, another project's: nothing.
+    s.reads.toolsChanged('a2', null);
+    s.reads.toolsChanged('a1', 'p2');
+    expect(s.files).toHaveBeenCalledTimes(3);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([0, 0]);
+    // A closed panel reads nothing; it reads them as it opens again.
+    await s.show({ open: false });
+    s.reads.toolsChanged('a1', null);
+    expect(s.files).toHaveBeenCalledTimes(3);
+    await s.show({ open: true });
+    expect(s.files).toHaveBeenCalledTimes(4);
   });
 
   it('a chat whose process does not run reads the files only, and asks when it is ready', async () => {

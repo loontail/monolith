@@ -3,8 +3,10 @@
 // Nothing else asks: not a chip, not a hidden chat, not a timer of its own.
 
 import { untrack } from 'svelte';
+import type { SessionListItem } from '$lib/ipc/client';
 import { sessions, win } from '$lib/stores';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
+import { toolsPort } from '$lib/tools/port';
 import { ContextReads, type ContextView } from './reads';
 
 /** Whether the chat's process can answer (it runs and has finished starting). */
@@ -14,9 +16,17 @@ export function processReady(session: LiveSession | null | undefined): boolean {
   );
 }
 
-/** Call while the panel's view initializes; `view` says which chat it shows, whether it is open, and its tab. */
+/**
+ * Call while the panel's view initializes; `view` says which chat it shows (its live state and its
+ * row), whether it is open, and its tab.
+ */
 export function trackContextReads(
-  view: () => { session: LiveSession | null | undefined; open: boolean; tab: ContextView['tab'] },
+  view: () => {
+    session: LiveSession | null | undefined;
+    chat: SessionListItem | null;
+    open: boolean;
+    tab: ContextView['tab'];
+  },
 ): ContextReads {
   const reads = new ContextReads({
     files: (id) => void sessions.context.readFiles(id),
@@ -27,12 +37,14 @@ export function trackContextReads(
   let focus = 0;
   let focused = win.focused;
   $effect(() => {
-    const { session, open, tab } = view();
+    const { session, chat, open, tab } = view();
     const now = win.focused;
     if (now && !focused) focus += 1;
     focused = now;
     reads.update({
       id: session?.id ?? null,
+      profileId: chat?.session.profileId ?? null,
+      projectId: chat?.session.projectId ?? null,
       open: open && win.visible,
       tab,
       ready: processReady(session),
@@ -41,6 +53,9 @@ export function trackContextReads(
       focus,
     });
   });
+  // Tools and Permissions changed a settings file (Settings stands over the window, which keeps the
+  // focus): the shown chat's files are read again when they are among them.
+  $effect(() => toolsPort().onChanged((profileId, projectId) => reads.toolsChanged(profileId, projectId)));
   // A sign-in's reconnect is the end of a click, like Reconnect's answer: a server still pending
   // is followed while the panel shows that chat.
   $effect(() =>

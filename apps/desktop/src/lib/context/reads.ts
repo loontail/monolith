@@ -1,7 +1,8 @@
 // When the Context panel asks the chat's CLI for anything (context-tools.md 2.4; D1, ADR 0009): one
 // schedule for Loaded and Usage. Nothing while the panel is closed, the window hidden, or on the
 // Log tab. The settings files (no process involved) are read when the panel opens, the window
-// comes back, or the chat's process changes. Loaded asks `mcp_status` once when it opens, the chat
+// comes back, the chat's process changes, or Monolith changed one of the chat's account or project
+// (`tools-changed`, from Tools and Permissions). Loaded asks `mcp_status` once when it opens, the chat
 // or its process changes, the window comes back or a turn ends, then only the follow-ups the
 // runtime's answer asks for (`nextInMs`, while a server is pending). Usage asks for the context
 // breakdown when it opens and once per finished turn. The runtime bounds every request again.
@@ -31,6 +32,9 @@ export interface ContextAsks {
 export interface ContextView {
   /** The chat the panel shows; null: none. */
   id: string | null;
+  /** Its account and project. */
+  profileId: string | null;
+  projectId: string | null;
   /** The panel is open and the window on screen. */
   open: boolean;
   tab: 'loaded' | 'usage' | 'log';
@@ -108,6 +112,18 @@ export class ContextReads {
     // A view that opens while nothing runs uses up its open: the next finished turn asks.
     this.#usage = key;
     if (view.ready) this.asks.usage(view.id);
+  }
+
+  /**
+   * Monolith changed a settings file of `profileId` (`tools-changed`): of one project when
+   * `projectId` is set, else the account's own. The shown chat's files are read again when they are
+   * among them: the CLI picks up hooks and skill states from the files at once (2.7).
+   */
+  toolsChanged(profileId: string, projectId: string | null): void {
+    const view = this.#view;
+    if (!view?.open || view.id === null || view.profileId !== profileId) return;
+    if (projectId !== null && projectId !== view.projectId) return;
+    this.asks.files(view.id);
   }
 
   /** A click's answer (Reconnect, Restart, Turn on): an open Loaded tab follows its schedule. */

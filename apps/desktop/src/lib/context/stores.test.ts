@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, EMPTY_CHOICES, type ContextReport } from '$lib/chat/events';
+import type { ContextFiles } from '$lib/ipc/bindings';
 import type { Value } from '$lib/ipc/client';
 import type { McpRead, McpSignInEvent, SignInHandle } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
@@ -28,6 +29,16 @@ const refused = (code: string): Result<never> => ({
   status: 'error',
   error: { kind: 'refused', code, message: code },
 });
+
+/** What the settings files said: nothing. */
+const FILES: ContextFiles = {
+  hooks: [],
+  skillsOff: [],
+  serversOff: [],
+  plugins: [],
+  allHooksOff: null,
+  problems: [],
+};
 
 let seq = 0;
 const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
@@ -270,12 +281,27 @@ describe('Start, files and hook runs', () => {
     expect(other.session.parts.context.wakeError?.code).toBe('cliMissing');
   });
 
-  it('reads the files once at a time, and keeps why they could not be read', async () => {
-    const files = vi.fn(async () => refused('slowFiles'));
+  it('reads the files one at a time; asked for meanwhile, once more after it; keeps why not', async () => {
+    let reading = 0;
+    let most = 0;
+    const files = vi.fn(async () => {
+      most = Math.max(most, ++reading);
+      await Promise.resolve();
+      reading -= 1;
+      return files.mock.calls.length === 1 ? refused('slowFiles') : ok(FILES);
+    });
     const s = setup({ files });
-    await Promise.all([s.context.readFiles('s1'), s.context.readFiles('s1')]);
-    expect(files).toHaveBeenCalledTimes(1);
-    expect(s.session.parts.context.filesError?.code).toBe('slowFiles');
+    const part = s.session.parts.context;
+    // A change came twice while the first read ran: one more read, after it, not beside it.
+    await Promise.all([s.context.readFiles('s1'), s.context.readFiles('s1'), s.context.readFiles('s1')]);
+    expect(files).toHaveBeenCalledTimes(2);
+    expect(most).toBe(1);
+    expect([part.files, part.filesError, part.filesBusy]).toEqual([FILES, null, false]);
+    // Nothing asked meanwhile: one read.
+    files.mockImplementation(async () => refused('slowFiles'));
+    await s.context.readFiles('s1');
+    expect(files).toHaveBeenCalledTimes(3);
+    expect(part.filesError?.code).toBe('slowFiles');
   });
 
   it('opens a file the chat reported, and says why not', async () => {

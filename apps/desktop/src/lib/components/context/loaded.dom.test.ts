@@ -2,7 +2,7 @@
 // Tools on the chat's account; a server's sign-in in place, from the click to the reconnect; the
 // focus after a click that changes what a detail offers.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serverViewOf, type McpServerView } from '$lib/chat/events/extensions';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { ContextReads } from '$lib/context/reads';
@@ -11,9 +11,11 @@ import { notConnected, useRuntime } from '$lib/runtime';
 import type { ChoiceAnswer, McpSignInEvent, Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { layout, ui } from '$lib/stores';
+import { layout, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
+import { toolsPort, useToolsPort, type ToolsPort } from '$lib/tools/port';
+import ContextView from './ContextView.svelte';
 import LoadedTab from './LoadedTab.svelte';
 
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
@@ -79,6 +81,53 @@ describe('Manage tools', () => {
     expect(ui.settings.open).toBe(true);
     expect(ui.settings.section).toBe('tools');
     expect(ui.settings.focus).toEqual({ account: 'home5678' });
+  });
+});
+
+describe('the settings files (2.4)', () => {
+  it('are read again when Tools or Permissions changed one of the shown chat’s, and only then', async () => {
+    const files = vi.fn<Runtime['extensions']['files']>(async () => ({
+      status: 'ok',
+      data: { hooks: [], skillsOff: [], serversOff: [], plugins: [], allHooksOff: null, problems: [] },
+    }));
+    runtime({ files });
+    let changed: Parameters<ToolsPort['onChanged']>[0] | null = null;
+    const port = toolsPort();
+    useToolsPort({
+      ...port,
+      onChanged: (handler) => {
+        changed = handler;
+        return () => (changed = null);
+      },
+    });
+    const session = new LiveSession('s1', (run) => run());
+    sessions.live.set('s1', session);
+    layout.setContext({ tab: 'loaded' });
+    try {
+      const item = chat('s1', 'p1', { profileId: 'a1' });
+      show(SlotHarness, {
+        component: ContextView,
+        props: { context: { projectId: 'p1', chat: item, session } },
+      });
+      await vi.waitFor(() => expect(files).toHaveBeenCalledTimes(1));
+      await settle();
+      const tell = (profileId: string, projectId: string | null) => {
+        if (!changed) throw new Error('the panel does not listen');
+        changed(profileId, projectId);
+      };
+      // Settings stands over the window, which keeps the focus: the change itself reads them.
+      tell('a1', 'p1');
+      await vi.waitFor(() => expect(files).toHaveBeenCalledTimes(2));
+      tell('a2', null);
+      tell('a1', 'p2');
+      await settle();
+      expect(files.mock.calls).toEqual([['s1'], ['s1']]);
+      await cleanup();
+      expect(changed).toBeNull();
+    } finally {
+      sessions.live.delete('s1');
+      useToolsPort(port);
+    }
   });
 });
 

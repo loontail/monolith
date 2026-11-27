@@ -28,7 +28,7 @@
     { value: 'log' as const, label: t('ctx.tab.log') },
   ]);
 
-  const reads = trackContextReads(() => ({ session, open: true, tab }));
+  const reads = trackContextReads(() => ({ session, chat: context.chat, open: true, tab }));
 
   /** The group an item is in. */
   const GROUP: Readonly<Record<string, string>> = {
