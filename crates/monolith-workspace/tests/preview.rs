@@ -186,7 +186,7 @@ fn hostile_files_are_codes() {
         ("a.ttf", b"nope"),
         ("a.epub", b""),
         ("a.db", b"SQLite format 3\0"),
-        ("a.parquet", b"PAR1    PAR1"),
+        ("a.parquet", b"PAR1\0\0\0\0PAR1"),
     ] {
         put(&c, name, body);
     }
