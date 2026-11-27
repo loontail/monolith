@@ -82,7 +82,7 @@ Follow-ups:
 
 ## Review, step 2
 
-`main` 74d35b4e (FE-2) merged first. Conflicts: the shell registry (main's Files panel from `components/files/` beside AI-2's Agents panel from `components/agents/`; only `contextMark` is imported from `panels/marks`), `i18n/en/layout.ts` (neither the Files keys main moved out nor `layout.tab.openHint`, which the branch had dropped as unused), `ui-debt.json` (what both sides left: 96) and `scripts/ui/files.mjs` (both sides' imports).
+`main` 74d35b4e (FE-2) merged first. Conflicts: the shell registry (main's Files panel from `components/files/` beside AI-2's Agents panel from `components/agents/`; only `contextMark` is imported from `panels/marks`), `i18n/en/layout.ts` (neither the Files keys main moved out nor `layout.tab.openHint`, which the branch had dropped as unused), `ui-debt.json` (what both sides left: 96) and `scripts/ui/files.mjs` (both sides' imports). At the end `main` 9202139f (CH-1 landed) came too: it brought only `docs/STATUS.md`, as this branch held CH-1 through AI-2 (`ui-debt.json` stays 96).
 
 | Finding | Verdict | What changed |
 |---|---|---|
