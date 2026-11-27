@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use monolith_adapter_claude::structured::UserAction;
-use monolith_core::{AssignmentSource, IdentityChoice, ProjectId, RepoIdentity};
+use monolith_core::{AssignmentSource, GitProfileId, IdentityChoice, ProjectId, RepoIdentity};
 use monolith_git::identity::branch_of;
 use monolith_store::path_key;
 use serde::Serialize;
@@ -175,6 +175,19 @@ pub async fn git_identity_set(
         }
     });
     done
+}
+
+/// The profile a clone of `url` into the project gets unless the user picks another (git-profiles.md
+/// 6.6): Clone's profile button shows it while the address is typed. None without a profile.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_clone_profile(
+    rt: State<'_, Arc<Runtime>>,
+    project: ProjectId,
+    url: String,
+) -> Result<Option<GitProfileId>, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || Ok(rt.git_identities.for_clone_of(&project, url.trim()).map(|a| a.profile.id))).await
 }
 
 /// Who commits in each repository of a project.

@@ -116,7 +116,7 @@
             binary={entry.binary}
             selected={selected(entry)}
             label={row.label}
-            tab={first && from === 0 && i === 0 ? 0 : -1}
+            tab={first && i === 0 ? 0 : -1}
             action={action?.(entry)}
             onclick={(e) => onopen(entry, e)}
             ondblclick={() => ondblclick?.(entry)}

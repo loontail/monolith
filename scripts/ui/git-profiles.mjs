@@ -99,6 +99,8 @@ const PROJECT = {
 const SETTINGS = "ref,open:working,tabs:git=atlas,settings:gitProfiles";
 /** The Git tab of atlas. */
 const GIT = "ref,open:working,tabs:git=atlas";
+/** The Changes panel of atlas beside the done chat. */
+const PANEL = "ref,open:done,tabs:git=atlas+chat,panel:changes";
 
 const page = (p) => p.locator("[data-settings-page]");
 const ready = async (p) => {
@@ -574,6 +576,34 @@ export const scenes = {
   }),
 
   // ---- The profile of a commit: the states of 2.3 and 2.4 ----
+  // The panel's card is wider than the tab's: the menu's right edge stays on the card's (2.3).
+  "gitm-panel-menu": mock(PANEL, async (p) => {
+    const pane = p.locator('[data-git-pane="panel"]');
+    await pane.waitFor({ timeout: 10_000 });
+    await pause(p, 300);
+    const box = pane.locator("textarea[data-git-message]");
+    await box.fill("Update the README");
+    await box.blur();
+    await pause(p, 200);
+    await pane.locator('[data-measure="identity-chip"]').click();
+    await p.locator('[data-overlay="menu"]').waitFor();
+    await p.mouse.move(700, 450);
+    await pause(p, 400);
+    await expectThat(p, "the menu's right edge on the card's", () => {
+      const menu = document
+        .querySelector('[data-overlay="menu"]')
+        ?.getBoundingClientRect();
+      const card = document
+        .querySelector('[data-git-pane="panel"] [data-measure="identity-chip"]')
+        ?.closest("[data-card]")
+        ?.getBoundingClientRect();
+      if (!menu || !card) return "not on the page";
+      return (
+        Math.abs(menu.right - card.right) <= 1 ||
+        `menu ${menu.left}-${menu.right}, card ${card.left}-${card.right}`
+      );
+    });
+  }),
   "gitm-own": mock(`${GIT},git-identity-own`, async (p) => {
     await drafted(p);
     await openMenu(p);
@@ -691,7 +721,7 @@ export const scenes = {
     await pause(p, 600);
   }),
   "gitm-panel": mock(
-    `ref,open:done,tabs:git=atlas+chat,panel:changes`,
+    PANEL,
     async (p) => {
       await p.locator('[data-git-pane="panel"]').waitFor({ timeout: 10_000 });
       await pause(p, 400);

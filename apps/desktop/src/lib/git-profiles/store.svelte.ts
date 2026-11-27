@@ -32,7 +32,13 @@ export interface RepoLike {
 }
 
 export type ProfilesDialog =
-  | { readonly kind: 'new'; readonly name: string; readonly email: string }
+  | {
+      readonly kind: 'new';
+      readonly name: string;
+      readonly email: string;
+      /** Who asked for it outside Settings (Clone) and takes the new profile. */
+      readonly made?: (id: string) => void;
+    }
   | {
       readonly kind: 'remove';
       readonly id: string;
@@ -192,11 +198,13 @@ export class GitProfilesStore {
 
   /** Creates a profile and shows it: null, or why it could not be. */
   async create(label: string, authorName: string, authorEmail: string): Promise<CommandError | null> {
+    const asked = this.dialog?.kind === 'new' ? this.dialog : null;
     const made = await this.#port().create(label, authorName, authorEmail);
     if (made.status === 'error') return made.error;
     this.profiles = [...this.profiles.filter((p) => p.id !== made.data.id), made.data];
     this.selected = made.data.id;
-    this.dialog = null;
+    if (this.dialog === asked) this.dialog = null;
+    asked?.made?.(made.data.id);
     return null;
   }
 
@@ -216,13 +224,17 @@ export class GitProfilesStore {
     return null;
   }
 
-  /** "New profile": prefilled with the first profile's author, or the repository's own. */
-  openNew(from?: { readonly name: string; readonly email: string }): void {
+  /**
+   * "New profile": prefilled with the first profile's author, or the repository's own. `made`: the
+   * new profile goes to who asked for it (Clone picks it).
+   */
+  openNew(from?: { readonly name: string; readonly email: string }, made?: (id: string) => void): void {
     const first = this.profiles[0];
     this.dialog = {
       kind: 'new',
       name: from?.name ?? first?.authorName ?? '',
       email: from?.email ?? first?.authorEmail ?? '',
+      ...(made ? { made } : {}),
     };
   }
 
@@ -334,6 +346,16 @@ export class GitProfilesStore {
   async again(repo: RepoLike): Promise<boolean> {
     const failed = this.pickFailed.get(repo.id);
     return failed ? this.setIdentity(repo, failed.choice) : false;
+  }
+
+  /**
+   * The profile a clone of `url` into a project gets unless another is picked (6.6): the only one
+   * connected to its host, else the project's, else the one picked last, else the first. Null: none,
+   * or the core could not say (the clone then asks it again).
+   */
+  async cloneProfile(projectId: string, url: string): Promise<string | null> {
+    const got = await this.#port().cloneProfile(projectId, url);
+    return got.status === 'ok' ? got.data : null;
   }
 
   // ---- Where the faces open ----
