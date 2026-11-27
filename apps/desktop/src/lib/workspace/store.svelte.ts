@@ -257,10 +257,14 @@ export const NO_DRAFTS: DraftKeeper = {
   drop: () => undefined,
 };
 
-/** How long a quit waits for what saves itself. */
-export const QUIT_FLUSH_MS = 2000;
-/** How long a quit waits for the drafts of what did not save. */
-export const QUIT_DRAFT_MS = 3000;
+/**
+ * How long a quit takes at most before the page answers the core. The core waits 3 s for that
+ * (`ANSWER_WITHIN`, src-tauri/src/quit.rs) and then ends a quit it has no question for, so what is
+ * not on disk by now is listed in the quit dialog instead.
+ */
+export const QUIT_ANSWER_MS = 2400;
+/** Of that, how long a quit waits for what saves itself; the drafts of the rest have the time left. */
+export const QUIT_FLUSH_MS = 1500;
 /** How long "Save and quit" waits for each file; one that takes longer is not saved yet. */
 export const QUIT_SAVE_MS = 8000;
 /** How often a running save is looked at meanwhile. */
@@ -517,10 +521,12 @@ export class FilesStore {
   /**
    * The app is about to quit: saves what saves itself, keeps the rest as drafts, and returns what
    * neither holds. A save that runs already is waited for, and what the user types meanwhile is
-   * saved too, at most `withinMs` in all; the drafts are written after that.
+   * saved too, at most `withinMs` in all; the drafts are written after that, until `answerMs` from
+   * the start. A draft not written by then is returned, so the quit dialog lists it.
    */
-  async flushForQuit(withinMs = QUIT_FLUSH_MS): Promise<FileDoc[]> {
-    const until = Date.now() + withinMs;
+  async flushForQuit(withinMs = QUIT_FLUSH_MS, answerMs = QUIT_ANSWER_MS): Promise<FileDoc[]> {
+    const start = Date.now();
+    const until = start + withinMs;
     const settle = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, () => Date.now() < until);
       // Not late: from then on the user decides about it.
@@ -533,7 +539,7 @@ export class FilesStore {
     }
     const left = this.dirtyDocs();
     // What was typed into a conflict view is written too, with or without files left.
-    await within(this.drafts.flush(left), QUIT_DRAFT_MS);
+    await within(this.drafts.flush(left), start + answerMs - Date.now());
     return left.filter((doc) => doc.isDirty && !this.drafts.holds(doc));
   }
 

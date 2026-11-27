@@ -14,7 +14,7 @@ import { Autosave } from './autosave';
 import { Drafts } from './drafts.svelte';
 import { type Buffer, loadDoc } from './editor/buffer';
 import { serialize } from './eol';
-import { FilesStore, type FileDoc } from './store.svelte';
+import { FilesStore, type FileDoc, QUIT_ANSWER_MS } from './store.svelte';
 import { fileStrip } from './strips';
 
 const ROOT = {
@@ -575,6 +575,24 @@ describe('a quit', () => {
     expect(await w.store.flushForQuit()).toEqual([]);
     expect(c.saved.map((s) => s.path)).toEqual(['a.rs']);
     expect([...c.drafts.values()].map((d) => d.text).sort()).toEqual(['// kept\nfn b() {}\n', 'notes']);
+  });
+
+  it('answers the core in time: what is not on disk by then is listed', async () => {
+    const c = core({ 'a.rs': 'fn a() {}\n' });
+    const w = run(true);
+    const a = await w.open(fileTab('a.rs'));
+    type(a.buffer, '// saved slowly\n');
+    const u = await w.open(untitledTab(1));
+    type(u.buffer, 'notes');
+    // The core sees nothing unsaved, so it ends the quit after 3 s without an answer.
+    expect(w.store.unsafe).toBe(0);
+    c.knobs.writeMs = 10_000;
+    c.knobs.draftMs = 10_000;
+    let left: FileDoc[] | null = null;
+    void w.store.flushForQuit().then((docs) => (left = docs));
+    await vi.advanceTimersByTimeAsync(QUIT_ANSWER_MS);
+    expect(QUIT_ANSWER_MS).toBeLessThan(3000);
+    expect(left).toEqual([a.doc, u.doc]);
   });
 
   it('lists what no draft can keep', async () => {
