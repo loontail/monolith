@@ -138,18 +138,8 @@ describe('the attachment', () => {
 
 describe('the primitives', () => {
   const ui = join(import.meta.dirname, 'components', 'ui');
-  /** The folders from before the redesign, and what only tests use. */
-  const LEFT = [
-    'alert-dialog',
-    'button',
-    'dialog',
-    'dropdown-menu',
-    'fixtures',
-    'kbd',
-    'popover',
-    'tabs',
-    'tooltip',
-  ];
+  /** What only tests use. */
+  const LEFT = ['fixtures'];
   const files = readdirSync(ui)
     .filter((name) => !LEFT.includes(name))
     .flatMap((name) => {

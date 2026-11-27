@@ -190,7 +190,7 @@ describe('text', () => {
 });
 
 describe('the primitives', () => {
-  /** The new ones; the folders of the old ones go with their last users (DS-4). */
+  /** Every one of them, and the menus. */
   const primitives = sources.filter((f) =>
     /^lib\/components\/ui\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path),
   );
@@ -198,6 +198,13 @@ describe('the primitives', () => {
   it('take their icons from ui/icons, the one place that knows lucide', () => {
     expect(primitives.length).toBeGreaterThan(40);
     expect(hits(primitives, /@lucide\/svelte[^']*/g)).toEqual([]);
+    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/icons/'));
+    expect(hits(outside, /from '@lucide\/svelte[^']*'/g)).toEqual([]);
+  });
+
+  it('are the only ones that build on bits-ui', () => {
+    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/'));
+    expect(hits(outside, /from 'bits-ui'/g)).toEqual([]);
   });
 
   it('hold no text of their own: words are props or in i18n', () => {
