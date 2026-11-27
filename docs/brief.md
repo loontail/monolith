@@ -169,6 +169,7 @@ Re-login; logout (`claude auth logout` with the profile env); rename and color; 
 - **Continue elsewhere:** copy a command that sets the profile's `CLAUDE_CONFIG_DIR` and runs `claude --resume <id>`; warn while Monolith holds the session lock.
 
 ### 5.6 History durability with retention
+*Amended on 2026-11-27 (quality round): the archive, its pass and the restore from it are not built. Monolith copies no transcript, a resume names a conversation id, and nothing purges by age ([ADR 0034](adr/0034-chats-stay-in-the-app-until-the-user-deletes-them.md)); the pin of `cleanupPeriodDays` is built.*
 - Archive the whole conversation: `<session-id>.jsonl`, the `<session-id>/` folder (`subagents/`, `tool-results/`, `workflows/`) and `file-history/<session-id>/`, into `<MONOLITH_HOME>\archive\<profile-id>\`.
 - Run the archive pass for a profile at Monolith startup (before launching any `claude` for that profile), after each session process exits, and every 15 minutes. `SessionEnd` is best-effort (1.5 s budget, no firing on a crash).
 - Pin `cleanupPeriodDays` in every per-session `--settings` file too: a repository's `.claude/settings.json` can lower it, and the CLI's startup sweep then silently deletes older transcripts.
