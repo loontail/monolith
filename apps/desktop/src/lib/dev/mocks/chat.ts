@@ -269,8 +269,11 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
   return s;
 }
 
-/** About 2,000 messages: 1,000 turns of a question, an answer, a tool and a footer. */
-export function longHistory(id: string): Script {
+/**
+ * Turns of a question, a tool, an answer and a footer: four items each (1,000 turns are about 2,000
+ * messages and 4,000 items).
+ */
+export function longHistory(id: string, turns = 1000): Script {
   const s = new Script(id);
   s.status('idle', 0);
   const topics = [
@@ -281,7 +284,7 @@ export function longHistory(id: string): Script {
     'usage limits',
     'the palette',
   ];
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < turns; i++) {
     const topic = topics[i % topics.length] ?? 'it';
     s.user(`Step ${i + 1}: look at ${topic} again and tell me what changed.`, [], 60);
     s.tool('Read', 'read', { file_path: p(`crates/monolith-core/src/m${i % 40}.rs`) }, '…', { ms: 40 });
@@ -393,6 +396,8 @@ export const chat: MockArea = {
   flags: {
     demo: 'm1 has a long, rich history (every kind of row)',
     long: 'm1 has about 2,000 messages',
+    'long-5k': 'm1 has 5,000 items (chat.md 2.22: it opens under 150 ms of script)',
+    'long-10k': 'm1 has 10,000 items (brief 11: it scrolls at 60 fps)',
     working: 'm1 streams a reply (slowly) when opened',
     'stop-hangs': 'an interrupt is taken, but the turn does not end (Stop now after 8 s)',
     starting: 'm1 has just started (no init event yet)',
@@ -415,7 +420,9 @@ export const chat: MockArea = {
       m1.record(new Script('m1-start').add('processStarted', { pid: 4242 }, 0).status('starting'));
     } else {
       m1.record(initScript('m1', catalog));
-      if (f.has('long') || f.has('perf')) m1.record(longHistory('m1'));
+      if (f.has('long-10k')) m1.record(longHistory('m1', 2500));
+      else if (f.has('long-5k')) m1.record(longHistory('m1', 1250));
+      else if (f.has('long') || f.has('perf')) m1.record(longHistory('m1'));
       else
         m1.record(
           demoHistory('m1', {
