@@ -1,9 +1,6 @@
 <script lang="ts" module>
   import type { FileVersion } from '$lib/ipc/bindings';
 
-  /** What was typed into a conflict and not marked resolved, for this run: by checkout and path. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when a view comes, never rendered
-  const unsaved = new Map<string, { text: string; version: string }>();
   const versionOf = (v: FileVersion | null | undefined): string =>
     v ? `${v.size}:${v.mtimeMs}:${v.sha256 ?? v.tag}` : '';
 </script>
@@ -12,7 +9,8 @@
   // A file in conflict (docs/design/redesign/git.md 2.10): its text with every block of markers as a card
   // of its two sides, or, for a file without markers, one sentence and the two ways out. Mark resolved
   // writes the text (checked against the version that was read) and stages it. In the Git tab it has
-  // its own header; the file tab brings its own.
+  // its own header; the file tab brings its own. What is typed and not marked resolved is kept as a
+  // draft (lib/git/conflict/kept.ts) and comes back while the file is the same.
   import { indentUnit, syntaxHighlighting } from '@codemirror/language';
   import { history, historyKeymap, defaultKeymap, redo } from '@codemirror/commands';
   import { EditorState, Prec, StateEffect } from '@codemirror/state';
@@ -33,6 +31,7 @@
     takeBlock,
     type CardHost,
   } from '$lib/git/conflict/editor';
+  import { conflictKeeper, type ConflictPlace } from '$lib/git/conflict/kept';
   import { eolOf, splitLines } from '$lib/git/conflict/markers';
   import { errorOf } from '$lib/git/errors';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -47,6 +46,8 @@
     repoId: string;
     /** The file's path in the repository. */
     path: string;
+    /** The project of the file's tab; else the one that lists the checkout. */
+    project?: string | null;
     /** The Git tab's header: back, the name, the folder and the way between conflicts. */
     header?: boolean;
     visible?: boolean;
@@ -56,7 +57,7 @@
     onresolved?: () => void;
   }
 
-  let { repoId, path, header = false, visible = true, onclose, onresolved }: Props = $props();
+  let { repoId, path, project = null, header = false, visible = true, onclose, onresolved }: Props = $props();
   const t = i18n.t;
   const LATE_MS = 150;
 
@@ -71,9 +72,16 @@
   let busy = $state(false);
   /** Marked resolved: what the view holds was written, nothing of it is kept. */
   let resolved = false;
+  /** What was typed into this read of the file and not resolved, while it is not the file's text. */
+  let typed: string | null = null;
   let turn = 0;
   /** The checkout's read the conflict was read after. */
   let seen = -1;
+
+  /** Whose text is kept: the checkout's folder and the file's path in it. */
+  let owner = $derived<ConflictPlace | null>(
+    repo ? { project: project ?? git.projectOf(repoId), folder: repo.view.path, path } : null,
+  );
 
   /** The same file as it was read: what the editor holds of it stays. */
   const same = (a: ConflictView, b: ConflictView) =>
@@ -98,14 +106,21 @@
       if (r.status === 'ok') {
         if (!read || !same(read, r.data)) {
           // Another text on disk: what was typed into the last one is not this file's any more.
-          if (read) unsaved.delete(key);
+          if (read) forget();
+          // The first read: what was typed over this version before (this run, or a draft).
+          const at = untrack(() => owner);
+          const version = r.data.version;
+          const kept =
+            !read && at && version && r.data.text !== null ? await conflictKeeper().find(at, version) : null;
+          if (mine !== turn) return;
+          typed = kept;
           read = r.data;
         }
         error = null;
       } else if (following && r.error.code === 'gone') {
         // Resolved elsewhere (the row's menu, a terminal): the next one, or back.
         resolved = true;
-        unsaved.delete(key);
+        forget();
         onresolved?.();
       } else if (r.error.code !== 'cancelled') error = r.error;
     } catch (e) {
@@ -122,6 +137,7 @@
       read = null;
       error = null;
       resolved = false;
+      typed = null;
       seen = repo?.version ?? -1;
       void load();
     });
@@ -140,7 +156,6 @@
     });
   });
 
-  let key = $derived(`${repoId}|${path}`);
   let place = $derived(split(path));
   let names = $derived({ current: read?.current.label ?? '', incoming: read?.incoming.label ?? '' });
 
@@ -204,7 +219,9 @@
           { key: 'Mod-Shift-z', run: redo, preventDefault: true },
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) left = u.state.field(blocksField).length;
+          if (!u.docChanged) return;
+          left = u.state.field(blocksField).length;
+          keepTyped(u.state.sliceDoc());
         }),
         darkExtension(),
         textTheme,
@@ -222,41 +239,46 @@
     return editor;
   }
 
-  /** The file the editor holds: what it was read as. */
-  let holds: { key: string; version: string; text: string } | null = null;
-
-  /** What was typed into the editor stays for this run (FE's draft), unless it was written. */
-  function keep(): void {
-    if (view && holds && !resolved) {
-      const text = view.state.sliceDoc();
-      if (text !== holds.text) unsaved.set(holds.key, { text, version: holds.version });
-      else unsaved.delete(holds.key);
-    }
-    view?.destroy();
-    view = null;
-    holds = null;
+  /**
+   * What is typed goes to the keeper at once (FE's draft: written half a second later, and by a
+   * quit), in the file's own line breaks; the file's own text again keeps nothing.
+   */
+  function keepTyped(text: string): void {
+    const shown = read;
+    if (resolved || !shown || shown.text === null) return;
+    typed = text === shown.text ? null : text;
+    if (owner && shown.version)
+      conflictKeeper().keep(owner, { text, version: shown.version, encoding: shown.encoding }, shown.text);
   }
 
-  /** The text of the last read; what the user typed meanwhile, when it is of the same version. */
+  /** Resolved, or another text on disk: nothing of what was typed is kept. */
+  function forget(): void {
+    typed = null;
+    if (owner) conflictKeeper().drop(owner);
+  }
+
+  /** The editor goes; what was typed into it is with the keeper already. */
+  function close(): void {
+    view?.destroy();
+    view = null;
+  }
+
+  /** The text of the last read; what the user typed over the same version, when there is any. */
   $effect(() => {
     const shown = read;
     const at = host;
     const on = editing;
     untrack(() => {
       if (!on || !shown || shown.text === null || !at) {
-        if (!on) keep();
+        if (!on) close();
         return;
       }
-      const version = versionOf(shown.version);
-      const kept = unsaved.get(key);
-      const text = kept && kept.version === version ? kept.text : shown.text;
       view?.destroy();
-      view = make(text);
-      holds = { key, version, text: shown.text };
+      view = make(typed ?? shown.text);
     });
   });
 
-  onMount(() => () => keep());
+  onMount(() => () => close());
 
   // The cards are as wide as what is seen of the text, after its numbers, wherever a long line scrolls it.
   $effect(() => {
@@ -293,11 +315,11 @@
       });
       if (result?.kind === 'done') {
         resolved = true;
-        unsaved.delete(key);
+        forget();
         onresolved?.();
       } else if (result?.kind === 'failed' && result.failure.code === 'stale') {
         // The file changed on disk: what is there now is shown.
-        unsaved.delete(key);
+        forget();
         await load();
       }
     } finally {
@@ -312,7 +334,7 @@
       const result = await repo.act({ op: 'resolve', path, how: { kind: how } });
       if (result?.kind === 'done') {
         resolved = true;
-        unsaved.delete(key);
+        forget();
         onresolved?.();
       }
     } finally {

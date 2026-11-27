@@ -12,7 +12,7 @@ import type { FileDoc, FilesStore } from '$lib/workspace/store.svelte';
 
 export interface QuitDeps {
   readonly rt: () => Runtime;
-  readonly files: Pick<FilesStore, 'dirtyDocs' | 'flushForQuit' | 'holdAutosave' | 'saved' | 'saveForQuit'>;
+  readonly files: Pick<FilesStore, 'unsafeDocs' | 'flushForQuit' | 'holdAutosave' | 'saved' | 'saveForQuit'>;
   /** A quit that asked nothing did not work. */
   failed(reason: string): void;
 }
@@ -70,7 +70,7 @@ export class QuitStore {
     }
     const turn = ++this.#turn;
     // The files of an open question wait for its answer.
-    const docs = this.prompt ? this.#deps.files.dirtyDocs() : await this.#flush();
+    const docs = this.prompt ? this.#deps.files.unsafeDocs() : await this.#flush();
     // A later quit, or an answer, came meanwhile.
     if (turn !== this.#turn) return;
     if (sessions.length === 0 && docs.length === 0) {
@@ -129,7 +129,7 @@ export class QuitStore {
     try {
       return await this.#deps.files.flushForQuit();
     } catch {
-      return this.#deps.files.dirtyDocs();
+      return this.#deps.files.unsafeDocs();
     }
   }
 

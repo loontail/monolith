@@ -16,6 +16,7 @@ import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } fr
 import { type Buffer, loadDoc } from '$lib/workspace/editor/buffer';
 import { openFind } from '$lib/workspace/editor/find';
 import { findWords } from '$lib/workspace/editor/findWords.svelte';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import CodeEditor from './CodeEditor.svelte';
@@ -118,6 +119,91 @@ describe('a strip’s Close tab', () => {
   });
 });
 
+describe('a strip’s Overwrite', () => {
+  it('is the user’s own save: a guarded file with the read-only attribute is written, and stays guarded', async () => {
+    const writes: { overwrite: boolean; guardedOk: boolean }[] = [];
+    const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
+    const version = { size: 3, mtimeMs: 1, tag: 't1', sha256: null };
+    const meta = {
+      encoding: 'UTF-8',
+      source: 'utf8',
+      bom: false,
+      eol: 'lf',
+      finalNewline: true,
+      lossy: false,
+    };
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ok([ROOT]),
+      watchRoot: async () => 1,
+      wsUnwatch: async () => ok(null),
+      fsOpenText: async () => ok(openedTextBody({ text: '{}\n', meta, version, access: 'guarded' } as never)),
+      fsWriteText: async (_root, _path, _text, _encoding, _expected, overwrite, guardedOk) => {
+        writes.push({ overwrite, guardedOk });
+        if (!overwrite)
+          return { status: 'error', error: { kind: 'refused', code: 'readOnly', message: '' } } as never;
+        return ok({ ...version, tag: 't2' });
+      },
+    } as WorkspaceApi);
+    const { tab, doc } = await tabOf('.mcp.json');
+    const buffer = doc.buffer as Buffer;
+    buffer.apply({ changes: { from: 0, insert: ' ' }, userEvent: 'input.type' });
+    // Ctrl+S meets the attribute.
+    expect(await buffer.save({ format: true, byUser: true })).toBe('readOnly');
+    show(FileStrip, { tab, doc, mode: 'edit' });
+    await settle();
+    expect($('[data-file-strip]').dataset.fileStrip).toBe('readOnly');
+    await click('[data-strip-do="overwrite"]');
+    await settle();
+    expect(writes).toEqual([
+      { overwrite: false, guardedOk: true },
+      { overwrite: true, guardedOk: true },
+    ]);
+    expect([doc.isDirty, doc.askOverwrite, doc.access, doc.guarded]).toEqual([false, false, 'guarded', true]);
+    expect($('[data-file-strip]').dataset.fileStrip, 'strip 7 again').toBe('guarded');
+  });
+});
+
+describe('an unsaved new file', () => {
+  it('has the caret as it opens, and keeps it in Edit when Ctrl+S makes it a Markdown file', async () => {
+    const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
+    const version = { size: 6, mtimeMs: 1, tag: 't1', sha256: null };
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ok([ROOT]),
+      watchRoot: async () => 1,
+      wsUnwatch: async () => ok(null),
+      draftList: async () => ok([]),
+      draftPut: async (put) => ok({ id: '0000000000000001', savedAt: 1, of: put.of, bytes: 1 }),
+      draftDelete: async () => ok(null),
+      wsSaveAs: async () => ok({ root: ROOT, path: 'notes.md', version }),
+    } as WorkspaceApi);
+    const content = () => document.querySelector('[data-file-tab] .cm-content');
+    // As the + menu's New file opens it.
+    const tab = layout.openUntitled('p1', 'notes.md');
+    editorFocus.request(tab.id);
+    mountOf(FileTab, { tab, visible: true });
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    await settle();
+    expect(document.activeElement).toBe(content());
+    const doc = files.get(tab.id) as FileDoc;
+    (doc.buffer as Buffer).apply({ changes: { from: 0, insert: '# Plan' }, userEvent: 'input.type' });
+    await press('s', { code: 'KeyS', ctrlKey: true });
+    const id = targetId('file', target('notes.md'));
+    await vi.waitFor(() => expect(doc.key).toBe(id));
+    expect(layout.tabs.find((t) => t.id === id)?.mode).toBe('edit');
+    // The strip shows the tab again under its new id.
+    await cleanup();
+    mountOf(FileTab, { tab: layout.tabs.find((t) => t.id === id) as TabRef, visible: true });
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    await settle();
+    expect([$('[data-file-tab]').dataset.fileMode, document.activeElement === content()]).toEqual([
+      'edit',
+      true,
+    ]);
+  });
+});
+
 describe('the popover of a file', () => {
   it('goes to a line without typing a line break into the text', async () => {
     const { tab, doc } = await tabOf('src/a.rs');
@@ -193,6 +279,39 @@ describe('the find bar', () => {
     await settle();
     expect(document.activeElement).toBe(field());
     findWords.text = '';
+  });
+});
+
+describe('the tab of a file', () => {
+  it('keeps its one watch of the project’s Git while what Git reads changes', async () => {
+    const calls = { watch: 0, unwatch: 0 };
+    useGitApi(
+      fakeGitApi({
+        gitWatch: () => gitOk(++calls.watch),
+        gitUnwatch: () => {
+          calls.unwatch++;
+          return gitOk(null);
+        },
+      }),
+    );
+    // An effect that followed what Git reads would attach again and again without end (and the
+    // window would stop answering): the twentieth attach ends the case instead.
+    const attach = git.attach.bind(git);
+    let attaches = 0;
+    vi.spyOn(git, 'attach').mockImplementation((id, need) => {
+      if (++attaches > 20) throw new Error('the tab attaches without end');
+      return attach(id, need);
+    });
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    mountOf(FileTab, { tab, visible: true });
+    await settle();
+    const before = { ...calls };
+    expect(before.watch - before.unwatch, 'the tab watches').toBe(1);
+    // The list is read again: the tab neither lets its watch go nor starts another.
+    await git.rescan('p1');
+    await settle();
+    expect(calls).toEqual(before);
   });
 });
 

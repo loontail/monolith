@@ -1,11 +1,12 @@
-// The app's open-files store, wired to the sessions store and the tab strip.
+// The app's open-files store, wired to the sessions store, the tab strip and the drafts.
 
+import { useConflictKeeper } from '$lib/git/conflict/kept';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import { layout, sessions, settings } from '$lib/stores';
+import { app, layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
+import { Drafts } from './drafts.svelte';
 import { followAutosave } from './saving.svelte';
 import { type FileDoc, FilesStore } from './store.svelte';
-import { UntitledTexts } from './untitled.svelte';
 
 function chatLike(s: LiveSession) {
   return {
@@ -20,34 +21,35 @@ export const files: FilesStore = new FilesStore({
   chats: () => [...sessions.live.values()].map(chatLike),
 });
 
-function storage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+/** Reads a doc's file and its draft in the editor's chunk. */
+function load(doc: FileDoc): Promise<void> {
+  return import('./editor/buffer').then(({ loadDoc }) => loadDoc(doc, files));
 }
 
-/** Unsaved new files. */
-export const untitled: UntitledTexts = new UntitledTexts(storage(), (ids) => layout.forceClose(ids));
+/** The edits no save holds, kept until they are saved or discarded (files-editor.md 2.13). */
+export const drafts: Drafts = new Drafts(files, {
+  tabs: () => layout.tabs,
+  open: (tab) => layout.open(tab, { keep: true, background: true }),
+  untitled: (projectId, name) => layout.openUntitled(projectId, name, { background: true }),
+  knowsChat: (id) => app.chat(id) !== undefined,
+  load,
+});
+files.drafts = drafts;
+drafts.follow();
+// What is typed into a conflict view is one of them (git.md 2.10).
+useConflictKeeper(drafts.conflicts);
 
 // The tab strip asks before it closes a file with unsaved edits, and says when one closed.
 layout.closeHooks = {
-  hold: (tabs) => [...files.hold(tabs), ...untitled.hold(tabs)],
-  closed: (tabs) => {
-    files.closed(tabs);
-    untitled.forget(tabs.filter((tab) => tab.untitled !== undefined).map((tab) => tab.id));
-  },
-  dirty: (id) => files.isDirty(id) || untitled.isDirty(id),
+  hold: (tabs) => files.hold(tabs),
+  closed: (tabs) => files.closed(tabs),
+  dirty: (id) => files.isDirty(id),
 };
 files.closeNow = (ids) => layout.forceClose(ids);
 followAutosave(files, () => settings.get('editor.autosave'));
 
 // The window lost focus: what may autosave, saves (L11).
-if (typeof window !== 'undefined') {
-  window.addEventListener('blur', () => files.flushAll());
-  window.addEventListener('pagehide', () => untitled.flush());
-}
+if (typeof window !== 'undefined') window.addEventListener('blur', () => files.flushAll());
 
 /**
  * Reads a file again, in another encoding when one is named; never over unsaved edits. The editor's

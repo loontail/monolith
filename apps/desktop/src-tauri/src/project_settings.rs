@@ -8,7 +8,7 @@
 //! - **Locate**: the project keeps its id and with it its chats; what the new folder runs was never
 //!   looked at, so its trust is gone (trust.rs [`forget`](crate::trust::forget)).
 //! - **Remove**: only Monolith's records go, never the folder. Its chats go with it when the dialog
-//!   that says so was answered.
+//!   that says so was answered, and its drafts of unsaved text always.
 //!
 //! Neither happens while a chat of the project runs, as a quit has it (quit.rs): it would lose work.
 //! A process that only waits for the next message is ended.
@@ -30,6 +30,7 @@ use crate::runtime::{CommandError, Runtime};
 use crate::sessions::LiveSession;
 use crate::store::StoreHandle;
 use crate::trust::TrustSummary;
+use crate::workspace::drafts::Drafts;
 
 /// The most folders a project gives its chats (a launch passes at most 32, the chat's own among
 /// them).
@@ -382,18 +383,25 @@ fn running_in(rt: &Runtime, id: &ProjectId) -> Result<u32, CommandError> {
 
 /// Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 /// dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
-/// removed (`chatsRunning`).
+/// removed (`chatsRunning`). Its drafts of unsaved text go with it (files-editor.md 6.2).
 #[tauri::command]
 #[specta::specta]
 pub async fn project_remove(
     rt: State<'_, Arc<Runtime>>,
     lsp: State<'_, Arc<LspState>>,
     git: State<'_, Arc<GitView>>,
+    drafts: State<'_, Arc<Drafts>>,
     project_id: ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
     remove(&rt, &lsp, &project_id, delete_chats).await?;
     git.forget_project(&project_id);
+    let drafts = Arc::clone(&drafts);
+    let forgotten = blocking(move || Ok(drafts.forget_project(&project_id))).await?;
+    // The project is gone either way: the core's next list of drafts deletes what is left.
+    if let Err(code) = forgotten {
+        tracing::warn!(code = code.as_str(), "the drafts of a removed project were not all deleted");
+    }
     Ok(())
 }
 

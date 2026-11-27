@@ -384,11 +384,13 @@ export class LayoutStore {
     else if (!inBrowser) open();
   }
 
-  /** An unsaved new file of the project (files-editor.md 2.13). */
-  openUntitled(projectId: ProjectId, name = ''): void {
+  /** An unsaved new file of the project (files-editor.md 2.13): its tab, as it is opened. */
+  openUntitled(projectId: ProjectId, name = '', o: { background?: boolean } = {}): TabRef {
     const numbers = [...this.#strip.open, ...this.#strip.closed].map((t) => t.untitled ?? 0);
     const n = Math.max(0, ...numbers) + 1;
-    this.open({ id: untitledId(n), kind: 'file', title: name, projectId, untitled: n }, { keep: true });
+    const tab: TabRef = { id: untitledId(n), kind: 'file', title: name, projectId, untitled: n };
+    this.open(tab, { keep: true, background: o.background });
+    return this.#strip.open.find((t) => t.id === tab.id) ?? tab;
   }
 
   /** A read-only document of a chat, such as its plan. */

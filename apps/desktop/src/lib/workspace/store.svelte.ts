@@ -5,8 +5,12 @@
 // tab strip reads it.
 //
 // Also here: one watcher per root that has open files or a tree on screen (`ws_watch`), autosave
-// (L11), the close guard for tabs with unsaved edits, and the agents' writes in flight (read from
-// the sessions store; nothing is sent to a chat, C4).
+// (L11), the close guard for tabs with unsaved edits, the agents' writes in flight (read from the
+// sessions store; nothing is sent to a chat, C4), and what a quit leaves: what may save itself is
+// saved, the rest is kept as a draft (`DraftKeeper`, drafts.svelte.ts; files-editor.md 2.13).
+//
+// An unsaved new file (`file:untitled:<n>`) is a `FileDoc` too, without a root until the user
+// saves it into a folder of its project.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type {
@@ -20,6 +24,7 @@ import type {
   WsScope,
 } from '$lib/ipc/bindings';
 import { pathKey, type TabRef, type TabTarget } from '$lib/layout/strip';
+import { untitledName } from '$lib/layout/title';
 import { workspace } from '$lib/workspace';
 import { type ChatLike, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
@@ -39,6 +44,11 @@ export interface SaveOptions {
   /** The user agreed to write over the read-only attribute. */
   overwriteReadOnly?: boolean;
   /**
+   * The user's own save of this file (Ctrl+S, a Save they clicked): a guarded file is written
+   * too, and an unsaved new file asks for its place. Autosave and a quit never pass it.
+   */
+  byUser?: boolean;
+  /**
    * Format on save first, where it is on: the user's own Ctrl+S and Save All, and the save when the
    * focus leaves the file, never the autosave of a pause.
    */
@@ -56,10 +66,12 @@ export interface BufferHandle {
   outline?(): OutlineItem[];
   /** Its file has another name or place; its tab had the id `oldKey`. */
   renamed?(oldKey: string): void;
+  /** The text as a draft keeps it. */
+  kept?(): KeptText | null;
   /** The text, `\n` between lines (find in files searches it in place of the disk's). */
   text?(): string;
-  /** The disk's version the text was read at or last saved as. */
-  diskVersion?(): FileVersion;
+  /** The disk's version the text was read at or last saved as; none for a text without a file. */
+  diskVersion?(): FileVersion | null;
   /** The selection when it is one range on one line (find in files takes it as its text). */
   selection?(): string;
   /**
@@ -81,10 +93,24 @@ export interface CursorInfo {
   selected: number;
 }
 
+/** A draft of the file's edits (drafts.svelte.ts): its id, and whether it came back from last time. */
+export interface DraftMark {
+  id: string;
+  restored: boolean;
+}
+
 export class FileDoc implements AutosaveTarget {
   /** Its tab's id (it changes when the file is renamed). */
   key: string;
   target = $state.raw<TabTarget>({ scope: { kind: 'project', id: '' } as WsScope, base: '', path: '' });
+  /** An unsaved new file's number; null for a file of a root. */
+  untitled = $state<number | null>(null);
+  /** An unsaved new file's tab name: the name it is suggested to get ('' for none). */
+  title = $state('');
+  /** The project the file belongs to (an unsaved new file is saved into it). */
+  projectId = $state('');
+  /** The draft that holds its edits, while one does. */
+  draft = $state.raw<DraftMark | null>(null);
   root = $state.raw<RootInfo | null>(null);
   status = $state<DocStatus>('loading');
   /** What the disk says of the file, when it was asked. */
@@ -141,25 +167,37 @@ export class FileDoc implements AutosaveTarget {
   constructor(key: string, target: TabTarget, store: FilesStore) {
     this.key = key;
     this.target = target;
+    this.projectId = target.scope.kind === 'project' ? target.scope.id : '';
     this.#store = store;
   }
 
-  /** The file's absolute path, as Windows shows it. */
+  /** The file's absolute path, as Windows shows it ('' for an unsaved new file). */
   get path(): string {
+    if (this.untitled !== null) return '';
     return joinPath(this.root?.path ?? this.target.base, this.target.path);
   }
 
-  /** A picked file is its own root: its name is the last part of that. */
+  /**
+   * A picked file is its own root: its name is the last part of that. An unsaved new file's is
+   * the name it is suggested to get, else "Untitled".
+   */
   get name(): string {
+    if (this.untitled !== null) return this.title || untitledName(this.untitled);
     return (this.target.path || this.target.base).split(/[\\/]/u).pop() ?? this.target.path;
   }
 
-  /** Saves write here (the read-only attribute only asks first). */
+  /** Agents read it as they start: only the user's own save writes it (2.13). */
+  get guarded(): boolean {
+    return this.access === 'guarded';
+  }
+
+  /** Saves write here (the read-only attribute only asks first; a guarded file, the user's save). */
   get writable(): boolean {
+    if (this.untitled !== null) return this.status === 'ready';
     return (
       this.status === 'ready' &&
       !this.lossy &&
-      (this.access === 'writable' || this.access === 'readOnlyAttribute') &&
+      (this.access === 'writable' || this.access === 'readOnlyAttribute' || this.access === 'guarded') &&
       !(this.root?.readOnly ?? false)
     );
   }
@@ -169,11 +207,15 @@ export class FileDoc implements AutosaveTarget {
   }
 
   blocker(): AutosaveBlock | null {
+    if (this.untitled !== null) return 'untitled';
     if (!this.writable) return 'readOnly';
     if (this.conflict) return 'conflict';
     if (this.askOverwrite) return 'readOnly';
     if (this.saving) return 'saving';
     if (this.saveError) return 'failed';
+    if (this.guarded) return 'guarded';
+    if (this.draft?.restored) return 'restored';
+    if (!this.#store.autosave.enabled) return 'off';
     if (this.#store.agentWriting(this.path)) return 'agent';
     return null;
   }
@@ -183,8 +225,62 @@ export class FileDoc implements AutosaveTarget {
   }
 }
 
-/** How long a quit waits for what saves itself. */
-export const QUIT_FLUSH_MS = 2000;
+/**
+ * What keeps the edits no save holds (drafts.svelte.ts). The store asks it at a quit and when a
+ * tab goes; the tests' stand-in keeps nothing.
+ */
+export interface DraftKeeper {
+  /** Last time's drafts are known (a buffer that loaded before would miss its draft). */
+  readonly ready: Promise<void>;
+  /** Last time's draft of a doc that is being read, with its text. */
+  find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null>;
+  /** That draft is the doc's now (`restored`: its edits came back over the file as it is). */
+  claim(doc: FileDoc, id: string, restored: boolean): void;
+  /** Its file cannot take that draft's edits now: they come back as an unsaved new file. */
+  rehome(doc: FileDoc, draft: { id: string; kept: KeptText }): Promise<void>;
+  /** The doc's file was renamed or moved: its draft names the new place. */
+  moved(doc: FileDoc): void;
+  /** Writes the drafts of `docs`, and the conflict views' texts, now, and waits for them. */
+  flush(docs: readonly FileDoc[]): Promise<void>;
+  /** A draft holds the doc's text as it is now. */
+  holds(doc: FileDoc): boolean;
+  /** No draft of the doc failed: a quit would keep its text. */
+  canHold(doc: FileDoc): boolean;
+  /** The doc's edits are saved or discarded, or its tab closed: its draft goes. */
+  drop(doc: FileDoc): void;
+}
+
+/** What a draft keeps of a text. */
+export interface KeptText {
+  /** The text as it is saved (each line with its own break). */
+  text: string;
+  encoding: string;
+  bom: boolean;
+  /** The version of the file the edits were made on (none for an unsaved new file). */
+  baseVersion: FileVersion | null;
+}
+
+/** Keeps nothing (tests, and the store before the app wires its drafts). */
+export const NO_DRAFTS: DraftKeeper = {
+  ready: Promise.resolve(),
+  find: async () => null,
+  claim: () => undefined,
+  rehome: async () => undefined,
+  moved: () => undefined,
+  flush: async () => undefined,
+  holds: () => false,
+  canHold: () => false,
+  drop: () => undefined,
+};
+
+/**
+ * How long a quit takes at most before the page answers the core. The core waits 3 s for that
+ * (`ANSWER_WITHIN`, src-tauri/src/quit.rs) and then ends a quit it has no question for, so what is
+ * not on disk by now is listed in the quit dialog instead.
+ */
+export const QUIT_ANSWER_MS = 2400;
+/** Of that, how long a quit waits for what saves itself; the drafts of the rest have the time left. */
+export const QUIT_FLUSH_MS = 1500;
 /** How long "Save and quit" waits for each file; one that takes longer is not saved yet. */
 export const QUIT_SAVE_MS = 8000;
 /** How often a running save is looked at meanwhile. */
@@ -219,6 +315,8 @@ export class FilesStore {
   prompt = $state.raw<{ docs: FileDoc[]; tabs: TabRef[] } | null>(null);
   /** Closes tabs the guard held back, once their files are saved or discarded. */
   closeNow: ((ids: string[]) => void) | null = null;
+  /** What keeps the edits no save holds (files.ts wires the drafts). */
+  drafts: DraftKeeper = NO_DRAFTS;
   #deps: FilesDeps;
   // Bookkeeping, not state: nothing reads these reactively.
   /* eslint-disable svelte/prefer-svelte-reactivity */
@@ -233,14 +331,20 @@ export class FilesStore {
     this.autosave = autosave;
   }
 
-  /** The open file of a tab, created on first use. */
+  /** The open file of a tab, created on first use; an unsaved new file's too. */
   open(tab: TabRef): FileDoc | null {
-    if (tab.kind !== 'file' || !tab.target) return null;
+    if (tab.kind !== 'file') return null;
+    const untitled = tab.untitled ?? null;
+    if (!tab.target && (untitled === null || !tab.projectId)) return null;
     let doc = this.docs.get(tab.id);
     if (!doc) {
-      doc = new FileDoc(tab.id, tab.target, this);
+      const scope: WsScope = { kind: 'project', id: tab.projectId ?? '' };
+      doc = new FileDoc(tab.id, tab.target ?? { scope, base: '', path: '' }, this);
+      doc.untitled = untitled;
+      if (tab.projectId) doc.projectId = tab.projectId;
       this.docs.set(tab.id, doc);
     }
+    if (doc.untitled !== null) doc.title = tab.title;
     return doc;
   }
 
@@ -259,11 +363,12 @@ export class FilesStore {
     return this.docs.get(key)?.isDirty ?? false;
   }
 
-  /** The tab's file is gone (its tab closed). */
+  /** The tab's file is gone (its tab closed): so are its edits, and their draft. */
   release(key: string): void {
     const doc = this.docs.get(key);
     if (!doc) return;
     this.autosave.cancel(key);
+    this.drafts.drop(doc);
     doc.buffer?.dispose();
     doc.buffer = null;
     this.docs.delete(key);
@@ -306,8 +411,9 @@ export class FilesStore {
     doc.key = tab.id;
     doc.target = tab.target;
     this.docs.set(tab.id, doc);
-    // What was about to save still does, under the new name.
+    // What was about to save still does, under the new name; its draft names that too.
     if (saves) this.autosave.edited(doc);
+    this.drafts.moved(doc);
     doc.buffer?.renamed?.(oldKey);
   }
 
@@ -414,30 +520,43 @@ export class FilesStore {
     await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ format: true }))));
   }
 
-  /** Files whose edits no save holds: a quit asks about them. */
+  /** Files with edits that neither a save nor a draft would hold if the app quit now. */
+  unsafeDocs(): FileDoc[] {
+    return this.dirtyDocs().filter((doc) => !this.#savesItself(doc) && !this.drafts.canHold(doc));
+  }
+
+  /** How many (a quit asks nothing, and shows no window, while there are none). */
   get unsafe(): number {
-    return this.dirtyDocs().length;
+    return this.unsafeDocs().length;
+  }
+
+  #savesItself(doc: FileDoc): boolean {
+    return [null, 'saving'].includes(doc.blocker());
   }
 
   /**
-   * The app is about to quit: saves what saves itself and returns what is left. A save that runs
-   * already is waited for, and what the user types meanwhile is saved too, at most `withinMs` in all.
+   * The app is about to quit: saves what saves itself, keeps the rest as drafts, and returns what
+   * neither holds. A save that runs already is waited for, and what the user types meanwhile is
+   * saved too, at most `withinMs` in all; the drafts are written after that, until `answerMs` from
+   * the start. A draft not written by then is returned, so the quit dialog lists it.
    */
-  async flushForQuit(withinMs = QUIT_FLUSH_MS): Promise<FileDoc[]> {
-    const until = Date.now() + withinMs;
+  async flushForQuit(withinMs = QUIT_FLUSH_MS, answerMs = QUIT_ANSWER_MS): Promise<FileDoc[]> {
+    const start = Date.now();
+    const until = start + withinMs;
     const settle = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, () => Date.now() < until);
       // Not late: from then on the user decides about it.
       if (doc.isDirty && Date.now() < until && doc.blocker() === null) await doc.save();
     };
-    const saves = (doc: FileDoc) => [null, 'saving'].includes(doc.blocker());
-    if (this.autosave.enabled)
-      for (let pass = 0; pass < 4 && Date.now() < until; pass++) {
-        const docs = this.dirtyDocs().filter(saves);
-        if (docs.length === 0) break;
-        await within(Promise.allSettled(docs.map(settle)), until - Date.now());
-      }
-    return this.dirtyDocs();
+    for (let pass = 0; pass < 4 && Date.now() < until; pass++) {
+      const docs = this.dirtyDocs().filter((doc) => this.#savesItself(doc));
+      if (docs.length === 0) break;
+      await within(Promise.allSettled(docs.map(settle)), until - Date.now());
+    }
+    const left = this.dirtyDocs();
+    // What was typed into a conflict view is written too, with or without files left.
+    await within(this.drafts.flush(left), start + answerMs - Date.now());
+    return left.filter((doc) => doc.isDirty && !this.drafts.holds(doc));
   }
 
   /**
@@ -451,8 +570,10 @@ export class FilesStore {
     const wanted = () => Date.now() < until;
     const save = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, wanted);
-      // A conflict is decided in the file, where both texts show, never by a save from here.
-      if (doc.isDirty && !doc.conflict && wanted()) await doc.buffer?.save({ format: true, wanted });
+      // A conflict is decided in the file, where both texts show, never by a save from here; an
+      // unsaved new file needs a place that only the user can pick, in its tab.
+      if (doc.isDirty && !doc.conflict && doc.untitled === null && wanted())
+        await doc.buffer?.save({ format: true, byUser: true, wanted });
     };
     await Promise.all(docs.map((doc) => within(save(doc), withinMs)));
     return docs.filter((doc) => doc.isDirty);
@@ -498,7 +619,8 @@ export class FilesStore {
 
   /**
    * The tab strip is closing `tabs`: returns the ids to hold back. A dirty file that may save
-   * itself now is saved first and then closed; the others ask the user.
+   * itself now is saved first and then closed; the others (autosave off or blocked, an unsaved
+   * new file with text) ask the user.
    */
   hold(tabs: readonly TabRef[]): string[] {
     const dirty = tabs.flatMap((t) => {
@@ -515,7 +637,8 @@ export class FilesStore {
     const close: string[] = [];
     await Promise.all(
       dirty.map(async (d) => {
-        const saves = this.autosave.enabled && d.doc.blocker() === null;
+        // Autosave off blocks it too ('off').
+        const saves = d.doc.blocker() === null;
         if (saves && (await d.doc.save(true)) === 'saved' && !d.doc.isDirty) close.push(d.tab.id);
         else ask.push(d);
       }),
@@ -538,7 +661,9 @@ export class FilesStore {
       const tab = prompt.tabs[i];
       if (!tab) continue;
       if (doc.conflict) continue;
-      if ((await doc.buffer?.save({ format: true })) === 'saved' && !doc.isDirty) closable.push(tab.id);
+      const saved = await doc.buffer?.save({ format: true, byUser: true });
+      // An unsaved new file's tab is its file's now, under the file's id.
+      if (saved === 'saved' && !doc.isDirty) closable.push(doc.key);
     }
     if (closable.length) this.closeNow?.(closable);
   }

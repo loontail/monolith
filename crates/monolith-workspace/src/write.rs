@@ -11,8 +11,11 @@
 //!   no request reaches a share; a mount point of a local volume is the one exception. A
 //!   link below the root refuses the write too, even where the read guard lets reads
 //!   through (`FileAccess::Linked`).
-//! - **View-only files** (`.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`,
-//!   managed settings) change what Claude runs: Rust refuses every write to them.
+//! - **Guarded and managed files.** Agents read `.mcp.json`, `.claude/settings.json` and
+//!   `.claude/settings.local.json` as they start: only the user's own save writes them
+//!   ([`Workspace::save_text`] with `guarded_ok`, over the version the editor read), never a
+//!   new file, a move, a copy, a delete, replace in files or a language server. The
+//!   machine's managed settings are never written at all.
 //! - **The version check.** A save names the version it was edited from (size and SHA-256,
 //!   or the exact tag); anything else on disk is `Conflict` and nothing is written.
 //! - **The write.** The text is encoded first (a lossy encode is refused), written to a temp
@@ -24,11 +27,12 @@
 
 use std::fs::File;
 use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use monolith_core::RootId;
-use monolith_core::workspace::{FileAccess, FileVersion, FsErrorCode, SaveEncoding};
+use monolith_core::workspace::{FileAccess, FileVersion, FsErrorCode, RootInfo, SaveEncoding};
 
 use crate::deny::DenyRules;
 use crate::roots::Root;
@@ -171,29 +175,45 @@ pub(crate) fn hold_below(folder: &str, parts: &[&str]) -> Result<Chain, ChainErr
     Ok(Chain { _held: held, dir: cur })
 }
 
-/// A path is view-only (it changes what Claude runs): `.mcp.json` anywhere,
-/// `.claude/settings.json` and `.claude/settings.local.json` anywhere, the managed-settings
-/// files by name and anything in a `managed-settings.d` folder.
-pub fn is_view_only(parts: &[&str]) -> bool {
+/// A path agents read as they start (files-editor.md 2.13): `.mcp.json` anywhere,
+/// `.claude/settings.json` and `.claude/settings.local.json` anywhere. Only the user's own
+/// save writes it.
+pub fn is_guarded(parts: &[&str]) -> bool {
     let up: Vec<String> = parts.iter().map(|p| paths::fold(p)).collect();
     let Some(last) = up.last() else { return false };
-    if last == ".MCP.JSON" || last == "MANAGED-SETTINGS.JSON" || last == "MANAGED-MCP.JSON" {
+    if last == ".MCP.JSON" {
         return true;
     }
-    if up.len() >= 2 && up[up.len() - 2] == ".CLAUDE" && (last == "SETTINGS.JSON" || last == "SETTINGS.LOCAL.JSON") {
-        return true;
-    }
-    up.iter().any(|c| c == "MANAGED-SETTINGS.D")
+    up.len() >= 2 && up[up.len() - 2] == ".CLAUDE" && (last == "SETTINGS.JSON" || last == "SETTINGS.LOCAL.JSON")
+}
+
+/// The machine's managed settings by name, and anything in a `managed-settings.d` folder:
+/// never written here.
+pub fn is_managed(parts: &[&str]) -> bool {
+    let up: Vec<String> = parts.iter().map(|p| paths::fold(p)).collect();
+    let Some(last) = up.last() else { return false };
+    last == "MANAGED-SETTINGS.JSON" || last == "MANAGED-MCP.JSON" || up.iter().any(|c| c == "MANAGED-SETTINGS.D")
+}
+
+/// Guarded or managed: no file operation, replace in files or language-server edit writes it.
+pub fn is_view_only(parts: &[&str]) -> bool {
+    is_guarded(parts) || is_managed(parts)
 }
 
 /// The checked components of a path a write creates, replaces, moves or removes: never the
 /// root itself, never in a read-only root, never a protected or view-only name.
 pub(crate) fn target_parts<'a>(rules: &DenyRules, root: &Root, rel: &'a str) -> FsResult<Vec<&'a str>> {
+    target_parts_of(rules, root, rel, false)
+}
+
+/// [`target_parts`]; with `guarded` a guarded name passes (the user's own save of it).
+fn target_parts_of<'a>(rules: &DenyRules, root: &Root, rel: &'a str, guarded: bool) -> FsResult<Vec<&'a str>> {
     if root.read_only || root.is_file {
         return Err(FsErrorCode::Denied);
     }
     let parts = guard::check_relative(rel)?;
-    if parts.is_empty() || parts.iter().any(|p| rules.is_protected_name(p)) || is_view_only(&parts) {
+    let refused = if guarded { is_managed(&parts) } else { is_view_only(&parts) };
+    if parts.is_empty() || parts.iter().any(|p| rules.is_protected_name(p)) || refused {
         return Err(FsErrorCode::Denied);
     }
     Ok(parts)
@@ -321,8 +341,11 @@ impl Workspace {
         if found.info.is_dir() {
             return Err(FsErrorCode::Invalid);
         }
-        if is_view_only(&parts) || rules.in_view_only_tree(&comps) {
+        if is_managed(&parts) || rules.in_view_only_tree(&comps) {
             return Ok(FileAccess::ViewOnly);
+        }
+        if is_guarded(&parts) {
+            return Ok(FileAccess::Guarded);
         }
         Ok(if found.info.is_read_only() { FileAccess::ReadOnlyAttribute } else { FileAccess::Writable })
     }
@@ -330,7 +353,7 @@ impl Workspace {
     /// Saves `text` to `rel` (W3-14). `expected` is the version the text was edited from
     /// (`None`: the file must not exist yet); a different file on disk is `Conflict` and
     /// nothing is written. A read-only file is `ReadOnly` until the user agrees
-    /// (`overwrite_read_only`). Returns the version now on disk.
+    /// (`overwrite_read_only`). A guarded file is `Denied`. Returns the version now on disk.
     pub fn write_text(
         &self,
         id: &RootId,
@@ -340,9 +363,27 @@ impl Workspace {
         expected: Option<&FileVersion>,
         overwrite_read_only: bool,
     ) -> FsResult<FileVersion> {
-        target_parts(&self.rules(), self.find(id)?.0.as_ref(), rel)?;
+        self.save_text(id, rel, text, encoding, expected, overwrite_read_only, false)
+    }
+
+    /// The editor's save: [`Workspace::write_text`], and with `guarded_ok` (the user's own
+    /// save, never autosave) a guarded file too, though only over the version that was read:
+    /// a guarded name is never created this way.
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_text(
+        &self,
+        id: &RootId,
+        rel: &str,
+        text: &str,
+        encoding: &SaveEncoding,
+        expected: Option<&FileVersion>,
+        overwrite_read_only: bool,
+        guarded_ok: bool,
+    ) -> FsResult<FileVersion> {
+        let guarded = guarded_ok && expected.is_some();
+        target_parts_of(&self.rules(), self.find(id)?.0.as_ref(), rel, guarded)?;
         let bytes = text::encode(text, &encoding.encoding, encoding.bom)?;
-        self.write_bytes(id, rel, &bytes, expected, overwrite_read_only)
+        self.write_checked(id, rel, &bytes, expected, overwrite_read_only, guarded)
     }
 
     /// Writes `bytes` to `rel`, checked as [`Workspace::write_text`] checks its text.
@@ -354,9 +395,21 @@ impl Workspace {
         expected: Option<&FileVersion>,
         overwrite_read_only: bool,
     ) -> FsResult<FileVersion> {
+        self.write_checked(id, rel, bytes, expected, overwrite_read_only, false)
+    }
+
+    fn write_checked(
+        &self,
+        id: &RootId,
+        rel: &str,
+        bytes: &[u8],
+        expected: Option<&FileVersion>,
+        overwrite_read_only: bool,
+        guarded: bool,
+    ) -> FsResult<FileVersion> {
         let (root, siblings) = self.find(id)?;
         let rules = self.rules();
-        let parts = target_parts(&rules, &root, rel)?;
+        let parts = target_parts_of(&rules, &root, rel, guarded)?;
         let (dir, name) = parts.split_at(parts.len() - 1);
         let name = name[0];
         let chain = hold_chain(&root, dir)?;
@@ -434,6 +487,41 @@ impl Workspace {
             sha256: Some(sha),
         })
     }
+
+    /// Save as (files-editor.md 2.13, 6.2): `place`, an absolute path the user chose in the
+    /// system's save dialog, must lie in a writable folder root of `scope` (the deepest one
+    /// that holds it), else `Outside`. Then the normal write path: a file that is there is
+    /// replaced over the version found now (the dialog asked first), a new one is created; a
+    /// guarded or protected name, a link on the way and a read-only file are refused as for
+    /// any save. Returns the root, the path in it and the version now on disk.
+    pub fn save_as(
+        &self,
+        scope: &str,
+        place: &Path,
+        text: &str,
+        encoding: &SaveEncoding,
+    ) -> FsResult<(RootInfo, String, FileVersion)> {
+        let verbatim = paths::verbatim(place).ok_or(FsErrorCode::Outside)?;
+        let comps = paths::comps(&verbatim);
+        let root = {
+            let list = self.roots.lock().map_err(|_| FsErrorCode::Unavailable)?;
+            list.iter()
+                .filter(|r| r.scope == scope && !r.read_only && !r.is_file)
+                .filter(|r| r.contains(&comps) && comps.len() > r.comps.len())
+                .max_by_key(|r| r.comps.len())
+                .cloned()
+                .ok_or(FsErrorCode::Outside)?
+        };
+        let rel = paths::relative_original(&verbatim, root.comps.len());
+        let found = match self.stat(&root.id, std::slice::from_ref(&rel))?.pop() {
+            Some(Ok(stat)) if stat.is_dir => return Err(FsErrorCode::Invalid),
+            Some(Ok(stat)) => Some(stat.version),
+            Some(Err(FsErrorCode::NotFound)) | None => None,
+            Some(Err(code)) => return Err(code),
+        };
+        let version = self.write_text(&root.id, &rel, text, encoding, found.as_ref(), false)?;
+        Ok((root.info(), rel, version))
+    }
 }
 
 #[cfg(test)]
@@ -443,18 +531,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn view_only_names() {
+    fn guarded_and_managed_names() {
         for p in [
             vec![".mcp.json"],
             vec!["sub", ".MCP.JSON"],
             vec![".claude", "settings.json"],
             vec!["pkg", ".Claude", "Settings.Local.json"],
-            vec!["managed-settings.json"],
-            vec!["x", "managed-mcp.json"],
-            vec!["managed-settings.d", "10-x.json"],
         ] {
-            assert!(is_view_only(&p), "{p:?}");
+            assert!(is_view_only(&p) && is_guarded(&p) && !is_managed(&p), "{p:?}");
         }
+        for p in [vec!["managed-settings.json"], vec!["x", "managed-mcp.json"], vec!["managed-settings.d", "10-x.json"]]
+        {
+            assert!(is_view_only(&p) && is_managed(&p) && !is_guarded(&p), "{p:?}");
+        }
+        // A guarded name in the managed folder is managed.
+        assert!(is_managed(&["managed-settings.d", ".mcp.json"]));
         for p in [
             vec!["mcp.json"],
             vec!["settings.json"],

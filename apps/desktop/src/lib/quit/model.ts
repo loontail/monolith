@@ -70,7 +70,19 @@ export function quitReason(busy: readonly Busy[], work: QuitWork | null): QuitRe
 }
 
 /** Why a file's edits are not on disk. */
-export type UnsavedState = 'unsaved' | 'deleted' | AutosaveBlock;
+export type UnsavedState = 'unsaved' | 'deleted' | 'saving' | 'agent' | 'conflict' | 'readOnly' | 'failed';
+
+/**
+ * A file the quit lists is one whose edits no draft could keep either: what keeps them from the
+ * disk, where the user can do something about it, else just that they are not saved.
+ */
+const SHOWN: Readonly<Partial<Record<AutosaveBlock, UnsavedState>>> = {
+  saving: 'saving',
+  agent: 'agent',
+  conflict: 'conflict',
+  readOnly: 'readOnly',
+  failed: 'failed',
+};
 
 export function unsavedState(doc: {
   blocker(): AutosaveBlock | null;
@@ -79,5 +91,5 @@ export function unsavedState(doc: {
   const block = doc.blocker();
   // Two texts to choose from, or none on the disk any more.
   if (block === 'conflict' && doc.conflict === 'deleted') return 'deleted';
-  return block ?? 'unsaved';
+  return (block && SHOWN[block]) ?? 'unsaved';
 }

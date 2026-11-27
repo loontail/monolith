@@ -1,5 +1,5 @@
 //! Handing a workspace file to another program, only on the user's click (ide §5.6, I9,
-//! I14; roadmap W3-06a `open_external`).
+//! I14; roadmap W3-06a `open_external`), and the save dialog of an unsaved new file.
 //!
 //! - **Editors** (VS Code, Cursor, Zed) through their URL handlers
 //!   (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW`, never `code.cmd` or
@@ -288,17 +288,20 @@ pub fn open(
 
 #[cfg(windows)]
 pub mod platform {
+    use std::ffi::OsString;
     use std::io;
-    use std::os::windows::ffi::OsStrExt;
-    use std::path::Path;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::path::{Path, PathBuf};
 
-    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+    use windows::Win32::Foundation::{ERROR_CANCELLED, HWND, RPC_E_CHANGED_MODE};
     use windows::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
     };
     use windows::Win32::UI::Shell::{
-        AssocIsDangerous, ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
-        SHOpenFolderAndSelectItems, ShellExecuteExW,
+        AssocIsDangerous, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FileSaveDialog,
+        IFileSaveDialog, ILCreateFromPathW, ILFree, IShellItem, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
+        SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems, SIGDN_FILESYSPATH, ShellExecuteExW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::{HSTRING, PCWSTR, w};
@@ -429,12 +432,45 @@ pub mod platform {
         unsafe { ILFree(Some(pidl)) };
         r.map_err(|e| io::Error::other(e.message()))
     }
+
+    /// The system's save dialog, modal to `owner`, opened in `folder` with `name` suggested;
+    /// it asks before it names a file that exists. Only file-system places are offered.
+    /// Blocking with its own message loop: call it on a blocking-pool thread.
+    pub fn save_file(owner: isize, folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+        let _com = Com::enter()?;
+        // SAFETY: COM is initialized on this thread for the guard's lifetime; every
+        // interface is released before it.
+        unsafe {
+            let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            let options = dialog.GetOptions()?;
+            dialog.SetOptions(
+                options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST,
+            )?;
+            // A folder that cannot be named leaves the dialog where Windows would open it.
+            if let Ok(start) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder.as_os_str()), None)
+            {
+                dialog.SetFolder(&start)?;
+            }
+            if !name.is_empty() {
+                dialog.SetFileName(&HSTRING::from(name))?;
+            }
+            let owner = (owner != 0).then_some(HWND(owner as *mut std::ffi::c_void));
+            if let Err(e) = dialog.Show(owner) {
+                return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };
+            }
+            let item = dialog.GetResult()?;
+            let raw = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+            CoTaskMemFree(Some(raw.0.cast_const().cast()));
+            Ok(Some(path))
+        }
+    }
 }
 
 #[cfg(not(windows))]
 pub mod platform {
     use std::io;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     fn unsupported() -> io::Error {
         io::Error::new(io::ErrorKind::Unsupported, "not ported to this platform yet")
@@ -455,6 +491,9 @@ pub mod platform {
         Err(unsupported())
     }
     pub fn show_in_explorer(_path: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn save_file(_owner: isize, _folder: &Path, _name: &str) -> io::Result<Option<PathBuf>> {
         Err(unsupported())
     }
 }

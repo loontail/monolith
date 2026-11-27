@@ -19,7 +19,6 @@ import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
-import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import SearchDialog from './SearchDialog.svelte';
 
 export interface AppDialog {
@@ -34,7 +33,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
-  { id: 'untitled', component: UntitledDialog },
   { id: 'link-account', component: LinkAccountDialog },
   { id: 'sign-in', component: SignInDialog },
   { id: 'account-question', component: AccountDialogs },
