@@ -27,3 +27,30 @@ Branch `task/ch-4` (worktree s6), from main `664ff14d` with `task/ch-1`, `task/s
 - The account chip in the header: AS-2's `AccountChip` lands with AS-2 (its branch places it in `ChatHeader`).
 - Session details, Compact now and Copy session id have no entry point until CT-1 (Context) lands; `worktrees.openRemoval`/`openFolder` wait for GT-2.
 - `ref:` scenes of the header (`sizes.mjs`): the reference draws no chat menu; the header's own sizes are CH-1's.
+
+## Early review: sync with CH-1 and main (2026-11-27)
+
+The stopped sync (a merge of `task/ch-1` `0ed986e9`, which holds main up to `ec4279b6`) was finished in `b8f116b1`; `task/ch-1` `0ea6fddc` (main `5314e26a`) followed in `e79404b0`. Main and CH-1's tip are both in the branch.
+
+The 39 conflicts:
+- Rust (`accounts.rs`, `ipc.rs`, `acl_commands.rs`, `settings.rs`): the other side's newer files without "Continue in a terminal" (`session_terminal_command`, `TerminalCommand`, `shell_commands`) and `chat.archiveAfterDays`, with `session_export_show` and `session_archive(…, stop)`. `bindings.ts` regenerated: no change.
+- Archive: the other side's "Archived “title”" with Undo (`lifecycle.archivedNotice`) gives way to CH-4's `#archive` (the question first, then the notice); its Undo is `ui.undo`, and its two tests (the title as plain text, an untitled chat as New chat; a failed Undo keeps the chat archived) moved into CH-4's Archive suite.
+- `slots.test.ts` checks the two composer slots only (`ACCOUNT_ROW_BADGES` went with AS-2, `HEADER_MENU_ITEMS` with CH-4); `side.test.ts` is CH-1's; the i18n areas, ports, mocks, stores and `ui-debt.json` keep both sides' removals.
+- Docs: the other side's text, with CH-4's lines kept (the menu without Stop in `activity.md`, the earlier lifecycle and Branch UI marked as before §25 in `chat-structured.md`; `accounts.md` puts "Continue in" in the account chip's menu).
+
+After the merge, what had waited on GT-2 and the rest of R29:
+- `worktree_open_folder` had no caller since the menu's Open folder went; GT-2's worktree menu shows the folder with Show in Explorer. Deleted with its ACL entry, binding, port, offline runtime entry, store method, mock and the strings of the old items (`worktree.openFolder`, `.openFolderHint`, `.openFailed`, `.remove`, `.removeHint`). `worktrees.openRemoval` stays: GT-2's Remove uses it.
+- Scenes that drove removed menu items: `worktree-remove-refused` and `live-worktree-remove` deleted (removing a worktree is Git's: `git-dialog-remove-worktree`, `git-remove-worktree`); `live-mode-launch` ends the idle process with Archive and Undo in place of the menu's Stop.
+- "Archive after" is gone from the gallery's Settings page and General's notes; the gallery's selects carry other sample names.
+- AS-2's `AccountChip` stands in the header (CH-4's "not verified" item); the c5 scan pins it there.
+
+| What | Result |
+|---|---|
+| The acceptance grep of chat.md CH-4 (`open in (the )?terminal`, `terminalResume`, `archiveAfterDays`, ..., `sessions-archived`), outside docs | empty; "Archive after" is in no file outside docs either |
+| `check.ps1 -Fast` on the tip | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 2570 of 2572 passed; the two Projects cases of `settings/pages.dom.test.ts` ran out of time under the machine's load and pass alone (10 of 10), as in the run before |
+| Dev mocks over Vite (1560): `chat-menu`, `-light`, `-archived`, `chat-archive`, `chat-archive-ask`, `chat-archived`, `chat-export`, `chat-delete`, `chat-rename`, `branch-here` | all get there; the header carries AS-2's chip beside the menu of four items |
+| `cargo test -p monolith-desktop --lib` (bindings, `ipc::`, `worktrees::`, `sessions::` with the click-handler guard, `shells::` with its source scan, `accounts::`, `settings::`) | 1, 32 and 71 passed, 0 failed |
+| `node --test scripts/ui-debt.test.mjs` | 2 passed |
+
+Still waiting: Compact now (`chatActions.askCompact`, `CompactDialog`), Session details and Copy session id get their entry points with CT-1 (Context), which has not landed. gp-1's note "CH-4: `GitIdentities::for_folder` for the resume command" is void (R29: there is no resume command).
