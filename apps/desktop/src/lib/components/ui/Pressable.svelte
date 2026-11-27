@@ -45,7 +45,7 @@
   {type}
   disabled={disabled === true && reason === undefined}
   aria-disabled={reason !== undefined || busy ? 'true' : rest['aria-disabled']}
-  aria-busy={busy ? 'true' : undefined}
+  aria-busy={busy ? 'true' : rest['aria-busy']}
   class={cn('disabled:opacity-45 data-why:opacity-45', inset && 'focus-inset', className)}
 >
   {@render children?.()}

@@ -35,6 +35,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.new.taken': 'There is already a branch with this name',
   'worktree.new.badName': 'Not a valid name',
   'worktree.new.copies': 'Copies {files}',
+  'worktree.new.runs': 'Runs',
   'worktree.new.none': 'No branch is free',
   'worktree.new.problem': 'No worktree can be made here: {reason}.',
   'worktree.new.create': 'Create',
