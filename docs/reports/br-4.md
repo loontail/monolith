@@ -67,6 +67,22 @@ Merges: `ui-debt.json` keeps both sides' removals (98); `ChatView.svelte` is CH-
 | `node --test` ui-scenes, ui-debt, ui-rules | 26 pass |
 | Scenes over the mocks (Vite 1590) | the new ones above, `ref:`/`ref-light:` `webu sweb webs`, `browser-link*`, `browser-settings*`, `browser-profiles*`, `browser-clear`, `browser-remove`, `browser-manage` pass after the merge of CH-1 (before it `browser-link` and `-vendor` timed out once on a cold first load and passed again); "smartscreen" from Ctrl+K focuses its switch |
 
+## Integration on main 3d9f7f6b (2026-11-27)
+
+Main moved four times while the gate ran: FE-4 (`16cb2b64`), AS-3 (`9c861235`), GP-4 (`6723427e`) and CH-4 (`3d9f7f6b`) were merged in turn; AS-3 and GP-4 merged cleanly.
+
+Conflicts, both kept:
+- FE-4: the browser mocks keep FE-4's `browser-off` beside `browser-system-fails` and `browser-held`; `ui-debt.json` keeps both sides' removals.
+- CH-4: `i18n/used.test.ts` checks the browser's dictionary and CH-4's `lifecycle`, `previews` and `documents`; `ui-debt.json` drops `LinkDialog.svelte` (this package's) and the Terminal dialog and item (CH-4 deleted them), `max` 59.
+- `bindings.ts` was stale on the branch (the doc of `BrowserChanged.dropped`, which the `-Fast` gate does not test): regenerated; no change after the later merges. No store migration or ADR number was taken twice.
+
+| What | Result |
+|---|---|
+| `check.ps1` on `ba98b33c` | 11 passed; cargo-test failed on `cancel_stops_a_search_within_100_ms` (1.96 s on a loaded machine) |
+| `check.ps1 -Only cargo-test`, twice | once `windows::live::functions::find_counts_and_moves` (a late find of the text before; `crates/monolith-browser` is main's), then PASS |
+| Both tests alone, three times each | pass (cancel latency 58 ms, 1 ms, 36 ms) |
+| Earlier: `check.ps1` on `5b6a3763` (FE-4 merged) and on `802e2eed` (GP-4) | 12 passed each; on `f2ea23d3` (AS-3) the `monolith-pty` test binary was gone before it ran ("never executed"), the rerun passed |
+
 ## Deviations
 
 1. Rows that wait for the status are AS-1's `RowState` (a spinner, then "… could not be read", the reason, Try again) and lists Settings' three bars, not a plain muted "Loading".
