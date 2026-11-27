@@ -134,6 +134,8 @@ export const expectSafeFocus = async (page, button, asks) => {
 
 /** The rows of the chats in the side bar; the first project is expanded when none is. */
 export const chatRows = async (page) => {
+  // Right after a reload the side bar still reads its lists.
+  await page.locator('[data-side-list]').waitFor({ timeout: 15_000 });
   const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
     await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
