@@ -222,6 +222,25 @@ describe('the profile of a commit', () => {
     expect(texts('[role="menuitem"]')).toEqual(['Add a Git profile']);
   });
 
+  it('picks a profile for a clone, which writes nothing', async () => {
+    await world();
+    const picked: string[] = [];
+    show(IdentityPicker, { value: 'personal', onpick: (id: string) => picked.push(id) });
+    await settle();
+    const chip = $('[data-identity-picker]');
+    expect(chip.getAttribute('aria-label')).toBe('Commit and push as Personal');
+    await click(chip);
+    await there('[role="menuitemradio"]');
+    expect(texts('[role="menuitemradio"]')).toEqual([
+      'Personal Sam Reed, sam@home.example',
+      'Work Sam Reed, s.reed@work.example',
+      'Open source sreed, sreed@oss.example',
+    ]);
+    await click(all('[role="menuitemradio"]')[1] as HTMLElement);
+    expect(picked).toEqual(['work']);
+    expect(gitProfiles.writing.size).toBe(0);
+  });
+
   it('says there is nobody to commit as', async () => {
     await world();
     show(IdentityPicker, {

@@ -87,6 +87,21 @@ describe('what SSH asks', () => {
     expect(answers).toEqual([null]);
     expect(ops.prompt).toBeNull();
   });
+
+  it('clones as the Git profile that was chosen, or as Git’s own settings', async () => {
+    const asked: (string | null)[] = [];
+    const api = fakeGitApi({
+      gitClone: (_project, _url, profile) => {
+        asked.push(profile);
+        return ok({ kind: 'done', detail: repoDetail(), refsMoved: true, note: null });
+      },
+    });
+    const ops = new GitOps({ api, channel: channels().channel });
+    const { Progress } = await import('./ops.svelte');
+    await ops.clone('p1', 'https://h.example/o/r.git', new Progress(), 'work');
+    await ops.clone('p1', 'https://h.example/o/r.git', new Progress());
+    expect(asked).toEqual(['work', null]);
+  });
 });
 
 describe('publishing on a host', () => {

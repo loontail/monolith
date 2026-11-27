@@ -1,9 +1,10 @@
 <script lang="ts">
   // "Clone into this folder" (docs/design/redesign/git.md 2.9, 6.12): the folder itself while it is empty,
-  // else a new one in it, called as the repository.
+  // else a new one in it, called as the repository, as the Git profile chosen with its button.
   import { Button, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
+  import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';
   import { addressProblem, cloneName } from '$lib/git/names';
   import { Progress } from '$lib/git/ops.svelte';
@@ -12,6 +13,7 @@
   import { app } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { rootOf } from '$lib/workspace/roots';
+  import IdentityPicker from '../../git-profiles/IdentityPicker.svelte';
   import AddressField from './AddressField.svelte';
 
   let { open, projectId, onclose }: { open: boolean; projectId: string; onclose: () => void } = $props();
@@ -19,6 +21,9 @@
   const form = $props.id();
 
   let address = $state('');
+  /** The Git profile it is cloned as: the user's pick, else the first one. */
+  let chosen = $state<string | null>(null);
+  let profile = $derived(gitProfiles.view(chosen)?.id ?? gitProfiles.profiles[0]?.id ?? null);
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   let folder = $derived(app.project(projectId)?.path ?? '');
@@ -57,7 +62,7 @@
     const run = new Progress();
     progress = run;
     failure = null;
-    const result = await gitOps.clone(projectId, address.trim(), run);
+    const result = await gitOps.clone(projectId, address.trim(), run, profile);
     progress = null;
     if (result.kind === 'done') {
       git.cloned(projectId);
@@ -85,6 +90,11 @@
       <p class="truncate text-label text-faint">{t('git.dialog.cloneTo', { path: visibleText(into) })}</p>
     {/if}
   </form>
+  {#if gitProfiles.profiles.length > 0}
+    <div class="-ml-1.5 flex min-w-0" data-clone-profile>
+      <IdentityPicker value={profile} onpick={(id) => (chosen = id)} disabled={progress !== null} />
+    </div>
+  {/if}
   {#if progress}
     <div class="grid gap-2" role="status">
       <p class="truncate text-label text-muted">{phase}</p>
