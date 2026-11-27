@@ -65,7 +65,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
 
 - **Where they show:**
   - in a "Needs you" stack docked above the composer in the chat view (it never covers the terminal while the TUI is showing a dialog, brief §4 terminal visibility);
-  - as Inbox rows in the title-bar popover, which only open the card;
+  - as rows of the Inbox page under "Needs you" (one per chat, its oldest card), which only open the card ([agents-inbox.md](redesign/agents-inbox.md) 2.3);
   - in a Windows notification when the window is unfocused (a later task).
 - **Permission card:**
   - tool name and a one-line summary;

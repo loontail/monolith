@@ -104,7 +104,7 @@ const cost = (page, selector, back) =>
 
 /** The focus is in an open card of the chat on screen, and stays there. */
 const expectFocusInCard = async (page, what) => {
-  const card = '[data-center-view="chat"]:not([inert]) [data-card-status="open"]';
+  const card = '[data-center-view="chat"]:not([inert]) [data-card-dock]';
   await page.locator(card).first().waitFor({ timeout: 10_000 });
   // What else wants the focus of a chat that opens has taken it by now.
   await pause(page, 700);

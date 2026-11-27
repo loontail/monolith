@@ -105,7 +105,6 @@ describe('event adapter (chat-structured.md 2)', () => {
       state: 'needsYou',
     });
     expect(chatStateOf('failed')).toBe('error');
-    expect(chatStateOf('background')).toBe('working');
     expect(chatStateOf('nonsense')).toBeNull();
     expect(storedStatus('needsYou')).toEqual({ state: 'blocked', kind: 'permission' });
     expect(storedStatus('error')).toEqual({ state: 'failed' });

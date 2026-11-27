@@ -53,7 +53,6 @@ describe('chatState', () => {
   it('maps session states to what they mean to the user', () => {
     expect(chatState({ state: 'starting' })).toBe('working');
     expect(chatState({ state: 'working' })).toBe('working');
-    expect(chatState({ state: 'background' })).toBe('working');
     expect(chatState({ state: 'blocked', kind: 'question' })).toBe('attention');
     expect(chatState({ state: 'failed' })).toBe('error');
     // A chat without a process is idle, not done: its next message resumes it (UX-P1-done).

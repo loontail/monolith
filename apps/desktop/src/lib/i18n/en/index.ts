@@ -23,6 +23,7 @@ import { files } from './files';
 import { git } from './git';
 import { gitProfiles } from './gitProfiles';
 import { home } from './home';
+import { inbox } from './inbox';
 import { intel } from './intel';
 import { layout } from './layout';
 import { library } from './library';
@@ -84,6 +85,7 @@ export const EN_AREAS = {
   browser,
   shell,
   mark,
+  inbox,
   ui,
 };
 
