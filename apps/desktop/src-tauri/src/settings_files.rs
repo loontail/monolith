@@ -190,9 +190,10 @@ pub(crate) async fn edit(
 
 /// What one of Monolith's own changes of a project's files may change of its trust report.
 pub(crate) enum Expected {
-    /// One of its settings files (a plugin's switch, install, update or removal by the CLI): read
-    /// before and after.
-    Settings(SettingsFile),
+    /// The top-level `keys` of one of its settings files (a plugin's switch, install, update or
+    /// removal by the CLI): the file is read before and after, and anything else in it that is not
+    /// as it was is not the change.
+    Settings { file: SettingsFile, keys: &'static [&'static str] },
     /// The places of the report that the change is ([`OwnEdit::Parts`]).
     Parts(Vec<monolith_adapter_claude::trust::PartPath>),
 }
@@ -218,7 +219,7 @@ pub(crate) async fn own_change<T>(
     let before = {
         let (rt, id) = (Arc::clone(rt), id.clone());
         let file = match &expected {
-            Expected::Settings(file) => Some(file.clone()),
+            Expected::Settings { file, .. } => Some(file.clone()),
             Expected::Parts(_) => None,
         };
         blocking(move || {
@@ -233,9 +234,12 @@ pub(crate) async fn own_change<T>(
     let Ok((project, report, was)) = before else { return Ok(done) };
     let rt = Arc::clone(rt);
     let rebased = blocking(move || match &expected {
-        Expected::Settings(file) => {
+        Expected::Settings { file, keys } => {
             let Some(source) = file.trust_source() else { return Ok(false) };
             let Some(now) = text(file) else { return Ok(false) };
+            if !same_but(was.as_deref(), &now, keys) {
+                return Ok(false);
+            }
             let own = OwnEdit::Settings { source, before: was.as_deref(), after: &now };
             rebase_after_own_edit(&rt, &project, &report, &own)
         }
@@ -246,6 +250,23 @@ pub(crate) async fn own_change<T>(
         tracing::info!(code = e.code.as_deref().unwrap_or(""), "the trust record did not follow a change");
     }
     Ok(done)
+}
+
+/// Whether two texts of a settings file (`None`: there was none) are the same object but for `keys`.
+fn same_but(was: Option<&str>, now: &str, keys: &[&str]) -> bool {
+    let object = |text: &str| -> Option<serde_json::Map<String, serde_json::Value>> {
+        let mut map = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()?;
+        let map = map.as_object_mut()?;
+        for key in keys {
+            map.remove(*key);
+        }
+        Some(std::mem::take(map))
+    };
+    let was = match was {
+        Some(text) => object(text),
+        None => Some(serde_json::Map::new()),
+    };
+    was.is_some() && was == object(now)
 }
 
 /// The settings file of a project's own user is not one for the repository (blocking).

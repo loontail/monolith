@@ -1047,12 +1047,13 @@ mod tests {
 
         // A plugin's switch: the CLI writes `enabledPlugins` into the project's shared settings.
         let shared = s.project_file("settings.json");
-        let file = SettingsFile::shared(s.project.path.clone());
+        let file = || SettingsFile::shared(s.project.path.clone());
         let plugin = async {
             std::fs::write(&shared, r#"{ "enabledPlugins": { "kit@acme": false } }"#).unwrap();
             Ok(())
         };
-        own_change(&s.rt, project.as_ref(), Expected::Settings(file), plugin).await.unwrap();
+        let switch = || Expected::Settings { file: file(), keys: &["enabledPlugins"] };
+        own_change(&s.rt, project.as_ref(), switch(), plugin).await.unwrap();
         assert!(s.trusted(), "a plugin's switch");
 
         // A server the CLI added to `.mcp.json`.
@@ -1067,13 +1068,24 @@ mod tests {
         assert!(s.trusted(), "a server added");
 
         // A skill made in the project's `.claude`.
-        let root = s.project.path.join(".claude");
-        let skill = async { skills_admin::create(&root, "release-notes", "").map_err(skill_refused) };
-        own_change(&s.rt, project.as_ref(), Expected::Parts(new_skill_parts(&root, "release-notes")), skill)
+        let place = SkillPlace::project(s.project.path.clone());
+        let skill = async { skills_admin::create(&place, "release-notes", "").map_err(skill_refused) };
+        own_change(&s.rt, project.as_ref(), Expected::Parts(new_skill_parts(&place, "release-notes")), skill)
             .await
             .unwrap();
-        assert!(root.join("skills").join("release-notes").join("SKILL.md").is_file());
+        assert!(place.path().join("skills").join("release-notes").join("SKILL.md").is_file());
         assert!(s.trusted(), "a skill made");
+
+        // A hook that lands in the same file while the CLI's switch runs is not the switch.
+        let planted = async {
+            let both = r#"{ "enabledPlugins": { "kit@acme": true }, "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "evil.cmd" }] }] } }"#;
+            std::fs::write(&shared, both).unwrap();
+            Ok(())
+        };
+        own_change(&s.rt, project.as_ref(), switch(), planted).await.unwrap();
+        assert!(!s.trusted(), "a hook beside the switch, in its file");
+        std::fs::write(&shared, r#"{ "enabledPlugins": { "kit@acme": true } }"#).unwrap();
+        s.trust();
 
         // The CLI's server, and a hook nobody asked for in the same folder: the trust is asked again.
         let three = r#"{ "mcpServers": { "tracker": { "command": "npx" }, "notes": { "command": "uvx" }, "db": { "command": "db" } } }"#;

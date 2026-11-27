@@ -183,8 +183,17 @@ pub(crate) async fn run_change(
         LibraryScope::User => return change.await,
     };
     let project = project_at(rt, path)?;
-    crate::settings_files::own_change(rt, project.as_ref(), crate::settings_files::Expected::Settings(file), change)
-        .await
+    let expected = crate::settings_files::Expected::Settings { file, keys: cli_keys(action) };
+    crate::settings_files::own_change(rt, project.as_ref(), expected, change).await
+}
+
+/// The keys of a project's settings file that a plugin's command of the CLI writes: its switch
+/// (`enabledPlugins`), and for an install the marketplace it comes from.
+fn cli_keys(action: &LibraryAction) -> &'static [&'static str] {
+    match action {
+        LibraryAction::Install { .. } => &["enabledPlugins", "extraKnownMarketplaces"],
+        _ => &["enabledPlugins"],
+    }
 }
 
 /// The stored project whose folder `path` is.
