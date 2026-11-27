@@ -82,7 +82,7 @@
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Divider />
-      <Menu.Item onselect={() => ui.openSettings('browser', { row: 'browserProfiles' })}>
+      <Menu.Item onselect={() => ui.openSettings('browserProfiles')}>
         {#snippet leading()}
           <!-- In the profiles' column of 24: its words start where their names do. -->
           <span class="grid size-6 shrink-0 place-items-center text-muted"><Sliders size={17} /></span>

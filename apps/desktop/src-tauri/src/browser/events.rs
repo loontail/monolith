@@ -1,7 +1,10 @@
 //! The engine's events on their way to the UI. A page decides how often it changes its title,
 //! navigates or asks for something refused, so events wait for a moment and are joined: one
 //! entry per tab's state and download, one per kind of refusal, and an upper bound on the rest.
-//! Questions are never left out; the engine keeps them few.
+//! Questions are never left out; the engine keeps them few. Nor is what the user does in a page (a
+//! chord, Tab out of it), which a page cannot make, or where the keyboard focus is: the UI keeps the
+//! window focused by it (browser.md 2.0 rule 6), so the focus events that wait are joined into as
+//! few as say the same, never more than one per tab and one more.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -20,7 +23,7 @@ const MAX_PENDING: usize = 256;
 #[serde(rename_all = "camelCase")]
 pub struct BrowserChanged {
     pub events: Vec<EngineEvent>,
-    /// Refusals left out because there were too many at once.
+    /// Refusals and links left out because there were too many at once.
     pub dropped: u32,
 }
 
@@ -52,6 +55,33 @@ fn is_newer(new: &EngineEvent, old: &EngineEvent) -> bool {
     }
 }
 
+fn is_focus(event: &EngineEvent) -> bool {
+    matches!(event, EngineEvent::Focused { .. } | EngineEvent::Blurred { .. })
+}
+
+impl Pending {
+    /// Joins a focus event to those that wait, so that they leave the focus where all of them would:
+    /// in one tab (`Focused`), in none (that tab's `Blurred` after it), or taken from each tab that
+    /// had it (a `Blurred` each). Whether it is a change.
+    fn focus(&mut self, event: EngineEvent) -> bool {
+        if let EngineEvent::Blurred { tab } = &event {
+            let focused = self.events.iter().find_map(|e| match e {
+                EngineEvent::Focused { tab } => Some(*tab),
+                _ => None,
+            });
+            // Another tab has it by what waits, or this one lost it already: nothing changes.
+            if focused.is_some_and(|f| f != *tab) || self.events.contains(&event) {
+                return false;
+            }
+        } else {
+            // Whatever waits, this tab has it now.
+            self.events.retain(|e| !is_focus(e));
+        }
+        self.events.push(event);
+        true
+    }
+}
+
 impl EventQueue {
     pub fn push(&self, event: EngineEvent) {
         let mut p = lock(&self.pending);
@@ -65,15 +95,19 @@ impl EventQueue {
                     p.events.push(event);
                 }
             }
-            EngineEvent::Closed { .. } | EngineEvent::Prompt { .. } | EngineEvent::PromptGone { .. } => {
+            EngineEvent::Closed { .. }
+            | EngineEvent::Prompt { .. }
+            | EngineEvent::PromptGone { .. }
+            | EngineEvent::Accelerator { .. }
+            | EngineEvent::FocusLeaves { .. } => {
                 p.events.push(event);
             }
-            EngineEvent::Refused { .. }
-            | EngineEvent::Accelerator { .. }
-            | EngineEvent::FocusLeaves { .. }
-            | EngineEvent::Link { .. }
-            | EngineEvent::Focused { .. }
-            | EngineEvent::Blurred { .. } => {
+            EngineEvent::Focused { .. } | EngineEvent::Blurred { .. } => {
+                if !p.focus(event) {
+                    return;
+                }
+            }
+            EngineEvent::Refused { .. } | EngineEvent::Link { .. } => {
                 let refusal = matches!(event, EngineEvent::Refused { .. });
                 if refusal && p.events.contains(&event) {
                     return;
@@ -126,8 +160,8 @@ impl EventQueue {
 #[cfg(test)]
 mod tests {
     use monolith_browser::{
-        Ask, BlockReason, CloseReason, DownloadInfo, DownloadState, Identity, Prompt, PromptId, Refused, SiteFeature,
-        SiteOrigin, TabId, TabInfo,
+        Ask, BlockReason, Chord, CloseReason, DownloadInfo, DownloadState, Identity, Prompt, PromptId, Refused,
+        SiteFeature, SiteOrigin, TabId, TabInfo,
     };
 
     use super::*;
@@ -215,6 +249,80 @@ mod tests {
         assert_eq!(q.next().unwrap(), BrowserChanged { events: vec![tab(2, "x")], dropped: 0 });
         q.close();
         assert_eq!(q.next(), None);
+    }
+
+    /// Where the UI has the focus after `events` (stores/browser `focusedTab`), from `at`.
+    fn focus_after(events: &[EngineEvent], mut at: Option<TabId>) -> Option<TabId> {
+        for event in events {
+            match event {
+                EngineEvent::Focused { tab } => at = Some(*tab),
+                EngineEvent::Blurred { tab } | EngineEvent::Closed { tab, .. } if at == Some(*tab) => at = None,
+                _ => {}
+            }
+        }
+        at
+    }
+
+    #[test]
+    fn a_flood_of_refusals_loses_neither_the_focus_nor_the_users_keys() {
+        let q = EventQueue::default();
+        q.push(EngineEvent::Focused { tab: TabId(1) });
+        for i in 0..10_000 {
+            q.push(refused(1, &format!("{i}.claude.ai")));
+        }
+        // The user's chord, Tab out of the page, then the page loses the focus.
+        let chord = Chord { ctrl: true, shift: false, alt: false, key: 0x54 };
+        q.push(EngineEvent::Accelerator { tab: TabId(1), chord });
+        q.push(EngineEvent::FocusLeaves { tab: TabId(1), forward: true });
+        q.push(EngineEvent::Blurred { tab: TabId(1) });
+        let changed = q.next().unwrap();
+        assert!(changed.dropped > 9_000);
+        let kept: Vec<_> = changed.events.iter().filter(|e| !matches!(e, EngineEvent::Refused { .. })).collect();
+        assert_eq!(
+            kept,
+            [
+                &EngineEvent::Focused { tab: TabId(1) },
+                &EngineEvent::Accelerator { tab: TabId(1), chord },
+                &EngineEvent::FocusLeaves { tab: TabId(1), forward: true },
+                &EngineEvent::Blurred { tab: TabId(1) },
+            ]
+        );
+        assert_eq!(focus_after(&changed.events, None), None);
+    }
+
+    #[test]
+    fn the_focus_events_that_wait_are_joined_into_what_they_say() {
+        // Every sequence of focus changes over three tabs, with some tabs closing, from every place
+        // the focus may be: what is emitted leaves it where all of them would, in a few events.
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        for _ in 0..2_000 {
+            let q = EventQueue::default();
+            let mut sent = Vec::new();
+            for _ in 0..next(40) {
+                let tab = TabId(u32::try_from(next(3)).unwrap());
+                let event = match next(10) {
+                    0..=4 => EngineEvent::Focused { tab },
+                    5..=8 => EngineEvent::Blurred { tab },
+                    _ => EngineEvent::Closed { tab, reason: CloseReason::Page },
+                };
+                q.push(event.clone());
+                sent.push(event);
+            }
+            // What the next flush sends, without its wait.
+            let waited = std::mem::take(&mut *lock(&q.pending));
+            for at in [None, Some(TabId(0)), Some(TabId(1)), Some(TabId(2))] {
+                assert_eq!(focus_after(&waited.events, at), focus_after(&sent, at), "{sent:?} from {at:?}");
+            }
+            let focus = waited.events.iter().filter(|e| is_focus(e)).count();
+            assert!(focus <= 3, "{focus} focus events of {sent:?}");
+            assert_eq!(waited.dropped, 0);
+        }
     }
 
     #[test]

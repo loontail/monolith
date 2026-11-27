@@ -6,7 +6,8 @@ const LIT_MS = 1200;
 /** How long a page may take to show the row, ms. */
 const WAIT_MS = 3000;
 
-const CONTROL =
+/** What in a row of a page takes the focus. */
+export const CONTROL =
   'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), [role="radio"][tabindex="0"], a[href]';
 
 /** `then` with the first element that matches, as soon as `root` has one. Returns the cancel. */

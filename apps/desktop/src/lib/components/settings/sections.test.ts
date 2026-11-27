@@ -11,6 +11,7 @@ describe('the sections of Settings', () => {
       'keyboard',
       'aiAccounts',
       'gitProfiles',
+      'browserProfiles',
       'projects',
       'tools',
       'permissions',
@@ -36,13 +37,14 @@ describe('the sections of Settings', () => {
 
   it('are listed once they have a page, in four groups, each with a name and an icon', () => {
     expect(SETTINGS.map((s) => s.id)).toEqual(SETTINGS_SECTIONS);
-    expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3]);
+    expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
     expect(SETTINGS.map((s) => en[s.label])).toEqual([
       'General',
       'Appearance',
       'Keyboard',
       'AI accounts',
       'Git profiles',
+      'Browser profiles',
       'Projects',
       'Tools',
       'Permissions',

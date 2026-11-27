@@ -49,7 +49,8 @@ export default defineConfig(() => ({
     warmup: {
       clientFiles: [
         './src/lib/components/browser/BrowserTabView.svelte',
-        './src/lib/components/browser/BrowserSettings.svelte',
+        './src/lib/components/settings/browser/BrowserPage.svelte',
+        './src/lib/components/settings/browser/ProfilesPage.svelte',
       ],
     },
   },
