@@ -1,0 +1,22 @@
+[package]
+name = "monolith-relay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Monolith's prompt for SSH: the program SSH asks a passphrase or an unknown host key through, which hands the question to the window that started the operation (docs/design/redesign/plan.md R7a)"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "monolith-relay"
+path = "src/main.rs"
+
+# std only: SSH starts it for every question, so it links nothing.
+[dependencies]
+
+[lints]
+workspace = true
