@@ -46,7 +46,9 @@
   });
 </script>
 
-<div role="separator" aria-orientation="horizontal" data-divider={divider.kind}>
+<!-- No separator role: its words are read in the log, and Undo and the chats' links are controls,
+     which a separator (whose children are presentational) may not hold. -->
+<div data-divider={divider.kind}>
   {#if divider.kind === 'compacted'}
     <Divider label={t('divider.compacted')} />
   {:else if divider.kind === 'moved'}
