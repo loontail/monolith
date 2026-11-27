@@ -1,11 +1,8 @@
 import { render } from 'svelte/server';
-import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import RefusedFolder from '$lib/components/files/RefusedFolder.svelte';
 import GitTab from '$lib/components/git/GitTab.svelte';
 import ChangesPanel from '$lib/components/git/panel/ChangesPanel.svelte';
-import FileTree from '$lib/components/workspace/FileTree.svelte';
-import SearchPanel from '$lib/components/workspace/SearchPanel.svelte';
-import type { ProjectViewProps } from '$lib/components/shell/panels/state.svelte';
 import { git } from '$lib/git';
 import { gitBindings, useGitApi, type GitApi, type RepoList } from '$lib/git/api';
 import { fakeGitApi, ok, refused, repoList, repoView } from '$lib/git/fake';
@@ -21,7 +18,6 @@ import { useWorkspace, workspaceBindings, type WorkspaceApi } from './index';
 import { refusals } from './refused.svelte';
 
 const P = 'p-refused';
-const PANELS: Record<string, Component<ProjectViewProps>> = { files: FileTree, search: SearchPanel };
 const TEXT: Record<RootRefusal, string> = {
   dataRoot: "This folder is inside Monolith's data folder, so Monolith shows no files there.",
   denied:
@@ -42,9 +38,10 @@ const textOf = (html: string) =>
     .replaceAll('&#39;', "'")
     .replaceAll('&quot;', '"')
     .replace(/\s+/g, ' ');
-const show = (panel: Component<ProjectViewProps>) =>
+/** What the Files panel says in place of its tree: the core's reason, with the one thing that helps. */
+const filesText = () =>
   textOf(
-    render(SlotHarness, { props: { component: panel, props: { projectId: id, chat: undefined } } }).body,
+    render(RefusedFolder, { props: { reason: refusals.of(id), onreveal: () => {}, onretry: () => {} } }).body,
   );
 const panelText = () =>
   textOf(
@@ -79,10 +76,11 @@ afterEach(async () => {
 });
 
 describe('a project folder that is not a workspace root (SEC-01)', () => {
-  it.each(REASONS)('Files, Git and Search say why: %s', async (reason) => {
+  it.each(REASONS)('Files and Git say why: %s', async (reason) => {
     answer = [{ kind: 'project', reason }];
     await refusals.check(id);
-    for (const [name, panel] of Object.entries(PANELS)) expect(show(panel), name).toContain(TEXT[reason]);
+    expect(filesText()).toContain(TEXT[reason]);
+    expect(filesText()).toContain(reason === 'unavailable' ? i18n.t('ui.tryAgain') : i18n.t('files.reveal'));
     await listed(refusedFolder(reason));
     for (const text of [panelText(), tabText()]) {
       expect(text).toContain(i18n.t('git.state.refused'));
@@ -98,8 +96,7 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
     for (answer of [[], [{ kind: 'worktree', reason: 'unavailable' }] as RefusedRoot[]]) {
       await refusals.check(id);
       expect(refusals.of(id)).toBeNull();
-      for (const [name, panel] of Object.entries(PANELS))
-        for (const text of Object.values(TEXT)) expect(show(panel), name).not.toContain(text);
+      for (const text of Object.values(TEXT)) expect(filesText()).not.toContain(text);
     }
     await listed(repoList({ repos: [] }));
     expect(both()).not.toContain(i18n.t('git.state.refused'));

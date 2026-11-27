@@ -1,0 +1,317 @@
+// The Files panel's model (files-editor.md 2.1-2.3, 5.2): which folder its tree shows for the tab on
+// screen, which list it shows (the tree, Problems, References), the searches of each folder with
+// what they need of the app (open editors, notices, the history), and the keys that walk the
+// results from anywhere (F4, Shift F4).
+
+import type { RootInfo, RootKind, SearchOverlay, SessionId, WsScope } from '$lib/ipc/bindings';
+import type { TabRef, TabTarget } from '$lib/layout/strip';
+import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+import { layout, notices } from '$lib/stores';
+import { workspace } from '$lib/workspace';
+import { files } from './files';
+import { remember } from './find/history';
+import type { FoundFile } from './find/merge';
+import { pathKey } from './find/merge';
+import { fitOverlays } from './find/overlays';
+import { results, resultKey } from './find/rows';
+import { type FindDeps, FindSession, type Replaced } from './find/session.svelte';
+import { openFile } from './open';
+import { TreeStates } from './treeState.svelte';
+
+export type PanelList = 'tree' | 'problems' | 'references';
+
+// ---- The folder of the tree ----
+
+/** What the panel looks for among the roots of a scope. */
+export interface RootWant {
+  scope: WsScope;
+  /** The root at exactly this folder. */
+  base?: string;
+  /** Otherwise the first root of these kinds. */
+  prefer: readonly RootKind[];
+}
+
+/** The chat a panel is beside, as the folder choice needs it. */
+export interface ChatPlace {
+  id: SessionId;
+  projectId: string;
+  /** Its worktree's folder, when it has one. */
+  worktree: string | null;
+}
+
+const CHAT_ROOTS: readonly RootKind[] = ['worktree', 'chatCwd', 'project'];
+
+/**
+ * The folder whose tree shows (2.1): a file tab's root; a chat's worktree, else its working folder
+ * when that is a root, else the project's; Git's checkout when it is a root of the project, else the
+ * project's; New chat's project; Inbox and a page keep the last one shown.
+ */
+export function wantOf(
+  tab: TabRef | null,
+  chat: ChatPlace | null,
+  project: string | null,
+  last: () => RootWant | null,
+  /** The folder of the checkout the Git tab shows. */
+  checkout: string | null = null,
+): RootWant | null {
+  if (tab?.kind === 'file' && tab.target)
+    return { scope: tab.target.scope, base: tab.target.base, prefer: ['project'] };
+  if ((tab?.kind === 'chat' || tab?.kind === 'doc') && chat)
+    return { scope: { kind: 'chat', id: chat.id }, base: chat.worktree ?? undefined, prefer: CHAT_ROOTS };
+  if (tab?.kind === 'git' && project)
+    return { scope: { kind: 'project', id: project }, base: checkout ?? undefined, prefer: ['project'] };
+  if (tab?.kind === 'new' && project) return { scope: { kind: 'project', id: project }, prefer: ['project'] };
+  const kept = last();
+  if (kept) return kept;
+  return project ? { scope: { kind: 'project', id: project }, prefer: ['project'] } : null;
+}
+
+/** Two wants name the same folder. */
+export function sameWant(a: RootWant | null, b: RootWant | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.scope.kind === b.scope.kind &&
+    a.scope.id === b.scope.id &&
+    (a.base ?? '').toLowerCase() === (b.base ?? '').toLowerCase() &&
+    a.prefer.join() === b.prefer.join()
+  );
+}
+
+/** The folder the panel shows, and the scope it was found in. */
+export interface PanelPlace {
+  scope: WsScope;
+  root: RootInfo;
+}
+
+/**
+ * The place to show for a tab: the one on screen while it is the same folder of the same scope, so
+ * that a tab switch neither lists its tree again nor makes its watch anew.
+ */
+export function keepPlace(shown: PanelPlace | null, next: PanelPlace | null): PanelPlace | null {
+  if (!shown || !next) return next;
+  const same =
+    JSON.stringify(shown.root) === JSON.stringify(next.root) &&
+    JSON.stringify(shown.scope) === JSON.stringify(next.scope);
+  return same ? shown : next;
+}
+
+/** The root a want names among a scope's roots; null: none (a picked file has no tree). */
+export function rootFor(want: RootWant, roots: readonly RootInfo[]): RootInfo | null {
+  const folders = roots.filter((r) => !r.isFile);
+  if (want.base) {
+    const exact = folders.find((r) => r.path.toLowerCase() === want.base?.toLowerCase());
+    if (exact) return exact;
+  }
+  for (const kind of want.prefer) {
+    const found = folders.find((r) => r.kind === kind);
+    if (found) return found;
+  }
+  return folders.find((r) => r.kind === 'project') ?? folders[0] ?? null;
+}
+
+// ---- References ----
+
+/** One place a symbol is used (`textDocument/references`). */
+export interface ReferenceItem {
+  target: TabTarget;
+  /** 1-based. */
+  line: number;
+  /** UTF-16 columns of the line, the end outside. */
+  columns: readonly [number, number];
+  /** The line's text, when it is known already. */
+  text?: string;
+}
+
+export interface References {
+  symbol: string;
+  status: 'looking' | 'ready' | 'failed';
+  items: readonly ReferenceItem[];
+  retry: (() => void) | null;
+}
+
+// ---- The panel ----
+
+class FilesPanel {
+  list = $state<PanelList>('tree');
+  refs = $state.raw<References | null>(null);
+  /** The want of the last folder shown (Inbox and pages keep it). */
+  last = $state.raw<RootWant | null>(null);
+  /** The search the keys walk: the one of the folder on screen, or the last one used. */
+  find = $state.raw<FindSession | null>(null);
+  /** The folder the tree shows (the panel title's tooltip). */
+  rootPath = $state<string | null>(null);
+
+  /** Find in files: the panel on Files, the field focused, with this text, folder and Replace. */
+  findIn(o: { query?: string; include?: string; replace?: boolean } = {}): void {
+    this.list = 'tree';
+    layout.openPanel('files', { find: o.query ?? '', include: o.include, replace: o.replace });
+  }
+
+  /** One of the panel's lists. */
+  show(list: PanelList): void {
+    this.list = list;
+    layout.openPanel('files', { list });
+  }
+
+  #asked = 0;
+
+  /**
+   * References: "Looking" until they come. The answer goes to what this returns; once another
+   * request started, it is dropped there (the list is the newest request's).
+   */
+  looking(symbol: string, retry: () => void): ReferenceAnswer {
+    const asked = ++this.#asked;
+    this.refs = { symbol, status: 'looking', items: [], retry };
+    this.show('references');
+    const latest = () => asked === this.#asked;
+    return {
+      found: (items) => {
+        if (!latest()) return;
+        this.refs = { symbol, status: 'ready', items, retry };
+        if (this.list !== 'references') this.show('references');
+      },
+      failed: () => {
+        if (latest()) this.refs = { symbol, status: 'failed', items: [], retry };
+      },
+    };
+  }
+}
+
+/** Where one request's references go. */
+export interface ReferenceAnswer {
+  found(items: readonly ReferenceItem[]): void;
+  failed(): void;
+}
+
+export const filesPanel = new FilesPanel();
+
+// ---- The trees and searches of the run ----
+
+export const trees = new TreeStates(workspace);
+
+const sameBase = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The unsaved texts of the folder's open editors. */
+function* unsaved(root: RootInfo): Generator<SearchOverlay> {
+  for (const doc of files.docs.values()) {
+    const text = doc.isDirty && sameBase(doc.target.base, root.path) ? doc.buffer?.text?.() : undefined;
+    if (text !== undefined) yield { path: doc.target.path, text };
+  }
+}
+
+/** One line of a file of the folder (1-based) as it is now: an open editor's, else the disk's. */
+export async function lineOf(root: RootInfo, path: string, line: number): Promise<string | null> {
+  const open = files.docAt({ base: root.path, path })?.buffer?.text?.();
+  if (open !== undefined) return open.split('\n')[line - 1] ?? null;
+  const r = await workspace.fsReadText(root.id, path, null).catch(() => null);
+  return r?.status === 'ok' ? (r.data.text.split(/\r?\n/u)[line - 1] ?? null) : null;
+}
+
+/** What a replace says when it is done; never "Replaced" when nothing was written. */
+export function replacedWords(what: Omit<Replaced, 'undo'>): [MessageKey, { n: number }?] {
+  const left = what.conflicts + what.failed;
+  if (what.files === 0 && what.failed > 0)
+    return [left === 1 ? 'find.done.noneFailedOne' : 'find.done.noneFailed'];
+  if (what.files === 0) return [left === 1 ? 'find.done.noneChangedOne' : 'find.done.noneChanged'];
+  if (left === 0) return ['find.done.replaced'];
+  if (what.failed === 0) return left === 1 ? ['find.done.changedOne'] : ['find.done.changed', { n: left }];
+  return left === 1 ? ['find.done.failedOne'] : ['find.done.failed', { n: left }];
+}
+
+function deps(projectId: string): FindDeps {
+  const t = i18n.t;
+  let notice: number | null = null;
+  return {
+    api: workspace,
+    overlays: (root) => fitOverlays(unsaved(root)),
+    openPaths: (root) =>
+      layout.tabs
+        .filter(
+          (tab) =>
+            tab.kind === 'file' && tab.target && tab.target.path && sameBase(tab.target.base, root.path),
+        )
+        .map((tab) => tab.target?.path ?? ''),
+    editor: (root, path) => {
+      const doc = files.docAt({ base: root.path, path });
+      const buffer = doc?.buffer;
+      if (!doc || !buffer?.text || !buffer.replaceText || !doc.writable) return null;
+      return {
+        text: () => buffer.text?.() ?? '',
+        clean: () => (doc.isDirty ? null : (buffer.diskVersion?.() ?? null)),
+        replace: (next) => {
+          const clean = !doc.isDirty;
+          const back = buffer.replaceText?.(next) ?? null;
+          // A file that had no unsaved edits saves as autosave would.
+          if (back && clean && files.autosave.enabled) files.autosave.flush(doc);
+          return back;
+        },
+      };
+    },
+    blocked: (root, file: FoundFile) =>
+      root.readOnly ? 'readOnly' : file.guarded ? 'guarded' : file.lossy ? 'lossy' : null,
+    replaced: (what) => {
+      if (notice !== null) notices.dismiss(notice);
+      const left = what.conflicts + what.failed;
+      const undo = what.undo;
+      notice = notices.push(left > 0 && !undo ? 'error' : 'info', t(...replacedWords(what)), {
+        sticky: true,
+        action: undo ? { label: t('find.done.undo'), run: () => void undo() } : undefined,
+      });
+    },
+    undone: ({ conflicts }) =>
+      void notices.push(
+        'error',
+        conflicts === 1 ? t('find.done.undoLeftOne') : t('find.done.undoLeft', { n: conflicts }),
+      ),
+    remember: (entry) => void remember(projectId, entry),
+  };
+}
+
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+const sessions = new Map<string, FindSession>();
+
+/** The search of a folder (made on first use, kept for the run). */
+export function findOf(root: RootInfo, scope: WsScope, projectId: string): FindSession {
+  const key = root.path.toLowerCase();
+  let s = sessions.get(key);
+  if (!s) {
+    s = new FindSession(root.path, deps(projectId));
+    sessions.set(key, s);
+  }
+  s.setRoot(root, scope);
+  return s;
+}
+
+/** How a result opens: a preview tab with the focus left in the list, kept, or in the background. */
+export type OpenHow = 'preview' | 'keep' | 'background';
+
+/** Opens a result line at its first match, and keeps the search in the history. */
+export function openResult(s: FindSession, file: FoundFile, line: number, how: OpenHow): void {
+  const target = s.target(file.path);
+  if (!target) return;
+  const hit = file.lines.find((l) => l.line === line);
+  const m = hit?.matches[0];
+  openFile(target, null, {
+    line,
+    columns: m ? [m.start, m.end] : null,
+    keep: how !== 'preview',
+    background: how === 'background',
+    focus: how === 'keep' ? 'editor' : 'none',
+  });
+  s.current = resultKey(file.path, line);
+  s.remember();
+}
+
+/** F4, Shift F4: the next or previous result of the search on screen, as a preview tab; wraps. */
+export function stepResult(dir: 1 | -1): boolean {
+  const s = filesPanel.find;
+  if (!s || !s.active) return false;
+  const all = results(s.files, s.dismissed);
+  if (all.length === 0) return false;
+  const at = all.findIndex((r) => resultKey(r.file.path, r.line.line) === s.current);
+  const next = all[at < 0 ? (dir > 0 ? 0 : all.length - 1) : (at + dir + all.length) % all.length];
+  if (!next) return false;
+  s.collapsed.delete(pathKey(next.file.path));
+  openResult(s, next.file, next.line.line, 'preview');
+  return true;
+}

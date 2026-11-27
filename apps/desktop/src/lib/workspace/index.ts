@@ -6,8 +6,9 @@
 // W3-06b: the previews' reads (ranges, line indexes, table pages, watching), the picked
 // file, `open_external`, and the `monolith-fs` address of a root's file.
 //
-// W4-05: quick open over the root's file index, find in files streamed over a channel
-// (`searchRoot`), its cancel, and replace on the user's click.
+// W4-05, FE-2: quick open over the root's file index, find in files streamed over a channel
+// (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
+// click with its undo, in files or in a text the editor holds.
 
 import { Channel } from '@tauri-apps/api/core';
 import {
@@ -19,6 +20,7 @@ import {
   type RootInfo,
   type SearchEvent_Serialize,
   type SearchOptions,
+  type SearchOverlay,
   type TextMeta,
 } from '$lib/ipc/bindings';
 
@@ -51,6 +53,8 @@ export type WorkspaceApi = Pick<
   | 'wsQuickOpen'
   | 'wsSearchCancel'
   | 'wsReplace'
+  | 'wsReplaceUndo'
+  | 'wsReplaceText'
   // W4-01: capability URLs for viewer frames, and whether those frames can show.
   | 'fsCapabilityUrl'
   | 'fsCapabilityRevoke'
@@ -78,14 +82,16 @@ export type WorkspaceApi = Pick<
   /** `ws_watch` with its channel: `onBatch` hears the root's changes; the watch id, or null. */
   watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null>;
   /**
-   * `ws_search` with its channel: `onEvent` hears the batches and then `done`. The search id,
-   * or the error code (`invalidPattern` for a bad pattern or glob).
+   * `ws_search` with its channel: `onEvent` hears the batches and then `done`. The search id, or
+   * the error's code (`invalidPattern`, `multiline`, `invalidInclude`, `invalidExclude`, ...) and
+   * its reason (the regex engine's words, never the pattern).
    */
   searchRoot(
     root: RootId,
     options: SearchOptions,
+    overlays: SearchOverlay[],
     onEvent: (event: SearchEvent_Serialize) => void,
-  ): Promise<{ id: number } | { error: string }>;
+  ): Promise<{ id: number } | { error: string; reason: string }>;
 };
 
 async function watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null> {
@@ -98,12 +104,15 @@ async function watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void):
 async function searchRoot(
   root: RootId,
   options: SearchOptions,
+  overlays: SearchOverlay[],
   onEvent: (event: SearchEvent_Serialize) => void,
-): Promise<{ id: number } | { error: string }> {
+): Promise<{ id: number } | { error: string; reason: string }> {
   const channel = new Channel<SearchEvent_Serialize>();
   channel.onmessage = onEvent;
-  const r = await commands.wsSearch(root, options, channel as never);
-  return r.status === 'ok' ? { id: r.data } : { error: r.error.code ?? r.error.kind };
+  const r = await commands.wsSearch(root, options, overlays, channel as never);
+  return r.status === 'ok'
+    ? { id: r.data }
+    : { error: r.error.code ?? r.error.kind, reason: r.error.message };
 }
 
 /** What `fs_open_text` returns: the editor's file in one raw body (W3-14). */
