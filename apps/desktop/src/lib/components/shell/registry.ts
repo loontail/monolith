@@ -9,6 +9,7 @@ import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle } from '$lib/layout/title';
 import { app, browser, sessions, ui } from '$lib/stores';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import type { IconComponent } from '$lib/components/ui';
@@ -28,12 +29,12 @@ import {
 } from '$lib/components/ui/icons';
 import BrowserTab from '../browser/BrowserTab.svelte';
 import FileTab from '../file/FileTab.svelte';
+import FilesPanel from '../files/FilesPanel.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import AgentsPanel from './panels/AgentsPanel.svelte';
 import ContextPanel from './panels/ContextPanel.svelte';
-import FilesPanel from './panels/FilesPanel.svelte';
 import { agentsMark, contextMark } from './panels/marks';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
@@ -187,13 +188,21 @@ export interface PanelEntry {
   readonly actions?: Component<{ context: PanelContext }>;
   /** What its button shows besides its icon. */
   mark?(context: PanelContext): PanelMark;
+  /** The tooltip of its name in its header (the Files panel's folder); null: none. */
+  tip?(): string | null;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, FE-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (AI-2, CT-1). */
 export const PANELS: readonly PanelEntry[] = [
   { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },
-  { id: 'files', label: 'shell.panel.files', icon: PanelFiles, view: FilesPanel },
+  {
+    id: 'files',
+    label: 'shell.panel.files',
+    icon: PanelFiles,
+    view: FilesPanel,
+    tip: () => filesPanel.rootPath,
+  },
   {
     id: 'context',
     label: 'shell.panel.context',

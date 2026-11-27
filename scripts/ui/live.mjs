@@ -197,7 +197,7 @@ export const scenes = {
     await waitForServer(page);
     await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
     await page.locator('[data-file-problems]').click();
-    await page.locator('[data-problems-panel] [data-problem]').first().waitFor({ timeout: 10_000 });
+    await page.locator('[data-problems] [data-problem]').first().waitFor({ timeout: 10_000 });
     await pause(page, 400);
   },
   'live-lsp-rename': async (page) => {

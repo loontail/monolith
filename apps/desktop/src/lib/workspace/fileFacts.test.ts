@@ -17,7 +17,7 @@ import {
   relativeOf,
 } from './fileFacts';
 import { convertedIndent } from './indent';
-import { preserveCase } from './preserveCase';
+import { preserveCase } from './find/preview';
 
 const target = (path: string, base = 'C:\\src\\atlas'): TabTarget => ({
   scope: { kind: 'project', id: 'p1' },
