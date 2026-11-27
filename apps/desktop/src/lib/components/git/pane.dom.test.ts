@@ -131,6 +131,30 @@ describe('the lists of a pane (2.1)', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('moves no focus while a long list only stops drawing its row, which takes it back when drawn', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => change(`part_${String(i).padStart(4, '0')}.rs`));
+    await pane('tab', { files: many });
+    const grid = $('[data-git-files="Changes"] [role="grid"]');
+    const scroller = $('[data-git-scroll]');
+    const scrolled = async (top: number) => {
+      // The rows' box stands `top` px above the pane's: the list draws the rows seen there.
+      grid.getBoundingClientRect = () => new DOMRect(0, -top, 300, many.length * 38);
+      scroller.dispatchEvent(new Event('scroll'));
+      await settle();
+    };
+    rowButton('part_0001.rs').focus();
+    await scrolled(76);
+    // Drawn still, two rows lower among the drawn ones.
+    expect(focusedRow()).toBe('unstaged part_0001.rs');
+    await scrolled(800);
+    expect(all('[data-file-row$=" part_0001.rs"]')).toHaveLength(0);
+    expect(focusedRow()).toBeUndefined();
+    await scrolled(1600);
+    expect(focusedRow()).toBeUndefined();
+    await scrolled(0);
+    expect(focusedRow()).toBe('unstaged part_0001.rs');
+  });
+
   it('keeps a row selected while the centre shows its file, also once the file is tracked', async () => {
     const repo = await pane('tab');
     repo.open({ kind: 'untracked', path: 'src/new.rs' });

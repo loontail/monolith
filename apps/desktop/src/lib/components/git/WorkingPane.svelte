@@ -106,11 +106,15 @@
   }
 
   /**
-   * The row the focus was on last while it was in the lists, and on which of its buttons. When that row
-   * leaves later (a discard after its question, a stash or an ignore from the menu, a change on disk),
-   * the focus goes to the row that takes its place, else to the message: it never falls to the page.
+   * The row the focus was on last while it was in the lists: its file's key, where it stood among the
+   * drawn rows and on which of its buttons. When that file leaves the lists later (a discard after its
+   * question, a stash or an ignore from the menu, a change on disk), the focus goes to the row that
+   * takes its place, else to the message: it never falls to the page. A long list that only stops
+   * drawing the row as it scrolls away moves nothing: the row takes the focus back once it is drawn
+   * again (`away` meanwhile).
    */
-  let held: { el: Element; at: number; which: number } | null = null;
+  let held: { el: Element; key: string; at: number; which: number; away: boolean } | null = null;
+  let keys = $derived(new Set(order.map(entryKey)));
 
   function onfocusout(event: FocusEvent) {
     const to = event.relatedTarget;
@@ -124,19 +128,48 @@
       });
   }
 
+  /** The focus on a drawn row's button, without scrolling the pane. */
+  function focusRow(row: HTMLElement | undefined, which: number): boolean {
+    const buttons = [...(row?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const to = buttons[which] ?? buttons[0];
+    to?.focus({ preventScroll: true });
+    return to !== undefined;
+  }
+
   $effect(() => {
     const el = body;
     if (!el) return;
     const observer = new MutationObserver(() => {
+      if (held === null) return;
+      if (held.el.isConnected) {
+        // A long list draws other rows above it as it scrolls.
+        const row = held.el.closest<HTMLElement>('[data-file-row]');
+        if (row) held.at = rows().indexOf(row);
+        return;
+      }
       const now = document.activeElement;
-      if (held === null || held.el.isConnected) return;
-      if (now !== null && now !== document.body && now.isConnected) return;
+      if (now !== null && now !== document.body && now.isConnected) {
+        // Somewhere else took the focus meanwhile; the row's own menu or question keeps it.
+        if (!now.closest('[data-overlay]')) held = null;
+        return;
+      }
+      const key = held.key;
+      if (keys.has(key)) {
+        held.away = true;
+        focusRow(
+          rows().find((row) => row.dataset.fileRow === key),
+          held.which,
+        );
+        return;
+      }
+      // It left while it was not drawn: nothing in the pane stands in its place.
+      if (held.away) {
+        held = null;
+        return;
+      }
       const left = rows();
-      const next = left[Math.min(held.at, left.length - 1)];
-      const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
-      const to =
-        buttons[held.which] ?? buttons[0] ?? el.querySelector<HTMLElement>('textarea[data-git-message]');
-      to?.focus();
+      if (!focusRow(left[Math.min(held.at, left.length - 1)], held.which))
+        el.querySelector<HTMLElement>('textarea[data-git-message]')?.focus({ preventScroll: true });
     });
     observer.observe(el, { childList: true, subtree: true });
     return () => observer.disconnect();
@@ -201,7 +234,8 @@
     const all = rows();
     for (const row of all) for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
     const which = [...on.querySelectorAll('button')].indexOf(event.target as HTMLButtonElement);
-    held = { el: event.target as Element, at: all.indexOf(on), which: Math.max(0, which) };
+    const key = on.dataset.fileRow ?? '';
+    held = { el: event.target as Element, key, at: all.indexOf(on), which: Math.max(0, which), away: false };
   }
 
   // ---- The menu ----
