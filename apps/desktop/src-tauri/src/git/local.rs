@@ -54,6 +54,12 @@ pub enum Fail {
         line: String,
     },
     Command(CommandError),
+    /// What a host's interface said, in a code the strip and the Publish dialog know.
+    Host {
+        code: &'static str,
+        subject: Option<String>,
+        line: String,
+    },
 }
 
 impl From<GitError> for Fail {
@@ -68,7 +74,7 @@ impl From<CommandError> for Fail {
     }
 }
 
-type Res = Result<Outcome, Fail>;
+pub(super) type Res = Result<Outcome, Fail>;
 
 /// What the user answered to the questions an operation asked so far, one of each kind, the
 /// newest last: an operation that asked which parent of a merge stays and then about the changes
@@ -78,7 +84,7 @@ pub struct Answers<'a>(pub &'a [OpAnswer]);
 
 impl Answers<'_> {
     /// Yes to the operation's own question.
-    fn yes(self) -> bool {
+    pub(super) fn yes(self) -> bool {
         self.0.iter().any(|a| matches!(a, OpAnswer::Yes))
     }
 
@@ -101,11 +107,11 @@ impl Answers<'_> {
     }
 }
 
-fn done() -> Res {
+pub(super) fn done() -> Res {
     Ok(Outcome::Done { note: None })
 }
 
-fn noted(note: Option<OpNote>) -> Res {
+pub(super) fn noted(note: Option<OpNote>) -> Res {
     Ok(Outcome::Done { note })
 }
 
@@ -122,22 +128,32 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn git(&self) -> &Git {
+    pub(super) fn git(&self) -> &Git {
         &self.o.git
     }
 
-    fn dir(&self) -> &Path {
+    pub(super) fn dir(&self) -> &Path {
         self.o.dir()
     }
 
     /// One git step of the operation; `own_locks`: what it locks it holds until it is done.
-    fn run<T>(
+    pub(super) fn run<T>(
         &self,
         own_locks: bool,
         f: impl FnOnce(&monolith_git::WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, GitError> {
+        self.run_as(self.identity, own_locks, f)
+    }
+
+    /// [`Ctx::run`] as `identity`: one built after an earlier step changed what it depends on.
+    pub(super) fn run_as<T>(
+        &self,
+        identity: &ProcessIdentity,
+        own_locks: bool,
+        f: impl FnOnce(&monolith_git::WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, GitError> {
         let op = Op { name: self.name, repo: self.repo, roots: &self.o.checkout.roots, own_locks };
-        self.rt.git.step(self.git(), &op, self.running, self.identity, Some(self.listener), f)
+        self.rt.git.step(self.git(), &op, self.running, identity, Some(self.listener), f)
     }
 
     /// A step that must not be stopped by the user's Cancel: it puts back what the operation set
@@ -148,7 +164,7 @@ impl Ctx<'_> {
         self.rt.git.step(self.git(), &op, &running, self.identity, None, f)
     }
 
-    fn head(&self) -> Result<Head, GitError> {
+    pub(super) fn head(&self) -> Result<Head, GitError> {
         self.git().head_of(self.dir())
     }
 
@@ -156,7 +172,7 @@ impl Ctx<'_> {
         Hidden::of(&self.view.ws, self.dir())
     }
 
-    fn record(&self, kind: Kind, entry: &Entry) {
+    pub(super) fn record(&self, kind: Kind, entry: &Entry) {
         journal::record(self.rt, &self.o.checkout, kind, entry);
     }
 
@@ -198,7 +214,7 @@ impl Ctx<'_> {
 
     /// Files Monolith never touches among `paths`, and files git reaches through a link to a
     /// folder: refused.
-    fn refuse_hidden(&self, paths: &[String]) -> Result<(), CommandError> {
+    pub(super) fn refuse_hidden(&self, paths: &[String]) -> Result<(), CommandError> {
         let hidden = self.hidden();
         if let Some(p) = paths.iter().find(|p| hidden.on_disk(p.trim_end_matches('/'))) {
             if super::protected(p) {
@@ -695,11 +711,11 @@ fn restore_from(ctx: &Ctx<'_>, commit: &str, path: &str) -> Res {
 
 // ---- Commits ----
 
-fn in_progress(ctx: &Ctx<'_>) -> Result<Option<InProgress>, GitError> {
+pub(super) fn in_progress(ctx: &Ctx<'_>) -> Result<Option<InProgress>, GitError> {
     ctx.git().in_progress(&ctx.o.checkout.roots)
 }
 
-fn unfinished(what: &InProgress) -> CommandError {
+pub(super) fn unfinished(what: &InProgress) -> CommandError {
     let name = match what {
         InProgress::Merge { .. } => "merge",
         InProgress::Rebase { .. } => "rebase",
@@ -756,14 +772,14 @@ fn commit_named(ctx: &Ctx<'_>, full: &str) -> Result<String, Fail> {
     ctx.git().commit_of(ctx.dir(), full)?.ok_or_else(|| gone_fail(full))
 }
 
-fn gone_fail(what: &str) -> Fail {
+pub(super) fn gone_fail(what: &str) -> Fail {
     Fail::Code { code: FailureCode::Gone, files: Vec::new(), line: format!("{what} is not there") }
 }
 
 /// Runs `f` with the changes put aside first when the user said so: for Carry they come back
 /// after it, whatever it did. Files that hold an AI sign-in, and files in places Monolith does
 /// not open, never go into the stash: they stay where they are.
-fn carried(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl FnOnce() -> Res) -> Res {
+pub(super) fn carried(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl FnOnce() -> Res) -> Res {
     let Some(carry) = answers.carry() else { return f() };
     let message = format!("Before {label}");
     let before = ctx.head()?;
@@ -818,14 +834,14 @@ fn in_the_way(ctx: &Ctx<'_>, answers: Answers<'_>, paths: Vec<String>) -> Res {
     Ok(Outcome::Need(OpNeed::Overwritten { files: Vec::new(), untracked: paths }))
 }
 
-fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> Res {
+pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let (git, dir) = (ctx.git(), ctx.dir());
     let label = match to {
         SwitchTarget::Local { name } | SwitchTarget::Tag { name } => name.clone(),
         SwitchTarget::Remote { remote, name } => format!("{remote}/{name}"),
         SwitchTarget::Commit { id } => short(id),
-        SwitchTarget::Pr { .. } => return Err(super::ops::not_built().into()),
+        SwitchTarget::Pr { .. } => return Err(invalid("a pull request is fetched first").into()),
     };
     let tag = match to {
         SwitchTarget::Tag { name } => Some(commit_named(ctx, &format!("refs/tags/{name}"))?),
@@ -939,7 +955,7 @@ fn tag_delete(ctx: &Ctx<'_>, name: &str) -> Res {
 // ---- What takes commits from elsewhere ----
 
 /// A sequence ended: what it did can be taken back; one that stopped waits.
-fn ended(ctx: &Ctx<'_>, kind: Kind, label: &str, before: Head, end: Ended) -> Res {
+pub(super) fn ended(ctx: &Ctx<'_>, kind: Kind, label: &str, before: Head, end: Ended) -> Res {
     let note = end.autostash_conflict.then_some(OpNote::AutostashConflict);
     if end.stopped {
         let begun = Begun { kind: kind.as_str(), before, label: label.to_string() };
@@ -1483,6 +1499,7 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::ResolveAll { .. }
         | GitOp::MarkResolved { .. } => Act::Files,
         GitOp::Commit { .. } => Act::Commit,
+        GitOp::Switch { to: SwitchTarget::Pr { .. } } => Act::PullRequest,
         GitOp::Switch { .. }
         | GitOp::BranchCreate { .. }
         | GitOp::BranchForward { .. }
@@ -1520,14 +1537,15 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::RemoveLock
         | GitOp::AllowLongPaths => return None,
         GitOp::Fetch { .. } | GitOp::Prune { .. } => Act::Fetch,
-        GitOp::Pull => Act::Sequence,
+        GitOp::Pull => Act::Pull,
         GitOp::Push
         | GitOp::Publish
         | GitOp::ForcePush
         | GitOp::RemoteBranchDelete { .. }
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. } => Act::Push,
-        GitOp::SubmoduleUpdate { .. } | GitOp::Download { .. } => Act::Fetch,
+        GitOp::SubmoduleUpdate { .. } => Act::Submodules,
+        GitOp::Download { .. } => Act::Fetch,
     })
 }
 
@@ -1552,6 +1570,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         GitOp::Ignore { what } => ignore(ctx, what),
         GitOp::RestoreFrom { commit, path } => restore_from(ctx, commit, path),
         GitOp::Commit { message, amend, skip_hooks } => commit(ctx, message, *amend, *skip_hooks),
+        GitOp::Switch { to: SwitchTarget::Pr { .. } } => super::net::run(ctx, op, answer),
         GitOp::Switch { to } => switch(ctx, to, answer),
         GitOp::BranchCreate { name, start } => branch_create(ctx, name, start.as_deref(), answer),
         GitOp::BranchRename { from, to } => branch_rename(ctx, from, to),
@@ -1608,8 +1627,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         GitOp::AllowLongPaths => allow_long_paths(ctx),
         GitOp::Undo => undo_redo(ctx, Way::Undo, answer),
         GitOp::Redo => undo_redo(ctx, Way::Redo, answer),
-        GitOp::WorktreeRemove { .. }
-        | GitOp::Fetch { .. }
+        GitOp::Fetch { .. }
         | GitOp::Prune { .. }
         | GitOp::Pull
         | GitOp::Push
@@ -1619,6 +1637,8 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. }
         | GitOp::SubmoduleUpdate { .. }
-        | GitOp::Download { .. } => Err(super::ops::not_built().into()),
+        | GitOp::Download { .. } => super::net::run(ctx, op, answer),
+        // The removal takes its classes itself (`ops::worktree_remove`).
+        GitOp::WorktreeRemove { .. } => Err(invalid("a worktree is removed after its checks").into()),
     }
 }

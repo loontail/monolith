@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 
+use crate::pulls;
 use crate::store::login_of;
 
 /// What a path answers.
@@ -42,10 +43,14 @@ impl Route {
 /// One request the server got.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
+    /// `GET`, `POST`.
+    pub method: String,
     pub path: String,
     /// The `Authorization` header, as sent.
     pub authorization: Option<String>,
     pub user_agent: Option<String>,
+    /// What a `POST` sent (its first megabyte).
+    pub body: String,
 }
 
 #[derive(Default)]
@@ -168,7 +173,7 @@ fn read_request(stream: &mut dyn Read) -> Option<Seen> {
     let mut reader = BufReader::new(stream);
     let mut first = String::new();
     reader.read_line(&mut first).ok()?;
-    let (mut authorization, mut user_agent) = (None, None);
+    let (mut authorization, mut user_agent, mut length) = (None, None, 0usize);
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).ok()? == 0 || line.trim_end().is_empty() {
@@ -178,11 +183,17 @@ fn read_request(stream: &mut dyn Read) -> Option<Seen> {
             match name.to_ascii_lowercase().as_str() {
                 "authorization" => authorization = Some(value.trim().to_string()),
                 "user-agent" => user_agent = Some(value.trim().to_string()),
+                "content-length" => length = value.trim().parse().unwrap_or(0),
                 _ => {}
             }
         }
     }
-    Some(Seen { path: first.split_whitespace().nth(1)?.to_string(), authorization, user_agent })
+    let mut body = vec![0u8; length.min(1 << 20)];
+    reader.read_exact(&mut body).ok()?;
+    let mut words = first.split_whitespace();
+    let method = words.next()?.to_string();
+    let path = words.next()?.to_string();
+    Some(Seen { method, path, authorization, user_agent, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
 fn serve_one<S: Read + Write>(stream: &mut S, shared: &Shared) {
@@ -331,6 +342,18 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
         p if p.ends_with("/_apis/connectionData") => Route::json(&format!(
             r#"{{"authenticatedUser":{{"id":"id-{id}","providerDisplayName":"{login}","properties":{{"Account":{{"$type":"System.String","$value":"{login}@example.com"}}}}}}}}"#
         )),
+        // Pull requests and who may own a new repository, of every kind.
+        "/graphql" | "/api/graphql" => Route::json(&pulls::github()),
+        p if p.starts_with("/api/v4/projects/") && p.ends_with("/merge_requests") => Route::json(&pulls::gitlab()),
+        p if p.starts_with("/2.0/repositories/") && p.ends_with("/pullrequests") => Route::json(&pulls::bitbucket()),
+        p if p.starts_with("/api/v1/repos/") && p.ends_with("/pulls") => Route::json(&pulls::gitea()),
+        p if p.starts_with("/api/v1/repos/") && p.ends_with("/reviews") => {
+            Route::json(&pulls::gitea_reviews(p.rsplit('/').nth(1).unwrap_or_default()))
+        }
+        p if p.contains("/_apis/git/repositories/") && p.ends_with("/pullrequests") => Route::json(&pulls::azure()),
+        "/user/orgs" | "/api/v3/user/orgs" | "/api/v1/user/orgs" => Route::json(&pulls::orgs()),
+        "/api/v4/groups" => Route::json(&pulls::groups()),
+        p if p.ends_with("/_apis/projects") => Route::json(&pulls::projects()),
         _ => Route::status(404),
     }
 }
