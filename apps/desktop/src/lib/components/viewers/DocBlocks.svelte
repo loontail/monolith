@@ -2,7 +2,7 @@
   // A document's blocks as elements and text only (W5-05): no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
-  import { Pressable } from '$lib/components/ui';
+  import { fullText, Pressable } from '$lib/components/ui';
   import { ImageOff } from '$lib/components/ui/icons';
   import type { DocBlock, DocRun, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -107,12 +107,11 @@
   {:else if block.t === 'remoteImage'}
     <div
       class="my-2 inline-flex max-w-full items-center gap-2 rounded-sm border border-line px-2.5 py-1 text-label text-faint"
-      title={block.address}
       data-remote-image
     >
       <ImageOff size={14} class="shrink-0" />
       <span class="shrink-0">{t('preview.document.remoteImage')}</span>
-      <span class="truncate">{block.address}</span>
+      <span class="truncate" use:fullText>{block.address}</span>
     </div>
   {:else if block.t === 'pageBreak'}
     <hr class="my-6 border-dashed border-line" />

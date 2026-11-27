@@ -4,7 +4,7 @@
   // is something to lose; a chat that merely waits for the next message is not listed. Nothing is
   // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also
   // while the files are being saved, so a save that hangs holds nobody.
-  import { Button, CardList, Dialog, ItemRow, type MarkState } from '$lib/components/ui';
+  import { Button, CardList, Dialog, ItemRow, Tip, type MarkState } from '$lib/components/ui';
   import { Clock, File } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { quitFlow } from '$lib/quit';
@@ -89,7 +89,9 @@
         {#each unsaved as doc (doc.key)}
           {@const state = unsavedState(doc)}
           <ItemRow size="one" icon={File} data-quit-file={doc.name} data-measure="quit-row">
-            {#snippet title()}<bdi title={doc.path}><VisibleText text={doc.name} /></bdi>{/snippet}
+            {#snippet title()}<Tip text={doc.path}>
+                {#snippet children({ props })}<bdi {...props}><VisibleText text={doc.name} /></bdi>{/snippet}
+              </Tip>{/snippet}
             {#snippet trailing()}
               <span
                 class={['shrink-0', quitFlow.notSaved ? 'text-error' : 'text-muted']}

@@ -92,6 +92,21 @@ describe('the base rules', () => {
   });
 });
 
+describe('tooltips', () => {
+  it('are the page’s own: no element has the system’s, but a frame its name', () => {
+    // Cut text gets its whole as the system’s only while it is cut (`use:fullText`), at run time.
+    const markup = components.map(({ path, text }) => ({
+      path,
+      text: text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ''),
+    }));
+    expect(hits(markup, /<(?!iframe\b)[a-z][a-z0-9-]*\b(?:[^>{]|\{[^}]*\})*?\btitle=/g)).toEqual([]);
+  });
+
+  it('come with the working spinner, never a turning loader icon', () => {
+    expect(hits(sources, /LoaderCircle|loader-circle|Loader2|(?<![\w-])animate-spin/g)).toEqual([]);
+  });
+});
+
 describe('a selected row', () => {
   // `over:` is the primitives' hover.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {

@@ -22,6 +22,7 @@
     KidRow,
     LoadingState,
     PageBody,
+    Tip,
   } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionId } from '$lib/runtime/types';
@@ -223,9 +224,11 @@
             onclick={() => openWaiting(row)}
             data-inbox-row={row.chat.session.id}
           >
-            {#snippet title()}<span title={line.full === line.text ? undefined : visibleText(line.full)}>
-                <VisibleText text={line.text} />
-              </span>{/snippet}
+            {#snippet title()}<Tip text={line.full === line.text ? '' : visibleText(line.full)} lines>
+                {#snippet children({ props })}<span {...props}>
+                    <VisibleText text={line.text} />
+                  </span>{/snippet}
+              </Tip>{/snippet}
             {#snippet trailing()}
               <AccountAvatar
                 letter={accountLetter(row.chat.profileLabel)}

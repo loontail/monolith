@@ -152,7 +152,6 @@
                       <img
                         src={`data:${image.mime};base64,${image.data}`}
                         alt={image.name}
-                        title={image.name}
                         class="my-2 max-w-full rounded-xs"
                       />
                     {/each}

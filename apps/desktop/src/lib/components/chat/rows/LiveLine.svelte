@@ -1,7 +1,7 @@
 <script lang="ts">
   // What the running turn does now, where its last stretch of work stands: opened, the steps so far.
   // The clock only redraws the seconds until a retry.
-  import { Pressable, Spinner } from '$lib/components/ui';
+  import { fullText, Pressable, Spinner } from '$lib/components/ui';
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { liveWords, type LiveState } from '$lib/chat/live';
   import type { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
@@ -36,7 +36,7 @@
 
 {#snippet says()}
   <span class="grid size-[15px] shrink-0 place-items-center"><Spinner /></span>
-  <span class="min-w-0 truncate" title={words.title || undefined}>
+  <span class="min-w-0 truncate" use:fullText={words.title || undefined}>
     {words.word}
     {#if words.target}<VisibleText text={words.target} />{/if}
   </span>

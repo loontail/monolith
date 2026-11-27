@@ -2,7 +2,7 @@
   // One step of opened work (docs/design/redesign/chat.md 2.5): when, what, what it acted on, what
   // came of it. The whole row opens it; a file it names is a link of its own. The Agents panel's Steps
   // are the same row.
-  import { StateMark, Tip } from '$lib/components/ui';
+  import { fullText, StateMark, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, X } from '$lib/components/ui/icons';
   import { agentChip, serverChip, skillChip } from '$lib/extensions/chips';
   import { formatClock, formatSpan } from '$lib/chat/format';
@@ -146,7 +146,7 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <span
             class="relative min-w-0 cursor-pointer truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
-            title={linked.display}
+            use:fullText={linked.display}
             onclick={openFile}
             onauxclick={(e) => {
               if (e.button === 1) openFile(e);
@@ -156,7 +156,7 @@
             <VisibleText text={words.target} />
           </span>
         {:else}
-          <span class="min-w-0 truncate font-mono text-caption text-muted" title={words.title}>
+          <span class="min-w-0 truncate font-mono text-caption text-muted" use:fullText={words.title}>
             <VisibleText text={words.target} />
           </span>
         {/if}

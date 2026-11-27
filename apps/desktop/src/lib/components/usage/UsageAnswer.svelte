@@ -6,6 +6,7 @@
   import { formatCost, formatTokens } from '$lib/chat/format';
   import { formatWhen } from '$lib/chat/usage';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { fullText, Tip } from '$lib/components/ui';
   import { cn } from '$lib/utils';
 
   let { report }: { report: AnswerReport } = $props();
@@ -82,7 +83,7 @@
           <tbody>
             {#each r.memoryFiles as f, i (i)}
               <tr class="border-b border-line last:border-0">
-                <td class={cn(td, 'max-w-0 truncate font-mono text-caption text-nav')} title={f.path}>
+                <td class={cn(td, 'max-w-0 truncate font-mono text-caption text-nav')} use:fullText={f.path}>
                   {f.path}<span class="ml-1.5 font-sans text-faint">{f.type}</span>
                 </td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(f.tokens)}</td>
@@ -157,7 +158,11 @@
       <p class="text-caption text-muted">
         {t('usage.report.session')}:
         {#if r.costUsd !== null}
-          <span title={t('usage.costNote')}>{t('usage.costEstimate', { cost: formatCost(r.costUsd) })}</span>
+          <Tip text={t('usage.costNote')}>
+            {#snippet children({ props })}
+              <span {...props}>{t('usage.costEstimate', { cost: formatCost(r.costUsd) })}</span>
+            {/snippet}
+          </Tip>
         {/if}
         {#if r.linesAdded !== null}
           {#if r.costUsd !== null}·{/if}

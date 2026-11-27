@@ -4,7 +4,7 @@
   // through `monolith-fs`. The font is used inside this view only. The bar: the sample text, its size
   // and the characters. Family, style, version and glyphs go to the file popover. A new version on
   // disk is loaded again.
-  import { Button, ErrorState, IconButton, Input, LoadingState, Menu, Slider } from '$lib/components/ui';
+  import { Button, ErrorState, IconButton, Input, LoadingState, Menu, Slider, Tip } from '$lib/components/ui';
   import { Grid2x2 } from '$lib/components/ui/icons';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -206,14 +206,18 @@
                 <h3 class="mt-7 mb-2 text-base font-semibold text-muted">{t('preview.font.characterMap')}</h3>
                 <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-px" data-font-characters>
                   {#each chars as ch (ch)}
-                    <span
-                      class="grid h-11 place-items-center rounded-xs text-page text-nav over:bg-hover"
-                      style:font-family={`"${family}"`}
-                      style:font-variation-settings={variation}
-                      title={codePoint(ch)}
-                    >
-                      {ch}
-                    </span>
+                    <Tip text={codePoint(ch)}>
+                      {#snippet children({ props })}
+                        <span
+                          {...props}
+                          class="grid h-11 place-items-center rounded-xs text-page text-nav over:bg-hover"
+                          style:font-family={`"${family}"`}
+                          style:font-variation-settings={variation}
+                        >
+                          {ch}
+                        </span>
+                      {/snippet}
+                    </Tip>
                   {/each}
                 </div>
                 {#if chars.length >= limit}

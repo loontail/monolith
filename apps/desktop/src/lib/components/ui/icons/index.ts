@@ -135,7 +135,6 @@ export { default as ListFilter } from '@lucide/svelte/icons/list-filter';
 export { default as ListTodo } from '@lucide/svelte/icons/list-todo';
 export { default as ListTree } from '@lucide/svelte/icons/list-tree';
 export { default as ListX } from '@lucide/svelte/icons/list-x';
-export { default as LoaderCircle } from '@lucide/svelte/icons/loader-circle';
 export { default as Locate } from '@lucide/svelte/icons/locate';
 export { default as Lock } from '@lucide/svelte/icons/lock';
 export { default as LogOut } from '@lucide/svelte/icons/log-out';
