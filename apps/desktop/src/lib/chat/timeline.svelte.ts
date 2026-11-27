@@ -458,6 +458,8 @@ export class ChatTimeline {
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
   edits = $state.raw<ToolItem[]>([]);
+  /** Every subagent of the chat at any depth, in the order they came (the Agents panel). */
+  agents = $state.raw<SubagentItem[]>([]);
   /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
   plan = $state.raw<PlanDoc | null>(null);
   /** A turn is in progress since the last user message. */
@@ -502,6 +504,8 @@ export class ChatTimeline {
   /* eslint-enable svelte/prefer-svelte-reactivity */
   readonly #queued: UserItem[] = [];
   #queuedDirty = false;
+  readonly #agents: SubagentItem[] = [];
+  #agentsDirty = false;
   #flushQueued = false;
   #lastTs = 0;
   /** The time of the main conversation's last visible step (thinking is timed from it). */
@@ -1272,6 +1276,8 @@ export class ChatTimeline {
     if (known instanceof SubagentItem) return known;
     const sub = new SubagentItem(key, parent, ts);
     this.#append(parent, sub);
+    this.#agents.push(sub);
+    this.#agentsDirty = true;
     return sub;
   }
 
@@ -1404,6 +1410,10 @@ export class ChatTimeline {
     if (this.#queuedDirty) {
       this.queued = this.#queued.slice();
       this.#queuedDirty = false;
+    }
+    if (this.#agentsDirty) {
+      this.agents = this.#agents.slice();
+      this.#agentsDirty = false;
     }
   }
 }

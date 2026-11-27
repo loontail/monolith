@@ -3,25 +3,21 @@
 // its background work (docs/design/activity.md), and what the conversation's live region
 // announces (CU-22: a finished turn, a card that asks; live events only, never a replay).
 //
-// Background work (W2-10, on W2-13's minimum): every task the chat's CLI reported (by task
-// id: shells, agents, workflows, monitors, with their run, parent, usage and end), the CLI's
-// live set (counts come from it, never from start and end pairs, brief §8.5), the pending
-// wakeups and crons, the CLI's own session state and the last "held open" note. Events
-// only update what is shown. The controls run only on the user's click: Stop on a task,
-// and the confirm that Esc and Stop open while background work runs, which writes nothing
-// until "Stop all" (orchestration P0 gap 3; L4).
+// Background work (W2-10): every task the chat's CLI reported (by task id: shells, agents,
+// workflows, monitors, with their run, parent, usage and end), the CLI's live set (what runs
+// comes from it, never from start and end pairs, brief §8.5), the pending wakeups and crons,
+// the CLI's own session state and the last "held open" note. What an agent was asked, its
+// model, its answer, why it failed and whether it waits out an API error are kept with its
+// task, and what its responses used per call (`agentUsage`, stored, so a reload keeps the
+// tokens of a running agent). `agentsRunning` is the work that makes a chat not finished:
+// agents, not a dev server. Events only update what is shown.
 //
-// W3-01a: the Activity view reads this store (lib/activity/model.ts). With
-// `perTaskStopAffordance` on, an interrupt spares the background tasks. The Activity tab's
-// "Stop all" asks with the list, then stops each task.
-//
-// W3-01c: "Ask to cancel" on a scheduled row fills the composer with a message for Claude
-// (no control request cancels a cron or a wakeup); it sends nothing.
-//
-// AI-1: what an agent was asked, its model, its answer, why it failed and whether it waits out
-// an API error are kept with its task, and what its responses used per call (`agentUsage`,
-// stored, so a reload keeps the tokens of a running agent). `agentsRunning` is the work that
-// makes a chat not finished: agents, not a dev server.
+// The Agents panel (docs/design/redesign/agents-inbox.md 2.1, 2.2; lib/agents/model.ts) reads
+// it. Its controls run only on the user's click: Stop on a task, "Stop all" of the panel after
+// its dialog (`stopMany`, each task its own Stop), the output of a command while its view shows,
+// and "Cancel this schedule", which sends Claude a message as the user's own (no control request
+// cancels a cron or a wakeup). The confirm that the composer's Stop and the chat menu's Stop open
+// while background work runs writes nothing until "Stop all" (orchestration P0 gap 3; L4).
 
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -34,8 +30,7 @@ import {
   type TaskUsage,
 } from '$lib/chat/events';
 import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
-import { stopConfirms } from '$lib/activity/model';
-import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
+import { cancelMessage, jobCall } from '$lib/activity/schedule';
 import { agentFacts } from '$lib/chat/cards';
 import { formatClock } from '$lib/chat/format';
 import { agentResponse, type AgentUsage } from '$lib/usage/tokens';
@@ -51,6 +46,12 @@ export const PER_TASK_STOP_AFFORDANCE = true;
 
 /** How long a Stop waits for its task's end before the row stops saying "Stopping…". */
 export const STOP_CONFIRM_MS = 10_000;
+
+/**
+ * How long "Cancel this schedule" reads "Asked to cancel" while the job is still pending; then a
+ * click asks again.
+ */
+export const CANCEL_ASKED_MS = 60_000;
 
 /** One task of a chat's CLI. */
 export interface BackgroundTask {
@@ -96,9 +97,8 @@ export interface BackgroundTask {
   endedAt: number | null;
 }
 
-/** What a Stop stands for: the turn's interrupt, the process Stop, or "Stop all" of the
- * background tasks (the Activity tab's). */
-export type StopAction = 'interrupt' | 'stop' | 'tasks';
+/** What a Stop that asks first stands for: the turn's interrupt, or the process Stop. */
+export type StopAction = 'interrupt' | 'stop';
 
 /** The open question of a Stop (it lists what ends; nothing is written meanwhile). */
 export interface StopConfirm {
@@ -111,14 +111,18 @@ export interface StopConfirm {
   busy: boolean;
 }
 
-/** A task's output expander (W3-01a): the last read, or why it failed. */
+/** What `stopMany` came to: Stops that went out, and those refused with the first reason. */
+export interface StopResult {
+  sent: number;
+  failed: number;
+  error: CommandError | null;
+}
+
+/** A command's output in its view: the last read, or why it failed. */
 export interface TaskOutputState {
   view: TaskOutputView | null;
   error: CommandError | null;
   loading: boolean;
-  /** When it was read last, and whether the task had ended then (no newer output comes). */
-  at: number;
-  final: boolean;
 }
 
 /** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
@@ -151,8 +155,6 @@ export class SessionActivity {
   readonly agentUsage = new SvelteMap<string, AgentUsage>();
   /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
   perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
-  /** Tasks whose output the user opened (they stay open while the row moves to Finished). */
-  outputOpen = $state.raw<readonly string[]>([]);
   /** The last output read per task. */
   // A read-only map replaced as a whole, not mutated in place.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -170,10 +172,17 @@ export class SessionActivity {
    * `stop_task` with `{}` for anything (V1 F10): only the task's end says that it stopped.
    */
   stopping = $state.raw<readonly string[]>([]);
-  /** The Activity row whose Stop asks first (an agent's or workflow's), or null. */
-  rowConfirm = $state<string | null>(null);
-  /** Why the last task Stop failed. */
-  stopError = $state.raw<CommandError | null>(null);
+  /** Why a task's last Stop did not take, by task id, until its next Stop. */
+  // A read-only map replaced as a whole, not mutated in place.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  stopErrors = $state.raw<ReadonlyMap<string, CommandError>>(new Map());
+  /**
+   * Jobs the user asked Claude to cancel, by job id, with when: until the job is gone, or for
+   * CANCEL_ASKED_MS.
+   */
+  // A read-only map replaced as a whole, not mutated in place.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  askedToCancel = $state.raw<ReadonlyMap<string, number>>(new Map());
   /**
    * The running process started with Claude's task tools (`processStarted.checklist`); null
    * before a process said, or after it ended.
@@ -216,6 +225,11 @@ export class SessionActivity {
       (toolUseId ? [...this.tasks.values()].find((t) => t.toolUseId === toolUseId) : undefined)
     );
   }
+}
+
+/** A read-only map published as state: replaced as a whole, never changed in place. */
+function published<K, V>(entries: Iterable<readonly [K, V]> = []): ReadonlyMap<K, V> {
+  return new Map(entries);
 }
 
 const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): BackgroundTask => ({
@@ -419,9 +433,13 @@ export class ActivityStore implements SessionPart {
             activity.put({ ...t, status: 'ended', retry: null, endedAt: event.ts });
         break;
       }
-      case 'schedule':
+      case 'schedule': {
         activity.schedule = event.jobs;
+        // A job that is gone was cancelled, or fired for the last time: nothing waits for it.
+        const asked = [...activity.askedToCancel].filter(([id]) => event.jobs.some((j) => j.id === id));
+        if (asked.length !== activity.askedToCancel.size) activity.askedToCancel = published(asked);
         break;
+      }
       case 'cliState':
         activity.cliState = event.state;
         break;
@@ -448,6 +466,8 @@ export class ActivityStore implements SessionPart {
     activity.cliState = null;
     activity.confirm = null;
     activity.stopping = [];
+    activity.stopErrors = published();
+    activity.askedToCancel = published();
     if (activity.running.length === 0) return;
     // A copy published as state, not state itself.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -473,8 +493,6 @@ export class ActivityStore implements SessionPart {
       if (activity.perTaskStop || tasks.length === 0) return null;
       return { action, tasks, jobs: [], watchers: 0, busy: false };
     }
-    if (action === 'tasks')
-      return tasks.length === 0 ? null : { action, tasks, jobs: [], watchers: 0, busy: false };
     const jobs = [...activity.schedule];
     const watchers = activity.live.ambient;
     if (tasks.length === 0 && jobs.length === 0 && watchers === 0) return null;
@@ -482,78 +500,78 @@ export class ActivityStore implements SessionPart {
   }
 
   /**
-   * "Stop all" of the background tasks (the Activity tab's): the question that lists them.
-   * False when nothing runs that it could stop.
-   */
-  askStopAll(session: LiveSession): boolean {
-    const confirm = this.confirmFor(session, 'tasks');
-    if (!confirm) return false;
-    session.parts.activity.confirm = confirm;
-    return true;
-  }
-
-  /**
-   * Stop on a task's Activity row (W3-01a): an agent's or workflow's asks on the row first
-   * (`asked`; nothing is written), its "Stop" there is `confirmed`; a shell's or watcher's
-   * goes out at once (`sent`: the row says "Stopping…" until the task's end).
-   * `session_stop_task` only on that click.
-   */
-  async stopFromRow(
-    session: LiveSession,
-    taskId: string,
-    confirmed = false,
-  ): Promise<'asked' | 'sent' | 'refused'> {
-    const activity = session.parts.activity;
-    const task = activity.tasks.get(taskId);
-    if (!task || task.status !== 'running') return 'refused';
-    if (stopConfirms(task.kind) && !(confirmed && activity.rowConfirm === taskId)) {
-      activity.rowConfirm = taskId;
-      return 'asked';
-    }
-    activity.rowConfirm = null;
-    return (await this.stopTask(session, taskId)) ? 'sent' : 'refused';
-  }
-
-  /** Cancel on a row's question: nothing is written. */
-  cancelRowStop(session: LiveSession): void {
-    session.parts.activity.rowConfirm = null;
-  }
-
-  /**
-   * Stop on one task (a background agent's block): `session_stop_task` on the click. The
-   * CLI's answer says nothing (`{}` for anything): "Stopping…" until the task's end.
+   * Stop on one task (an agent's, a command's view, or each of "Stop all"): `session_stop_task`
+   * on the click. The CLI's answer says nothing (`{}` for anything): "Stopping…" until the task's
+   * end, or for STOP_CONFIRM_MS. A task the CLI does not know any more counts as stopped.
    */
   async stopTask(session: LiveSession, taskId: string): Promise<boolean> {
+    return (await this.#stop(session, taskId)) !== 'failed';
+  }
+
+  /**
+   * Stops of several tasks on one click ("Stop all"), one after another in the order given
+   * (children before their parents). Nothing else is stopped: a schedule, or the chat's own turn.
+   */
+  async stopMany(session: LiveSession, taskIds: readonly string[]): Promise<StopResult> {
+    const out: StopResult = { sent: 0, failed: 0, error: null };
+    for (const taskId of taskIds) {
+      const result = await this.#stop(session, taskId);
+      if (result === 'failed') {
+        out.failed += 1;
+        out.error ??= session.parts.activity.stopErrors.get(taskId) ?? null;
+      } else out.sent += 1;
+    }
+    return out;
+  }
+
+  async #stop(session: LiveSession, taskId: string): Promise<'sent' | 'gone' | 'failed'> {
     const ctx = this.#ctx;
     const activity = session.parts.activity;
-    if (!ctx || activity.stopping.includes(taskId)) return false;
+    // Its Stop went out already and waits for the task's end.
+    if (activity.stopping.includes(taskId)) return 'sent';
+    if (!ctx) return 'failed';
     activity.stopping = [...activity.stopping, taskId];
-    activity.stopError = null;
+    this.#stopError(activity, taskId, null);
     const result = await ctx.rt().sessions.stopTask(session.id, taskId);
     if (result.status === 'error') {
       activity.stopping = activity.stopping.filter((t) => t !== taskId);
-      activity.stopError = result.error;
-      return false;
+      if (result.error.code === 'unknownTask') return 'gone';
+      this.#stopError(activity, taskId, result.error);
+      return 'failed';
     }
     setTimeout(() => this.#stopUnconfirmed(session, taskId), STOP_CONFIRM_MS);
-    return true;
+    return 'sent';
   }
 
-  /** No end of a task came after its Stop: the live set says whether it still runs. */
+  #stopError(activity: SessionActivity, taskId: string, error: CommandError | null): void {
+    if (error === null && !activity.stopErrors.has(taskId)) return;
+    // A copy published as state, not state itself.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const next = new Map(activity.stopErrors);
+    if (error) next.set(taskId, error);
+    else next.delete(taskId);
+    activity.stopErrors = next;
+  }
+
+  /**
+   * No end of a task came after its Stop: the live set says whether it still runs. A task only the
+   * live set names runs while the set lists it.
+   */
   #stopUnconfirmed(session: LiveSession, taskId: string): void {
     const activity = session.parts.activity;
     if (!activity.stopping.includes(taskId)) return;
     activity.stopping = activity.stopping.filter((t) => t !== taskId);
     const task = activity.tasks.get(taskId);
-    if (!task || task.status !== 'running') return;
-    if (task.background && !activity.live.ids.includes(taskId))
+    const listed = activity.live.ids.includes(taskId);
+    if (task ? task.status !== 'running' : !listed) return;
+    if (task?.background && !listed)
       activity.put({ ...task, status: 'ended', retry: null, endedAt: Date.now() });
     else
-      activity.stopError = {
+      this.#stopError(activity, taskId, {
         kind: 'refused',
         code: 'stopUnconfirmed',
         message: 'Claude Code has not confirmed that the task stopped.',
-      };
+      });
   }
 
   /**
@@ -570,12 +588,6 @@ export class ActivityStore implements SessionPart {
     if (!ctx || !confirm || confirm.busy) return false;
     activity.confirm = { ...confirm, busy: true };
     try {
-      if (confirm.action === 'tasks') {
-        // Each listed task's own Stop; a task that ended meanwhile refuses, which is fine.
-        let stopped = false;
-        for (const task of confirm.tasks) if (await this.stopTask(session, task.taskId)) stopped = true;
-        return stopped;
-      }
       if (confirm.action === 'interrupt')
         for (const task of confirm.tasks) await this.stopTask(session, task.taskId);
       return await finish(confirm.action);
@@ -589,53 +601,27 @@ export class ActivityStore implements SessionPart {
     session.parts.activity.confirm = null;
   }
 
-  /** A shell's or monitor's output (W3-01a's expander): the click, or a visible refresh. */
+  /** A shell's or monitor's output: the click that opened its view, or a refresh while it shows. */
   taskOutput(id: SessionId, taskId: string, visible: boolean) {
     return this.#rt('taskOutput', (rt) => rt.sessions.taskOutput(id, taskId, visible));
   }
 
   /**
-   * "Output" on a shell's or watcher's row (the user's click): the expander opens and the
-   * output is read once for the click (`visible: false`; the passive tail where it can be).
+   * Reads a command's output for its view: `visible: false` for the click that opened it (the
+   * passive tail where it can be), `visible: true` while the view shows (ADR 0009's `ViewOpen`
+   * grant; the runtime keeps the rate). A read asked again too soon keeps the last one.
    */
-  async openOutput(session: LiveSession, taskId: string): Promise<void> {
-    const activity = session.parts.activity;
-    if (!activity.outputOpen.includes(taskId)) activity.outputOpen = [...activity.outputOpen, taskId];
-    await this.#readOutput(session, taskId, false);
-  }
-
-  /** "Hide output": the expander closes; nothing is read for it any more. */
-  closeOutput(session: LiveSession, taskId: string): void {
-    const activity = session.parts.activity;
-    activity.outputOpen = activity.outputOpen.filter((t) => t !== taskId);
-  }
-
-  /**
-   * The refresh of an output expander the user opened, while it shows (ADR 0009's
-   * `ViewOpen` grant, `visible: true`; the runtime keeps the rate). Not while it is closed.
-   */
-  async refreshOutput(session: LiveSession, taskId: string): Promise<void> {
-    if (!session.parts.activity.outputOpen.includes(taskId)) return;
-    await this.#readOutput(session, taskId, true);
-  }
-
-  async #readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
+  async readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
     const activity = session.parts.activity;
     const set = (patch: Partial<TaskOutputState>) => {
-      const known = activity.outputs.get(taskId) ?? {
-        view: null,
-        error: null,
-        loading: false,
-        at: 0,
-        final: false,
-      };
+      const known = activity.outputs.get(taskId) ?? { view: null, error: null, loading: false };
       // A copy published as state, not state itself.
       // eslint-disable-next-line svelte/prefer-svelte-reactivity
       const next = new Map(activity.outputs);
       next.set(taskId, { ...known, ...patch });
       activity.outputs = next;
     };
-    set({ loading: true, at: Date.now(), final: activity.tasks.get(taskId)?.status !== 'running' });
+    set({ loading: true });
     const result = await this.taskOutput(session.id, taskId, visible);
     if (result.status === 'ok') set({ view: result.data, error: null, loading: false });
     // Asked again too soon: the last read stays.
@@ -644,20 +630,33 @@ export class ActivityStore implements SessionPart {
   }
 
   /**
-   * "Ask to cancel" on a scheduled row (W3-01c): the composer gets a message that asks
-   * Claude to cancel the job, after what the user already typed. Nothing is sent and
-   * nothing is written to the CLI: the user reads it and sends it, or not (C4). Returns the
-   * message.
+   * "Cancel this schedule" (the user's click): a message that asks Claude to cancel the job goes
+   * to the chat as the user's own, visible in the transcript (queued while a turn runs). No
+   * control request cancels a cron or a wakeup; Claude does it, or not, and the job stays listed
+   * until the CLI drops it. Only while the chat's process runs (nothing fires without it). It is
+   * asked once until the job is gone, or for CANCEL_ASKED_MS: then the click asks again.
    */
-  askToCancel(session: LiveSession, job: ScheduledJob): string {
+  async cancelSchedule(session: LiveSession, job: ScheduledJob): Promise<boolean> {
+    const ctx = this.#ctx;
+    const activity = session.parts.activity;
+    if (!ctx || !session.running || activity.askedToCancel.has(job.id)) return false;
     const message = cancelMessage(
       job,
       jobCall(job, (key) => session.timeline.get(key)),
       formatClock,
     );
-    session.draft = withCancelMessage(session.draft, message);
-    session.refusal = null;
-    return message;
+    const at = Date.now();
+    activity.askedToCancel = published([...activity.askedToCancel, [job.id, at]]);
+    setTimeout(() => this.#askedNoMore(activity, job.id, at), CANCEL_ASKED_MS);
+    const sent = await ctx.send(session, message, []);
+    if (!sent) this.#askedNoMore(activity, job.id, at);
+    return sent;
+  }
+
+  /** The ask of `at` to cancel a job is over (a later ask stays). */
+  #askedNoMore(activity: SessionActivity, jobId: string, at: number): void {
+    if (activity.askedToCancel.get(jobId) !== at) return;
+    activity.askedToCancel = published([...activity.askedToCancel].filter(([id]) => id !== jobId));
   }
 
   /** Run in background (Ctrl+B parity) on the click. */

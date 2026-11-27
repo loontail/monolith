@@ -1,13 +1,9 @@
 {
-  "max": 59,
+  "max": 55,
   "files": [
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/IconButton.svelte",
-    "src/lib/components/activity/ActivityTab.svelte",
-    "src/lib/components/activity/ScheduledSection.svelte",
-    "src/lib/components/activity/TaskOutput.svelte",
-    "src/lib/components/activity/TaskRow.svelte",
     "src/lib/components/bypass/BypassDialog.svelte",
     "src/lib/components/bypass/BypassModeItem.svelte",
     "src/lib/components/cards/CodeBlock.svelte",

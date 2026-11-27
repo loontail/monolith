@@ -1,0 +1,90 @@
+// English UI strings of the Agents panel (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): its
+// list, the view of one agent, workflow, command or schedule, what an agent does now, and the
+// question of "Stop all".
+
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const agents = area(['agents.'], {
+  'agents.working': 'Working',
+  'agents.background': 'Background',
+  'agents.finished': 'Finished',
+  'agents.tokens': 'tokens',
+  'agents.empty': 'No agents are working for this chat.',
+  'agents.failed': 'This chat did not load',
+  'agents.untitled': 'Agent',
+  'agents.wakeup': 'Wakeup',
+  'agents.schedule': 'Schedule',
+
+  // What a working agent does now.
+  'agents.now.stopping': 'Stopping…',
+  'agents.now.waits': 'Waits for you',
+  'agents.now.retrying': 'Retrying',
+  'agents.now.waitingFor': 'Waiting for {title}',
+  'agents.now.waitingForMany': 'Waiting for {count} agents',
+  'agents.now.read': 'Reading {target}',
+  'agents.now.search': 'Searching for {target}',
+  'agents.now.glob': 'Looking for {target}',
+  'agents.now.list': 'Listing {target}',
+  'agents.now.run': 'Running {target}',
+  'agents.now.edit': 'Editing {target}',
+  'agents.now.write': 'Writing {target}',
+  'agents.now.open': 'Opening {target}',
+  'agents.now.webSearch': 'Searching the web for {target}',
+  'agents.now.plan': 'Planning',
+  'agents.now.use': 'Using {target}',
+  'agents.now.thinking': 'Thinking',
+  'agents.now.writing': 'Writing',
+  'agents.now.starting': 'Starting',
+
+  // How it stands.
+  'agents.state.running': 'Running',
+  'agents.state.report': 'Finished, report is ready',
+  'agents.state.done': 'Finished',
+  'agents.state.failed': 'Failed',
+  'agents.state.failedBecause': 'Failed: {reason}',
+  'agents.state.stopped': 'Stopped',
+
+  // One agent, workflow, command or schedule.
+  'agents.back': 'All agents',
+  'agents.card.agent': 'Agent',
+  'agents.card.workflow': 'Workflow',
+  'agents.card.command': 'Command',
+  'agents.card.schedule': 'Schedule',
+  'agents.card.task': 'Task',
+  'agents.card.phases': 'Phases',
+  'agents.card.steps': 'Steps',
+  'agents.card.report': 'Report',
+  'agents.card.commandLine': 'Command line',
+  'agents.card.output': 'Output',
+  'agents.row.tokens': 'Tokens',
+  'agents.row.time': 'Time',
+  'agents.row.model': 'Model',
+  'agents.row.startedBy': 'Started by',
+  'agents.row.thisChat': 'This chat',
+  'agents.row.stopsAt': 'Stops at',
+  'agents.row.next': 'Next',
+  'agents.row.repeats': 'Repeats',
+  'agents.row.once': 'Once',
+  'agents.row.until': 'Until',
+  'agents.phases.more': 'and {count} more',
+  'agents.steps.none': 'No steps yet',
+  'agents.output.none': 'No output yet',
+  'agents.output.cut': 'The end of {size}',
+  'agents.output.failed': 'The output could not be read: {reason}',
+  'agents.schedule.at': 'At {time}',
+  'agents.schedule.cancel': 'Cancel this schedule',
+  'agents.schedule.asked': 'Asked to cancel',
+  'agents.stop.agent': 'Stop this agent',
+  'agents.stop.workflow': 'Stop this workflow',
+  'agents.stop.command': 'Stop this command',
+  'agents.stop.stopping': 'Stopping…',
+  'agents.stop.failed': 'It did not stop: {reason}',
+  'agents.stop.unconfirmed': 'Claude Code still reports it running',
+
+  // "Stop all".
+  'agents.stopAll': 'Stop all',
+  'agents.stopAll.title': 'Stop all work in this chat?',
+  'agents.stopAll.stopping': 'Stopping…',
+  'agents.stopAll.failed': '{failed} of {total} did not stop: {reason}',
+});
