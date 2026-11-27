@@ -131,7 +131,7 @@ describe('the window', () => {
     expect(isOpen()).toBe(false);
     expect(focused()).toBe('opener');
     await page('general');
-    await click($('[data-settings] button[aria-label^="Close"]'));
+    await click($('[data-settings] button[aria-label="Close settings"]'));
     expect(isOpen()).toBe(false);
     expect(focused()).toBe('opener');
     await page('general');
