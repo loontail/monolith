@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { needsYouChats, waitingCard } from '$lib/attention/inbox';
 import { chatMark, strongest } from '$lib/attention/marks';
 import { composerProject } from '$lib/chats';
+import { gitApi } from '$lib/git/api';
 import type { SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
 import { ui } from '$lib/stores';
@@ -165,6 +166,32 @@ describe('the world of the approved picture', () => {
     ]);
     expect(await hostPort().start('python', atlas, vi.fn(), vi.fn())).toMatchObject({
       error: { code: 'notInstalled' },
+    });
+  });
+
+  it('has the repositories its Git tabs draw: atlas, and billing-api of its own (tabs)', async () => {
+    await open();
+    const read = async <T>(call: Promise<T>): Promise<T> => {
+      await vi.advanceTimersByTimeAsync(100);
+      return call;
+    };
+    const names = async (project: string) => {
+      const listed = await read(gitApi.gitRepos(project, false));
+      return listed.status === 'ok'
+        ? [listed.data.folder.state, listed.data.repos.map((r) => r.name)]
+        : listed;
+    };
+    expect(await names(ATLAS)).toEqual(['ok', ['atlas']]);
+    expect(await names(BILLING)).toEqual(['ok', ['billing-api']]);
+    expect(await names(LOONTAIL)).toEqual(['none', []]);
+    const repo = await read(gitApi.gitRepo('billing-api', 'full'));
+    expect(repo.status === 'ok' && [repo.data.brief.head.branch, repo.data.files.map((f) => f.path)]).toEqual(
+      ['fix/rounding', ['src/round.ts']],
+    );
+    const graph = await read(gitApi.gitRefs('billing-api'));
+    expect(graph.status === 'ok' && graph.data.locals.map((b) => b.name)).toEqual(['fix/rounding', 'main']);
+    expect(await read(gitApi.gitLocate(`root-${BILLING}`, 'src/round.ts'))).toMatchObject({
+      data: { kind: 'found', repo: 'billing-api', path: 'src/round.ts' },
     });
   });
 });
