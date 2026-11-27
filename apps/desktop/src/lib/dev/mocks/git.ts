@@ -5,7 +5,7 @@
 //
 // With `ref` the project has one repository; `git-repos` adds five. The flags put it into each state.
 // `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
-// `git-prs:<state>` says what the pull requests are like.
+// `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for`n// what reaches a remote, and `git-publish:<none|failed>` says where a repository can be published.
 
 import { useGitApi } from '$lib/git/api';
 import type {
@@ -50,7 +50,10 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 const SAM = { name: 'Sam', email: 'sam@home.example' };
-const KIM = { name: 'Kim', email: 'kim@work.example' };
+/** The author name of the user's Git profiles. */
+const SAM_REED = 'Sam Reed';
+// The ring of the pictures: her address hashes to rust (AUTHOR_RINGS[0]).
+const KIM = { name: 'Kim', email: 'k.kim@work.example' };
 
 /** A commit's id from a few letters: always the same one. */
 const oid = (seed: string): string => {
@@ -134,17 +137,22 @@ const change = (
   ...over,
 });
 
-const identity = (name: string, email: string, signIn: string | null = null): RepoIdentity => ({
-  profileId: null,
-  source: 'own',
+/** Who commits in a repository: a profile of the Git profiles mock (gitProfiles.ts), or Git's own. */
+const identity = (
+  name: string,
+  email: string,
+  profileId: string | null,
+  signIn: string | null = null,
+): RepoIdentity => ({
+  profileId,
+  source: profileId ? 'assigned' : 'own',
   name,
   email,
   signing: false,
   drift: null,
   driftDetail: null,
   remote: null,
-  signIn:
-    signIn === null ? null : { hostName: signIn, address: 'https://gitlab.example.invalid', kind: 'gitlab' },
+  signIn: signIn === null ? null : { hostName: signIn, address: 'gitlab.work.example', kind: 'gitlab' },
 });
 
 const remote = (name: string, path: string): RemoteView => ({
@@ -217,6 +225,8 @@ const pull = (number: number, title: string, state: PrList['items'][number]['sta
   branch: 'task/git-hunks',
   sameRepository: true,
   remote: 'origin',
+  second: false,
+  canCheckOut: true,
   updated: 0,
 });
 
@@ -276,7 +286,7 @@ function atlas(now: number): Repo {
   });
   return {
     view: viewOf({ id: 'atlas', name: 'atlas', path: 'C:\\src\\atlas', kind: 'root' }),
-    identity: identity(SAM.name, SAM.email),
+    identity: identity(SAM_REED, SAM.email, 'personal'),
     content: {
       branch: 'main',
       head: at(1),
@@ -345,7 +355,7 @@ function billing(now: number): Repo {
       path: 'C:\\src\\atlas\\libs\\billing-sdk',
       rel: 'libs/billing-sdk',
     }),
-    identity: identity('Sam Reed', 's.reed@work.example'),
+    identity: identity(SAM_REED, 's.reed@work.example', 'work'),
     content: {
       branch: 'fix/rounding',
       head: at(1),
@@ -381,8 +391,8 @@ function others(now: number): Repo[] {
   proto.content.branch = null;
   proto.content.tags = [{ name: 'v2.3.1', oid: proto.content.head ?? '', annotated: false, at: now - DAY }];
   const infra = sub('infra', 'infra', 'infra');
-  infra.view.identity = identity(SAM.name, SAM.email, 'GitLab');
-  infra.identity = identity(SAM.name, SAM.email, 'GitLab');
+  infra.identity = identity(SAM_REED, 's.reed@work.example', 'work', 'GitLab');
+  infra.view.identity = infra.identity;
   return [web, billing(now), sub('docs', 'docs-site', 'docs-site'), proto, infra];
 }
 
@@ -431,8 +441,23 @@ const big = (now: number, count: number): Commit[] =>
     };
   });
 
-/** Values of `git-error:<code>`, `git-need:<kind>` and `git-prs:<state>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '' };
+/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and`n * `git-publish:<state>`, per load. */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish: '' };
+
+/** The operations that reach a remote, where SSH may ask something. */
+const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish'];
+
+/** The repositories of the running mock, for the Git profiles mock: who commits in each. */
+let running: MockGit | null = null;
+
+export function mockRepoIdentity(repoId: string): RepoIdentity | null {
+  return running?.repos.find((r) => r.view.id === repoId)?.identity ?? null;
+}
+
+/** A profile was picked: the repository's settings changed, and the views hear of it. */
+export function setMockRepoIdentity(repoId: string, next: RepoIdentity): boolean {
+  return running?.setIdentity(repoId, next) ?? false;
+}
 
 class MockGit {
   readonly repos: Repo[];
@@ -443,6 +468,9 @@ class MockGit {
   #watch = 0;
   #op = 0;
   #running = new Map<number, (result: 'cancelled') => void>();
+  /** What SSH asks, waiting for the dialog's answer. */
+  #asking = new Map<number, (answer: string | null) => void>();
+  #prompt = 0;
   #outputs = new Map<number, string>();
 
   constructor(world: MockWorld) {
@@ -453,6 +481,11 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    if (on('git-identity-own')) main.identity = identity(SAM_REED, 'sam@laptop.example', null);
+    if (on('git-identity-none')) main.identity = { ...identity('', '', null), source: 'none' };
+    if (on('git-identity-drift'))
+      main.identity = { ...main.identity, drift: 'changed', driftDetail: 'user.email' };
+    for (const repo of this.repos) repo.view.identity = repo.identity;
     if (on('git-local')) {
       main.content.remotes = [];
       main.content.remoteBranches = [];
@@ -641,6 +674,15 @@ class MockGit {
       submodulesBehind: this.#world.flags.has('git-submodules') ? ['proto'] : [],
       fetchedAt: repo.fetchedAt,
     };
+  }
+
+  setIdentity(repoId: string, next: RepoIdentity): boolean {
+    const repo = this.repos.find((r) => r.view.id === repoId);
+    if (!repo) return false;
+    repo.identity = next;
+    repo.view.identity = next;
+    for (const send of this.#channels.values()) send({ kind: 'changed', repo: repoId, what: ['config'] });
+    return true;
   }
 
   refs(repo: Repo): RefsView {
@@ -851,12 +893,44 @@ class MockGit {
   ): Promise<OpResult> {
     const id = ++this.#op;
     send({ kind: 'started', id, cancellable: true });
-    const { need, error } = gitMockValues;
+    const { need, error, prompt } = gitMockValues;
     if (need && answer === null && op.op !== 'stage') {
       const asked = this.#need(need, repo);
       if (asked) return { kind: 'need', need: asked };
     }
-    if (error) {
+    if (prompt && NETWORK.includes(op.op) && (op.op !== 'publish' || answer !== null)) {
+      const asked = ++this.#prompt;
+      const kind =
+        prompt === 'host'
+          ? {
+              kind: 'hostKey' as const,
+              host: 'github.com',
+              key: 'ED25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
+            }
+          : { kind: prompt === 'pin' ? ('pin' as const) : ('passphrase' as const), key: 'id_ed25519' };
+      send({ kind: 'prompt', id: asked, prompt: kind });
+      const given = await new Promise<string | null>((resolve) => this.#asking.set(asked, resolve));
+      this.#asking.delete(asked);
+      send({ kind: 'promptEnded', id: asked });
+      if (given === null) {
+        this.#outputs.set(id, 'git@github.com: Permission denied (publickey).\n');
+        return {
+          kind: 'failed',
+          failure: {
+            code: prompt === 'host' ? 'hostKeyUnknown' : 'sshDenied',
+            subject: 'github.com',
+            files: [],
+            line: 'git@github.com: Permission denied (publickey).',
+            output: true,
+            op: id,
+          },
+          detail: this.detail(repo),
+        };
+      }
+    }
+    // What a host refuses of a new repository is said of Publish's answer only.
+    const ofHost = error === 'repoExists' || error === 'cannotCreate';
+    if (error && (!ofHost || (op.op === 'publish' && answer !== null))) {
       this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
       await wait(60);
       return {
@@ -1324,16 +1398,36 @@ class MockGit {
       gitPrs: async (id) => {
         const { prs } = gitMockValues;
         if (prs === 'loading') await wait(60_000);
-        return at(id, (repo) =>
-          prs === 'error'
-            ? {
-                ...NO_PRS,
-                state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
-              }
-            : prs === 'none'
-              ? NO_PRS
-              : repo.prs,
-        );
+        return at(id, (repo): PrList => {
+          if (prs === 'error')
+            return {
+              ...NO_PRS,
+              state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
+            };
+          if (prs === 'signin') return { ...NO_PRS, state: { kind: 'signIn', host: 'GitHub' } };
+          if (prs === 'scope')
+            return { ...NO_PRS, label: 'mergeRequests', state: { kind: 'scope', host: 'GitLab' } };
+          return prs === 'none' ? NO_PRS : repo.prs;
+        });
+      },
+      gitPublishOptions: async (id) => {
+        await wait(60);
+        const { publish } = gitMockValues;
+        if (publish === 'failed') return refused('hostUnreachable', 'github.com could not be reached');
+        return at(id, (repo) => ({
+          hosts:
+            publish === 'none'
+              ? []
+              : [
+                  { hostId: 'h-github', name: 'GitHub', login: 'sreed', owners: ['sreed', 'atlas-dev'] },
+                  { hostId: 'h-gitlab', name: 'GitLab', login: 'sam.reed', owners: ['sam.reed'] },
+                ],
+          name: repo.view.name,
+        }));
+      },
+      gitPromptAnswer: async (asked, answer) => {
+        this.#asking.get(asked)?.(answer);
+        return ok(null);
       },
       gitOp: async (id, op, answer, channel) => {
         const repo = this.#find(id);
@@ -1435,11 +1529,16 @@ export const git: MockArea = {
     'git-big': '20 000 commits',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
+    'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',
+    'git-identity-none': 'Git has no name or e-mail for the repository',
+    'git-identity-drift': 'something else changed the profile written into the repository',
   },
   init: (world) => {
     gitMockValues.error = '';
     gitMockValues.need = '';
     gitMockValues.prs = '';
+    gitMockValues.prompt = '';
+    gitMockValues.publish = '';
     if (!world.flags.has('ref')) {
       useGitApi(
         fakeGitApi({
@@ -1449,6 +1548,7 @@ export const git: MockArea = {
       return;
     }
     const mock = new MockGit(world);
+    running = mock;
     const api = mock.api();
     const none = () => ok({ folder: { state: 'none' as const }, repos: [], scanning: false, partial: false });
     // Only the first project has them.
