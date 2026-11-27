@@ -6,7 +6,7 @@ import { area } from './area';
 export const attachments = area(['attachment.'], {
   'attachment.missing': 'Image not kept',
   'attachment.missingHint':
-    'This image is no longer stored: the chat outgrew its image space, or retention removed it.',
+    'This image is no longer stored: the chat outgrew its image space.',
   'attachment.toolImage': 'Image {index} from the tool result',
   'attachment.enlarge': 'Show larger',
   'attachment.shrink': 'Show smaller',

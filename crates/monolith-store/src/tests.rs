@@ -742,9 +742,6 @@ fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
     let mut other = event("s1", 7, EventKind::Other("titleChanged".into()));
     store.append_event(&mut other)?;
     assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::Other("titleChanged".into()))?.map(|x| x.0), Some(7));
-    // A purge removes old events but never lowers the last seq.
-    store.purge_older_than(&ProfileId::new("alpha"), Timestamp(100))?;
-    assert!(seqs(0, 4, 100)?.is_empty(), "the parent's retention applies to its branches' view");
     assert_eq!(store.last_seq(&sid("s1"))?, Some(7));
     Ok(())
 }
@@ -1093,45 +1090,6 @@ fn index_text_replaces_strips_markers_and_needs_the_event() -> TestResult {
 
 // Retention
 
-#[test]
-fn purge_respects_profile_and_time_and_never_reuses_seqs() -> TestResult {
-    let store = seeded()?;
-    for (session, ts) in [("s1", 100), ("s1", 200), ("s1", 300), ("s2", 150), ("s3", 100), ("s3", 400)] {
-        index(&store, session, ts, &format!("note {session} at {ts}"))?;
-    }
-    store.upsert_interaction(&request("r1", "s1"), InteractionState::Answered)?;
-    store.upsert_interaction(&request("r2", "s1"), InteractionState::Open)?;
-    store.upsert_interaction(&request("r3", "s3"), InteractionState::Expired)?;
-    let alpha = ProfileId::new("alpha");
-
-    assert_eq!(store.purge_older_than(&alpha, Timestamp(250))?, 3);
-    assert_eq!(store.events_after(&sid("s1"), 0, 10)?.iter().map(|e| e.ts.0).collect::<Vec<_>>(), [300]);
-    assert!(store.events_after(&sid("s2"), 0, 10)?.is_empty());
-    assert_eq!(store.events_after(&sid("s3"), 0, 10)?.len(), 2);
-    assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 3);
-    let mut found: Vec<_> = store.search_chats("note", 10)?.into_iter().map(|h| h.session_id).collect();
-    found.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-    assert_eq!(found, [sid("s1"), sid("s3")]);
-    assert!(store.search_chats("note 150", 10)?.is_empty());
-    assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3, "interactions are newer than 250");
-
-    let tomorrow = Timestamp(codec::now_ms() + 86_400_000);
-    assert_eq!(store.purge_older_than(&alpha, tomorrow)?, 1);
-    assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 2);
-    assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![request("r2", "s1")]);
-    assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE id = 'r3'"), 1, "beta untouched");
-    assert_eq!(store.events_after(&sid("s3"), 0, 10)?.len(), 2, "beta untouched");
-    assert_eq!(store.purge_older_than(&alpha, tomorrow)?, 0);
-
-    assert_eq!(store.append_event(&mut event("s1", 500, EventKind::UserPrompt))?, 4);
-    assert_eq!(store.append_event(&mut event("s2", 500, EventKind::UserPrompt))?, 2);
-    let rows = store.list_sessions(&SessionFilter { profile_id: Some(alpha), ..SessionFilter::default() })?;
-    assert!(rows.iter().all(|row| row.last_event_at == Some(Timestamp(500))));
-    assert!(store.get_session(&sid("s2"))?.is_some(), "sessions stay");
-    assert_fts_consistent(&store)?;
-    Ok(())
-}
-
 /// CT-2: a hook may run in an idle chat (a settings change, a watched file); the chat list
 /// neither moves the chat nor dates it by that.
 #[test]
@@ -1448,21 +1406,14 @@ fn the_attachment_index_refuses_bad_hashes_and_unknown_chats() -> TestResult {
     Ok(())
 }
 
+/// Nothing purges by age (brief 5.6 as amended): a chat's images go with the chat.
 #[test]
-fn attachments_follow_chat_deletion_and_retention() -> TestResult {
+fn attachments_follow_chat_deletion() -> TestResult {
     let store = seeded()?;
     store.put_attachment(&image("s1", "old", AttachmentOrigin::Tool, 1, 100))?;
     store.put_attachment(&image("s1", "new", AttachmentOrigin::User, 1, 900))?;
-    store.put_attachment(&image("s2", "old2", AttachmentOrigin::User, 1, 100))?;
     store.put_attachment(&image("s3", "beta", AttachmentOrigin::Tool, 1, 100))?;
-    // Retention of profile alpha before 500: s1's and s2's old images, not beta's.
-    let mut gone = store.purge_attachments_older_than(&ProfileId::new("alpha"), Timestamp(500))?;
-    gone.sort();
-    let sessions: Vec<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
-    assert_eq!(sessions, ["s1", "s2"]);
-    assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
-    assert_eq!(store.attachments(&sid("s3"))?.len(), 1);
-    // Deleting a chat drops its rows.
+    assert_eq!(store.attachments(&sid("s1"))?.len(), 2);
     store.delete_session(&sid("s1"))?;
     assert_eq!(count(&store, "SELECT count(*) FROM attachments WHERE session_id = 's1'"), 0);
     assert_eq!(count(&store, "SELECT count(*) FROM attachments"), 1);

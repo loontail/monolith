@@ -816,31 +816,6 @@ impl Store {
             })
             .collect()
     }
-
-    /// Retention: deletes events, search rows and closed interactions older than
-    /// `before` for sessions of `profile` (brief 5.6). Returns deleted event count.
-    ///
-    /// Events by `ts`; interactions (answered, expired) by when the store
-    /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
-    /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
-    pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
-        let open = enum_text(&InteractionState::Open)?;
-        self.write(|conn| {
-            conn.execute(
-                "DELETE FROM interactions
-                 WHERE state <> ?3 AND created_at < ?2
-                   AND session_id IN (SELECT id FROM sessions WHERE profile_id = ?1)",
-                params![profile.as_str(), before.0, open],
-            )?;
-            // Search rows follow their events by ON DELETE CASCADE.
-            let events = conn.execute(
-                "DELETE FROM events
-                 WHERE ts < ?2 AND session_id IN (SELECT id FROM sessions WHERE profile_id = ?1)",
-                params![profile.as_str(), before.0],
-            )?;
-            Ok(u64::try_from(events).unwrap_or(u64::MAX))
-        })
-    }
 }
 
 fn read_session(conn: &Connection, id: &SessionId) -> Result<Option<Session>> {

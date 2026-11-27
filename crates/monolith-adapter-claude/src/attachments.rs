@@ -16,7 +16,7 @@
 //!   each new attachment with [`eviction_plan`]: tool-result originals first, then the
 //!   user's originals, then thumbnails, oldest first in each group.
 //! - **Lifetime.** A chat's folder goes with the chat ([`remove_session`]); a profile's
-//!   with the profile ([`remove_profile`]); retention purges by the index (brief §5.6).
+//!   with the profile ([`remove_profile`]). Nothing purges by age (brief §5.6 as amended).
 //!
 //! The stream mapper only hashes ([`NewAttachment`]); the chat stores a batch with [`keep`]
 //! before it publishes the events that reference it, and [`annotate`]s their references.
