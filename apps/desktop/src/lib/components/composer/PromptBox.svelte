@@ -367,10 +367,10 @@
   bind:this={card}
   bind:contentRect={rect}
   class={cn(
-    '@container/composer relative grid gap-2.5 rounded-md border border-line-strong surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors focus-within:border-fg',
+    '@container/composer relative grid gap-2.5 rounded-md border border-line-strong surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors',
     // A drag: a dashed `lineStrong` border also while the box has the focus, the hover tint, and
     // "Drop to attach" in place of the draft and the row.
-    dragging && 'border-dashed veil-hover focus-within:border-line-strong',
+    dragging ? 'border-dashed veil-hover' : 'focus-within:border-fg',
   )}
   role="group"
   aria-label={label}
