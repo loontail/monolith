@@ -60,6 +60,8 @@ export interface PageError {
  */
 export interface Said {
   onerror?: (error: PageError) => void;
+  /** The profile whose row says it: once that profile is not listed any more, the corner does. */
+  profile?: string;
 }
 
 /** The two choices of what the engine sends Microsoft, as `BrowserSettings` names them. */
@@ -968,17 +970,21 @@ export class BrowserStore {
     return !isError(r);
   }
 
-  /** A choice about an identity: a failure is said, and what is now is read again. */
+  /**
+   * A choice about an identity: what is now is read again, then a failure is said, where it can be
+   * seen (a profile that was removed although its folder could not all go has no row any more).
+   */
   async #choose(call: Promise<BrowserResult<null>>, said?: Said): Promise<boolean> {
     const r = await call;
-    if (isError(r)) this.#say(r.error, said);
     await this.refreshProfiles();
+    if (isError(r)) this.#say(r.error, said);
     return !isError(r);
   }
 
-  /** What went wrong: under the row that asked for it, else in the corner. */
+  /** What went wrong: under the row that asked for it while that row is there, else in the corner. */
   #say(error: PageError, said: Said | undefined): void {
-    if (said?.onerror) said.onerror(error);
+    const gone = said?.profile !== undefined && this.profileGone({ kind: 'profile', id: said.profile });
+    if (said?.onerror && !gone) said.onerror(error);
     else this.#deps.notify('info', error.code, error.message);
   }
 

@@ -752,6 +752,30 @@ export const scenes = {
     await confirm(page, 'Clear data');
     await pause(page, 500);
   }),
+  // A profile removed while another program holds a file of its folder: its row went, so the corner
+  // says what is left behind.
+  'browser-remove-held': checked('browser-remove-held', 'demo,open:m1,browser-held', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Browser profiles');
+    await pause(page, 600);
+    await page.locator('[data-profile-menu="b2"]').click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
+    await confirm(page, 'Remove');
+    await page.locator('[data-overlay="notice"]').first().waitFor();
+    await pause(page, 400);
+    same(
+      'the rows',
+      await page.locator('[data-profile-row]').evaluateAll((rows) => rows.map((r) => r.dataset.profileRow)),
+      ['b1', 'b3'],
+    );
+    same(
+      'the notice',
+      (await page.locator('[data-overlay="notice"]').first().textContent())?.includes(
+        'Some files are still held. They are deleted when Monolith starts again.',
+      ),
+      true,
+    );
+  }),
   // While the status is read: a spinner in the place of each row's control, and bars in each list.
   'browser-settings-loading': checked(
     'browser-settings-loading',

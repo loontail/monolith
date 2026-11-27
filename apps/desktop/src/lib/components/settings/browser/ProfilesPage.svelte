@@ -7,7 +7,7 @@
   import { errorKey, type Identity } from '$lib/browser/model';
   import { moveTo, placeAt } from '$lib/browser/order';
   import type { BrowserProfile } from '$lib/browser/port';
-  import type { PageError } from '$lib/browser/store.svelte';
+  import type { PageError, Said } from '$lib/browser/store.svelte';
   import {
     AddRow,
     BrowserProfileMark,
@@ -61,9 +61,10 @@
 
   /** Why the last change of a row could not be made, by profile; until its next change. */
   let failed = $state<Partial<Record<string, string>>>({});
-  function said(id: string) {
+  /** Under the row while it is there; a profile that went has none, and the corner says it. */
+  function said(id: string): Said {
     failed = { ...failed, [id]: undefined };
-    return { onerror: (e: PageError) => (failed = { ...failed, [id]: t(errorKey(e.code)) }) };
+    return { profile: id, onerror: (e: PageError) => (failed = { ...failed, [id]: t(errorKey(e.code)) }) };
   }
 
   // ---- Edit, and a new one ----

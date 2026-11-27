@@ -36,6 +36,8 @@ let calls: string[];
 let wrong: string | null;
 /** The status cannot be read. */
 let unread: boolean;
+/** The core removes a profile, but another program holds a file of its folder. */
+let held: boolean;
 /** Answers to the status that wait for the test, while it holds them. */
 let waiting: (() => void)[] | null;
 
@@ -98,7 +100,7 @@ const port: BrowserPort = {
     calls.push(`remove ${id}`);
     if (wrong) return refused(wrong);
     profiles = (profiles ?? []).filter((p) => p.id !== id);
-    return ok(null);
+    return held ? refused('browserNotCleared') : ok(null);
   },
   clearData: async (identity) => {
     calls.push(`clear ${'id' in identity ? identity.id : identity.kind}`);
@@ -164,6 +166,7 @@ beforeEach(async () => {
   calls = [];
   wrong = null;
   unread = false;
+  held = false;
   waiting = null;
   useBrowserPort(port);
   browser.status = null;
@@ -339,6 +342,21 @@ describe('Settings › Browser profiles', () => {
     await pick('w', 'Clear data…');
     await trusted(dialogButton('Clear data'));
     expect(text('[data-profile-row="w"] [role="alert"]')).toEqual([
+      'Some files are still held. They are deleted when Monolith starts again.',
+    ]);
+    expect(notices.items).toEqual([]);
+  });
+
+  it('says in the corner what a profile that went left behind: it has no row to say it under', async () => {
+    await page(ProfilesPage);
+    held = true;
+    await pick('w', 'Remove…');
+    await trusted(dialogButton('Remove'));
+    await settle();
+    expect(calls).toEqual(['remove w']);
+    expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['p']);
+    expect(all('[data-browser-profiles] [role="alert"]')).toEqual([]);
+    expect(notices.items.map((n) => n.text)).toEqual([
       'Some files are still held. They are deleted when Monolith starts again.',
     ]);
   });
