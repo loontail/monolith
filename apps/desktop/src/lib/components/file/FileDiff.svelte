@@ -5,10 +5,9 @@
   // Lines are picked on their numbers and staged, unstaged or discarded from the bar over them; a double
   // click or Enter opens Edit at the line.
   import { LoadingState } from '$lib/components/ui';
-  import type { DiffSource } from '$lib/git/api';
   import { git } from '$lib/git';
   import { LocatedFile } from '$lib/git/located.svelte';
-  import type { TabSource } from '$lib/git/projects.svelte';
+  import { tabDiff } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { openFile } from '$lib/workspace/open';
@@ -37,19 +36,6 @@
     if (conflicted && asked.kind !== 'conflict') git.setDiffSource(tab.id, { kind: 'conflict', from: null });
     else if (!conflicted && asked.kind === 'conflict') git.setDiffSource(tab.id, null);
   });
-
-  function sourceOf(path: string, shown: TabSource): DiffSource {
-    switch (shown.kind) {
-      case 'unstaged':
-        return { kind: 'unstaged', path, from: shown.from };
-      case 'staged':
-        return { kind: 'staged', path, from: shown.from };
-      case 'untracked':
-        return { kind: 'untracked', path };
-      default:
-        return { kind: 'work', path, from: null };
-    }
-  }
 
   let shown = $derived.by((): GitFileState => {
     const at = file.located;
@@ -83,7 +69,7 @@
 {:else if found}
   <DiffView
     repoId={found.repo.id}
-    source={sourceOf(found.path, asked)}
+    source={tabDiff(found.path, asked)}
     tools="bar"
     {visible}
     target={tab.target ?? null}

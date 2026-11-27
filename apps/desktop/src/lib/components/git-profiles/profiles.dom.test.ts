@@ -2,7 +2,7 @@
 // page's list, head, author and hosts, their keys, New profile, and the profile of a commit that
 // shows a pick at once and goes back when it cannot be written.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitProfiles } from '$lib/git-profiles';
 import type { RepoIdentity } from '$lib/git-profiles/contract';
@@ -11,6 +11,7 @@ import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import GitProfilesPage from './GitProfilesPage.svelte';
 import IdentityPicker from './IdentityPicker.svelte';
+import NewProfileDialog from './NewProfileDialog.svelte';
 
 const there = async (selector: string) => {
   for (let i = 0; i < 100 && all(selector).length === 0; i++) await settle();
@@ -90,6 +91,7 @@ describe('Settings › Git profiles', () => {
 
   it('makes a profile with New profile and shows it', async () => {
     show(GitProfilesPage, {});
+    show(NewProfileDialog, {});
     await there('[data-master-add]');
     await click('[data-master-add]');
     const label = (await there(
@@ -220,6 +222,52 @@ describe('the profile of a commit', () => {
       'Open source sreed, sreed@oss.example',
     ]);
     expect(texts('[role="menuitem"]')).toEqual(['Add a Git profile']);
+  });
+
+  it('picks a profile for a clone, which writes nothing', async () => {
+    await world();
+    const picked: string[] = [];
+    show(IdentityPicker, { value: 'personal', onpick: (id: string) => picked.push(id) });
+    await settle();
+    const chip = $('[data-identity-picker]');
+    expect(chip.getAttribute('aria-label')).toBe('Commit and push as Personal');
+    await click(chip);
+    await there('[role="menuitemradio"]');
+    expect(texts('[role="menuitemradio"]')).toEqual([
+      'Personal Sam Reed, sam@home.example',
+      'Work Sam Reed, s.reed@work.example',
+      'Open source sreed, sreed@oss.example',
+    ]);
+    await click(all('[role="menuitemradio"]')[1] as HTMLElement);
+    expect(picked).toEqual(['work']);
+    expect(gitProfiles.writing.size).toBe(0);
+  });
+
+  it('waits for the profile a clone gets, and makes one over Clone that becomes its pick', async () => {
+    await world();
+    const picked: string[] = [];
+    const opened = vi.spyOn(gitProfiles, 'openSettings');
+    show(IdentityPicker, { value: undefined, onpick: (id: string) => picked.push(id) });
+    show(NewProfileDialog, {});
+    await settle();
+    expect($('[data-identity-picker]').dataset.identityPicker).toBe('unknown');
+    show(IdentityPicker, { value: 'personal', onpick: (id: string) => picked.push(id) });
+    await settle();
+    await click(all('[data-identity-picker]').at(-1) as HTMLElement);
+    await there('[role="menuitem"]');
+    await click($('[role="menuitem"]'));
+    const label = (await there(
+      'input[data-new-profile="label"], [data-new-profile="label"] input',
+    )) as HTMLInputElement;
+    label.value = 'Client';
+    label.dispatchEvent(new Event('input', { bubbles: true }));
+    label.form?.requestSubmit();
+    for (let i = 0; i < 20 && gitProfiles.dialog; i++) await settle();
+    expect(gitProfiles.dialog).toBeNull();
+    const made = gitProfiles.profiles.find((p) => p.label === 'Client');
+    expect(picked).toEqual([made?.id]);
+    expect(opened).not.toHaveBeenCalled();
+    opened.mockRestore();
   });
 
   it('says there is nobody to commit as', async () => {

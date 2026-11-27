@@ -12,7 +12,6 @@
   import MasterDetail from '../settings/MasterDetail.svelte';
   import DisconnectDialog from './DisconnectDialog.svelte';
   import GitProfileMark from './GitProfileMark.svelte';
-  import NewProfileDialog from './NewProfileDialog.svelte';
   import ProfileDetail from './ProfileDetail.svelte';
   import RemoveProfileDialog from './RemoveProfileDialog.svelte';
 
@@ -95,6 +94,6 @@
   {/snippet}
 </MasterDetail>
 
-<NewProfileDialog />
+<!-- New profile is the window's (shell/dialogs.ts): Clone asks for it too. -->
 <RemoveProfileDialog />
 <DisconnectDialog />
