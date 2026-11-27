@@ -835,6 +835,9 @@ export const scenes = {
       for (let i = 0; i < 240; i++) {
         box.scrollTop += 100;
         const start = performance.now();
+        // The page's own scroll event comes before the next frame: here at once, so that what it
+        // costs (the rows that come in, their layout) is measured.
+        box.dispatchEvent(new Event('scroll'));
         await Promise.resolve();
         void box.offsetHeight;
         times.push(performance.now() - start);
