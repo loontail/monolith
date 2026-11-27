@@ -8,8 +8,8 @@ import { openWith } from '$lib/workspace/external';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
-import { sourceOf } from './changes';
-import type { DiffSourceKind } from './projects.svelte';
+import { liveSource, sameSource, sourceOf } from './changes';
+import type { DiffSourceKind, TabSource } from './projects.svelte';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 import { gitUi } from './ui.svelte';
@@ -81,14 +81,34 @@ export function openConflict(
   else openCentre(projectId, repo, { kind: 'conflict', path });
 }
 
-/** The file's tab shows this row's diff, and is the active tab: the row stays selected (2.4). */
+/** The diff a file's tab asks for of `path` (files-editor.md 2.9), before the checkout's state. */
+export function tabDiff(path: string, asked: TabSource): DiffSource {
+  switch (asked.kind) {
+    case 'unstaged':
+      return { kind: 'unstaged', path, from: asked.from };
+    case 'staged':
+      return { kind: 'staged', path, from: asked.from };
+    case 'untracked':
+      return { kind: 'untracked', path };
+    case 'conflict':
+      return { kind: 'conflict', path };
+    case 'head':
+      return { kind: 'work', path, from: null };
+  }
+}
+
+/**
+ * The file's tab shows this row's diff, as the checkout is now (a file it opened untracked may be
+ * tracked since), and is the active tab: the row stays selected (2.4).
+ */
 export function diffShown(projectId: ProjectId, repo: RepoState, entry: ChangeEntry): boolean {
   const tab = layout.active;
   if (tab.kind !== 'file' || tab.mode !== 'diff' || !tab.target) return false;
   const target = fileTarget(projectId, repo.view, entry.path);
   if (!target || targetId('file', target) !== tab.id) return false;
-  const shown = git.diffSource(tab.id);
-  return shown.kind === kindOf(entry) || (shown.kind === 'head' && entry.group === 'unstaged');
+  const shown = liveSource(tabDiff(entry.path, git.diffSource(tab.id)), repo.detail ? repo.files : null);
+  // Against the last commit: the work tree's side, which the row of Changes stands for.
+  return shown.kind === 'work' ? entry.group === 'unstaged' : sameSource(shown, sourceOf(entry));
 }
 
 /** A commit in the graph. */

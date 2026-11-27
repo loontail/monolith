@@ -27,10 +27,23 @@ function joined(under: ChangeEntry, over: ChangeEntry): ChangeEntry | null {
   };
 }
 
-/** `entry` at its place by path, as git lists them. */
-function insert(list: ChangeEntry[], entry: ChangeEntry): void {
-  const at = list.findIndex((e) => e.path > entry.path);
-  list.splice(at < 0 ? list.length : at, 0, entry);
+const byPath = (a: ChangeEntry, b: ChangeEntry): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * `list` with `more` each at its place by path, as git lists them: before the first entry whose path
+ * comes after its own. Linear after the sort, so that thousands of files move at once.
+ */
+function merged(list: readonly ChangeEntry[], more: ChangeEntry[]): ChangeEntry[] {
+  more.sort(byPath);
+  const out: ChangeEntry[] = [];
+  let next = 0;
+  for (const e of list) {
+    while (next < more.length && e.path > (more[next] as ChangeEntry).path)
+      out.push(more[next++] as ChangeEntry);
+    out.push(e);
+  }
+  for (; next < more.length; next++) out.push(more[next] as ChangeEntry);
+  return out;
 }
 
 function moved(files: readonly ChangeEntry[], { to, paths: named }: Move): ChangeEntry[] {
@@ -39,11 +52,12 @@ function moved(files: readonly ChangeEntry[], { to, paths: named }: Move): Chang
   const going = files.filter((e) => e.group === from && paths.has(e.path));
   if (going.length === 0) return [...files];
   const gone = new Set(going);
+  const goingPaths = new Set(going.map((e) => e.path));
   const there = new Map(files.filter((e) => e.group === to).map((e) => [e.path, e]));
   const out = files.filter((e) => !gone.has(e) && !(e.group === to && paths.has(e.path)));
-  const group = out.filter((e) => e.group === to);
+  const arriving: ChangeEntry[] = [];
   // What stays there although its path was named: nothing of it moved.
-  for (const [path, e] of there) if (paths.has(path) && !going.some((g) => g.path === path)) insert(group, e);
+  for (const [path, e] of there) if (paths.has(path) && !goingPaths.has(path)) arriving.push(e);
   for (const e of going) {
     const known = there.get(e.path);
     // A new file that is not staged any more is not tracked.
@@ -51,8 +65,12 @@ function moved(files: readonly ChangeEntry[], { to, paths: named }: Move): Chang
     const letter = e.untracked ? 'A' : e.letter;
     const plain: ChangeEntry = { ...e, group: to, letter, untracked };
     const one = known ? joined(to === 'staged' ? known : plain, to === 'staged' ? plain : known) : plain;
-    if (one) insert(group, { ...one, group: to });
+    if (one) arriving.push({ ...one, group: to });
   }
+  const group = merged(
+    out.filter((e) => e.group === to),
+    arriving,
+  );
   const rest = (g: ChangeGroup) => (g === to ? group : out.filter((e) => e.group === g));
   return [...rest('conflict'), ...rest('staged'), ...rest('unstaged')];
 }

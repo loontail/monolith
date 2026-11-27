@@ -36,7 +36,8 @@
     aria-current={!grid && selected ? 'true' : undefined}
     class={[
       'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
-      !action && 'pr-3.5',
+      // Before an action the counts keep clear of the focus ring, which is drawn inside the button.
+      action ? 'pr-1' : 'pr-3.5',
     ]}
     {onclick}
   >
@@ -71,7 +72,7 @@
 
 <div
   class={cn(
-    'flex h-[38px] min-w-0 items-center gap-1',
+    'flex h-[38px] min-w-0 items-center',
     action && 'pr-1',
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
