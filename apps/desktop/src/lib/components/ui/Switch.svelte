@@ -67,10 +67,8 @@
       {busy}
       class={cn(
         'relative hit-area inline-block h-5 w-[34px] shrink-0 rounded-full border border-transparent transition-colors',
-        'forced-colors:border-line-strong forced-colors:bg-ground',
-        checked
-          ? 'bg-primary forced-colors:border-[Highlight] forced-colors:bg-[Highlight]'
-          : 'bg-line-strong',
+        'forced-colors:border-edge forced-colors:bg-ground',
+        checked ? 'bg-primary forced-colors:border-[Highlight] forced-colors:bg-[Highlight]' : 'bg-edge',
         className,
       )}
     >

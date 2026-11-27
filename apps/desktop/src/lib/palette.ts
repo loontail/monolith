@@ -16,6 +16,7 @@ export interface Tokens {
   readonly pressed: string;
   readonly line: string;
   readonly 'line-strong': string;
+  readonly edge: string;
   readonly fg: string;
   readonly 'fg-nav': string;
   readonly 'fg-muted': string;
@@ -51,6 +52,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     pressed: 'rgb(255 255 255 / 10%)',
     line: '#232323',
     'line-strong': '#3a3a3a',
+    edge: '#6b6b6b',
     fg: '#f5f5f5',
     'fg-nav': '#d4d4d4',
     'fg-muted': '#b0b0b0',
@@ -84,6 +86,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     pressed: 'rgb(0 0 0 / 9%)',
     line: '#d0d6db',
     'line-strong': '#adb6bf',
+    edge: '#6e7882',
     fg: '#14181c',
     'fg-nav': '#2a3138',
     'fg-muted': '#48515a',

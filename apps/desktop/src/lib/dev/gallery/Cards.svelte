@@ -307,7 +307,6 @@
     <NavRow icon={Plus} label="New chat" data-measure="nav" onclick={nothing} />
     <NavRow icon={Search} label="Search" keys="Ctrl K" onclick={nothing} />
     <NavRow icon={Inbox} label="Inbox" count={2} onclick={nothing} />
-    <NavRow label="atlas" disclosure="open" strong onclick={nothing} />
     <NavRow mark="working" label="Map the session runtime" indent={30} onclick={nothing}>
       {#snippet trailing()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={16} />{/snippet}
     </NavRow>
@@ -321,7 +320,6 @@
       {#snippet trailing()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={16} />{/snippet}
     </NavRow>
     <NavRow label="Show all" indent={51} tone="muted" onclick={nothing} />
-    <NavRow label="loontail-launcher" disclosure="closed" strong onclick={nothing} />
     <NavRow icon={Sliders} iconSize={15} label="General" selected onclick={nothing} />
     <NavRow icon={Sun} iconSize={15} label="Appearance" onclick={nothing} />
     <NavRow

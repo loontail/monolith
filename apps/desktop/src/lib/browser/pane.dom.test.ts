@@ -60,6 +60,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   pane.detach(slot);
   await cleanup();
   useBrowserPort(ipcBrowser);
@@ -124,12 +125,17 @@ describe('the pane over a live page', () => {
   it('hides the window after 150 ms without a picture: never a dialog under the page', async () => {
     let arrive = () => {};
     capturing = new Promise((done) => (arrive = done));
-    await click('#open-dialog');
+    // The test's own clock: on a loaded machine the real one passed the 150 ms before the first look.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const opened = click('#open-dialog');
+    await vi.advanceTimersByTimeAsync(FREEZE_CAP_MS - 1);
+    await opened;
     expect(pane.covered).toBe(true);
     expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
-    await new Promise((done) => setTimeout(done, FREEZE_CAP_MS + 30));
+    await vi.advanceTimersByTimeAsync(31);
     expect(last()).toEqual({ rect: null, active: null, holes: [] });
     expect(pane.frozen).toBeNull();
+    vi.useRealTimers();
     // The picture that comes late still stands in.
     arrive();
     await settle();

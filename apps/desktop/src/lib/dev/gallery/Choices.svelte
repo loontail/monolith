@@ -5,6 +5,7 @@
     Checkbox,
     ChoiceTiles,
     Chips,
+    ChipToggle,
     ColorDots,
     ProfileRing,
     Radio,
@@ -49,6 +50,7 @@
   let auth = $state<'token' | 'session' | 'basic' | null>(null);
   let scope = $state<Scope>('all');
   let view = $state<Scope>('all');
+  let replace = $state(false);
   let size = $state<'small' | 'normal' | 'large'>('normal');
   let wanted = $state<'one' | 'two'>('one');
   let tile = $state<'chat' | 'terminal' | 'bot'>('chat');
@@ -284,6 +286,33 @@
   {/each}
 </Row>
 
+<Row name="chip toggles">
+  <ChipToggle
+    label="Replace"
+    keys={['Ctrl', 'H']}
+    pressed={replace}
+    onchange={(next) => (replace = next)}
+    data-measure="chip-toggle"
+    data-walk="chip-toggle"
+  />
+  <ChipToggle label="Filter" pressed onchange={keep} />
+  {#each ['hover', 'focus-visible'] as force (force)}
+    <ChipToggle
+      label={force === 'hover' ? 'Hover' : 'Focus'}
+      pressed={false}
+      onchange={keep}
+      data-force={force}
+    />
+    <ChipToggle
+      label={force === 'hover' ? 'On, hover' : 'On, focus'}
+      pressed
+      onchange={keep}
+      data-force={force}
+    />
+  {/each}
+  <ChipToggle label="Off" disabled onchange={keep} />
+</Row>
+
 <Row name="select">
   <Select
     label="Keep for"
@@ -296,10 +325,11 @@
     label="Account"
     bind:value={account}
     items={[
-      { value: 'p', label: 'Claude Personal', detail: '9% left', leading: personal },
-      { value: 'w', label: 'Claude Work', detail: 'Limit until 21:00', leading: work },
-      { value: 'x', label: 'Team Shared', leading: team, why: 'It is signed out' },
+      { value: 'p', label: 'Claude Personal', detail: '9% left' },
+      { value: 'w', label: 'Claude Work', detail: 'Limit until 21:00' },
+      { value: 'x', label: 'Team Shared', why: 'It is signed out' },
     ]}
+    mark={avatar}
     add={{ label: 'Link an AI account', onselect: () => undefined }}
     data-walk="select-account"
   />
@@ -393,7 +423,10 @@
   <output class="text-caption text-muted tabular-nums">{zoom}</output>
 </Row>
 
-{#snippet personal()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={18} />{/snippet}
+{#snippet avatar(value: string, size: 18 | 26)}
+  {@const [letter, color] =
+    value === 'p' ? ['P', ACCOUNTS[0]] : value === 'w' ? ['W', ACCOUNTS[1]] : ['T', ACCOUNTS[3]]}
+  <AccountAvatar {letter} {color} {size} />
+{/snippet}
 {#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
-{#snippet team()}<AccountAvatar letter="T" color={ACCOUNTS[3]} size={18} />{/snippet}
 {#snippet ring()}<ProfileRing initials="Pe" color={RINGS[0]} size={18} />{/snippet}

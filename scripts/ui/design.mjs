@@ -9,7 +9,7 @@
 // Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
 // what it must be; the runner captures what is on screen then.
 
-import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
+import { hiddenFocus, lowContrast, moving } from '../lib/ui-checks.mjs';
 import layerScenes from './layers.mjs';
 import { readNames } from './names.mjs';
 import { checkFit, checkSizes, GALLERY_SIZES, MENU_SIZES } from './sizes.mjs';
@@ -74,11 +74,63 @@ async function forceStates(page) {
   await pause(page);
 }
 
+/**
+ * Where a control at rest does not draw its edge in `--edge` (C9, 3:1 on every surface): the frame
+ * of a field, a text area or the card that is one, a select's button, a box, a ring, a switch that
+ * is off. In both halves; before any state is forced.
+ */
+const edgeProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const half of document.querySelectorAll('[data-gallery] > [data-theme]')) {
+      const probe = half.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--edge)';
+      const edge = getComputedStyle(probe).color;
+      probe.remove();
+      const where = (el) => {
+        const row = el.closest('[class*="grid-cols-[104px"]')?.firstElementChild?.textContent;
+        const name = el.getAttribute('aria-label') ?? el.querySelector('[aria-label]')?.getAttribute('aria-label');
+        return `${half.dataset.theme}, ${row ?? '?'}: ${(name ?? el.textContent).trim().slice(0, 30)}`;
+      };
+      const check = (el, color, what) => {
+        if (color !== edge) found.push(`${where(el)}: ${what} ${color}, not the edge ${edge}`);
+      };
+      const resting = (el) =>
+        el.getClientRects().length > 0 &&
+        !el.matches(':focus-within, :hover, [aria-invalid="true"]') &&
+        !el.querySelector('[aria-invalid="true"]');
+      const frames = new Set();
+      for (const input of half.querySelectorAll('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])'))
+        frames.add(input.parentElement);
+      for (const area of half.querySelectorAll('textarea'))
+        frames.add(area.matches('[data-bare]') ? (area.closest('[data-card]') ?? area.parentElement) : area);
+      for (const frame of frames) {
+        const style = getComputedStyle(frame);
+        // A bare field has no box: its strip is the field.
+        if (!resting(frame) || parseFloat(style.borderTopWidth) === 0 || style.borderTopColor === 'rgba(0, 0, 0, 0)')
+          continue;
+        check(frame, style.borderTopColor, 'its border is');
+      }
+      for (const button of half.querySelectorAll('[data-select]'))
+        if (resting(button)) check(button, getComputedStyle(button).borderTopColor, 'its border is');
+      for (const box of half.querySelectorAll('[data-box]')) {
+        const style = getComputedStyle(box);
+        // Marked, it is filled.
+        if (style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) < 5)
+          check(box, style.borderTopColor, 'its border is');
+      }
+      for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]'))
+        check(track, getComputedStyle(track).backgroundColor, 'its track is');
+    }
+    return found;
+  });
+
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
     ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
     ...(await checkFit(page)),
+    ...(await edgeProblems(page)),
   ]);
   await forceStates(page);
 };
@@ -356,6 +408,11 @@ async function walk(page, tools) {
   expect('a tab with a reason is reached', await at('chips-tabs', 'tab'), 2);
   await key('Home');
   expect('tabs, Home', await picked('chips-tabs', 'tab', 'aria-selected'), [true, false, false]);
+  await control('chip-toggle').focus();
+  await key('Space');
+  expect('a chip toggle, Space', await attr(control('chip-toggle'), 'aria-pressed'), 'true');
+  await key('Enter');
+  expect('a chip toggle, Enter', await attr(control('chip-toggle'), 'aria-pressed'), 'false');
 
   // Select: opens on the choice; arrows, End, typing, Enter; Esc gives the focus back.
   const row = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? null);
@@ -545,19 +602,13 @@ async function targets(page, tools) {
 
 async function motionOff(page, tools) {
   await openGallery(page, tools, '', { reducedMotion: 'reduce' });
-  const moving = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) => a.playState === 'running')
-      .map((a) => `${a.effect?.target?.className ?? ''}: ${a.animationName ?? a.transitionProperty ?? 'animation'}`),
-  );
   // A spinner stands still with its quarter lit.
   const lit = await page.evaluate(() => {
     const ring = document.querySelector('[data-measure="spinner-16"] span');
     const style = getComputedStyle(ring);
     return style.transform === 'none' && style.borderTopColor !== style.borderBottomColor;
   });
-  fail('reduced motion', [...moving.map((m) => `still moves: ${m}`), ...(lit ? [] : ['a spinner is not lit'])]);
+  fail('reduced motion', [...(await moving(page)), ...(lit ? [] : ['a spinner is not lit'])]);
 }
 
 /**

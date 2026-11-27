@@ -119,7 +119,7 @@ Ring colours in the order new profiles take them (first unused): the profile lis
 
 **`AuthorMark`** `{ name, email, size }` (one component for the graph, the commit, blame, Settings; `git.md`'s `AuthorRing` wraps it): the profile's ring when the e-mail (lower case) belongs to a profile (its e-mail, one of its hosts' commit e-mails, or a known no-reply address of one of its hosts), else the person's letters by `git.md` 2.0 (first letters of the first and last word; one word: its first two letters) and a colour by hash of the lower-case e-mail from `AUTHOR_RINGS` (`design-system.md` 2.3). Tooltip: name and e-mail.
 
-**Select button**: DS `Select` or `Menu kind="pick"` with the `Button outline sm` trigger: height 26, padding 0 9, gap 8, radius 8, border `lineStrong`, weight 400, ring 18, label with ellipsis (max 220), `down` 12.
+**Select button**: DS `Select` or `Menu kind="pick"` with the `Button select sm` trigger: height 26, padding 0 9, gap 8, radius 8, border `edge` (a field's, design-system.md C9), weight 400, ring 18, label with ellipsis (max 220), `down` 12.
 
 **Profile menu** (`ProfileMenu`, always `kind="pick"`: it only picks). Two forms: *rich* (322 wide, rows 57: padding 8 10, gap 12, ring 28, label, second line 12.5 `textFaint` "name, e-mail", `check` 16 on the current) and *compact* (230 wide, rows 40, ring 24, label, `check` 16). At most 60 % of the window high, then it scrolls. Up/Down/Home/End, type-ahead, Enter or Space picks, Esc closes and returns the focus.
 

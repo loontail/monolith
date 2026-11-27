@@ -34,7 +34,11 @@ describe('reading for the frames', () => {
     const r = await readWhole({ id: 'r' }, 'docs/a.pdf', bytes.byteLength, 64 << 20);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(new Uint8Array(r.data)).toEqual(bytes);
+    const got = new Uint8Array(r.data);
+    expect(got.byteLength).toBe(bytes.byteLength);
+    // Every byte, as `toEqual` would compare them, without its per-element cost on 9 MiB
+    // (seconds on a loaded machine, past the test's time-out).
+    expect(got.findIndex((b, i) => b !== bytes[i])).toBe(-1);
     expect(reads.map(([, o, l]) => [o, l])).toEqual([
       [0, 4 << 20],
       [4 << 20, 4 << 20],

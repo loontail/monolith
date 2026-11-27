@@ -10,7 +10,6 @@
         true: 'bg-selected text-fg',
         false: 'over:bg-hover over:text-fg',
       },
-      strong: { true: 'font-semibold text-fg' },
     },
     compoundVariants: [{ tone: 'error', class: 'over:text-error' }],
   });
@@ -20,7 +19,6 @@
   // A place to go to: the rows of the side bar and of the settings menu.
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
-  import { ChevronDown, ChevronRight } from './icons';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import StateMark from './StateMark.svelte';
@@ -38,26 +36,20 @@
     count,
     selected = false,
     indent,
-    strong = false,
-    disclosure,
     tone = 'nav',
     class: className,
     ...rest
   }: NavRowProps = $props();
-
-  let Chevron = $derived(disclosure === 'open' ? ChevronDown : ChevronRight);
 </script>
 
 <Pressable
   inset
   aria-current={selected ? 'page' : undefined}
-  aria-expanded={disclosure ? disclosure === 'open' : undefined}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
-  class={cn(look({ size: 'nav', tone, selected, strong }), className)}
+  class={cn(look({ size: 'nav', tone, selected }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
   {...rest}
 >
-  {#if disclosure}<Chevron size={13} class="shrink-0 text-muted" />{/if}
   {#if leading}
     <span class="flex shrink-0">{@render leading()}</span>
   {:else if mark}

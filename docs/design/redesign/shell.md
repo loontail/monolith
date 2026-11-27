@@ -143,8 +143,8 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 | `browser` | `browser:<uuid>` or `browser:<base>\|<path>` | `globe`; `file` for a local page; `eyeoff` for Private | page title, "New tab" while empty | yes | HTML file: yes; web page: none | no |
 
 - Tab: height 30, padding 0 11, gap 8, radius 6, max-width 230, min-width 96 (chat 120), one line with ellipsis. Colours: `textMuted`; hover `text`; active `selected` + `text`. Font 13.5 in all states.
-- Close mark: 20 x 20 at right 5, top 5, radius 5, icon `x` 13; on the active tab (padding-right 29) and on hover of any closable tab (there on a `selected` ground so the title does not show through). Its hover: `hover` + `text`. Label "Close <name>". Middle click and Delete (focused tab) close too.
-- **Marks.** Chat tab: its state mark. Browser tab: amber dot in place of the icon while its page asks something, on screen or not. File tab with unsaved edits: an 8 px `text` dot where the close mark is, the mark on hover (extension: without it edits are lost unseen). Preview tabs (a single click in Files): italic title, replaced by the next preview, kept by a double click, an edit or Enter (extension, existing behaviour). No other marks: the agent mark, favicons, identity dots, "diff" and repository hints go.
+- Close mark (`TabClose`): 20 x 20 at right 5, top 5, radius 5, icon `x` 13, in the tab's colour; on the active tab (padding-right 29) and on hover of any closable tab (there on a `selected` ground so the title does not show through). Its hover: `hover` + `text`. It is for the pointer and has no name: the tab says that Delete closes it. Middle click and Delete (focused tab) close too.
+- **Marks.** Chat tab: its state mark. Browser tab: amber dot in place of the icon while its page asks something, on screen or not, in the 12 px a chat tab's mark has. File tab with unsaved edits: an 8 px `text` dot where the close mark is, the mark on hover (extension: without it edits are lost unseen). Preview tabs (a single click in Files): italic title, replaced by the next preview, kept by a double click, an edit or Enter (extension, existing behaviour). No other marks: the agent mark, favicons, identity dots, "diff" and repository hints go.
 - Two open file tabs with one name: the parent folder follows in `textFaint` ("lib.rs pty"). Extension.
 - Tooltips: chat "<title>, <project>"; git and file the full path; browser the address; none for new and inbox.
 - Titles of files, pages and chats are text only; C0/C1 and bidirectional controls are removed, 200 characters at most.
@@ -160,7 +160,7 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 - **Too many tabs:** tabs shrink to their minimum, then the strip scrolls (wheel, active tab into view) and a 30 x 30 button with icon `down` 15 ("All tabs") appears before the +. Its menu lists every tab with its icon. No number.
 - At most 60 tabs: past that the least recent clean file or preview tab closes; a tab with unsaved edits, Git and browser tabs never close by themselves.
 - A tab of a project that is removed closes (unsaved edits ask first).
-- Roving tabindex: Left/Right move, Home/End, Enter or Space activates, Delete closes, Shift+F10 opens the menu. The close mark is a `<button tabindex="-1">` inside a `div role="tab"`.
+- Roving tabindex: Left/Right move, Home/End, Enter or Space activates, Delete closes, Shift+F10 opens the menu. The close mark is no button: a `div role="tab"` is one control (a button in it would be a control in a control), so the mark is `aria-hidden`, never takes the focus, and the tab announces Delete (`aria-keyshortcuts`).
 
 ### 2.4 + menu (`plus`, `plusf`, `plusg`)
 
@@ -192,10 +192,10 @@ The + is a tab-shaped button after the last tab: 37 x 30, icon `plus` 15, label 
 | Inbox | `inbox`; right the count: 12 bold, min-width 20, padding 0 6, line-height 18, radius 10, `onAttention` on `attentionFill`; accessible name "Inbox, 2 chats need you" | number of **chats** that need the user, "99+" above 99, absent at 0; on while Inbox is on screen |
 | "Projects" | padding 14 4 4 10, bold, 48 high | + 30 x 30, icon 15, "Add project": folder picker; the new project opens expanded and becomes New chat's project when New chat is on screen |
 | List | flex 1, scrolls (thin), gap 1 | |
-| Project | 30 high, padding 0 2 0 8; button: chevron 13 (`down`/`chev`), gap 9, name bold `text`; hover underlines the name (offset 3) | click folds; collapsed: one mark at the right (margin-right 8) |
+| Project | 30 high, padding 0 2 0 8; button: chevron 13 (`down`/`chev`, `textMuted`), gap 9, name bold `textNav`, `text` under the pointer; hover underlines the name (offset 3) | click folds; collapsed: one mark at the right (margin-right 8) |
 | Chat | row with padding-left 30: mark 12, title, avatar 16 (radius 5, letter 12/700 white) | on = the chat tab is active (or the browser beside this chat) and shows this chat |
 | "Show all" / "Show fewer" | 30 high, padding-left 51, `textMuted`, no number | only when chats are hidden |
-| Foot | border-top 1 px `line`, padding-top 8: Settings (`gear`) | on while the Settings window is open |
+| Foot | border-top 1 px `line`, padding-top 8: Settings (`gear`) | a plain row, also while the Settings window is open (it stands over the app; the row is not a place in it) |
 
 - **Which chats are listed:** the five most recent of the project, plus every chat that needs the user, works, or is the open one, in activity order. Archived chats are not listed; Search finds them.
 - **Marks** (12 px column; DS `StateMark`): working = spinner 12 (2 px `lineStrong`, top `primary`, 1.1 s); needs the user = dot 8 `attentionFill`; new result = dot 8 `okFill`; failed or interrupted = dot 8 `errorText`; else empty. Every mark has a tooltip and a screen-reader name ("Working", "Needs you", "New result", "Failed", "Interrupted: Monolith closed during its turn").

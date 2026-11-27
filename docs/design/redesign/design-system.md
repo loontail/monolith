@@ -134,7 +134,8 @@ CSS variable, Tailwind name (`bg-`, `text-`, `border-`, ...), values. C1-C5 mark
 | `--hover` | `hover` | rgb(255 255 255/6%) | rgb(0 0 0/5%) | Hover, highlighted menu row |
 | `--pressed` | `pressed` | rgb(255 255 255/10%) | rgb(0 0 0/9%) | Mouse down on ghost controls |
 | `--line` | `line` | #232323 | #d0d6db | Card borders, dividers, header lines |
-| `--line-strong` | `line-strong` | #3a3a3a | #adb6bf | Field, popover, dialog borders; tree lines; switch off |
+| `--line-strong` | `line-strong` | #3a3a3a | #adb6bf | Popover, dialog borders; tree lines |
+| `--edge` | `edge` | **#6b6b6b** C9 | **#6e7882** C9 | The edge that makes a control: field and text area borders (the composer, the card of a bare text area), a select's button, checkbox box, radio ring, switch off |
 | `--fg` | `fg` | #f5f5f5 | #14181c | Text |
 | `--fg-nav` | `nav` | #d4d4d4 | #2a3138 | Rows of the side bar, tree, refs, settings menu |
 | `--fg-muted` | `muted` | #b0b0b0 | #48515a | Second lines, ghost buttons, icons |
@@ -152,6 +153,7 @@ CSS variable, Tailwind name (`bg-`, `text-`, `border-`, ...), values. C1-C5 mark
 | `--edge-attention` | - | transparent | #b0770e C3 | 1 px inner edge of the amber dot |
 | `--edge-ok` | - | transparent | #1f8049 C3 | 1 px inner edge of the green dot |
 | `--scrim` | `scrim` | rgb(0 0 0/55%) | rgb(0 0 0/55%) | Behind dialogs and the settings window |
+| `--scrim-picture` | `scrim-picture` | rgb(0 0 0/80%) | rgb(0 0 0/80%) | Behind a picture shown over the app (`Lightbox`) |
 | `--paper`, `--paper-ink` | `paper`, `paper-ink` | #ffffff, #14181c | same | Documents, PDF pages, SVG previews |
 | `--thumb`, `--thumb-hover` | - | rgb(255 255 255/18%), /30% | rgb(0 0 0/20%), /34% | Scroll bars |
 
@@ -239,7 +241,8 @@ Lowest contrast of each text token over all its surfaces (ground, side, card, se
 | C5 | Account teal #12877d with white | 4.39:1 | #108178 for avatars; the Git ring keeps #12877d |
 | C6 | Settings cards, theme tiles and refs tiles measure 10 px | the text says 8 px for cards | 8 px |
 | C7 | Letters in a 44 px avatar or ring are 12 px | a copy of the small size | `max(12, round(size * .42))` (44 → 18), radius 6 up to 28 px, 8 above |
-| C8 | Checkbox border and switch-off track 1.7-1.9:1 | as drawn | kept; stronger under `prefers-contrast: more` (2.8) |
+| C8 | Checkbox border and switch-off track 1.7-1.9:1 | as drawn | Replaced by C9 |
+| C9 | Field borders, the checkbox's box, the radio's ring and the switch-off track are `line-strong`: 1.5-1.9:1 on every surface | under the 3:1 of a control's edge (quality.md 1.2, WCAG 1.4.11) | Their own token `--edge` (3.1-3.9:1 on every surface a control stands on, the switch's `ground` knob on it 3.9:1), and so do the other fields: the composer, the card that is a bare text area's box (the commit message) and a select's button (`Button select`, also where an area builds a select on `Menu`), which stands among fields in a form or a row. Popover, dialog and card borders keep `line-strong`, and so do buttons, `outline` and `danger` (their words make them controls), the chips of New chat (chips, as the composer's ghost ones) and the composer's state bar (`ComposerBar`: nothing to type there). The gallery checks it (`design:gallery`) |
 
 ### 2.5 Type
 
@@ -298,8 +301,8 @@ Motion: colours 120 ms, overlays in 120 ms (fade and scale from .98) and out 80 
 - `::selection`: ground `--fg` 22 %, text `--fg`. Chrome is not selectable, content opts in with `select-text`.
 - Cursor: default on controls, `text` in fields, `pointer` only on links inside text.
 - Targets: at least 24 x 24; the 20 px tab close has a 24 px hit area (`::after` inset -2 px).
-- `prefers-contrast: more`: `--line` #4d4d4d / #8d98a3, `--line-strong` #8a8a8a / #5f6a75, `--fg-muted` and `--fg-faint` one step up (#c8c8c8, #a8a8a8 / #343c44, #404a54).
-- `forced-colors: active`: marks, avatars, rings, bars, lanes get `forced-color-adjust: none`; selected rows get a 1 px `Highlight` outline; focus outline `CanvasText`.
+- `prefers-contrast: more`: `--line` #4d4d4d / #8d98a3, `--line-strong` and `--edge` #8a8a8a / #5f6a75, `--fg-muted` and `--fg-faint` one step up (#c8c8c8, #a8a8a8 / #343c44, #404a54).
+- `forced-colors: active`: marks, avatars, rings, bars and the pictures of a theme (`data-picture`, Appearance) get `forced-color-adjust: none`; the graph's lanes are drawn in `CanvasText`, where their places tell them apart; selected rows get a 1 px `Highlight` outline; focus outline `CanvasText`; the browser's address shows the field's own text in place of its drawing of it.
 - Every control has a name; a mark has `role="img"` and a name; colour is never the only carrier (dot + position + name; status letter; `+`/`−`).
 - Esc layers, top first: menu or popover, dialog, settings window, panel, composer list. Below that Esc does nothing: Stop is a button and Ctrl+. (chat.md H10). Overlays, pick lists and decision cards carry `data-own-esc`, so Esc in them never reaches the chat.
 
@@ -401,7 +404,7 @@ Example (Settings, General, and the profile picker at the commit button):
 
 ```ts
 interface ButtonProps extends HTMLButtonAttributes {
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';  // quiet
+  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'link';  // quiet
   size?: 'md' | 'sm' | 'strip' | 'chip';                                    // md
   icon?: IconComponent; leading?: Snippet;   // before the label
   chevron?: boolean;                         // opens a menu
@@ -424,7 +427,8 @@ interface ButtonProps extends HTMLButtonAttributes {
 | `primary` | `primary`, `on-primary` | `primary-hover` | Commit, Send, Allow once, Continue |
 | `quiet` | `selected`, `fg` | + 6 % of `fg` | account chip, Always allow…, Push when there is something to push |
 | `ghost` | transparent, `muted` | `hover`, `fg`; also while its menu is open, unless `steady` (the browser's identity chip, `webp`) | Stop all, Cancel, branch picker, composer chips |
-| `outline` | inset 1 px `line-strong`, `fg` | `hover` | pickers (weight 400), Stop, project and account in New chat |
+| `outline` | inset 1 px `line-strong`, `fg` | `hover` | Stop, project and account in New chat |
+| `select` | inset 1 px `edge` (C9), `fg`, weight 400 | `hover` | the button of `Select`, and of the selects built on `Menu` (a repository's Git profile, a project's browser profile) |
 | `danger` | inset 1 px `line-strong`, `error` | `error` 10 % | Deny, Stop this agent, Disconnect |
 | `link` | `fg`, no padding | underline, offset 3 | links inside cards |
 
@@ -450,13 +454,13 @@ Git toolbar (built in `components/git` from `Pressable`, git.md 5.2): tool min-w
 
 | Component | Props | Looks and keys |
 |---|---|---|
-| `Switch` | `checked` (bindable), `label` or `labelledby`, `describedby?`, `disabled?`, `busy?`, `onchange(checked)` | 34 x 20, radius 10; off `line-strong` with a 16 px `ground` knob at 2; on `primary`, knob `on-primary` at 16. bits-ui `Switch`; Space, Enter |
-| `Checkbox` | `checked` (bindable, `'mixed'` allowed), `size?: 'md' \| 'sm'`, `disabled?`, children = label | 17 (radius 4) / 15 (radius 3), border 1.5 `line-strong`; on: `primary` with a check 12 / 10, stroke 2.4, `on-primary`; label gap 10, `sm` label 12.5. The whole label is the target |
-| `RadioGroup`, `Radio` | `value` (bindable), `label`; `Radio { value, disabled?, detail?, children }` | 16 px ring 1.5 `line-strong`; on: 5 px `primary` ring. Used in question cards and dialogs; rows may be `ItemRow as="radio"` |
+| `Switch` | `checked` (bindable), `label` or `labelledby`, `describedby?`, `disabled?`, `busy?`, `onchange(checked)` | 34 x 20, radius 10; off `edge` with a 16 px `ground` knob at 2; on `primary`, knob `on-primary` at 16. bits-ui `Switch`; Space, Enter |
+| `Checkbox` | `checked` (bindable, `'mixed'` allowed), `size?: 'md' \| 'sm'`, `disabled?`, children = label | 17 (radius 4) / 15 (radius 3), border 1.5 `edge`; on: `primary` with a check 12 / 10, stroke 2.4, `on-primary`; label gap 10, `sm` label 12.5. The whole label is the target |
+| `RadioGroup`, `Radio` | `value` (bindable), `label`; `Radio { value, disabled?, detail?, children }` | 16 px ring 1.5 `edge`; on: 5 px `primary` ring. Used in question cards and dialogs; rows may be `ItemRow as="radio"` |
 | `ChoiceTiles` | `value` (bindable), `items: { value, label, icon?, leading?, preview?: Snippet }[]`, `columns = 2`, `label` | radiogroup; tile padding 10 12, gap 12, radius 8, 1 px `line`, hover `line-strong`, on `fg`; `preview` form: padding 8 8 10, picture 92 high radius 6, on adds a 1 px ring (`slook`). Grid gap 8 (previews 12) |
 | `Segmented` | `value` (bindable), `items: { value, label }[]`, `label` | track `selected` radius 6 padding 2, height 30; item padding 3 11, 12.5/20, radius 5, `muted`; on: `ground`, 1 px `line-strong` ring, `fg` |
 | `Chips` | `value` (bindable), `items`, `role: 'tabs' \| 'radio'`, `label` | pills 22 high, padding 2 9, 12/18, radius full, inset 1 px `line`, `muted`; on: `selected`, inset `line-strong`, `fg`; gap 6. Edit / Diff / Blame, Unified / Split, All / Problems, search scopes |
-| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?` | trigger `Button outline sm` weight 400, gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll |
+| `Select` | `value` (bindable), `items: { value, label, leading?: Snippet, detail?, disabled?, why? }[]`, `label`, `width?`, `placeholder?`, `mark?: Snippet<[value, size]>` | trigger `Button select sm` (edge `edge`, weight 400), gap 8, chevron 12; menu of picks, right aligned, min width of the trigger, at most 8 rows then scroll. `mark`: a choice's avatar at the size of its place, 18 on the button and in a row of one line, 26 in a row of two (`AccountSelect`) |
 | `Slider` | `value`, `min`, `max`, `step`, `label` | track 4 `selected`, fill `muted`, thumb 14 `primary` (previews only) |
 
 All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing applies at once; there are no Apply buttons in Settings.
@@ -466,9 +470,9 @@ All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing a
 | Component | Props | Looks |
 |---|---|---|
 | `Field` | `label`, `error?`, `hint?`, `for?`, children | stacked form: label base, gap 6, error 12.5 `error` with `role="alert"` |
-| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
+| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `edge`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
 | `SearchField` | `value` (bindable), `placeholder`, `size?: 'md' \| 'pop'` (30 / 34), `toggles?: Snippet`, `onclear?`, `onkeydown?` | `Input` with `search` 14; a clear button (`xs`) when not empty; `FieldToggle { label; pressed; text }` 24 x 22, radius 6, mono 12.5, `muted`, on `selected` + `fg` (Aa, ab, .*) |
-| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `line-strong`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
+| `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `edge`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer), the box around it draws the edge; grows with its content |
 | `FilePick` | `accept`, `multiple`, `onpick(files)`, children (trigger) | hidden file input |
 
 #### Menus and popovers
@@ -550,7 +554,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 | `FileRow` | `status`, `name`, `path?`, `added?`, `removed?`, `binary?`, `selected?`, `action?: { label, icon, onclick }`, `onclick` | 38, padding 0 4 0 13, gap 4; `StatusLetter`, name base, path 12.5 `muted`, counts 12.5 tabular, icon button 30 |
 | `LogRow` | `time`, `kind`, `text`, `tone?` | grid 58 / 52 / 1fr, gap 8, padding 7 13, 12.5/1.45; only the text takes the tone |
 | `AddRow` | `label`, `onclick` | padding 11 14, gap 13, plus 17, `muted`, hover `hover` + `fg` |
-| `NavRow` | `icon?`, `mark?`, `leading?`, `label`, `trailing?`, `keys?`, `count?`, `selected?`, `indent?`, `strong?`, `onclick` | 30, padding 0 10, gap 9, radius 6, `nav`, icon 16 (15 in settings) `muted`; hover `hover` + `fg`; selected `selected` + `fg`, `aria-current` |
+| `NavRow` | `icon?`, `mark?`, `leading?`, `label`, `trailing?`, `keys?`, `count?`, `selected?`, `indent?`, `onclick` | 30, padding 0 10, gap 9, radius 6, `nav`, icon 16 (15 in settings) `muted`; hover `hover` + `fg`; selected `selected` + `fg`, `aria-current` |
 | `MasterRow` | as `NavRow` | 48 (add row 40), gap 11, mark 28 (folder 19); the settings lists |
 | `TreeRow` | `depth`, `kind`, `open?`, `name`, `status?`, `selected`, `focused`, `ignored?`, `edit?: Snippet` | 28, padding-left 8 + 15 per level, gap 9, 13; chevron 13, icon 15; name in the status colour; right: letter 13/600 for a file, dot 8 for a folder. `role="treeitem"` |
 
@@ -566,7 +570,9 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 
 `Divider { vertical? | label? }`: 1 px `line`; vertical 1 x 20, margin 0 6; with a label: 12.5 `muted` between two lines, gap 14 ("Continued in Claude Personal, 19:42").
 
-`ResizeHandle { axis; value; min; max; default; onchange }`: 6 px hit area on the edge, 1 px `line-strong` while hovered, dragged or focused; arrows move by 16, double click restores.
+`TabClose { onclose }`: a closable tab's close mark (window tabs, terminal tabs): 20 x 20, radius 5, icon `x` 13, in the tab's own colour, hover `hover` + `fg`, pressed within a 24 px hit area. It is no button and is `aria-hidden`: a tab is one control (a button inside `role="tab"` is a control in a control, axe `nested-interactive`), and the keyboard and screen readers close it with Delete, which the tab announces (`aria-keyshortcuts`). It never takes the focus, and its press does not reach the tab.
+
+`ResizeHandle { axis; value; min; max; default; onchange }`: 6 px hit area on the edge, 1 px `line-strong` while hovered or dragged, 2 px `primary` (the focus ring's colour) while the keys have it; arrows move by 16, Home and End go to the ends, double click restores.
 
 #### Identity and marks
 
@@ -638,7 +644,7 @@ interface RadioGroupProps<V> { $value: V | null; label: string; items?: Choice<V
 interface ChoiceTilesProps<V> { $value: V | null; label: string; items: (Choice<V> & { preview?: Snippet })[]; columns?: 1 | 2 | 3; onchange?: (v: V) => void }
 interface SegmentedProps<V> { $value: V; label: string; items: Choice<V>[]; disabled?: boolean; onchange?: (v: V) => void }
 interface ChipsProps<V> { $value: V; label: string; items: Choice<V>[]; role?: 'tabs' | 'radio'; controls?: string; onchange?: (v: V) => void }
-interface SelectProps<V> { $value: V | null; label: string; items?: Choice<V>[]; groups?: { label: string; items: Choice<V>[] }[]; placeholder?: string; width?: number; disabled?: boolean; why?: string; busy?: boolean; add?: { label: string; onselect: () => void }; onchange?: (v: V) => void }
+interface SelectProps<V> { $value: V | null; label: string; items?: Choice<V>[]; groups?: { label: string; items: Choice<V>[] }[]; placeholder?: string; width?: number; mark?: Snippet<[value: V, size: 18 | 26]>; disabled?: boolean; why?: string; busy?: boolean; add?: { label: string; onselect: () => void }; onchange?: (v: V) => void }
 interface SliderProps { $value: number; min: number; max: number; step?: number; label: string; format?: (n: number) => string }
 
 interface FieldProps { label: string; error?: string | null; hint?: string; children: Snippet<[{ id: string; describedby?: string; invalid: boolean }]> }
@@ -665,7 +671,7 @@ interface BarRowProps { name: string; percent: number | null; value: string; ton
 interface FileRowProps { status: 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | '?' | '!'; from?: string; name: string; path?: string; added?: number | null; removed?: number | null; binary?: boolean; selected?: boolean; action?: { label: string; icon: IconComponent; busy?: boolean; onclick: () => void }; onclick: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
 interface LogRowProps { time: string; kind: string; text: string | Snippet; tone?: Tone }
 interface AddRowProps { label: string; busy?: boolean; onclick: () => void }
-interface NavRowProps { icon?: IconComponent; mark?: MarkState; leading?: Snippet; label: string; trailing?: Snippet; keys?: string; count?: number; selected?: boolean; indent?: number; strong?: boolean; disclosure?: 'open' | 'closed'; tone?: 'nav' | 'muted' | 'faint' | 'error'; onclick: (e: MouseEvent) => void }
+interface NavRowProps { icon?: IconComponent; mark?: MarkState; leading?: Snippet; label: string; trailing?: Snippet; keys?: string; count?: number; selected?: boolean; indent?: number; tone?: 'nav' | 'muted' | 'faint' | 'error'; onclick: (e: MouseEvent) => void }
 interface TreeRowProps { depth: number; kind: 'folder' | 'file'; open?: boolean; name: string; status?: 'M' | 'A' | 'D' | 'R' | '!' | null; selected?: boolean; focused?: boolean; ignored?: boolean; dirty?: boolean; edit?: Snippet; trailing?: Snippet; onclick: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
 interface TreeLinesProps { level: number; bars: boolean[]; last: boolean }
 
@@ -696,7 +702,7 @@ interface SpinnerProps { size?: 9 | 12 | 16 | 22 }
 interface RadioProps<V> { value: V; detail?: string; disabled?: boolean; children: Snippet }
 interface FieldToggleProps { $pressed: boolean; label: string; text: string; keys?: readonly string[] }
 interface PickListProps { $value: string; label: string; highlight?: 'first' | 'none'; children: Snippet }
-interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'strong' | 'disclosure'> { detail?: string }
+interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> { detail?: string }
 interface DetailRowProps { children: Snippet }
 interface PanelBodyProps { children: Snippet; $ref?: HTMLElement }
 interface PageBodyProps extends PanelBodyProps { width: number }
@@ -722,9 +728,12 @@ Added by the areas after this listing, in `ui/` beside the others (DS-4 recorded
 | `KidList` | The rows that hang off the row above (`KidRow`s), no line between them and it | DS-3 |
 | `Lightbox { open; label; src; failed?; onprev?; onnext?; onclose; actions? }` | A picture over the dimmed app, at most 92 % of the window; arrows step, Esc and a click outside close | CH-1 |
 | `PickList.Add`, `PickList.Failed` | The add row and the failed state of a pick list | DS-3 |
+| `TabClose { onclose }` | A closable tab's close mark, for the pointer only: no button, `aria-hidden` (Bars, tabs, dividers) | DS-4 |
 | `Tooltip.Provider` | The page's one tooltip layer (`TipLayer`) around the app | DS-2 |
 
 Every `AccountAvatar` takes `letterGround` too, so a stored colour of the rings (teal #12877d, 4.39:1 under white) carries its letter at 4.5:1.
+
+Options the areas added to the primitives of the listing (`ui/types.ts` has their exact types): `Input bare="line"` (no box among other controls, the focus a line under the text: a card's reason, a choice's own words; CH-2); `SearchField size="bar"` (48 px over the whole width: Search) and `invalid`; `Textarea mono`, `minHeight`, `maxRows`; `Select width="full"` (a field's width and height in a form row), `menuWidth`, `empty`, `tone="attention"` (the chosen one is gone), `mark`; `Dialog settleOn` (the action settles again when what it asks about changes; CH-2) and `steady` (keeps its top while its content changes); `Popover.Content width="anchor"` and `boundary`; `Menu.Content maxPicks`; `SettingRow why`, `tone`, `struck`; `ItemRow busy`, `why`, `detailTone`; `FileRow grid` (a row of a grid that holds its buttons in cells, DS-4).
 
 ### 2.11 What each screen is made of
 
@@ -732,7 +741,7 @@ Only what differs from the defaults above.
 
 | Screen | Primitives and values |
 |---|---|
-| `work` | side bar `NavRow`s (chat rows `indent` 30, `StateMark`, `AccountAvatar` 16; project rows strong, chevron 13, gap 9), `Bar chat`, `Button quiet sm` account chip (avatar 18, "9% left" `attention` tabular, chevron 13), `IconButton` dots, `PanelButton`s, `CardList` Working / Background / Finished with `ItemRow`, `KidRow`, hint "tokens" |
+| `work` | side bar `NavRow`s (chat rows `indent` 30, `StateMark`, `AccountAvatar` 16; project rows the shell's own, on `Pressable`: 600 `nav`, chevron 13 `muted`, gap 9), `Bar chat`, `Button quiet sm` account chip (avatar 18, "9% left" `attention` tabular, chevron 13), `IconButton` dots, `PanelButton`s, `CardList` Working / Background / Finished with `ItemRow`, `KidRow`, hint "tokens" |
 | `bare` | as `work`, divider before the panel buttons (margin-left 4, padding-left 10, margin-right -8) |
 | `plus` `plusg` `plusf` | `Popover list` 200 / 250 / 330, `Popover.Head`, `PickList`, `Menu.Add` "New file" |
 | `tabs` | window tabs (shell): 30, padding 0 11 (29 with the close mark), radius 6 |
@@ -781,7 +790,7 @@ Only what differs from the defaults above.
 - A row whose action runs: its control is `busy`; the row stays.
 - A control blocked by a managed policy: `why` with the policy's words ("Set by your organization"); the control keeps its place.
 - A switch that could not be saved returns to its old place and the row's second line says why in `error`, with "Try again".
-- Drag over a drop target: 1 px dashed `line-strong`, `hover`.
+- Drag over a drop target: its 1 px border dashed (the composer's `edge`), `hover`.
 - Long menus: max height 60 % of the window, scroll inside.
 - Windows under 1100 px: `shell.md` 2.13; dialogs and the settings window clamp to window − 48 px, the settings menu stays 216.
 - Offline fonts: the fallbacks keep every row height.
@@ -861,7 +870,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --ground: #000000; --side: #0a0a0a; --card: #101010;
   --selected-base: #1c1c1c; --selected-side: #1c1c1c;
   --hover: rgb(255 255 255 / 6%); --pressed: rgb(255 255 255 / 10%);
-  --line: #232323; --line-strong: #3a3a3a;
+  --line: #232323; --line-strong: #3a3a3a; --edge: #6b6b6b;
   --fg: #f5f5f5; --fg-nav: #d4d4d4; --fg-muted: #b0b0b0; --fg-faint: #8c8c8c;
   --primary: #f5f5f5; --primary-hover: #d8d8d8; --on-primary: #000000;
   --attention-text: #f0b03f; --attention-fill: #f0b03f; --edge-attention: transparent;
@@ -880,7 +889,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --ground: #eef0f2; --side: #e2e6e9; --card: #f8f9fa;
   --selected-base: #dde2e6; --selected-side: #d0d7dd;
   --hover: rgb(0 0 0 / 5%); --pressed: rgb(0 0 0 / 9%);
-  --line: #d0d6db; --line-strong: #adb6bf;
+  --line: #d0d6db; --line-strong: #adb6bf; --edge: #6e7882;
   --fg: #14181c; --fg-nav: #2a3138; --fg-muted: #48515a; --fg-faint: #525c66;
   --primary: #14181c; --primary-hover: #33363a; --on-primary: #eef0f2;
   --attention-text: #825200; --attention-fill: #e8a51f; --edge-attention: #b0770e;
@@ -926,7 +935,7 @@ Component files: `Pressable Button IconButton PanelButton Switch Checkbox RadioG
   --color-*: initial;            /* DS-4; until then Tailwind's white/black stay for old code */
   --color-ground: var(--ground); --color-side: var(--side); --color-card: var(--card);
   --color-selected: var(--selected); --color-hover: var(--hover); --color-pressed: var(--pressed);
-  --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-line: var(--line); --color-line-strong: var(--line-strong); --color-edge: var(--edge);
   --color-fg: var(--fg); --color-nav: var(--fg-nav); --color-muted: var(--fg-muted); --color-faint: var(--fg-faint);
   --color-primary: var(--primary); --color-primary-hover: var(--primary-hover); --color-on-primary: var(--on-primary);
   --color-attention: var(--attention-text); --color-attention-fill: var(--attention-fill); --color-on-attention: var(--on-attention);
@@ -1062,7 +1071,7 @@ Both rules look at class strings: `SvelteLiteral`, `Literal` and `TemplateElemen
 
 `ui-debt.json` `{ "max": 243, "files": [...] }`: every component that still breaks B (today 243 of 283 outside `ui`: 154 with raw form elements, 183 with a lucide import, 115 with an old `ui` import, 132 with `title=`, 66 with `rounded-full`, 45 with a spin or pulse). `scripts/ui-debt.test.mjs` (gate step `script-test`) fails when a listed file no longer breaks B, when the list is longer than `max`, or when `max` is above the list; an area's package is done when none of its files is listed. DS-4 deletes the file.
 
-**State after DS-4:** `ui-debt.json` and its test are gone; B holds for every component but `components/ui/**` and the dev gallery (`lib/dev/**`), without exceptions. `theme.css` clears Tailwind's colours (`--color-*: initial`). `rules.test.ts` also holds: no lucide import outside `ui/icons`, no `bits-ui` import outside `components/ui`, no system tooltip (`title=`) on any element but a frame's name, no `LoaderCircle` or `animate-spin`. `ui-snapshot.mjs --a11y` runs axe-core (pinned devDependency) with all its rules over a scene and fails on serious or critical findings; the 68 reference screens, the gallery (`design:*`), every `viewer-*` scene and the error and loading states of the primitives and lists (`search-failed`, `git-graph-loading`, `git-graph-failed`, `git-unborn`, `git-filter-nothing`, `viewer-tree-nothing`, `viewer-archive-nothing`) pass in both themes. `--focus` also checks the text of an editor that cannot be edited (only a caret is focus of its own). **Bundle:** all files of `vite build`; before DS-1 (1d5b1e63, the DS-1 merge's first parent, built with its own lockfile) 6,162,949 B, after DS-4 5,619,739 B (KaTeX's fonts ship as woff2 alone, `scripts/lib/woff2-only.mjs`). What loads at start (the static imports of the entry, the app, the root layout and the first page) is 2,566,546 B of JS and CSS against 2,494,541 B before DS-1 (+2.9 %, the areas' functions; the design system's CSS is 7 KB smaller). The limit from here: the build within 2 % of 5.62 MB and the start within 2 % of 2.57 MB, unless a package's spec names its growth. qa-perf took the terminal panel (xterm.js) and the Git tab's Diff and Blame out of the start: 2,139,218 B (docs/perf/qa-perf-2026-11-27.md; `lib/startLoad.test.ts` keeps them out).
+**State after DS-4:** `ui-debt.json` and its test are gone; B holds for every component but `components/ui/**` and the dev gallery (`lib/dev/**`), without exceptions. `theme.css` clears Tailwind's colours (`--color-*: initial`). `rules.test.ts` also holds: no lucide import outside `ui/icons`, no `bits-ui` import outside `components/ui`, no system tooltip (`title=`) on any element but a frame's name, no `LoaderCircle` or `animate-spin`. `ui-snapshot.mjs --a11y` runs axe-core (pinned devDependency) with all its rules over a scene and fails on serious or critical findings; the 68 reference screens, the gallery (`design:*`), every `viewer-*` scene and the error and loading states of the primitives and lists (`search-failed`, `git-graph-loading`, `git-graph-failed`, `git-unborn`, `git-filter-nothing`, `viewer-tree-nothing`, `viewer-archive-nothing`) pass in both themes. `--focus` also checks the text of an editor that cannot be edited (only a caret is focus of its own). `--media=forced-colors[-light|-dark],reduced-motion,contrast-more` and `--scale=<n>` put any scene, not only the gallery, under Windows high contrast, less motion, more contrast or a scaled display (also in a running app, where its window keeps its size; the capture is in the display's pixels, and a scene fails where the browser does not take the scaling); under reduced motion a scene fails while anything still moves, looked at before the capture, which ends finite animations (QA-DS). **Bundle:** all files of `vite build`; before DS-1 (1d5b1e63, the DS-1 merge's first parent, built with its own lockfile) 6,162,949 B, after DS-4 5,619,739 B (KaTeX's fonts ship as woff2 alone, `scripts/lib/woff2-only.mjs`). What loads at start (the static imports of the entry, the app, the root layout and the first page) is 2,566,546 B of JS and CSS against 2,494,541 B before DS-1 (+2.9 %, the areas' functions; the design system's CSS is 7 KB smaller). The limit from here: the build within 2 % of 5.62 MB and the start within 2 % of 2.57 MB, unless a package's spec names its growth. qa-perf took the terminal panel (xterm.js) and the Git tab's Diff and Blame out of the start: 2,139,218 B (docs/perf/qa-perf-2026-11-27.md; `lib/startLoad.test.ts` keeps them out).
 
 ### 5.9 Codemod (`scripts/codemods/ui-tokens.mjs`, run once in DS-1, deleted in DS-4)
 
@@ -1103,7 +1112,7 @@ New i18n area `ui` (`i18n/en/ui.ts`, prefix `ui.`; no key uses it today): `ui.cl
 
 ### 5.12 Tests
 
-- `palette.test.ts`: parses `tokens.css`, compares with `palette.ts`, and asserts 4.5:1 for every text, syntax and ANSI token on its surfaces (list in 2.4), 4.5:1 for lanes, 4.5:1 for white on refs and avatars, 3:1 for rings and for marks with their edge, `selected-side` at least 1.15 against `side`, hover weaker than selected.
+- `palette.test.ts`: parses `tokens.css`, compares with `palette.ts`, and asserts 4.5:1 for every text, syntax and ANSI token on its surfaces (list in 2.4), 4.5:1 for lanes, 4.5:1 for white on refs and avatars, 3:1 for rings and for marks with their edge, 3:1 for `--edge` on every surface a control stands on and for the switch's knob on it, `selected-side` at least 1.15 against `side`, hover weaker than selected.
 - `utils.test.ts`: the twMerge cases of 5.5.
 - `theme.test.ts`: `applyLook` (system, sizes, fonts), no size under 12 px in any text size.
 - `identity.test.ts`: colour mapping, ink, initials, hostile colours, host letters.

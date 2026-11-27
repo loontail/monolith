@@ -106,10 +106,11 @@
     ondblclick: restore,
   })}
 >
+  <!-- With the keys on it, the line is the focus ring's: a 1 px line of the edge's colour is not seen. -->
   <span
     class={cn(
-      'pointer-events-none block bg-line-strong opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-data-dragging:opacity-100',
-      axis === 'x' ? 'h-full w-px' : 'h-px w-full',
+      'pointer-events-none block bg-line-strong opacity-0 group-hover:opacity-100 group-focus-visible:bg-primary group-focus-visible:opacity-100 group-data-dragging:opacity-100',
+      axis === 'x' ? 'h-full w-px group-focus-visible:w-0.5' : 'h-px w-full group-focus-visible:h-0.5',
     )}
   ></span>
 </div>

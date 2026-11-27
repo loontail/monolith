@@ -34,6 +34,8 @@ const SIZES = {
     lines: true,
   },
   'the account': { at: '[data-account-select]', h: 26, radius: 8 },
+  // As high as the select: the title stands where it is drawn.
+  'the page head': { at: `${page_} [data-page-head]`, h: 26 },
   'a remove button': {
     at: `${page_} [data-rule] button`,
     w: 30,

@@ -69,7 +69,7 @@
     {#snippet child({ props })}
       <Button
         {...props}
-        variant="outline"
+        variant="select"
         size="sm"
         chevron
         class="max-w-[220px] shrink-0"
@@ -95,7 +95,7 @@
             dim={writing}
           />
           {#if label}
-            <span class={['truncate font-normal', face.kind === 'none' && 'text-attention']}>{label}</span>
+            <span class={['truncate', face.kind === 'none' && 'text-attention']}>{label}</span>
           {/if}
         </span>
       </Button>

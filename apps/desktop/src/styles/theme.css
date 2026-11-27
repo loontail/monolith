@@ -18,6 +18,7 @@
   --color-pressed: var(--pressed);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-edge: var(--edge);
   --color-fg: var(--fg);
   --color-nav: var(--fg-nav);
   --color-muted: var(--fg-muted);
@@ -33,6 +34,7 @@
   --color-error: var(--error-text);
   --color-error-fill: var(--error-fill);
   --color-scrim: var(--scrim);
+  --color-scrim-picture: var(--scrim-picture);
   --color-paper: var(--paper);
   --color-paper-ink: var(--paper-ink);
   --color-diff-add: var(--diff-add);
@@ -341,14 +343,16 @@ html[data-pane-live] [data-overlay='popover'] {
 }
 
 /* Forced colours: the focus ring, the selected row and the colours that are the meaning stay. The
-   neutral colours among them are the system's, so a mark shows in every palette. */
+   neutral colours among them are the system's, so a mark shows in every palette. A picture of a
+   theme (`data-picture`, Appearance) keeps the theme's own colours: it is what the choice is about. */
 @media (forced-colors: active) {
-  [data-theme] {
+  [data-theme]:not([data-picture] [data-theme]) {
     --ground: Canvas;
     --side: Canvas;
     --card: Canvas;
     --line: CanvasText;
     --line-strong: CanvasText;
+    --edge: CanvasText;
     --fg: CanvasText;
     --fg-nav: CanvasText;
     --fg-muted: CanvasText;
@@ -371,12 +375,10 @@ html[data-pane-live] [data-overlay='popover'] {
     outline-width: 2px;
   }
   [data-mark],
-  [data-state-mark],
-  [data-account-avatar],
   [data-identity],
+  [data-picture],
   [role='switch'],
   [role='meter'] *,
-  .git-graph svg,
   /* A dot, a switch's knob, a bar's fill. */
   .rounded-full:empty {
     forced-color-adjust: none;

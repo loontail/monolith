@@ -42,6 +42,22 @@ describe('colours', () => {
     expect(hits(others, /#[0-9a-f]{3,8}(?![0-9a-z])|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/gi)).toEqual([]);
   });
 
+  it('have no names in a component’s styles either: a mask’s black is no colour that is seen', () => {
+    const styles = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => ({
+        path,
+        text: (m[1] as string)
+          .split('\n')
+          .filter((line) => !/mask(?:-image)?:/.test(line))
+          .join('\n'),
+      })),
+    );
+    expect(styles.length).toBeGreaterThan(10);
+    const named =
+      /(?<![\w-])(?:black|white|red|green|blue|gray|grey|yellow|orange|purple|silver|navy|maroon|teal|olive|lime|aqua|fuchsia)(?![\w-])/g;
+    expect(hits(styles, named)).toEqual([]);
+  });
+
   it('of editor themes are tokens', () => {
     const themes = sources.filter((f) => /EditorView\.(?:theme|baseTheme)\(/.test(f.text));
     expect(themes.length).toBeGreaterThanOrEqual(3);

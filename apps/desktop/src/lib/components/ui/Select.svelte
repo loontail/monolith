@@ -21,6 +21,7 @@
     empty,
     width,
     menuWidth,
+    mark,
     disabled = false,
     why,
     busy = false,
@@ -47,10 +48,11 @@
 
 {#snippet rows(of: readonly Choice<V>[])}
   {#each of as item (item.value)}
+    {#snippet own()}{@render mark?.(item.value, item.detail ? 26 : 18)}{/snippet}
     <Menu.Pick
       value={item.value}
       icon={item.icon}
-      leading={item.leading}
+      leading={mark ? own : item.leading}
       detail={item.detail}
       disabled={item.disabled}
       why={item.why}
@@ -60,22 +62,25 @@
   {/each}
 {/snippet}
 
+{#snippet shownMark()}{#if current}{@render mark?.(current.value, 18)}{/if}{/snippet}
+
 <Menu.Root kind="pick" bind:open>
   <Menu.Trigger id={id ?? undefined} disabled={disabled === true && !why}>
     {#snippet child({ props })}
       <Button
         bind:ref
         {...mergeProps(rest, props)}
-        variant="outline"
+        variant="select"
         size={width === 'full' ? 'md' : 'sm'}
         icon={current?.icon}
-        leading={current?.leading}
+        leading={mark && current ? shownMark : current?.leading}
         chevron
         {why}
         {busy}
         aria-label={shown === null ? label : `${label}: ${shown}`}
+        data-select
         class={cn(
-          'max-w-full min-w-0 shrink gap-2 font-normal',
+          'max-w-full min-w-0 shrink gap-2',
           width !== undefined && 'justify-start',
           width === 'full' && 'w-full',
           className,

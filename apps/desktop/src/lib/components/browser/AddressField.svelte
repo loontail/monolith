@@ -226,9 +226,10 @@
       data-browser-address
     />
     {#if parts}
-      <!-- The site stands out from the rest of the address; a file's name from its folder. -->
+      <!-- The site stands out from the rest of the address; a file's name from its folder. Under forced
+           colours the field's own text shows, which they would not hide. -->
       <span
-        class="pointer-events-none absolute inset-0 flex items-center truncate text-base whitespace-pre"
+        class="pointer-events-none absolute inset-0 flex items-center truncate text-base whitespace-pre forced-colors:hidden"
         aria-hidden="true"
         data-browser-shown-address
       >

@@ -31,7 +31,7 @@
 <Dialog.Root bind:open={() => open, () => undefined}>
   <Dialog.Portal>
     <Dialog.Overlay
-      class="scrim fixed inset-0 z-dialog data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+      class="fixed inset-0 z-dialog bg-scrim-picture data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       data-overlay="dialog"
       data-own-esc
       {@attach overlay('dialog', 0)}
@@ -128,9 +128,3 @@
     </Dialog.Overlay>
   </Dialog.Portal>
 </Dialog.Root>
-
-<style>
-  :global(.scrim) {
-    background-color: color-mix(in srgb, black 80%, transparent);
-  }
-</style>

@@ -16,7 +16,8 @@
   let Chevron = $derived(group.expanded ? ChevronDown : ChevronRight);
 </script>
 
-<div class="flex h-[30px] items-center pr-0.5 pl-2" data-project={project.id}>
+<!-- Bold in the side bar's `nav`, `fg` under the pointer, as every row there. -->
+<div class="flex h-[30px] items-center pr-0.5 pl-2 text-nav hover:text-fg" data-project={project.id}>
   <Pressable
     inset
     class="group/project flex h-full min-w-0 flex-1 items-center gap-[9px] rounded-sm text-left font-semibold"

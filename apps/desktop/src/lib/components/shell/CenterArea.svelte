@@ -65,8 +65,10 @@
     {@const on = visible(tab)}
     {@const View = TABS[tab.kind].view}
     <!-- A hidden view keeps its layout (invisible, not display:none), so a chat's windowed list
-         keeps its measures and its scroll; inert keeps keys and focus out of it. -->
-    <section
+         keeps its measures and its scroll; inert keeps keys and focus out of it. It is the panel of
+         its tab in the strip, not a region beside the view it holds, which has the same name. -->
+    <div
+      role="tabpanel"
       class={cn(
         'absolute inset-0',
         !on && 'pointer-events-none invisible',
@@ -80,7 +82,7 @@
       data-tab-view={tab.id}
     >
       <View {tab} visible={on} />
-    </section>
+    </div>
   {/each}
   {#if slow}
     <div

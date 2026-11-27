@@ -105,7 +105,7 @@ dock           padding 0 24 18, column max 700: notice, goal, checklist, queue, 
 | Foot [`foot` h 26] | gap 12, `Button quiet sm` "Changed files", `IconButton sm` copy |
 | Notice | DS `Notice` (`card`, 1 px `line`, radius 8, padding 10 10 10 14, gap 11, icon 17) |
 | Divider | DS `Divider label` |
-| Composer [`composer` 700 x 90] | `card`, 1 px `lineStrong`, radius 8, padding 13 10 9 14, gap 10; text min-height 24 (New chat 54), grows to 10 lines (203 px) then scrolls, placeholder `textFaint`; row: gap 2, margin-left -6; focus border `text` |
+| Composer [`composer` 700 x 90] | `card`, 1 px `edge` (a field's, design-system.md C9), radius 8, padding 13 10 9 14, gap 10; text min-height 24 (New chat 54), grows to 10 lines (203 px) then scrolls, placeholder `textFaint`; row: gap 2, margin-left -6; focus border `text` |
 | Send [`send` 32 x 32] | `IconButton lg primary`, `send` 16; Stop: `IconButton lg outline`, `stop` 14, gap 2, left of Send |
 | Card [`decision` 700 x 151 for the drawn command] | DS `DecisionFrame attention`, max-height min(60vh, 560), body scrolls, buttons stay |
 | Dock part | 8 px between parts |
@@ -321,7 +321,7 @@ Stop = `sessions.stopWork(id)` (agents-inbox): the turn first, with no turn the 
 
 Keys in the box: Send, New line (keymap `chat.send`, `chat.newLine`; AltGr and an open IME composition never count), ArrowUp in an empty box = Edit of the last queued message, Ctrl+Shift+V pastes the picture of a mixed paste, Tab leaves the box. Ctrl+J is no longer a new line. Esc closes an open list, else does nothing.
 
-Files: Attach opens the picker (images, PDFs, UTF-8 text; limits as today: 10 files, 5 MB an image, 10 MB a document, 30 MB in all); paste and drop do the same. Over the composer a drag shows a 1 px dashed `lineStrong` border, `hover` and "Drop to attach". Draft files sit above the text, gap 8: image 64 x 64 radius 8, other files a chip 30 (`file` 15, name max 180, size 12.5 `textFaint`), each with an `xs` close button on its corner. A refused file: composer notice "photo.bmp: images, PDFs and text files only" (one sentence per reason).
+Files: Attach opens the picker (images, PDFs, UTF-8 text; limits as today: 10 files, 5 MB an image, 10 MB a document, 30 MB in all); paste and drop do the same. Over the composer a drag shows its border dashed, `hover` and "Drop to attach". Draft files sit above the text, gap 8: image 64 x 64 radius 8, other files a chip 30 (`file` 15, name max 180, size 12.5 `textFaint`), each with an `xs` close button on its corner. A refused file: composer notice "photo.bmp: images, PDFs and text files only" (one sentence per reason).
 
 Narrow (container of the composer): under 560 the effort chip shows its icon only, under 500 permission, under 440 model; New chat: under 640 the account chip shows its avatar only, project name max 110. Names stay in tooltips. Chips never wrap; Send and Stop never leave.
 

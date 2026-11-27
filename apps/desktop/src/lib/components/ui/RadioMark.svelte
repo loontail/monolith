@@ -8,7 +8,7 @@
 <span
   class={cn(
     'block size-4 shrink-0 rounded-full',
-    checked ? 'border-[5px] border-primary' : 'border-[1.5px] border-line-strong',
+    checked ? 'border-[5px] border-primary' : 'border-[1.5px] border-edge',
   )}
   data-box
 ></span>

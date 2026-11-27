@@ -19,6 +19,10 @@
 //   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
 //   ... --focus   (lists controls whose keyboard focus cannot be seen)
 //   ... --a11y   (fails on what axe-core finds of serious or critical impact)
+//   ... --media=forced-colors[-light|-dark],reduced-motion,contrast-more   (every capture under
+//       these media features: Windows high contrast, with Windows light or dark; less motion;
+//       more contrast)
+//   ... --scale=<n>   (every capture on a display scaled by n, 2 for 200 %)
 //
 // Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
@@ -48,7 +52,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 import { buildUi, serve } from './lib/ui-build.mjs';
-import { axeFindings, hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
+import { axeFindings, hiddenFocus, lowContrast, moving, smallText } from './lib/ui-checks.mjs';
 import { fileName, shootCompare, writeCompare } from './ui/compare.mjs';
 import { CLOCK, WINDOW } from './ui/reference.mjs';
 import { loadScenes } from './ui/scenes.mjs';
@@ -81,6 +85,29 @@ const checkFocus = args.includes('--focus');
 /** axe-core's engine, read once (a devDependency of the desktop app). */
 const axeSource = args.includes('--a11y') ? readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') : null;
 
+/** The media features of --media, as Playwright emulates them. */
+const MEDIA = {
+  'forced-colors': { forcedColors: 'active' },
+  'forced-colors-light': { forcedColors: 'active', colorScheme: 'light' },
+  'forced-colors-dark': { forcedColors: 'active', colorScheme: 'dark' },
+  'reduced-motion': { reducedMotion: 'reduce' },
+  'contrast-more': { contrast: 'more' },
+};
+const media = {};
+for (const name of option('media')?.split(',') ?? []) {
+  if (!MEDIA[name]) {
+    console.error(`ui-snapshot: --media knows ${Object.keys(MEDIA).join(', ')}, not ${name}`);
+    process.exit(2);
+  }
+  Object.assign(media, MEDIA[name]);
+}
+/** The display's scaling of every capture (--scale=2 for 200 %); 0 leaves it as it is. */
+const displayScale = Number(option('scale') ?? 0);
+if (!(displayScale >= 0 && displayScale <= 4)) {
+  console.error('ui-snapshot: --scale is a number from 0 to 4');
+  process.exit(2);
+}
+
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
   const match = /^--(click|hover|press|type|select)=(.*)$/s.exec(a);
@@ -90,17 +117,36 @@ const actions = args.flatMap((a) => {
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it. */
+/** The display's scaling the scene asked for last: that of --scale unless it asked for its own. */
+let askedScale = displayScale;
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it (that of --scale, or none). */
 async function emulateSize(page, width, height, scale = 0) {
-  // A browser of our own (--launch) is simply resized.
-  if (launch && scale === 0) return page.setViewportSize({ width, height });
+  askedScale = scale || displayScale;
+  // A browser of our own (--launch) is simply resized: its page has the scaling of --scale.
+  if (launch && (scale === 0 || scale === displayScale)) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: scale,
+    deviceScaleFactor: scale || displayScale,
     mobile: false,
   });
+}
+/**
+ * Captures what is on screen. `still`: a spinner stands still, for a picture that is compared.
+ * Playwright captures a page of a browser it did not start at its CSS size, whatever its scaling:
+ * one with an emulated scaling is captured over CDP, in its device pixels.
+ */
+async function capture(page, path, still) {
+  if (launch || askedScale === 0) return page.screenshot({ path, ...(still ? { animations: 'disabled' } : {}) });
+  cdp ??= await page.context().newCDPSession(page);
+  if (still) await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path, Buffer.from(data, 'base64'));
+  } finally {
+    if (still) await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  }
 }
 /** Drops the emulated viewport so the page follows the real window again. */
 async function resetViewport(page) {
@@ -175,7 +221,7 @@ const browser = launch
 if (launch) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 820 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: displayScale || 1,
   });
   const first = await context.newPage();
   // A dev server may optimize and reload on the first visit: let that settle first.
@@ -240,9 +286,15 @@ try {
   home.hash = '';
   for (const { name, prefix, run, mocks, ref, sizes } of runs) {
     log.length = 0;
+    askedScale = displayScale;
     const flags = mocks && lookFlags ? `${mocks},${lookFlags}` : mocks;
     if (flags?.split(',').includes('narrow')) await emulateSize(page, 900, 560);
     else if (ref) await emulateSize(page, WINDOW.width, WINDOW.height);
+    // The app's own window keeps its size, on a display scaled by --scale.
+    else if (displayScale > 0 && !launch)
+      await emulateSize(page, ...(await page.evaluate(() => [window.innerWidth, window.innerHeight])));
+    // A scene that emulates media of its own (design:*) sets them again.
+    if (Object.keys(media).length > 0) await page.emulateMedia(media);
     const target = new URL(home);
     if (flags) target.searchParams.set('devMocks', flags);
     if (page.url() !== target.href)
@@ -262,7 +314,7 @@ try {
     if (run) {
       const tools = {
         resize: (width, height, scale) => emulateSize(page, width, height, scale),
-        shot: (other) => page.screenshot({ path: join(outDir, `${other}.png`) }),
+        shot: (other) => capture(page, join(outDir, `${other}.png`), false),
         out: (file) => join(outDir, file),
       };
       const failed = await run(page, tools).then(
@@ -293,11 +345,13 @@ try {
     }
 
     if (ref) await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await page.screenshot({
-      path: join(outDir, `${prefix}screenshot.png`),
-      // A spinner stands still in a picture that is compared.
-      ...(ref ? { animations: 'disabled' } : {}),
-    });
+    // Before the capture, which ends what still moves (a `ref:` scene's, finite animations too).
+    const moved = media.reducedMotion ? await moving(page) : [];
+    // A browser that does not take the scaling says so, rather than a capture at another one.
+    const scaled = await page.evaluate(() => window.devicePixelRatio);
+    if (askedScale > 0 && Math.abs(scaled - askedScale) > 0.001)
+      fail(name, 'scale', [`the display is scaled by ${scaled}, not by ${askedScale}`]);
+    await capture(page, join(outDir, `${prefix}screenshot.png`), Boolean(ref));
     const text = await page.evaluate(() => document.body.innerText);
     writeFileSync(join(outDir, `${prefix}dom.txt`), `${page.url()}\n\n${text}\n`);
     const aria = await page.locator('body').ariaSnapshot();
@@ -318,6 +372,7 @@ try {
     }
     if (sizes) fail(name, 'sizes', await checkSizes(page, sizes));
     fail(name, 'text under 12 px', await smallText(page));
+    fail(name, 'reduced motion', moved);
     if (checkContrast)
       for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${name}: ${line}`);
     if (axeSource) fail(name, 'accessibility (axe, serious and critical)', await axeFindings(page, axeSource));

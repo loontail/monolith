@@ -62,7 +62,8 @@ export interface SpinnerProps {
 }
 
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';
+  /** `select`: the button of a select (`Select`, and the selects built on `Menu`). */
+  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
@@ -212,6 +213,11 @@ export interface SelectProps<V extends string> extends RootButton {
   width?: number | 'full';
   /** The menu's width in px, where the design gives one; else it fits its rows. */
   menuWidth?: number;
+  /**
+   * The mark of a choice (an account's avatar), at the size of its place: 18 on the button and in a
+   * row of one line, 26 in a row of two. It stands in place of the choices' own `leading`.
+   */
+  mark?: Snippet<[value: V, size: 18 | 26]>;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -952,17 +958,12 @@ export interface NavRowProps extends Plain {
   selected?: boolean;
   /** Px from the row's left edge to its first thing. */
   indent?: number;
-  strong?: boolean;
-  disclosure?: 'open' | 'closed';
   tone?: 'nav' | 'muted' | 'faint' | 'error';
   why?: string;
   onclick: (event: MouseEvent) => void;
 }
 
-export interface MasterRowProps extends Omit<
-  NavRowProps,
-  'indent' | 'strong' | 'disclosure' | 'keys' | 'count'
-> {
+export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> {
   detail?: string;
   /** The last row, which adds one. */
   add?: boolean;

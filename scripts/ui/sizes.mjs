@@ -20,6 +20,7 @@ export const PRIMITIVE_SIZES = {
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 6 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
+  'tab-close': { w: 20, h: 20, radius: 6 },
   'panel-button': { w: 34, h: 30, radius: 6 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
@@ -31,6 +32,7 @@ export const PRIMITIVE_SIZES = {
   radio: { w: 16, h: 16, inner: '[data-box]' },
   segmented: { h: 30, radius: 6 },
   chips: { h: 22 },
+  'chip-toggle': { h: 22 },
   tag: { h: 22, radius: 4 },
   select: { h: 26, radius: 8 },
   'input-md': { h: 32, radius: 8 },
@@ -233,6 +235,10 @@ export const LAYER_SIZES = {
   info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
   search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
+  lightbox: {
+    'a picture as large as it is': { at: '[data-overlay="dialog"] img', w: 480, h: 300, radius: 6 },
+    'what can be done with it': { at: '[data-overlay="dialog"] .absolute.top-4', h: 40, radius: 8, pad: '4px' },
+  },
 };
 
 /** What a `Select` of three accounts opens, with a row at the end that links another. */

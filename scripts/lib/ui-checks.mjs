@@ -356,3 +356,23 @@ export async function axeFindings(page, source) {
       .flatMap((v) => v.nodes.map((n) => `${v.impact} ${v.id}: ${n.target.join(' > ').slice(0, 140)} (${v.help})`));
   });
 }
+
+/**
+ * What still moves where less motion is asked for (design-system.md 2.7): every animation and
+ * transition that runs, one line per element and kind. Reduced motion ends them at once; a spinner
+ * stands still.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string[]>}
+ */
+export function moving(page) {
+  return page.evaluate(() => {
+    const found = new Map();
+    for (const a of document.getAnimations()) {
+      if (a.playState !== 'running') continue;
+      const el = a.effect?.target;
+      const what = `${el?.tagName?.toLowerCase() ?? '?'}.${[...(el?.classList ?? [])].join('.').slice(0, 90)}: ${a.animationName ?? a.transitionProperty ?? 'animation'}`;
+      found.set(what, (found.get(what) ?? 0) + 1);
+    }
+    return [...found].map(([what, count]) => `still moves: ${what} (${count}x)`);
+  });
+}

@@ -333,12 +333,6 @@ describe('a place', () => {
     expect(html).toMatch(/aria-hidden="true"[^>]*>Ctrl K</);
   });
 
-  it('that folds says whether it is open; others say nothing', () => {
-    const at = (disclosure?: string) =>
-      tag(show(NavRow, { label: 'atlas', disclosure, onclick: nothing }))['aria-expanded'];
-    expect([at('open'), at('closed'), at()]).toEqual(['true', 'false', undefined]);
-  });
-
   it('counts only where there is something to count', () => {
     expect(text(show(NavRow, { label: 'Inbox', count: 2, onclick: nothing }))).toBe('Inbox 2');
     expect(text(show(NavRow, { label: 'Inbox', count: 0, onclick: nothing }))).toBe('Inbox');
@@ -369,6 +363,20 @@ describe('a tree row', () => {
     expect(classes(row({ selected: true }))).toContain('text-fg');
     expect(classes(row({ selected: true, status: 'M' }))).toContain('text-attention');
     expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
+  });
+
+  it('draws its chevron and its icon in the colour of a row, not of its status', () => {
+    // The chevron's place is the first span; the icon is 15 px.
+    const marks = (html: string) => [classes(html, '<span'), classes(html, 'width="15"')];
+    for (const [chevron, icon] of [
+      marks(row({ kind: 'folder', status: 'M' })),
+      marks(row({ kind: 'folder' })),
+    ]) {
+      expect(chevron).toContain('text-nav');
+      expect(icon).toContain('text-nav');
+    }
+    const [chevron, icon] = marks(row({ kind: 'folder', ignored: true }));
+    expect([chevron, icon].map((c) => c.includes('text-faint'))).toEqual([true, true]);
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {
