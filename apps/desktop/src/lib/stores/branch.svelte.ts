@@ -43,7 +43,7 @@ export class BranchStore {
 
   /**
    * The dialog's Branch: the new chat's id, the runtime's refusal, or null (another branch
-   * is on its way, or the trust gate opened and continues it on "Trust this folder").
+   * is on its way, or the trust gate opened and continues it on "Trust").
    */
   async branch(request: BranchRequest): Promise<Result<SessionId> | null> {
     if (this.branching) return null;

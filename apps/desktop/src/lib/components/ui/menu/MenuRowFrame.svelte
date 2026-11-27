@@ -14,6 +14,8 @@
     tall?: boolean;
     danger?: boolean;
     why?: string;
+    /** A tooltip of a row that is on. */
+    tip?: string;
     /** Shown as off; it still acts. */
     dim?: boolean;
     busy?: boolean;
@@ -27,6 +29,7 @@
     tall = false,
     danger = false,
     why,
+    tip,
     dim = false,
     busy = false,
     keys,
@@ -41,7 +44,9 @@
           'aria-disabled': 'true',
           'data-why': '',
         }
-      : {},
+      : tip
+        ? { ...tipProps({ text: tip, side: 'right' }), 'aria-description': tip }
+        : {},
   );
 </script>
 

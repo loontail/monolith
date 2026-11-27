@@ -251,12 +251,14 @@ export class OptionsStore implements SessionPart {
 
   /**
    * The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept, nor is
-   * Bypass the runtime refuses (no opt-in, policy; the CLI's own text when it refuses).
+   * Bypass the runtime refuses (no opt-in, policy; the CLI's own text when it refuses). False:
+   * it was not set (refused, or another pick was on its way).
    */
-  async setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
-    await this.#change(id, 'mode', { permissionMode: mode }, () =>
+  async setPermissionMode(id: SessionId, mode: ChatMode): Promise<boolean> {
+    const result = await this.#change(id, 'mode', { permissionMode: mode }, () =>
       this.#ctx.rt().sessions.setPermissionMode(id, mode),
     );
+    return result?.status === 'ok';
   }
 
   /**

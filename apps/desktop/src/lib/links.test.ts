@@ -49,6 +49,49 @@ function fakeApi(result: Awaited<ReturnType<LinkApi['openExternalUrl']>> = { sta
 }
 
 describe('LinkPrompt', () => {
+  it('runs what opening goes on to do only once the address opened, never on Cancel', async () => {
+    const { api, openExternalUrl } = fakeApi();
+    const prompt = new LinkPrompt(api);
+    const then = vi.fn();
+    prompt.request('https://tracker.example.com/connect', { then });
+    prompt.cancel();
+    expect(then).not.toHaveBeenCalled();
+    // A failed open does nothing either; the next request without `then` forgets it.
+    const failing = new LinkPrompt(
+      fakeApi({ status: 'error', error: { kind: 'platform', message: 'no' } }).api,
+    );
+    failing.request('https://tracker.example.com/connect', { then });
+    expect(await failing.confirm()).toBe(false);
+    expect(then).not.toHaveBeenCalled();
+    prompt.request('https://tracker.example.com/connect', { then });
+    prompt.request('https://other.example.com/');
+    await prompt.confirm();
+    expect(then).not.toHaveBeenCalled();
+    prompt.request('https://tracker.example.com/connect', { then });
+    expect(await prompt.confirm()).toBe(true);
+    expect(openExternalUrl).toHaveBeenCalledWith('https://tracker.example.com/connect');
+    expect(then).toHaveBeenCalledTimes(1);
+    // In Monolith's browser too, once the core said it would show the page.
+    prompt.pane = { open: vi.fn(), check: async () => true };
+    prompt.request('https://tracker.example.com/connect', { then });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prompt.here).toBe('yes');
+    expect(prompt.confirmPane()).toBe(true);
+    expect(then).toHaveBeenCalledTimes(2);
+    // A link put aside while its open ran: what it would have gone on to do never runs.
+    let opened: () => void = () => {};
+    openExternalUrl.mockImplementationOnce(
+      () => new Promise((done) => (opened = () => done({ status: 'ok', data: null }))),
+    );
+    prompt.request('https://tracker.example.com/connect', { then });
+    const late = prompt.confirm();
+    prompt.cancel();
+    opened();
+    expect(await late).toBe(true);
+    expect(then).toHaveBeenCalledTimes(2);
+  });
+
   it('opens nothing until the user confirms, then exactly the shown address', async () => {
     const { api, openExternalUrl } = fakeApi();
     const prompt = new LinkPrompt(api);

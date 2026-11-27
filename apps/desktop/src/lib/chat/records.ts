@@ -9,13 +9,17 @@ export type CardRecord =
   /** The questions with their answers; null for one that was skipped. */
   | { kind: 'question'; rows: readonly { question: string; answer: string | null }[] }
   | { kind: 'plan'; approved: boolean; note: string | null }
-  | { kind: 'elicitation'; outcome: 'answered' | 'declined' | 'confirmed'; server: string }
+  /** `waiting`: its page was opened and the server has not confirmed yet, while the chat runs. */
+  | { kind: 'elicitation'; outcome: 'answered' | 'declined' | 'confirmed' | 'waiting'; server: string }
   | { kind: 'lapsed'; how: 'expired' | 'withdrawn'; title: string }
   /** It was answered, and nothing says how. */
   | { kind: 'answered'; title: string };
 
-/** The record of a card that is no longer open; null for an open one and for a permission. */
-export function recordOf(entry: CardEntry, confirmed = false): CardRecord | null {
+/**
+ * The record of a card that is no longer open; null for an open one and for a permission. `running`:
+ * the chat's process runs (an opened page may still be confirmed).
+ */
+export function recordOf(entry: CardEntry, confirmed = false, running = false): CardRecord | null {
   const kind = cardKind(entry.request.kind);
   if (entry.status === 'open' || entry.status === 'sending' || kind === 'permission') return null;
   const title = cardHeadline(entry.request);
@@ -26,6 +30,8 @@ export function recordOf(entry: CardEntry, confirmed = false): CardRecord | null
       return { kind: 'elicitation', outcome: 'confirmed', server };
     return { kind: 'lapsed', how: entry.status === 'expired' ? 'expired' : 'withdrawn', title };
   }
+  // The runtime's record comes with its `interactionAnswered`; until then (the click's own answer
+  // came back first) the option the user picked says what it was.
   const record = entry.record ?? null;
   const declined = entry.request.options.find((o) => o.id === entry.answeredWith)?.kind === 'deny';
   switch (kind) {
@@ -47,6 +53,9 @@ export function recordOf(entry: CardEntry, confirmed = false): CardRecord | null
         : { kind: 'plan', approved: !declined, note: null };
     case 'elicitation': {
       if (confirmed) return { kind: 'elicitation', outcome: 'confirmed', server };
+      const opened =
+        record?.kind === 'elicitation' ? record.outcome === 'opened' : entry.answeredWith === 'open-url';
+      if (opened && running) return { kind: 'elicitation', outcome: 'waiting', server };
       const no =
         record?.kind === 'elicitation'
           ? record.outcome === 'declined' || record.outcome === 'cancelled'

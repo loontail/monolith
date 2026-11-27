@@ -55,7 +55,7 @@ const keysIn = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     if (el?.closest('[data-tab-view]:not([inert]) [data-composer]')) return 'composer';
-    if (el?.closest('[data-tab-view]:not([inert]) [data-dock] [data-card-kind]')) return 'card';
+    if (el?.closest('[data-tab-view]:not([inert]) [data-dock] [data-decision]')) return 'card';
     if (el?.closest('[data-tab-view]:not([inert]) .cm-content')) return 'editor';
     return el?.tagName ?? '';
   });
