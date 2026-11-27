@@ -192,9 +192,12 @@ export const commands = {
 	 *  `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
 	 *  when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
-	 *  each stored event carries its `seq`.
+	 *  each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
+	 *  with (accounts-settings.md 6.7; its own project and worktree, under the organization gate
+	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
+	 *  `handedOff` divider.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, onEvents }, _options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, onEvents }, _options)),
 	/**
 	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
@@ -366,6 +369,32 @@ export const commands = {
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
+	/**
+	 *  What a continue of the chat into `target` would do and say (a read; nothing is copied or
+	 *  launched).
+	 */
+	sessionContinuePreview: (sessionId: SessionId, target: ProfileId, options?: InvokeOptions) => typedError<ContinuePreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_continue_preview", { sessionId, target }, options)),
+	/**
+	 *  "Continue" in the dialog (6.6.3): the chat goes on in `target`, in place. Nothing is launched
+	 *  and nothing reaches a CLI; the user's next message does. Refusals: 6.6.6.
+	 */
+	sessionContinue: (sessionId: SessionId, target: ProfileId, token: string, options?: InvokeOptions) => typedError<ContinueResult, CommandError_Serialize>(__TAURI_INVOKE("session_continue", { sessionId, target, token }, options)),
+	/**
+	 *  Undo on the divider of a move no message followed: the chat is where it was. Refused:
+	 *  `cannotUndo`, `sourceBusy`.
+	 */
+	sessionContinueUndo: (sessionId: SessionId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("session_continue_undo", { sessionId }, options)),
+	/**
+	 *  "Chats may continue in" (Settings, AI accounts, an organization's account): the user's switch
+	 *  for one target. Returns the targets switched on now. Refused: `notOrganization`,
+	 *  `profileRemoved`.
+	 */
+	accountContinueSet: (profileId: ProfileId, targetId: ProfileId, on: boolean, options?: InvokeOptions) => typedError<ProfileId[], CommandError_Serialize>(__TAURI_INVOKE("account_continue_set", { profileId, targetId, on }, options)),
+	/**
+	 *  The summary a hand-off of the chat to `target` starts with (a read; no model is asked).
+	 *  Refused: `continueNotAllowed`, `notSignedIn`, `programMissing`, `trustRequired`.
+	 */
+	sessionHandoffDraft: (sessionId: SessionId, target: ProfileId, options?: InvokeOptions) => typedError<HandOffDraft, CommandError_Serialize>(__TAURI_INVOKE("session_handoff_draft", { sessionId, target }, options)),
 	/**
 	 *  The chats in which every word of `query` occurs in one text (as the start of a word), best first,
 	 *  each once. `limit` is 1 to 50; a long query is cut.
@@ -1186,6 +1215,66 @@ export type AccountChanged = {
 	profileId: ProfileId,
 };
 
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove = AccountMove_Serialize | AccountMove_Deserialize;
+
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove_Deserialize = {
+	from: ProfileId,
+	to: ProfileId,
+	/**  The accounts' names then: the divider keeps them after an account is renamed or removed. */
+	fromName: string,
+	toName: string,
+	at: Timestamp,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	/**
+	 *  The conversation the first launch in `to` forks; `None` when nothing had been said yet
+	 *  (it starts a conversation of its own there).
+	 */
+	sourceVendorSession?: string | null,
+	/**  The conversation id assigned in `to`. */
+	vendorSession: string,
+	/**  The chat's `started_identity` before the move (Undo puts it back). */
+	fromIdentity?: string | null,
+	state: MoveState,
+	/**  How many conversation refs the chat had before the move (Undo keeps those). */
+	refsBefore: number,
+};
+
+/**
+ *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  account in place, the same row; its first launch there continues the conversation it had.
+ */
+export type AccountMove_Serialize = {
+	from: ProfileId,
+	to: ProfileId,
+	/**  The accounts' names then: the divider keeps them after an account is renamed or removed. */
+	fromName: string,
+	toName: string,
+	at: Timestamp,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	/**
+	 *  The conversation the first launch in `to` forks; `None` when nothing had been said yet
+	 *  (it starts a conversation of its own there).
+	 */
+	sourceVendorSession: string | null,
+	/**  The conversation id assigned in `to`. */
+	vendorSession: string,
+	/**  The chat's `started_identity` before the move (Undo puts it back). */
+	fromIdentity: string | null,
+	state: MoveState,
+	/**  How many conversation refs the chat had before the move (Undo keeps those). */
+	refsBefore: number,
+};
+
 /**  A plan as the vendor's adapter maps its own word for it; nothing else reads that word. */
 export type AccountPlan = {
 	/**  The vendor's word ("max", "team_premium"). */
@@ -1306,13 +1395,13 @@ export type AppInfo_Serialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Deserialize = {
@@ -1321,7 +1410,7 @@ export type AppWarning_Deserialize = {
 };
 
 /**
- *  A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
  *  from `code`.
  */
 export type AppWarning_Serialize = {
@@ -2314,6 +2403,79 @@ export type ContextLine = {
 	line: number,
 	text: string,
 };
+
+/**  Why it cannot happen now, with the refusal's code (6.6.6). */
+export type ContinueBlock = {
+	code: string,
+	message: string,
+};
+
+/**  What a continue does with the conversation. */
+export type ContinueKind = 
+/**  The conversation is forked in the target. */
+"fork" | 
+/**  Nothing has been said yet: the chat just changes its account. */
+"fresh" | 
+/**  The CLI no longer has the conversation: a new chat with a summary is what is left. */
+"summary";
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview = ContinuePreview_Serialize | ContinuePreview_Deserialize;
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview_Deserialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
+	allowed: boolean,
+	block?: ContinueBlock | null,
+	kind: ContinueKind,
+	warnings: ContinueWarning[],
+	model?: ModelChange_Deserialize | null,
+	/**  What this preview saw; `session_continue` refuses with `continueStale` when it changed. */
+	token: string,
+};
+
+/**  What the dialog shows before the user's click (a read). */
+export type ContinuePreview_Serialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
+	allowed: boolean,
+	block: ContinueBlock | null,
+	kind: ContinueKind,
+	warnings: ContinueWarning[],
+	model: ModelChange_Serialize | null,
+	/**  What this preview saw; `session_continue` refuses with `continueStale` when it changed. */
+	token: string,
+};
+
+/**  What `session_continue` did. */
+export type ContinueResult = {
+	profileId: ProfileId,
+	/**  The seq of the chat's `accountMoved` event. */
+	seq: number,
+	modelDropped: boolean,
+};
+
+/**  The lines of the dialog that apply (2.11). */
+export type ContinueWarning = 
+/**  "The whole conversation is sent again." */
+"resent" | 
+/**  "Work conversation moves to a personal plan and its data terms." */
+"toPersonal" | 
+/**  "<target>'s organization can see this conversation." */
+"intoOrganization" | 
+/**  "This conversation moves to another organization." */
+"otherOrganization" | 
+/**  "<model> is not offered there, the default model answers." */
+"modelDropped" | 
+/**  "Both accounts are the same sign-in." */
+"sameSignIn";
 
 export type DataColumn = {
 	name: string,
@@ -3309,26 +3471,31 @@ export type ForeignWorktree_Serialize = {
 	locked: boolean,
 };
 
-/**  How a chat came from another one (profiles.md §4.1). */
+/**  How a chat came from another one. */
 export type ForkKind = 
 /**  "Branch chat": a new chat of the same account (W3-12). */
 "branch" | 
-/**  "Continue in another account…" (W4-09). */
-"account";
+/**
+ *  A new chat started with a summary of another one (accounts-settings.md 6.7): nothing of
+ *  the parent's conversation is forked and none of its events are shown.
+ */
+"handOff";
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin = ForkOrigin_Serialize | ForkOrigin_Deserialize;
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin_Deserialize = {
 	parent: SessionId,
@@ -3349,10 +3516,11 @@ export type ForkOrigin_Deserialize = {
 };
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
- *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
+ *  hand-off only names its parent.
  */
 export type ForkOrigin_Serialize = {
 	parent: SessionId,
@@ -3901,6 +4069,13 @@ export type GraphRow = {
 	author: number,
 	at: Timestamp,
 	subject: string,
+};
+
+/**  What the hand-off dialog starts with. */
+export type HandOffDraft = {
+	text: string,
+	/**  The chat is still working: the summary covers what is done so far. */
+	working: boolean,
 };
 
 export type HeadKind = "branch" | "detached" | 
@@ -5451,6 +5626,21 @@ export type ModelCatalog_Serialize = {
 	updatedAt: Timestamp | null,
 };
 
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange = ModelChange_Serialize | ModelChange_Deserialize;
+
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange_Deserialize = {
+	from: string,
+	to?: string | null,
+};
+
+/**  The chat's model and what answers in the target (`to: None`: the default model). */
+export type ModelChange_Serialize = {
+	from: string,
+	to: string | null,
+};
+
 /**  One model the CLI offers (`initialize.models`, cleaned by the adapter). */
 export type ModelInfo = ModelInfo_Serialize | ModelInfo_Deserialize;
 
@@ -5481,6 +5671,15 @@ export type ModelInfo_Serialize = {
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
 };
+
+/**  Where a move to another account stands (accounts-settings.md 6.6). */
+export type MoveState = 
+/**  Nothing ran in the new account yet: the first launch continues the conversation there. */
+"pending" | 
+/**  The CLI took the conversation in the new account. */
+"done" | 
+/**  The CLI did not fork it: the chat cannot go on until the move is undone. */
+"failed";
 
 /**  A program a server cannot do without, and where its vendor says how to install it. */
 export type Need = {
@@ -6287,6 +6486,11 @@ export type ProfileView_Deserialize = {
 	pendingIdentity?: string | null,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan?: AccountPlan | null,
+	/**
+	 *  An organization's account: the accounts its chats may continue in (the user's switches,
+	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 */
+	continueTo: ProfileId[],
 };
 
 /**  One profile as the UI shows it. */
@@ -6318,6 +6522,11 @@ export type ProfileView_Serialize = {
 	pendingIdentity: string | null,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan: AccountPlan | null,
+	/**
+	 *  An organization's account: the accounts its chats may continue in (the user's switches,
+	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 */
+	continueTo: ProfileId[],
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -7968,11 +8177,16 @@ export type Session_Deserialize = {
 	 */
 	startedIdentity?: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat. `parent_session_id` names the
-	 *  same parent.
+	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
+	 *  parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
+	/**
+	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  `profile_id` is the last one's `to`.
+	 */
+	moves?: AccountMove_Deserialize[],
 };
 
 export type Session_Serialize = {
@@ -7995,11 +8209,16 @@ export type Session_Serialize = {
 	 */
 	startedIdentity: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat. `parent_session_id` names the
-	 *  same parent.
+	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
+	 *  parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
+	/**
+	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  `profile_id` is the last one's `to`.
+	 */
+	moves: AccountMove_Serialize[],
 };
 
 export type SettingKey = 
@@ -9075,28 +9294,38 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
 	transcriptPath?: string | null,
 	startedAt: Timestamp,
+	/**
+	 *  The account whose folder holds the conversation. `None`: the session's own account; a
+	 *  move to another account names it on every ref it had ([`Session::moves`]).
+	 */
+	profileId?: ProfileId | null,
 };
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9).
+ *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,
 	transcriptPath: string | null,
 	startedAt: Timestamp,
+	/**
+	 *  The account whose folder holds the conversation. `None`: the session's own account; a
+	 *  move to another account names it on every ref it had ([`Session::moves`]).
+	 */
+	profileId: ProfileId | null,
 };
 
 /**  How an install was found. */

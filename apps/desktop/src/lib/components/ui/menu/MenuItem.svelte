@@ -10,6 +10,7 @@
     disabled = false,
     why,
     tip,
+    dim = false,
     busy = false,
     keys,
     detail,
@@ -36,6 +37,7 @@
       {danger}
       {why}
       {tip}
+      {dim}
       {busy}
       {keys}
     >

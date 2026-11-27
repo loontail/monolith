@@ -71,6 +71,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         db.upsert_session(&session).unwrap();
         db

@@ -214,6 +214,7 @@ impl Harness {
                 vendor_session_id: monolith_adapter_claude::adapter::new_vendor_session_id(),
                 transcript_path: None,
                 started_at: Timestamp(1),
+                profile_id: None,
             }],
             title: String::new(),
             status: SessionStatus::Starting,
@@ -223,6 +224,7 @@ impl Harness {
             // The identity the chat starts under (T10): the profile's pin now.
             started_identity: profile.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint),
             fork: None,
+            moves: Vec::new(),
         }
     }
 
