@@ -21,8 +21,3 @@ export function columnWidths(
   }
   return out;
 }
-
-/** The delimiter's name for the footer. */
-export function delimiterName(d: string): string {
-  return d === '\t' ? 'tab' : d === ',' ? 'comma' : d === ';' ? 'semicolon' : d === '|' ? 'pipe' : d;
-}

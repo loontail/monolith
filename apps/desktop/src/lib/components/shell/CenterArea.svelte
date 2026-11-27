@@ -9,7 +9,7 @@
   import type { TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import ViewerFrames from '../workspace/ViewerFrames.svelte';
+  import ViewerFrames from '../viewers/ViewerFrames.svelte';
   import { KEPT_VIEWS, TABS, tabTitle } from './registry';
   import { ready } from './start';
 

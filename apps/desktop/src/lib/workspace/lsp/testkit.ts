@@ -30,6 +30,8 @@ export interface FakePortOptions {
   exe: string;
   args?: string[];
   trusted?: boolean;
+  /** The program lies in the folder: it waits for the Review (`confirm`). */
+  local?: boolean;
   confirmed?: boolean;
   /** The folder the server runs in. */
   folder: string;
@@ -58,7 +60,7 @@ export class FakeLspPort implements LspHostPort {
   constructor(o: FakePortOptions) {
     this.#o = o;
     this.trusted = o.trusted ?? true;
-    this.confirmed = o.confirmed ?? true;
+    this.confirmed = o.confirmed ?? false;
   }
 
   launchPreview(): LaunchPreview {
@@ -76,7 +78,8 @@ export class FakeLspPort implements LspHostPort {
       folder: this.#o.folder,
       trusted: this.trusted,
       confirmed: this.confirmed,
-      projectLocal: false,
+      projectLocal: this.#o.local === true,
+      needsConfirm: this.#o.local === true && !this.confirmed,
     };
   }
 
@@ -89,6 +92,7 @@ export class FakeLspPort implements LspHostPort {
     this.confirms++;
     if (!this.trusted) return error('trustRequired', 'not trusted');
     if (fingerprint !== this.launchPreview().fingerprint) return error('launchChanged', 'changed');
+    if (this.#o.local !== true) return error('notNeeded', 'not needed');
     this.confirmed = true;
     return ok(this.launchPreview());
   }
@@ -100,7 +104,7 @@ export class FakeLspPort implements LspHostPort {
     onEvent: (event: HostEvent) => void,
   ): Promise<Result<HostInfo>> {
     if (!this.trusted) return error('trustRequired', 'not trusted');
-    if (!this.confirmed) return error('confirmationNeeded', 'not confirmed');
+    if (this.launchPreview().needsConfirm) return error('confirmationNeeded', 'not confirmed');
     if (this.#disposed) return error('spawnFailed', 'the test is over');
     this.starts++;
     const hostId = `lsp-${++this.#next}`;

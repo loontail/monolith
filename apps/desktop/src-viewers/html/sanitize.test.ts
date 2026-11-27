@@ -4,7 +4,7 @@
 
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';
-import { classify, decodeHtml, DOC_CSP, prepare, relativePath, type Resource } from './sanitize';
+import { BAR_ROOM, classify, decodeHtml, DOC_CSP, prepare, relativePath, type Resource } from './sanitize';
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html') as unknown as Document;
 
@@ -118,6 +118,17 @@ describe('preparing a static page', () => {
     expect(out.loaded).toBe(4);
     // The missing image, the root-relative one and the @import.
     expect(out.blocked).toBe(3);
+  });
+
+  it('ends with room for the host’s bar, after the page’s own styles', async () => {
+    const { resolve } = files({});
+    const out = await prepare(
+      parse('<html><head><style>p{}</style></head><body><p>x</p></body></html>'),
+      resolve,
+    );
+    const room = `html::after { content: ''; display: block; height: ${BAR_ROOM}px; }`;
+    expect(out.html).toContain(room);
+    expect(out.html.indexOf(room)).toBeGreaterThan(out.html.indexOf('p{}'));
   });
 
   it('keeps data images and drops other data: addresses', async () => {
