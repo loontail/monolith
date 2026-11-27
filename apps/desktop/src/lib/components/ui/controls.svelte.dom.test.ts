@@ -541,7 +541,13 @@ describe('a select', () => {
     expect(button.textContent.trim()).toBe('Two');
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
     const empty = one(show(Select, { label: 'Profile', items: CHOICES, placeholder: 'Choose' }), 'button');
-    expect([empty.getAttribute('aria-label'), empty.textContent.trim()]).toEqual(['Profile', 'Choose']);
+    // What it shows is in its name, the placeholder too.
+    expect([empty.getAttribute('aria-label'), empty.textContent.trim()]).toEqual([
+      'Profile: Choose',
+      'Choose',
+    ]);
+    const bare = one(show(Select, { label: 'Profile', items: CHOICES }), 'button');
+    expect(bare.getAttribute('aria-label')).toBe('Profile');
     expect(one(empty, 'span').classList.contains('text-faint')).toBe(true);
     // A chosen one that is gone is a problem: in the attention tone, and named.
     const gone = one(
@@ -814,7 +820,9 @@ describe('fields', () => {
       join({ label: 'Match case', text: 'Aa', onclick }, bind('pressed', pressed)),
     );
     const button = one(root, 'button');
-    expect([button.getAttribute('aria-label'), button.textContent.trim()]).toEqual(['Match case', 'Aa']);
+    expect([button.getAttribute('aria-label'), button.dataset.sign]).toEqual(['Match case', 'Aa']);
+    // The sign is drawn: it is no text of the name's.
+    expect(button.textContent.trim()).toBe('');
     click(button);
     expect(pressed.value).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
