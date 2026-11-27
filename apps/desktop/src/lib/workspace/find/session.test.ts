@@ -496,6 +496,21 @@ describe('find in files, one folder (files-editor.md 2.2)', () => {
     expect(session.canReplaceAll).toBe(false);
   });
 
+  it('does not ask Replace all when every result left shows the lock', async () => {
+    const { core, session } = setup();
+    core.texts.set('.mcp.json', '{ "old": 1 }');
+    core.texts.set('a.rs', 'old');
+    session.query = 'old';
+    session.showReplace = true;
+    await session.run();
+    await settle();
+    expect(session.canReplaceAll).toBe(true);
+    session.dismiss('a.rs');
+    // Only the guarded file is left: nothing of it is replaced here.
+    expect(session.files.map((f) => f.path)).toContain('.mcp.json');
+    expect(session.canReplaceAll).toBe(false);
+  });
+
   it('is up to date after a search of the open files only', async () => {
     const { core, editors, session } = setup();
     core.texts.set('a.rs', 'needle');

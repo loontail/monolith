@@ -567,7 +567,7 @@ the editor registry leave room for them.
 - A folder with marks below has its dot at every depth (the `files` picture leaves it out on `crates`).
 - Find in files says more than 2.2 lists: cloud-only files left out, "Nothing was replaced" (changed or not written),
   files that could not be written; `ws_replace` takes up to 100,000 files; a bad filter opens its row; Replace all is
-  off while every result is dismissed.
+  off while no result left can be replaced here (every one dismissed or locked).
 - A picture has its Diff chip only when the window draws it itself (not TIFF, PSD and the like).
 - `.codex/config.toml` is not guarded (plan R12). Stored tabs are not converted and there is no `migrate.ts` (plan R20).
 - `lsp_confirm_start` refuses a launch whose program is not in the folder (`notNeeded`) instead of recording it.
