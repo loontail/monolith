@@ -105,6 +105,8 @@
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
   let to = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + 8));
   let visible = $derived(rows.slice(from, to));
+  /** The column shows entries: it is a tree, and has the keys. */
+  let entries = $derived(!!listing && rows.length > 0);
   /** A row's element id: its node's id, which is unique where paths are not. */
   const domId = (row: ArchiveRow) => `archive-${encodeURIComponent(row.node.id)}`;
 
@@ -241,6 +243,9 @@
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1">
+      <!-- A tree, with the keys, while it shows entries; while it says why it has none it is neither
+           (a tree holds its items only). -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
       <div
         bind:this={list}
         bind:clientHeight={height}
@@ -249,9 +254,9 @@
         onkeydown={keys}
         onfocusin={(e) => (keyed = e.target === list)}
         onfocusout={() => (keyed = false)}
-        tabindex="0"
-        role="tree"
-        aria-label={target.path}
+        tabindex={entries ? 0 : undefined}
+        role={entries ? 'tree' : undefined}
+        aria-label={entries ? target.path : undefined}
         aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
         data-archive-tree
       >

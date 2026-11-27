@@ -5,7 +5,15 @@
   // way to them). A parse error names its line and column, with the source one click away. YAML,
   // TOML and XML (`tree`, W5-05) come as JSON from the core and use the same tree. A new version on
   // disk is parsed again with the same nodes open.
-  import { EmptyState, ErrorState, IconButton, Input, LoadingState, Pressable } from '$lib/components/ui';
+  import {
+    EmptyState,
+    ErrorState,
+    IconButton,
+    Input,
+    LoadingState,
+    Pressable,
+    scrollStop,
+  } from '$lib/components/ui';
   import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -243,50 +251,63 @@
     />
   {:else if rootNode}
     <div class="relative min-h-0 flex-1">
-      <div class="absolute inset-0 overflow-auto pt-2 pb-[72px] font-mono text-code select-text" role="tree">
+      <div
+        class="absolute inset-0 overflow-auto pt-2 pb-[72px] font-mono text-code select-text focus-inset"
+        {@attach scrollStop}
+      >
+        <!-- What it says when nothing shows stands outside the tree, which holds its items only. -->
         {#if rootNode.size === 0}
           <p class="px-4 text-faint">{rootNode.preview}</p>
         {:else if found && found.count === 0}
           <div class="font-sans"><EmptyState text={t('viewer.none')} /></div>
         {/if}
-        {#each rows as row (row.id)}
-          {#if 'node' in row}
-            {@const node = row.node}
-            {@const unfolded = found !== null || !!open[row.id]}
-            <div
-              class="flex h-[22px] items-center gap-1 pr-4 whitespace-nowrap over:bg-hover"
-              style:padding-left="{12 + row.depth * 16}px"
-              role="treeitem"
-              aria-selected="false"
-              aria-expanded={node.size > 0 ? unfolded : undefined}
-            >
-              {#if node.size > 0 && !found}
-                <Pressable
-                  class="grid size-4 shrink-0 place-items-center text-faint over:text-fg"
-                  aria-label={open[row.id] ? t('preview.json.collapse') : t('preview.json.expand')}
-                  onclick={() => toggle(row.path)}
+        {#if rows.length > 0}
+          <div role="tree">
+            {#each rows as row (row.id)}
+              {#if 'node' in row}
+                {@const node = row.node}
+                {@const unfolded = found !== null || !!open[row.id]}
+                <div
+                  class="flex h-[22px] items-center gap-1 pr-4 whitespace-nowrap over:bg-hover"
+                  style:padding-left="{12 + row.depth * 16}px"
+                  role="treeitem"
+                  aria-selected="false"
+                  aria-expanded={node.size > 0 ? unfolded : undefined}
                 >
-                  <ChevronRight size={12} class={cn('transition-transform', open[row.id] && 'rotate-90')} />
-                </Pressable>
+                  {#if node.size > 0 && !found}
+                    <Pressable
+                      class="grid size-4 shrink-0 place-items-center text-faint over:text-fg"
+                      aria-label={open[row.id] ? t('preview.json.collapse') : t('preview.json.expand')}
+                      onclick={() => toggle(row.path)}
+                    >
+                      <ChevronRight
+                        size={12}
+                        class={cn('transition-transform', open[row.id] && 'rotate-90')}
+                      />
+                    </Pressable>
+                  {:else}
+                    <span class="size-4 shrink-0"></span>
+                  {/if}
+                  <span class="text-fg">{node.key}</span><span class="text-faint">:</span>
+                  <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
+                  {#if node.size > 0}
+                    <span class="text-caption text-faint">{sizeText(node)}</span>
+                  {/if}
+                </div>
               {:else}
-                <span class="size-4 shrink-0"></span>
+                <div role="treeitem" aria-selected="false">
+                  <Pressable
+                    class="block py-0.5 text-left text-label text-muted over:text-fg"
+                    style="padding-left: {32 + row.depth * 16}px"
+                    onclick={() => void expand(row.path, true)}
+                  >
+                    {t('preview.json.more', { shown: row.shown, total: row.total })}
+                  </Pressable>
+                </div>
               {/if}
-              <span class="text-fg">{node.key}</span><span class="text-faint">:</span>
-              <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
-              {#if node.size > 0}
-                <span class="text-caption text-faint">{sizeText(node)}</span>
-              {/if}
-            </div>
-          {:else}
-            <Pressable
-              class="block py-0.5 text-left text-label text-muted over:text-fg"
-              style="padding-left: {32 + row.depth * 16}px"
-              onclick={() => void expand(row.path, true)}
-            >
-              {t('preview.json.more', { shown: row.shown, total: row.total })}
-            </Pressable>
-          {/if}
-        {/each}
+            {/each}
+          </div>
+        {/if}
       </div>
       <ViewerBar label={t('viewer.bar.tree')}>
         <IconButton
