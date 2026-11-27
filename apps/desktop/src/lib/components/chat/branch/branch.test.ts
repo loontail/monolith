@@ -1,6 +1,7 @@
-// W3-12: the parts of Branch chat that render (the lineage dividers, Branch from here in a
-// bubble's menu), and C5 for all of it: a branch runs under the chat's own account,
-// and nothing in its UI offers, picks or names another one (source scan and markup).
+// W3-12, CH-4: the parts of Branch that render (the lineage dividers, Branch from here in a bubble's
+// menu; Branch in the chat menu runs on the click, chat.md 2.3), and C5 for all of it: a branch runs
+// under the chat's own account, and nothing in its UI offers, picks or names another one (source scan
+// and markup).
 
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
@@ -12,8 +13,8 @@ import { chat as chatWords } from '$lib/i18n/en/chat';
 import { branch } from '$lib/i18n/en/branch';
 import { REFUSAL_CODES, refusalOf } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import dialogSource from './BranchDialog.svelte?raw';
-import itemSource from './BranchItem.svelte?raw';
+import menuSource from '../header/ChatMenu.svelte?raw';
+import actionsSource from '$lib/stores/chatActions.svelte.ts?raw';
 import dividerSource from '../rows/ChatDivider.svelte?raw';
 import bubbleSource from '../rows/UserBubble.svelte?raw';
 import storeSource from '$lib/stores/branch.svelte.ts?raw';
@@ -74,8 +75,8 @@ describe('Branch from here (W3-12)', () => {
 
 describe('C5: Branch chat offers no account (W3-12)', () => {
   const sources: Record<string, string> = {
-    'BranchDialog.svelte': dialogSource,
-    'BranchItem.svelte': itemSource,
+    'header/ChatMenu.svelte': menuSource,
+    'stores/chatActions.svelte.ts': actionsSource,
     'ChatDivider.svelte': dividerSource,
     'UserBubble.svelte': bubbleSource,
     'stores/branch.svelte.ts': storeSource,
@@ -91,13 +92,13 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
     expect(storeSource).toMatch(/sessions\.branch\(request\.sourceId, request\.fromItem, onEvents\)/u);
   });
 
-  it('its words offer no account; the dialog names the chat’s own as text', () => {
+  it('its words offer no account', () => {
     for (const [key, value] of Object.entries(branch.strings))
       expect(value, key).not.toMatch(ACCOUNT_ACTIONS);
     for (const key of ['divider.branched', 'user.branch'] as const)
       expect(chatWords.strings[key], key).not.toMatch(ACCOUNT_ACTIONS);
-    expect(branch.strings['branch.dialog.account']).toBe('It runs under {account}, this chat’s account.');
-    expect(dialogSource).toContain("t('branch.dialog.account', { account: prompt.account })");
+    // The menu's Branch asks nothing: no text, no account; the chat's own runs it.
+    expect(actionsSource).toMatch(/fromItem,\s*text: '',/u);
   });
 
   it('its refusals are worded and act on nothing but the chat', () => {

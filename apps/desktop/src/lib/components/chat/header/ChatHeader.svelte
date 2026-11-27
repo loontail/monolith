@@ -82,7 +82,7 @@
       bind:ref={field}
       bind:value={edit.draft}
       size="xs"
-      class="max-w-[480px]"
+      class="-ml-[7px] max-w-[480px]"
       aria-label={t('shell.chat.title')}
       maxlength={200}
       onkeydown={fieldKeys}

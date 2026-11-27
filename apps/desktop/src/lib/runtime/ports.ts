@@ -13,7 +13,6 @@ import type { InputCause } from '$lib/ipc/bindings';
 import type { ExtensionChoices, SkillState } from '$lib/chat/events/extensions';
 import type {
   AccountLimits,
-  TerminalCommand,
   ApplyOutcome,
   AutostartView,
   BackgroundResult,
@@ -305,10 +304,12 @@ export interface SessionPort {
    */
   sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
   /**
-   * -> `session_archive(sessionId, archived)`: the chat moves to the sidebar's Archived
-   * section, or back (W3-08). Nothing reaches a CLI.
+   * -> `session_archive(sessionId, archived, stop)`: the chat leaves the side bar and the strip,
+   * or comes back (chat.md 2.15; only the user archives a chat). An idle process ends quietly; work
+   * that runs (a turn, an open card, background tasks, a schedule) is refused with `chatWorking`
+   * unless `stop`, the answer of "Stop and archive?".
    */
-  archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
+  archive(sessionId: SessionId, archived: boolean, stop: boolean): Promise<Result<null>>;
   /**
    * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
    * process is stopped first; the chat, its history and attachments leave Monolith. The
@@ -321,16 +322,15 @@ export interface SessionPort {
    */
   exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
+   * -> `session_export_show(path)`: "Show in Explorer" on the export's notice; only a file an
+   * export of this run wrote (`notExported`).
+   */
+  exportShow(path: string): Promise<Result<null>>;
+  /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
-  /**
-   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
-   * lines that resume the chat in the user's own terminal, and whether Monolith's process
-   * holds the conversation. A read; the UI shows the line, the user copies it.
-   */
-  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
   /**
    * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
    * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat
@@ -401,8 +401,8 @@ export interface TrustPort {
 
 /**
  * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
- * `create`, `remove` and `openFolder` run only on the user's click (C4). Monolith never
- * fetches, commits or pushes here.
+ * `create` and `remove` run only on the user's click (C4). Monolith never fetches, commits or
+ * pushes here.
  */
 export interface WorktreePort {
   /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
@@ -431,8 +431,6 @@ export interface WorktreePort {
    * `worktreeNotClean` or `confirmationNeeded`. The branch stays.
    */
   remove(worktreeId: WorktreeId, confirmed: string[]): Promise<Result<RemovalDone>>;
-  /** -> `worktree_open_folder(worktreeId)`: Explorer on the worktree. */
-  openFolder(worktreeId: WorktreeId): Promise<Result<null>>;
 }
 
 export interface InteractionPort {

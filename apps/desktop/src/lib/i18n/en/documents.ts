@@ -12,7 +12,6 @@ export const documents = area(
     'preview.epub.',
     'preview.notebook.',
     'preview.font.',
-    'preview.tree.',
     'preview.office.',
     'preview.note.',
     'preview.problem.',
@@ -84,8 +83,6 @@ export const documents = area(
     'preview.font.licenseUrl': 'Licence address',
     'preview.font.postscript': 'PostScript name',
     'preview.font.unitsPerEm': 'Units per em',
-
-    'preview.tree.open': 'Open as tree',
 
     'preview.office.working': 'LibreOffice is converting a copy…',
     'preview.office.back': 'Back to the outline',

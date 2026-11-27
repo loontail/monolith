@@ -1,6 +1,5 @@
 //! AI accounts (docs/design/accounts.md): what is kept of an account besides its sign-in, the
-//! account each project was used with last, the events that tell the UI of changes, and how a chat
-//! is handed to a terminal.
+//! account each project was used with last, and the events that tell the UI of changes.
 //!
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
 //!   check, then each chat's `initialize`), mapped by the adapter to a plan and its kind. Nothing
@@ -8,15 +7,12 @@
 //! - **Project memory** (`project.account.<project>`): the account the last chat started in a
 //!   project ran under. Only a chat that started writes it ([`remember_project`], called by
 //!   `session_start`); a limit, an error or a sign-in never does (hard constraint 5).
-//! - **Continue in a terminal**: the command line that resumes a chat's conversation in the
-//!   user's own terminal (`CLAUDE_CONFIG_DIR=<folder> claude --resume <id>`). It carries a
-//!   folder path and a conversation id, never a credential (C2); Monolith runs nothing.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use monolith_adapter_claude::{signin, stream, vendor};
-use monolith_core::{AccountPlan, ProfileId, ProjectId, SessionId, Timestamp};
+use monolith_adapter_claude::{signin, stream};
+use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -214,85 +210,6 @@ pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId, readable: bool) -> Re
 }
 
 // ---------------------------------------------------------------------------------------
-// Continue in a terminal
-// ---------------------------------------------------------------------------------------
-
-/// The shell a command line is written for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum Shell {
-    Powershell,
-    Cmd,
-    /// Git Bash and other POSIX shells.
-    Posix,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ShellCommand {
-    pub shell: Shell,
-    pub line: String,
-}
-
-/// How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalCommand {
-    /// The chat's Claude Code conversation; `None` while it has none yet (no command).
-    pub conversation_id: Option<String>,
-    /// The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-    /// login, which runs with the variable unset.
-    pub config_dir: Option<String>,
-    /// The command line per shell; empty without a conversation or for a removed account.
-    pub commands: Vec<ShellCommand>,
-    /// The chat's process runs in Monolith now and holds the conversation: two processes on
-    /// one conversation lose messages.
-    pub lock_held: bool,
-    /// The account was removed: its folder is gone, so nothing can resume the chat.
-    pub profile_removed: bool,
-}
-
-/// The command lines for a config folder (`None`: the default login) and a checked
-/// conversation id (a UUID). A shell whose quoting cannot carry the folder is left out.
-pub fn shell_commands(config_dir: Option<&str>, conversation: &str) -> Vec<ShellCommand> {
-    let resume = format!("claude --resume {conversation}");
-    let Some(dir) = config_dir else {
-        return [Shell::Powershell, Shell::Cmd, Shell::Posix]
-            .into_iter()
-            .map(|shell| ShellCommand { shell, line: resume.clone() })
-            .collect();
-    };
-    let mut out = vec![ShellCommand {
-        shell: Shell::Powershell,
-        line: format!("$env:CLAUDE_CONFIG_DIR = '{}'; {resume}", dir.replace('\'', "''")),
-    }];
-    // cmd.exe expands %NAME% inside quotes and has no escape for it there.
-    if !dir.contains(['%', '"', '!', '^']) {
-        out.push(ShellCommand { shell: Shell::Cmd, line: format!("set \"CLAUDE_CONFIG_DIR={dir}\" && {resume}") });
-    }
-    out.push(ShellCommand {
-        shell: Shell::Posix,
-        line: format!("CLAUDE_CONFIG_DIR='{}' {resume}", dir.replace('\'', r"'\''")),
-    });
-    out
-}
-
-pub(crate) fn terminal_command(rt: &Runtime, id: &SessionId) -> Result<TerminalCommand, CommandError> {
-    let session = rt.db()?.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
-    let profile = get_profile(rt, &session.profile_id)?;
-    let removed = is_removed(rt, &profile.id);
-    let conversation = session.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id));
-    let config_dir = profile.home_dir.as_ref().map(|d| d.to_string_lossy().into_owned());
-    let locks = rt.adapter.locks();
-    let lock_held = locks.is_open(id.as_str()) || conversation.as_deref().is_some_and(|c| locks.is_open(c));
-    let commands = match (&conversation, removed) {
-        (Some(c), false) => shell_commands(config_dir.as_deref(), c),
-        _ => Vec::new(),
-    };
-    Ok(TerminalCommand { conversation_id: conversation, config_dir, commands, lock_held, profile_removed: removed })
-}
-
-// ---------------------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------------------
 
@@ -328,25 +245,10 @@ fn rename(rt: &Runtime, id: &ProfileId, label: &str) -> Result<ProfileView, Comm
     view_of(rt, id)
 }
 
-/// "Continue in a terminal…": the command lines that resume the chat in the user's own
-/// terminal, and whether Monolith's process still holds the conversation. A read; the UI
-/// shows the line before it copies it, and Monolith runs nothing.
-#[tauri::command]
-#[specta::specta]
-pub async fn session_terminal_command(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-) -> Result<TerminalCommand, CommandError> {
-    let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || terminal_command(&rt, &session_id))
-        .await
-        .map_err(CommandError::join)?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{Paths, PlanKind, Profile, Project, ProviderId, Session, SessionStatus, VendorSessionRef};
+    use monolith_core::{Paths, PlanKind, Profile, Project, ProviderId};
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -457,104 +359,5 @@ mod tests {
         assert_eq!(memory(&rt).unwrap(), HashMap::from([(p1.clone(), work.clone())]), "an unreadable value is none");
         forget_account(&rt, &work, false).unwrap();
         assert!(memory(&rt).unwrap().is_empty());
-    }
-
-    #[test]
-    fn shell_commands_quote_the_folder_and_carry_nothing_else() {
-        let id = "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10";
-        let lines = shell_commands(Some(r"C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude"), id);
-        let line = |shell: Shell| lines.iter().find(|c| c.shell == shell).map(|c| c.line.clone());
-        assert_eq!(
-            line(Shell::Powershell).as_deref(),
-            Some(format!(
-                r"$env:CLAUDE_CONFIG_DIR = 'C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude'; claude --resume {id}"
-            ))
-            .as_deref()
-        );
-        assert_eq!(
-            line(Shell::Cmd).as_deref(),
-            Some(format!(
-                r#"set "CLAUDE_CONFIG_DIR=C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude" && claude --resume {id}"#
-            ))
-            .as_deref()
-        );
-        assert!(line(Shell::Posix).unwrap().starts_with("CLAUDE_CONFIG_DIR='C:\\Users\\"));
-
-        let odd = shell_commands(Some(r"C:\it's\100%"), id);
-        assert_eq!(odd.len(), 2, "cmd cannot carry a % inside quotes");
-        assert!(odd[0].line.contains(r"'C:\it''s\100%'"));
-        assert!(odd[1].line.contains(r"'C:\it'\''s\100%'"));
-
-        // The adopted default login runs with the variable unset.
-        let plain = shell_commands(None, id);
-        assert!(plain.iter().all(|c| c.line == format!("claude --resume {id}")));
-        assert_eq!(plain.len(), 3);
-    }
-
-    #[test]
-    fn the_terminal_command_needs_a_conversation_and_reports_the_lock() {
-        let (_tmp, rt) = runtime();
-        let home = r"C:\Users\<user>\AppData\Local\Monolith-dev\profiles\work1234\claude";
-        let p = profile(&rt, "work1234", Some(home));
-        project(&rt, "p1");
-        let id = SessionId::new("s1");
-        let mut session = Session {
-            id: id.clone(),
-            provider_id: ProviderId::new("claude"),
-            profile_id: p.id.clone(),
-            project_id: ProjectId::new("p1"),
-            worktree_id: None,
-            vendor_sessions: vec![],
-            title: String::new(),
-            status: SessionStatus::Idle,
-            parent_session_id: None,
-            created_at: Timestamp(1),
-            archived: false,
-            started_identity: None,
-            fork: None,
-            moves: Vec::new(),
-        };
-        rt.db().unwrap().upsert_session(&session).unwrap();
-        let none = terminal_command(&rt, &id).unwrap();
-        assert_eq!((none.conversation_id.as_deref(), none.commands.len()), (None, 0));
-        assert_eq!(none.config_dir.as_deref(), Some(home));
-
-        let conversation = "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10";
-        session.vendor_sessions.push(VendorSessionRef {
-            vendor_session_id: conversation.into(),
-            transcript_path: None,
-            started_at: Timestamp(2),
-            profile_id: None,
-        });
-        rt.db().unwrap().upsert_session(&session).unwrap();
-        let cmd = terminal_command(&rt, &id).unwrap();
-        assert_eq!(cmd.conversation_id.as_deref(), Some(conversation));
-        assert!(!cmd.lock_held);
-        assert!(cmd.commands.iter().all(|c| c.line.ends_with(&format!("claude --resume {conversation}"))));
-        for c in &cmd.commands {
-            assert!(!c.line.contains(".credentials") && !c.line.contains(".claude.json"), "{}", c.line);
-        }
-
-        // The chat's process holds the conversation.
-        let guard = rt.adapter.locks().acquire(&p.id, &[id.to_string(), conversation.to_string()]).unwrap();
-        assert!(terminal_command(&rt, &id).unwrap().lock_held);
-        drop(guard);
-        assert!(!terminal_command(&rt, &id).unwrap().lock_held);
-
-        // A conversation id that is not a UUID is never put on a command line.
-        session.vendor_sessions.push(VendorSessionRef {
-            vendor_session_id: "x; rm -rf /".into(),
-            transcript_path: None,
-            started_at: Timestamp(3),
-            profile_id: None,
-        });
-        rt.db().unwrap().upsert_session(&session).unwrap();
-        assert!(terminal_command(&rt, &id).unwrap().commands.is_empty());
-
-        remove(&rt, "work1234");
-        session.vendor_sessions.pop();
-        rt.db().unwrap().upsert_session(&session).unwrap();
-        let removed = terminal_command(&rt, &id).unwrap();
-        assert!(removed.profile_removed && removed.commands.is_empty());
     }
 }
