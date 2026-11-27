@@ -9,6 +9,7 @@ Date: 2026-11-27. Branch `task/qa-shell` from `main` a9426121 (main did not move
 - **Live.** The dev app (Tauri, fake-claude, ports 1510/9301, data root `Monolith-dev\qa-shell`) on two throwaway git projects: first steps, a fake sign-in, two chats (one waiting on a permission): Inbox count and marks, Ctrl+J into the card, Ctrl+Shift+G there and back, Ctrl+P to a file, Ctrl+Shift+B, Ctrl+W, Ctrl+Alt+B, the terminal (real PowerShell, two tabs, `exit 3` gives its bar), panel and terminal resized, side bar hidden; Quit from Search, its dialog, Stop and quit; a restart brings back the tabs, the panel at 512 px, the hidden side bar and the terminal's 290 px. `agents bgshell` in the Agents panel and the Inbox; Search found an answer's words; Archive with Undo; an archived chat found by Search and unarchived; "Keep working in the tray": close hides to the tray with its notification, a second start brings the window back. No ERROR line in the app's log.
 - **Code.** The shell's frontend (frame, strip, side bar, + menu, panels, focus, layout store, keymap, actions), the Inbox and Agents views, the terminal place; Rust only read (tray, window).
 - **Gate.** `check.ps1 -Fast` 8 passed; `pnpm -C apps/desktop test` 3101 and 93 passed; the touched areas' tests again after the last fix (234 passed). No Rust changed.
+- **Review round.** Each finding reproduced over the dev mocks in Edge (focus traces, console), fixed, walked again; `check.ps1 -Fast` 8 passed, `pnpm -C apps/desktop test` 3108 and 93 passed, the design gallery's scenes, the area's `ref:` scenes with `--a11y --contrast`, and the keys and focus scenes (side, tabs, plus, Search, Inbox, Agents, terminal, beside) passed.
 
 ## What was fixed
 
@@ -23,6 +24,12 @@ Date: 2026-11-27. Branch `task/qa-shell` from `main` a9426121 (main did not move
 | `layout.key` (no reader) and `layout.set` (compatibility getter, spec 5.2) | removed; readers use `layout.recent`, `layout.closed` |
 | Scenes: inbox-list read `title` (tooltips are `data-tip` since DS-4); notices-apart used the removed Copy session id; ref:term compared a folded Files tree; live scenes missed the side bar after a reload; the first ref scene of a cold Vite failed its sizes | fixed; `redactUser` also covers `data-tip` and `aria-description` |
 | shell.md still described a v3 record with a migration and the getters | 5.1, 5.2 and 2.3 tell the truth (no migration, R20; where the keys go) |
+| Review: a chat picked in the side bar over another chat lost the keys when a card or bar stood in its composer's place (the first look found the outgoing composer before the `{#key}` rebuild) | `focusInto` looks after the update in flight, only in the column of the tab's chat (`data-chat-view`); DOM test over the real centre and side bar |
+| Review: Ctrl+Tab between pages took the keys from the chat beside them | a view gave way only when the centre made it inert |
+| Review: hiding the terminal on Git, a page, Inbox or a card chat left the keys on the page | else into the tab on screen (`focusInto`); shell.md 2.8 says so |
+| Review: `derived_inert` from PromptBox's blur on a chat switch with the keys in the composer (Ctrl+J) | the blur reads the open lists' words as last drawn |
+| Found with it: renaming a chat, then Ctrl+J renamed the chat that came with the draft | the header keeps its own chat's id and the title the edit began with |
+| Review: a tab's close mark was `textMuted`; the reference's inherits the tab's colour | DS `TabClose` inherits it (design gallery scenes run) |
 
 ## Deviations kept
 
