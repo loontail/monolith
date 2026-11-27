@@ -2,8 +2,7 @@
   // One tab of the strip (shell.md 2.3): a mark or an icon, the name, and for what can be closed a
   // close mark on the active tab and under the pointer. Unsaved edits show a dot in its place. It is
   // `role="tab"`, so it never drags the window; the strip hears its clicks and keys.
-  import { IconButton, StateMark, Tip } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { markName, MARK_NAME } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -48,6 +47,7 @@
       tabindex={stop ? 0 : -1}
       aria-selected={active}
       aria-label={name}
+      aria-keyshortcuts={closable ? 'Delete' : undefined}
       class={cn(
         'group/tab relative flex h-[30px] max-w-[230px] shrink items-center gap-2 rounded-sm px-[11px] whitespace-nowrap focus-inset select-none',
         tab.kind === 'chat' ? 'min-w-[120px]' : 'min-w-24',
@@ -84,19 +84,7 @@
             (!active || dirty) && 'hidden group-hover/tab:block',
           )}
         >
-          <IconButton
-            label={t('shell.tab.closeNamed', { name: title })}
-            icon={X}
-            size="xs"
-            tip={false}
-            tabindex={-1}
-            onpointerdown={(e) => e.stopPropagation()}
-            onclick={(e) => {
-              e.stopPropagation();
-              layout.close(tab.id);
-            }}
-            data-tab-close
-          />
+          <TabClose onclose={() => layout.close(tab.id)} data-tab-close />
         </span>
       {/if}
     </div>

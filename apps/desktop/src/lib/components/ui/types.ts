@@ -395,6 +395,11 @@ export interface ProgressBarProps extends Root {
   label: string;
 }
 
+export interface TabCloseProps extends Omit<Root, 'onclick' | 'aria-hidden'> {
+  /** The mark was pressed; the tab does not hear it. */
+  onclose: (event: MouseEvent) => void;
+}
+
 export interface TagProps extends Root {
   text: string;
   /** `attention`: what runs on its own or could not be checked. */

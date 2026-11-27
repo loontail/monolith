@@ -42,6 +42,7 @@ export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';
 export { default as StatusLetter } from './StatusLetter.svelte';
 export { default as StepDots } from './StepDots.svelte';
+export { default as TabClose } from './TabClose.svelte';
 export { default as Tag } from './Tag.svelte';
 
 export { default as CodeText } from './CodeText.svelte';
