@@ -1,12 +1,56 @@
 # Monolith
 
-A fast, Windows-first desktop cockpit for coding-agent CLIs: many parallel sessions in one window, across projects and accounts. Monolith hosts the official vendor CLI that you install and sign in to yourself, and observes it through documented extension points. It has no agent loop of its own, makes no model API calls and never touches vendor credentials.
+A Windows-first desktop cockpit for Claude Code: many chats at once, across projects and AI accounts, with the Git client, editor, browser and terminals the work needs, in one window. Monolith runs the Claude Code CLI that you install and sign in to yourself, unmodified, and observes it through its documented extension points. It has no agent loop of its own, makes no model API calls and never reads, copies or stores your sign-in.
 
-**Status:** early development (Phase 0: bootstrap and spikes). There is nothing to install yet.
+**Status:** in development, version 0.1.0. There is no release yet: build it from source (below). Windows 10 and 11 (x64) for now; macOS and Linux are planned.
+
+## Features
+
+**Chats.** Each chat is a Claude Code process on the CLI's structured stream, in the project's folder or in a worktree of its own.
+
+- The transcript shows text, reads, edits, commands and agents as they happen, with the cards the CLI asks for: permissions, questions, plans and forms. You answer each with a click or a key (Allow once Ctrl+Enter, Deny Ctrl+Backspace); Stop is Ctrl+. and Esc never stops a turn.
+- The composer takes images and files, queues messages while a chat works (edit, remove, send now) and picks the model, the permission mode and the effort. Bypass permissions is per chat, only after Monolith's own dialog, never a default.
+- Rename, Branch, Export, Archive with Undo, Unarchive and Delete. Chats are archived only by you.
+- Usage limits as the CLI reports them. Continue in another account moves a chat to another of your accounts in place, on your click, with Undo.
+- Trust: what a project's folder runs (hooks, servers, settings, plugins) is listed before its first chat and recorded only on your click, and asked again when it changes.
+
+**Inbox and agents.** The Inbox lists the chats that wait for you, and Ctrl+J goes to the next. The Agents panel shows every chat's subagents and background commands, with live output and Stop. Notifications, a tray icon (closing the window keeps the chats working) and start with Windows on your switch.
+
+**Context and tools.** The Context panel shows what a chat loaded (instruction files, skills, hooks, MCP servers, plugins), its usage and a log of its hook runs. Settings, Tools and Permissions change the CLI's own settings files on your click, one change at a time, with Undo; the organization's managed rules are shown and never written.
+
+**Files and editor.** A Files panel, quick open (Ctrl+P) and find and replace in files. A code editor with autosave and local drafts that survive quitting; files the CLI reads as settings save only by Ctrl+S. Language servers, downloaded and run by Monolith for the languages you switch on: definitions, references, rename, format, fixes and problems. Viewers for images, PDF, tables, JSON, logs, SQLite, spreadsheets, documents, archives, notebooks, fonts, 3D models and audio; HTML files open offline in the browser pane.
+
+**Git.** The Changes panel stages, unstages and discards files or lines, commits and amends, with Undo and Redo. The Git tab has the graph, branches, remotes, stashes, diff, blame, file history, conflicts, worktrees and submodules, and fetch, pull, push, clone, publish and pull requests, each on your click. Git profiles give each repository one identity (author, signing, host sign-in), written to the repository's own config on your pick and undone exactly; Monolith stores no token.
+
+**Browser and terminal.** A browser pane (WebView2) in a tab or beside the chat, with browser profiles kept apart, the project's local servers, find, zoom, downloads and site permissions. A terminal panel with one shell per tab.
+
+**The window.** One tab strip for chats, files, Git, browser pages and pages of the app; a side bar of projects and chats; Search (Ctrl+K) over chats, files, commands and settings; rebindable keys; the Black and Fog themes and three text sizes. AI accounts, Git profiles and browser profiles are three separate lists, and none is derived from another.
+
+## What Monolith never does
+
+- Modify, bundle or download the CLI, or hide any of its sign-in methods. You sign in with the CLI's own sign-in.
+- Read, copy, store or pass on credential files, Credential Manager entries or tokens.
+- Write to a chat without your action: no timers, retries or auto-continue, and no answer chosen for you.
+- Switch accounts by itself, or offer another account when one hits a limit or fails.
+- Work around a managed policy: what the organization turns off stays off.
+- Send telemetry or check for updates on its own, or call any AI vendor's endpoints.
 
 ## Not affiliated
 
-Monolith is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It runs the Claude Code / Codex CLI that you install and sign in to yourself.
+Monolith is an independent project, not affiliated with or endorsed by Anthropic. It runs the Claude Code CLI that you install and sign in to yourself.
+
+## Building
+
+You need Windows 10 or 11 (x64), Rust stable with the MSVC toolchain (`rust-toolchain.toml`), Node.js 24, pnpm (the version in `package.json`), the Microsoft Edge WebView2 Runtime, and Claude Code 2.1.330 or newer, installed and signed in by you.
+
+```powershell
+pnpm install
+pnpm dev     # the app in development mode
+pnpm build   # a release build and its installer
+pnpm check   # the gate (scripts\check.ps1): format, lint, tests, licences, secret scans
+```
+
+The product brief is [docs/brief.md](docs/brief.md), the design of each area is in [docs/design/redesign/](docs/design/redesign/), and the decisions are in [docs/adr/](docs/adr/).
 
 ## License
 
