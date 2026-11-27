@@ -153,7 +153,6 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_refused_roots",
-    "ws_pick_file",
     "ws_watch",
     "ws_unwatch",
     "fs_list",

@@ -323,7 +323,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_refused_roots,
-            crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
             crate::workspace::fs::fs_list,
@@ -628,7 +627,6 @@ mod tests {
             "projectAccounts",
             "wsRoots",
             "wsRefusedRoots",
-            "wsPickFile",
             "wsWatch",
             "wsUnwatch",
             "fsList",

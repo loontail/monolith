@@ -82,8 +82,8 @@ export const commands = {
 	 */
 	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
 	/**
-	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
-	 *  opens it as a file tab.
+	 *  Makes the licences' file a read-only root (a `pick` root: one file, read-only): the UI opens it
+	 *  as a file tab.
 	 */
 	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
 	/**
@@ -676,11 +676,6 @@ export const commands = {
 	 *  views can say it instead of showing nothing.
 	 */
 	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
-	/**
-	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
-	 *  cancels.
-	 */
-	wsPickFile: (options?: InvokeOptions) => typedError<RootInfo | null, CommandError_Serialize>(__TAURI_INVOKE("ws_pick_file", undefined, options)),
 	/**
 	 *  Sends the root's change batches to `on_changes` (at most every 100 ms) until
 	 *  `ws_unwatch` with the returned id.
