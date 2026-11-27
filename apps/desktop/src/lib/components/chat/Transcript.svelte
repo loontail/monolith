@@ -14,7 +14,8 @@
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, chatActions, continuing, layout, lineage, sessions, ui } from '$lib/stores';
+  import { accounts, continuing, layout, lineage, sessions, ui } from '$lib/stores';
+  import { branchAndFocus } from './focus';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import AgentsLine from './rows/AgentsLine.svelte';
@@ -320,7 +321,7 @@
         {@const item = r.item}
         <UserBubble
           {item}
-          onBranch={branchFrom?.key === r.key ? () => void chatActions.branch(id, item.itemId) : undefined}
+          onBranch={branchFrom?.key === r.key ? () => void branchAndFocus(id, item.itemId) : undefined}
           onRetry={idle && session.timeline.lastUserMessage() === item
             ? () => void sessions.retry(id)
             : undefined}
