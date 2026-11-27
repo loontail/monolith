@@ -161,6 +161,18 @@
     document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]')?.focus();
   }
 
+  /**
+   * Back from Problems or References: the tree takes the focus (its focused row), or the query while
+   * the results of a search stand in its place.
+   */
+  async function leaveList(): Promise<void> {
+    filesPanel.list = 'tree';
+    await tick();
+    const top = document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]');
+    if (top) top.focus();
+    else query?.focus();
+  }
+
   function backToQuery(letter?: string): void {
     const s = find;
     query?.focus();
@@ -215,7 +227,7 @@
       actions={[{ label: t('files.addProject'), onclick: () => void addProject() }]}
     />
   {:else if filesPanel.list !== 'tree'}
-    <ResultList list={filesPanel.list} projectId={project} />
+    <ResultList list={filesPanel.list} projectId={project} {marks} onback={() => void leaveList()} />
   {:else if place && find && tree}
     <FindField
       session={find}

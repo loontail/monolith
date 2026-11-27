@@ -4,9 +4,16 @@
   // file, the active file first. References: where the symbol is used, by file, with each line read
   // when its file comes into view. A row opens its file at the place; diagnostics and lines are data,
   // shown as text and never acted on by themselves.
-  import { tick } from 'svelte';
   import { mention, mentionPath } from '$lib/chat/mentions';
-  import { ContextMenu, EmptyState, ErrorState, LoadingState, Pressable, Tip } from '$lib/components/ui';
+  import {
+    ContextMenu,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    Pressable,
+    StatusLetter,
+    Tip,
+  } from '$lib/components/ui';
   import {
     ChevronDown,
     ChevronLeft,
@@ -37,8 +44,18 @@
   import { uriPath } from '$lib/workspace/lsp/uri';
   import { openFile } from '$lib/workspace/open';
   import { splitPath } from '$lib/workspace/quickOpen';
+  import type { Marks } from '$lib/workspace/treeMarks';
 
-  let { list, projectId }: { list: 'problems' | 'references'; projectId: string } = $props();
+  interface Props {
+    list: 'problems' | 'references';
+    projectId: string;
+    /** Git's letters of the panel's folder, as the tree and the results show them. */
+    marks: Marks;
+    /** The back row: the tree again, with the focus. */
+    onback: () => void;
+  }
+
+  let { list, projectId, marks, onback }: Props = $props();
   const t = i18n.t;
 
   const LABEL: Readonly<Record<Severity, MessageKey>> = {
@@ -187,17 +204,12 @@
       focus: keep ? 'editor' : 'none',
     });
   }
-
-  async function back(): Promise<void> {
-    filesPanel.list = 'tree';
-    await tick();
-  }
 </script>
 
 {#snippet head(title: string, detail?: string)}
   <Pressable
     class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2 text-row text-muted over:bg-hover"
-    onclick={() => void back()}
+    onclick={onback}
     data-list-back
   >
     <ChevronLeft size={13} />{t('list.all')}
@@ -208,9 +220,10 @@
   </h2>
 {/snippet}
 
-{#snippet fileRow(key: string, path: string, open: boolean)}
+{#snippet fileRow(key: string, path: string, open: boolean, absolute: string | null)}
   {@const parts = splitPath(path.replaceAll('\\', '/'))}
   {@const Chevron = open ? ChevronDown : ChevronRight}
+  {@const letter = absolute === null || marks.empty ? null : marks.letter(absolute)}
   <Pressable
     inset
     class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2 pl-2 text-left text-row text-nav over:bg-hover"
@@ -224,7 +237,10 @@
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
         <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
       </span>
+    {:else}
+      <span class="min-w-0 flex-1"></span>
     {/if}
+    {#if letter}<StatusLetter status={letter} />{/if}
   </Pressable>
 {/snippet}
 
@@ -253,7 +269,7 @@
               {#each groups as file (file.id)}
                 {@const open = !folded[file.id]}
                 <div role="listitem">
-                  {@render fileRow(file.id, file.display, open)}
+                  {@render fileRow(file.id, file.display, open, uriPath(file.uri))}
                   {#if open}
                     {#each file.items as item, i (i)}
                       {@const look = severityOf(item)}
@@ -319,7 +335,12 @@
         {#each refGroups as group (group.key)}
           {@const open = !folded[group.key]}
           <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>
-            {@render fileRow(group.key, group.target.path, open)}
+            {@render fileRow(
+              group.key,
+              group.target.path,
+              open,
+              joinPath(group.target.base, group.target.path),
+            )}
             {#if open}
               {#each group.items as item, i (i)}
                 {@const text = lineText(group.key, item)}
