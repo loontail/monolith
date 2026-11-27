@@ -1,5 +1,7 @@
 # Redesign: shell
 
+**After the quality round** (2026-11-27): what the code does differently on purpose is written into the sections. Lines that name Codex, another provider or `providers_list` describe nothing that is built (plan R12, [ADR 0037](../../adr/0037-one-ai-provider-codex-postponed.md)): the one program is Claude Code (`cli_status`). Lines that name a migration or old data are void (R20, [ADR 0036](../../adr/0036-no-migrations-while-in-development.md)). The terminal panel and the Git tab's Diff and Blame load on their first use, not at start (qa-perf).
+
 Area: title bar, tab strip, + menu, side bar, Inbox, right-panel frame and header buttons, terminal panel, layout stores, keys, Search (with the commands), notices, window states, first start, dev mocks, ui-snapshot tooling.
 
 Screens: `work`, `plus`, `plusf`, `plusg`, `tabs`, `bare`, `inbox`, `term`; frame only: `new`, `files`.
@@ -644,7 +646,7 @@ Order: DS-1 (alone) -> **SH-1** beside AI-1, GT-1, DS-2, DS-3 (BR-1 after SH-1: 
 ### SH-1 Layout model, keymap, registries, reference mocks (L; Rust: small)
 - Scope: 5.1-5.5, 6.2 (`ui.keymap`), 6.4, `chats.ts` helpers, `attention/{marks,inbox}.ts`, project in view, 5.8 (mock world `ref`, snapshot split and `sizes.mjs`). Old chrome keeps working over the compatibility getters.
 - Files: `layout/strip.ts`, `stores/{layout,ui,keymap,window}.svelte.ts`, `keys/*`, `components/shell/{registry,commands,dialogs}.ts`, `chats.ts`, `attention/{marks,inbox,model}.ts`, `terminal/{keys,folder}.ts`, `browser/{store,model}`, `settings.rs`, `browser/mod.rs`, `crates/monolith-browser`, `dev/mocks/reference.ts`, `scripts/ui/*`.
-- Accept: strip tests (left neighbour, temporary tabs, no chat, migration from v2 fixtures, 60 cap never drops unsaved, projects and chats removed, `docs/X.html` = `docs/x.html`); layout survives a reload; project in view equals the composer's project with nothing picked (B8); keymap: rebinding, conflict, reset, AltGr, terminal rule, modal rule; engine chords follow and refuse the chat's keys; every `ui.panel*` writer mapped; an idle chat with a running agent is working, one with a dev server is not; `svelte-check`, lint, vitest, clippy, cargo-test green.
+- Accept: strip tests (left neighbour, temporary tabs, no chat, an unreadable record is the default (R20), 60 cap never drops unsaved, projects and chats removed, `docs/X.html` = `docs/x.html`); layout survives a reload; project in view equals the composer's project with nothing picked (B8); keymap: rebinding, conflict, reset, AltGr, terminal rule, modal rule; engine chords follow and refuse the chat's keys; every `ui.panel*` writer mapped; an idle chat with a running agent is working, one with a dev server is not; `svelte-check`, lint, vitest, clippy, cargo-test green.
 - Depends on: DS-1.
 
 ### SH-2 Title bar, strip, + menu, side bar, right-panel frame (L)
@@ -704,7 +706,7 @@ New findings:
 
 Risks:
 - **Parallel edits** of the hot spots in section 7; SH-1 and SH-2 must land before the panel areas start, or they rebase on the compatibility getters.
-- **Rename and data:** the webview storage keys changed their prefix and the data root its name; without a data move the v2 migration finds nothing and users start with an empty strip (harmless).
+- **Rename and data:** the webview storage keys changed their prefix and the data root its name; nothing moves or reads the old ones (plan R20), so a data root of an older build starts with an empty strip (harmless).
 - **Native browser window:** anything drawn over it must be an overlay of the registry (until that lands: match `OVERLAYS`, `data-slot="popover-content"`, `role=dialog|menu|listbox`); the + menu, Search and the tab menus are; a hand-made overlay is invisible over a page.
 - **Two areas in one file:** `window.rs`, `attention/*` and `stores/ui.svelte.ts` are edited by this area and by AI-1..4; the order in 7 keeps them apart.
 - **Keyboard changes** (Ctrl+N, Ctrl+J, Ctrl+.) collide with habits and with WebView2 only if accelerators were on (they are off in the main window, filtered in the pane).
