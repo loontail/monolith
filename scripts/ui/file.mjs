@@ -48,13 +48,15 @@ export const scenes = {
     sizes: FILE,
   }),
   ...ref('chd', {
-    flags: 'file-git',
     run: async (page) => {
       await page.getByRole('tab', { name: 'Diff' }).click();
-      await page.locator('[data-file-diff]').waitFor({ timeout: 10_000 });
+      await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
       await pause(page, 400);
     },
-    sizes: { ...HEADER, 'a row of a diff': { at: '[data-file-diff] [data-diff]', h: 21, pad: '0px 18px' } },
+    sizes: {
+      ...HEADER,
+      'a row of a diff': { at: '[data-file-tab] [data-git-diff] [data-diff]', h: 21, pad: '0px 18px' },
+    },
   }),
 
   // The popover of the name: the facts of the text, and a choice of one.
@@ -104,12 +106,12 @@ export const scenes = {
     await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
     await pause(page, 600);
   }),
-  'file-blame': mock(`${FLAGS},file-git`, async (page) => {
+  'file-blame': mock(FLAGS, async (page) => {
     await page.getByRole('tab', { name: 'Blame' }).click();
-    await page.locator('[data-file-blame]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-file-tab] [data-git-blame-lines]').waitFor({ timeout: 10_000 });
     await pause(page, 400);
   }),
-  'file-diff-none': mock(at('README.md'), async (page) => {
+  'file-diff-none': mock(at('crates/runtime/src/lifecycle.rs'), async (page) => {
     await page.getByRole('tab', { name: 'Diff' }).click();
     await page.locator('[data-file-mode="diff"] [data-state-view]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
@@ -119,7 +121,8 @@ export const scenes = {
     await page.getByRole('tab', { name: 'Diff' }).click();
     await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Create repository' }).click();
-    await page.getByText('No changes').waitFor({ timeout: 10_000 });
+    // The file is looked up again: the new repository's diff of it shows.
+    await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
@@ -183,12 +186,12 @@ export const scenes = {
     await strip('linked')(page);
   }),
   // Leaving the text saves what was typed: Diff and Blame show the file as it is on disk.
-  'file-leave-edit': mock(`${FLAGS},file-git`, async (page) => {
+  'file-leave-edit': mock(FLAGS, async (page) => {
     await editor(page);
     await type(page, '\n// mine');
     await page.locator('[data-tab-dirty]').waitFor();
     await page.getByRole('tab', { name: 'Diff' }).click();
-    await page.locator('[data-file-diff]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-file-tab] [data-git-diff]').waitFor({ timeout: 10_000 });
     await page.locator('[data-tab-dirty]').waitFor({ state: 'detached', timeout: 5_000 });
     if (await page.locator('[data-file-strip]').count()) throw new Error('a strip over a saved file');
   }),

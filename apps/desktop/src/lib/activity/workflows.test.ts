@@ -3,26 +3,26 @@
 // `meta` only; its card is the card-variant registry's Workflow body (name, planned phases,
 // the usage caution, the Ultracode note) with the runtime's own options, answered only on a
 // click; a workflow run and a cron appear in the Activity tab and on their rows; "Ask to
-// cancel" only fills the draft; the checklist keeps the task tools' ids, and its section
-// says where the account's switch is when it is off.
+// cancel" only fills the draft; the checklist keeps the task tools' ids, and its line above the
+// composer stays away while the setting Checklist is off.
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { cardHeadline, cardKind, cardVariant } from '$lib/cards/model';
 import { chatEvent, todosOf, type ChatEvent } from '$lib/chat/events';
 import { formatClock } from '$lib/chat/format';
 import type { ToolItem } from '$lib/chat/timeline.svelte';
-import ActivityLine from '$lib/components/activity/ActivityLine.svelte';
+import TodoLine from '$lib/components/chat/dock/TodoLine.svelte';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
 import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
 import { CARD_VARIANTS } from '$lib/components/cards/variants';
-import ToolRow from '$lib/components/chat/rows/ToolRow.svelte';
+import StepRow from '$lib/components/chat/rows/StepRow.svelte';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { sessions } from '$lib/stores';
+import { sessions, settings } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { cancelMessage, jobCall, scheduleWords, withCancelMessage } from './schedule';
@@ -347,7 +347,7 @@ describe('the Workflow card (card-variant registry)', () => {
 });
 
 describe('a workflow and a cron appear (Activity tab and rows)', () => {
-  it('lists the workflow with its planned phases, the cron and the wakeup, and the checklist', async () => {
+  it('lists the workflow with its planned phases, the cron and the wakeup', async () => {
     const { session } = await opened(work());
     const html = render(ActivityTab, { props: { session, cwd: null } }).body;
     const text = textOf(html);
@@ -358,10 +358,6 @@ describe('a workflow and a cron appear (Activity tab and rows)', () => {
     expect(text).toContain(`Every 5 minutes Ask to cancel next ${formatClock(NOW + 300_000)}`);
     expect(text).toContain('“Check the deploy”');
     expect(text).toContain(`Wakeup Ask to cancel at ${formatClock(NOW + 600_000)}`);
-    expect(text).toContain('Checklist 1/3');
-    expect(html).toMatch(/data-todo-id="2"[^>]*data-todo-status="in_progress"/u);
-    expect(text).toContain('#2 Fixing the bug');
-    expect(text).toContain('#3 Run the tests');
   });
 
   it('the Workflow row follows its run; the cron row says when it fires next', async () => {
@@ -373,21 +369,23 @@ describe('a workflow and a cron appear (Activity tab and rows)', () => {
       .mockImplementation((id) => session.parts.activity.schedule.find((j) => j.toolUseId === id) ?? null);
     try {
       emit([ev('taskProgress', { taskId: 'w1', usage: { tokens: 9100, toolUses: 3, durationMs: 31_000 } })]);
-      const wf = render(ToolRow, {
-        props: { tool: session.timeline.get('wf1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(wf)).toMatch(
-        /Started workflow audit-routes · running in background · 3 tools · 9\.1k tokens/u,
-      );
-      const cron = render(ToolRow, {
-        props: { tool: session.timeline.get('c1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(cron)).toContain(`next ${formatClock(NOW + 300_000)}`);
+      const row = (key: string) =>
+        textOf(
+          render(StepRow, {
+            props: {
+              step: { kind: 'call', key, item: session.timeline.get(key) as ToolItem },
+              cwd: null,
+              open: false,
+              onToggle: () => {},
+            },
+          }).body,
+        );
+      // What came of it in a word; the counts are the Agents panel's.
+      expect(row('wf1')).toMatch(/Started workflow audit-routes running/u);
+      expect(row('wf1')).not.toContain('tokens');
+      expect(row('c1')).toContain(`next ${formatClock(NOW + 300_000)}`);
       emit([ev('taskEnded', { taskId: 'w1', toolUseId: 'wf1', status: 'completed', summary: 'done' })]);
-      const ended = render(ToolRow, {
-        props: { tool: session.timeline.get('wf1') as ToolItem, cwd: null },
-      }).body;
-      expect(textOf(ended)).toContain('Done');
+      expect(row('wf1')).toContain('finished');
       expect(store.get('s1')).toBe(session);
     } finally {
       owner.mockRestore();
@@ -462,16 +460,28 @@ describe('Claude’s checklist (task tools)', () => {
     expect(legacy.source).toBe('todo');
   });
 
-  it('replaces the sticky card with a chip on the activity line that expands the list', async () => {
+  it('is one line above the composer: what is done now, and how far it is', async () => {
     const { session } = await opened(work());
-    let html = render(ActivityLine, { props: { session, cwd: null } }).body;
-    expect(textOf(html)).toContain('Checklist 1/3');
+    const html = render(TodoLine, { props: { session } }).body;
+    expect(html).toContain('data-todo-line');
+    expect(textOf(html)).toContain('Fixing the bug');
+    expect(textOf(html)).not.toContain('Run the tests');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('data-activity-checklist-open');
-    session.parts.activity.checklistOpen = true;
-    html = render(ActivityLine, { props: { session, cwd: null } }).body;
-    expect(html).toContain('data-activity-checklist-open');
-    expect(textOf(html)).toContain('#2 Fixing the bug');
+    expect(html).toContain('aria-valuenow="33');
+  });
+
+  it('never stands above the composer while the setting Checklist is off', async () => {
+    const { session } = await opened(work());
+    const get = settings.get.bind(settings);
+    const off = vi
+      .spyOn(settings, 'get')
+      .mockImplementation(((key) => (key === 'chat.checklist' ? false : get(key))) as typeof settings.get);
+    try {
+      expect(render(TodoLine, { props: { session } }).body).not.toContain('data-todo-line');
+    } finally {
+      off.mockRestore();
+    }
+    expect(render(TodoLine, { props: { session } }).body).toContain('data-todo-line');
   });
 
   it('records whether the process started with the task tools', async () => {

@@ -15,6 +15,7 @@ import { cardParsers } from './cards';
 import { conversationParsers } from './conversation';
 import { extensionParsers } from './extensions';
 import { lifecycleParsers } from './lifecycle';
+import { moveParsers } from './moves';
 import { optionParsers } from './options';
 import { kindName, obj, str } from './read';
 import { parserRegistry, type Base, type EventParsers } from './registry';
@@ -26,8 +27,16 @@ export type { ImageRef, StructuredResult } from './attachments';
 export type { AttentionEvent } from './attention';
 export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachments';
 export type { BypassEvent } from './bypass';
-export type { CardEvent } from './cards';
-export type { ConversationEvent, MessageAttachment, TokenUsage, TurnOrigin } from './conversation';
+export type { AnswerRecord, CardEvent } from './cards';
+export type {
+  ConversationEvent,
+  FailCause,
+  FailLimit,
+  MessageAttachment,
+  TokenUsage,
+  TurnOrigin,
+} from './conversation';
+export { FAIL_CAUSES } from './conversation';
 export { choicesOf, EMPTY_CHOICES, SKILL_STATES } from './extensions';
 export type {
   CatalogAgent,
@@ -45,6 +54,7 @@ export type {
 } from './extensions';
 export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
+export type { MoveEvent } from './moves';
 export type { OptionsEvent } from './options';
 export { kindName } from './read';
 export type {
@@ -90,6 +100,7 @@ const AREAS = {
   options: optionParsers,
   extensions: extensionParsers,
   bypass: bypassParsers,
+  moves: moveParsers,
   attention: attentionParsers,
 };
 

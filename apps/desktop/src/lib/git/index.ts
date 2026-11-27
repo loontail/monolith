@@ -14,6 +14,13 @@ import { GitStorage } from './storage';
 import { gitUi } from './ui.svelte';
 
 const storage = new GitStorage();
+gitUi.split = storage.split();
+
+/** Unified or Split, for every diff of the Git tab from now on. */
+export function setSplit(on: boolean): void {
+  gitUi.split = on;
+  storage.setSplit(on);
+}
 
 export const gitOps = new GitOps();
 export const gitDialogs = new GitDialogs();
@@ -50,6 +57,7 @@ export const git = new GitProjects({
   askRemoval: (target) => void worktrees.openRemoval(target),
   // "Pull origin/main, rebase": what Settings says, read as a view comes.
   onattach: () => void readPull(),
+  rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
 });
 
 async function readPull(): Promise<void> {

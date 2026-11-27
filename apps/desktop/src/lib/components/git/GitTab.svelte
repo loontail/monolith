@@ -126,7 +126,7 @@
     <div class="flex min-h-0 flex-1 @max-[560px]/content:flex-col">
       <RefsColumn {projectId} {repo} />
       {#if repo.centre}
-        <CentreFile {repo} centre={repo.centre} onclose={() => repo?.back()} />
+        <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
       {:else}
         <GraphView bind:this={graph} {projectId} {repo} {visible} />
       {/if}

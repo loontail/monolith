@@ -22,11 +22,13 @@ import {
   openModeMenu,
   openPanel,
   openSettings,
+  openWork,
   pause,
   pickChip,
   redactUser,
   renameChat,
   startFromHome,
+  step,
   typeInComposer,
   waitForServer,
 } from './lib.mjs';
@@ -55,6 +57,15 @@ const LIVE_MODELS = [
   'models/crate.fbx',
   'models/plate.3mf',
 ];
+
+/** The Git tab of the data root's only project (Ctrl+Shift+G; again it goes back), with its first rows. */
+async function gitTabOfOne(page) {
+  const tab = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+  if ((await tab.count()) === 0) await page.keyboard.press('Control+Shift+KeyG');
+  await tab.locator('[data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
+  return tab;
+}
 
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
@@ -641,7 +652,7 @@ export const scenes = {
   },
   'live-retry': async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 5000);
   },
   'live-stop': async (page) => {
@@ -671,29 +682,28 @@ export const scenes = {
   'live-accounts': async (page) => openSettings(page, 'AI accounts'),
   'live-about': async (page) => openSettings(page, 'About'),
 
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
-  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
-  // note; fake-claude then ends it after its idle time, with a labelled notification turn);
-  // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Ctrl+. stops
+  // the reply only (perTaskStopAffordance) and the agent runs on (fake-claude then ends it after
+  // its idle time, with a labelled notification turn); Started agents, while it still works,
+  // opens it in the Agents panel. Writes live-bg-1-stop.png on the way.
   'live-bg': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Period');
     await pause(page, 200);
-    await shot('live-bg-1-esc');
-    const stop = page.locator('[data-subagent] [data-task-stop]').last();
-    if (await stop.isVisible().catch(() => false)) await stop.click();
+    await shot('live-bg-1-stop');
+    // The line stands while the agent works; fake-claude may have ended it already.
+    const agents = page.locator('[data-agents-line]').last();
+    if (await agents.isVisible().catch(() => false)) await agents.click();
     await pause(page, 1500);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
-    await pause(page, 300);
   },
 
   // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
   // beside a long reply (fake-claude ends its background agent once the chat is idle, so
-  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
+  // the reply keeps it running). The Agents panel, the agent's Stop (it asks), Ctrl+. (the
   // reply stops, the dev server keeps running), then the dev server's output. Writes
-  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
+  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-stop.png on the way.
   'live-activity': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(
@@ -701,15 +711,7 @@ export const scenes = {
       'background nested bgshell wakeup lengthy: map the crates and start the dev server',
     );
     await pause(page, 2000);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-activity-1-tab');
     await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
     await pause(page, 300);
@@ -717,18 +719,20 @@ export const scenes = {
     await page.locator('[data-task-confirm-stop]').click();
     await pause(page, 1200);
     await shot('live-activity-3-stopped');
-    await page.keyboard.press('Escape');
+    // Ctrl+. stops only in the chat's column: the focus is in the panel after its Stop.
+    await chatBox(page).focus();
+    await page.keyboard.press('Control+Period');
     await pause(page, 1200);
-    await shot('live-activity-4-esc');
+    await shot('live-activity-4-stop');
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
 
-  // W3-01c: the checklist on (Settings › General), then a new chat whose prompt runs a workflow,
-  // makes a checklist and schedules a cron. The Workflow card waits for the click; Allow once starts
-  // the run; the Activity tab lists the run with its phases, the cron and the checklist with ids;
-  // "Ask to cancel" fills the box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on
-  // the way.
+  // W3-01c: the setting Checklist on (Settings › General, on by default), then a new
+  // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
+  // card waits for the click; Allow once starts the run; the Agents panel lists the run with
+  // its phases and the cron, the checklist stands above the composer; "Ask to cancel" fills the
+  // box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
   'live-checklist-on': async (page) => {
     await openSettings(page, 'General');
     const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
@@ -737,6 +741,10 @@ export const scenes = {
     await pause(page, 600);
   },
   'live-workflows': async (page, { shot }) => {
+    // A reload brings back the chat's tab: Ctrl+N opens New chat.
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await page.keyboard.press('Control+KeyN');
+    await pause(page, 600);
     await startFromHome(
       page,
       'workflow todo cron: audit the routes, keep a checklist, check the deploy',
@@ -750,15 +758,7 @@ export const scenes = {
       .first()
       .click();
     await pause(page, 2500);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-workflows-2-tab');
     await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
     await pause(page, 800);
@@ -865,6 +865,120 @@ export const scenes = {
     await allow('live-git-7-programs');
     await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
+    await redactUser(page);
+  },
+
+  // GT-4 live (after live-project, the data root's one project: Ctrl+Shift+G opens its Git tab, no chat
+  // needed). A file's diff in the Git tab (UI_SNAPSHOT_STAGE, default src/render.rs, changed in two
+  // places), its first added line picked by its number and staged by real git, then the file's Blame and
+  // history. What git staged is checked outside (`git diff --cached`).
+  'live-git-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = (group) => tab.locator(`[data-git-files="${group}"] [data-file-row]`, { hasText: file });
+    await row('Changes').first().click();
+    const diff = tab.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-lines-0-picked');
+    await tab.locator('[data-git-lines="stage"]').click();
+    await row('Staged').waitFor({ timeout: 20_000 });
+    // The file keeps its other change: it is in both groups.
+    await row('Changes').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-1-staged');
+    await tab.locator('[data-git-centre="blame"]').click();
+    await tab.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-2-blame');
+    await tab.locator('[data-git-centre="history"]').click();
+    await tab.locator('[data-git-history-row]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // The same in the file's own tab (files-editor.md 2.9): Open file from the row's menu in the Git tab,
+  // the Diff chip, the first added line picked, the bar's Stage, Show unstaged; then the Blame chip.
+  'live-git-file-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = tab.locator('[data-git-files="Changes"] [data-file-row]', { hasText: file });
+    await row.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open file', exact: true }).click();
+    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
+    await body.getByRole('tab', { name: 'Diff' }).click();
+    const diff = body.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-file-lines-0-picked');
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    // Against the last commit the file shows both runs still; with a part of it staged, lines picked
+    // there offer the unstaged side, where they can be staged.
+    const lastAdded = diff.locator('[data-diff="add"] [data-diff-number="new"]').last();
+    await lastAdded.click();
+    await body.locator('[data-git-lines="unstaged"]').click();
+    // The unstaged side, where the staged line differs no more: the other run is picked again and staged.
+    await diff.locator('[data-diff="del"]').nth(1).waitFor({ timeout: 20_000 });
+    await lastAdded.click();
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-file-lines-1-staged');
+    await body.getByRole('tab', { name: 'Blame' }).click();
+    await body.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // GT-4's conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
+  // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main, take what
+  // comes in in render.rs's first block by a click and both sides of its second by the keys, Mark
+  // resolved; crlf.rs opens next, F7 and Alt+2 take what comes in; commit the merge. The files' text
+  // is checked outside.
+  'live-git-conflict-view': async (page, { shot }) => {
+    const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
+    const tab = await gitTabOfOne(page);
+    await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+    const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
+    await conflict('render.rs').first().waitFor({ timeout: 20_000 });
+    await conflict('render.rs').first().locator('button').first().click();
+    const block = tab.locator('[data-git-conflict-block]');
+    await block.first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-0-cards');
+    await block.first().getByRole('button', { name: 'Take', exact: true }).last().click();
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Shift+F7');
+    await page.keyboard.press('Alt+3');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await tab.locator('[data-git-conflict$="crlf.rs"]').waitFor({ timeout: 20_000 });
+    await block.first().waitFor({ timeout: 20_000 });
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('F7');
+    await page.keyboard.press('Alt+2');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await conflict('crlf.rs').first().waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-1-resolved');
+    // The box holds git's own message of the merge.
+    await tab.locator('[data-git-commit]').click();
+    await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
+    await pause(page, 800);
     await redactUser(page);
   },
 
@@ -1052,28 +1166,26 @@ export const scenes = {
   // screenshot) the Write, the commit chips and the screenshot's image.
   'live-preview-cards': async (page, { shot }) => {
     await openLiveChat(page);
-    const read = await findInChat(
-      page,
-      page.locator('[data-tool-row="read"] > button').filter({ hasText: 'main.rs' }),
-    );
+    await openWork(page);
+    const read = await findInChat(page, step(page, 'read', 'main.rs'));
     await read.click();
     await pause(page, 500);
-    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    const group = step(page, 'group').last();
     if ((await group.count()) > 0) await group.click();
     await pause(page, 300);
-    await page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last().click();
+    await step(page, 'edit', 'README.md').last().click();
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 600);
     await shot('live-preview-cards-1-read-edit');
     for (const kind of ['write', 'bash']) {
-      await page.locator(`[data-tool-row="${kind}"] > button`).last().click();
+      await step(page, kind).last().click();
       await pause(page, 400);
     }
-    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 800);
     await shot('live-preview-cards-2-write-bash');
-    const mcp = page.locator('[data-tool-row="mcp"] > button').last();
+    const mcp = step(page, 'mcp').last();
     await mcp.scrollIntoViewIfNeeded();
     await mcp.click();
     await pause(page, 800);

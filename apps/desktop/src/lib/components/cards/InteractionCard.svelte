@@ -6,10 +6,9 @@
   // (user decision 2026-11-23); "for everyone" (the repo's settings) asks once more. There
   // is no hand-back to a terminal: a request nobody answers is denied by the CLI. A card is
   // answerable only while its request is open; then it turns read-only. Nothing here
-  // answers on its own (C4): only a click, or a key while this card has focus (Enter, Esc,
-  // 1-4; ux-audit P0-4), and no key approves a card that needs the user's own interaction,
-  // holds hidden characters or came with `default_to_no` (it opens on Deny instead). Its
-  // label, icon and body per kind come from the card-variant registry (./variants.ts); a
+  // answers on its own (C4): only a click, or a key on one of its buttons. A card that needs
+  // the user's own interaction, holds hidden characters or came with `default_to_no` opens on
+  // Deny. Its label, icon and body per kind come from the card-variant registry (./variants.ts); a
   // Workflow call's permission card has its own body there (W3-01c).
   // Where policy allows only managed permission rules, options that save rules are left out
   // (docs/design/policy.md). An elicitation from the chat's own channel (W3-07) shows the
@@ -38,8 +37,6 @@
     elicitationPayload,
     folderSuggestion,
     isAnswerable,
-    keyedOptions,
-    keyOption,
     optionGroups,
     permissionPayload,
     planApproval,
@@ -153,7 +150,6 @@
         ]
       : mainViews,
   );
-  let keyed = $derived(kind === 'permission' ? keyedOptions(groups) : []);
   let canStop = $derived(kind === 'permission' && perm.route === 'canUseTool' && denyOption !== null);
 
   // "1 of N" when several requests of this chat wait (ux-audit P1-6).
@@ -280,33 +276,6 @@
     else void choose(view);
   }
 
-  /** Keys answer only while this card has focus, and never from a field the user types in. */
-  function onkeydown(event: KeyboardEvent): void {
-    if (!answerable || sending || event.defaultPrevented) return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const target = event.target as HTMLElement | null;
-    // Fields the user types or picks in keep every key; a focused button keeps Enter (it
-    // presses itself) but takes Esc and 1-4 for the card.
-    if (
-      target?.closest(
-        'input, textarea, select, [role="menu"], [role="menuitem"], [role="radio"], [role="checkbox"], [role="listbox"], [contenteditable="true"]',
-      )
-    )
-      return;
-    if (event.key === 'Enter' && target?.closest('button, a')) return;
-    const view = keyOption(
-      event.key,
-      { main: orderedMain, always: groups.always },
-      guard,
-      kind === 'permission',
-    );
-    if (!view) return;
-    event.preventDefault();
-    // The chat view's Esc (interrupt) must not take the same key.
-    event.stopPropagation();
-    press(view);
-  }
-
   // A read-only plan can be opened again to re-read it.
   let planOpen = $state(false);
 
@@ -316,18 +285,6 @@
     if (view.tone === 'primary') return guard.denyFirst ? 'outline' : 'default';
     if (view.tone === 'danger') return 'destructive';
     return view.tone;
-  }
-
-  /** The key hint on a main button: Enter on the first allow-once, Esc on the deny. */
-  function keyHint(view: OptionView): string | null {
-    if (view === denyOption) return t('card.key.esc');
-    if (
-      guard.keyApprove &&
-      view.option.kind === 'allowOnce' &&
-      view === orderedMain.find((v) => v.option.kind === 'allowOnce')
-    )
-      return t('card.key.enter');
-    return null;
   }
 
   function openPlanTab(): void {
@@ -351,27 +308,14 @@
   {/if}
 {/snippet}
 
-{#snippet kbd(text: string | null)}
-  {#if text}<kbd
-      class="ml-0.5 rounded-xs border border-current/25 px-1 font-sans text-caption leading-4 font-normal opacity-85"
-    >
-      {text}
-    </kbd>{/if}
-{/snippet}
-
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
   bind:this={article}
   tabindex="-1"
   aria-labelledby={`card-${request.id}-title`}
-  aria-keyshortcuts={readOnly ? undefined : 'Enter Escape 1 2 3 4'}
   data-card-kind={kind}
   data-card-status={shownStatus}
-  data-key-approve={guard.keyApprove}
   data-opens-on={guard.denyFirst ? 'deny' : 'card'}
-  title={readOnly ? undefined : t('card.keys')}
   class={cn('rounded-xl border surface-card', readOnly ? 'border-line' : 'border-attention-fill')}
-  {onkeydown}
 >
   <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
     <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-attention')} />
@@ -582,7 +526,7 @@
               data-default-option={guard.denyFirst && view === denyOption ? '' : undefined}
               onclick={() => press(view)}
             >
-              {view.option.label}{@render kbd(keyHint(view))}
+              {view.option.label}
             </Button>
           {/each}
         {/if}
@@ -615,9 +559,6 @@
                     </span>
                   {/if}
                 </span>
-                {@render kbd(
-                  guard.keyApprove && keyed.includes(view) ? String(keyed.indexOf(view) + 1) : null,
-                )}
                 {#if view.scopes.length < 2}{@render scope(view.scope)}{/if}
               </button>
               {#if view.scopes.length > 1 && chosenView}
