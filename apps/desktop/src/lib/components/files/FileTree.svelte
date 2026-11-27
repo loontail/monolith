@@ -702,7 +702,6 @@
           selected={tree.selected.has(row.path) || (!!drag?.active && drag.over === row.path)}
           ignored={entry.ignored || entry.hidden}
           dirty={dirty.has(row.path.toLowerCase())}
-          busy={entry.isDir && tree.open.has(row.path) && tree.folders.get(row.path)?.status === 'loading'}
           tabindex={tree.focused === row.path ? 0 : -1}
           onclick={(e) => onrowclick(e, row)}
           ondblclick={() => {

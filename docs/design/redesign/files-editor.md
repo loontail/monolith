@@ -563,7 +563,8 @@ the editor registry leave room for them.
 ### 2.18 Where the code differs (kept, quality round)
 
 - DS sizes: Recent rows are `PickList.Item` (36), the name box `Input xs` (26), small icon buttons `IconButton xs` (20); the
-  clear button stands before the toggles (`SearchField`). Tree icons are the DS lucide `folder` and `file` (DS 2.9).
+  clear button stands before the toggles (`SearchField`); the row under a folder that is read has the DS spinner 12 (its
+  sizes are 9, 12, 16, 22), the folder's own chevron stays. Tree icons are the DS lucide `folder` and `file` (DS 2.9).
 - A folder with marks below has its dot at every depth (the `files` picture leaves it out on `crates`).
 - Find in files says more than 2.2 lists: cloud-only files left out, "Nothing was replaced" (changed or not written),
   files that could not be written; `ws_replace` takes up to 100,000 files; a bad filter opens its row; Replace all is
