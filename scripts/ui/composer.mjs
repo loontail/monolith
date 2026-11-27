@@ -6,15 +6,18 @@
 import {
   attachImage,
   chatBox,
+  checked,
   homeBox,
   mock,
   openModeMenu,
   pause,
   pickChip,
   ref,
+  same,
   startFromHome,
   typeInComposer,
 } from './lib.mjs';
+import { checkComposer } from './sizes.mjs';
 
 // ---- The reference (chat.md 2.0, 2.1, 2.9) ----
 
@@ -229,5 +232,29 @@ export const scenes = {
   'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
   'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
     pause(page, 1200),
+  ),
+  // A turn runs and the context runs low beside a page: the figure is its percentage, the chips their
+  // icons; Stop and Send stay in the box, at 374 px and in a 360 px column (a composer of 328).
+  ...Object.fromEntries(
+    [
+      ['composer-split-context', null],
+      ['composer-360-context', [1100, 700]],
+    ].map(([name, size]) => [
+      name,
+      checked(
+        name,
+        working('chat-context-low,tabs:git=atlas+browser=localhost:5173,split'),
+        async (page, tools) => {
+          if (size) await tools.resize(...size);
+          await pause(page, 1200);
+          same('what leaves the composer', await checkComposer(page), []);
+          same(
+            'the context figure',
+            (await page.locator('[data-context-left]').textContent())?.trim(),
+            '12%',
+          );
+        },
+      ),
+    ]),
   ),
 };

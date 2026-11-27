@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { modeOff } from '$lib/policy/model';
   import { BYPASS_MODE, PERMISSION_MODES, type ChatMode, type ModelInfo } from '$lib/runtime/types';
+  import { Cut } from './cut.svelte';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -49,8 +50,9 @@
   let bypassed = $derived(mode === BYPASS_MODE);
   let label = $derived(modeName(mode, t));
   const width = composerWidth();
-  /** The chip shows its icon only: its name is in its tooltip. */
+  /** The chip shows its icon only, or less of its name than it has: its name is in its tooltip. */
   let narrow = $derived(width() < NARROW.mode);
+  const cut = new Cut();
 
   function reason(kind: 'policy' | 'model' | null): string | undefined {
     if (kind === 'policy') return t('mode.off.policy');
@@ -63,7 +65,7 @@
     return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
   }
 
-  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (narrow ? label : '')));
+  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (narrow || cut.value ? label : '')));
 
   function pick(value: string): void {
     if (value !== BYPASS_MODE) onpick(value as ChatMode);
@@ -85,12 +87,15 @@
             icon={bypassed ? ShieldOff : Shield}
             chevron
             busy={pending}
-            class="min-w-0"
+            class="min-w-0 shrink @max-[500px]/composer:shrink-0"
             aria-label={t('mode.chip', { mode: label })}
             data-chip="mode"
             data-mode-chip={bypassed ? 'bypass' : undefined}
           >
-            <span class={['min-w-0 truncate @max-[500px]/composer:sr-only', bypassed && 'text-attention']}>
+            <span
+              class={['min-w-0 truncate @max-[500px]/composer:sr-only', bypassed && 'text-attention']}
+              {@attach cut.attach}
+            >
               {label}
             </span>
           </Button>

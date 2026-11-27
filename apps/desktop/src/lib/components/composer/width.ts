@@ -5,8 +5,11 @@ import { getContext, setContext } from 'svelte';
 
 const KEY = Symbol('composer-width');
 
-/** Under these widths of the composer's content a chip shows its icon only. */
-export const NARROW = { effort: 560, mode: 500, model: 440, account: 640 } as const;
+/**
+ * Under these widths of the composer's content a chip shows its icon only, and the context figure
+ * its percentage only (it gives way with the first chip).
+ */
+export const NARROW = { effort: 560, mode: 500, model: 440, account: 640, context: 560 } as const;
 
 /** The composer gives its chips its width, px. */
 export function provideWidth(width: () => number): void {

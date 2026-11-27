@@ -16,6 +16,7 @@
   } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ModelInfo } from '$lib/runtime/types';
+  import { Cut } from './cut.svelte';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -71,8 +72,9 @@
     running ? reportedLabel(catalog, running) : (modelLabel(catalog, model, reported) ?? t('model.default')),
   );
   const width = composerWidth();
-  /** The chip shows its icon only: its name is in its tooltip. */
+  /** The chip shows its icon only, or less of its name than it has: its name is in its tooltip. */
   let narrow = $derived(width() < NARROW.model);
+  const cut = new Cut();
   /** A model the catalog does not list yet (no chat of the account ran): the one that is known. */
   let known = $derived(rows.length === 0 ? (model ?? reported) : null);
   /** Without a catalog the account's default is a row of its own. */
@@ -87,7 +89,7 @@
 <Menu.Root kind="pick">
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={later ? t('composer.later') : narrow ? label : ''}>
+      <Tip text={later ? t('composer.later') : narrow || cut.value ? label : ''}>
         {#snippet children({ props: tip })}
           <Button
             {...props}
@@ -97,12 +99,12 @@
             icon={Sparkle}
             chevron
             busy={pending}
-            class="max-w-[200px] min-w-0"
+            class="max-w-[200px] min-w-0 shrink @max-[440px]/composer:shrink-0"
             aria-label={t('model.chip', { model: label })}
             data-chip="model"
             data-measure="model-chip"
           >
-            <span class="min-w-0 truncate @max-[440px]/composer:sr-only">{label}</span>
+            <span class="min-w-0 truncate @max-[440px]/composer:sr-only" {@attach cut.attach}>{label}</span>
           </Button>
         {/snippet}
       </Tip>

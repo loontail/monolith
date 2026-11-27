@@ -37,6 +37,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.why.trust': 'The folder’s trust is being asked',
   'composer.later': 'Applies with the next message',
   'composer.contextLeft': '{percent}% context left',
+  'composer.contextLeft.short': '{percent}%',
   'composer.failed.model': 'The model was not changed: {message}',
   'composer.failed.mode': 'The permission mode was not changed: {message}',
   'composer.failed.effort': 'The effort was not changed: {message}',

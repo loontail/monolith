@@ -308,6 +308,28 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
 }
 
 /**
+ * What of the composer's row stands outside its box (chat.md 2.9: Send and Stop never leave): the
+ * names of Send, Stop, the context figure and the chips that run out of a composer on screen.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string[]>}
+ */
+export function checkComposer(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const card of document.querySelectorAll('[data-measure="composer"]')) {
+      if (card.getClientRects().length === 0) continue;
+      const box = card.getBoundingClientRect();
+      for (const el of card.querySelectorAll('[data-send], [data-stop], [data-context-left], [data-chip]')) {
+        const at = el.getBoundingClientRect();
+        if (at.width > 0 && (at.left < box.left - 0.5 || at.right > box.right + 0.5))
+          out.push(`${el.getAttribute('aria-label') ?? el.textContent.trim()} runs out of the composer`);
+      }
+    }
+    return out;
+  });
+}
+
+/**
  * Where what must be equally wide is not (`data-same`), where something runs out of its box
  * (`data-narrow`), where a state does not start at its top, and where the letters of a mark leave it
  * (`data-letters`, drawn by `::before`).

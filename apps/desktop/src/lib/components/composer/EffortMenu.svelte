@@ -10,6 +10,7 @@
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, EffortSettings, ModelInfo } from '$lib/runtime/types';
+  import { Cut } from './cut.svelte';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -59,8 +60,9 @@
   );
   let gap = $derived(effortGap(effort, ultracode, effective ?? null));
   const width = composerWidth();
-  /** The chip shows its icon only: its name is in its tooltip. */
+  /** The chip shows its icon only, or less of its name than it has: its name is in its tooltip. */
   let narrow = $derived(width() < NARROW.effort);
+  const cut = new Cut();
   let tip = $derived(
     later
       ? t('composer.later')
@@ -68,7 +70,7 @@
         ? t('effort.ultracode.off')
         : gap?.kind === 'capped' && effort
           ? t('effort.capped', { level: t(EFFORT_LABEL[effort]) })
-          : narrow
+          : narrow || cut.value
             ? label
             : '',
   );
@@ -93,11 +95,11 @@
               icon={Gauge}
               chevron
               busy={pending}
-              class="min-w-0"
+              class="min-w-0 shrink @max-[560px]/composer:shrink-0"
               aria-label={t('effort.chip', { effort: label })}
               data-chip="effort"
             >
-              <span class="min-w-0 truncate @max-[560px]/composer:sr-only">{label}</span>
+              <span class="min-w-0 truncate @max-[560px]/composer:sr-only" {@attach cut.attach}>{label}</span>
             </Button>
           {/snippet}
         </Tip>
