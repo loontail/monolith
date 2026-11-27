@@ -71,6 +71,15 @@
     else if (!pressed) void sessions.stopWork(session.id);
   }
 
+  // Stop goes when what it stopped ended: the keys it had go to the box, not to the page.
+  let stopFocused = false;
+  $effect(() => {
+    if (stoppable || !stopFocused) return;
+    stopFocused = false;
+    const at = document.activeElement;
+    if (at === null || at === document.body) session.parts.view.focusBox(session.draft.length);
+  });
+
   // ---- The chips ----
 
   let view = $derived(chipView(session));
@@ -179,6 +188,8 @@
         data-stop
         data-measure="stop"
         onclick={stop}
+        onfocus={() => (stopFocused = true)}
+        onblur={() => (stopFocused = false)}
       />
     {/if}
     <IconButton

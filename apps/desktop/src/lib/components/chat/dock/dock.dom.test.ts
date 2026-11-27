@@ -162,6 +162,27 @@ describe('a card and the composer', { timeout: 20_000 }, () => {
   });
 });
 
+describe('Stop', () => {
+  it('gives its focus to the box when it goes with the turn it stopped', async () => {
+    const session = new LiveSession('s1', (run) => run());
+    sessions.live.set('s1', session);
+    session.running = true;
+    session.state = 'working';
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    const stop = document.querySelector<HTMLElement>('[data-stop]');
+    if (!stop) throw new Error('no Stop');
+    stop.focus();
+    // The turn ended: Stop leaves, and the keys do not fall to the page.
+    session.state = 'idle';
+    await wait(50);
+    expect(document.querySelector('[data-stop]')).toBeNull();
+    expect(document.activeElement).toBe(composer());
+  });
+});
+
 describe('the queue (2.11)', () => {
   const prompt = (seq: number, text: string, itemId: string, queued: boolean) =>
     chatEvent({
