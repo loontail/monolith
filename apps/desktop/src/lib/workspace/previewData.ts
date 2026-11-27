@@ -102,15 +102,26 @@ export interface Scroll {
 }
 
 /**
- * Which rows are in view. A table taller than the browser's limit scrolls in proportion: the
- * scroll area is cut to `MAX_SCROLL` and the rows are placed at the view.
+ * Which rows are in view. `view` is the rows' own height on screen (without a header that stays
+ * over them); `room` is the empty space under the last row (a floating bar's), which the scroll area
+ * has after the rows. Scrolled to the end, the last row ends `room` above the bottom. A table taller
+ * than the browser's limit scrolls in proportion: the scroll area is cut to `MAX_SCROLL` and the
+ * rows are placed at the view.
  */
-export function scrollRows(total: number, rowHeight: number, scrollTop: number, view: number): Scroll {
+export function scrollRows(
+  total: number,
+  rowHeight: number,
+  scrollTop: number,
+  view: number,
+  room = 0,
+): Scroll {
   const real = total * rowHeight;
   const height = Math.min(real, MAX_SCROLL);
-  const span = Math.max(1, height - view);
-  const ratio = real > height ? (real - view) / span : 1;
-  const at = Math.min(Math.max(0, scrollTop) * ratio, Math.max(0, real - view));
+  /** How far the rows scroll, and how far the scroll area does. */
+  const end = Math.max(0, real + room - view);
+  const span = Math.max(0, height + room - view);
+  const ratio = real > height && span > 0 ? end / span : 1;
+  const at = Math.min(Math.max(0, scrollTop) * ratio, end);
   const overscan = 10;
   const from = Math.max(0, Math.floor(at / rowHeight) - overscan);
   const to = Math.min(total, Math.ceil((at + view) / rowHeight) + overscan);

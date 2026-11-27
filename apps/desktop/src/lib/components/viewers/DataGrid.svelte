@@ -33,9 +33,12 @@
   } = $props();
   const t = i18n.t;
 
+  /** The header row, which stays over the rows. */
+  const HEADER = 26;
+
   let scrollTop = $state(0);
   let height = $state(400);
-  let view = $derived(scrollRows(total, ROW_HEIGHT, scrollTop, height));
+  let view = $derived(scrollRows(total, ROW_HEIGHT, scrollTop, Math.max(0, height - HEADER), room));
   let shown = $derived(Array.from({ length: Math.max(0, view.to - view.from) }, (_, k) => view.from + k));
   let gutter = $derived(Math.max(48, String(total).length * 8 + 20));
   let fullWidth = $derived(gutter + widths.reduce((a, b) => a + b, 0));
@@ -55,7 +58,8 @@
   data-grid
 >
   <div
-    class="sticky top-0 z-sticky flex h-[26px] border-b border-line surface-card"
+    class="sticky top-0 z-sticky flex border-b border-line surface-card"
+    style:height="{HEADER}px"
     style:width="{fullWidth}px"
     role="row"
   >

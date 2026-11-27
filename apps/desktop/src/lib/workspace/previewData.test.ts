@@ -180,6 +180,35 @@ describe('the grid', () => {
     expect(last.top + (total - last.from) * 26).toBeCloseTo(MAX_SCROLL, 0);
     expect(scrollRows(total, 26, MAX_SCROLL * 2, 520).to).toBe(total);
   });
+
+  /**
+   * Where the last row ends, from the top of the rows' own view, at the end of the scroll: the grid
+   * is a header of 26 over the rows, then the scroll area (`height`) and its room.
+   */
+  function lastRowEnd(total: number, clientHeight: number, room: number): { end: number; view: number } {
+    const header = 26;
+    const view = clientHeight - header;
+    const first = scrollRows(total, 26, 0, view, room);
+    const scrollTop = header + first.height + room - clientHeight;
+    const s = scrollRows(total, 26, scrollTop, view, room);
+    expect(s.to).toBe(total);
+    // Rows are drawn at `top` in the scroll area, which starts under the header.
+    return { end: header + s.top + (total - s.from) * 26 - scrollTop - header, view };
+  }
+
+  it('scrolled to the end, the last row is in view, above the floating bar’s room', () => {
+    // people.sqlite: 320 rows in a grid of 778 px with the table picker's room.
+    const withBar = lastRowEnd(320, 778, 72);
+    expect(withBar.end).toBe(withBar.view - 72);
+    // files.csv: no bar, the last row ends at the bottom.
+    const plain = lastRowEnd(240, 778, 0);
+    expect(plain.end).toBe(plain.view);
+    // Taller than the browser draws: the same.
+    const big = lastRowEnd(50_000_000, 778, 72);
+    expect(big.end).toBeCloseTo(big.view - 72, 0);
+    // Fewer rows than fill the view: nothing scrolls.
+    expect(scrollRows(3, 26, 0, 700, 72)).toMatchObject({ from: 0, to: 3, top: 0 });
+  });
 });
 
 describe('archives', () => {
