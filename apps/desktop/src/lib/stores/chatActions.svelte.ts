@@ -11,10 +11,11 @@ import type { LifecycleActionId } from '$lib/chat/lifecycleMenu';
 import type { UserItem } from '$lib/chat/timeline.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
+import { plainTitle } from '$lib/layout/title';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { CommandError, Result, SessionId } from '$lib/runtime/types';
-import type { NoticeKind } from './notices.svelte';
+import type { NoticeKind, NoticeOptions } from './notices.svelte';
 import type { BranchRequest, LiveSession } from './sessions.svelte';
 
 /** What the actions use of the other stores (the app wires the real ones). */
@@ -37,7 +38,7 @@ export interface ChatActionsDeps {
   leave(id: SessionId, projectId: string | null): void;
   openFolder(chat: SessionListItem): Promise<boolean>;
   copy(text: string): Promise<boolean>;
-  notify(kind: NoticeKind, text: string): void;
+  notify(kind: NoticeKind, text: string, options?: NoticeOptions): void;
   t(key: MessageKey, params?: Params): string;
   /** Branch chat (W3-12): `sessions.branch`. */
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
@@ -129,7 +130,7 @@ export class ChatActionsStore {
 
   /**
    * Archive (`true`) or Unarchive on the click: the sidebar row moves at once after it, and an
-   * archived chat leaves the window, with its documents.
+   * archived chat leaves the window, with its documents; a notice says so and takes it back.
    */
   async archive(id: SessionId, archived: boolean): Promise<boolean> {
     if (this.busy.has(id)) return false;
@@ -141,11 +142,28 @@ export class ChatActionsStore {
         return false;
       }
       this.#d.patchChat(id, { archived });
-      if (archived) this.#leave(id, this.#d.chat(id)?.session.projectId ?? null);
+      if (archived) this.#archived(id);
       return true;
     } finally {
       this.#mark(id, false);
     }
+  }
+
+  /** The chat leaves; Undo brings it back, on screen where it was the open one. */
+  #archived(id: SessionId): void {
+    const { session } = this.#d.chat(id) ?? {};
+    const projectId = session?.projectId ?? null;
+    const open = this.#d.openChatId() === id;
+    this.#leave(id, projectId);
+    const title = plainTitle(this.#d.live(id)?.title ?? session?.title ?? '');
+    const undo = async () => {
+      if ((await this.archive(id, false)) && open && projectId) this.#d.openChat(id, projectId);
+    };
+    this.#d.notify(
+      'info',
+      this.#d.t('lifecycle.archivedNotice', { title: title === '' ? this.#d.t('shell.tab.new') : title }),
+      { action: { label: this.#d.t('ui.undo'), run: () => void undo() } },
+    );
   }
 
   /** Only where the chat was the open one New chat follows it into its project. */

@@ -85,6 +85,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
+    // ---- Search (chats_search.rs) ----
+    "chats_search",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -259,6 +261,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_op",
     "git_op_cancel",
     "git_output",
+    "git_prompt_answer",
     "git_init",
     "git_clone",
     "git_trust_folder",

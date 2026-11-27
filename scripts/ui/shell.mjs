@@ -1,8 +1,8 @@
 // Scenes of the shell (docs/design/redesign/shell.md): the window, its strip, the + menu, the side
-// bar, the right panel's frame, the terminal's and the Inbox's place. The walks with the keyboard and
-// the measurements fail the run (FAIL) when the window does not do what it must.
+// bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
+// the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
-import { mock, openFirstChat, openPanel, pause, ref } from './lib.mjs';
+import { checked, mock, openFirstChat, openPanel, pause, press, ref, same } from './lib.mjs';
 
 // ---- What the shell measures, as the reference does ----
 
@@ -45,7 +45,6 @@ const PLUS_GIT = {
   'plus-menu': { w: 250, radius: 12 },
   'a row of the + menu': { ...PLUS_ROW, w: 236 },
 };
-const TERMINAL = { terminal: { w: 776, h: 210 } };
 
 // ---- A strip with more tabs than fit ----
 
@@ -60,34 +59,12 @@ const MANY = [
 
 // ---- Checks ----
 
-/** A scene that must get there: what it finds wrong fails the run. */
-const checked = (name, mocks, run) =>
-  mock(mocks, async (page, tools) => {
-    try {
-      await run(page, tools);
-    } catch (e) {
-      process.exitCode = 1;
-      console.log(`ui-snapshot: FAIL ${name}`);
-      console.log(
-        `    ${String(e?.message ?? e)
-          .split('\n')
-          .slice(0, 4)
-          .join('\n    ')}`,
-      );
-    }
-  });
-
-function same(what, is, should) {
-  const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
-  if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
-}
-
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
-const activeTab = (page) =>
+export const activeTab = (page) =>
   page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
-const focus = (page) =>
+export const focus = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     const { tabId, sideRow, panelButton } = el?.dataset ?? {};
@@ -96,13 +73,7 @@ const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
-const press = async (page, ...keys) => {
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    await pause(page, 120);
-  }
-};
-const box = async (page, selector) => {
+export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
   return at;
@@ -157,7 +128,7 @@ export const scenes = {
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
   ...ref('files', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL, ...TERMINAL } }),
+  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
 
   // The running app.
   home: async () => {},
@@ -195,7 +166,23 @@ export const scenes = {
     await page.locator('[data-side-row^="more:"]').first().click();
     await pause(page, 400);
   }),
-  'side-loading': mock('chats-slow', (page) => pause(page, 500)),
+  // Nothing is concluded before the lists are read: no tab, an empty centre with its spinner.
+  'window-loading': checked('window-loading', 'chats-slow', async (page) => {
+    await page.locator('[data-center-loading]').waitFor();
+    same('tabs', await tabIds(page), []);
+    same('views', await page.locator('[data-tab-view]').count(), 0);
+    same('rows that show it', await page.locator('[data-side-row][aria-current]').count(), 0);
+    same(
+      'the side bar',
+      await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
+      'Loading…',
+    );
+    // Its layout box: the one on screen turns.
+    const spinner = await page
+      .locator('[data-center-loading] > span')
+      .evaluate((el) => [el.offsetWidth, el.offsetHeight]);
+    same('its size', spinner, [12, 12]);
+  }),
   'side-failed': mock('lists-locked', (page) => pause(page, 500)),
   'side-keys': checked('side-keys', 'ref,open:done', async (page) => {
     await pause(page, 900);

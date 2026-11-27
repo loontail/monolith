@@ -136,6 +136,13 @@ export function onLook(listener: () => void): () => void {
 }
 
 /**
+ * Where the look applied last is kept for the window's start script (src-tauri/src/look.js): a page
+ * that is loaded again (its process ended, a reload) starts in it, not in the look of the window's
+ * start. Session storage goes with the window.
+ */
+export const LOOK_KEY = 'monolith.look';
+
+/**
  * Puts the chosen look on the root element and into `look`. Reads of `look` are untracked: the
  * effect that calls this depends on the settings and the system's theme only.
  */
@@ -145,6 +152,13 @@ export function applyLook(root: HTMLElement, chosen: LookSettings, prefersDark: 
   root.dataset.theme = theme;
   root.dataset.textSize = textSize;
   root.style.setProperty('--code-font', codeFamily(codeFont));
+  // The ground the window started with (src-tauri/src/look.rs): from here on the stylesheet's.
+  root.style.removeProperty('background-color');
+  try {
+    sessionStorage.setItem(LOOK_KEY, JSON.stringify({ theme: setting, textSize, codeFont }));
+  } catch {
+    // No storage: a page loaded again starts in the look of the window's start.
+  }
   untrack(() => {
     if (look.theme === theme && look.textSize === textSize && look.codeFont === codeFont) return;
     look.theme = theme;

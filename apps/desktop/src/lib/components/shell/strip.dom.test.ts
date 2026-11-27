@@ -215,6 +215,23 @@ describe('too many tabs', () => {
     expect(await fades(200)).toEqual(['l', 'r']);
     expect(await fades(600)).toEqual(['l']);
   });
+
+  it('move with the wheel and with a sideways swipe', () => {
+    const list = $('[data-tab-strip]');
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    const wheel = (deltaX: number, deltaY: number) => {
+      list.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true }));
+      return scrolled;
+    };
+    expect(wheel(0, 120)).toBe(120);
+    expect(wheel(-80, 4)).toBe(40);
+    expect(wheel(3, -40)).toBe(0);
+  });
 });
 
 describe('the temporary tab', () => {

@@ -7,10 +7,11 @@ import { BINDABLE_ACTIONS, FIXED_ACTIONS } from '$lib/keys/actions';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { MAX_TITLE } from '$lib/layout/title';
 import { app, browser, layout, projects, ui } from '$lib/stores';
+import { commandRows, wordsOf } from '$lib/search/all';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
-import { COMMANDS, matchesCommand, shownCommands } from './commands';
+import { COMMANDS, shownCommands } from './commands';
 import { APP_DIALOGS } from './dialogs';
 import { PANELS, TABS, tabTip, tabTitle } from './registry';
 
@@ -149,14 +150,6 @@ describe('the commands', () => {
     expect(words).not.toMatch(/switch|rotate|continue in|limit/iu);
   });
 
-  it('are found by every word, in their name or their other words', () => {
-    const git = COMMANDS.find((c) => c.id === 'git');
-    if (!git) throw new Error('no command');
-    expect(matchesCommand(git, [])).toBe(true);
-    expect(matchesCommand(git, ['gi', 'commit'])).toBe(true);
-    expect(matchesCommand(git, ['git', 'theme'])).toBe(false);
-  });
-
   it('are listed while they apply', () => {
     const ids = () => shownCommands().map((c) => c.id);
     layout.openGit('p1');
@@ -178,6 +171,11 @@ describe('the commands', () => {
     ui.openChat('c1', 'p1');
     run('panel-context');
     expect(layout.panelShown).toBe('context');
+    // The Files panel's row shows its keys, and does what they do.
+    const files = COMMANDS.find((c) => c.id === 'panel-files');
+    expect(files?.action).toBe('filesPanel');
+    run('panel-files');
+    expect([layout.panelShown, layout.panelFocus('files')]).toEqual(['files', { list: 'tree' }]);
     run('inbox');
     expect(layout.active.kind).toBe('inbox');
     run('new-chat');
@@ -190,8 +188,9 @@ describe('the commands', () => {
     const command = COMMANDS.find((c) => c.id === 'settings-permissions');
     if (!command) throw new Error('no command');
     expect(en[command.label]).toBe('Settings: Permissions');
-    expect(matchesCommand(command, ['permis'])).toBe(true);
-    expect(matchesCommand(command, ['deny'])).toBe(true);
+    // Search finds it by its name and by what it lists.
+    const found = (text: string) => commandRows([command], wordsOf(text), (c) => en[c.label]).length > 0;
+    expect([found('permis'), found('deny'), found('theme')]).toEqual([true, true, false]);
     ui.settings.open = false;
     ui.showSection('about');
     command.run();

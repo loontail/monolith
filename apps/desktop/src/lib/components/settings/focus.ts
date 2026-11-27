@@ -31,10 +31,19 @@ export function whenThere(root: HTMLElement, selector: string, then: (el: HTMLEl
   return stop;
 }
 
-/** Scrolls to a row, gives its control the focus and paints it for a moment. */
+/**
+ * Scrolls to a row, gives its control the focus and paints it for a moment. A control that is drawn
+ * after its row (a list still being read) gets the focus when it comes, unless the user went to
+ * another row meanwhile.
+ */
 export function light(row: HTMLElement): void {
   row.scrollIntoView({ block: 'center' });
-  row.querySelector<HTMLElement>(CONTROL)?.focus({ preventScroll: true });
   row.dataset.lit = '';
   setTimeout(() => delete row.dataset.lit, LIT_MS);
+  const from = document.activeElement;
+  whenThere(row, CONTROL, (control) => {
+    const now = document.activeElement;
+    const elsewhere = now !== from && !row.contains(now) && now?.closest('[data-setting-row]') != null;
+    if (row.isConnected && !elsewhere) control.focus({ preventScroll: true });
+  });
 }

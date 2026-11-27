@@ -9,6 +9,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, settingsAccount, ui } from '$lib/stores';
   import type { SettingsSection } from '$lib/settings/sections';
+  import Notices from '../shell/Notices.svelte';
   import { light, whenThere } from './focus';
   import Late from './Late.svelte';
   import { entryOf } from './sections';
@@ -110,6 +111,8 @@
       </svelte:boundary>
     {/key}
   </div>
+  <!-- The notices while the window is open, at the foot of its page: they cover none of it. -->
+  <Notices place="window" />
 </Window>
 
 {#snippet broken(details: string, again: () => void)}

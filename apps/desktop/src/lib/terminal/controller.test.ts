@@ -1,89 +1,98 @@
 // @vitest-environment happy-dom
-// Find in a terminal, over a change of the look: while it is open the matches are drawn, and once it
-// is closed, however it was closed, the terminal's selections are its own again.
+// An open terminal over a change of the look: it is drawn again in the new theme, in the new size and
+// font, at the size that fits now, and what the user selected stays selected.
 
-import { SearchAddon } from '@xterm/addon-search';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { terminalFindTheme, terminalTheme } from '$lib/palette';
-import { applyLook, type LookSettings, type Theme } from '$lib/theme.svelte';
+import { terminalTheme } from '$lib/palette';
+import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { openTerminal, type OpenTerminal } from './testing';
 
-const apply = (theme: Theme) =>
+const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
+const apply = (chosen: Partial<LookSettings>) =>
   applyLook(
-    { dataset: {}, style: { setProperty: () => {} } } as unknown as HTMLElement,
-    { theme, textSize: 'normal', codeFont: 'geistMono' } satisfies LookSettings,
+    { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
+    { ...NORMAL, ...chosen },
     true,
   );
 
 let open: OpenTerminal;
 beforeEach(() => {
-  apply('dark');
-  open = openTerminal({ search: true });
+  apply({});
+  open = openTerminal();
 });
 afterEach(() => {
   open.view.dispose();
   vi.restoreAllMocks();
+  apply({});
 });
 
-const colours = () => open.view.term.options.theme;
+const options = () => open.view.term.options;
 
-describe('find', () => {
-  it('selects the match in find’s colours, and says when there is none', async () => {
+describe('a change of the look', () => {
+  it('recolours an open terminal and keeps its selection', async () => {
     await open.write('PS one\r\nPS two\r\n');
-    expect(colours()).toEqual(terminalTheme('dark'));
-    expect(open.view.find('PS')).toBe(true);
-    expect(colours()).toEqual(terminalFindTheme('dark'));
-    expect(open.view.term.getSelection()).toBe('PS');
-    expect(open.view.find('nowhere')).toBe(false);
-  });
-
-  it('closed, it gives the selection back its colours and forgets the words', async () => {
-    const next = vi.spyOn(SearchAddon.prototype, 'findNext');
-    await open.write('PS one\r\nPS two\r\n');
-    open.view.find('PS');
-    open.view.clearFind();
-    expect(colours()).toEqual(terminalTheme('dark'));
-    expect(open.view.term.hasSelection()).toBe(false);
-
-    // The user's own selection, and the theme changes: nothing searches, nothing is lost.
+    expect(options().theme).toEqual(terminalTheme('dark'));
     open.view.term.select(3, 1, 3);
-    next.mockClear();
-    apply('light');
-    expect(next).not.toHaveBeenCalled();
+    apply({ theme: 'light' });
+    expect(options().theme).toEqual(terminalTheme('light'));
     expect(open.view.term.getSelection()).toBe('two');
-    expect(colours()).toEqual(terminalTheme('light'));
+    // What xterm.js draws with, not only what it was told.
+    const viewport = open.view.host.querySelector<HTMLElement>('.xterm-scrollable-element');
+    expect(viewport?.style.backgroundColor).toBe(terminalTheme('light').background);
   });
 
-  it('emptied, it is closed too', async () => {
-    await open.write('PS one\r\n');
-    open.view.find('PS');
-    expect(open.view.find('')).toBe(false);
-    expect(colours()).toEqual(terminalTheme('dark'));
-    expect(open.view.term.hasSelection()).toBe(false);
+  it('follows the text size and the code font, and fits again', () => {
+    const fit = vi.spyOn(open.view, 'fit');
+    apply({ textSize: 'large', codeFont: 'consolas' });
+    expect(options().fontSize).toBe(13.5);
+    expect(options().fontFamily).toBe(codeFamily('consolas'));
+    expect(fit).toHaveBeenCalled();
   });
 
-  it('closing what was never used leaves the user’s selection', async () => {
-    await open.write('PS one\r\n');
-    open.view.term.select(0, 0, 2);
-    open.view.clearFind();
-    expect(open.view.term.getSelection()).toBe('PS');
-  });
-
-  it('open, it follows the theme and stays at its match', async () => {
-    await open.write('PS one\r\nPS two\r\nPS three\r\n');
-    open.view.find('PS');
-    open.view.find('PS');
-    const at = open.view.term.getSelectionPosition();
-    expect(at?.start.y).toBe(1);
-    apply('light');
-    expect(colours()).toEqual(terminalFindTheme('light'));
-    expect(open.view.term.getSelectionPosition()).toEqual(at);
-  });
-
-  it('a disposed terminal finds nothing and closes quietly', () => {
+  it('is over for a terminal that is gone', () => {
+    const theme = options().theme;
     open.view.dispose();
-    expect(open.view.find('PS')).toBe(false);
-    open.view.clearFind();
+    apply({ theme: 'light' });
+    expect(options().theme).toEqual(theme);
+  });
+});
+
+describe('a terminal whose process ended', () => {
+  const key = (init: KeyboardEventInit & { keyCode: number }) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    open.view.term.textarea?.dispatchEvent(event);
+    return event;
+  };
+  const tab = { key: 'Tab', code: 'Tab', keyCode: 9 };
+
+  it('takes no more input, and its keys are the page’s', async () => {
+    const write = vi.spyOn(open.view.source, 'write');
+    await open.write('PS C:\\src> exit\r\n');
+    expect(key(tab).defaultPrevented).toBe(true);
+    expect(write).toHaveBeenLastCalledWith('\t');
+    await open.write('');
+    expect(open.view.host.querySelector('.xterm-cursor')).not.toBeNull();
+    write.mockClear();
+
+    open.view.end();
+    // Tab and Shift+Tab move on to the page's controls; nothing is typed, pasted or put in.
+    expect(key(tab).defaultPrevented).toBe(false);
+    expect(key({ ...tab, shiftKey: true }).defaultPrevented).toBe(false);
+    key({ key: 'x', code: 'KeyX', keyCode: 88 });
+    open.view.term.paste('echo nobody typed this\r');
+    open.view.term.input('y');
+    expect(write).not.toHaveBeenCalled();
+    // A right click without a selection pastes nothing, so the clipboard is not read.
+    const readText = vi.fn(async () => 'dir\r');
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText, writeText: vi.fn(async () => {}) } });
+    open.view.host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(readText).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    // Its cursor is gone; what it printed stays to be selected and copied.
+    await open.write('');
+    expect(open.view.host.querySelector('.xterm-cursor')).toBeNull();
+    open.view.term.selectAll();
+    expect(open.view.term.getSelection()).toContain('PS C:\\src> exit');
   });
 });
 

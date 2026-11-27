@@ -20,7 +20,8 @@ export const commands = {
 	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-	 *  from their next start on, the tray and the taskbar count at once.
+	 *  from their next start on; the tray, the window's own theme and ground, and the taskbar count
+	 *  at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Sidebar rows (empty until sessions arrive in Phase 2). */
@@ -366,6 +367,11 @@ export const commands = {
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
 	/**
+	 *  The chats in which every word of `query` occurs in one text (as the start of a word), best first,
+	 *  each once. `limit` is 1 to 50; a long query is cut.
+	 */
+	chatsSearch: (query: string, limit: number, options?: InvokeOptions) => typedError<ChatHit_Serialize[], IpcError>(__TAURI_INVOKE("chats_search", { query, limit }, options)),
+	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
 	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
@@ -392,7 +398,7 @@ export const commands = {
 	 *  what to ask about. `cancel` and `asking` end nothing and send nothing.
 	 */
 	appQuit: (request: number, answer: QuitAnswer, options?: InvokeOptions) => typedError<QuitOutcome, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { request, answer }, options)),
-	/**  "Quit Monolith" of the command palette: as Quit in the tray menu. */
+	/**  "Quit Monolith" of Search's commands: as Quit in the tray menu. */
 	appQuitRequest: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit_request", undefined, options)),
 	/**
 	 *  The managed policy that applies to a profile, and to a project folder when
@@ -1011,6 +1017,8 @@ export const commands = {
 	gitOpCancel: (op: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_op_cancel", { op }, options)),
 	/**  What an operation of this run printed (its last 16 KiB, text only). */
 	gitOutput: (op: number, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_output", { op }, options)),
+	/**  The user's answer to what SSH asks for an operation (`None`: Cancel), on the user's click. */
+	gitPromptAnswer: (id: number, answer: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_prompt_answer", { id, answer }, options)),
 	/**  Makes the project's folder a repository, on the user's click. */
 	gitInit: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project }, options)),
 	/**  Clones a repository into the project's folder, on the user's click. */
@@ -1923,6 +1931,31 @@ export type ChatFolder = {
 	path: string,
 };
 
+/**  The best text of one chat. */
+export type ChatHit = ChatHit_Serialize | ChatHit_Deserialize;
+
+/**  The best text of one chat. */
+export type ChatHit_Deserialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId?: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
+};
+
+/**  The best text of one chat. */
+export type ChatHit_Serialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -2037,6 +2070,11 @@ export type CliInfo_Deserialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem?: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode?: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Deserialize[],
 	/**  A debug-build executable override is active (fake-claude). */
@@ -2059,6 +2097,11 @@ export type CliInfo_Serialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Serialize[],
 	/**  A debug-build executable override is active (fake-claude). */
@@ -4042,6 +4085,16 @@ export type HistoryRow = {
 	letter: string,
 };
 
+/**  Who wrote the text that matches. */
+export type HitFrom = "user" | "answer";
+
+/**  A piece of the text around a match, in its order. */
+export type HitPart = {
+	text: string,
+	/**  It matches what was searched for. */
+	hit: boolean,
+};
+
 /**
  *  A command hook as the form shows and saves it. Its command may hold what the user typed and
  *  is never logged.
@@ -5667,9 +5720,23 @@ export type OpAnswer = { kind: "programs"; shas: string[] } |
 
 export type OpEvent = OpEvent_Serialize | OpEvent_Deserialize;
 
-export type OpEvent_Deserialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase?: string | null; percent?: number | null; line?: string | null };
+export type OpEvent_Deserialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase?: string | null; percent?: number | null; line?: string | null } | 
+/**
+ *  SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+ *  is `git_prompt_answer(id, …)`.
+ */
+{ kind: "prompt"; id: number; prompt: PromptKind_Deserialize } | 
+/**  The question went: answered, or its operation ended. */
+{ kind: "promptEnded"; id: number };
 
-export type OpEvent_Serialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase: string | null; percent: number | null; line: string | null };
+export type OpEvent_Serialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase: string | null; percent: number | null; line: string | null } | 
+/**
+ *  SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+ *  is `git_prompt_answer(id, …)`.
+ */
+{ kind: "prompt"; id: number; prompt: PromptKind_Serialize } | 
+/**  The question went: answered, or its operation ended. */
+{ kind: "promptEnded"; id: number };
 
 /**  A question; nothing has changed yet. */
 export type OpNeed = OpNeed_Serialize | OpNeed_Deserialize;
@@ -6184,6 +6251,13 @@ export type PrItem = {
 	branch: string,
 	sameRepository: boolean,
 	remote: string,
+	/**  Of the second remote of the list (`upstream`): its row says so. */
+	second: boolean,
+	/**
+	 *  Its head can be checked out here: a branch of this repository, or one the host keeps a
+	 *  ref of in it (GitHub, GitLab, Gitea).
+	 */
+	canCheckOut: boolean,
 	updated: Timestamp,
 };
 
@@ -6505,6 +6579,27 @@ export type Prompt = Prompt_Serialize | Prompt_Deserialize;
 
 /**  A question of this run. */
 export type PromptId = number;
+
+/**  What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer. */
+export type PromptKind = PromptKind_Serialize | PromptKind_Deserialize;
+
+/**  What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer. */
+export type PromptKind_Deserialize = 
+/**  The passphrase of an SSH key (its file name). */
+{ kind: "passphrase"; key?: string | null } | 
+/**  The PIN of a security key. */
+{ kind: "pin"; key?: string | null } | 
+/**  A host SSH does not know: trust it from now on? `key`: its type and fingerprint. */
+{ kind: "hostKey"; host: string; key: string };
+
+/**  What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer. */
+export type PromptKind_Serialize = 
+/**  The passphrase of an SSH key (its file name). */
+{ kind: "passphrase"; key: string | null } | 
+/**  The PIN of a security key. */
+{ kind: "pin"; key: string | null } | 
+/**  A host SSH does not know: trust it from now on? `key`: its type and fingerprint. */
+{ kind: "hostKey"; host: string; key: string };
 
 export type Prompt_Deserialize = {
 	id: PromptId,
@@ -7490,9 +7585,10 @@ export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deseriali
  */
 export type RuntimeWarning_Deserialize = {
 	/**
-	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
-	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
-	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "relayMissing", "relayNotInstalled",
+	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
+	 *  "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -7505,9 +7601,10 @@ export type RuntimeWarning_Deserialize = {
  */
 export type RuntimeWarning_Serialize = {
 	/**
-	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
-	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
-	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "relayMissing", "relayNotInstalled",
+	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
+	 *  "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -8018,7 +8115,7 @@ export type SettingKey =
 /**
  *  "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
- *  on; Quit is in the tray menu and the palette.
+ *  on; Quit is in the tray menu and among Search's commands.
  */
 "window.keepInTray";
 
@@ -8455,7 +8552,9 @@ export type SubState_Serialize = {
 	dirty: boolean,
 };
 
-export type SwitchTarget = { kind: "local"; name: string } | { kind: "remote"; remote: string; name: string } | { kind: "commit"; id: string } | { kind: "tag"; name: string } | { kind: "pr"; number: number };
+export type SwitchTarget = { kind: "local"; name: string } | { kind: "remote"; remote: string; name: string } | { kind: "commit"; id: string } | { kind: "tag"; name: string } | 
+/**  A listed pull request of a remote: each repository numbers its own. */
+{ kind: "pr"; remote: string; number: number };
 
 /**  A tab of this run. */
 export type TabId = number;

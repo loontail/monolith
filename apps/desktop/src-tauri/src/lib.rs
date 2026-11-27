@@ -11,6 +11,7 @@ mod accounts;
 mod attachments;
 mod autostart;
 mod browser;
+mod chats_search;
 mod context;
 mod extensions;
 mod external;
@@ -24,6 +25,7 @@ mod limits;
 mod link;
 mod links;
 mod logging;
+mod look;
 mod lsp_manager;
 mod mcp_library;
 mod navigation;
@@ -55,6 +57,7 @@ mod updates;
 mod viewproto;
 mod webview_env;
 mod window;
+mod window_state;
 mod workspace;
 mod worktrees;
 
@@ -210,6 +213,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
+        .manage(window_state::Keeper::default())
         .manage(quit::Pending::default())
         .manage(Arc::clone(&instance))
         .manage(git_view)
@@ -218,6 +222,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .setup(move |app| {
             specta.mount_events(app);
             git_profiles::tell(app.handle(), &profiles.0, &profiles.1);
+            // Off unless the user turned it on; then only while the user is at the window.
+            let at_window = app.handle().clone();
+            git::fetcher::start(&profiles.0, &profiles.1, Box::new(move || notifications::in_front(&at_window)));
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");
@@ -242,15 +249,23 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                window_state::keep(app);
                 if tray::keeps(app, &runtime) {
                     tray::hide_main(app, &runtime);
                 } else {
                     quit::request(app);
                 }
             }
-            // The pane's own windows follow the main window.
-            tauri::WindowEvent::Moved(_) => browser.window_moved(),
-            tauri::WindowEvent::Resized(_) => browser.window_resized(app),
+            // The pane's own windows follow the main window; its place is kept.
+            tauri::WindowEvent::Moved(_) => {
+                browser.window_moved();
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::Resized(_) => {
+                browser.window_resized(app);
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::ThemeChanged(_) => look::follow(app),
             _ => {}
         },
         tauri::RunEvent::Exit => {

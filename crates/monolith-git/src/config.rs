@@ -161,6 +161,20 @@ impl Config {
         &self.entries
     }
 
+    /// The same settings with a remote of the command line: what a clone of `url` reads before
+    /// the repository is there.
+    pub fn with_remote(&self, name: &str, url: &str) -> Config {
+        let mut entries = self.entries.clone();
+        entries.push(ConfigEntry {
+            scope: ConfigScope::Command,
+            origin: None,
+            key: format!("remote.{name}.url"),
+            value: Some(url.to_string()),
+            exact: true,
+        });
+        Config { entries }
+    }
+
     /// The entries of the user's own setup only.
     pub fn of_the_user(&self) -> Config {
         Config { entries: self.entries.iter().filter(|e| e.scope.is_protected()).cloned().collect() }

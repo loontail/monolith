@@ -6,10 +6,10 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
-  import { app, browser, layout, ui, worktrees } from '$lib/stores';
+  import { app, browser, layout, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
   import { openFile } from '$lib/workspace/open';
-  import { addProject } from './actions';
+  import { addProject, worktreeOf } from './actions';
   import FilePicker from './FilePicker.svelte';
   import { readAgain } from './start';
 
@@ -24,12 +24,7 @@
   });
   /** The step on screen: without a project to look in, it is asked for first. */
   let step = $derived<PlusStep>(ui.plus.step === 'file' && projectId === null ? 'project' : ui.plus.step);
-  /** The folder of the chat's worktree, when the chat runs in one of this project's. */
-  let rootPath = $derived.by(() => {
-    const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
-    if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
-    return worktrees.get(chat.session.worktreeId)?.path ?? null;
-  });
+  let rootPath = $derived(worktreeOf(projectId));
   /** Where the step before is; the project is asked for from File, unless File has none. */
   let before = $derived<PlusStep>(step === 'project' && projectId !== null ? 'file' : 'root');
 

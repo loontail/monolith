@@ -26,12 +26,13 @@ import {
   X,
 } from '$lib/components/ui/icons';
 import { GIT_COMMANDS } from '$lib/git/commands';
-import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
+import type { PanelId } from '$lib/stores/layout.svelte';
 import type { ThemeSetting } from '$lib/theme.svelte';
-import { addProject, findFile, openGit, openLogs, toggleSideBar } from './actions';
+import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
 import { PANELS } from './registry';
 
 export interface Command {
@@ -46,6 +47,9 @@ export interface Command {
   shown?(): boolean;
   run(): void;
 }
+
+/** The panels that have keys of their own. */
+const PANEL_KEYS: Readonly<Partial<Record<PanelId, ActionId>>> = { files: 'filesPanel' };
 
 const theme = (id: ThemeSetting, label: MessageKey, icon: IconComponent): Command => ({
   id: `theme-${id}`,
@@ -122,13 +126,18 @@ export const COMMANDS: readonly Command[] = [
     action: 'leftSide',
     run: toggleSideBar,
   },
-  ...PANELS.map((panel): Command => ({
-    id: `panel-${panel.id}`,
-    label: panel.label,
-    icon: panel.icon,
-    words: 'panel',
-    run: () => layout.openPanel(panel.id),
-  })),
+  ...PANELS.map((panel): Command => {
+    const action = PANEL_KEYS[panel.id];
+    return {
+      id: `panel-${panel.id}`,
+      label: panel.label,
+      icon: panel.icon,
+      words: 'panel',
+      ...(action ? { action } : {}),
+      // As its keys do.
+      run: () => (action ? void runAction(action) : layout.openPanel(panel.id)),
+    };
+  }),
   {
     id: 'add-project',
     label: 'shell.command.addProject',
@@ -197,10 +206,4 @@ export const COMMANDS: readonly Command[] = [
 /** The commands that apply now. */
 export function shownCommands(): readonly Command[] {
   return COMMANDS.filter((command) => command.shown?.() ?? true);
-}
-
-/** Every word occurs in a command's label or its other words. */
-export function matchesCommand(command: Command, words: readonly string[]): boolean {
-  const text = `${i18n.t(command.label)} ${command.words ?? ''}`.toLocaleLowerCase();
-  return words.every((word) => text.includes(word));
 }

@@ -248,7 +248,8 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  size?: 'md' | 'pop';
+  /** 30, 34 (popovers), 48 px over the whole width (Search). */
+  size?: 'md' | 'pop' | 'bar';
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
@@ -558,6 +559,8 @@ export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'tit
 export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'type' | 'value'> {
   ref?: HTMLInputElement | null;
   placeholder: string;
+  /** `bar`: the first row of a dialog (Search). */
+  size?: 'pop' | 'bar';
   toggles?: Snippet;
   busy?: boolean;
 }
@@ -565,6 +568,8 @@ export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'titl
 export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
   /** It scrolls from this height, px; null: as high as there is room. */
   max?: number | null;
+  /** In a dialog, which has no padding of its own (Search). */
+  inset?: boolean;
   children: Snippet;
 }
 
@@ -596,8 +601,23 @@ export interface PickItemProps {
   right?: Snippet;
   /** It leads to a next step. */
   more?: boolean;
+  /** It is no match ("Show more"). */
+  muted?: boolean;
   disabled?: boolean;
   onselect: () => void;
+}
+
+export interface PickEmptyProps {
+  text?: string;
+  /** Nothing matches, though rows of another kind stand there; without it, while there are none. */
+  shown?: boolean;
+}
+
+export interface PickFailedProps {
+  /** Must differ from the rows' values and from that of another failure in the list. */
+  value?: string;
+  text: string;
+  onretry: () => void;
 }
 
 export interface PickAddProps {
@@ -641,6 +661,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** Left in the footer. */
   aside?: Snippet;
   onclose: (reason: CloseReason) => void;
+  /**
+   * Asked as it closes: false where the caller gives the focus to what it opened; otherwise the focus
+   * goes back to where it was.
+   */
+  focusBack?: () => boolean;
 }
 
 export interface ConfirmDialogProps {

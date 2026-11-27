@@ -28,6 +28,7 @@ import { rules } from './rules';
 import { tools } from './tools';
 import { running } from './running';
 import { projects } from './projects';
+import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -69,6 +70,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   context,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
+  // What was written in the chats, for Search.
+  search,
   // Settings, Permissions: the rules of the settings files.
   rules,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.

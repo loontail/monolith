@@ -3,16 +3,17 @@
 
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
-import { app, layout, links } from '$lib/stores';
+import { app, browser, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
 import { openFile as openFileTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
-import type { ChangeEntry, DiffSource, PrItem, RepoView, WorktreeRef } from './api';
+import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
 import { sourceOf } from './changes';
 import type { DiffSourceKind } from './projects.svelte';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 import { gitUi } from './ui.svelte';
+import { pageOnHost } from './urls';
 
 /**
  * The project's Git tab, at this checkout. A tab that opens shows the uncommitted changes (2.5); `aimed`:
@@ -104,9 +105,18 @@ export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
   layout.openGit(projectId);
 }
 
-/** A pull request's page. */
-export function openPr(pr: Pick<PrItem, 'url'>): void {
-  links.request(pr.url);
+/**
+ * A pull request's page (git.md 6.13): in Monolith's browser, as the project's pages open, when it is an
+ * https page of its remote's host; else through the link dialog.
+ */
+export function openPr(
+  projectId: ProjectId,
+  remotes: readonly RemoteView[],
+  pr: Pick<PrItem, 'url' | 'remote'>,
+): void {
+  const remote = remotes.find((r) => r.name === pr.remote);
+  if (remote && pageOnHost(pr.url, remote)) browser.open(pr.url, { project: projectId });
+  else links.request(pr.url);
 }
 
 const plain = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/u, '');

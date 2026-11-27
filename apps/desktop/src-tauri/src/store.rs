@@ -10,7 +10,9 @@ use std::sync::Mutex;
 use std::path::Path;
 
 use monolith_core::{Paths, Profile, Project, ProjectId, Timestamp};
-use monolith_store::{GitFolder, JournalRow, ProjectRepo, SessionFilter, SessionRow, Store, StoreError, path_key};
+use monolith_store::{
+    ChatHit, GitFolder, JournalRow, ProjectRepo, SessionFilter, SessionRow, Store, StoreError, path_key,
+};
 use serde_json::Value;
 
 /// The switch: `true` opens the database in `<MONOLITH_HOME>\db` through monolith-store.
@@ -152,6 +154,14 @@ impl StoreHandle {
     pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>, StoreError> {
         match self {
             StoreHandle::Sqlite(store) => store.list_sessions(filter),
+            StoreHandle::Memory { .. } => Ok(Vec::new()),
+        }
+    }
+
+    /// The chats whose texts match, each with its best one.
+    pub fn search_chats(&self, query: &str, limit: u32) -> Result<Vec<ChatHit>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.search_chats(query, limit),
             StoreHandle::Memory { .. } => Ok(Vec::new()),
         }
     }
@@ -370,6 +380,7 @@ mod tests {
         assert_eq!(store.setting_get("ui.theme").unwrap(), Some(Value::from("light")));
         assert!(store.list_profiles().unwrap().is_empty());
         assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
+        assert!(store.search_chats("settings", 10).unwrap().is_empty());
     }
 
     #[test]
@@ -468,6 +479,7 @@ mod tests {
         let store = StoreHandle::open(&paths);
         assert_eq!(store.mode(), StoreMode::Sqlite);
         assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
+        assert!(store.search_chats("settings", 10).unwrap().is_empty());
         assert_eq!(std::fs::read(&other).unwrap(), b"another layout");
     }
 }
