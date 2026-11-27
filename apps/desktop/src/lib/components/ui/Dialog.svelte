@@ -38,6 +38,8 @@
   }: DialogProps = $props();
 
   const RADIUS = 14;
+  /** Px a dialog keeps from the window's edges (the scrim's padding). */
+  const MARGIN = 24;
   setModal();
 
   const panel = tv({
@@ -98,6 +100,38 @@
       top = Math.max(0, Math.round(box.top + box.height / 2 - panel.offsetHeight / 2));
     });
     return () => cancelAnimationFrame(frame);
+  });
+
+  // What a steady dialog holds may grow past the room under its top (a list arrives, a plan opens):
+  // then it rises just as far as it must, never above the margin, and keeps that top. It never goes
+  // down again, so what stands in it moves only when it would not fit.
+  let placed = $derived(top !== null);
+  $effect(() => {
+    const inner = body;
+    const panel = content;
+    if (!placed || !inner || !panel) return;
+    const fit = () => {
+      const over = inner.scrollHeight - inner.clientHeight;
+      const now = untrack(() => top);
+      if (over <= 1 || now === null) return;
+      // Its height with nothing cut, wherever its top is now.
+      const room = Math.max(MARGIN, window.innerHeight - MARGIN - (panel.offsetHeight + over));
+      if (room < now) top = room;
+    };
+    const sizes = new ResizeObserver(fit);
+    const follow = () => {
+      sizes.disconnect();
+      sizes.observe(inner);
+      for (const child of inner.children) sizes.observe(child);
+      fit();
+    };
+    const kids = new MutationObserver(follow);
+    kids.observe(inner, { childList: true });
+    follow();
+    return () => {
+      kids.disconnect();
+      sizes.disconnect();
+    };
   });
 
   function safe(): HTMLElement | undefined {
@@ -161,7 +195,7 @@
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
             class={cn(panel({ size, placement }), className)}
-            style:max-height={top === null ? undefined : `calc(100vh - ${top}px - 24px)`}
+            style:max-height={top === null ? undefined : `calc(100vh - ${top}px - ${MARGIN}px)`}
             data-steady={top === null ? undefined : ''}
           >
             <Dialog.Title class={placement === 'top' ? 'sr-only' : 'shrink-0 text-dialog'}>

@@ -703,7 +703,8 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   placement?: 'centre' | 'top';
   /**
    * Centred when it opens, then its top stays where it is while its content grows or shrinks (an
-   * error under a field comes and goes); a new `size` centres it again.
+   * error under a field comes and goes, another kind of a form); it rises only as far as content
+   * that no longer fits under it needs, and stays there. A new `size` centres it again.
    */
   steady?: boolean;
   /**
