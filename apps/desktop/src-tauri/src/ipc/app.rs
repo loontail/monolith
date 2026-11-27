@@ -108,7 +108,7 @@ pub async fn settings_set(
     Ok(())
 }
 
-/// Sidebar rows (empty until sessions arrive in Phase 2).
+/// The stored chats as side bar rows, archived ones only when asked.
 #[tauri::command]
 #[specta::specta]
 pub async fn list_sessions(
@@ -170,6 +170,43 @@ mod tests {
         assert_eq!(info.warnings.len(), 1);
         assert!(!info.build.target.is_empty());
         assert!(info.licenses);
+    }
+
+    /// Hard constraint 6: the product's name, identifier, window title, page title and installer
+    /// carry no vendor's name, the name About shows is the product's, and the README says it is not
+    /// affiliated (the About notice is pinned by settings.dom.test.ts).
+    #[test]
+    fn the_product_carries_no_vendor_name() {
+        const VENDORS: [&str; 5] = ["claude", "anthropic", "openai", "codex", "chatgpt"];
+        let named = |what: &str, text: &str| {
+            let lower = text.to_lowercase();
+            assert!(!VENDORS.iter().any(|v| lower.contains(v)), "{what} names a vendor: {text}");
+        };
+        let context = crate::context::<tauri::test::MockRuntime>();
+        let config = context.config();
+        assert_eq!(config.product_name.as_deref(), Some("Monolith"));
+        named("the identifier", &config.identifier);
+        for window in &config.app.windows {
+            assert_eq!(window.title, "Monolith", "the title of window {}", window.label);
+        }
+        let state = AppState {
+            paths: Paths { root: std::path::PathBuf::from(r"D:\dh") },
+            store: Arc::new(StoreHandle::memory(false)),
+            warnings: vec![],
+        };
+        assert_eq!(Some(app_info_for(&state, false).name.as_str()), config.product_name.as_deref());
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for file in ["tauri.conf.json", "tauri.bundle.conf.json", "../package.json", "../src/app.html"] {
+            named(file, &std::fs::read_to_string(here.join(file)).unwrap());
+        }
+        // The package itself (its dependencies are crate names, not the product's).
+        let manifest = std::fs::read_to_string(here.join("Cargo.toml")).unwrap();
+        named("the package", manifest.split("\n[").next().unwrap());
+        for icon in std::fs::read_dir(here.join("icons")).unwrap() {
+            named("an icon's file name", &icon.unwrap().file_name().to_string_lossy());
+        }
+        let readme = std::fs::read_to_string(here.join("../../../README.md")).unwrap();
+        assert!(readme.contains("not affiliated with or endorsed by"), "the README's notice");
     }
 
     /// One read gives what a read of each key gives: stored values, the switches' defaults, and
