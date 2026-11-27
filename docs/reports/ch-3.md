@@ -64,7 +64,7 @@ Still open:
 
 ## Review fixes (2026-11-27)
 
-`task/ch-1` merged again at its tip `340ff556` (with main `a3a44263`, GT-3), cleanly. Sixteen findings of the review; fourteen fixed, two of them the same (the row at 374 and at 360 px), none rejected:
+`task/ch-1` merged again at its tip `340ff556` (with main `a3a44263`, GT-3), cleanly, and before the end at `4de36b3e` (main `74d35b4e`, FE-2): `scripts/ui/files.mjs` takes FE-2's rewrite with CH-3's chat box helper, `ui-debt.json` keeps the files of both lists that exist (85). Sixteen findings of the review; fourteen fixed, two of them the same (the row at 374 and at 360 px), none rejected:
 
 | Finding | What changed |
 |---|---|
@@ -77,10 +77,10 @@ Still open:
 | Defaults came back after a setting changed | `useDefaults` applies once per draft (again after a start); the drop also follows the draft's model |
 | Ask first without the reason | `startModeOff`; the permission chip's tooltip names policy or model |
 | Worktrees' read without states; New worktree never disabled; search fell on New worktree; project chip without tooltip | Worktrees store keeps `listState`; the menu shows Loading or the reason with Try again; New worktree and Add project are one sticky block of `PickList.Add` rows (the DS row takes `disabled` and `why`), only with an empty query, New worktree disabled with "No repository in this folder" when Git's look (read as the menu opens) finds none; a cut project name is in the chip's tooltip |
-| Drag look | Card in its hover tint with the words alone, dashed `lineStrong` also over the focus colour |
+| Drag look | Card in its hover tint with the words alone, dashed `lineStrong` also while the box has the focus (its focus border applies only while nothing is dragged over it, as the rule of focused borders wants) |
 | `/` list over the tab strip in New chat | The lists open below New chat's box (`lists="bottom"`) and stay inside the tab's view (`Popover.Content boundary`) |
 | `/` list stayed after Tab | The box's blur closes an open list for its word (not on a window switch); a press in a list keeps the focus |
 
 Also: the dev mocks' Git finds a repository in the worktree flags' project (its plan had one), so `new-worktree` gets there.
 
-Checked: `check.ps1 -Fast` on fe93fb6d 8 passed, 0 failed, 0 skipped (534 s); vitest over components, stores, chat, sessions, activity, worktrees, git and dev (107 files, 1457 tests), `node --test scripts/*.test.mjs` (79), every scene of `composer.mjs` and the new ones over the Vite mocks on 1520; mock probes: typing after Edit keeps its order, Stop after a turn's Stop is free and stops the agents, "Stop now" after 8 s with `stop-hangs`, `/lo` in New chat lists nothing, the project menu's states. `design:focus` fails on the gallery's bare input on this branch without these changes too (not CH-3's).
+Checked on the final tree: `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped (460 s, after the merge; lint, svelte-check and scan-sensitive again after the last commit); `vitest run` 220 files, 2737 tests (the LSP end-to-end test needs `cargo build -p fake-lsp` after FE-2: a stale binary fails it); `node --test scripts/*.test.mjs` 79; every scene of `composer.mjs` and the new ones over the Vite mocks on 1520. Mock probes: typing after Edit keeps its order, Stop after a turn's Stop is free and stops the agents, "Stop now" after 8 s with `stop-hangs`, `/lo` in New chat lists nothing, the project menu's states. No Rust changed, so no cargo tests ran for these fixes. `design:focus` fails on the gallery's bare input also without these changes (not CH-3's).
