@@ -315,16 +315,21 @@ pub fn revert_lines(work: &[u8], diff: &FileDiff, picks: &Picks, returns: bool) 
     Ok(bytes)
 }
 
-/// The diff lines are picked from: the work tree against the index.
-fn unstaged<'a>(source: &Source<'a>) -> Result<Source<'a>, LinesError> {
-    match source {
-        Source::Work { path, from } | Source::Unstaged { path, from } => Ok(Source::Unstaged { path, from: *from }),
-        Source::Untracked { path } => Ok(Source::Untracked { path }),
-        _ => Err(LinesError::NotText),
-    }
-}
-
 impl Git {
+    /// The diff lines are picked from: the work tree against the index, or all of a file git does
+    /// not track, which is also what the work tree against HEAD shows of it. A file that was shown
+    /// as untracked and is in the index now is another diff.
+    fn unstaged<'a>(&self, checkout: &Checkout, source: &Source<'a>) -> Result<Source<'a>, LinesError> {
+        let top = &checkout.roots.top_level;
+        match source {
+            Source::Work { path, .. } if self.is_untracked(top, path)? => Ok(Source::Untracked { path }),
+            Source::Work { path, from } | Source::Unstaged { path, from } => Ok(Source::Unstaged { path, from: *from }),
+            Source::Untracked { path } if self.is_untracked(top, path)? => Ok(Source::Untracked { path }),
+            Source::Untracked { .. } => Err(LinesError::Stale),
+            _ => Err(LinesError::NotText),
+        }
+    }
+
     /// The diff the user saw.
     fn seen(&self, checkout: &Checkout, source: &Source<'_>, rev: &str) -> Result<FileDiff, LinesError> {
         let diff = self.diff(checkout, source, CONTEXT)?;
@@ -354,7 +359,7 @@ impl Git {
         picks: &Picks,
         run: &WriteRun<'_>,
     ) -> Result<(), LinesError> {
-        let source = unstaged(source)?;
+        let source = self.unstaged(checkout, source)?;
         let (top, path) = (&checkout.roots.top_level, source.path());
         let diff = self.seen(checkout, &source, rev)?;
         if let Source::Untracked { .. } = source {
@@ -426,7 +431,7 @@ impl Git {
         picks: &Picks,
         work: &[u8],
     ) -> Result<Vec<u8>, LinesError> {
-        let source = unstaged(source)?;
+        let source = self.unstaged(checkout, source)?;
         let attributes =
             self.attributes(checkout, source.path(), &["filter", "working-tree-encoding", "text", "eol"])?;
         let of = |name: &str| attributes.iter().find(|(n, _)| n == name).map_or("unspecified", |(_, v)| v.as_str());
@@ -657,6 +662,46 @@ mod tests {
         git_ok(&b.git, &b.repo, &["reset", "-q"]);
         b.discard(&gone, &pick(&[2], &[])).unwrap();
         assert_eq!(b.work(name), b"2\n");
+    }
+
+    #[test]
+    fn a_new_file_shown_against_head_is_picked_from_as_untracked() {
+        let Some(b) = Bench::new() else { return };
+        b.write("new.txt", b"1\n2\n3\n");
+        // The work tree against HEAD shows a file git does not track all added: those are the lines.
+        let work = Source::Work { path: "new.txt", from: None };
+        b.stage(&work, &pick(&[], &[2])).unwrap();
+        assert_eq!(b.index("new.txt"), b"2\n");
+        git_ok(&b.git, &b.repo, &["rm", "-q", "-f", "--cached", "new.txt"]);
+        b.discard(&work, &pick(&[], &[1])).unwrap();
+        assert_eq!(b.work("new.txt"), b"2\n3\n");
+    }
+
+    #[test]
+    fn a_file_shown_as_untracked_that_is_staged_now_is_left_alone() {
+        let Some(b) = Bench::new() else { return };
+        b.write("new.txt", b"1\n2\n");
+        let new = Source::Untracked { path: "new.txt" };
+        // Staged meanwhile, then changed in the work tree: a view that still asks for it as untracked
+        // reads it all added.
+        git_ok(&b.git, &b.repo, &["add", "new.txt"]);
+        b.write("new.txt", b"1\n2\n3\n");
+        let rev = b.diff(&new).rev;
+        let picks = pick(&[], &[3]);
+        let stale = b.git.stage_lines(&b.checkout(), &new, &rev, &picks, &go().run());
+        assert!(matches!(stale, Err(LinesError::Stale)));
+        let work = b.work("new.txt");
+        let refused = b.git.without_lines(&b.checkout(), &new, &rev, &picks, &work);
+        assert!(matches!(refused, Err(LinesError::Stale)));
+        // The index keeps what was staged: nothing was taken out of it.
+        assert_eq!(b.index("new.txt"), b"1\n2\n");
+        assert!(!b.git.status(&b.repo).unwrap().untracked.contains(&"new.txt".to_string()));
+        // Committed, it is no file to come either.
+        commit_all(&b.git, &b.repo, "with it");
+        let rev = b.diff(&new).rev;
+        let stale = b.git.stage_lines(&b.checkout(), &new, &rev, &pick(&[], &[1]), &go().run());
+        assert!(matches!(stale, Err(LinesError::Stale)));
+        assert!(b.git.index_entries(&b.repo, &["new.txt".to_string()]).unwrap().len() == 1);
     }
 
     #[test]

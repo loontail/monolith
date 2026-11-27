@@ -96,6 +96,8 @@
       return;
     }
     rememberMode(doc.name, next);
+    // The chip's Diff is against the last commit; a row of the Changes panel asks for its own side.
+    if (next === 'diff') git.setDiffSource(tab.id, null);
     layout.patch(tab.id, { mode: next });
   }
 
@@ -116,7 +118,11 @@
     if (!visible || !doc || !modes.includes('diff')) return;
     return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
   });
-  let merge = $derived(doc !== null && modes.includes('diff') && git.conflicted(tab.projectId, doc.path));
+  let merge = $derived(
+    doc !== null &&
+      modes.includes('diff') &&
+      (git.diffSource(tab.id).kind === 'conflict' || git.conflicted(tab.projectId, doc.path)),
+  );
   let labels = $derived<Readonly<Record<FileMode, string>>>({
     preview: t('file.mode.preview'),
     edit: t('file.mode.edit'),

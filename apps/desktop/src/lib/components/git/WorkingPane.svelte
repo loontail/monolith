@@ -15,7 +15,7 @@
   import { Check, Minus, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
-  import { fileTarget, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -41,30 +41,23 @@
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
 
   const selected = (entry: ChangeEntry): boolean =>
-    picked.has(entry) || (repo.centre !== null && sameSource(sourceOf(entry), repo.centre.source));
+    picked.has(entry) ||
+    (where === 'tab'
+      ? repo.centre !== null && sameSource(sourceOf(entry), repo.centre.source)
+      : diffShown(projectId, repo, entry));
 
   function open(entry: ChangeEntry, event: MouseEvent) {
     if (event.ctrlKey || event.metaKey) picked.toggle(entry);
     else if (event.shiftKey) picked.extend(entry, order);
     else {
       picked.only(entry);
-      if (entry.folder) return;
-      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel
-      // (2.4); what is not there as a file (deleted, a submodule) only the Git tab can show.
-      const target = where === 'panel' ? fileOf(entry) : null;
-      if (target) openFile(target, true, 'diff');
-      else openDiff(projectId, repo, entry);
+      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel (2.4).
+      if (!entry.folder) openDiff(projectId, repo, entry, where);
     }
   }
 
-  /** The file a row stands for, where it is one. */
-  function fileOf(entry: ChangeEntry) {
-    const target = fileTarget(projectId, repo.view, entry.path);
-    return target && entry.letter !== 'D' && !entry.folder && entry.submodule === null ? target : null;
-  }
-
   function edit(entry: ChangeEntry) {
-    const target = fileOf(entry);
+    const target = changedFile(projectId, repo.view, entry);
     if (target) openFile(target);
   }
 
@@ -269,7 +262,7 @@
         {/snippet}
       </ContextMenu.Trigger>
       <ContextMenu.Content label={menu?.path}>
-        {#if menu}<FileMenu {projectId} {repo} entry={menu} entries={picked.with(menu, order)} />{/if}
+        {#if menu}<FileMenu {projectId} {repo} {where} entry={menu} entries={picked.with(menu, order)} />{/if}
       </ContextMenu.Content>
     </ContextMenu.Root>
   {/if}
