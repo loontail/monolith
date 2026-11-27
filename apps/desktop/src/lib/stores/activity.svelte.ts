@@ -123,9 +123,6 @@ export interface TaskOutputState {
   view: TaskOutputView | null;
   error: CommandError | null;
   loading: boolean;
-  /** When it was read last, and whether the task had ended then (no newer output comes). */
-  at: number;
-  final: boolean;
 }
 
 /** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
@@ -617,20 +614,14 @@ export class ActivityStore implements SessionPart {
   async readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
     const activity = session.parts.activity;
     const set = (patch: Partial<TaskOutputState>) => {
-      const known = activity.outputs.get(taskId) ?? {
-        view: null,
-        error: null,
-        loading: false,
-        at: 0,
-        final: false,
-      };
+      const known = activity.outputs.get(taskId) ?? { view: null, error: null, loading: false };
       // A copy published as state, not state itself.
       // eslint-disable-next-line svelte/prefer-svelte-reactivity
       const next = new Map(activity.outputs);
       next.set(taskId, { ...known, ...patch });
       activity.outputs = next;
     };
-    set({ loading: true, at: Date.now(), final: activity.tasks.get(taskId)?.status !== 'running' });
+    set({ loading: true });
     const result = await this.taskOutput(session.id, taskId, visible);
     if (result.status === 'ok') set({ view: result.data, error: null, loading: false });
     // Asked again too soon: the last read stays.
