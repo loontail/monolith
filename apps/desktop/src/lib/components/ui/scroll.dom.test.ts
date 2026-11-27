@@ -1,7 +1,7 @@
 // A region that scrolls is a tab stop while it holds more than it shows (scroll.ts).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { scrollStop } from './scroll';
+import { scrollStop, textScrollStop } from './scroll';
 
 /** happy-dom lays nothing out: the element says how high its content is. */
 let over = 0;
@@ -32,14 +32,18 @@ describe('a region that scrolls', () => {
     if (typeof off === 'function') off();
   });
 
-  it('follows its text, once a frame: a line that grows inside an inline child makes it one', async () => {
+  it('of code follows its text, once a frame: a line that grows inside an inline child makes it one', async () => {
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-    const el = document.createElement('pre');
-    const code = document.createElement('code');
-    code.textContent = 'short';
-    el.append(code);
-    document.body.append(el);
-    const off = scrollStop(el);
+    const block = () => {
+      const el = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = 'short';
+      el.append(code);
+      document.body.append(el);
+      return { el, code };
+    };
+    const { el, code } = block();
+    const off = textScrollStop(el);
     expect(el.hasAttribute('tabindex')).toBe(false);
     over = 300;
     code.textContent = 'claude plugin install';
@@ -53,6 +57,15 @@ describe('a region that scrolls', () => {
     await frame();
     expect(el.hasAttribute('tabindex')).toBe(false);
     if (typeof off === 'function') off();
+    // A list's region does not follow the text deep inside it.
+    over = 0;
+    const list = block();
+    const offList = scrollStop(list.el);
+    over = 300;
+    list.code.textContent = 'a longer line';
+    await frame();
+    expect(list.el.hasAttribute('tabindex')).toBe(false);
+    if (typeof offList === 'function') offList();
   });
 
   it('leaves a tab stop it did not set alone', async () => {

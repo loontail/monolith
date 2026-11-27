@@ -1,14 +1,13 @@
 // A region that scrolls is reached by the keys (WCAG 2.1.1, axe `scrollable-region-focusable`): while
 // it holds more than it shows it is a tab stop, so the arrows scroll what has no control in it (a
 // list of what a folder runs, a long line of a diff, code). Its size and its children's are
-// followed, and so is the text inside them (a code block whose line grows keeps its size and its
-// children), once a frame at most, and the fonts as they arrive; a tab stop it did not set is left
-// alone.
+// followed, and the fonts as they arrive; a tab stop it did not set is left alone. A code block's
+// text grows inside a child of the same size (`textScrollStop`): there the text is followed too,
+// once a frame at most. Long lists do not pay for that.
 
 import type { Attachment } from 'svelte/attachments';
 
-/** `{@attach scrollStop}` on the element that scrolls. */
-export const scrollStop: Attachment<HTMLElement> = (el) => {
+function stop(el: HTMLElement, text: boolean): () => void {
   let ours = false;
   let frame: number | null = null;
   const look = () => {
@@ -21,7 +20,7 @@ export const scrollStop: Attachment<HTMLElement> = (el) => {
       ours = false;
     }
   };
-  /** A change deeper inside: looked at with the next frame, however many came. */
+  /** Looked at with the next frame, however many changes came. */
   const soon = () => {
     if (frame === null)
       frame = requestAnimationFrame(() => {
@@ -40,7 +39,7 @@ export const scrollStop: Attachment<HTMLElement> = (el) => {
     if (records.some((r) => r.target === el && r.type === 'childList')) follow();
     else soon();
   });
-  kids.observe(el, { childList: true, subtree: true, characterData: true });
+  kids.observe(el, text ? { childList: true, subtree: true, characterData: true } : { childList: true });
   const fonts = typeof document === 'undefined' ? undefined : document.fonts;
   fonts?.addEventListener?.('loadingdone', soon);
   follow();
@@ -51,4 +50,10 @@ export const scrollStop: Attachment<HTMLElement> = (el) => {
     if (frame !== null) cancelAnimationFrame(frame);
     if (ours) el.removeAttribute('tabindex');
   };
-};
+}
+
+/** `{@attach scrollStop}` on the element that scrolls. */
+export const scrollStop: Attachment<HTMLElement> = (el) => stop(el, false);
+
+/** `{@attach textScrollStop}` on one whose text changes inside its children (a code block). */
+export const textScrollStop: Attachment<HTMLElement> = (el) => stop(el, true);
