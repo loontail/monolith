@@ -146,7 +146,6 @@
                It stands over the row's cover: it says the whole path itself. -->
           <Tip text={linked.display === words.target ? '' : linked.display}>
             {#snippet children({ props })}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span
                 {...props}
                 class="relative min-w-0 cursor-pointer truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
