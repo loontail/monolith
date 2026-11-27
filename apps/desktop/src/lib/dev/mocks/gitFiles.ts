@@ -285,11 +285,14 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   'README.md': README_CONFLICT,
 };
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp)$/iu;
+const BINARY_NAME = /\.(png|jpe?g|gif|webp|bin)$/iu;
 
 export class MockFiles {
   readonly #models = new Map<string, FileModel>();
   /** What a resolved conflict's file holds now. */
   readonly #resolved = new Map<string, string>();
+  /** How often a conflict's file was written: its version. */
+  readonly #writes = new Map<string, number>();
   readonly #big: boolean;
 
   constructor(flags: ReadonlySet<string>) {
@@ -447,8 +450,16 @@ export class MockFiles {
     path: string,
     commits: readonly { id: string; author: { name: string; email: string }; at: number; subject: string }[],
   ): BlameView | null {
+    if (repo !== 'atlas' || commits.length === 0) return null;
     const text = REFERENCE_TREES.atlas?.[path];
-    if (repo !== 'atlas' || typeof text !== 'string' || commits.length === 0) return null;
+    // Git blames a committed picture or build as well, as one "line": its text is what says no.
+    if (typeof text !== 'string' && BINARY_NAME.test(path)) {
+      const [first] = commits;
+      if (!first) return null;
+      const commit = { id: first.id, author: first.author, time: first.at, summary: first.subject };
+      return { commits: [{ ...commit, uncommitted: false }], lines: [0], truncated: false };
+    }
+    if (typeof text !== 'string') return null;
     const count = text.replace(/\n$/u, '').split('\n').length;
     const used = commits.slice(0, 4);
     const runs = [12, 7, 23, 5, 31, 9, 4, 18];
@@ -503,13 +514,17 @@ export class MockFiles {
     return { rows: rows.slice(skip, skip + 200), more: rows.length > skip + 200 };
   }
 
-  /** A file in conflict, with the sides' names of the operation. */
+  /**
+   * A file in conflict, with the sides' names of the operation. One that was deleted on their side holds
+   * our version in the work tree, without markers, as git leaves it; a picture holds no text.
+   */
   conflict(path: string, current: string, incoming: string): ConflictView {
     const own = CONFLICTS[path.split('/').at(-1) ?? ''] ?? null;
-    const text = this.#resolved.get(path) ?? own;
-    const sha = text === null ? null : `${text.length}`;
     const deleted = path.endsWith('.md') && own === null;
     const picture = IMAGE_NAME.test(path);
+    const kept = deleted ? (REFERENCE_TREES.atlas?.[path] ?? `# ${path.split('/').at(-1) ?? path}\n`) : null;
+    const text = picture ? null : (this.#resolved.get(path) ?? own ?? kept);
+    const writes = this.#writes.get(path) ?? 0;
     return {
       path,
       kind: deleted ? 'deletedByThem' : 'bothChanged',
@@ -517,7 +532,10 @@ export class MockFiles {
       incoming: { label: incoming, exists: !deleted, binary: picture, size: 140 },
       base: null,
       text,
-      version: sha === null ? null : { size: text?.length ?? 0, mtimeMs: 0, tag: sha, sha256: null },
+      version:
+        text === null
+          ? null
+          : { size: text.length, mtimeMs: writes, tag: `${text.length}:${writes}`, sha256: null },
       encoding: text === null ? null : { encoding: 'utf-8', bom: false },
       markers: text !== null && text.includes('<<<<<<<'),
     };
@@ -526,5 +544,16 @@ export class MockFiles {
   /** The text a conflict was resolved with. */
   resolved(path: string, text: string): void {
     this.#resolved.set(path, text);
+    this.#wrote(path);
+  }
+
+  /** Start over: the markers are written into the file again (`checkout --merge`). */
+  restart(path: string): void {
+    this.#resolved.delete(path);
+    this.#wrote(path);
+  }
+
+  #wrote(path: string): void {
+    this.#writes.set(path, (this.#writes.get(path) ?? 0) + 1);
   }
 }

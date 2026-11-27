@@ -1062,8 +1062,11 @@ class MockGit {
         move([op.path], 'conflict', 'staged');
         return null;
       case 'resolveReset':
+        this.files.restart(op.path);
         c.files = c.files.map((f) =>
-          f.path === op.path ? { ...f, group: 'conflict', letter: '!', conflict: 'bothChanged' } : f,
+          f.path === op.path
+            ? { ...f, group: 'conflict', letter: '!', conflict: f.conflict ?? 'bothChanged' }
+            : f,
         );
         return null;
       case 'resolveAll':
