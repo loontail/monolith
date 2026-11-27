@@ -69,10 +69,11 @@ function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
 }
-/** Picks a repository of the menu by its name. */
+/** Picks a repository of the menu by its name; the pointer leaves the refs it closed over. */
 const pick = async (page, name) => {
   await page.locator('[data-git-tab] [data-git-repository]').click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+  await page.locator('[data-measure="git-graph-head"]').hover({ position: { x: 300, y: 16 } });
   await pause(page, 500);
 };
 const row = (page, n) => page.locator('[data-git-rows] [data-git-row]').nth(n);
