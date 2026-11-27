@@ -126,9 +126,16 @@ describe('the index of Settings', () => {
     ];
     expect(projectHas('trust', 'gone', projects)).toEqual({ id: 'plain', known: true });
     expect(projectHas('trust', 'later', projects)).toEqual({ id: 'later', known: true });
-    // A repository that is known before one that is not read yet.
-    expect(projectHas('run', 'plain', projects)).toEqual({ id: 'repo', known: true });
+    // One not read yet is read before a later one is taken, the one shown first: the answer is the
+    // same whichever reads came back first.
+    expect(projectHas('run', 'plain', projects)).toEqual({ id: 'later', known: false });
+    expect(projectHas('run', 'later', projects)).toEqual({ id: 'later', known: false });
     expect(projectHas('run', 'later', projects.slice(0, 3))).toEqual({ id: 'later', known: false });
+    const read = projects.map((p) =>
+      p.id === 'later' ? { ...p, facts: { ...p.facts, repository: false } } : p,
+    );
+    expect(projectHas('run', 'later', read)).toEqual({ id: 'repo', known: true });
+    expect(projectHas('run', 'repo', read)).toEqual({ id: 'repo', known: true });
     expect(projectHas('copy-files', 'plain', projects.slice(0, 2))).toBeUndefined();
     expect(projectHas('locate', 'gone', projects)).toBeUndefined();
   });

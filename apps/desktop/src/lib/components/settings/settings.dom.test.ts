@@ -323,12 +323,18 @@ describe('the index of Search', () => {
       ui.openSettings('aiAccounts', { row: 'limits' });
       await there('[data-setting-row="limits"]');
       expect(head()).toBe('Claude Work');
-      // Only atlas is in a repository: its New worktree, after it was read.
+      // atlas and billing-api are in a repository, loontail-launcher is in none: New worktree of
+      // the one shown when it is, else of the first, each after it was read.
       ui.openSettings('projects');
       await click(await item('projects', 'billing-api'));
       expect(head()).toBe('billing-api');
       ui.openSettings('projects', { row: 'copy-files' });
       await there('[data-setting-row="copy-files"]');
+      expect(head()).toBe('billing-api');
+      await click(await item('projects', 'loontail-launcher'));
+      expect(head()).toBe('loontail-launcher');
+      ui.openSettings('projects', { row: 'run' });
+      await there('[data-setting-row="run"]');
       expect(head()).toBe('atlas');
       // Trust: every project whose folder is there has it.
       await click(await item('projects', 'web-admin'));

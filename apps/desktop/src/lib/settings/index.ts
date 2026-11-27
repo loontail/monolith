@@ -187,9 +187,10 @@ const PROJECT_ROWS: readonly (ThingRow & { readonly has: (facts: ProjectFacts) =
 ];
 
 /**
- * Of `ids` (the order the page has them in), the first whose page has `row`: the first of
- * `facts` that says so, else the first that does not know yet (null). Undefined: none, or `row` is
- * no row of such a page.
+ * Of `things` (in the order they are asked in), the first whose page has `row`. One that does not
+ * know yet (null) comes back with `known: false` before any after it is taken: once it is read the
+ * walk goes on, so the answer is the same whichever reads came back first. Undefined: none, or
+ * `row` is no row of such a page.
  */
 function firstWith<T>(
   rows: readonly (ThingRow & { readonly has: (facts: T) => boolean | null })[],
@@ -198,10 +199,11 @@ function firstWith<T>(
 ): { id: string; known: boolean } | undefined {
   const of = rows.find((r) => r.row === row);
   if (!of) return undefined;
-  const sure = things.find((thing) => of.has(thing.facts) === true);
-  if (sure) return { id: sure.id, known: true };
-  const maybe = things.find((thing) => of.has(thing.facts) === null);
-  return maybe && { id: maybe.id, known: false };
+  for (const thing of things) {
+    const has = of.has(thing.facts);
+    if (has !== false) return { id: thing.id, known: has === true };
+  }
+  return undefined;
 }
 
 /** The account AI accounts opens at for `row`: `shown` when it has it, else the first that does. */
@@ -216,7 +218,7 @@ export function accountWith(
 
 /**
  * The project Projects opens at for `row`: `shown` when it has it, else the first that does;
- * `known: false` while that is only a project not read yet (its page says once it is).
+ * `known: false` while the next to look at is a project not read yet (read it, then ask again).
  */
 export function projectHas(
   row: string,
