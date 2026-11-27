@@ -10,7 +10,7 @@ Built by AS-1 from [redesign/accounts-settings.md](redesign/accounts-settings.md
 - **A page** is a `SettingsPage { title, actions? }` with groups `CardList density="settings"`. A list with a page per thing is `MasterDetail` with `DetailHead`.
 - **A row of one setting** is `SettingSwitch` or `SettingChoice { setting, row, label }`: optimistic, back on a failed save, second line "Not saved: <reason>" until the next change. Rows of General that are settings and nothing else are entries in `lib/settings/general.ts`; a row is there once its effect is.
 - **A page about an account** (Tools, Permissions) has `AccountSelect` (`components/accounts`) beside its title and reads `settingsAccount.current`; `focus.account` picks it. What changes the user's own setup (an account without a folder of its own, as `extcli::is_own_setup` says) asks first: `ownSetup.allows(id)`, then pass `ownSetupConfirmed`. Settings files are edited only through the core's `settings_files::edit` (ADR 0032).
-- **A row of data the page reads itself** is `RowState`: a spinner after 150 ms, "<what> could not be read" with the reason and "Try again".
+- **A row of data the page reads itself** is `RowState`: a spinner after 150 ms, "<what> could not be read" with the reason and "Try again", busy while it reads again; once read, its control, or the first one of its card, takes the focus "Try again" had.
 - **Search** reads `lib/settings/index.ts` `SETTINGS_INDEX`; a test opens every row of it.
 
 ## The values
