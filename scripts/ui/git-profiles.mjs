@@ -155,6 +155,8 @@ const chip = (p) =>
 const openMenu = async (p) => {
   await chip(p).click();
   await p.locator('[data-overlay="menu"]').waitFor();
+  // The pointer leaves the chip, as drawn: under its open menu the chip is at rest (2.3).
+  await p.mouse.move(1250, 450);
   await pause(p, 400);
 };
 /** Settings over the working chat at Projects, atlas shown. */

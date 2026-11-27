@@ -33,9 +33,9 @@ Date: 2026-11-25, synced 2026-11-26. Branch `task/gp-3`, built on `main` at 838f
 3. The machine profile shows "Signing key" only once Monolith chose one (it signs with the key of the user's Git settings): the picture has no such row.
 4. 2.6, 2.7 (browser) and the store's `profileOfProject`, `profileOfHost`, `retire` are void (R27). `ProfileSelect` and the Projects cards are GP-4's.
 5. Flags `git-identity-own|none|drift` (spec: `git-own|none|drift`; `git-none` is GT-2's). Input fields are the DS's 30 and 32 px (drawn 28 and 32). The open host row's menus and the signing key's are 322 wide (since the review); the Connect dialog's selects keep their own width (the spec gives none).
+6. The first commit (e8953b69) also carries the removal of `AuthorRing` and `git/authors.ts`, staged before it.
 7. The commit chip in the `none` state may be 200 wide (spec 170): "Choose a Git profile" needs 115 px of words and is never cut. An identity not read yet shows a neutral ring without words and the chip is off (spec silent).
 8. "Published by {host}" names GitHub, GitLab, Bitbucket and Azure DevOps by the grid's words; Codeberg, the fifth host whose keys the core pins, is named by its address (`codeberg.org`), as no word of 2.9 is its name.
-6. The first commit (e8953b69) also carries the removal of `AuthorRing` and `git/authors.ts`, staged before it.
 
 ## Sync (2026-11-26)
 
@@ -76,6 +76,34 @@ Independent reviewers found 27 problems on `task/gp-3`; each was checked against
 | after `main` 67c3dfa7 (SH-3) merged: CommandPalette.svelte goes as on main; `shell/commands.ts` keeps `Command.params` and `commandLabel`, which SH-3's SearchList now ranks and shows commands by (`matchesCommand` goes); bindings regenerated, unchanged | `pnpm -C apps/desktop test` 199 files, 2566 tests and 92 pass; `cargo test -p monolith-desktop --lib git_profiles` 45 pass; `git-profiles-search`, `gitr-signin`, `ref:sgp`, `gitm-pick` captured and looked at; `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped |
 | 185 scenes over Vite on 1540 (`sgp-*`, `shost-*`, `gitm-*`, `gitr-*`, `ref:`/`ref-light:` of every Settings screen and gitm, gitr, AS-1's `settings-*`) | all captured; `settings-project-menu-light` timed out once and passed when run again; new and changed ones looked at |
 
+## Review fixes checked again (2026-11-27)
+
+The fixer of the 27 findings was stopped after its commits (58082f3a, 1c756a4b, 54a7da30, 78e316ce); its last change, the pointer off the chip in the `gitm` scenes, is committed. Each finding was checked again against the code, the core and the captures: all 27 hold as fixed, none rejected. "Sign in with" in Connect a host stays the card row of 2.2 (deviation 2): the lead may rule on the picture.
+
+- On the way: a repository's "Sign in" and "Connect" took the remote's URL as it was and called a host of no known kind `https`, so an SSH remote on such a host became an https sign-in (no key, never the host-key step), and an Azure DevOps remote over SSH (`git@ssh.dev.azure.com:v3/<org>/…`) or git's `host:path` form were "Not an address". `remoteHost` (model) reads a remote as monolith-git's `RemoteHost::of` does; a remote over SSH starts the dialog on an SSH key (a way asked for, such as `hostScope`'s token, still wins).
+
+| What | Result |
+|---|---|
+| `main` 5314e26a merged (STATUS only) | no conflict |
+| vitest: `git-profiles`, `components/git-profiles`, `components/settings`, `lib/git` | 16 files, 199 pass |
+| `cargo test -p monolith-desktop --lib git_profiles`; `-p monolith-core --lib git_profile` | 45 pass; 6 pass |
+| 56 scenes over Vite on 1540: `ref:`/`ref-light:sgp`, `ref:shost`, `ref:gitm`, `ref:gitr` (`--against`), `sgp-*`, `shost-*`, `gitm-*`, `gitr-*`; `gitr-*` and `shost-again` again after the fix | all captured, no console error but Vite's blocked HMR socket; the findings' states looked at |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+
+## Integration gate (2026-11-27)
+
+`main` a3a44263 (GT-3) merged without a conflict: `git_profiles/hosts.rs` and `host_tests.rs`, the Git dev mock, `projects.svelte.ts`, `bindings.ts` and `scripts/ui/git.mjs` merged on their own. `bindings.ts` is current (regenerated, unchanged); no migration or ADR number is shared; `git grep -i` for the old product name is empty. GT-3 touched the same crate and components, so the full gate ran.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 11 PASS (fmt, clippy, deny, lint, svelte-check, js-test with 204 files and 2601 tests plus the viewers' 92, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331); cargo-test FAIL, the load flake below |
+| `cargo test --workspace --no-fail-fast` | 2244 pass, 9 ignored; one target failed, `monolith-browser`'s lib (3 live tests); `monolith-desktop` 618 pass, 1 ignored |
+| `cargo test -p monolith-browser` alone | 112 pass, 3 ignored |
+| `check.ps1 -Only cargo-test`, two reruns | FAIL both times, each on other live tests of `monolith-browser` |
+| 13 scenes over `--launch=build`: `ref:sgp`, `ref:gitm`, `ref:gitr`, `sgp-open`, `gitm-pick`, `gitm-signin`, `gitm-drift`, `gitr-signin`, `gitr-hostkey`, `git-profiles-search`, GT-3's `git-prs-signin`, `git-prs-scope`, `git-prompt-passphrase` | all captured; the only console line is the dev build's `history.replaceState` warning |
+
+The load flake, recorded and not changed (the family GT-3, BP-1, BR-2, CT-3, FE-1 and SH-4 list), on a machine at 100 % CPU with other builds: `monolith-browser`'s live `stopping_an_identity_ends_what_is_being_opened` and `choices_reach_what_is_being_opened` (an open right after a stop got `0x800700AA` busy), `a_clear_has_the_folder_alone` and `the_browser_ends_with_a_crashed_app` (the folder still held), `tabs_navigate_hide_and_stop` (a browser process still there). This branch changes nothing under `crates/` (`git diff main` there is empty). Each passed alone, the two busy ones three times out of three after a first failure, and the crate passed whole.
+
 ## Not verified
 
 - Any of it against the real core's host commands (GP-2), GCM, gh, glab, ssh or gpg.
@@ -83,6 +111,8 @@ Independent reviewers found 27 problems on `task/gp-3`; each was checked against
 
 ## Follow-ups
 
-- GT-3: pull requests answer `hostScope` with "Sign in" as `gitProfiles.signIn(profile, { address, method: 'token' })` (the store and the dialog take it; nothing on main sends it yet); the Prompt dialog for passphrases.
+- GT-3 (landed): the Pull requests group's "Sign in to {host}" row, also when its sign-in cannot list them, opens Settings (`RefsColumn.svelte`, `ui.openSettings()`), not Connect a host as `gitProfiles.signIn(profile, { address, method: 'token' })`, which the store and the dialog take.
 - GP-4: `ProfileSelect` and the Projects cards (section 2.5).
 - The faces have not run against the real core's host commands in a dev app with the fake tools; GP-2's tests cover the core.
+- GT-2: an auth failure of a repository whose identity has no remote reads "Sam Reed is not signed in to The host." (`git.fail.theHost` mid-sentence); the Git mock's identities have `remote: null`, so `gitr-signin` shows it.
+- DS: `ProfileRing` draws 18 px letters at 44 (design-system.md 2.10); the head ring of the picture `sgp` has 12 px letters (mock.css `.gpv`).

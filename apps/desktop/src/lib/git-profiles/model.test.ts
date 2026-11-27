@@ -28,6 +28,7 @@ import {
   pushHostOf,
   readAddress,
   refusalText,
+  remoteHost,
   sshKeyDetail,
   useToken,
 } from './model';
@@ -331,6 +332,78 @@ describe('addresses', () => {
     expect(kindOfAddress('git@github.com:org/repo.git')).toBe('github');
     expect(kindOfAddress('https://dev.azure.com/contoso/app/_git/app')).toBe('azureDevops');
     expect(hostName('ssh://git@Codeberg.org:2222/x')).toBe('codeberg.org');
+  });
+
+  it('take a remote’s host as the core finds it (RemoteHost::of), in a form its kind accepts', () => {
+    const taken = (address: string, kind?: Parameters<typeof remoteHost>[1]) => {
+      const remote = remoteHost(address, kind);
+      if (!remote) return null;
+      const read = readAddress(remote.kind, remote.address);
+      return [remote.kind, remote.address, 'kept' in read ? read.kept : read.problem];
+    };
+    expect(taken('https://github.com/org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
+    expect(taken('git@github.com:org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
+    expect(taken('ssh://git@ssh.github.com:443/org/repo')).toEqual(['github', 'github.com', 'github.com']);
+    // A host of no known kind: over SSH one of "Other, over SSH", else an https server.
+    expect(taken('git@git.corp.example:team/app.git')).toEqual([
+      'ssh',
+      'git@git.corp.example',
+      'git.corp.example',
+    ]);
+    expect(taken('ssh://deploy@git.corp.example:2222/team/app')).toEqual([
+      'ssh',
+      'deploy@git.corp.example:2222',
+      'git.corp.example',
+    ]);
+    // git's SSH form whose user the core does not show.
+    expect(taken('git.corp.example:team/app.git')).toEqual([
+      'ssh',
+      'git@git.corp.example',
+      'git.corp.example',
+    ]);
+    expect(taken('https://git.corp.example:8443/team/app.git')).toEqual([
+      'https',
+      'git.corp.example:8443',
+      'git.corp.example:8443',
+    ]);
+    // Azure DevOps keeps its organization, over SSH and at its old name too.
+    expect(taken('https://dev.azure.com/Contoso/app/_git/app')).toEqual([
+      'azureDevops',
+      'dev.azure.com/contoso',
+      'dev.azure.com/contoso',
+    ]);
+    expect(taken('git@ssh.dev.azure.com:v3/contoso/app/app')).toEqual([
+      'azureDevops',
+      'dev.azure.com/contoso',
+      'dev.azure.com/contoso',
+    ]);
+    expect(taken('https://contoso.visualstudio.com/app/_git/app')).toEqual([
+      'azureDevops',
+      'dev.azure.com/contoso',
+      'dev.azure.com/contoso',
+    ]);
+    // What the core said the host is wins; its own addresses come back as they are.
+    expect(taken('git.example.com:2222', 'ssh')).toEqual([
+      'ssh',
+      'git@git.example.com:2222',
+      'git.example.com',
+    ]);
+    expect(taken('gitlab.work.example', 'gitlab')).toEqual([
+      'gitlab',
+      'gitlab.work.example',
+      'gitlab.work.example',
+    ]);
+    expect(taken('file:///C:/src/atlas')).toBeNull();
+    // Whether the remote is reached over SSH, which a key signs in to.
+    expect(remoteHost('git@github.com:org/repo.git')?.ssh).toBe(true);
+    expect(remoteHost('ssh://git@ssh.dev.azure.com/v3/contoso/app/app')?.ssh).toBe(true);
+    expect(remoteHost('https://github.com/org/repo.git')?.ssh).toBe(false);
+    expect(remoteHost('git.example.com:8443', 'https')?.ssh).toBe(false);
+    expect(remoteHost('constructor:repo.git')).toEqual({
+      kind: 'ssh',
+      address: 'git@constructor',
+      ssh: true,
+    });
   });
 
   it('name who published a host key by the host, not by the tile it was reached through', () => {

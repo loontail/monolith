@@ -138,6 +138,9 @@ export const shell = area(['shell.'], {
   'shell.problem.identityUnavailable': 'The sign-ins of accounts cannot be checked: {detail}',
   'shell.problem.bundledConptyMissing':
     'The bundled console host is missing. Terminals use the one built into Windows.',
+  'shell.problem.relayMissing':
+    "Monolith's SSH prompt is missing. Git's own window asks for passphrases, and new hosts are refused.",
+  'shell.problem.relayNotInstalled': "Monolith's SSH prompt could not be installed: {detail}",
   'shell.problem.providerVariablesIgnored':
     'Provider variables in your environment are not passed to chats: {detail}',
   'shell.problem.parentSessionMarkers':

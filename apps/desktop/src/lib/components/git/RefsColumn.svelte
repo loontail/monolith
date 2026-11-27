@@ -10,6 +10,7 @@
   import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { ui } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
@@ -64,16 +65,18 @@
   }
 
   /** Rows that do something at once, instead of being selected. */
-  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'more'].includes(row.kind);
+  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'prsSignIn', 'more'].includes(row.kind);
 
   function press(row: Row) {
     list?.focus({ preventScroll: true });
     if (row.kind === 'prsLoading') return;
     if (!acts(row)) return select(row);
     cursor = row.key;
-    if (row.kind === 'pr') openPr(row.pr);
+    if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
+    // The sign-in is made in Settings, Git profiles.
+    else if (row.kind === 'prsSignIn') ui.openSettings();
     else if (row.kind === 'more') open = new Set([...open, row.group]);
   }
 
@@ -230,6 +233,7 @@
                       {row}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
+                      merges={repo.prs?.label === 'mergeRequests'}
                       onclick={() => press(row)}
                       ondblclick={() => {
                         if (!acts(row)) act(row);

@@ -255,6 +255,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_op",
     "git_op_cancel",
     "git_output",
+    "git_prompt_answer",
     "git_init",
     "git_clone",
     "git_trust_folder",

@@ -371,6 +371,72 @@ export function kindOfAddress(address: string): TileKind | null {
   return null;
 }
 
+/** The SSH names that stand for a host's usual one (monolith-git `RemoteHost::of`). */
+const USUAL_NAME: Readonly<Record<string, string>> = {
+  'ssh.github.com': 'github.com',
+  'altssh.gitlab.com': 'gitlab.com',
+  'altssh.bitbucket.org': 'bitbucket.org',
+};
+
+/**
+ * The host a repository's remote is on, as the Connect dialog takes it (monolith-git
+ * `RemoteHost::of`): its kind, and an address that kind's rules accept. A URL, `user@host:path` and
+ * `host:path` (git's SSH form, whose user the core may not show) alike; a host of no known kind is
+ * `ssh` over SSH, else `https`; Azure DevOps keeps its organization, over SSH too. `kind`: what the
+ * core said the host is. `ssh`: the remote is reached over SSH. Null: no address of a host.
+ */
+export function remoteHost(
+  address: string,
+  kind?: HostKind,
+): { readonly kind: HostKind; readonly address: string; readonly ssh: boolean } | null {
+  const text = address.trim();
+  const lowered = text.toLowerCase();
+  const scheme = lowered.indexOf('://');
+  const named = scheme >= 0 ? lowered.slice(0, scheme) : null;
+  if (named !== null && named !== 'https' && named !== 'ssh') return null;
+  const rest = scheme >= 0 ? text.slice(scheme + 3) : text;
+  let ssh = named === 'ssh' || kind === 'ssh';
+  const colon = rest.indexOf(':');
+  const slash = rest.indexOf('/');
+  // `host:path`: what follows the colon is a path when it is no port.
+  const scp =
+    named === null &&
+    colon >= 0 &&
+    (slash < 0 || colon < slash) &&
+    portOf(rest.slice(colon + 1).split('/')[0] ?? '') === null;
+  const [authority, path] = scp
+    ? [rest.slice(0, colon), rest.slice(colon + 1)]
+    : slash >= 0
+      ? [rest.slice(0, slash), rest.slice(slash + 1)]
+      : [rest, ''];
+  ssh ||= scp;
+  const at = authority.lastIndexOf('@');
+  const user = at >= 0 ? authority.slice(0, at) : null;
+  const host = (at >= 0 ? authority.slice(at + 1) : authority).toLowerCase();
+  const portAt = host.lastIndexOf(':');
+  const port = portAt >= 0 ? portOf(host.slice(portAt + 1)) : null;
+  const bare = portAt >= 0 && port !== null ? host.slice(0, portAt) : host;
+  if (bare === '') return null;
+  const name = Object.hasOwn(USUAL_NAME, bare) ? (USUAL_NAME[bare] ?? bare) : bare;
+  // Azure DevOps: the organization is the first part of the path, after `v3` over SSH.
+  const parts = path.split('/').filter(Boolean);
+  const org =
+    name === 'dev.azure.com'
+      ? parts[0]
+      : name === 'ssh.dev.azure.com' || name === 'vs-ssh.visualstudio.com'
+        ? parts.find((part) => part !== 'v3')
+        : name.endsWith('.visualstudio.com')
+          ? name.slice(0, -'.visualstudio.com'.length)
+          : undefined;
+  if (org !== undefined && (kind === undefined || kind === 'azureDevops'))
+    return { kind: 'azureDevops', address: `dev.azure.com/${org.toLowerCase()}`, ssh };
+  const own = port === null || port === (ssh ? 22 : 443) ? '' : `:${port}`;
+  const of = kind ?? kindOfAddress(name) ?? (ssh ? 'ssh' : 'https');
+  if (of === 'ssh') return { kind: of, address: `${user ?? 'git'}@${name}${own}`, ssh };
+  // Over SSH the port is SSH's, not the one of the host's web address.
+  return { kind: of, address: ssh ? name : `${name}${own}`, ssh };
+}
+
 /** The hosts whose own SSH keys the core knows (monolith-git `ssh.rs` `PUBLISHED`), by their names. */
 const PUBLISHERS: Readonly<Record<string, MessageKey | null>> = {
   'github.com': 'gitProfiles.kind.github',
