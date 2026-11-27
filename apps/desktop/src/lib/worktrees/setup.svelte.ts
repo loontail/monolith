@@ -5,6 +5,7 @@
 // checks every pattern and the version again, and keeps the command where the repository cannot set it.
 
 import { SvelteMap } from 'svelte/reactivity';
+import type { CommandErrorKind } from '$lib/ipc/bindings';
 import type { Api, ProjectId, ProjectWorktree, ProjectWorktreeChange } from '$lib/ipc/client';
 
 export type WorktreeSetupApi = Pick<Api, 'projectWorktreeGet' | 'projectWorktreeSet'>;
@@ -15,8 +16,15 @@ export const MAX_PATTERNS = 50;
 export const MAX_COMMAND = 500;
 const MAX_PATTERN = 260;
 
+/** Why the core refused: its code, its kind and its message (said in words by the code where it can). */
+export interface SetupError {
+  readonly code: string | null;
+  readonly kind?: CommandErrorKind;
+  readonly message: string;
+}
+
 /** What a Save became: done, or refused with the core's code and what it named. */
-export type Saved = { ok: true } | { ok: false; code: string | null; message: string };
+export type Saved = { ok: true } | ({ ok: false } & SetupError);
 
 export type PatternProblem = 'notRelative' | 'patternInvalid';
 
@@ -50,7 +58,7 @@ export class WorktreeSetupStore {
   /** By project, as it was read last. */
   readonly known = new SvelteMap<ProjectId, ProjectWorktree>();
   /** Why a project's could not be read. */
-  readonly failed = new SvelteMap<ProjectId, string>();
+  readonly failed = new SvelteMap<ProjectId, SetupError>();
 
   readonly #api: () => WorktreeSetupApi;
   /** The last read of each project: an earlier answer that comes later is no news. */
@@ -73,13 +81,11 @@ export class WorktreeSetupStore {
     if (reply.status === 'ok') {
       this.known.set(id, reply.data);
       this.failed.delete(id);
-    } else this.failed.set(id, reply.error.message);
+    } else this.failed.set(id, reply.error);
   }
 
-  /** "Try again" of a card that could not be read. */
+  /** "Try again" of a card that could not be read: why stays until the answer. */
   retry(id: ProjectId): Promise<void> {
-    this.failed.delete(id);
-    this.known.delete(id);
     return this.load(id);
   }
 
@@ -101,8 +107,7 @@ export class WorktreeSetupStore {
     // An answer of a read from before the save is no news.
     this.#reads.set(id, (this.#reads.get(id) ?? 0) + 1);
     const reply = await this.#call(() => this.#api().projectWorktreeSet(id, change));
-    if (reply.status === 'error')
-      return { ok: false, code: reply.error.code ?? null, message: reply.error.message };
+    if (reply.status === 'error') return { ok: false, ...reply.error };
     this.known.set(id, reply.data);
     this.failed.delete(id);
     return { ok: true };
@@ -110,16 +115,18 @@ export class WorktreeSetupStore {
 
   async #call<T>(
     run: () => Promise<
-      { status: 'ok'; data: T } | { status: 'error'; error: { code?: string | null; message: string } }
+      | { status: 'ok'; data: T }
+      | {
+          status: 'error';
+          error: { code?: string | null; kind?: CommandErrorKind; message: string };
+        }
     >,
-  ): Promise<
-    { status: 'ok'; data: T } | { status: 'error'; error: { code: string | null; message: string } }
-  > {
+  ): Promise<{ status: 'ok'; data: T } | { status: 'error'; error: SetupError }> {
     try {
       const reply = await run();
-      return reply.status === 'ok'
-        ? reply
-        : { status: 'error', error: { code: reply.error.code ?? null, message: reply.error.message } };
+      if (reply.status === 'ok') return reply;
+      const { code, kind, message } = reply.error;
+      return { status: 'error', error: { code: code ?? null, ...(kind ? { kind } : {}), message } };
     } catch (e) {
       return { status: 'error', error: { code: null, message: e instanceof Error ? e.message : String(e) } };
     }

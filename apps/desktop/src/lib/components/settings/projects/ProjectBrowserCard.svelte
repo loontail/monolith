@@ -47,7 +47,11 @@
   }
 </script>
 
-<CardList density="settings" data-settings-group="browser-profile">
+<CardList
+  label={t('settings.projects.browserGroup')}
+  density="settings"
+  data-settings-group="browser-profile"
+>
   {#if browser.status === null && reading}
     <RowState label={t('settings.projects.browser')} row="browser-profile" busy />
   {:else if browser.status === null}

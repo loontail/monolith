@@ -6,10 +6,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { mockRepoIdentity } from '$lib/dev/mocks/git';
-import { gitProfiles } from '$lib/git-profiles';
+import { gitProfiles, projectRepos } from '$lib/git-profiles';
 import { gitProfilesPort, useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
 import { api, bindings, useApi, type Api } from '$lib/ipc/client';
-import { app, browser, cli, settings, ui } from '$lib/stores';
+import { app, browser, cli, settings, ui, worktreeSetup } from '$lib/stores';
 import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
 import SettingsWindow from '../SettingsWindow.svelte';
 
@@ -323,6 +323,83 @@ describe('the card "New worktree"', () => {
     await gone('[data-copy-files]');
   });
 
+  it('keeps each second line to one line, the command in the mono face at the line’s size', async () => {
+    const copies = $('[data-setting-row="copy-files"] [id$="-detail"] > .truncate');
+    expect(copies.textContent?.trim()).toBe(worktreeSetup.of('atlas')?.patterns.join(', '));
+    const command = $('[data-setting-row="run"] [id$="-detail"] > .truncate');
+    expect(command.textContent?.trim()).toBe('pnpm install');
+    // `font-mono` is the face alone; `mono` would make it smaller than the line.
+    expect(command.classList.contains('font-mono')).toBe(true);
+    expect(command.classList.contains('mono')).toBe(false);
+  });
+
+  it('says why it cannot be read in the page’s words, busy while it reads again', async () => {
+    core.projectWorktreeGet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'platform', code: 'unavailable', message: 'the file system call failed' },
+    });
+    await worktreeSetup.load('atlas');
+    const failed = await there('[data-setting-row="worktree"][data-row-state="failed"]');
+    expect(failed.textContent).toContain('New worktree could not be read');
+    expect(failed.textContent).toContain('The file system call failed');
+    let answer: (value: Awaited<ReturnType<Api['projectWorktreeGet']>>) => void = () => {};
+    core.projectWorktreeGet.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await click(button(failed, 'Try again'));
+    // The row and its button stay while it reads.
+    expect(button(failed, 'Try again').getAttribute('aria-busy')).toBe('true');
+    answer({ status: 'error', error: { kind: 'refused', code: 'gitMissing', message: 'git is missing' } });
+    await until(() => (failed.textContent ?? '').includes('Git is not installed'), 'in the words of 6.19');
+    await click(button(failed, 'Try again'));
+    await there('[data-settings-group="worktree"] [data-setting-row="run"]');
+  });
+
+  it('takes no room for a project outside a repository, not even while it reads', async () => {
+    worktreeSetup.known.delete('web-admin');
+    let answer: (value: Awaited<ReturnType<Api['projectWorktreeGet']>>) => void = () => {};
+    core.projectWorktreeGet.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    ui.openSettings('projects', { project: 'web-admin' });
+    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
+    expect(core.projectWorktreeGet).toHaveBeenLastCalledWith('web-admin');
+    expect(all('[data-settings-group="worktree"]')).toHaveLength(0);
+    answer({ status: 'ok', data: { repository: false, patterns: [], version: null, run: null } });
+    await settle();
+    expect(all('[data-settings-group="worktree"]')).toHaveLength(0);
+    ui.openSettings('projects', { project: 'atlas' });
+    await there('[data-settings-group="worktree"] [data-setting-row="run"]');
+  });
+
+  it('words a refusal of the core as the page does', async () => {
+    core.projectWorktreeSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'gitMissing', message: 'git is missing' },
+    });
+    await click(button('[data-setting-row="run"]', 'Edit the command new worktrees run'));
+    await there('[data-run-command]');
+    await click(button(dialog(), 'Save'));
+    await until(
+      () => (dialog().textContent ?? '').includes('Not saved: Git is not installed'),
+      'the code’s words',
+    );
+    await press('Escape');
+    await gone('[data-run-command]');
+    core.projectWorktreeSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'readOnly', message: 'the file is marked read-only' },
+    });
+    await click(button('[data-setting-row="copy-files"]', 'Edit the files new worktrees copy'));
+    const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
+    // Five lines, growing to ten, then it scrolls itself.
+    expect(field.style.maxHeight).toContain('10lh');
+    await click(button(dialog(), 'Save'));
+    await until(
+      () => (dialog().textContent ?? '').includes('Not saved: the file is marked read-only'),
+      'the core’s own line where the code has no words',
+    );
+    await press('Escape');
+    await gone('[data-copy-files]');
+  });
+
   it('saves the command only by Run’s Save', async () => {
     await click(button('[data-setting-row="run"]', 'Edit the command new worktrees run'));
     const field = (await there('[data-run-command]')) as HTMLInputElement;
@@ -346,13 +423,21 @@ describe('the Trust card and the browser profile', () => {
     const folder = await there('[data-foreign-folder]');
     expect(folder.textContent).toContain('vendor\\billing-sdk');
     expect(folder.textContent).toContain('Owned by another Windows user, trusted');
+    const repos = vi.spyOn(projectRepos, 'load');
+    const setup = vi.spyOn(worktreeSetup, 'load');
     await click(button(folder, 'Remove'));
     await gone('[data-foreign-folder]');
+    // Git refuses the folder again: the cards above read what it still reads.
+    expect(repos).toHaveBeenCalledWith('atlas');
+    expect(setup).toHaveBeenCalledWith('atlas');
   });
 
   it('picks the profile of the project’s new tabs', async () => {
     const chosen = vi.spyOn(browser, 'setProjectProfile');
     const trigger = await there('[data-browser-profile-select="last"]');
+    // A group of its own, apart from the Git profile's.
+    const group = $('[data-settings-group="browser-profile"]');
+    expect(document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Browser');
     expect(trigger.textContent).toContain('Last used');
     expect(chosen).not.toHaveBeenCalled();
     await click(trigger);

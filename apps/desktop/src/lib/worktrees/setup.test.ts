@@ -81,6 +81,7 @@ describe('the store', () => {
     expect(await store.savePatterns('atlas', ['x'], VERSION)).toEqual({
       ok: false,
       code: 'conflict',
+      kind: 'refused',
       message: 'the file changed on disk',
     });
     expect(store.of('atlas')).toEqual(ATLAS);
@@ -96,7 +97,10 @@ describe('the store', () => {
       },
     });
     await store.load('atlas');
-    expect([store.failed.get('atlas'), store.of('atlas')]).toEqual(['no', undefined]);
+    expect([store.failed.get('atlas'), store.of('atlas')]).toEqual([
+      { code: 'unavailable', kind: 'platform', message: 'no' },
+      undefined,
+    ]);
     await store.retry('atlas');
     expect([store.failed.get('atlas'), store.of('atlas')]).toEqual([undefined, ATLAS]);
   });

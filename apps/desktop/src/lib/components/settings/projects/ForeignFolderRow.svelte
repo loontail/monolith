@@ -1,14 +1,17 @@
 <script lang="ts">
   // The folders of other Windows users the user let Monolith's git work in, in the Trust card of a
   // project's page (docs/design/redesign/git-profiles.md 2.5, git.md 6.12): one row each, with Remove,
-  // after which Monolith's git refuses the folder again. Nothing shows while there is none.
+  // after which Monolith's git refuses the folder again, so the page's other cards read what git
+  // still reads. Nothing shows while there is none.
   import { untrack } from 'svelte';
   import { Button, SettingRow } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
+  import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { pathKey } from '$lib/layout/strip';
+  import { worktreeSetup } from '$lib/stores';
   import RowState from '../RowState.svelte';
 
   let { project }: { project: ProjectItem } = $props();
@@ -57,6 +60,11 @@
     const done = await git.untrust(id, path);
     removing = null;
     if (!done) notRemoved = { path, reason: git.project(id).error?.message ?? '' };
+    else {
+      // A repository in that folder, or the project's own checkout, is not read any more.
+      void projectRepos.load(id);
+      void worktreeSetup.load(id);
+    }
     await read(id);
   }
 </script>

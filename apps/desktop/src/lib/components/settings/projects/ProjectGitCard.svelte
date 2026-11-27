@@ -10,12 +10,11 @@
   import ProfileSelect from '$lib/components/git-profiles/ProfileSelect.svelte';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles, projectRepos } from '$lib/git-profiles';
-  import type { CommandError } from '$lib/git-profiles/contract';
-  import { refusalText } from '$lib/git-profiles/model';
   import type { ListedRepo } from '$lib/git-profiles/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import RowState from '../RowState.svelte';
+  import { reason, refusal } from './words';
 
   let { project }: { project: ProjectItem } = $props();
   const t = i18n.t;
@@ -31,19 +30,13 @@
   /** Names two repositories share: their rows say where each is. */
   let shared = $derived(repos.map((repo) => repo.name).filter((name, i, all) => all.indexOf(name) !== i));
 
-  /** Why, in the words of 6.19 where it has them, else the first line of the core's own as a sentence. */
-  function reason(error: CommandError): string {
-    const text = visibleText(refusalText(t, error));
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
   /** The row's second line: why git cannot read it, why the last pick was not written, or where it is. */
   function detailOf(repo: ListedRepo, single: boolean): { detail?: string; detailTone?: 'error' } {
-    if (repo.error) return { detail: reason(repo.error), detailTone: 'error' };
+    if (repo.error) return { detail: reason(t, repo.error), detailTone: 'error' };
     const failed = gitProfiles.pickFailed.get(repo.id);
     if (failed)
       return {
-        detail: t('gitProfiles.picker.failed', { message: visibleText(refusalText(t, failed.error)) }),
+        detail: t('gitProfiles.picker.failed', { message: refusal(t, failed.error) }),
         detailTone: 'error',
       };
     if (!single && shared.includes(repo.name)) return { detail: visibleText(repo.rel.replaceAll('/', '\\')) };
@@ -65,7 +58,7 @@
     <RowState
       label={t('settings.projects.git.repositories')}
       row="git-profile"
-      failed={reason(known.error)}
+      failed={reason(t, known.error)}
       onretry={() => void projectRepos.retry(project.id)}
     />
   {:else if repos.length === 0}

@@ -161,6 +161,7 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.projects.foreign.list': 'Folders of other Windows users',
   'settings.projects.foreign.remove': 'Remove',
   'settings.projects.foreign.removeNamed': 'Remove the trust of {path}',
+  'settings.projects.browserGroup': 'Browser',
   'settings.projects.browser': 'Browser profile',
   'settings.projects.browser.lastUsed': 'Last used',
   'settings.projects.browser.pick': 'Browser profile: {label}',

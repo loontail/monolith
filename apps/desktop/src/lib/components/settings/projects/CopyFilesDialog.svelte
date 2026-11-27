@@ -9,7 +9,8 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectWorktree } from '$lib/ipc/client';
   import { worktreeSetup } from '$lib/stores';
-  import { MAX_PATTERNS, patternProblem, patternsOf } from '$lib/worktrees/setup.svelte';
+  import { MAX_PATTERNS, patternProblem, patternsOf, type SetupError } from '$lib/worktrees/setup.svelte';
+  import { refusal } from './words';
 
   interface Props {
     open: boolean;
@@ -56,10 +57,10 @@
   });
   let error = $derived(refused ?? problem);
 
-  /** What the core's refusal says, by its code (the message is the pattern it names). */
-  function words(code: string | null, message: string): string {
-    const pattern = visibleText(message);
-    switch (code) {
+  /** What the core's refusal says, by its code (a pattern's refusal names the pattern). */
+  function words(error: SetupError): string {
+    const pattern = visibleText(error.message);
+    switch (error.code) {
       case 'notRelative':
         return t('settings.projects.copy.notRelative', { pattern });
       case 'protectedName':
@@ -69,7 +70,7 @@
       case 'tooManyPatterns':
         return t('settings.projects.copy.tooMany', { count: MAX_PATTERNS });
       default:
-        return t('settings.projects.copy.failed', { reason: pattern });
+        return t('settings.projects.copy.failed', { reason: refusal(t, error) });
     }
   }
 
@@ -81,7 +82,7 @@
     busy = false;
     if (saved.ok) onclose();
     else if (saved.code === 'conflict') changed = true;
-    else refused = words(saved.code, saved.message);
+    else refused = words(saved);
   }
 
   /** "Use the new file": the field takes what is on disk now. */
@@ -120,10 +121,12 @@
 
 <Dialog {open} title={t('settings.projects.worktree.copy')} size="lg" {busy} onclose={() => onclose()}>
   <form id={form} class="grid gap-1.5" onsubmit={submit} novalidate>
+    <!-- Five lines, growing to ten, then it scrolls itself: what is under it stays in view. -->
     <Textarea
       bind:value={() => text, (next) => ((text = next), (refused = null))}
       mono
       rows={5}
+      maxRows={10}
       spellcheck={false}
       invalid={error !== null}
       aria-label={t('settings.projects.worktree.copy')}

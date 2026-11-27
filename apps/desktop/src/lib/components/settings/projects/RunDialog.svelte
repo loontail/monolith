@@ -3,11 +3,11 @@
   // runs in a terminal tab, after the worktree's own trust. Monolith keeps it; the repository never
   // sets it, and this dialog's Save is the only way it changes. An empty line is none.
   import { Button, Dialog, Input } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import { worktreeSetup } from '$lib/stores';
   import { commandProblem, MAX_COMMAND } from '$lib/worktrees/setup.svelte';
+  import { refusal } from './words';
 
   interface Props {
     open: boolean;
@@ -50,7 +50,7 @@
       refused =
         saved.code === 'commandInvalid'
           ? t('settings.projects.run.invalid', { count: MAX_COMMAND })
-          : t('settings.projects.copy.failed', { reason: visibleText(saved.message) });
+          : t('settings.projects.copy.failed', { reason: refusal(t, saved) });
   }
 </script>
 

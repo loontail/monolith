@@ -765,8 +765,17 @@ export const scenes = {
     await openSelect(p);
   }),
   "sproj-worktree-none": mock(`${PROJECTS},worktree-setup-none`, projectReady),
-  "sproj-worktree-loading": mock(`${PROJECTS},worktree-setup-slow`, (p) =>
-    pause(p, 900),
+  "sproj-worktree-loading": mock(
+    `${PROJECTS},worktree-setup-slow`,
+    async (p) => {
+      await pause(p, 900);
+      // A card that may not be there takes no room while it is read.
+      await expectThat(
+        p,
+        "New worktree waits without room",
+        () => document.querySelector('[data-settings-group="worktree"]') === null,
+      );
+    },
   ),
   "sproj-profiles-waiting": mock(`${PROJECTS},git-profiles-slow`, async (p) => {
     await page(p)
