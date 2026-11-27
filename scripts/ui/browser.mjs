@@ -787,6 +787,8 @@ export const scenes = {
       ),
       true,
     );
+    // An error notice, not an info's check mark that goes by itself.
+    same('its role', await page.locator('[data-overlay="notice"]').first().getAttribute('role'), 'alert');
   }),
   // A move by the keys that cannot be stored: the row goes back, says why, and keeps the focus.
   'browser-profiles-refused-move': checked(

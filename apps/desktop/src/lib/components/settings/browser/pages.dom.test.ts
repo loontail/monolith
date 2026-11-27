@@ -357,8 +357,9 @@ describe('Settings › Browser profiles', () => {
     expect(calls).toEqual(['remove w']);
     expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['p']);
     expect(all('[data-browser-profiles] [role="alert"]')).toEqual([]);
-    expect(notices.items.map((n) => n.text)).toEqual([
-      'Some files are still held. They go when Monolith starts again.',
+    // An error notice: it stays until it is closed, and is not drawn as a success.
+    expect(notices.items.map((n) => [n.kind, n.text])).toEqual([
+      ['error', 'Some files are still held. They go when Monolith starts again.'],
     ]);
   });
 
