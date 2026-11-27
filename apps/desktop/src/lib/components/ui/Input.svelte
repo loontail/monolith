@@ -12,9 +12,10 @@
         sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base',
         xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row',
       },
+      // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {
-        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent',
-        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent has-[input:focus]:border-b-fg',
+        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
+        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent has-[input:focus]:border-b-fg forced-colors:border-[Canvas]',
       },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {

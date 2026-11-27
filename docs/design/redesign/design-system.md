@@ -301,7 +301,7 @@ Motion: colours 120 ms, overlays in 120 ms (fade and scale from .98) and out 80 
 - Cursor: default on controls, `text` in fields, `pointer` only on links inside text.
 - Targets: at least 24 x 24; the 20 px tab close has a 24 px hit area (`::after` inset -2 px).
 - `prefers-contrast: more`: `--line` #4d4d4d / #8d98a3, `--line-strong` and `--edge` #8a8a8a / #5f6a75, `--fg-muted` and `--fg-faint` one step up (#c8c8c8, #a8a8a8 / #343c44, #404a54).
-- `forced-colors: active`: marks, avatars, rings, bars, lanes get `forced-color-adjust: none`; selected rows get a 1 px `Highlight` outline; focus outline `CanvasText`.
+- `forced-colors: active`: marks, avatars, rings, bars and the pictures of a theme (`data-picture`, Appearance) get `forced-color-adjust: none`; the graph's lanes are drawn in `CanvasText`, where their places tell them apart; selected rows get a 1 px `Highlight` outline; focus outline `CanvasText`; the browser's address shows the field's own text in place of its drawing of it.
 - Every control has a name; a mark has `role="img"` and a name; colour is never the only carrier (dot + position + name; status letter; `+`/`−`).
 - Esc layers, top first: menu or popover, dialog, settings window, panel, composer list. Below that Esc does nothing: Stop is a button and Ctrl+. (chat.md H10). Overlays, pick lists and decision cards carry `data-own-esc`, so Esc in them never reaches the chat.
 
