@@ -196,8 +196,11 @@ export interface SelectProps<V extends string> extends RootButton {
   tone?: 'attention';
   /** What the menu says when there is nothing to choose. */
   empty?: string;
-  /** The button's width in px, where there is room. */
-  width?: number;
+  /**
+   * The button's width in px, where there is room; `full`: the width and height of a field, in a
+   * form's row.
+   */
+  width?: number | 'full';
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -234,8 +237,12 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
-  /** Without a box. */
-  bare?: boolean;
+  /**
+   * Without a box: in a strip that is the field and shows its focus. `line`: without a box among
+   * other controls (a card's reason, a choice's own words), a line under the text while it has the
+   * focus.
+   */
+  bare?: boolean | 'line';
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -672,6 +679,12 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   busy?: boolean;
   /** How long the action must be on screen before it takes a click, ms. */
   settleMs?: number;
+  /**
+   * What the action applies to (a list that arrives or changes while it is open): a new value is a
+   * new question, and the action settles again before it takes a click. Null: nothing to apply to
+   * yet, the action is held.
+   */
+  settleOn?: string | null;
   children: Snippet;
   actions?: Snippet<[Gate]>;
   /** Left in the footer. */
