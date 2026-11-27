@@ -776,6 +776,27 @@ export const scenes = {
       true,
     );
   }),
+  // A move by the keys that cannot be stored: the row goes back, says why, and keeps the focus.
+  'browser-profiles-refused-move': checked(
+    'browser-profiles-refused-move',
+    'demo,open:m1,settings:browserProfiles,browser-refuse',
+    async (page) => {
+      await page.locator('[data-profile-handle="b2"]').focus();
+      await page.keyboard.press('ArrowUp');
+      await page.locator('[data-profile-row="b2"] [role="alert"]').waitFor();
+      await pause(page, 300);
+      same(
+        'the rows',
+        await page.locator('[data-profile-row]').evaluateAll((rows) => rows.map((r) => r.dataset.profileRow)),
+        ['b1', 'b2', 'b3'],
+      );
+      same(
+        'what has the focus',
+        await page.evaluate(() => document.activeElement?.getAttribute('data-profile-handle')),
+        'b2',
+      );
+    },
+  ),
   // While the status is read: a spinner in the place of each row's control, and bars in each list.
   'browser-settings-loading': checked(
     'browser-settings-loading',

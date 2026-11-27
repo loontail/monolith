@@ -180,6 +180,11 @@
     // A row that moves loses the focus.
     focus('handle', id);
     await stored;
+    await tick();
+    // Refused, it went back where it was, and lost it again; unless the user went elsewhere meanwhile.
+    const at = document.activeElement;
+    if ((at === null || at === document.body) && browser.profiles.some((p) => p.id === id))
+      focus('handle', id);
   }
 
   // ---- What cannot be undone ----
