@@ -11,6 +11,7 @@
   // (after a question), the paths, Show in Explorer, Add to message (the open chat's draft; nothing is
   // sent). Open tabs follow a rename or a move; clean tabs of deleted files close.
   import { tick, untrack } from 'svelte';
+  import { visibleText } from '$lib/cards/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     Button,
@@ -459,7 +460,7 @@
     const what = paths.map((p) => mention(mentionPath(joinPath(root.path, p), cwd))).join(' ');
     const draft = session.draft;
     sessions.editDraft(chat.session.id, `${draft.trim() ? draft.replace(/\s*$/u, ' ') : ''}${what} `);
-    notices.push('info', t('file.added', { text: what }));
+    notices.push('info', t('file.added', { text: visibleText(what) }));
   }
 
   // Delete: a question, then one Recycle Bin operation for all of them.
@@ -593,11 +594,19 @@
     refresh: () => tree.refresh(),
   });
 
+  // The question names what the rows show: a name's hidden characters as tokens.
   let deleteText = $derived(
     deleting?.length === 1
-      ? nameOf(deleting[0] ?? '')
+      ? visibleText(nameOf(deleting[0] ?? ''))
       : t('files.deleteMany', { count: deleting?.length ?? 0 }),
   );
+  let moveText = $derived.by(() => {
+    if (!moving) return '';
+    const folder = moving.folder ? visibleText(nameOf(moving.folder)) : t('files.rootFolder');
+    return moving.paths.length === 1
+      ? t('files.moveOne', { name: visibleText(nameOf(moving.paths[0] ?? '')), folder })
+      : t('files.moveMany', { count: moving.paths.length, folder });
+  });
 </script>
 
 {#snippet rowView(row: Row)}
@@ -761,17 +770,7 @@
 <ConfirmDialog
   open={moving !== null}
   title={t('files.moveTitle')}
-  text={moving
-    ? moving.paths.length === 1
-      ? t('files.moveOne', {
-          name: nameOf(moving.paths[0] ?? ''),
-          folder: moving.folder ? nameOf(moving.folder) : t('files.rootFolder'),
-        })
-      : t('files.moveMany', {
-          count: moving.paths.length,
-          folder: moving.folder ? nameOf(moving.folder) : t('files.rootFolder'),
-        })
-    : ''}
+  text={moveText}
   confirm={{ label: t('files.moveConfirm') }}
   onconfirm={() => void confirmMove()}
   oncancel={() => (moving = null)}

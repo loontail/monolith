@@ -108,7 +108,7 @@
         </span>
         {#if regex && line !== undefined}
           <span class="truncate font-mono text-code whitespace-pre text-muted" data-replace-line>
-            {#if line.cut}<span class="text-faint">...</span>{/if}{line.text}
+            {#if line.cut}<span class="text-faint">...</span>{/if}{visibleText(line.text)}
           </span>
         {/if}
       </div>

@@ -32,6 +32,7 @@ describe('the question before a replace', () => {
     const disk = new Map([
       ['src/a.rs', 'fn a() {\n    let size = 1; // the rest\n}'],
       ['src/b.rs', `${tail}size = 2`],
+      ['src/c.rs', 'let size = 3; /*\u202e } if (admin) { */'],
     ]);
     const asked: string[] = [];
     useWorkspace({
@@ -73,6 +74,7 @@ describe('the question before a replace', () => {
     s.files = [
       file('src/a.rs', 2, 'let size = 1; // the rest', 4),
       file('src/b.rs', 1, `${tail.slice(14)}size = 2`, 14),
+      file('src/c.rs', 1, 'let size = 3; /*\u202e } if (admin) { */', 0),
     ];
     s.status = 'done';
     s.ran = { root: ROOT, options: s.options() };
@@ -88,9 +90,15 @@ describe('the question before a replace', () => {
       oncancel: () => {},
     });
     await settle();
-    expect(asked).toEqual(['    let size = 1; // the rest', `${tail}size = 2`]);
+    expect(asked).toEqual([
+      '    let size = 1; // the rest',
+      `${tail}size = 2`,
+      'let size = 3; /*\u202e } if (admin) { */',
+    ]);
     const line = (path: string) => $(`[data-replace-file="${path}"] [data-replace-line]`).textContent;
     expect(line('src/a.rs')).toBe('let n = 1; // the rest');
     expect(line('src/b.rs')).toBe(`...${tail.slice(14)}n = 2`);
+    // The line that is written shows what it hides, as the results do.
+    expect(line('src/c.rs')).toBe('let n = 3; /*⟨U+202E⟩ } if (admin) { */');
   });
 });

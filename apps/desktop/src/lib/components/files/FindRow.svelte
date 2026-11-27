@@ -166,7 +166,7 @@
     <!-- Nothing between the parts: the line is drawn as it is (`whitespace-pre`). -->
     <span class="min-w-0 flex-1 truncate">
       {#if row.kind === 'context'}
-        {row.line.text}
+        {visibleText(row.line.text)}
       {:else}
         {@const parts = lineParts(
           row.line.preview,

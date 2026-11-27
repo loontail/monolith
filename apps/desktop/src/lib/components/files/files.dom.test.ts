@@ -89,6 +89,63 @@ describe('the tree by keys', () => {
   });
 });
 
+describe('the tree’s questions', () => {
+  const NAME = 'invoice\u202etxt.exe';
+  const SHOWN = 'invoice⟨U+202E⟩txt.exe';
+
+  function tree(): TreeState {
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => ({
+          status: 'ok',
+          data: {
+            entries: path === '' ? [entry('pay\u200bments', true), entry(NAME)] : [],
+            truncated: false,
+          },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    return tree;
+  }
+
+  const question = () => document.querySelector('[role="alertdialog"] p')?.textContent ?? null;
+
+  it('names in Delete what the row shows, its hidden characters as tokens', async () => {
+    tree();
+    await settle();
+    await click(`[data-file-row="${NAME}"]`);
+    await press('Delete');
+    expect(question()).toBe(SHOWN);
+  });
+
+  it('names in Move the file and the folder as their rows show them', async () => {
+    tree();
+    await settle();
+    const row = $(`[data-file-row="${NAME}"]`);
+    const folder = $('[data-file-row="pay\u200bments"]');
+    HTMLElement.prototype.setPointerCapture = () => undefined;
+    const from = document.elementsFromPoint;
+    document.elementsFromPoint = () => [folder];
+    try {
+      const pointer = (type: string, x: number) =>
+        row.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: x, pointerId: 1 }),
+        );
+      pointer('pointerdown', 0);
+      pointer('pointermove', 20);
+      pointer('pointerup', 20);
+      await settle();
+    } finally {
+      document.elementsFromPoint = from;
+    }
+    expect(question()).toBe(`${SHOWN} moves into pay⟨U+200B⟩ments.`);
+  });
+});
+
 function session(): FindSession {
   const s = new FindSession(ROOT.path, {
     api: {} as never,
@@ -211,15 +268,19 @@ describe('the results by the mouse and as they stream', () => {
     expect(text('[data-find-line="7"]')).toBe('...let size = 7;');
   });
 
-  it('shows what a file’s name or a found line hides as tokens', async () => {
+  it('shows what a file’s name, a found line or a line around it hides as tokens', async () => {
     const s = session();
     const hidden = { ...line(3), preview: 'let size = 1; /*\u202e } if (admin) { */' };
-    s.files = [{ ...found('src/invoice\u202etxt.rs', 0), lines: [hidden] }];
+    const around = { line: 4, text: 'let ok = 1; /*\u202e } if (admin) { */' };
+    s.files = [{ ...found('src/invoice\u202etxt.rs', 0), lines: [hidden], context: [around] }];
+    s.context = true;
+    s.ran = { root: ROOT, options: s.options() };
     results(s);
     await settle();
     expect($('[data-find-file="src/invoice\u202etxt.rs"]').textContent).toContain('invoice⟨U+202E⟩txt.rs');
-    const shown = $('[data-find-line="3"]').querySelector('span.flex-1')?.textContent;
-    expect(shown).toBe('let size = 1; /*⟨U+202E⟩ } if (admin) { */');
+    const text = (selector: string) => $(selector).querySelector('span.flex-1')?.textContent;
+    expect(text('[data-find-line="3"]')).toBe('let size = 1; /*⟨U+202E⟩ } if (admin) { */');
+    expect(text('[data-find-context="4"]')).toBe('let ok = 1; /*⟨U+202E⟩ } if (admin) { */');
   });
 
   it('keeps the row with the focus in place when a batch comes in above it at the top', async () => {
