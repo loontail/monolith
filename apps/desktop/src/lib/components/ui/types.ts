@@ -958,17 +958,12 @@ export interface NavRowProps extends Plain {
   selected?: boolean;
   /** Px from the row's left edge to its first thing. */
   indent?: number;
-  strong?: boolean;
-  disclosure?: 'open' | 'closed';
   tone?: 'nav' | 'muted' | 'faint' | 'error';
   why?: string;
   onclick: (event: MouseEvent) => void;
 }
 
-export interface MasterRowProps extends Omit<
-  NavRowProps,
-  'indent' | 'strong' | 'disclosure' | 'keys' | 'count'
-> {
+export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> {
   detail?: string;
   /** The last row, which adds one. */
   add?: boolean;

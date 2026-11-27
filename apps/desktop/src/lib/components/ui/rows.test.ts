@@ -333,12 +333,6 @@ describe('a place', () => {
     expect(html).toMatch(/aria-hidden="true"[^>]*>Ctrl K</);
   });
 
-  it('that folds says whether it is open; others say nothing', () => {
-    const at = (disclosure?: string) =>
-      tag(show(NavRow, { label: 'atlas', disclosure, onclick: nothing }))['aria-expanded'];
-    expect([at('open'), at('closed'), at()]).toEqual(['true', 'false', undefined]);
-  });
-
   it('counts only where there is something to count', () => {
     expect(text(show(NavRow, { label: 'Inbox', count: 2, onclick: nothing }))).toBe('Inbox 2');
     expect(text(show(NavRow, { label: 'Inbox', count: 0, onclick: nothing }))).toBe('Inbox');

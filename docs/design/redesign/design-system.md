@@ -554,7 +554,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 | `FileRow` | `status`, `name`, `path?`, `added?`, `removed?`, `binary?`, `selected?`, `action?: { label, icon, onclick }`, `onclick` | 38, padding 0 4 0 13, gap 4; `StatusLetter`, name base, path 12.5 `muted`, counts 12.5 tabular, icon button 30 |
 | `LogRow` | `time`, `kind`, `text`, `tone?` | grid 58 / 52 / 1fr, gap 8, padding 7 13, 12.5/1.45; only the text takes the tone |
 | `AddRow` | `label`, `onclick` | padding 11 14, gap 13, plus 17, `muted`, hover `hover` + `fg` |
-| `NavRow` | `icon?`, `mark?`, `leading?`, `label`, `trailing?`, `keys?`, `count?`, `selected?`, `indent?`, `strong?`, `onclick` | 30, padding 0 10, gap 9, radius 6, `nav`, icon 16 (15 in settings) `muted`; hover `hover` + `fg`; selected `selected` + `fg`, `aria-current` |
+| `NavRow` | `icon?`, `mark?`, `leading?`, `label`, `trailing?`, `keys?`, `count?`, `selected?`, `indent?`, `onclick` | 30, padding 0 10, gap 9, radius 6, `nav`, icon 16 (15 in settings) `muted`; hover `hover` + `fg`; selected `selected` + `fg`, `aria-current` |
 | `MasterRow` | as `NavRow` | 48 (add row 40), gap 11, mark 28 (folder 19); the settings lists |
 | `TreeRow` | `depth`, `kind`, `open?`, `name`, `status?`, `selected`, `focused`, `ignored?`, `edit?: Snippet` | 28, padding-left 8 + 15 per level, gap 9, 13; chevron 13, icon 15; name in the status colour; right: letter 13/600 for a file, dot 8 for a folder. `role="treeitem"` |
 
@@ -669,7 +669,7 @@ interface BarRowProps { name: string; percent: number | null; value: string; ton
 interface FileRowProps { status: 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | '?' | '!'; from?: string; name: string; path?: string; added?: number | null; removed?: number | null; binary?: boolean; selected?: boolean; action?: { label: string; icon: IconComponent; busy?: boolean; onclick: () => void }; onclick: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
 interface LogRowProps { time: string; kind: string; text: string | Snippet; tone?: Tone }
 interface AddRowProps { label: string; busy?: boolean; onclick: () => void }
-interface NavRowProps { icon?: IconComponent; mark?: MarkState; leading?: Snippet; label: string; trailing?: Snippet; keys?: string; count?: number; selected?: boolean; indent?: number; strong?: boolean; disclosure?: 'open' | 'closed'; tone?: 'nav' | 'muted' | 'faint' | 'error'; onclick: (e: MouseEvent) => void }
+interface NavRowProps { icon?: IconComponent; mark?: MarkState; leading?: Snippet; label: string; trailing?: Snippet; keys?: string; count?: number; selected?: boolean; indent?: number; tone?: 'nav' | 'muted' | 'faint' | 'error'; onclick: (e: MouseEvent) => void }
 interface TreeRowProps { depth: number; kind: 'folder' | 'file'; open?: boolean; name: string; status?: 'M' | 'A' | 'D' | 'R' | '!' | null; selected?: boolean; focused?: boolean; ignored?: boolean; dirty?: boolean; edit?: Snippet; trailing?: Snippet; onclick: (e: MouseEvent) => void; oncontextmenu?: (e: MouseEvent) => void }
 interface TreeLinesProps { level: number; bars: boolean[]; last: boolean }
 
@@ -700,7 +700,7 @@ interface SpinnerProps { size?: 9 | 12 | 16 | 22 }
 interface RadioProps<V> { value: V; detail?: string; disabled?: boolean; children: Snippet }
 interface FieldToggleProps { $pressed: boolean; label: string; text: string; keys?: readonly string[] }
 interface PickListProps { $value: string; label: string; highlight?: 'first' | 'none'; children: Snippet }
-interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'strong' | 'disclosure'> { detail?: string }
+interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> { detail?: string }
 interface DetailRowProps { children: Snippet }
 interface PanelBodyProps { children: Snippet; $ref?: HTMLElement }
 interface PageBodyProps extends PanelBodyProps { width: number }
@@ -738,7 +738,7 @@ Only what differs from the defaults above.
 
 | Screen | Primitives and values |
 |---|---|
-| `work` | side bar `NavRow`s (chat rows `indent` 30, `StateMark`, `AccountAvatar` 16; project rows strong, chevron 13, gap 9), `Bar chat`, `Button quiet sm` account chip (avatar 18, "9% left" `attention` tabular, chevron 13), `IconButton` dots, `PanelButton`s, `CardList` Working / Background / Finished with `ItemRow`, `KidRow`, hint "tokens" |
+| `work` | side bar `NavRow`s (chat rows `indent` 30, `StateMark`, `AccountAvatar` 16; project rows the shell's own, on `Pressable`: 600 `nav`, chevron 13 `muted`, gap 9), `Bar chat`, `Button quiet sm` account chip (avatar 18, "9% left" `attention` tabular, chevron 13), `IconButton` dots, `PanelButton`s, `CardList` Working / Background / Finished with `ItemRow`, `KidRow`, hint "tokens" |
 | `bare` | as `work`, divider before the panel buttons (margin-left 4, padding-left 10, margin-right -8) |
 | `plus` `plusg` `plusf` | `Popover list` 200 / 250 / 330, `Popover.Head`, `PickList`, `Menu.Add` "New file" |
 | `tabs` | window tabs (shell): 30, padding 0 11 (29 with the close mark), radius 6 |
