@@ -145,26 +145,46 @@ export function failureText(
   const code = failureCode(failure.code);
   const { subject, files, line } = failure;
   const detail = repo?.detail ?? null;
-  const branch = branchOf(op) ?? detail?.brief.head.branch ?? t('git.fail.theBranch');
+  // What is not known has words of its own, in lower case: a sentence that starts with one gets its
+  // capital at the end.
+  const used = new Set<string>();
+  const standIn = (key: MessageKey): string => {
+    const word = t(key);
+    used.add(word);
+    return word;
+  };
+  const branch = branchOf(op) ?? detail?.brief.head.branch ?? standIn('git.fail.theBranch');
   const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? op.onto : null;
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
-  return t(FAILURES[code].text, {
-    profile: detail?.identity.name || t('git.fail.thisProfile'),
-    host: subject ?? detail?.identity.remote?.host ?? t('git.fail.theHost'),
+  const remote = detail?.remotes.find((r) => r.name === (detail.push?.remote ?? detail.upstream?.remote));
+  const text = t(FAILURES[code].text, {
+    profile: detail?.identity.name || standIn('git.fail.thisProfile'),
+    host:
+      subject ??
+      detail?.identity.remote?.host ??
+      remote?.host ??
+      detail?.remotes[0]?.host ??
+      standIn('git.fail.theHost'),
     remote:
-      detail?.push?.remote ?? detail?.upstream?.remote ?? detail?.remotes[0]?.name ?? t('git.fail.theRemote'),
-    upstream: detail?.push?.name ?? detail?.upstream?.name ?? t('git.fail.theRemote'),
+      detail?.push?.remote ??
+      detail?.upstream?.remote ??
+      detail?.remotes[0]?.name ??
+      standIn('git.fail.theRemote'),
+    upstream: detail?.push?.name ?? detail?.upstream?.name ?? standIn('git.fail.theRemote'),
     reason: subject ?? line,
     repo: repo?.view.name ?? '',
     hook: subject ?? '',
     branch,
     name: subject ? last(subject) : '',
-    file: files[0] ?? subject ?? t('git.fail.aFile'),
+    file: files[0] ?? subject ?? standIn('git.fail.aFile'),
     a: branch,
-    b: merged ?? detail?.upstream?.name ?? t('git.fail.theBranch'),
+    b: merged ?? detail?.upstream?.name ?? standIn('git.fail.theBranch'),
   });
+  return [...used].some((word) => text.startsWith(word))
+    ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1)
+    : text;
 }
 
 // ---- What runs ----

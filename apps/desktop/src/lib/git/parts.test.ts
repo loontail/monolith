@@ -7,7 +7,7 @@ import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
-import { change, refsView, repoBrief, repoDetail } from './fake';
+import { change, refsView, repoBrief, repoDetail, repoIdentity, repoView } from './fake';
 import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
@@ -250,6 +250,29 @@ describe('the words of Git (5.6)', () => {
     expect(failureCode('gitBusy')).toBe('indexLocked');
     expect(failureCode('somethingNew')).toBe('failed');
     expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
+  });
+
+  it('names the remote’s host, and words what is not known as a sentence would', () => {
+    const view = repoView();
+    const remote = { pushAddress: null, kind: null, hostId: null, web: null };
+    const signedOut = repoDetail({
+      identity: repoIdentity({ name: 'Sam Reed' }),
+      remotes: [
+        { ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' },
+      ],
+    });
+    expect(failureText(fail('authNeeded'), { op: 'push' }, { view, detail: signedOut })).toBe(
+      'Sam Reed is not signed in to git.corp.example.',
+    );
+    const nothing = repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) });
+    expect(failureText(fail('authNeeded'), { op: 'push' }, { view, detail: nothing })).toBe(
+      'Sam Reed is not signed in to the host.',
+    );
+    expect(failureText(fail('authDenied'), { op: 'push' }, { view, detail: nothing })).toBe(
+      'The host did not accept the sign-in of Sam Reed.',
+    );
+    const origin = repoDetail({ remotes: [{ ...remote, name: 'origin', address: 'x', host: null }] });
+    expect(failureText(fail('repoNotFound'), { op: 'push' }, { view, detail: origin })).toMatch(/^origin /u);
   });
 
   it('says what runs for every operation, without a hole', () => {
