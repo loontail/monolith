@@ -14,6 +14,7 @@ import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
 import GitDialogs from '../git/dialogs/GitDialogs.svelte';
 import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
+import NewProfileDialog from '../git-profiles/NewProfileDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
@@ -41,6 +42,8 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'git', component: GitDialogs },
+  // Over Settings › Git profiles and over Clone, whose profile it becomes.
+  { id: 'new-git-profile', component: NewProfileDialog },
   { id: 'trust', component: TrustDialog },
   { id: 'delete-chat', component: DeleteChatDialog },
   { id: 'chat-work', component: ChatWorkDialog },
