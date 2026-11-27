@@ -42,9 +42,9 @@
   >
     <StatusLetter {status} {from} to={name} />
     <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
-      <!-- The folder gives way before the name does. -->
-      <span class="min-w-0 truncate" use:fullText>{name}</span>
-      {#if path}<span class="min-w-0 shrink-[999] truncate text-label text-muted" use:fullText>
+      <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
+      <span class="min-w-0 flex-[0_1_auto] truncate" use:fullText>{name}</span>
+      {#if path}<span class="min-w-0 flex-[1_1_0%] truncate text-label text-muted" use:fullText>
           {path}
         </span>{/if}
     </span>
