@@ -12,7 +12,8 @@
 <script lang="ts">
   // What a Read showed (W3-06b): the excerpt with the file's own line numbers and syntax colours. The
   // file's name opens it at the first line shown.
-  import { Pressable, scrollStop } from '$lib/components/ui';
+  import { tick } from 'svelte';
+  import { focusInstead, Pressable, scrollStop } from '$lib/components/ui';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
@@ -26,6 +27,14 @@
   let lines = $derived(readExcerpt(text));
   let all = $state(false);
   let shown = $derived(all ? lines : lines.slice(0, EXCERPT_LINES));
+  let excerptBox = $state<HTMLElement | null>(null);
+
+  /** "Show all" goes, and the keys go to the lines it opened. */
+  async function showAll(): Promise<void> {
+    all = true;
+    await tick();
+    focusInstead(excerptBox);
+  }
   let first = $derived(lines[0]?.n ?? facts.start ?? 1);
   let runs = $state.raw<Run[][] | null>(null);
 
@@ -65,6 +74,7 @@
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
   <div
+    bind:this={excerptBox}
     class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
     {@attach scrollStop}
   >
@@ -84,7 +94,8 @@
     <Pressable
       inset
       class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
-      onclick={() => (all = true)}
+      onclick={showAll}
+      data-show-all
     >
       {t('ui.showAll')}
     </Pressable>

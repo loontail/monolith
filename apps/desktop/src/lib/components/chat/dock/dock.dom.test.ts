@@ -3,10 +3,11 @@
 // from nowhere, and gives it back to the composer after the answer.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatEvent } from '$lib/chat/events';
 import { cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
 import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
-import type { Result } from '$lib/runtime/types';
+import type { Result, SessionEvent } from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
@@ -158,5 +159,91 @@ describe('a card and the composer', { timeout: 20_000 }, () => {
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
+  });
+});
+
+/**
+ * The webview (Chromium) fires `blur` and `focusout` on the focused element while it is taken out of
+ * the page, still connected; happy-dom fires none. Until `restore()`, removals here do it too.
+ */
+function blurOnRemove(): { restore: () => void } {
+  const remove = Element.prototype.remove;
+  Element.prototype.remove = function (this: Element) {
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && this.contains(at)) {
+      at.dispatchEvent(new FocusEvent('blur'));
+      at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
+    remove.call(this);
+  };
+  return { restore: () => (Element.prototype.remove = remove) };
+}
+
+describe('Stop', () => {
+  it.each([
+    ['without a blur', false],
+    ['with the blur the webview fires', true],
+  ])('gives its focus to the box when it goes with the turn it stopped (%s)', async (_, blurs) => {
+    const removal = blurs ? blurOnRemove() : null;
+    try {
+      const session = new LiveSession('s1', (run) => run());
+      sessions.live.set('s1', session);
+      session.running = true;
+      session.state = 'working';
+      const item = app.chat('s1');
+      if (!item) throw new Error('no chat');
+      show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+      await settle();
+      const stop = document.querySelector<HTMLElement>('[data-stop]');
+      if (!stop) throw new Error('no Stop');
+      stop.focus();
+      // The turn ended: Stop leaves, and the keys do not fall to the page.
+      session.state = 'idle';
+      await wait(50);
+      expect(document.querySelector('[data-stop]')).toBeNull();
+      expect(document.activeElement).toBe(composer());
+    } finally {
+      removal?.restore();
+    }
+  });
+});
+
+describe('the queue (2.11)', () => {
+  const prompt = (seq: number, text: string, itemId: string, queued: boolean) =>
+    chatEvent({
+      seq,
+      ts: seq * 1000,
+      sessionId: 's1',
+      turnId: null,
+      itemId,
+      kind: { type: 'other', value: 'userPrompt' } as SessionEvent['kind'],
+      payload: { text, attachments: [], queued },
+      source: 'app',
+      raw: null,
+    });
+
+  it('gives a queued message its buttons once the runtime confirmed it', async () => {
+    const session = new LiveSession('s1', (run) => run());
+    sessions.live.set('s1', session);
+    session.running = true;
+    session.state = 'working';
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const first = prompt(1, 'go on', 'u1', false);
+    if (first) session.timeline.apply([first]);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    // Sent while the turn runs: the row shows at once and waits for the runtime.
+    session.timeline.addLocal('and then this', [], Date.now(), true);
+    await settle();
+    const row = () => document.querySelector('[data-queue-row]');
+    expect(row()?.textContent).toContain('and then this');
+    expect(row()?.querySelector('[data-queue-edit]')).toBeNull();
+    // Its `userPrompt` came: Send now, Edit and Remove act on it.
+    const confirmed = prompt(2, 'and then this', 'u2', true);
+    if (confirmed) session.timeline.apply([confirmed]);
+    await settle();
+    expect(row()?.querySelector('[data-queue-send]')).not.toBeNull();
+    expect(row()?.querySelector('[data-queue-edit]')).not.toBeNull();
+    expect(row()?.querySelector('[data-queue-remove]')).not.toBeNull();
   });
 });

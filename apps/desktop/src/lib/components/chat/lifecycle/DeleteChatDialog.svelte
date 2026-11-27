@@ -5,6 +5,7 @@
   import { ConfirmDialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions } from '$lib/stores';
+  import { focusAfterLeaving } from '../focus';
 
   const t = i18n.t;
   let prompt = $derived(chatActions.deleting);
@@ -15,7 +16,7 @@
   title={t('lifecycle.delete.title')}
   text={t('lifecycle.delete.text', { agent: t('line.agent') })}
   confirm={{ label: t('lifecycle.delete.confirm'), danger: true, busy: prompt?.busy === true }}
-  onconfirm={() => void chatActions.confirmDelete()}
+  onconfirm={() => void chatActions.confirmDelete().then((done) => done && focusAfterLeaving())}
   oncancel={() => chatActions.cancelDelete()}
 >
   {#if prompt?.error}

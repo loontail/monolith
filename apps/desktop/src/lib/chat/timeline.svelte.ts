@@ -60,7 +60,11 @@ export class UserItem {
   cancelled = $state(false);
   /** Take back or Send now is on its way for it (W3-08): its buttons wait. */
   withdrawing = $state<'takeBack' | 'sendNow' | null>(null);
-  itemId: string | null = null;
+  /**
+   * The runtime's id of its `userPrompt`, once known. State: a queued message's buttons wait for
+   * it, and a view that read it while it was null must see it come.
+   */
+  itemId = $state<string | null>(null);
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
     this.key = key;
@@ -552,6 +556,8 @@ export class ChatTimeline {
   /** The running process came as far as its first init. */
   #initialized = false;
   #lastMove: AccountMoveItem | null = null;
+  /** A Send now message that came while a turn ran: that turn may stop for it. */
+  #sentNow: UserItem | null = null;
 
   constructor(schedule: Schedule = defaultSchedule) {
     this.#schedule = schedule;
@@ -727,12 +733,18 @@ export class ChatTimeline {
     return this.#todosTurn >= this.#ended - 1;
   }
 
-  /** What ends the turn that runs, at its place in the conversation. */
-  #end(item: TurnEndItem): void {
+  /** What ends the turn that runs, at its place in the conversation (or before `before`). */
+  #end(item: TurnEndItem, before?: ChatItem): void {
     item.turn = this.#turns;
     item.edits = this.edits.filter((edit) => edit.turn === this.#turns);
     this.#ends.set(item.turn, item);
-    this.#append(null, item);
+    if (!before) {
+      this.#append(null, item);
+      return;
+    }
+    this.#root.splice(this.#root.indexOf(before), 0, item);
+    this.#byKey.set(item.key, item);
+    this.#dirty.add(null);
   }
 
   /** The turn ended: messages that waited for it join the transcript (they come next). */
@@ -763,6 +775,7 @@ export class ChatTimeline {
     const waiting = local !== undefined && this.#queued.includes(local);
     // Queued behind a running turn: that turn's text keeps streaming above it (CU-06).
     const queued = e.queued && this.turnOpen && (local === undefined || waiting);
+    const running = this.turnOpen;
     if (!queued) this.#finishStreaming();
     if (local) {
       local.pending = false;
@@ -792,6 +805,7 @@ export class ChatTimeline {
       } else this.#append(null, item);
     }
     if (queued) return;
+    this.#sentNow = e.now && running ? (local ?? this.#byItemId.get(e.itemId ?? '') ?? null) : null;
     this.#beginTurn(e.ts);
   }
 
@@ -1117,6 +1131,23 @@ export class ChatTimeline {
         this.#finishStreaming();
         this.#settleRunning('failed', true);
         const key = `turn:${e.seq || e.ts}`;
+        const now = e.interrupted && e.sendNow ? this.#sentNow : null;
+        this.#sentNow = null;
+        if (now && this.#root.includes(now)) {
+          // The CLI stopped this turn to read a Send now message it had not read in it (the
+          // runtime's `sendNow`), which stands after it already: what the turn said after it (a cut
+          // text the CLI stored on stopping) and the turn's line go before that message, and the
+          // message's own turn runs on.
+          const at = this.#root.indexOf(now);
+          const late = this.#root.splice(at + 1);
+          this.#root.splice(at, 0, ...late);
+          this.#end(new StoppedItem(key, e.ts, e.origin), now);
+          this.#totals(e.modelUsage, true);
+          this.#lastStep = e.ts;
+          this.#turns += 1;
+          this.#ended = this.#turns;
+          break;
+        }
         this.#end(
           e.interrupted
             ? new StoppedItem(key, e.ts, e.origin)

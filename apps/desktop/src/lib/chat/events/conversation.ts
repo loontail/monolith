@@ -60,6 +60,8 @@ export type ConversationEvent =
       attachments: MessageAttachment[];
       /** Sent while a turn ran or a card was open: the CLI takes it after its current step. */
       queued: boolean;
+      /** Send now wrote it (`priority: "now"`): the CLI reads it in the running turn or stops that turn for it. */
+      now: boolean;
     }
   /** A message another session or a channel put into the conversation (`origin`). */
   | { type: 'injected'; text: string; origin: string | null }
@@ -128,6 +130,8 @@ export type ConversationEvent =
       modelUsage: ModelUsage[] | null;
       queuedTurns: number;
       origin: TurnOrigin | null;
+      /** The CLI stopped it to read a Send now message (`sendNow`). */
+      sendNow: boolean;
     }
   | {
       /**
@@ -242,6 +246,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     text: text(p.text),
     attachments: attachments(p.attachments, event.sessionId),
     queued: p.queued === true,
+    now: p.priority === 'now',
   }),
   userMessage: ({ p, base, parent }) => {
     const message = text(p.text);
@@ -302,6 +307,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     modelUsage: modelUsageOf(p.modelUsage),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),
+    sendNow: p.sendNow === true,
   }),
   notification: ({ p, base }) => {
     const message = text(p.message).trim();

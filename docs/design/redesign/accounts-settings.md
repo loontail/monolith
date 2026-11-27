@@ -256,7 +256,7 @@ type LimitState =
 | any account, signed out or another person | "Signed out" | the sign-in dialog of that account, then back to the menu |
 | program missing or too old | "Codex is not installed" / "… is too old" | Settings › About |
 | being linked or checked | spinner 12, "Signing in" | brings the dialog back |
-| switched off for this organization | "Off for Claude Work chats" `textMuted`, dimmed | Settings at the switch |
+| switched off for this organization | "Off for Claude Work chats" `textMuted`, dimmed (its words muted, not faded: it still acts, so it keeps its contrast) | Settings at the switch |
 | busy chat | the label reads "Continue in, after this answer"; rows that continue in place are disabled, hand-off rows stay usable | - |
 | nothing saved by the CLI any more | "New chat with a summary" | hand-off dialog, same provider |
 

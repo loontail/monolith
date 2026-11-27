@@ -52,9 +52,38 @@ pub(super) struct QueueState {
     /// Messages the last result said wait for turns of their own (`queued_turn_count`),
     /// until a turn shows activity again. Taking back the last one ends the work.
     pub(super) waiting: u64,
-    /// A Send now went out during the running turn: if that turn then fails, the CLI
-    /// interrupted it to read the message.
-    pub(super) sent_now: bool,
+    /// The uuid of a Send now message written during the running turn that the CLI has not
+    /// read in it: if that turn then ends aborted, the CLI interrupted it to read the message.
+    pub(super) sent_now: Option<String>,
+}
+
+impl QueueState {
+    /// `command_lifecycle started` for `uuid`: a Send now message the CLI reads within the
+    /// running turn (it moved that turn's work to the background) stopped nothing.
+    pub(super) fn started(&mut self, uuid: &str) {
+        if self.sent_now.as_deref() == Some(uuid) {
+            self.sent_now = None;
+        }
+    }
+
+    /// A turn's result: `waiting` is what the CLI still holds. Returns whether it was the
+    /// CLI's interrupt for a Send now: that message was written during the turn and neither
+    /// started in it nor answered by it (`answered`, the result's message uuids).
+    pub(super) fn on_result(&mut self, queued: u64, answered: &[String]) -> bool {
+        self.waiting = queued;
+        self.sent_now.take().is_some_and(|uuid| !answered.contains(&uuid))
+    }
+}
+
+/// The `turnFailed` of a turn the CLI stopped to read a Send now message gets `sendNow`.
+/// Only an abort (`interrupted`, from the result's `terminal_reason`) is that interrupt: a
+/// turn that failed of something else (a limit, an API error) keeps its cause and limit.
+pub(super) fn mark_send_now(events: &mut [Event]) {
+    for e in events.iter_mut().filter(|e| e.kind == EventKind::TurnFailed) {
+        if e.payload["interrupted"] == true {
+            e.payload["sendNow"] = Value::Bool(true);
+        }
+    }
 }
 
 /// The `messagesCancelled` event of a withdrawn message (W2-04's event, with a reason).
@@ -89,21 +118,6 @@ impl ChatShared {
         if st.queue.waiting == 0 && st.turn_running {
             st.turn_running = false;
             self.refresh(st, out);
-        }
-    }
-
-    /// A turn's result (lifecycle `on_line`; W2-10 drops the answered messages from
-    /// `queued`): `waiting` is what the CLI still holds, and a failed turn after a Send now
-    /// was the CLI's interrupt for it.
-    pub(super) fn queue_on_result(&self, st: &mut ChatState, failed: bool, queued: u64, events: &mut [Event]) {
-        st.queue.waiting = queued;
-        let sent_now = std::mem::take(&mut st.queue.sent_now);
-        if !(failed && sent_now) {
-            return;
-        }
-        for e in events.iter_mut().filter(|e| e.kind == EventKind::TurnFailed) {
-            crate::stream::interrupted(&mut e.payload);
-            e.payload["sendNow"] = Value::Bool(true);
         }
     }
 }
@@ -166,7 +180,7 @@ impl ChatSession {
         {
             let mut st = lock(&self.shared.state);
             st.queue.waiting = st.queue.waiting.saturating_sub(1);
-            st.queue.sent_now = true;
+            st.queue.sent_now = Some(now_uuid.clone());
             st.turn_running = true;
             self.shared.refresh(&mut st, &mut out);
         }
@@ -179,7 +193,7 @@ impl ChatSession {
                 json!({ "code": "inputNotSent", "itemId": now_uuid, "message": "The message could not be sent: the process ended." }),
             )];
             let mut st = lock(&self.shared.state);
-            st.queue.sent_now = false;
+            st.queue.sent_now = None;
             self.shared.refresh(&mut st, &mut out);
             drop(st);
             self.shared.publish(out);
@@ -226,6 +240,46 @@ mod tests {
         assert!(checked_title("a\u{7}b").is_err());
         assert!(checked_title(&"x".repeat(201)).is_err());
         assert!(checked_title(&"x".repeat(200)).is_ok());
+    }
+
+    fn failed(payload: Value) -> Event {
+        app_event(&SessionId::new("s1"), EventKind::TurnFailed, payload)
+    }
+
+    #[test]
+    fn only_the_abort_of_a_turn_whose_send_now_waited_is_its_interrupt() {
+        let sent = || QueueState { waiting: 0, sent_now: Some("n1".into()) };
+        // Written during the turn, unread: the turn's end is the CLI's interrupt for it.
+        let mut q = sent();
+        assert!(q.on_result(0, &["u1".into()]));
+        assert_eq!(q.sent_now, None, "one result takes it");
+        assert!(!q.on_result(0, &[]), "the next turn is the message's own");
+        // Read within the running turn (its `started`, or the result answers it): nothing stopped.
+        let mut q = sent();
+        q.started("other");
+        assert_eq!(q.sent_now.as_deref(), Some("n1"), "another message's start says nothing");
+        q.started("n1");
+        assert!(!q.on_result(0, &["u1".into()]));
+        assert!(!sent().on_result(0, &["u1".into(), "n1".into()]));
+        let mut idle = QueueState { waiting: 3, sent_now: None };
+        assert!(!idle.on_result(1, &[]));
+        assert_eq!(idle.waiting, 1, "what the CLI still holds");
+    }
+
+    #[test]
+    fn send_now_marks_an_abort_and_keeps_a_failure_as_it_is() {
+        let limit = json!({ "kind": "session", "resetsAt": 1 });
+        let mut events = vec![
+            failed(json!({ "subtype": "error_during_execution", "interrupted": true })),
+            failed(json!({ "subtype": "api_error", "cause": "limit", "limit": limit })),
+        ];
+        mark_send_now(&mut events);
+        assert_eq!(events[0].payload["sendNow"], true);
+        assert_eq!(
+            events[1].payload,
+            json!({ "subtype": "api_error", "cause": "limit", "limit": limit }),
+            "a limit stays a limit: no sendNow, its cause and limit kept"
+        );
     }
 
     #[test]

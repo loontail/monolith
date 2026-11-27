@@ -169,9 +169,10 @@
   });
 </script>
 
-{#snippet side(view: ProfileView)}
+<!-- `words`: the source keeps its own width up to 45 %, so a long target is cut first. -->
+{#snippet side(view: ProfileView, words: string)}
   <AccountMark account={view} size={34} />
-  <span class="grid min-w-0">
+  <span class={['grid', words]}>
     <span class="truncate">{view.profile.label}</span>
     {#if view.plan}<span class="truncate text-muted">{view.plan.label}</span>{/if}
   </span>
@@ -187,10 +188,13 @@
   data-continue-dialog={asked?.target}
 >
   {#if from && to}
-    <div class="flex items-center gap-[13px] rounded-md border border-line px-4 py-[13px]" data-continue-move>
-      {@render side(from)}
+    <div
+      class="flex items-center gap-[13px] rounded-md border border-line px-4 py-[13px] leading-snug"
+      data-continue-move
+    >
+      {@render side(from, 'max-w-[45%] min-w-0 shrink-0')}
       <ArrowRight size={20} class="mx-2.5 shrink-0 text-muted" />
-      {@render side(to)}
+      {@render side(to, 'min-w-0')}
     </div>
   {/if}
   {#if !ready}

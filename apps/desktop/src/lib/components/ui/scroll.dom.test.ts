@@ -42,4 +42,19 @@ describe('a region that scrolls', () => {
     if (typeof off === 'function') off();
     expect(el.getAttribute('tabindex')).toBe('-1');
   });
+
+  it('is a tab stop again when a focus given for once goes (focusInstead)', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const off = scrollStop(el);
+    el.tabIndex = -1;
+    over = 300;
+    el.append(document.createElement('p'));
+    await settle();
+    expect(el.getAttribute('tabindex')).toBe('-1');
+    el.removeAttribute('tabindex');
+    await settle();
+    expect(el.getAttribute('tabindex')).toBe('0');
+    if (typeof off === 'function') off();
+  });
 });

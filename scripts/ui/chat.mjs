@@ -258,6 +258,44 @@ export const scenes = {
     await page.getByRole('button', { name: 'To the end' }).click();
     await pause(page, 600);
   }),
+  // "To the end" goes once the end shows: pressed with Enter, it leaves the keys in the conversation.
+  'chat-to-end-keys': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    const log = page.locator(LOG);
+    const box = await log.boundingBox();
+    if (!box) throw new Error('no conversation');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -1500);
+    const button = page.getByRole('button', { name: 'To the end' });
+    await button.waitFor();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await button.waitFor({ state: 'detached' });
+    await pause(page, 300);
+    const at = await page.evaluate(() => document.activeElement?.getAttribute('role') ?? 'the page');
+    if (at !== 'log') throw new Error(`the focus went to ${at}, not the conversation`);
+  }),
+  // "Show all" under a long message goes with its click: the keys go to the message it opened.
+  'chat-show-all-keys': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('textarea[aria-label="Message"]').click();
+    for (let i = 1; i <= 16; i++) {
+      await page.keyboard.type(`Line ${i} of a long message`);
+      if (i < 16) await page.keyboard.press('Shift+Enter');
+    }
+    await page.keyboard.press('Enter');
+    const more = page.locator('[data-user-message] [data-show-all]').last();
+    await more.waitFor();
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await more.waitFor({ state: 'detached' });
+    await pause(page, 300);
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.hasAttribute('data-message') ? el.textContent?.includes('Line 16') : (el?.tagName ?? 'the page');
+    });
+    if (at !== true) throw new Error(`the focus went to ${at}, not the message`);
+  }),
   // The view is the user's (2.20): the wheel, the scrollbar and the keys move it, and it stays where
   // it was left while the rows that come into view are measured. Alt+Up and Alt+Down go from message
   // to message, answers among them, and bring each into view; Shift+F10 opens the focused one's menu.
@@ -391,10 +429,15 @@ export const scenes = {
   // An archived chat opened from Search: the bar in place of the composer.
   'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
   'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
+  // Its notice in the side bar's foot: "Exported" whole on its line, Show in Explorer under it.
   'chat-export': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await chatMenuItem(page, /^Export/);
     await pause(page, 900);
+    const lines = await page
+      .locator('[data-notice] [data-notice-text]')
+      .evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    if (lines !== 1) throw new Error(`"Exported" takes ${lines} lines`);
   }),
   'chat-delete': mock('demo,archived,open:m3', async (page) => {
     await pause(page, 600);

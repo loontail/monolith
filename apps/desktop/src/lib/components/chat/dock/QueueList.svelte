@@ -29,11 +29,28 @@
       removing = null;
     }
   }
+
+  // A row goes with the button that was pressed in it (Send now, Remove): the keys go to the box,
+  // where the next message is typed, not to the page.
+  let list = $state<HTMLElement | null>(null);
+  let pressed = false;
+  $effect(() => {
+    void queued;
+    if (!pressed) return;
+    const at = document.activeElement;
+    if (at !== null && at !== document.body) {
+      // Still on its button while the CLI answers; elsewhere, the user moved on.
+      if (!list?.contains(at)) pressed = false;
+      return;
+    }
+    pressed = false;
+    session.parts.view.focusBox(session.draft.length);
+  });
 </script>
 
 {#if queued.length > 0}
   <CardList aria-label={t('queue.title')}>
-    <div class="max-h-[147px] overflow-y-auto [&>*+*]:border-t" data-queue>
+    <div bind:this={list} class="max-h-[147px] overflow-y-auto [&>*+*]:border-t" data-queue>
       {#each queued as item (item.key)}
         {@const off = !sessions.available || item.withdrawing !== null}
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
@@ -49,7 +66,10 @@
                 busy={item.withdrawing === 'sendNow'}
                 disabled={off}
                 data-queue-send
-                onclick={() => void chatActions.sendNow(session.id, item)}
+                onclick={() => {
+                  pressed = true;
+                  void chatActions.sendNow(session.id, item);
+                }}
               />
               <IconButton
                 label={t('queue.edit')}
@@ -67,7 +87,10 @@
                 busy={item.withdrawing === 'takeBack' && removing === item.key}
                 disabled={off}
                 data-queue-remove
-                onclick={() => void remove(item)}
+                onclick={() => {
+                  pressed = true;
+                  void remove(item);
+                }}
               />
             </span>
           {/if}

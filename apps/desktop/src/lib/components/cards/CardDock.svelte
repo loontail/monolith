@@ -108,8 +108,18 @@
     return target.isContentEditable && (target.textContent ?? '') !== '';
   }
 
+  /**
+   * A control took the key. A choice's checkbox only keeps Enter from a form (it prevents the
+   * default and does nothing else with it): the card's keys still act on it.
+   */
+  function taken(event: KeyboardEvent): boolean {
+    if (!event.defaultPrevented) return false;
+    const on = event.target instanceof HTMLElement ? event.target : null;
+    return !(event.key === 'Enter' && on?.getAttribute('role') === 'checkbox' && root?.contains(on));
+  }
+
   function onkeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || !visible || !ours() || floating()) return;
+    if (taken(event) || !visible || !ours() || floating()) return;
     const action = keymap.match(event, { terminal: false, modal: modalOpen(), chat: true });
     if (action === 'chat.stop') {
       event.preventDefault();

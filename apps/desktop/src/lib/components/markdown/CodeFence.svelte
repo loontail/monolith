@@ -17,7 +17,8 @@
 <script lang="ts">
   // A fenced code block in a message: the language, a copy button, and syntax colours once the fence
   // is complete (a fence that still streams stays plain). Text and spans only.
-  import { CodeBlock, ContextMenu, Pressable } from '$lib/components/ui';
+  import { tick } from 'svelte';
+  import { CodeBlock, ContextMenu, focusInstead, Pressable } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Run } from '$lib/chat/highlight';
   import { copyText } from '$lib/workspace/external';
@@ -27,6 +28,14 @@
 
   let runs = $state.raw<{ text: string; cls: string | null }[][] | null>(null);
   let all = $state(false);
+  let block = $state<HTMLElement | null>(null);
+
+  /** "Show all" goes, and the keys go to the code it opened. */
+  async function showAll(): Promise<void> {
+    all = true;
+    await tick();
+    focusInstead(block?.querySelector('pre'));
+  }
   let lines = $derived(text.split('\n'));
   let cut = $derived(!partial && !all && lines.length > LONG_LINES);
   let shown = $derived(cut ? lines.slice(0, SHOWN_LINES).join('\n') : text);
@@ -63,11 +72,12 @@
   });
 </script>
 
-{#snippet showAll()}
+{#snippet more()}
   <Pressable
     inset
     class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
-    onclick={() => (all = true)}
+    onclick={showAll}
+    data-show-all
   >
     {t('ui.showAll')}
   </Pressable>
@@ -76,13 +86,13 @@
 <ContextMenu.Root>
   <ContextMenu.Trigger disabled={partial}>
     {#snippet child({ props })}
-      <div {...props} class="md-code">
+      <div bind:this={block} {...props} class="md-code">
         <CodeBlock
           code={shown}
           language={lang ?? undefined}
           runs={runs ? (cut ? runs.slice(0, SHOWN_LINES) : runs) : undefined}
           oncopy={() => void navigator.clipboard.writeText(text).catch(() => undefined)}
-          foot={cut ? showAll : undefined}
+          foot={cut ? more : undefined}
         />
       </div>
     {/snippet}

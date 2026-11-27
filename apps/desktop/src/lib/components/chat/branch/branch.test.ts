@@ -47,7 +47,8 @@ describe('lineage dividers (W3-12)', () => {
     const opened: string[] = [];
     const parent = show(ChatDivider, { divider: branched(), onOpen: (id: string) => opened.push(id) });
     expect(text(parent)).toMatch(/^Branched from Fix login bug ?, /u);
-    expect(parent).toContain('role="separator"');
+    // Its link is a control, so the row is no separator (whose children are presentational).
+    expect(parent).not.toContain('role="separator"');
     expect(parent).toContain('<button');
     const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {} });
     expect(text(gone)).toMatch(/^Branched from Fix login bug, /u);

@@ -13,10 +13,11 @@ export const menuPanel =
 /**
  * A row. `tall` ones hold a mark of 24 px and more, or a second line. The row the keys or the pointer
  * are at is lit: under the pointer, or with the focus of the keys. A menu that opens on its pick by a
- * click lights nothing until one of them comes; the row of a submenu that is open stays lit.
+ * click lights nothing until one of them comes; the row of a submenu that is open stays lit. A row
+ * that is off fades; a dimmed one still acts, so its words keep their contrast and only turn muted.
  */
 export const menuRow = tv({
-  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
   variants: {
     tall: { true: 'py-2' },
     /** In a context menu: one size for every area. */

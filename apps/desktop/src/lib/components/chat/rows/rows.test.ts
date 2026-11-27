@@ -11,7 +11,9 @@ import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
 import { ChatTimeline, FailedItem, NoticeItem, TextItem, type ToolItem } from '$lib/chat/timeline.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
+import type { CardEntry } from '$lib/stores/cards.svelte';
 import LiveLine from './LiveLine.svelte';
+import StepDetails from './StepDetails.svelte';
 import StepRow from './StepRow.svelte';
 import TurnFoot from './TurnFoot.svelte';
 import TurnLineRow from './TurnLineRow.svelte';
@@ -201,6 +203,32 @@ describe('steps', () => {
     const [denial] = stepsOf(work(alone));
     if (!denial) throw new Error('no denial');
     expect(textOf(step(denial))).toBe('Used Read Denied by a rule');
+  });
+
+  it('a command denied on its card shows the reason once and no output', () => {
+    const t = timeline(
+      ev('toolCallStarted', {
+        toolUseId: 'c1',
+        name: 'Bash',
+        kind: 'bash',
+        input: { command: 'echo hi' },
+      }),
+      ev('toolCallFailed', { toolUseId: 'c1', error: 'use the other script' }),
+    );
+    const entry = {
+      request: { kind: { type: 'permission' }, options: [] },
+      status: 'answered',
+      answeredWith: 'deny',
+      record: { kind: 'permission', outcome: 'deny', rule: null, scope: null, note: 'use the other script' },
+      error: null,
+    } as unknown as CardEntry;
+    const html = render(StepDetails, {
+      props: { step: call(t.get('c1') as ToolItem), cwd: 'C:\\p', entry },
+    }).body;
+    expect(textOf(html).match(/use the other script/gu)).toHaveLength(1);
+    expect(html).toContain('echo hi');
+    expect(html).not.toContain('data-tool-output');
+    expect(textOf(html)).not.toContain('No output');
   });
 
   it('consecutive edits read "Edited 2 files +3 −1" (P1-7)', () => {

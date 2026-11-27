@@ -9,6 +9,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import { branchAndFocus, focusAfterLeaving } from '../focus';
 
   interface Props {
     chat: SessionListItem;
@@ -43,10 +44,10 @@
   );
 
   async function branch(event: Event): Promise<void> {
-    // The menu stays with the row's spinner until the new chat opened.
+    // The menu stays with the row's spinner until the new chat opened, which then takes the keys in
+    // its composer (the menu had them, and it closes with the chat it belonged to).
     event.preventDefault();
-    await chatActions.branch(id);
-    open = false;
+    await branchAndFocus(id, null, () => (open = false));
   }
 
   function run(which: ChatMenuId, event: Event): void {
@@ -61,7 +62,7 @@
         void chatActions.exportMarkdown(id);
         break;
       case 'archive':
-        void chatActions.archive(id);
+        void chatActions.archive(id).then((done) => done && focusAfterLeaving());
         break;
       case 'unarchive':
         void chatActions.unarchive(id);

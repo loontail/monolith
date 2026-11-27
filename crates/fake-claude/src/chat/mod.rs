@@ -158,6 +158,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
     knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1", "off", "structured mode: a resumed process reports a background task that did not finish, and an empty result before its first turn (2.1.331 after background work)"),
     knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
+    knob("FAKE_CLAUDE_SEND_NOW", "interrupt|fold", "interrupt", "structured mode: a `priority: \"now\"` message during a turn interrupts it and runs next (interrupt), or the running turn reads it (fold: its `started` at once, the turn's result answers it too)"),
 ];
 
 /// Every knob of the structured mode, for the registry.
@@ -335,6 +336,11 @@ struct Chat {
     answering: Option<String>,
     /// Its `origin.kind` (the result repeats it); `None` for a turn the CLI started.
     answering_origin: Option<String>,
+    /// Send now messages the running turn read (`FAKE_CLAUDE_SEND_NOW=fold`): its result
+    /// answers them too.
+    folded: Vec<String>,
+    /// `FAKE_CLAUDE_SEND_NOW=fold`: a Send now during a turn is read in it, not an interrupt.
+    send_now_fold: bool,
     /// The turn's first non-ping stream event and first assistant message still have to
     /// echo `user_message_uuid(s)`.
     echo_stream: bool,
@@ -485,6 +491,15 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         api_key_source,
         answering: None,
         answering_origin: None,
+        folded: Vec::new(),
+        send_now_fold: match var("FAKE_CLAUDE_SEND_NOW").as_deref().map(str::trim) {
+            Some("" | "interrupt") | None => false,
+            Some("fold") => true,
+            Some(other) => {
+                log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_SEND_NOW", "value": other }));
+                false
+            }
+        },
         echo_stream: false,
         echo_assistant: false,
         rate_limit_sent: false,
@@ -594,8 +609,9 @@ impl Chat {
         match kind.as_str() {
             "user" => {
                 // `priority: "now"` with the human origin (W3-08 Send now): the fake interrupts
-                // the running turn and reads the message next (the real CLI may move work to
-                // the background instead, TS:1809-1813).
+                // the running turn and reads the message next, or with FAKE_CLAUDE_SEND_NOW=fold
+                // reads it in the running turn, as the real CLI may after moving work to the
+                // background (TS:1809-1813).
                 let now = v.get("priority").and_then(Value::as_str) == Some("now")
                     && v.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str) == Some("human");
                 let message_uuid = v.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
@@ -614,6 +630,15 @@ impl Chat {
                 let origin = v.get("origin").and_then(|o| o.get("kind")).cloned().unwrap_or(Value::Null);
                 let priority = v.get("priority").cloned().unwrap_or(Value::Null);
                 log("user_message", json!({ "origin": origin, "blocks": blocks(&v), "priority": priority }));
+                if now && self.in_turn && self.send_now_fold {
+                    log("priority_now", json!({ "in_turn": true, "fold": true }));
+                    if let Some(uuid) = message_uuid {
+                        self.lifecycle(&uuid, "queued");
+                        self.lifecycle(&uuid, "started");
+                        self.folded.push(uuid);
+                    }
+                    return;
+                }
                 if now {
                     log("priority_now", json!({ "in_turn": self.in_turn }));
                     if self.in_turn {
@@ -724,9 +749,11 @@ impl Chat {
         json!({ "type": "command_lifecycle", "command_uuid": command_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id })
     }
 
-    /// The message's turn is over: `completed` or, for an interrupted turn, `cancelled`.
+    /// The message's turn is over: `completed` or, for an interrupted turn, `cancelled` (and
+    /// so are the Send now messages it read).
     fn end_lifecycle(&mut self, state: &str) {
-        if let Some(uuid) = self.answering.clone() {
+        let folded = std::mem::take(&mut self.folded);
+        for uuid in self.answering.clone().into_iter().chain(folded) {
             self.lifecycle(&uuid, state);
         }
     }

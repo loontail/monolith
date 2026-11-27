@@ -96,8 +96,9 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 520, radius: 14, pad: '22px' },
-  'from and to': { at: '[data-continue-move]', radius: 8, pad: '13px 16px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 520, h: 259, radius: 14, pad: '22px' },
+  // Two lines at about 1.35 (mock.css .mv; the named leading-snug is 1.375).
+  'from and to': { at: '[data-continue-move]', h: 64.5, radius: 8, pad: '13px 16px' },
 };
 const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
 /** The chip's menu, then the row of `label` under "Continue in". */
@@ -144,6 +145,16 @@ export const scenes = {
     await expectThat(page, 'Continue has the focus', () =>
       document.activeElement?.hasAttribute('data-continue-yes') || `it is ${document.activeElement?.textContent}`,
     );
+  }),
+  // A long name is cut, the short one beside it is not.
+  'cont-long': mock('acc-long,open:m3', async (page) => {
+    await continueIn('western office')(page);
+    await expectThat(page, 'only the long name is cut', () => {
+      const [from, , to] = [...document.querySelectorAll('[data-continue-move] .truncate')];
+      if (!from || !to) return 'no names';
+      if (from.scrollWidth > from.clientWidth) return `"${from.textContent}" is cut`;
+      return to.scrollWidth > to.clientWidth || `"${to.textContent}" is whole`;
+    });
   }),
   // A chat that said nothing changes its account at once: no dialog at any time.
   ...moves('cont-fresh', `${LIMITED},cont-fresh`, async (page) => {

@@ -356,6 +356,22 @@ describe('a question', { timeout: 20_000 }, () => {
     ]);
   });
 
+  it('takes Ctrl+Enter where the keys choose: on a radio and on a check of a list', async () => {
+    open(questionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    await click('[data-question] [data-choice="WebGL"] button');
+    await ctrl('Enter');
+    expect($('[data-decision] h2').textContent).toContain('Which checks should run before each commit?');
+    // The check that was chosen keeps the focus; its Enter is the card's key all the same.
+    await click('[data-question] [data-choice="vitest"] button');
+    expect(document.activeElement?.getAttribute('role')).toBe('checkbox');
+    await ctrl('Enter');
+    expect(answers().map((a) => [a.optionId, a.formValues])).toEqual([
+      ['submit', { q0: 'WebGL', q1: ['vitest'] }],
+    ]);
+  });
+
   it('declines when every question was skipped; a digit chooses and never answers', async () => {
     open(questionCard('s1', NOW));
     show(Dock, { id: 's1' });

@@ -7,6 +7,7 @@
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
+  import { staysInLog } from '../focus';
 
   interface Props {
     divider: DividerData;
@@ -46,7 +47,9 @@
   });
 </script>
 
-<div role="separator" aria-orientation="horizontal" data-divider={divider.kind}>
+<!-- No separator role: its words are read in the log, and Undo and the chats' links are controls,
+     which a separator (whose children are presentational) may not hold. -->
+<div data-divider={divider.kind}>
   {#if divider.kind === 'compacted'}
     <Divider label={t('divider.compacted')} />
   {:else if divider.kind === 'moved'}
@@ -58,7 +61,16 @@
         data-measure="chat-divider"
       >
         <span class="min-w-0 text-center wrap-anywhere">{words}</span>
-        <Button variant="ghost" size="sm" busy={undoing} onclick={onUndo} data-undo-move>
+        <Button
+          variant="ghost"
+          size="sm"
+          busy={undoing}
+          onclick={(e: MouseEvent) => {
+            staysInLog(e);
+            onUndo?.();
+          }}
+          data-undo-move
+        >
           {t('divider.undo')}
         </Button>
       </div>

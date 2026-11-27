@@ -14,6 +14,15 @@
 
   let goal = $derived(session.timeline.goal);
   let busy = $derived(session.sending || !!session.pending || !sessions.available);
+
+  // The line goes with the goal that Clear ended: the keys Clear had go to the box, not the page.
+  let cleared = false;
+  $effect(() => {
+    if (goal || !cleared) return;
+    cleared = false;
+    const at = document.activeElement;
+    if (at === null || at === document.body) session.parts.view.focusBox(session.draft.length);
+  });
 </script>
 
 {#if goal}
@@ -26,7 +35,10 @@
         label={t('goal.clear')}
         icon={X}
         disabled={busy}
-        onclick={() => void chatActions.clearGoal(session.id)}
+        onclick={() => {
+          cleared = true;
+          void chatActions.clearGoal(session.id);
+        }}
       />
     </div>
   </CardList>

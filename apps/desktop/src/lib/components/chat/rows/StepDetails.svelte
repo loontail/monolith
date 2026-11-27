@@ -2,12 +2,12 @@
   // What an opened step shows (docs/design/redesign/chat.md 2.5): how it was answered or denied, then
   // by its kind an excerpt, the change, a command with its output, links, pictures, its input. The
   // parts of a kind load with the first step that shows them.
-  import type { Snippet } from 'svelte';
-  import { CodeBlock, Pressable, scrollStop, Tip } from '$lib/components/ui';
+  import { tick, type Snippet } from 'svelte';
+  import { CodeBlock, focusInstead, Pressable, scrollStop, Tip } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
-  import { exitCode, stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
+  import { exitCode, stepAnswer, stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
   import {
     denialLabel,
@@ -43,6 +43,14 @@
   let body = $derived(tool ? tool.result?.text || tool.error || '' : '');
   let full = $state(false);
   let cut = $derived(preview(body));
+  let outputBox = $state<HTMLElement | null>(null);
+
+  /** "Show all" goes, and the keys go to the output it opened. */
+  async function showAll(): Promise<void> {
+    full = true;
+    await tick();
+    focusInstead(outputBox);
+  }
   let image = $derived(tool?.result?.images ?? []);
   let read = $derived(tool?.toolKind === 'read' ? readFacts(structured) : null);
   let excerpt = $derived(
@@ -59,6 +67,8 @@
   let results = $derived(tool?.result && isWebSearch(tool.name) ? webLinks(tool.result.text) : []);
   let denial = $derived(step.kind === 'denial' ? step.item.denial : (tool?.denial ?? null));
   let record = $derived(entry?.record?.kind === 'permission' ? entry.record : null);
+  /** Its card was denied: it never ran, and what the CLI returned in its place is no output. */
+  let refused = $derived(stepAnswer(entry) === 'deny');
 
   /** The address a page was fetched from. */
   let address = $derived.by(() => {
@@ -121,12 +131,13 @@
 {/snippet}
 
 {#snippet output(item: ToolItem)}
-  <!-- A denied call has no output: its denial says what happened. -->
-  {#if item.phase !== 'running' && !item.denial}
+  <!-- A denied call has no output: its denial or its card's answer says what happened. -->
+  {#if item.phase !== 'running' && !item.denial && !refused}
     {#if body.trim() === ''}
       <p class="px-[13px] py-2.5 text-label text-muted">{t('work.noOutput')}</p>
     {:else}
       <pre
+        bind:this={outputBox}
         class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text focus-inset"
         {@attach scrollStop}
         data-tool-output>{#await import('./cards/OutputText.svelte')}{full
@@ -136,7 +147,8 @@
         <Pressable
           inset
           class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
-          onclick={() => (full = true)}
+          onclick={showAll}
+          data-show-all
         >
           {t('ui.showAll')}
         </Pressable>
