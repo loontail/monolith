@@ -263,7 +263,7 @@ function another(known: Known = core) {
     layout,
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
-    notify: (_kind, code) => void notices.push(code),
+    failed: (code) => void notices.push(code),
     project: () => known.inView?.() ?? layout.projectId,
     key: (init) => void keys.push(init),
     focusLeft: () => {},

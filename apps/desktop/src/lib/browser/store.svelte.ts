@@ -163,7 +163,8 @@ export interface BrowserDeps {
   rootOf(target: TabTarget): Promise<{ id: string } | null>;
   /** The link dialog (the full address first). */
   askLink(url: string): void;
-  notify(kind: 'info' | 'error', code: string | null, message: string): void;
+  /** Something the user asked for failed where nothing on screen says it: the corner's notice does. */
+  failed(code: string | null, message: string): void;
   /** The project in view, if any. */
   project(): string | null;
   /** A key pressed in a page that the app keeps for itself. */
@@ -878,7 +879,7 @@ export class BrowserStore {
   async answer(prompt: Prompt, answer: Answer): Promise<void> {
     this.prompts = this.prompts.filter((p) => p.id !== prompt.id);
     const r = await browserPort().answer(prompt.tab, prompt.id, answer);
-    if (isError(r) && r.error.code !== 'noPrompt') this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r) && r.error.code !== 'noPrompt') this.#deps.failed(r.error.code, r.error.message);
   }
 
   // ---- Choices ----
@@ -985,7 +986,7 @@ export class BrowserStore {
   #say(error: PageError, said: Said | undefined): void {
     const gone = said?.profile !== undefined && this.profileGone({ kind: 'profile', id: said.profile });
     if (said?.onerror && !gone) said.onerror(error);
-    else this.#deps.notify('info', error.code, error.message);
+    else this.#deps.failed(error.code, error.message);
   }
 
   /** The profiles and the projects' choices as they are now. */
@@ -1068,7 +1069,7 @@ export class BrowserStore {
 
   async showDownload(id: number): Promise<void> {
     const r = await browserPort().showDownload(id);
-    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    if (isError(r)) this.#deps.failed(r.error.code, r.error.message);
   }
 
   // ---- The page on screen ----
