@@ -54,3 +54,19 @@ After the merge, what had waited on GT-2 and the rest of R29:
 | `node --test scripts/ui-debt.test.mjs` | 2 passed |
 
 Still waiting: Compact now (`chatActions.askCompact`, `CompactDialog`), Session details and Copy session id get their entry points with CT-1 (Context), which has not landed. gp-1's note "CH-4: `GitIdentities::for_folder` for the resume command" is void (R29: there is no resume command).
+## Review fixes (2026-11-27)
+
+Main `a3a44263` (GT-3) and `task/ch-1` `f7824643` merged first; both merges were clean.
+
+| Finding | Verdict | What changed |
+|---|---|---|
+| A branched chat stays on "Loading…" | fixed | `BranchStore.branch` and `HomeStore.start` mark the new chat `loaded` (it has no stored events; a branch's parents come from the lineage). A new chat whose first message was refused had the same hang. Scene `chat-branch`. |
+| "Stop and archive?" opens with no rows (schedule, watcher, CLI busy, still starting) | fixed | `chatWork` counts a message on its way (`sending`, a launch with no process yet), cards, the CLI's `running`/`requiresAction`, agents and commands, watchers (the CLI's ambient count) and each wakeup or cron (its words, else its time). After a `chatWorking` refusal `refusedWork` never lists nothing ("Background work"). Scene `chat-archive-ask-background`. |
+| Archive in the core had no test | fixed | `runtime-tests/structured_actions.rs`: idle chat ends quietly and takes no message until unarchived; turn, wakeup, watcher refused by name, `stop` ends them first; a send that is still launching goes first. Unit test of `CloseFacts::work`. |
+| A send that is still launching is archived without a question | fixed | `ChatSession::archive` takes the launch lock (a send under way finishes, then its turn counts) and sets the archived flag under it; `send_message` refuses `chatArchived`. A process still starting with nothing sent ends quietly; a pending control request is not the user's work. The store write that fails undoes the flag. |
+| An archived chat still takes messages from its rows; a card hides behind the bar | fixed | `Transcript`'s Retry, Try again and Compact need a chat that is not archived; the core refuses the send; `ChatDock` draws an open card before the Archived bar. |
+| `ws_pick_file` left with no caller | fixed | Deleted with its ACL entry, binding, `WorkspaceApi` pick, mock and the file picker of `external.rs`. `RootKind::Pick` stays (licences, office, Git, browser files). |
+| Four path menu strings without a user | fixed | `paths.menu.vscode`, `.cursor`, `.zed`, `preview.tree.open` (and the empty `preview.tree.` prefix) deleted; `i18n/used.test.ts` now also checks `lifecycle`, `previews` and `documents`. |
+| Duplicate of the dialog finding (refusal carries no items) | fixed with it | Spec 6.5's `chatWorking { items }` is not a field: `CommandError` has none, and adding one to every command's error for this one refusal is out of proportion. The core's message names the items; the window lists what it knows, and the refusal's facts are the same ones the window mirrors. |
+
+Checked: `check.ps1 -Fast` 8 passed; `cargo test -p runtime-tests --test structured_actions --test structured_close --test structured_lifecycle --test structured_branch` all passed; `cargo test -p monolith-adapter-claude --lib structured` 39 passed; `cargo test -p monolith-desktop --lib` `sessions::` 31, `ipc::` 14 (bindings regenerated); vitest over `chat`, `stores`, `sessions`, `i18n`, `dev`, `workspace`, `components/chat` 845 passed; `node --test scripts/ui-scenes.test.mjs scripts/ui-debt.test.mjs scripts/ui-rules.test.mjs` 26 passed. Scenes over a UI build: `chat-branch` (no "Loading…"), `chat-archive-ask-background` (two agents, a command, "A scheduled run at …"), `chat-archive-ask`, `chat-archive`, `chat-archived`.
