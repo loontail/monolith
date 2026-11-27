@@ -37,7 +37,8 @@ export const tools = area(['tools.'], {
   'tools.scope.organization': 'Organization',
   'tools.locked': 'Set by your organization',
 
-  'tools.menu.of': 'Edit, remove {name}',
+  'tools.menu.of': '{items} {name}',
+  'tools.menu.accountOf': 'Open account settings: {name}',
   'tools.menu.signIn': 'Sign in',
   'tools.menu.options': 'Options',
   'tools.menu.update': 'Update',
@@ -148,6 +149,8 @@ export const tools = area(['tools.'], {
   'tools.review.starts': 'On every start Claude Code then runs:',
   'tools.review.connects': 'On every start Claude Code then connects to:',
   'tools.review.values': 'Values: {names}',
+  'tools.review.source': 'Marketplace {name}: {source}.',
+  'tools.review.fetched': 'The plugin itself comes from {kind}.',
   'tools.write.userSettings': 'the account’s settings',
   'tools.write.projectSettings': 'the project’s shared settings',
   'tools.write.localSettings': 'the project’s local settings',

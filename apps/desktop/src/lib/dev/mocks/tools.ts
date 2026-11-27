@@ -205,6 +205,29 @@ class MockTools {
       };
       if (f.has('stools-unchecked'))
         s.rows = s.rows.filter((r) => r.group !== 'server' || r.server === 'shared');
+      if (f.has('stools-locked'))
+        s.rows.push(
+          row(this.world, {
+            id: 'server:org-search',
+            group: 'server',
+            name: 'org-search',
+            server: 'account',
+            scope: { kind: 'managed', projectId: null, label: '' },
+            on: false,
+            locked: 'managed',
+            menu: [],
+            place: null,
+          }),
+          row(this.world, {
+            id: 'skill:synced:brand',
+            group: 'skill',
+            name: 'brand',
+            switchable: false,
+            locked: 'synced',
+            menu: ['accountSettings'],
+            place: null,
+          }),
+        );
       if (f.has('stools-problem')) {
         const p = this.world.projects[0];
         if (p)
@@ -683,6 +706,7 @@ export const tools: MockArea = {
     'stools-slow': 'the rows are read for ever',
     'stools-refused': 'the rows cannot be read',
     'stools-set-fails': 'a switch fails: its file is read-only',
+    'stools-locked': 'a server the organization turned off, and a skill synced from the account’s website',
     'stools-plugins-slow': 'the marketplaces take a minute to answer',
     'stools-plugins-fail': 'the marketplaces cannot be read',
     'stools-no-markets': 'the account has no marketplaces',

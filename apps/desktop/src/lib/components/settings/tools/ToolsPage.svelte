@@ -5,15 +5,7 @@
   // and where they could not be read, why. A file that cannot be read stands above the groups (a
   // `.mcp.json` in MCP servers); what was read of the others is listed.
   import { untrack } from 'svelte';
-  import {
-    Button,
-    CardList,
-    EmptyState,
-    ErrorState,
-    LoadingState,
-    SettingRow,
-    Spinner,
-  } from '$lib/components/ui';
+  import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileProblem } from '$lib/runtime/types';
@@ -57,6 +49,8 @@
   let serverProblems = $derived((tools.view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson'));
   let retrying = $state(false);
   const STATE = 'in-data-card:min-h-[53px] in-data-card:px-3.5';
+  /** A row of its own in a group: as high as a tool's. */
+  const ROW = 'min-h-[53px]';
 
   async function readAccounts(): Promise<void> {
     retrying = true;
@@ -150,20 +144,24 @@
 <AddDialog />
 
 {#snippet unchecked()}
+  <!-- As high as a tool's row, and its button stays while the check runs (the focus stays on it). -->
   <SettingRow
     label={tools.checking ? t('tools.checking') : t('tools.notChecked')}
     tone={tools.checking ? 'fg' : 'muted'}
     detail={tools.checkError ? tools.checkError.message : undefined}
     detailTone="error"
+    class={ROW}
     data-tools-unchecked
   >
-    {#if tools.checking}
-      <Spinner />
-    {:else}
-      <Button variant="quiet" size="sm" onclick={(event) => void tools.check(event)} data-tools-check>
-        {t('tools.check')}
-      </Button>
-    {/if}
+    <Button
+      variant="quiet"
+      size="sm"
+      busy={tools.checking}
+      onclick={(event) => void tools.check(event)}
+      data-tools-check
+    >
+      {t('tools.check')}
+    </Button>
   </SettingRow>
 {/snippet}
 
@@ -177,6 +175,7 @@
     tone="error"
     detail={failed ? refusalText(t, problem, failed) : undefined}
     detailTone="error"
+    class={ROW}
     data-file-problem={problem.code}
   >
     {#if !managed}

@@ -38,6 +38,14 @@ export function menuLabel(item: ToolMenu): MessageKey {
   return MENU_LABEL[item];
 }
 
+/** What a row's menu button is called: what its menu holds, and the row ("Edit, remove pdf",
+ * "Options, update, remove issue-kit", "Open account settings: brand"). */
+export function menuName(items: readonly ToolMenu[], name: string, t: Translate): string {
+  if (items.length === 1 && items[0] === 'accountSettings') return t('tools.menu.accountOf', { name });
+  const words = items.map((item, i) => (i === 0 ? t(MENU_LABEL[item]) : t(MENU_LABEL[item]).toLowerCase()));
+  return t('tools.menu.of', { items: words.join(', '), name });
+}
+
 /** The rows of each group, in the core's order (by name, then whose). */
 export function grouped(view: ToolsView | null): Record<ToolGroup, ToolRow[]> {
   const out: Record<ToolGroup, ToolRow[]> = { server: [], skill: [], plugin: [], hook: [] };

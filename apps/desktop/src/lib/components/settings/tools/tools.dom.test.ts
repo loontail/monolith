@@ -69,7 +69,10 @@ describe('the page', () => {
     const deploy = $('[data-tool-switch="skill:deploy"]');
     expect(deploy.getAttribute('aria-checked')).toBe('false');
     expect($('[data-tool-row="plugin:issue-kit"] [aria-haspopup="menu"]').getAttribute('aria-label')).toBe(
-      'Edit, remove issue-kit',
+      'Options, update, remove issue-kit',
+    );
+    expect($('[data-tool-row="skill:pdf"] [aria-haspopup="menu"]').getAttribute('aria-label')).toBe(
+      'Edit, remove pdf',
     );
     expect($('[data-tool-row="hook:format"] [data-tip]').dataset.tip).toBe(
       'PostToolUse\nWrite|Edit\nformat.ps1',
@@ -157,8 +160,64 @@ describe('a row', () => {
       (b) => b.textContent?.trim() === 'Try again',
     );
     if (!again) throw new Error('no Try again');
+    again.focus();
     await trusted(again);
     expect(set).toHaveBeenCalledTimes(2);
+    // It failed again: the same button keeps the focus.
+    expect(document.activeElement).toBe(again);
+    port.set = vi.fn(mock.set);
+    await trusted(again);
+    // It went through: the switch it was for has the focus.
+    await vi.waitFor(() => expect(document.activeElement).toBe($('[data-tool-switch="skill:pdf"]')));
+  });
+
+  it("keeps the switch's and the menu's places where it has neither", async () => {
+    const base = {
+      scope: { kind: 'user' as const, projectId: null, label: '' },
+      on: false,
+      needsSignIn: false,
+      server: null,
+      pluginId: null,
+      hook: null,
+      parked: false,
+      place: null,
+      etag: null,
+    };
+    port.open = vi.fn(async () =>
+      ok(
+        view({
+          rows: [
+            {
+              ...base,
+              id: 's1',
+              group: 'server',
+              name: 'org',
+              switchable: true,
+              locked: 'managed',
+              menu: [],
+            },
+            {
+              ...base,
+              id: 's2',
+              group: 'skill',
+              name: 'brand',
+              switchable: false,
+              locked: 'synced',
+              menu: ['accountSettings'],
+            },
+          ],
+        }),
+      ),
+    );
+    await open();
+    const slots = (id: string) =>
+      [...rowOf(id).children].map((c) => c.getAttribute('aria-hidden') === 'true');
+    // Name, whose, the switch (or its place), the menu (or its place).
+    expect(slots('s1').slice(-2)).toEqual([false, true]);
+    expect(slots('s2').slice(-2)).toEqual([true, false]);
+    expect(rowOf('s2').querySelector('[aria-haspopup="menu"]')?.getAttribute('aria-label')).toBe(
+      'Open account settings: brand',
+    );
   });
 
   it('asks before Remove, and the question names whose it is', async () => {
@@ -193,8 +252,7 @@ describe('Add', () => {
     await trusted($('[data-tools-skill-create]'));
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
     expect(create.mock.calls[0]?.[2]).toBe('changelog');
-    await settle();
-    expect(tools.add?.skill.error ?? null).toBeNull();
-    expect(tools.add).toBeNull();
+    // The made skill opens in the editor, and the dialog closes.
+    await vi.waitFor(() => expect(tools.add).toBeNull());
   });
 });

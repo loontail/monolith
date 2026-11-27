@@ -3,6 +3,7 @@
   // 2.1). It scrolls on its own. Without a title it is the detail of a list (`MasterDetail`).
   import type { Snippet } from 'svelte';
   import { settings } from '$lib/stores';
+  import { cn } from '$lib/utils';
   import MemoryNote from './MemoryNote.svelte';
 
   let { title, actions, children }: { title?: string; actions?: Snippet; children: Snippet } = $props();
@@ -16,7 +17,8 @@
 >
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[22px] pb-[30px]">
     {#if title || actions}
-      <div class="flex min-w-0 items-center gap-2">
+      <!-- A page with actions keeps their height while they are not there yet: its title stays. -->
+      <div class={cn('flex min-w-0 items-center gap-2', actions && 'min-h-8')}>
         {#if title}<h3 class="min-w-0 truncate text-page">{title}</h3>{/if}
         {#if actions}
           <span class="min-w-0 flex-1"></span>

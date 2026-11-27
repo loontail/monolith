@@ -10,6 +10,7 @@ import {
   grouped,
   hookTip,
   lockWhy,
+  menuName,
   removalScope,
   rowName,
   scopeText,
@@ -192,6 +193,15 @@ describe('the words of a row', () => {
       hook: { event: 'Stop', matcher: null, kind: 'prompt', editable: false },
     });
     expect(rowName(prompt, t)).toBe(en['tools.hook.prompt']);
+  });
+
+  it('names its menu button by what the menu holds', () => {
+    expect(menuName(['edit', 'remove'], 'pdf', t)).toBe('Edit, remove pdf');
+    expect(menuName(['options', 'update', 'remove'], 'issue-kit', t)).toBe(
+      'Options, update, remove issue-kit',
+    );
+    expect(menuName(['signIn', 'edit', 'remove'], 'docs', t)).toBe('Sign in, edit, remove docs');
+    expect(menuName(['accountSettings'], 'brand', t)).toBe('Open account settings: brand');
   });
 
   it("says why the organization's switch does not move", () => {

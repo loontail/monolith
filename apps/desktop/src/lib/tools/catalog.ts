@@ -2,8 +2,8 @@
 // offer that a search finds, the publisher's word, a command as it reads, and the option values a form
 // sends. Nothing here calls anything.
 
-import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { CatalogEntry, LibraryPreview, MarketplaceTier } from './port';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import type { CatalogEntry, LibraryMarketplace, LibraryPreview, MarketplaceTier } from './port';
 
 /** The official marketplace: what "Add the official one" adds. */
 export const OFFICIAL_SOURCE = 'anthropics/claude-plugins-official';
@@ -33,6 +33,20 @@ export function searchCatalog(
       return q.every((w) => hay.includes(w));
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.pluginId.localeCompare(b.pluginId));
+}
+
+/** Where a marketplace's change, or a plugin of it, comes from: the marketplace's source and place
+ * (its pinned ref too), and how the plugin is fetched when that is not from the marketplace itself. */
+export function sourceText(
+  t: (key: MessageKey, params?: Params) => string,
+  marketplace: Pick<LibraryMarketplace, 'name' | 'source' | 'location' | 'gitRef'>,
+  sourceKind: string | null,
+): string {
+  const where = [marketplace.source, marketplace.location, marketplace.gitRef].filter((p) => !!p).join(' ');
+  const from = t('tools.review.source', { name: marketplace.name, source: where });
+  return sourceKind && sourceKind !== 'path'
+    ? `${from} ${t('tools.review.fetched', { kind: sourceKind })}`
+    : from;
 }
 
 /** A command as it reads, quoted only for reading (it never goes through a shell). */

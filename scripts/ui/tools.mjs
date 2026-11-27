@@ -97,6 +97,9 @@ export const scenes = {
   ),
   ...both('stools-none', ',tools-none', async () => {}, '[data-tools-group] [data-state-view="empty"]'),
 
+  // Rows without a switch or a menu keep their columns and their height.
+  ...both('stools-locked', ',stools-locked', async () => {}, row('server:org-search')),
+
   // A row: its menu, a switch that failed and its Try again, Remove.
   ...both('stools-menu', '', (page) => menuOf(page, 'plugin:issue-kit')),
   ...both('stools-switch-failed', ',stools-set-fails', async (page) => {

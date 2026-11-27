@@ -30,12 +30,14 @@
 
   let adding = $state(false);
   let markets = $derived(flow.lists?.marketplaces ?? []);
-  let tier = $derived.by(() => {
+  /** The marketplace a plan is of: the plugin's, or the one it updates or removes. */
+  let market = $derived.by(() => {
     const change = flow.change;
     const name =
       change?.kind === 'install' ? change.entry.marketplace : change && 'name' in change ? change.name : null;
-    return markets.find((m) => m.name === name)?.tier ?? null;
+    return markets.find((m) => m.name === name) ?? null;
   });
+  let installing = $derived(flow.change?.kind === 'install' ? flow.change.entry : null);
 </script>
 
 {#if flow.phase === 'loading' || flow.phase === 'idle'}
@@ -92,7 +94,7 @@
       <SettingRow label={t('tools.plugin.addMarketplace')}>
         <Input
           size="sm"
-          class="w-[260px]"
+          class="w-[250px]"
           mono
           autofocus
           spellcheck="false"
@@ -127,6 +129,7 @@
           title={visibleLine(entry.name)}
           source={visibleLine(entry.marketplace)}
           detail={entry.description ? visibleLine(entry.description) : undefined}
+          detailLines={2}
           onclick={() => void flow.plan({ kind: 'install', entry })}
           data-tools-plugin={entry.pluginId}
         />
@@ -138,21 +141,24 @@
     <Review
       preview={flow.preview}
       shown={flow.phase === 'shown' ? (flow.outcome?.shownCommand ?? null) : null}
-      {tier}
+      marketplace={market}
+      sourceKind={installing?.sourceKind ?? null}
     />
-    {#if flow.change?.kind === 'install' && flow.phase !== 'shown'}
-      <CardList density="settings">
-        <ScopeSelect
-          value={flow.place}
-          shared
-          disabled={flow.phase === 'running' || flow.phase === 'planning'}
-          onchange={(place) => void flow.replan(place)}
-        />
-      </CardList>
-    {/if}
   {:else if flow.phase === 'planning'}
     <CardList density="settings"><LoadingState scale="row" text={t('tools.reading')} /></CardList>
-  {:else if flow.phase === 'done'}
+  {/if}
+  {#if installing && flow.phase !== 'shown' && flow.phase !== 'done'}
+    <!-- Where it goes stays to be changed, also when its plan could not be made there. -->
+    <CardList density="settings">
+      <ScopeSelect
+        value={flow.place}
+        shared
+        disabled={flow.phase === 'running' || flow.phase === 'planning'}
+        onchange={(place) => void flow.replan(place)}
+      />
+    </CardList>
+  {/if}
+  {#if flow.phase === 'done'}
     <p role="status" data-tools-plugin-done>
       {flow.outcome?.alreadyInGoalState ? t('tools.plugin.already') : t('tools.plugin.done')}
     </p>

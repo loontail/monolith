@@ -33,7 +33,7 @@
     value={placeValue(value)}
     {items}
     {disabled}
-    width={240}
+    width={250}
     onchange={(v) => onchange(placeOf(v))}
   />
 </SettingRow>

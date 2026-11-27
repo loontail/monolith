@@ -34,11 +34,12 @@
     onclose={() => tools.closeOptions()}
     data-tools-options={flow.phase}
   >
-    {#if flow.phase === 'loading' || flow.phase === 'saving'}
+    {#if flow.phase === 'loading'}
       <CardList density="settings">
         <LoadingState scale="row" text={t('tools.reading')} />
       </CardList>
-    {:else if flow.phase === 'form'}
+    {:else if flow.phase === 'form' || flow.phase === 'saving'}
+      {@const saving = flow.phase === 'saving'}
       {#if options.length === 0}
         <p class="text-muted">{t('tools.options.none')}</p>
       {:else}
@@ -50,12 +51,15 @@
                   label={o.title ?? o.key}
                   value={current(o)}
                   items={choices(o)}
+                  width={250}
+                  disabled={saving}
                   onchange={(v) => type(o, v)}
                 />
               {:else}
                 <Input
                   size="sm"
-                  class="w-[240px]"
+                  class="w-[250px]"
+                  disabled={saving}
                   type={o.sensitive ? 'password' : 'text'}
                   autocomplete={o.sensitive ? 'new-password' : 'off'}
                   spellcheck="false"
@@ -83,11 +87,12 @@
         disabled={flow.phase === 'saving'}
         onclick={() => tools.closeOptions()}
       >
-        {t(flow.phase === 'form' ? 'ui.cancel' : 'ui.close')}
+        {t(flow.phase === 'form' || flow.phase === 'saving' ? 'ui.cancel' : 'ui.close')}
       </Button>
-      {#if flow.phase === 'form' && options.length > 0}
+      {#if (flow.phase === 'form' || flow.phase === 'saving') && options.length > 0}
         <Button
           variant="primary"
+          busy={flow.phase === 'saving'}
           disabled={Object.keys(values).length === 0 || !flow.gate.armed}
           onclick={(e: MouseEvent) => void tools.saveOptions(values, e)}
           data-tools-options-save

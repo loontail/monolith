@@ -21,7 +21,7 @@
       label={t('tools.hook.event')}
       value={flow.event}
       items={HOOK_EVENTS.map(([value]) => ({ value, label: value }))}
-      width={240}
+      width={250}
       onchange={(event) => {
         flow.event = event;
         if (!HOOK_EVENTS.find(([name]) => name === event)?.[1]) flow.matcher = '';
@@ -32,7 +32,7 @@
     <SettingRow label={t('tools.hook.matcher')}>
       <Input
         size="sm"
-        class="w-[240px]"
+        class="w-[250px]"
         mono
         spellcheck="false"
         value={flow.matcher}
@@ -44,7 +44,7 @@
   <SettingRow label={t('tools.hook.command')}>
     <Input
       size="sm"
-      class="w-[300px]"
+      class="w-[250px]"
       mono
       autofocus
       spellcheck="false"

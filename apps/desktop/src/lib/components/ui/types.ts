@@ -758,6 +758,8 @@ export interface ItemRowProps extends Plain {
   source?: string;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** The lines the second line may take before it is cut (a result's description: 2). */
+  detailLines?: 1 | 2;
   value?: string;
   status?: { text: string; tone: Tone };
   /** Marks at the right; controls only in a row without `onclick`. */

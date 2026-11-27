@@ -143,7 +143,7 @@
     <SettingRow label={t('tools.server.name')}>
       <Input
         size="sm"
-        class="w-[240px]"
+        class="w-[250px]"
         mono
         value={flow.name}
         disabled={editing}
@@ -163,6 +163,7 @@
         {#if flow.entry.options.length > 1}
           <Select
             label={t('tools.server.option')}
+            width={250}
             value={flow.optionId}
             items={flow.entry.options.map((o) => ({ value: o.id, label: visibleLine(o.target) }))}
             onchange={(id) => flow.pickOption(id)}
@@ -173,7 +174,7 @@
         <SettingRow label={visibleLine(input.label)} detail={input.description ?? undefined}>
           <Input
             size="sm"
-            class="w-[240px]"
+            class="w-[250px]"
             type={input.secret ? 'password' : 'text'}
             autocomplete={input.secret ? 'new-password' : 'off'}
             spellcheck="false"
@@ -199,7 +200,7 @@
         <SettingRow label={t('tools.server.command')}>
           <Input
             size="sm"
-            class="w-[240px]"
+            class="w-[250px]"
             mono
             spellcheck="false"
             value={flow.form.command}
@@ -217,7 +218,7 @@
           label={t('tools.server.args')}
           detail={flow.form.again.args ? t('tools.server.again') : undefined}
         >
-          <div class="grid w-[240px] gap-1.5">
+          <div class="grid w-[250px] gap-1.5">
             <!-- One empty row more to type the next into. -->
             {#each flow.form.args.at(-1) === '' ? flow.form.args : [...flow.form.args, ''] as arg, i (i)}
               <Input
@@ -238,7 +239,7 @@
         >
           <Input
             size="sm"
-            class="w-[300px]"
+            class="w-[250px]"
             mono
             spellcheck="false"
             value={flow.form.url}

@@ -52,6 +52,7 @@
     value,
     status,
     trailing,
+    detailLines = 1,
     chevron,
     hasKids = false,
     option,
@@ -62,6 +63,8 @@
 
   let s = $derived(look({ size: size ?? (detail ? 'two' : 'one') }));
   let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
+  /** Where the second line is cut: at its end, or at the end of its second line. */
+  let cut = $derived(detailLines === 2 ? 'line-clamp-2' : 'truncate');
   /** A running row turns where its mark or its icon is, else at the right. */
   let turns = $derived(busy && !leading && (mark !== undefined || Icon !== undefined));
 </script>
@@ -99,9 +102,9 @@
         </span>{/if}
     </span>
     {#if typeof detail === 'string'}
-      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
+      <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
-      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>
+      <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>
         {@render detail()}
       </span>
     {/if}
