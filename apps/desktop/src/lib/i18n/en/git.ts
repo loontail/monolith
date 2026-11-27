@@ -264,6 +264,8 @@ export const git = area(['git.'], {
   'git.diff.split': 'Split',
   'git.diff.blame': 'Blame',
   'git.diff.history': 'History',
+  // Diff, Blame or a conflict's view, whose code could not be loaded.
+  'git.diff.viewFailed': 'This view could not be loaded.',
   'git.lines.discard': 'Discard',
   'git.lines.stage': 'Stage these lines',
   'git.lines.unstage': 'Unstage these lines',
