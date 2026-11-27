@@ -100,9 +100,6 @@ export function listedChats(
   return { shown, hidden: chats.length - shown.length };
 }
 
-// Colours and letters live in ./identity; here until the last importer moved.
-export { initials, inkOn, safeColor } from './identity';
-
 /**
  * The project a new chat starts in: the one chosen for the composer, else the project of
  * the most recently active chat, else the first project.
