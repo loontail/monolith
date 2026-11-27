@@ -74,7 +74,10 @@
 
   // ---- A text over the editor's limit, line by line ----
 
-  /** Its facts as they are now, which the line viewer reads by; asked for each time it shows. */
+  /**
+   * Its facts as they are now, which the line viewer reads by: asked for each time it shows and
+   * whenever the disk changes it while it shows (a log that grows), so a new version is indexed again.
+   */
   let long = $state.raw<{ kind: 'reading' } | { kind: 'failed' } | { kind: 'ok'; stat: FsStat }>({
     kind: 'reading',
   });
@@ -97,8 +100,12 @@
       if (turn !== longTurn) return;
       const item = r.status === 'ok' ? r.data[0] : null;
       if (item?.stat && !item.stat.isDir) {
-        doc.stat = item.stat;
-        long = { kind: 'ok', stat: item.stat };
+        // The same version is no reason to index the file again.
+        const was = long.kind === 'ok' ? long.stat : null;
+        if (!was || was.version.tag !== item.stat.version.tag || was.size !== item.stat.size) {
+          doc.stat = item.stat;
+          long = { kind: 'ok', stat: item.stat };
+        }
       } else if (item?.error === 'notFound') doc.status = 'gone';
       else long = { kind: 'failed' };
     } catch {
@@ -107,6 +114,7 @@
   }
 
   $effect(() => {
+    void doc.touched;
     if (doc.status === 'tooLarge' && visible) untrack(() => void readLong());
   });
 
@@ -148,7 +156,15 @@
           {#if longLate}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
         {:then { default: Lines }}
           <div class="min-h-0 flex-1">
-            <Lines {root} {target} {stat} viewer="lines" {visible} line={tab.reveal?.line ?? null} />
+            <Lines
+              {root}
+              {target}
+              {stat}
+              viewer="lines"
+              {visible}
+              line={tab.reveal?.line ?? null}
+              onfacts={(facts) => (doc.facts = facts)}
+            />
           </div>
         {:catch}
           <ErrorState
