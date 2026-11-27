@@ -1,6 +1,6 @@
 # CH-2 Chat: cards, records, plan
 
-Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ea6fddc`, not landed) merged.
+Branch `task/ch-2` (worktree s1), on main `9202139f` (CH-1, FE-2 and GP-3 landed; see the last section).
 
 ## Built
 - Rust (6.1): `monolith-core` `AnswerRecord` (permission, question, plan, elicitation); `mapper::answer_record` builds it from the card and the click's answer (texts cleaned, 2,000 characters, 10 questions, 20 answers; a form's values never); every `interactionAnswered` carries `record`, only its kind is traced. A question may be skipped: the CLI gets the answered ones. Permission cards carry `payload.toolKind`. The Markdown export writes questions with their answers, denials with their reasons, a plan kept with its feedback.
@@ -54,3 +54,10 @@ Branch `task/ch-2` (worktree s1), on main `5314e26a` with `task/ch-1` (`0ea6fddc
 - Scenes: `ref:dec` has the reference's second "Worked" line; `card-narrow` is the split layout and checks Deny at the right; `card-elicitation-waiting` opens through the link dialog.
 - Kept, not a legacy reader: `recordOf` reads the picked option (`answeredWith`, e.g. `open-url`) until the runtime's record arrives; the store sets it on the user's own click.
 - Pre-existing, not this package's: the gallery's plain `Input bare` example and the browser's address field show no focus in `--focus` (`design:focus` fails on "Bare" on main too).
+
+## Sync with the landed dependencies (main `9202139f`)
+- Merged main `9202139f` (`2a73417e`). CH-1 landed as this branch already had it (`ff43ce67`, no commit of its own since), so nothing of this package waited for it any more; FE-2 (Files panel, find in files) and GP-3 are new here. Two conflicts, resolved with both sides: the focus rule's list in `rules.test.ts` keeps `DecisionFrame` (this branch) and loses `workspace/FileTree` and `SearchPanel` (FE-2 deleted them); `ui-debt.json` lists what both sides left, `max` 90.
+- FE-2's new fixed chords (Ctrl+Shift+H, Ctrl+Shift+M, F4, Shift+F4) share none with the cards' (Ctrl+Enter, Ctrl+Backspace, Ctrl+.). PC-1 stays postponed (R12): `payload.toolKind` still comes from today's Claude mapper.
+- `cards.dom` "several cards" failed once under load: the key after a page waited for real frames, which on a busy machine took the whole 700 ms. The key now follows the page at once (`flushSync`), the first card settles before the page, and the test ends with the key answering the card that was asked for once it settled. Without the gate's restart on a new card the test fails (checked by removing it).
+- Bindings regenerated: no change.
+- Checked: `check.ps1 -Fast` all PASS; `cargo test -p monolith-core -p monolith-adapter-claude -p monolith-desktop -p fake-claude -p runtime-tests` 1365 passed; `pnpm -C apps/desktop test` 2745 + 92 passed (the first run also failed FE-2's `lsp/e2e` references test, on main too in this slot: its `fake-lsp.exe` was older than FE-2's change; `cargo build -p fake-lsp` and it passes); `scripts/ui-debt.test.mjs` passes. Vite mocks on 1510: `ref:dec` and `ref-light:dec` (sizes pass, they match the pictures), `card-narrow`, `card-question`, `card-plan-light`, `card-elicitation`, `card-diff-card`, `card-mcp-card`, `card-guard`, `card-always-everyone`, `card-question-own`, `card-plan-feedback`, `plan-document`, `trust-dialog`, `card-stack` looked at.
