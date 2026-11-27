@@ -129,6 +129,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
         kept: [],
       }),
     ),
+    cloneProfile: vi.fn((_project: string, url: string) => ok(url.includes('work') ? 'work' : 'home')),
     listen: vi.fn(async (onchange: (change: GitProfilesChanged) => void) => {
       tell = onchange;
       return () => {};
@@ -307,6 +308,18 @@ describe('GitProfilesStore', () => {
     expect(store.selected).toBe('new');
     expect(store.dialog).toBeNull();
     expect(store.profiles.at(-1)?.label).toBe('Client');
+  });
+
+  it('asks the core which profile a clone of an address gets, and knows none when it cannot say', async () => {
+    const { port } = fake();
+    const store = new GitProfilesStore(() => port, shell());
+    expect(await store.cloneProfile('p1', 'https://github.work.example/team/infra.git')).toBe('work');
+    expect(port.cloneProfile).toHaveBeenCalledWith('p1', 'https://github.work.example/team/infra.git');
+    const failing = new GitProfilesStore(
+      () => fake({ cloneProfile: vi.fn(() => no<string | null>('noCore')) }).port,
+      shell(),
+    );
+    expect(await failing.cloneProfile('p1', 'https://x.example/r.git')).toBeNull();
   });
 
   it('removes a profile with its plan, shows the next one, and says what stayed', async () => {

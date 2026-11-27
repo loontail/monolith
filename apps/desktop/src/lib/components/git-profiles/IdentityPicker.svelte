@@ -16,8 +16,8 @@
     | { repo: RepoState; value?: undefined; onpick?: undefined; disabled?: boolean }
     | {
         repo?: undefined;
-        /** The profile picked; null: none yet. */
-        value: string | null;
+        /** The profile picked; null: none; undefined: not known yet. */
+        value: string | null | undefined;
         onpick: (id: string) => void;
         disabled?: boolean;
       };
@@ -33,7 +33,7 @@
   let face = $derived.by((): ChipFace => {
     if (repo) return chipFace(identity, gitProfiles.profiles, gitProfiles.listed);
     if (picked) return { kind: 'profile', profile: picked };
-    return gitProfiles.listed ? { kind: 'none' } : { kind: 'unknown' };
+    return gitProfiles.listed && value !== undefined ? { kind: 'none' } : { kind: 'unknown' };
   });
   let writing = $derived(repo ? gitProfiles.writing.has(repo.id) : false);
   let menu = $derived.by((): { rows: MenuRow[]; current: string | null } => {

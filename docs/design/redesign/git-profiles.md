@@ -451,7 +451,7 @@ Hosts are matched by `host[:port]` without case, Azure by organization too; an S
 - **Worktrees** (Monolith's, the CLI's, others) share the common config: one row, one write.
 - **Moved folder:** the row's key no longer fits; the keys in the config still match by e-mail, so the chip stays right; the undo information is gone. Copied repository: the same.
 - **Editing a profile** re-applies every `applied`, `pending` and `seen` repository of it on that click (four at a time); what fails is `pending` and listed in `sgp`. The global config is never written, for the machine profile either.
-- **Create repository, clone** (Git area): `for_new_repo(project, host?)` = the profile whose hosts contain the address's host, if it is the only one; else the profile of the project's other repositories; else `git.profiles.last`; else the first. Clone shows it in its dialog (`IdentityPicker`), the keys are written after the clone; Create assigns it at once.
+- **Create repository, clone** (Git area): `for_new_repo(project, host?)` = the profile whose hosts contain the address's host, if it is the only one; else the profile of the project's other repositories; else `git.profiles.last`; else the first. Clone shows it in its dialog (`IdentityPicker`, asked again as the address is typed: `git_clone_profile`), the keys are written after the clone; Create assigns it at once.
 
 ### 6.7 ProcessIdentity: the app's own git runs
 
@@ -586,6 +586,7 @@ Removing a project changes nothing in its repositories; its `seen` rows go, its 
 | `git_host_flow_answer` / `git_host_flow_cancel` | `flowId, answer` / `flowId` |
 | `git_host_update` / `git_host_check` / `git_host_disconnect` | `hostId, { method?, commitEmail?, keyId? } → ProfileSaved` / `hostId → GitHostView` / `hostId → ProfileSaved` |
 | `git_project_identities` | `projectId → ProjectRepo[]` |
+| `git_clone_profile` | `projectId, url → GitProfileId?` (6.6 `for_new_repo` by the address's host; Clone's button) |
 | `git_identity` / `git_identity_set` | `repoId → RepoIdentity` / `repoId, choice: IdentityChoice → IdentityChanged { identity, also: repoId[], kept: string[] }` (`own` = Git's own settings) |
 | `project_worktree_get` / `project_worktree_set` | `projectId → { patterns, version?, run? }` / `projectId, { patterns?, version?, run? } → same` |
 | `shell_open_setup` | `worktreeId, cols, rows, onOutput, onEvents → ShellInfo` |

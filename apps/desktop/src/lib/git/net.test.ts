@@ -88,7 +88,7 @@ describe('what SSH asks', () => {
     expect(ops.prompt).toBeNull();
   });
 
-  it('clones as the Git profile that was chosen, or as Git’s own settings', async () => {
+  it('clones as the Git profile that was chosen, or leaves the choice to the core', async () => {
     const asked: (string | null)[] = [];
     const api = fakeGitApi({
       gitClone: (_project, _url, profile) => {

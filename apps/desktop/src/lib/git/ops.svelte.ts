@@ -215,8 +215,8 @@ export class GitOps {
   }
 
   /**
-   * Clones into a project's folder as a Git profile (null: Git's own settings); its failure is the
-   * dialog's to say.
+   * Clones into a project's folder as a Git profile (null: the one the core gives a clone of the
+   * address, git-profiles.md 6.6); its failure is the dialog's to say.
    */
   async clone(
     projectId: string,

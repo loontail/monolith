@@ -1,6 +1,7 @@
 <script lang="ts">
   // "Clone into this folder" (docs/design/redesign/git.md 2.9, 6.12): the folder itself while it is empty,
-  // else a new one in it, called as the repository, as the Git profile chosen with its button.
+  // else a new one in it, called as the repository. Its button shows the Git profile the core gives a
+  // clone of the address typed (git-profiles.md 6.6) until another is picked.
   import { Button, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
@@ -21,9 +22,30 @@
   const form = $props.id();
 
   let address = $state('');
-  /** The Git profile it is cloned as: the user's pick, else the first one. */
+  /** The user's pick of a Git profile. */
   let chosen = $state<string | null>(null);
-  let profile = $derived(gitProfiles.view(chosen)?.id ?? gitProfiles.profiles[0]?.id ?? null);
+  /** The profile the core gives a clone of `url`; the last answer stays while the next is asked. */
+  let given = $state.raw<{ url: string; id: string | null } | null>(null);
+  $effect(() => {
+    const url = address.trim();
+    // A profile made or connected to a host meanwhile may be the answer now.
+    void gitProfiles.profiles;
+    let ended = false;
+    void gitProfiles.cloneProfile(projectId, url).then((id) => {
+      if (!ended) given = { url, id };
+    });
+    return () => {
+      ended = true;
+    };
+  });
+  /** What the button shows: the pick, else the core's answer; undefined until it has one. */
+  let shown = $derived(
+    gitProfiles.view(chosen)?.id ?? (given ? (gitProfiles.view(given.id)?.id ?? null) : undefined),
+  );
+  /** What the clone is made as: an answer for another address is asked again by the core. */
+  let profile = $derived(
+    gitProfiles.view(chosen)?.id ?? (given?.url === address.trim() ? (shown ?? null) : null),
+  );
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   let folder = $derived(app.project(projectId)?.path ?? '');
@@ -92,7 +114,7 @@
   </form>
   {#if gitProfiles.profiles.length > 0}
     <div class="-ml-1.5 flex min-w-0" data-clone-profile>
-      <IdentityPicker value={profile} onpick={(id) => (chosen = id)} disabled={progress !== null} />
+      <IdentityPicker value={shown} onpick={(id) => (chosen = id)} disabled={progress !== null} />
     </div>
   {/if}
   {#if progress}

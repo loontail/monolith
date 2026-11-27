@@ -336,6 +336,16 @@ export class GitProfilesStore {
     return failed ? this.setIdentity(repo, failed.choice) : false;
   }
 
+  /**
+   * The profile a clone of `url` into a project gets unless another is picked (6.6): the only one
+   * connected to its host, else the project's, else the one picked last, else the first. Null: none,
+   * or the core could not say (the clone then asks it again).
+   */
+  async cloneProfile(projectId: string, url: string): Promise<string | null> {
+    const got = await this.#port().cloneProfile(projectId, url);
+    return got.status === 'ok' ? got.data : null;
+  }
+
   // ---- Where the faces open ----
 
   /** Settings › Git profiles, at a profile, with a dialog open. */

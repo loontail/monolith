@@ -599,6 +599,15 @@ export const scenes = {
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
     await pause(page, 400);
   }),
+  // The profile button shows the profile the core gives a clone of the address: only Work is
+  // connected to the company's GitHub.
+  'git-dialog-clone-work': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.work.example/team/infra.git');
+    await pause(page, 400);
+    const chip = page.locator('[data-clone-profile] [data-identity-picker]');
+    same('the profile', await chip.getAttribute('aria-label'), 'Commit and push as Work');
+  }),
   'git-dialog-cloning': tab('git-none,git-running', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
