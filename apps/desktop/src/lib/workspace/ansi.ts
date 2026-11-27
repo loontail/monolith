@@ -101,7 +101,7 @@ function applySgr(style: Style, params: number[]): void {
 const SEQUENCE = /\u001b\[([0-9;:]*)([@-~])|\u001b\][\s\S]*?(?:\u0007|\u001b\\|$)|\u001b[@-Z\\-_]|\u001b/gu;
 /** C0 controls but tab, DEL, C1, and the bidirectional controls. */
 // eslint-disable-next-line no-control-regex
-const CONTROLS = /[\u0000-\u0008\u000a-\u001a\u001c-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/gu;
+const CONTROLS = /[\u0000-\u0008\u000a-\u001a\u001c-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 function visible(text: string): string {
   // A carriage return inside a line (progress bars) keeps what was written last.
