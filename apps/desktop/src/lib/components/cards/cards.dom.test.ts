@@ -486,10 +486,12 @@ describe('a server’s address', { timeout: 20_000 }, () => {
     await settle();
     expect(answer).not.toHaveBeenCalled();
     expect($('[data-decision]').dataset.decision).toBe('elicitation');
-    await trusted('[data-card-allow]');
     const pane = links.pane;
-    links.pane = { open: vi.fn() };
+    links.pane = { open: vi.fn(), check: async () => true };
     try {
+      await trusted('[data-card-allow]');
+      await settle();
+      expect(links.here).toBe('yes');
       expect(links.confirmPane()).toBe(true);
     } finally {
       links.pane = pane;

@@ -204,6 +204,12 @@ export class UiStore {
     this.#layout.openPanel('agents');
   }
 
+  /** In the Agents panel of a chat: one agent's view by its key, or the list (null). */
+  showAgent(chatId: SessionId, key: string | null): void {
+    this.agentKey = key === null ? null : { chatId, key };
+    this.agentsAsked = null;
+  }
+
   /** The Context panel, at a tab and at one thing in it. */
   openContext(tab?: ContextTab, item?: string): void {
     this.#layout.openPanel('context', { ...(tab ? { tab } : {}), ...(item ? { item } : {}) });

@@ -163,7 +163,7 @@ describe('C5: lines offer no account', () => {
 
 /** The limit, error, refusal, denial and note components (roadmap 2.1). A WP that adds one lists it here. */
 const SCANNED =
-  /\/(session\/[^/]*Refusal|chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerNotice|QueueList|TodoLine)|chat\/StopDialog|ChatView|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|activity\/(ActivityTab|TaskRow|TaskOutput|ScheduledSection)|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
+  /\/(session\/[^/]*Refusal|chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerNotice|QueueList|TodoLine)|chat\/StopDialog|ChatView|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;

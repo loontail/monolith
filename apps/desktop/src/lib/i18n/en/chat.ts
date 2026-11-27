@@ -229,7 +229,6 @@ export const chat = area(
     'queue.takeBack': 'Take back',
 
     'stop.title': 'Stop background work too?',
-    'stop.tasks.title': 'Stop background work?',
     'stop.all': 'Stop all',
   },
 );

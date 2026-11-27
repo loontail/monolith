@@ -24,7 +24,9 @@
   <span>{t(errorKey(note.code))}</span>
   {#snippet actions()}
     {#if system}
-      <Button size="strip" onclick={() => system && links.request(system)}>{t('browser.page.system')}</Button>
+      <Button size="strip" onclick={() => system && links.request(system, { pane: false })}>
+        {t('browser.page.system')}
+      </Button>
     {/if}
   {/snippet}
 </Strip>

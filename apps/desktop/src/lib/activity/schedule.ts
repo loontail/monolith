@@ -1,9 +1,8 @@
-// Scheduled work in the Activity tab (W3-01c, docs/design/activity.md "Workflows, schedules
-// and the checklist"): how a pending wakeup or cron reads ("Every 5 minutes · next 14:35 ·
-// until 24 Dec"), what it will ask Claude (the call's own prompt, clipped), and the message
-// "Ask to cancel" puts in the composer. No control request cancels a cron or a wakeup
-// (CronDelete and ScheduleWakeup `stop` are Claude's tools), so the only way is the user's
-// own message: the button fills the draft and the user sends it, or not (hard constraint 4).
+// Scheduled work (W3-01c; docs/design/redesign/agents-inbox.md 2.2): the CLI's own words for
+// how often a pending wakeup or cron fires, what it will ask Claude (the call's own prompt,
+// clipped), and the message "Cancel this schedule" sends. No control request cancels a cron or
+// a wakeup (CronDelete and ScheduleWakeup `stop` are Claude's tools), so the only way is a
+// message of the user's own, visible in the chat, sent on the user's click (hard constraint 4).
 // Pure functions; nothing here writes anything.
 
 import type { ScheduledJob } from '$lib/chat/events';
@@ -47,9 +46,8 @@ export function scheduleWords(job: Pick<ScheduledJob, 'humanSchedule'>): string 
 }
 
 /**
- * The message "Ask to cancel" puts in the composer: plain words that name the job by its id
- * and what it does, so Claude can call CronDelete (or stop the wakeup). The user reads it
- * and sends it, or edits it, or deletes it.
+ * The message "Cancel this schedule" sends: plain words that name the job by its id and what it
+ * does, so Claude can call CronDelete (or stop the wakeup).
  */
 export function cancelMessage(job: ScheduledJob, call: JobCall, clock: (ms: number) => string): string {
   const what = [job.humanSchedule?.trim() || null, call.prompt ? `“${call.prompt}”` : null]
@@ -61,14 +59,4 @@ export function cancelMessage(job: ScheduledJob, call: JobCall, clock: (ms: numb
   }
   const when = job.nextFireAt !== null ? ` at ${clock(job.nextFireAt)}` : '';
   return `Please cancel the wakeup you scheduled${when}${call.prompt ? ` (“${call.prompt}”)` : ''} and do not schedule another one.`;
-}
-
-/**
- * The draft after "Ask to cancel": the message alone in an empty box; after what the user
- * already typed, on a new paragraph (their text is kept); unchanged when it is there already.
- */
-export function withCancelMessage(draft: string, message: string): string {
-  if (draft.includes(message)) return draft;
-  const kept = draft.replace(/\s+$/u, '');
-  return kept ? `${kept}\n\n${message}` : message;
 }

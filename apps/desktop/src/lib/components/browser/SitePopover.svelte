@@ -145,7 +145,7 @@
         <CardList>
           <ErrorState
             scale="row"
-            text={t('browser.setting.unread')}
+            text={t('browser.site.unread')}
             actions={[
               { label: t('browser.page.tryAgain'), onclick: () => void browser.loadRules(page.identity) },
             ]}

@@ -1,15 +1,9 @@
 {
-  "max": 51,
+  "max": 45,
   "files": [
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/IconButton.svelte",
-    "src/lib/components/LinkDialog.svelte",
-    "src/lib/components/activity/ActivityTab.svelte",
-    "src/lib/components/activity/ScheduledSection.svelte",
-    "src/lib/components/activity/TaskOutput.svelte",
-    "src/lib/components/activity/TaskRow.svelte",
-    "src/lib/components/browser/BrowserProfiles.svelte",
     "src/lib/components/bypass/BypassModeItem.svelte",
     "src/lib/components/chat/CompactDialog.svelte",
     "src/lib/components/chat/PathsHarness.svelte",
