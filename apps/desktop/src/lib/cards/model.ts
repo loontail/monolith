@@ -386,29 +386,6 @@ export function cardGuard(request: Pick<InteractionRequest, 'kind' | 'payload' |
   return { keyApprove: !careful && !p.requiresUserInteraction, denyFirst: careful, why };
 }
 
-/**
- * The option a key answers on a focused card (ux-audit P0-4), or null: Enter is the first
- * allow-once, Esc the first deny, 1-4 the approve options in the order shown (allow once,
- * then the session and always ones). Without key approval only Esc answers.
- */
-export function keyOption(
-  key: string,
-  groups: Pick<OptionGroups, 'main' | 'always'>,
-  guard: Pick<CardGuard, 'keyApprove'>,
-  numbers = true,
-): OptionView | null {
-  if (key === 'Escape') return groups.main.find((v) => v.option.kind === 'deny') ?? null;
-  if (!guard.keyApprove) return null;
-  if (key === 'Enter') return groups.main.find((v) => v.option.kind === 'allowOnce') ?? null;
-  if (numbers && /^[1-4]$/u.test(key)) return keyedOptions(groups)[Number(key) - 1] ?? null;
-  return null;
-}
-
-/** The options the number keys 1-4 answer, in order. */
-export function keyedOptions(groups: Pick<OptionGroups, 'main' | 'always'>): OptionView[] {
-  return [...groups.main.filter((v) => v.option.kind === 'allowOnce'), ...groups.always].slice(0, 4);
-}
-
 /** The countdown shows only in the last 10 minutes before the request is denied. */
 export const COUNTDOWN_FROM_MS = 10 * 60_000;
 

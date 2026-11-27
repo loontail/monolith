@@ -1,7 +1,7 @@
-// How a tool call reads in the chat (docs/design/chat-structured.md 5): a verb plus a
-// target ("Read src/lib.rs", "Ran cargo test", "Edited session.rs +3 −1", "Used skill
-// review", "Scheduled a wakeup in 10 min"), its result cut to a preview with "Show more",
-// and which rows fold into one group. Everything is text.
+// How a tool call reads (docs/design/redesign/chat.md 2.5): one table of verbs for the transcript,
+// the live line and the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test",
+// "Looked for **/*.rs"), what its result says in a word ("in 3 files"), and which calls in a row
+// are one step. Everything is text.
 
 import { diffCounts, editDiffs, type DiffCounts, type EditDiff } from '$lib/cards/diff';
 import { skillChip } from '$lib/extensions/chips';
@@ -26,54 +26,20 @@ export interface ToolLike {
   mcpServer: string | null;
 }
 
-/**
- * What a tool row says about its call: its input still streams (`writing`, E3), a card asks
- * about it (`waiting`, E8), the CLI denied it without asking (`denied`), it stopped before
- * its input was complete (`stopped`), or its phase.
- */
-export type ToolStatus = 'writing' | 'waiting' | 'denied' | 'stopped' | ToolPhase;
-
-export function toolStatus(tool: {
-  phase: ToolPhase;
-  provisional: boolean;
-  waiting: boolean;
-  denial: Denial | null;
-}): ToolStatus {
-  if (tool.denial) return 'denied';
-  if (tool.provisional) return tool.phase === 'running' ? 'writing' : 'stopped';
-  if (tool.waiting && tool.phase === 'running') return 'waiting';
-  return tool.phase;
-}
-
-/** "Denied by auto mode", "Denied by a rule", … (a denial without a card). */
+/** "Denied by Auto mode", "Denied by a rule", … (a denial without a card). */
 export function denialLabel(denial: Pick<Denial, 'by'>): MessageKey {
-  switch (denial.by) {
-    case 'autoMode':
-      return 'tool.denied.autoMode';
-    case 'rule':
-      return 'tool.denied.rule';
-    case 'mode':
-      return 'tool.denied.mode';
-    case 'hook':
-      return 'tool.denied.hook';
-    default:
-      return 'tool.denied.other';
-  }
+  return `work.denied.${denial.by}`;
 }
 
 export interface ToolView {
   /** The verb, in the tense of the phase. */
   verb: MessageKey;
-  /** What it acted on (a path, a command, a pattern, an address), shown as code. */
+  /** What it acted on (a file's name, a command, a pattern, a host), or ''. */
   target: string;
   /** The full target for the tooltip (an absolute path, a multi-line command). */
   title: string;
-  /** Muted text after the target ("in 12 files", the MCP server). */
-  note: { key: MessageKey; count?: number; name?: string; total?: number } | null;
-  /** The call's own words after that (a skill's arguments, a message's summary), or ''. */
-  detail: string;
-  /** Lines added and removed, for edits and writes. */
-  counts: DiffCounts | null;
+  /** What its result says ("in 12 files"). */
+  note: { key: MessageKey; count?: number; name?: string } | null;
 }
 
 const firstLine = (text: string, max = 200): string => {
@@ -109,38 +75,39 @@ export function baseName(path: string): string {
   return parts.at(-1) ?? path;
 }
 
-const VERBS: Readonly<Record<string, [MessageKey, MessageKey]>> = {
-  read: ['tool.read.running', 'tool.read.done'],
-  edit: ['tool.edit.running', 'tool.edit.done'],
-  write: ['tool.write.running', 'tool.write.done'],
-  bash: ['tool.bash.running', 'tool.bash.done'],
-  grep: ['tool.grep.running', 'tool.grep.done'],
-  glob: ['tool.glob.running', 'tool.glob.done'],
-  fetch: ['tool.fetch.running', 'tool.fetch.done'],
-  webSearch: ['tool.webSearch.running', 'tool.webSearch.done'],
-  todo: ['tool.todo.running', 'tool.todo.done'],
-  mcp: ['tool.mcp.running', 'tool.mcp.done'],
-  workflow: ['tool.workflow.running', 'tool.workflow.done'],
-  skill: ['tool.skill.running', 'tool.skill.done'],
-  message: ['tool.message.running', 'tool.message.done'],
-  wakeup: ['tool.wakeup.running', 'tool.wakeup.done'],
-  loopEnd: ['tool.loopEnd.running', 'tool.loopEnd.done'],
-  cron: ['tool.cron.running', 'tool.cron.done'],
-  cronDelete: ['tool.cronDelete.running', 'tool.cronDelete.done'],
-  cronList: ['tool.cronList.running', 'tool.cronList.done'],
-  remote: ['tool.remote.running', 'tool.remote.done'],
-  worktreeEnter: ['tool.worktreeEnter.running', 'tool.worktreeEnter.done'],
-  worktreeExit: ['tool.worktreeExit.running', 'tool.worktreeExit.done'],
-  agents: ['tool.agents.running', 'tool.agents.done'],
-  notify: ['tool.notify.running', 'tool.notify.done'],
-  findings: ['tool.findings.running', 'tool.findings.done'],
-  taskCreate: ['tool.taskCreate.running', 'tool.taskCreate.done'],
-  taskUpdate: ['tool.taskUpdate.running', 'tool.taskUpdate.done'],
-  taskList: ['tool.taskList.running', 'tool.taskList.done'],
-  taskGet: ['tool.taskGet.running', 'tool.taskGet.done'],
-  taskStop: ['tool.taskStop.running', 'tool.taskStop.done'],
-  other: ['tool.other.running', 'tool.other.done'],
-};
+/** The verbs, each in two tenses: `tool.<verb>.running` and `tool.<verb>.done`. */
+export type Verb =
+  | 'read'
+  | 'edit'
+  | 'write'
+  | 'bash'
+  | 'grep'
+  | 'glob'
+  | 'list'
+  | 'fetch'
+  | 'webSearch'
+  | 'use'
+  | 'workflow'
+  | 'schedule'
+  | 'plan'
+  | 'agent'
+  | 'think'
+  | 'explore'
+  | 'message'
+  | 'loopEnd'
+  | 'cronDelete'
+  | 'cronList'
+  | 'remote'
+  | 'worktreeEnter'
+  | 'worktreeExit'
+  | 'agents'
+  | 'notify'
+  | 'findings'
+  | 'taskStop';
+
+export function verbKey(verb: Verb, running: boolean): MessageKey {
+  return `tool.${verb}.${running ? 'running' : 'done'}`;
+}
 
 /** The host of an address, or the address as given. */
 export function hostOf(url: string): string {
@@ -233,17 +200,6 @@ function workflowName(f: Obj, structured: Obj | null): string {
   return path ? baseName(path) : '';
 }
 
-function minutesNote(seconds: number): ToolView['note'] {
-  return seconds < 90
-    ? { key: 'tool.note.inSeconds', count: Math.round(seconds) }
-    : { key: 'tool.note.inMinutes', count: Math.round(seconds / 60) };
-}
-
-function verbOf(key: keyof typeof VERBS, phase: ToolPhase): MessageKey {
-  const pair = VERBS[key] ?? VERBS.other;
-  return (pair as [MessageKey, MessageKey])[phase === 'running' ? 0 : 1];
-}
-
 /** Distinct files in a search result: `path:line:` lines, else one path per line. */
 export function resultFileCount(text: string): number {
   const lines = text.split(/\r?\n/u).filter((l) => l.trim() !== '');
@@ -286,142 +242,97 @@ export function mcpServerName(name: string, server: string | null): string {
   return parts.length >= 3 ? (parts[1] ?? '') : '';
 }
 
-export function toolView(tool: ToolLike, cwd: string | null, diffs: EditDiff[] | null = null): ToolView {
+export function toolView(tool: ToolLike, cwd: string | null): ToolView {
   const f = obj(tool.input) ?? {};
   const path = str(f.file_path) ?? str(f.notebook_path) ?? str(f.path);
   const structured = obj(tool.result?.structured as Value | undefined);
-  const view = (
-    key: keyof typeof VERBS,
-    target: string,
-    title = target,
-    note: ToolView['note'] = null,
-    detail = '',
-  ): ToolView => ({
-    verb: verbOf(key, tool.phase),
+  const done = tool.phase === 'done' && tool.result ? tool.result : null;
+  const view = (verb: Verb, target: string, title = target, note: ToolView['note'] = null): ToolView => ({
+    verb: verbKey(verb, tool.phase === 'running'),
     target,
     title,
     note,
-    detail,
-    counts: null,
+  });
+  const counted = (key: 'inFiles' | 'found' | 'results' | 'findings' | 'items', count: number) => ({
+    key: `tool.note.${key}${count === 1 ? '.one' : ''}` as MessageKey,
+    count,
   });
   switch (tool.kind) {
     case 'read':
-      return view('read', path ? relativePath(path, cwd) : tool.name, path ?? tool.name);
     case 'edit':
-    case 'write': {
-      const v = view(tool.kind, path ? relativePath(path, cwd) : tool.name, path ?? tool.name);
-      return { ...v, counts: diffs ? totalCounts(diffs) : null };
-    }
+    case 'write':
+      return view(tool.kind, path ? baseName(path) : tool.name, path ?? tool.name);
     case 'bash': {
-      if (tool.name === 'TaskStop') {
-        const task = str(f.task_id) ?? str(f.shell_id) ?? '';
-        return view('taskStop', task, task);
-      }
+      if (tool.name === 'TaskStop') return view('taskStop', str(f.task_id) ?? str(f.shell_id) ?? '');
       const command = str(f.command) ?? '';
       return view('bash', firstLine(command) || tool.name, command || tool.name);
     }
     case 'search': {
-      if (tool.name === 'Glob') {
-        const pattern = str(f.pattern) ?? '';
-        const files = tool.phase === 'done' && tool.result ? resultFileCount(tool.result.text) : null;
+      const files = done ? resultFileCount(done.text) : null;
+      if (tool.name === 'LS')
+        return view(
+          'list',
+          path ? relativePath(path, cwd) : '',
+          path ?? '',
+          files === null ? null : counted('found', files),
+        );
+      if (tool.name === 'Glob')
         return view(
           'glob',
-          pattern,
-          pattern,
-          files === null
-            ? null
-            : { key: files === 1 ? 'tool.note.found.one' : 'tool.note.found', count: files },
+          str(f.pattern) ?? '',
+          str(f.pattern) ?? '',
+          files === null ? null : counted('found', files),
         );
-      }
       const pattern = str(f.pattern) ?? str(f.query) ?? path ?? tool.name;
-      const files = tool.phase === 'done' && tool.result ? resultFileCount(tool.result.text) : null;
-      return view(
-        'grep',
-        pattern,
-        pattern,
-        files === null
-          ? null
-          : { key: files === 1 ? 'tool.note.inFiles.one' : 'tool.note.inFiles', count: files },
-      );
+      return view('grep', pattern, pattern, files === null ? null : counted('inFiles', files));
     }
     case 'web': {
-      if (tool.name === 'WebSearch' || tool.name === 'web_search') {
+      if (isWebSearch(tool.name)) {
+        const count = done ? (num(structured?.results) ?? webLinks(done.text).length) : null;
         const query = str(f.query) ?? '';
-        const count =
-          tool.phase === 'done'
-            ? (num(structured?.results) ?? (tool.result ? webLinks(tool.result.text).length : null))
-            : null;
-        return view(
-          'webSearch',
-          query,
-          query,
-          count === null ? null : { key: count === 1 ? 'tool.note.results.one' : 'tool.note.results', count },
-        );
+        return view('webSearch', query, query, count === null ? null : counted('results', count));
       }
       const url = str(f.url) ?? '';
       return view('fetch', hostOf(url), url);
     }
-    case 'workflow': {
-      const name = workflowName(f, structured);
-      const status = str(structured?.status) ?? '';
-      const background = /launch|running|background|async/iu.test(status);
-      const v = view(
-        'workflow',
-        name,
-        name,
-        background ? { key: 'tool.note.inBackground' } : null,
-        oneLine(structured?.summary),
-      );
-      // Launched, not run: it works on in the background.
-      return background && tool.phase === 'done' ? { ...v, verb: 'tool.workflow.started' } : v;
-    }
+    case 'workflow':
+      return view('workflow', workflowName(f, structured));
     case 'skill': {
       const full = (str(f.skill) ?? str(f.name) ?? '').replace(/^\//u, '');
-      if (!full) return view('skill', tool.name, tool.name, null, oneLine(f.args));
-      // "Used skill triage (issue-kit)": a plugin's or the account's skill by its name
-      // (W3-02c); the row adds a source a context breakdown reported for a plain name.
-      const chip = skillChip(full);
-      return view('skill', chip.name, full, chip.from, oneLine(f.args));
+      // "Used triage (plugin issue-kit)": a plugin's or the account's skill by its own name.
+      const chip = full ? skillChip(full) : null;
+      const args = oneLine(f.args);
+      return view(
+        'use',
+        chip?.name ?? tool.name,
+        [full || tool.name, args].filter(Boolean).join(' '),
+        chip?.from ?? null,
+      );
     }
     case 'message': {
       const to = str(f.to) ?? str(f.recipient) ?? str(f.project) ?? str(f.session) ?? '';
-      return view('message', to, to, null, oneLine(f.summary ?? f.message ?? f.content));
+      const says = oneLine(f.summary ?? f.message ?? f.content);
+      return view('message', to, [to, says].filter(Boolean).join(': '));
     }
     case 'schedule':
       switch (tool.name) {
-        case 'ScheduleWakeup': {
-          if (f.stop === true) return view('loopEnd', '', '', null, oneLine(f.reason));
-          const seconds = num(structured?.clampedDelaySeconds) ?? num(f.delaySeconds);
-          return view('wakeup', '', '', seconds === null ? null : minutesNote(seconds), oneLine(f.reason));
-        }
-        case 'CronCreate': {
-          const when = str(structured?.humanSchedule) ?? str(f.cron) ?? '';
+        case 'ScheduleWakeup':
+          if (f.stop === true) return view('loopEnd', oneLine(f.reason));
+          return view('schedule', oneLine(f.prompt) || oneLine(f.reason));
+        case 'CronCreate':
           return view(
-            'cron',
-            when,
-            str(f.cron) ?? when,
-            f.recurring === false ? { key: 'tool.note.once' } : null,
+            'schedule',
             oneLine(f.prompt),
+            [oneLine(f.prompt), str(structured?.humanSchedule) ?? str(f.cron)].filter(Boolean).join(' '),
           );
-        }
         case 'CronDelete':
-          return view('cronDelete', str(f.id) ?? '', str(f.id) ?? '');
+          return view('cronDelete', str(f.id) ?? '');
         case 'CronList': {
           const total = num(structured?.total);
-          return view(
-            'cronList',
-            '',
-            '',
-            total === null
-              ? null
-              : { key: total === 1 ? 'tool.note.items.one' : 'tool.note.items', count: total },
-          );
+          return view('cronList', '', '', total === null ? null : counted('items', total));
         }
-        default: {
-          const action = str(f.action) ?? '';
-          const id = str(f.trigger_id);
-          return view('remote', action, [action, id].filter(Boolean).join(' '), null, id ?? '');
-        }
+        default:
+          return view('remote', [str(f.action), str(f.trigger_id)].filter(Boolean).join(' '));
       }
     case 'worktree': {
       if (tool.name === 'ExitWorktree')
@@ -439,81 +350,31 @@ export function toolView(tool: ToolLike, cwd: string | null, diffs: EditDiff[] |
       return view('worktreeEnter', where, str(f.path) ?? where);
     }
     case 'agents':
-      return view('agents', '', '');
+      return view('agents', '');
     case 'notify':
-      return view('notify', '', '', null, oneLine(f.message ?? f.title, 160));
+      return view('notify', oneLine(f.message ?? f.title, 160));
     case 'findings': {
       const count = Array.isArray(f.findings) ? f.findings.length : null;
-      return view(
-        'findings',
-        '',
-        '',
-        count === null ? null : { key: count === 1 ? 'tool.note.findings.one' : 'tool.note.findings', count },
-      );
+      return view('findings', '', '', count === null ? null : counted('findings', count));
     }
-    case 'checklist': {
-      const id = str(f.taskId) ?? (num(f.taskId) !== null ? String(f.taskId) : '');
-      switch (tool.name) {
-        case 'TaskCreate':
-          return view('taskCreate', '', '', null, oneLine(f.subject, 160));
-        case 'TaskUpdate': {
-          const status = str(f.status);
-          const known =
-            status === 'pending' ||
-            status === 'in_progress' ||
-            status === 'completed' ||
-            status === 'deleted';
-          return view(
-            'taskUpdate',
-            id ? `#${id}` : '',
-            id,
-            known ? { key: `tool.note.task.${status}` as MessageKey } : null,
-            oneLine(f.subject, 160),
-          );
-        }
-        case 'TaskGet':
-          return view('taskGet', id ? `#${id}` : '', id);
-        default: {
-          const total = num(structured?.total);
-          return view(
-            'taskList',
-            '',
-            '',
-            total === null
-              ? null
-              : { key: total === 1 ? 'tool.note.items.one' : 'tool.note.items', count: total },
-          );
-        }
-      }
-    }
-    case 'todo': {
-      const todos = Array.isArray(f.todos) ? f.todos : [];
-      const done = todos.filter((x) => obj(x)?.status === 'completed').length;
-      return view(
-        'todo',
-        '',
-        '',
-        todos.length ? { key: 'tool.note.todos', count: done, total: todos.length } : null,
-      );
-    }
-    case 'mcp': {
-      const server = mcpServerName(tool.name, tool.mcpServer);
-      return view(
-        'mcp',
-        mcpToolName(tool.name),
-        tool.name,
-        server ? { key: 'tool.note.mcp', name: server } : null,
-      );
-    }
+    case 'checklist':
+    case 'todo':
+      return view('plan', '');
+    case 'mcp':
+      return view('use', mcpToolName(tool.name), tool.name);
     default:
-      return view('other', tool.name, tool.name);
+      return view('use', tool.name);
   }
 }
 
+/** A search of the web, under either of its names. */
+export function isWebSearch(name: string): boolean {
+  return name === 'WebSearch' || name === 'web_search';
+}
+
 /**
- * The group a call of this kind folds into with its neighbours of the same group (spec 5):
- * reads and searches ("Explored 3 files"), edits and writes ("Edited 3 files +10 −2",
- * ux-audit P1-7).
+ * The step a call of this kind is part of with its neighbours of the same group: reads and
+ * searches ("Explored 4 files, 2 searches"), edits and writes ("Edited 3 files").
  */
 export function groupKind(kind: ToolKind): 'explore' | 'edit' | null {
   if (kind === 'read' || kind === 'search') return 'explore';
@@ -521,7 +382,7 @@ export function groupKind(kind: ToolKind): 'explore' | 'edit' | null {
   return null;
 }
 
-/** Lines of a result shown before "Show more". */
+/** Lines of a result shown before "Show all". */
 export const PREVIEW_LINES = 14;
 export const PREVIEW_CHARS = 2400;
 

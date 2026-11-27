@@ -1,6 +1,8 @@
 <script lang="ts">
   // Block markdown nodes as plain elements and text; the look lives in app.css (.md).
   // `caret` puts the streaming caret right after the last character of the last block.
+  import { Check } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { Block } from '$lib/markdown';
   import Blocks from './Blocks.svelte';
   import CodeFence from './CodeFence.svelte';
@@ -8,6 +10,7 @@
   import Formula from './Formula.svelte';
 
   let { blocks, caret = false }: { blocks: Block[]; caret?: boolean } = $props();
+  const t = i18n.t;
   let last = $derived(blocks.length - 1);
 </script>
 
@@ -41,27 +44,16 @@
             {#if item.checked !== null}
               <span
                 class={[
-                  'mt-[0.3em] grid size-[1em] shrink-0 place-items-center rounded-xs border',
-                  item.checked ? 'border-transparent bg-fg/85 text-ground' : 'border-line-strong',
+                  'mt-[0.2em] grid size-[15px] shrink-0 place-items-center rounded-xs border',
+                  item.checked ? 'border-transparent bg-primary text-on-primary' : 'border-line-strong',
                 ]}
                 role="img"
-                aria-label={item.checked ? 'done' : 'open'}
+                aria-label={t(item.checked ? 'work.taskDone' : 'work.taskOpen')}
               >
-                {#if item.checked}
-                  <svg viewBox="0 0 12 12" class="size-[0.68em]" aria-hidden="true">
-                    <path
-                      d="M2.5 6.2 5 8.6l4.5-5"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.9"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                {/if}
+                {#if item.checked}<Check size={11} />{/if}
               </span>
             {/if}
-            <span class={['min-w-0 flex-1', item.checked && 'text-muted line-through decoration-faint']}>
+            <span class={['min-w-0 flex-1', item.checked && 'text-muted']}>
               <Blocks blocks={item.blocks} caret={end && j === block.items.length - 1} />
             </span>
           </li>
@@ -75,7 +67,7 @@
       </ul>
     {/if}
   {:else if block.t === 'code'}
-    <CodeFence lang={block.lang} text={block.text} partial={block.partial === true} caret={end} />
+    <CodeFence lang={block.lang} text={block.text} partial={block.partial === true} />
   {:else if block.t === 'quote'}
     <blockquote><Blocks blocks={block.blocks} caret={end} /></blockquote>
   {:else if block.t === 'hr'}

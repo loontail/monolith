@@ -9,6 +9,8 @@ use super::{Mapped, Signal, StreamMapper, clean_text, s, truncate};
 impl StreamMapper {
     /// `system/init`: the vendor session and the signals for the launch checks.
     pub(super) fn init(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        // Every turn starts with one.
+        self.trouble.clear();
         let names = |key: &str| -> Vec<Value> {
             v.get(key)
                 .and_then(Value::as_array)

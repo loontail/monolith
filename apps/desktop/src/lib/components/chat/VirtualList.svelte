@@ -1,12 +1,11 @@
 <script lang="ts" generics="T extends { key: string }">
-  // A windowed list for long chats (docs/design/chat-structured.md 5): only the rows near
-  // the viewport are in the page. Rows are measured as they render (ResizeObserver);
-  // rows above the viewport that change height move the scroll position by the same amount,
-  // so what the user reads stays put. While the view is at the bottom, new content keeps
-  // it there; scrolling up (wheel, keys, the scrollbar) lets go until the bottom is reached
-  // again.
-  import { onDestroy, type Snippet } from 'svelte';
-  import { anchorShift, atBottom, rowTops, visibleRange } from '$lib/chat/virtual';
+  // A windowed list for long chats (docs/design/chat-structured.md 5): only the rows near the
+  // viewport are in the page. Rows are measured as they render (ResizeObserver). Whatever changes,
+  // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
+  // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
+  // lets go until the end is reached again.
+  import { onDestroy, untrack, type Snippet } from 'svelte';
+  import { anchorsAt, anchorTop, atBottom, rowTops, visibleRange, type Anchor } from '$lib/chat/virtual';
   import { cn } from '$lib/utils';
 
   let {
@@ -18,7 +17,10 @@
     class: className,
     innerClass,
     rowClass,
+    start = null,
     onBottomChange,
+    onleave,
+    onkeydown,
   }: {
     rows: readonly T[];
     estimate: (row: T) => number;
@@ -29,7 +31,12 @@
     innerClass?: string;
     /** Classes of each row's box (e.g. the column's side padding). */
     rowClass?: string;
+    /** Where the view starts; null: at the end. */
+    start?: Anchor | null;
     onBottomChange?: (atBottom: boolean) => void;
+    /** The list goes: where the view was (null: at the end). */
+    onleave?: (anchor: Anchor | null) => void;
+    onkeydown?: (event: KeyboardEvent) => void;
   } = $props();
 
   let scroller: HTMLDivElement | undefined = $state();
@@ -40,8 +47,17 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const heights = new Map<string, number>();
   let version = $state(0);
-  /** New content keeps the bottom in view. */
-  let stick = true;
+  // What a row is assumed to be high until it was shown, once per row.
+  const guesses = new WeakMap<T, number>();
+  function heightOf(r: T): number {
+    const known = heights.get(r.key) ?? guesses.get(r);
+    if (known !== undefined) return known;
+    const guess = untrack(() => estimate(r));
+    guesses.set(r, guess);
+    return guess;
+  }
+  /** New content keeps the end in view. */
+  let stick = untrack(() => start === null);
   let lastTop = 0;
   let programmatic = false;
   let bottom = true;
@@ -49,22 +65,33 @@
   let index = $derived(new Map(rows.map((r, i) => [r.key, i])));
   let tops = $derived.by(() => {
     void version;
-    return rowTops(rows.map((r) => heights.get(r.key) ?? estimate(r)));
+    return rowTops(rows.map(heightOf));
   });
   let total = $derived(tops[tops.length - 1] ?? 0);
   let range = $derived(visibleRange(tops, scrollTop - overscan, scrollTop + viewport + overscan));
   let shown = $derived(rows.slice(range[0], range[1]).map((r, j) => ({ r, i: range[0] + j })));
 
+  // The rows as they stand in the page, and what keeps its place when they change.
+  let drawn: { keys: readonly string[]; tops: Float64Array } = { keys: [], tops: rowTops([]) };
+  let anchors: readonly Anchor[] = untrack(() => (start ? [start] : []));
+  let kept = untrack(() => start !== null);
+  /** The layout `anchors` were taken for. */
+  let anchoredFor: Float64Array | null = null;
+
+  /** Moves the view. It reads no state: a placement must never follow the user's scrolling. */
   function setTop(value: number): void {
     if (!scroller) return;
-    programmatic = true;
+    const before = scroller.scrollTop;
     scroller.scrollTop = value;
-    scrollTop = scroller.scrollTop;
-    lastTop = scrollTop;
+    const now = scroller.scrollTop;
+    // Only a move that happens is told by a scroll event.
+    if (now !== before) programmatic = true;
+    scrollTop = now;
+    lastTop = now;
   }
 
   function report(): void {
-    if (!scroller) return;
+    if (!scroller || scroller.clientHeight === 0) return;
     const now = atBottom(scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight);
     if (now !== bottom) {
       bottom = now;
@@ -75,55 +102,76 @@
   const observer =
     typeof ResizeObserver === 'function'
       ? new ResizeObserver((entries) => {
-          const changes: { top: number; before: number; after: number }[] = [];
+          let changed = false;
           for (const entry of entries) {
             const el = entry.target as HTMLElement;
             if (el === scroller) {
+              if (el.clientHeight === 0) continue;
               viewport = el.clientHeight;
-              // A shorter view at the bottom (the composer grew, e.g. the `/` menu opened)
-              // keeps showing the latest rows (ux-audit P2-10).
-              if (stick) setTop(el.scrollHeight);
+              // A shorter view at the end (the composer grew) keeps showing the latest rows; a view
+              // that is shown again is where it was.
+              if (stick || kept) place();
               continue;
             }
             const key = el.dataset.key;
-            if (!key) continue;
-            const i = index.get(key);
-            if (i === undefined) continue;
+            const i = key === undefined ? undefined : index.get(key);
+            if (key === undefined || i === undefined) continue;
+            // In a tab that is not shown nothing has a height.
+            if (scroller?.clientHeight === 0) continue;
             const after = entry.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
-            const before = heights.get(key) ?? estimate(rows[i] as T);
-            if (Math.abs(after - before) < 0.5) {
-              heights.set(key, after);
-              continue;
-            }
+            const before = heightOf(rows[i] as T);
             heights.set(key, after);
-            changes.push({ top: tops[i] ?? 0, before, after });
+            if (Math.abs(after - before) >= 0.5) changed = true;
           }
-          if (changes.length === 0) return;
-          version++;
-          if (!stick && scroller) {
-            const shift = anchorShift(changes, scroller.scrollTop);
-            if (shift !== 0) setTop(scroller.scrollTop + shift);
-          }
+          if (changed) version++;
         })
       : null;
 
-  onDestroy(() => observer?.disconnect());
+  onDestroy(() => {
+    observer?.disconnect();
+    onleave?.(stick ? null : (anchorsAt(drawn.keys, drawn.tops, lastTop)[0] ?? null));
+  });
 
   $effect(() => {
     if (!scroller || !observer) return;
-    observer.observe(scroller);
-    viewport = scroller.clientHeight;
-    return () => {
-      if (scroller) observer.unobserve(scroller);
-    };
+    const el = scroller;
+    observer.observe(el);
+    if (el.clientHeight > 0) viewport = el.clientHeight;
+    return () => observer.unobserve(el);
   });
 
-  // New rows or taller content while at the bottom: stay at the bottom (before paint).
-  $effect(() => {
-    void total;
-    if (stick && scroller) setTop(scroller.scrollHeight);
-    report();
+  // Before the page changes: what is read stands where it stands now.
+  $effect.pre(() => {
+    const now = tops;
+    if (kept || stick || !scroller) return;
+    // A tab that is not shown: where it was when it was.
+    kept = scroller.clientHeight === 0;
+    anchors = anchorsAt(drawn.keys, drawn.tops, kept ? lastTop : scroller.scrollTop);
+    anchoredFor = now;
   });
+
+  // After it, before it is painted. Only a new layout places the view: what `place` reads (the
+  // scroll position among it) is not followed, or every scroll of the user would be undone.
+  $effect(() => {
+    void tops;
+    if (scroller && scroller.clientHeight > 0) untrack(place);
+  });
+
+  function place(): void {
+    if (!scroller || rows.length === 0) return;
+    // What is read, when it was not taken before this layout came.
+    if (!stick && !kept && anchoredFor !== tops) {
+      anchors = anchorsAt(drawn.keys, drawn.tops, lastTop);
+      anchoredFor = tops;
+    }
+    const top = stick ? null : anchorTop(anchors, index, tops);
+    setTop(top ?? scroller.scrollHeight);
+    if (top === null) stick = true;
+    else if (kept && atBottom(scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight)) stick = true;
+    kept = false;
+    drawn = { keys: rows.map((r) => r.key), tops };
+    report();
+  }
 
   function measure(node: HTMLElement) {
     observer?.observe(node);
@@ -134,7 +182,7 @@
 
   let frame = 0;
   function onscroll(): void {
-    if (!scroller) return;
+    if (!scroller || scroller.clientHeight === 0) return;
     const top = scroller.scrollTop;
     if (programmatic) {
       programmatic = false;
@@ -155,11 +203,12 @@
     if (event.deltaY < 0) stick = false;
   }
 
-  function onkeydown(event: KeyboardEvent): void {
-    if (['PageUp', 'ArrowUp', 'Home'].includes(event.key)) stick = false;
+  function keys(event: KeyboardEvent): void {
+    if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && !event.altKey) stick = false;
+    onkeydown?.(event);
   }
 
-  /** Brings a row into view (the Inbox opened a card); the bottom is let go. */
+  /** Brings a row into view; the end is let go. */
   export function scrollToKey(key: string): boolean {
     const i = index.get(key);
     if (i === undefined || !scroller) return false;
@@ -168,11 +217,25 @@
     return true;
   }
 
-  /** "Jump to latest". */
+  /** The row opens or folds now: it keeps its place, also at the end. */
+  export function keep(key: string): void {
+    const i = index.get(key);
+    if (i === undefined || !scroller) return;
+    stick = false;
+    kept = true;
+    anchors = [{ key, offset: (tops[i] as number) - scroller.scrollTop }];
+  }
+
+  /** "To the end". */
   export function scrollToBottom(): void {
     stick = true;
     if (scroller) setTop(scroller.scrollHeight);
     report();
+  }
+
+  /** The row's box, when it is in the page. */
+  export function element(key: string): HTMLElement | null {
+    return scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
   }
 </script>
 
@@ -182,8 +245,10 @@
 <div
   bind:this={scroller}
   class={cn(
-    // The app's focus outline, drawn inside the scroller (outside it would be clipped).
-    'min-h-0 overflow-y-auto [overflow-anchor:none] focus-visible:[outline-offset:-2px]',
+    // The app's focus outline, drawn inside the scroller (outside it would be clipped). The
+    // scrollbar's room (8 px, theme.css) is kept on both edges, so the content stays centred
+    // whether the bar shows or not; callers take it off their side padding.
+    'min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:[outline-offset:-2px]',
     className,
   )}
   role="log"
@@ -192,7 +257,7 @@
   tabindex="0"
   {onscroll}
   {onwheel}
-  {onkeydown}
+  onkeydown={keys}
 >
   <div class={cn('relative', innerClass)} style:height="{total}px">
     {#each shown as s (s.r.key)}
