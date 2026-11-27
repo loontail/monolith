@@ -135,7 +135,7 @@ The pick is remembered per project and is the same in the panel and the tab. A w
 | No repository | No repository in this folder | - | **Create repository** (*quiet*): runs `init` at once and shows the panel |
 | Foreign owner (`notTrusted`) | Git cannot read this folder | It belongs to another Windows user. | **Trust this folder** (*quiet*), **Try again** (*ghost*) |
 | Bare repository | Git cannot read this folder | It is a bare repository without files. | Try again |
-| Damaged, other error | Git cannot read this folder | the reason of 2.12 | Try again; Show output when there is any |
+| Damaged, other error | Git cannot read this folder | the reason of 2.12 | Try again; what git said folded under Details (DS `ErrorState`) when it said something |
 | Git missing | Git is not installed | - | How to install (link dialog), Try again |
 | Git too old | Git {v} is too old | Monolith needs Git 2.38 or newer. | How to update, Try again |
 | Folder missing | The folder is gone | the path | Try again |
