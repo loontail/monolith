@@ -23,7 +23,7 @@ Branch `task/ch-3` (worktree s3), on main `ccfbb606` (gp-1, bp-1, br-2 landed; b
 - New chat's Send is disabled until there is text or a file (2.1); the picture draws it enabled.
 - Worktree rows come from Monolith's registry and New worktree opens the old create dialog in "create and pick" form until git.md's `NewWorktreeDialog` (GT-2); the dialog is not restyled.
 - "Locate" of a missing folder is "Open settings" (Projects) until AS-4's `project_relocate`.
-- `@` in New chat lists the project's folder also with a worktree picked (no worktree scope in `ws_*`).
+- `@` in New chat lists the project's folder also with a worktree picked (no worktree scope in `ws_*`). Over since the last section: a worktree scope lists the worktree's folder.
 - Refusals: `identity` and `chatIdentity` keep two sentences; `policyVersionBlocked` keeps its own; `cliMissing`/`belowGate` are a line with How to install/update (no ProgramLine: PC postponed).
 - The catalog's own "default" row is not listed; the model it stands for says "Default".
 - A lost conversation shows its bar even while a stale process runs.
@@ -84,3 +84,23 @@ Still open:
 Also: the dev mocks' Git finds a repository in the worktree flags' project (its plan had one), so `new-worktree` gets there.
 
 Checked on the final tree: `check.ps1 -Fast` 8 passed, 0 failed, 0 skipped (460 s, after the merge; lint, svelte-check and scan-sensitive again after the last commit); `vitest run` 220 files, 2737 tests (the LSP end-to-end test needs `cargo build -p fake-lsp` after FE-2: a stale binary fails it); `node --test scripts/*.test.mjs` 79; every scene of `composer.mjs` and the new ones over the Vite mocks on 1520. Mock probes: typing after Edit keeps its order, Stop after a turn's Stop is free and stops the agents, "Stop now" after 8 s with `stop-hangs`, `/lo` in New chat lists nothing, the project menu's states. No Rust changed, so no cargo tests ran for these fixes. `design:focus` fails on the gallery's bare input also without these changes (not CH-3's).
+
+## After the dependencies landed (2026-11-27)
+
+Main `9202139f` merged in `6d6f6ae0`, cleanly. Since this branch's last sync at `4de36b3e` main gained only CH-1's merge (`db01809a`, the same tree as CH-1's tip merged here before) and STATUS. CH-1, AS-2, GT-2, AS-4, FE-1, FE-2, SH-3 and SH-4 were merged and adapted to in the steps above, so nothing of theirs changed here.
+
+The one item that still waited is done: chat.md 2.1 says "`@` lists the project's folder (worktree folder when one is picked)", and `ws_*` had no scope for a worktree without a chat.
+- `WsScope::Worktree` (`workspace/mod.rs`, dfc279a6) has the roots that a chat started in the worktree has before it has options of its own: the worktree, its cwd when the project is below the repository's top, and the project's added folders. A removed worktree has no roots. An unknown id is "not found". Every `ws_*` and `fs_*` call that takes a scope accepts it. Bindings were regenerated.
+- New chat's `@` (facec558) asks the picked worktree's scope (`worktreeMentions`) and otherwise the project's scope. For a project below the top it lists the project's place inside the worktree (`chatCwd`), as a chat there does.
+- The code that reads a scope's project handles the new kind: `layout.projectOfScope` (a tab's project, also used by `workspace/open.ts`), the LSP server folder (`folderOf` returns the worktree's), and a stored tab's target. Only the `@` list creates a worktree scope.
+- In the dev mocks, a worktree scope lists its project's files. The new scene `new-worktree-mention` picks cedar-3f2, types `@`, and fails if the list is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test`; `node --test scripts/*.test.mjs` | 2741 and 92 pass; 79 pass |
+| `cargo test -p monolith-desktop` | 620 passed, 1 ignored (379 s); new: `a_worktree_scope_is_its_folder_its_chat_folder_and_the_project_added_folders` |
+| New tests | `mentions.test.ts` (the scope asked, the cwd preferred), `newChat.dom.test.ts` (worktree picked, then the project's folder), `layout.test.ts`, `strip.test.ts`, `lsp/clients.test.ts` |
+| Vite mocks on 1520: `new-worktree-mention`, `new-worktree`, `new-worktree-picked`, `ref:new`, `composer-mention`, `new-slash` | all reach their state; `ref:new` still matches the reference picture; with cedar-3f2 picked, `@` lists the folder |
+
+Still not verified: the live scenes with fake-claude. They run as one sequence of about a hundred scenes, starting with the account sign-in, and were not run in this step.
