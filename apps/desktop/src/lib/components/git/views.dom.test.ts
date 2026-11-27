@@ -176,8 +176,10 @@ describe('a diff (2.4, 2.7)', () => {
     expect(folds.map((f) => f.dataset.gitFold)).toEqual(['26', '23']);
     const rows = () => Number($('[data-git-diff-rows]').dataset.gitDiffRows);
     const before = rows();
+    // The option is the control: nothing that takes a press stands inside it.
+    expect(all('[role="option"] button, [role="option"] [role="button"]')).toEqual([]);
     await click(folds[0] as HTMLElement);
-    expect($('[data-git-fold="26"]').getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-git-fold="26"]').textContent?.trim()).toBe('Hide unchanged lines');
     expect(rows()).toBe(before + 26);
   });
 
