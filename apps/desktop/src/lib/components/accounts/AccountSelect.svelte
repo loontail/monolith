@@ -27,7 +27,7 @@
         variant="outline"
         size="sm"
         chevron
-        class="max-w-[260px]"
+        class="max-w-[260px] gap-2"
         aria-label={current ? t('account.chip', { account: current.profile.label }) : t('account.account')}
         data-account-select={value}
         {...rest}
@@ -35,7 +35,8 @@
         {#snippet leading()}
           {#if current}<AccountMark account={current} size={18} />{/if}
         {/snippet}
-        <span class="min-w-0 truncate">{current?.profile.label ?? t('account.account')}</span>
+        <!-- As drawn: the name at the body's weight, 8 px from the picture and the chevron. -->
+        <span class="min-w-0 truncate font-normal">{current?.profile.label ?? t('account.account')}</span>
       </Button>
     {/snippet}
   </Menu.Trigger>
