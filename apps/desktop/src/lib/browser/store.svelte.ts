@@ -1063,8 +1063,10 @@ export class BrowserStore {
     this.#dismissed = [...this.#dismissed, id];
   }
 
+  /** A Cancel that did not happen is said; one of a download that ended meanwhile is no failure. */
   async cancelDownload(id: number): Promise<void> {
-    await browserPort().cancelDownload(id);
+    const r = await browserPort().cancelDownload(id);
+    if (isError(r) && r.error.code !== 'noDownload') this.#deps.failed(r.error.code, r.error.message);
   }
 
   async showDownload(id: number): Promise<void> {
@@ -1084,9 +1086,13 @@ export class BrowserStore {
     if (page.tab !== null) await browserPort().focus(page.tab);
   }
 
+  /** The developer tools of the page; why they did not open is its note, as for the bar's other calls. */
   async devTools(id: string): Promise<void> {
-    const tab = this.pages.get(id)?.tab;
-    if (tab !== null && tab !== undefined) await browserPort().devTools(tab);
+    const page = this.pages.get(id);
+    if (!page || page.tab === null) return;
+    page.note = null;
+    const r = await browserPort().devTools(page.tab);
+    if (isError(r) && this.#has(page)) page.note = r.error;
   }
 
   // ---- Find ----
