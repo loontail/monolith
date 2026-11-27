@@ -7,9 +7,11 @@ import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { gitProfiles } from '$lib/git-profiles';
 import type { SessionListItem } from '$lib/ipc/client';
+import type { TabTarget } from '$lib/layout/strip';
 import {
   gitApi,
   gitChannel,
+  type ChangeEntry,
   type FolderState,
   type GitApi,
   type GitError,
@@ -21,15 +23,24 @@ import {
   type WorktreeRef,
 } from './api';
 import { errorOf } from './errors';
+import {
+  folderAt,
+  ghostsAt,
+  letterAt,
+  marksOf,
+  pathKey,
+  type FolderMark,
+  type Marks,
+  type TreeLetter,
+} from './marks';
 import type { GitOps } from './ops.svelte';
-import { RepoState } from './repo.svelte';
+import { RepoState, type LookWhere } from './repo.svelte';
 import type { GitStorage } from './storage';
 
 /** Repositories whose brief state is read at once. */
 const AT_ONCE = 4;
 
-/** A path as Windows compares it: case and the kind of separator do not count. */
-const pathKey = (path: string): string => path.replaceAll('/', '\\').replace(/\\+$/u, '').toLowerCase();
+const NO_FILES: readonly ChangeEntry[] = [];
 
 export interface GitProject {
   /** Null until the first answer. */
@@ -67,12 +78,45 @@ const UNKNOWN: GitProject = {
 /** What is kept of a project and never shown. */
 interface Book {
   views: number;
+  /** Trees of files that show its marks. */
+  trees: number;
+  /** What the trees hold of each listed checkout. */
+  readonly treeLooks: Map<string, () => void>;
   watch: { id: number | null; ended: boolean } | null;
   /** The watch does not hear the folder: repositories that come and go are not heard of. */
   folderLost: boolean;
   loading: Promise<void> | null;
   /** Who waits for the end of the look through the folder. */
   readonly waiting: (() => void)[];
+}
+
+/** Which diff a file's tab shows (files-editor.md 2.9): against the last commit unless a row said else. */
+export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict';
+
+export interface TabSource {
+  readonly kind: DiffSourceKind;
+  /** Where a renamed file came from. */
+  readonly from: string | null;
+}
+
+export const HEAD_SOURCE: TabSource = { kind: 'head', from: null };
+
+/** The repository of a file in any root, or why there is none. */
+export type Located =
+  | { readonly kind: 'found'; readonly repo: RepoState; readonly path: string }
+  | { readonly kind: 'state'; readonly folder: FolderState }
+  /** The file's root is not there any more. */
+  | { readonly kind: 'gone' }
+  | { readonly kind: 'failed'; readonly error: GitError };
+
+/** The marks of a project's tree, made again when a listed checkout's files change. */
+class ProjectMarks {
+  readonly #read: () => Marks;
+  readonly marks = $derived.by(() => this.#read());
+
+  constructor(read: () => Marks) {
+    this.#read = read;
+  }
 }
 
 /** A new worktree, as New chat and the refs ask for it. */
@@ -95,6 +139,8 @@ export interface ProjectsDeps {
   askRemoval: (target: { worktreeId: string } | { repoId: string; path: string }) => void;
   /** A view comes. */
   onattach: () => void;
+  /** The root that holds a tab's file. */
+  rootOf: (target: TabTarget) => Promise<{ id: string } | null>;
 }
 
 export class GitProjects {
@@ -103,6 +149,11 @@ export class GitProjects {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered
   readonly #books = new Map<string, Book>();
   readonly #repos = new SvelteMap<string, RepoState>();
+  /** Checkouts of files outside every project's list (a folder added to a chat). */
+  readonly #located = new SvelteMap<string, RepoState>();
+  readonly #sources = new SvelteMap<string, TabSource>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what it holds is reactive itself
+  readonly #marks = new Map<string, ProjectMarks>();
   readonly #deps: ProjectsDeps;
 
   constructor(deps: Pick<ProjectsDeps, 'ops' | 'storage'> & Partial<ProjectsDeps>) {
@@ -115,6 +166,7 @@ export class GitProjects {
       askWorktree: deps.askWorktree ?? (() => {}),
       askRemoval: deps.askRemoval ?? (() => {}),
       onattach: deps.onattach ?? (() => {}),
+      rootOf: deps.rootOf ?? (async () => null),
     };
   }
 
@@ -129,7 +181,17 @@ export class GitProjects {
   #book(id: string): Book {
     let book = this.#books.get(id);
     if (!book) {
-      book = { views: 0, watch: null, folderLost: false, loading: null, waiting: [] };
+      book = {
+        views: 0,
+        trees: 0,
+        // Bookkeeping, never rendered.
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
+        treeLooks: new Map(),
+        watch: null,
+        folderLost: false,
+        loading: null,
+        waiting: [],
+      };
       this.#books.set(id, book);
     }
     return book;
@@ -206,6 +268,7 @@ export class GitProjects {
       ...this.#gone(next, shown?.problem === null ? shown : null, list),
     });
     this.#drop();
+    this.#followTrees(id);
     if (!list.scanning) this.#ended(id);
   }
 
@@ -317,6 +380,13 @@ export class GitProjects {
 
   #state(view: RepoView): RepoState {
     let repo = untrack(() => this.#repos.get(view.id));
+    // A file's tab found it first: a list has it now.
+    const found = repo ? undefined : untrack(() => this.#located.get(view.id));
+    if (found) {
+      this.#located.delete(view.id);
+      this.#repos.set(view.id, found);
+      return found;
+    }
     if (!repo) {
       const { api, ops, storage, now } = this.#deps;
       repo = new RepoState(view, { api, ops, storage, now, onstale: () => this.#stale(view.id) });
@@ -326,22 +396,31 @@ export class GitProjects {
   }
 
   repo(repoId: string): RepoState | undefined {
-    return this.#repos.get(repoId);
+    return this.#repos.get(repoId) ?? this.#located.get(repoId);
+  }
+
+  /** The project that lists a checkout; null for one that only a file's tab found. */
+  projectOf(repoId: string): string | null {
+    for (const [id, p] of this.#projects) if (p.repos.some((r) => r.id === repoId)) return id;
+    return null;
   }
 
   // ---- The checkout of a file ----
 
-  /** The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there. */
+  /**
+   * The deepest listed checkout whose folder holds the file at `path` (absolute), and its path there in
+   * lower case. Case and the kind of separator do not count, as on Windows.
+   */
   #holding(id: string, path: string): { repo: RepoState; rel: string } | null {
     const file = pathKey(path);
     let best: { view: RepoView; dir: string } | null = null;
     for (const view of this.project(id).repos) {
       const dir = pathKey(view.path);
-      if (view.problem !== null || !file.startsWith(`${dir}\\`)) continue;
+      if (view.problem !== null || !file.startsWith(`${dir}/`)) continue;
       if (!best || dir.length > best.dir.length) best = { view, dir };
     }
     const repo = best && this.repo(best.view.id);
-    return best && repo ? { repo, rel: file.slice(best.dir.length + 1).replaceAll('\\', '/') } : null;
+    return best && repo ? { repo, rel: file.slice(best.dir.length + 1) } : null;
   }
 
   /**
@@ -454,12 +533,19 @@ export class GitProjects {
 
   // ---- Freshness ----
 
-  /** A view of the project shows: it is watched until the last one is gone. Call it in an effect. */
-  attach(id: string): () => void {
+  /**
+   * A view of the project shows: it is watched until the last one is gone. A tree of files also keeps
+   * the files of every listed checkout (its marks). Call it in an effect.
+   */
+  attach(id: string, need: LookWhere = 'panel'): () => void {
     return untrack(() => {
       const book = this.#book(id);
       this.#deps.onattach();
       book.views++;
+      if (need === 'tree') {
+        book.trees++;
+        this.#followTrees(id);
+      }
       if (book.watch === null) {
         book.watch = { id: null, ended: false };
         book.folderLost = false;
@@ -470,12 +556,124 @@ export class GitProjects {
         if (released) return;
         released = true;
         book.views--;
+        if (need === 'tree' && --book.trees === 0) this.#followTrees(id);
         if (book.views > 0 || book.watch === null) return;
         book.watch.ended = true;
         if (book.watch.id !== null) this.#unwatch(book.watch.id);
         book.watch = null;
       };
     });
+  }
+
+  /** While a tree shows, every listed checkout that can be read keeps its files. */
+  #followTrees(id: string): void {
+    const book = this.#book(id);
+    const listed = book.trees > 0 ? this.project(id).repos.filter((r) => r.problem === null) : [];
+    const keep = new Set(listed.map((r) => r.id)); // eslint-disable-line svelte/prefer-svelte-reactivity -- gone with the call
+    for (const [repo, release] of book.treeLooks) {
+      if (keep.has(repo)) continue;
+      release();
+      book.treeLooks.delete(repo);
+    }
+    for (const view of listed) {
+      if (book.treeLooks.has(view.id)) continue;
+      const repo = untrack(() => this.repo(view.id));
+      if (repo) book.treeLooks.set(view.id, repo.look('tree'));
+    }
+  }
+
+  // ---- Marks of the tree (files-editor.md 2.1) ----
+
+  /** The letters, folder marks and ghosts of a project's checkouts; none while none was read. */
+  marks(id: string): Marks {
+    let marks = this.#marks.get(id);
+    if (!marks) {
+      marks = new ProjectMarks(() =>
+        marksOf(
+          this.project(id)
+            .repos.filter((r) => r.problem === null)
+            .map((r) => ({ top: r.path, files: this.repo(r.id)?.detail?.files ?? NO_FILES })),
+        ),
+      );
+      this.#marks.set(id, marks);
+    }
+    return marks.marks;
+  }
+
+  /** The letter of a file of a project's tree. */
+  letter(id: string, path: string): TreeLetter | null {
+    return letterAt(this.marks(id), path);
+  }
+
+  /** Whether a folder has changes below it, in whichever project's tree shows it. */
+  folderMark(path: string): FolderMark | null {
+    for (const id of this.#marks.keys()) {
+      const mark = folderAt(this.marks(id), path);
+      if (mark) return mark;
+    }
+    return null;
+  }
+
+  /** The deleted files of a folder that git still tracks. */
+  ghosts(folder: string): readonly string[] {
+    for (const id of this.#marks.keys()) {
+      const found = ghostsAt(this.marks(id), folder);
+      if (found.length > 0) return found;
+    }
+    return [];
+  }
+
+  // ---- A file of a tab (files-editor.md 2.9) ----
+
+  /** Which diff a file's tab shows. */
+  diffSource(tabId: string): TabSource {
+    return this.#sources.get(tabId) ?? HEAD_SOURCE;
+  }
+
+  /** A row of the Changes panel says which; null: against the last commit again. */
+  setDiffSource(tabId: string, source: TabSource | null): void {
+    if (source === null || source.kind === 'head') this.#sources.delete(tabId);
+    else this.#sources.set(tabId, source);
+  }
+
+  /**
+   * The repository of a tab's file (the deepest one, also in a folder outside the project's), or the
+   * state of its folder.
+   */
+  async locate(target: TabTarget): Promise<Located> {
+    const root = await this.#deps.rootOf(target);
+    if (!root) return { kind: 'gone' };
+    let r: Awaited<ReturnType<GitApi['gitLocate']>>;
+    try {
+      r = await this.#deps.api.gitLocate(root.id, target.path);
+    } catch (e) {
+      r = { status: 'error', error: errorOf(e) };
+    }
+    if (r.status === 'error') return { kind: 'failed', error: r.error };
+    if (r.data.kind === 'state') return { kind: 'state', folder: r.data.folder };
+    const { repo: id, path } = r.data;
+    return { kind: 'found', repo: untrack(() => this.repo(id)) ?? this.#locatedState(id), path };
+  }
+
+  /** A checkout no project lists: it is read while a view looks at it, and never watched. */
+  #locatedState(id: string): RepoState {
+    const { api, ops, storage, now } = this.#deps;
+    const view: RepoView = {
+      id,
+      key: id,
+      name: '',
+      rel: '',
+      path: '',
+      kind: 'root',
+      parent: null,
+      worktree: null,
+      identity: null,
+      brief: null,
+      problem: null,
+    };
+    const repo = new RepoState(view, { api, ops, storage, now, onstale: () => this.#located.delete(id) });
+    this.#located.set(id, repo);
+    return repo;
   }
 
   async #watch(id: string, watch: { id: number | null; ended: boolean }): Promise<void> {
