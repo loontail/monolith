@@ -279,6 +279,7 @@ async fn a_cli_that_reads_no_input_holds_up_neither_stop_nor_quit() {
     let options = Options {
         stop_grace: Some(Duration::from_millis(1500)),
         chat_input_wait: Some(Duration::from_millis(500)),
+        chat_control_timeout: Some(Duration::from_millis(1500)),
         ..Options::default()
     };
     let h = Harness::new(options).await;
@@ -291,6 +292,12 @@ async fn a_cli_that_reads_no_input_holds_up_neither_stop_nor_quit() {
     assert_eq!(chat.send(text(&"x".repeat(200 << 10))).await.unwrap(), SendOutcome::Sent);
     assert!(started.elapsed() < Duration::from_secs(5), "the send took {:?}", started.elapsed());
     rec.wait_from(from, "working", |e| state(e, "working")).await;
+    // The composer's Stop: the interrupt cannot be read; the error says so (the window then
+    // offers "Stop now"), within the control bound.
+    let started = Instant::now();
+    let unanswered = chat.interrupt().await.unwrap_err();
+    assert_eq!(error_code(&unanswered), Some("interruptUnanswered"), "{unanswered}");
+    assert!(started.elapsed() < Duration::from_secs(5), "the interrupt took {:?}", started.elapsed());
     let started = Instant::now();
     chat.stop().await.unwrap();
     let took = started.elapsed();
