@@ -88,7 +88,14 @@ describe('a pick list with its own field', () => {
     const field = $('[role="combobox"]');
     const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
     expect(list?.getAttribute('role')).toBe('listbox');
-    expect(list?.querySelector('[role="option"]')?.id).toBe(field.getAttribute('aria-activedescendant'));
+    // A list box holds options only: the words are one that cannot be chosen.
+    expect([...(list?.children ?? [])].map((el) => el.getAttribute('role'))).toEqual(['option', 'option']);
+    const words = list?.querySelector('[aria-live]');
+    expect([words?.getAttribute('aria-disabled'), words?.hasAttribute('data-pick-row')]).toEqual([
+      'true',
+      false,
+    ]);
+    expect(list?.querySelector('[data-pick-row]')?.id).toBe(field.getAttribute('aria-activedescendant'));
     await press('Enter');
     expect(seen).toEqual(['new']);
     await press('Escape');
@@ -131,6 +138,10 @@ describe('a pick list whose rows come later', () => {
     await click('#trigger');
     expect($('[data-overlay="popover"]').textContent).toContain('Loading…');
     expect($('[data-overlay="popover"]').textContent).not.toContain('Nothing matches');
+    // Above the row that adds, in a list box: words that cannot be chosen.
+    const words = $('[role="listbox"] [aria-live]');
+    expect([words.getAttribute('role'), words.getAttribute('aria-disabled')]).toEqual(['option', 'true']);
+    expect(on()).toBe('ui.add');
   });
 });
 
