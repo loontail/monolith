@@ -569,7 +569,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 
 `Divider { vertical? | label? }`: 1 px `line`; vertical 1 x 20, margin 0 6; with a label: 12.5 `muted` between two lines, gap 14 ("Continued in Claude Personal, 19:42").
 
-`ResizeHandle { axis; value; min; max; default; onchange }`: 6 px hit area on the edge, 1 px `line-strong` while hovered, dragged or focused; arrows move by 16, double click restores.
+`ResizeHandle { axis; value; min; max; default; onchange }`: 6 px hit area on the edge, 1 px `line-strong` while hovered or dragged, 2 px `primary` (the focus ring's colour) while the keys have it; arrows move by 16, Home and End go to the ends, double click restores.
 
 #### Identity and marks
 
