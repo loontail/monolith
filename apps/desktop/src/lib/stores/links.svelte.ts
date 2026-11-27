@@ -54,6 +54,8 @@ export class LinkPrompt {
    */
   request(raw: string, options: { pane?: boolean } = {}): boolean {
     const turn = ++this.#asked;
+    // An open of the link shown before is not this one's.
+    this.busy = false;
     const check = checkExternalUrl(raw);
     if (!check.ok) {
       this.pending = null;
@@ -75,25 +77,31 @@ export class LinkPrompt {
     if (turn === this.#asked && this.pending?.url === url) this.here = shows ? 'yes' : 'no';
   }
 
-  /** Opens exactly the address the dialog shows. */
+  /**
+   * Opens exactly the address the dialog shows; whether it did. The answer is the dialog's only while
+   * that dialog is still the one shown: one cancelled meanwhile, or put aside for another link, takes
+   * nothing of it, neither its failure nor its end.
+   */
   async confirm(): Promise<boolean> {
     const link = this.pending;
     if (!link || this.busy) return false;
+    const turn = this.#asked;
     this.busy = true;
+    let failed: string | null = null;
     try {
       const result = await this.#api.openExternalUrl(link.url);
-      if (result.status === 'error') {
-        this.problem = { kind: 'openFailed', message: result.error.message };
-        return false;
-      }
-      this.#close();
-      return true;
+      if (result.status === 'error') failed = result.error.message;
     } catch (e) {
-      this.problem = { kind: 'openFailed', message: e instanceof Error ? e.message : String(e) };
-      return false;
-    } finally {
-      this.busy = false;
+      failed = e instanceof Error ? e.message : String(e);
     }
+    if (turn !== this.#asked) return failed === null;
+    this.busy = false;
+    if (failed !== null) {
+      this.problem = { kind: 'openFailed', message: failed };
+      return false;
+    }
+    this.#close();
+    return true;
   }
 
   /** Opens exactly the address the dialog shows, in Monolith's browser, once the core allowed it. */
@@ -114,5 +122,6 @@ export class LinkPrompt {
     this.pending = null;
     this.problem = null;
     this.here = 'no';
+    this.busy = false;
   }
 }

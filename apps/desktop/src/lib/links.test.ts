@@ -149,6 +149,43 @@ describe('LinkPrompt', () => {
     expect([prompt.pending, prompt.here]).toEqual([null, 'no']);
   });
 
+  it('takes no late answer of the system browser for a dialog that went', async () => {
+    type Answer = Awaited<ReturnType<LinkApi['openExternalUrl']>>;
+    const answers: ((result: Answer) => void)[] = [];
+    const openExternalUrl = vi.fn<LinkApi['openExternalUrl']>(
+      () => new Promise<Answer>((done) => answers.push(done)),
+    );
+    const prompt = new LinkPrompt({ openExternalUrl });
+    // Cancelled while the system browser is asked: its failure is nobody's.
+    prompt.request('https://a.example/');
+    const a = prompt.confirm();
+    expect(prompt.busy).toBe(true);
+    prompt.cancel();
+    expect([prompt.pending, prompt.busy]).toEqual([null, false]);
+    answers[0]?.({ status: 'error', error: { kind: 'platform', message: 'no browser' } });
+    expect(await a).toBe(false);
+    expect([prompt.pending, prompt.problem, prompt.busy]).toEqual([null, null, false]);
+
+    // Another link shown meanwhile: it is not busy with the first, and the first's end leaves it open.
+    prompt.request('https://a.example/');
+    const first = prompt.confirm();
+    prompt.request('https://b.example/');
+    expect(prompt.busy).toBe(false);
+    answers[1]?.({ status: 'ok', data: null });
+    expect(await first).toBe(true);
+    expect([prompt.pending?.url, prompt.problem, prompt.busy]).toEqual(['https://b.example/', null, false]);
+    const second = prompt.confirm();
+    expect(prompt.busy).toBe(true);
+    answers[2]?.({ status: 'ok', data: null });
+    expect(await second).toBe(true);
+    expect(openExternalUrl.mock.calls).toEqual([
+      ['https://a.example/'],
+      ['https://a.example/'],
+      ['https://b.example/'],
+    ]);
+    expect([prompt.pending, prompt.busy]).toEqual([null, false]);
+  });
+
   it('keeps the dialog open and reports a failure from the core', async () => {
     const { api } = fakeApi({ status: 'error', error: { kind: 'platform', message: 'no browser' } });
     const prompt = new LinkPrompt(api);
