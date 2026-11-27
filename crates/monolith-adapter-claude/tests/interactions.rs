@@ -214,7 +214,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
     assert_eq!(form["properties"]["q1"]["type"], "array");
     assert_eq!(form["properties"]["q1"]["items"]["anyOf"][0]["enum"], json!(["Windows", "macOS", "Linux"]));
     assert_eq!(form["properties"]["q1"]["items"]["anyOf"][1], own);
-    assert_eq!(form["required"], json!(["q0", "q1"]));
+    assert!(form.get("required").is_none(), "a question may be skipped");
     let ids: Vec<&str> = p.request.options.iter().map(|o| o.id.as_str()).collect();
     assert_eq!(ids, vec!["submit", "decline"]);
 
@@ -240,7 +240,15 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         destination: None,
         interrupt: false,
     };
-    assert_eq!(answer_body(&p, &missing), Err(AnswerError::MissingFormValues));
+    // A skipped question is left out of the answers; with none answered there is no answer.
+    assert_eq!(
+        answer(&p, &missing)["hookSpecificOutput"]["decision"]["updatedInput"]["answers"],
+        json!({ "Which framework?": "React" })
+    );
+    let none = InteractionAnswer { form_values: Some(json!({ "q0": null, "q1": [] })), ..missing.clone() };
+    assert!(matches!(answer_body(&p, &none), Err(AnswerError::Invalid(_))));
+    let no_form = InteractionAnswer { form_values: None, ..missing };
+    assert_eq!(answer_body(&p, &no_form), Err(AnswerError::MissingFormValues));
     assert_eq!(answer(&p, &pick("decline"))["hookSpecificOutput"]["decision"]["behavior"], "deny");
 }
 

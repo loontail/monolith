@@ -24,8 +24,6 @@ import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import {
   BLOCK_TEXT,
   DIALOG_POINTS,
-  DIALOG_RESTART,
-  DIALOG_WORKTREE,
   bypassBlock,
   bypassRow,
   isBypassChat,
@@ -113,33 +111,25 @@ describe('the Bypass row (W3-03)', () => {
   });
 });
 
-describe('the opt-in dialog (W3-03)', () => {
-  const text = DIALOG_POINTS.map((k) => en[k]).join('\n');
-
-  it('says what changes, each time, and carries the approvals sentence', () => {
-    expect(text).toMatch(/change or delete anything in this folder and run any command, without asking/);
-    expect(text).toMatch(/No prompts for edits, commands or network access/);
-    for (const path of ['.git', '.claude', 'runtime plugin', '--settings']) expect(text).toContain(path);
-    expect(text).toMatch(/not the container or virtual machine/);
-    expect(text).toMatch(/Native Windows has no Bash sandbox/);
-    expect(text).toMatch(/Plan mode stops blocking edits/);
-    expect(text).toMatch(/Deny rules, ask rules and the actions Claude Code always asks about still ask/);
-    expect(text).toMatch(/browser site approvals still apply/);
-    // A worktree chat is recommended in one line, not required.
-    expect(en[DIALOG_WORKTREE]).toMatch(/^Safer: a worktree chat works on a copy/);
-    expect(en[DIALOG_WORKTREE].split('\n')).toHaveLength(1);
-    expect(en[DIALOG_RESTART]).toBe(
-      'Turning it on restarts the chat at your next message. Approvals you gave in this chat will be asked again.',
-    );
+describe('the opt-in dialog (chat.md 2.16)', () => {
+  it('says what changes in four short lines', () => {
+    expect(DIALOG_POINTS.map((k) => en[k])).toEqual([
+      'Commands run and files change without asking.',
+      'Ask rules you set still ask.',
+      'This chat only.',
+      'The chat restarts with your next message.',
+    ]);
+    expect(en['bypass.dialog.title']).toBe('Bypass permissions?');
+    expect(en['bypass.dialog.confirm']).toBe('Turn on');
   });
 
-  it('is built from those texts, with Cancel focused first', () => {
+  it('is built from those lines, settles, and starts on Cancel', () => {
     const src = dialogSource;
     expect(src).toContain('DIALOG_POINTS');
-    expect(src).toContain('DIALOG_RESTART');
-    // The recommendation only outside a worktree.
-    expect(src).toMatch(/\{#if !inWorktree\}[\s\S]*DIALOG_WORKTREE/);
-    expect(src).toMatch(/onOpenAutoFocus[\s\S]*cancel\?\.focus\(\)/);
+    expect(src).toContain('initialFocus="safe"');
+    expect(src).toMatch(/<Button variant="ghost" data-safe/);
+    expect(src).toMatch(/settleMs=\{700\}/);
+    expect(src).toMatch(/gate\.takes\(e\)/);
     // No "don't ask again": the dialog opens every time the opt-in is turned on.
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
   });

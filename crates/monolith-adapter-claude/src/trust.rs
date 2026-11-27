@@ -33,7 +33,7 @@
 //! instruction-file presence, and per extension file its content hash and its frontmatter
 //! keys. Edits elsewhere in the settings files (for example the `permissions.allow` rules
 //! an "always allow" answer writes to `settings.local.json`) do not re-ask; any change to
-//! what runs does. A new [`SCHEME`] changes every fingerprint once (the dialog says why).
+//! what runs does. A new [`SCHEME`] changes every fingerprint once, and every folder asks again.
 
 pub(crate) mod frontmatter;
 pub mod scan;

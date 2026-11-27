@@ -144,7 +144,11 @@ describe('the live region (CU-22)', () => {
     expect(chat(s).parts.activity.announcement).toBeNull();
     r.emit([ev('toolCallStarted', { toolUseId: 't1', name: 'Bash', kind: 'bash', input: {} })]);
     r.emit([ev('interactionOpened', { request: request('c1') })]);
-    expect(chat(s).parts.activity.announcement).toMatchObject({ kind: 'card', tool: 'Bash', n: 1 });
+    expect(chat(s).parts.activity.announcement).toMatchObject({
+      kind: 'card',
+      request: { title: 'Bash' },
+      n: 1,
+    });
     // The row the card asks about waits (E8).
     const row = chat(s).timeline.get('t1') as ToolItem;
     const mark = () => stepMark({ kind: 'call', key: 't1', item: row }, s.cardForTool('t1'));

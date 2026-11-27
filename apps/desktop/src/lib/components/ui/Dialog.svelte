@@ -2,9 +2,10 @@
   // A dialog over the dimmed app (design-system.md 2.10). The parent decides when it closes: Esc, a
   // click outside and nothing else ask for it (`onclose`), and neither does while it is `busy`. The
   // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
-  // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where the question
-  // changes while it is open, the caller keys it. Menus and popovers close when it opens: it stands
-  // beside the one it is opened from, not in it.
+  // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where what it asks
+  // about arrives or changes while it is open, the caller names it (`settleOn`), and the action
+  // settles again from there. Menus and popovers close when it opens: it stands beside the one it is
+  // opened from, not in it.
   import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
@@ -25,6 +26,7 @@
     initialFocus = 'first',
     busy = false,
     settleMs = 0,
+    settleOn,
     children,
     actions,
     aside,
@@ -75,7 +77,9 @@
   });
 
   $effect(() => {
-    if (!open) return;
+    // Shown again whenever what it asks about is new; held while there is nothing yet.
+    if (!open || settleOn === null) return;
+    void settleOn;
     gate.show();
     return () => gate.hide();
   });

@@ -19,6 +19,7 @@
     webLinks,
   } from '$lib/chat/tools';
   import { editPath } from '$lib/chat/turnFiles';
+  import { modeText, scopeName } from '$lib/cards/decision';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
@@ -151,10 +152,15 @@
   class="grid grid-cols-[minmax(0,1fr)] gap-[11px] border-t border-line surface-detail px-[13px] py-[11px] text-label"
   data-step-details
 >
-  {#if record && (record.rule || record.note)}
+  {#if record && (record.rule || record.mode || record.note)}
     <p class="wrap-anywhere text-muted select-text" data-step-record>
-      {#if record.rule}<span class="mono text-fg"><VisibleText text={record.rule} /></span>{/if}
-      {#if record.scope}<span>{record.scope}</span>{/if}
+      {#if record.mode}
+        <!-- A mode in the words the card offered it with. -->
+        <span class="text-fg">{modeText(record.mode, record.scope, t)}</span>
+      {:else}
+        {#if record.rule}<span class="mono text-fg"><VisibleText text={record.rule} /></span>{/if}
+        {#if record.scope}<span>{scopeName(record.scope, t)}</span>{/if}
+      {/if}
       {#if record.note}<span class="block whitespace-pre-wrap text-fg">
           <VisibleText text={record.note} />
         </span>{/if}

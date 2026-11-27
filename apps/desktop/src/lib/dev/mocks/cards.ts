@@ -3,8 +3,14 @@
 // what follows an answer. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import { folderSuggestion } from '$lib/cards/model';
-import type { InteractionOption, InteractionRequest, OptionKind } from '$lib/runtime/types';
+import { folderSuggestion, ruleText, suggestedMode } from '$lib/cards/model';
+import { questionsOf } from '$lib/cards/question';
+import type {
+  InteractionAnswer,
+  InteractionOption,
+  InteractionRequest,
+  OptionKind,
+} from '$lib/runtime/types';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import { initScript } from './session';
@@ -54,6 +60,7 @@ export function permissionCard(sessionId: string, now: number): InteractionReque
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'cargo test -p monolith-bridge -- --nocapture',
         description: 'Run the bridge tests',
@@ -90,6 +97,7 @@ export function editCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Edit',
+      toolKind: 'edit',
       toolInput: {
         file_path: 'C:\\src\\monolith\\crates\\monolith-pty\\src\\session.rs',
         old_string: [
@@ -132,6 +140,7 @@ export function readCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: 'C:\\Users\\<user>\\notes\\release-plan.md' },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -164,6 +173,7 @@ export function writeCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Write',
+      toolKind: 'write',
       toolInput: {
         file_path: 'C:\\src\\monolith\\docs\\research\\pty-notes.md',
         content: '# PTY notes\n\n- Resize is clamped to 1000 × 500.\n- The ring keeps 2 MiB per session.\n',
@@ -417,6 +427,7 @@ export function ruleCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'cargo publish -p monolith-bridge --dry-run',
         description: 'Check the crate packages',
@@ -448,6 +459,7 @@ export function interactionCard(sessionId: string, now: number): InteractionRequ
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'git push --force-with-lease origin main',
         description: 'Publish the rebased branch',
@@ -476,6 +488,7 @@ export function hiddenCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'echo "build ok" # \u202e } ;rm -rf ./build \u2066',
         description: 'Print a status line',
@@ -485,7 +498,7 @@ export function hiddenCard(sessionId: string, now: number): InteractionRequest {
       decisionReason: 'This command requires approval',
       decisionReasonType: 'other',
       hiddenCharacters: true,
-      defaultToNo: true,
+      defaultToNo: false,
       requiresUserInteraction: false,
     },
     [
@@ -520,6 +533,7 @@ export function bigWriteCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Write',
+      toolKind: 'write',
       toolInput: { file_path: 'C:\\src\\monolith\\fixtures\\claude\\big\\records.json', content },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -547,6 +561,7 @@ export function hugeEditCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Edit',
+      toolKind: 'edit',
       toolInput: {
         file_path: 'C:\\src\\monolith\\crates\\monolith-store\\src\\generated.rs',
         old_string: lines('old'),
@@ -576,6 +591,7 @@ export function folderCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: file },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -613,6 +629,7 @@ export function subagentCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: 'C:\\src\\monolith\\.env.example' },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -704,6 +721,74 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
     s.status('needsYou', 10);
   } else s.turn(6_400, 820, 260, 18_000, 0.04).status('idle');
   return s;
+}
+
+/**
+ * What the runtime stores with an answer (crates/monolith-adapter-claude mapper `answer_record`,
+ * chat.md 6.1): how it was answered, never what was typed into a server's form.
+ */
+export function mockRecord(asked: InteractionRequest, answer: InteractionAnswer): Value {
+  const option = asked.options.find((o) => o.id === answer.optionId) ?? null;
+  const note = answer.message?.trim() || null;
+  switch (asked.kind.type) {
+    case 'question': {
+      const values = (answer.formValues ?? {}) as Record<string, Value>;
+      const submitted = option?.kind === 'allowOnce';
+      const answers = questionsOf(asked).map((q) => {
+        const v = submitted ? values[q.key] : undefined;
+        const chosen = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter(
+          (c): c is string => typeof c === 'string',
+        );
+        return {
+          question: q.text,
+          header: q.header,
+          chosen: chosen.map((text) => ({ text, own: !q.choices.some((c) => c.value === text) })),
+        };
+      });
+      return {
+        kind: 'question',
+        answers,
+        skipped: answers.every((a) => a.chosen.length === 0),
+        note: submitted ? null : note,
+      };
+    }
+    case 'planApproval': {
+      const approved = option !== null && option.kind !== 'deny';
+      const mode = option ? suggestedMode(option) : null;
+      return { kind: 'plan', approved, mode, note: approved ? null : note };
+    }
+    case 'elicitation': {
+      const outcome =
+        option?.id === 'accept'
+          ? 'accepted'
+          : option?.id === 'open-url'
+            ? 'opened'
+            : option?.id === 'decline'
+              ? 'declined'
+              : 'cancelled';
+      return { kind: 'elicitation', outcome, server: asked.title };
+    }
+    default: {
+      const deny = option === null || option.kind === 'deny';
+      const always = option?.kind === 'allowAlways' || option?.kind === 'allowSession';
+      const scope = always ? (answer.destination ?? option?.scope ?? null) : null;
+      const folders = option ? folderSuggestion(option) : null;
+      return {
+        kind: 'permission',
+        outcome: deny
+          ? 'deny'
+          : always
+            ? scope === 'session'
+              ? 'allowSession'
+              : 'allowAlways'
+            : 'allowOnce',
+        rule: always && option ? (ruleText(option.detail) ?? folders?.join(', ') ?? null) : null,
+        mode: always && option ? suggestedMode(option) : null,
+        scope,
+        note: deny ? note : null,
+      };
+    }
+  }
 }
 
 export const cards: MockArea = {
@@ -823,7 +908,11 @@ export const cards: MockArea = {
         await wait(250);
         const asked = s.cards.find((c) => c.id === requestId);
         const option = asked?.options.find((o) => o.id === answer.optionId);
-        s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+        s.emit('interactionAnswered', {
+          requestId,
+          optionId: answer.optionId,
+          record: asked ? mockRecord(asked, answer) : null,
+        });
         const payload = (asked?.payload ?? null) as Record<string, Value> | null;
         if (answer.optionId === 'open-url' && payload?.route === 'elicitation' && payload.elicitationId)
           // The user finishes in the browser; the server confirms (system/elicitation_complete).
@@ -839,21 +928,6 @@ export const cards: MockArea = {
           const folders = [...new Set([...(s.options.addDirs ?? []), ...added])];
           s.options = { ...s.options, addDirs: folders };
           s.emit('foldersChanged', { folders });
-        }
-        if (answer.interrupt && s.cards.length === 0) {
-          // "Deny and stop": the call is denied and the turn ends (`interrupt: true`).
-          const started = [...s.events]
-            .reverse()
-            .find(
-              (e) =>
-                e.kind.type === 'toolCallStarted' ||
-                (e.kind as { value?: string }).value === 'toolCallStarted',
-            );
-          const toolUseId = (started?.payload as Record<string, Value> | null)?.toolUseId ?? null;
-          if (toolUseId) s.emit('toolCallFailed', { toolUseId, error: 'Denied by the user in Monolith.' });
-          s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
-          s.emit('statusChanged', { state: 'idle' });
-          return ok(null);
         }
         if (s.cards.length === 0) {
           s.emit('statusChanged', { state: 'working' });

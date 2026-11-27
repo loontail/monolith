@@ -1,7 +1,8 @@
 // The confirm step in front of every external link (docs/design/redesign/browser.md 2.10): request()
 // checks the link and shows the dialog; only confirm() or confirmPane() (a click in that dialog) opens
 // it, in the system browser or in Monolith's own. Whether Monolith's own may show it is asked of the
-// core when the dialog opens (`browser_check`); until it answered, "Open here" waits.
+// core when the dialog opens (`browser_check`); until it answered, "Open here" waits. What opening it
+// goes on to do (a server's request answered, chat.md 2.18) runs only once it opened; Cancel drops it.
 
 import { checkExternalUrl, type LinkRefusal } from '$lib/links';
 import type { Api } from '$lib/ipc/client';
@@ -40,6 +41,9 @@ export class LinkPrompt {
   /** Set once the stores exist. */
   pane: LinkPane | null = null;
 
+  /** What runs once the shown address opened, on that click; nothing on Cancel. */
+  #then: (() => void) | null = null;
+
   readonly #api: LinkApi;
   /** Links asked for so far: an answer about one that is no longer shown counts for nothing. */
   #asked = 0;
@@ -50,12 +54,14 @@ export class LinkPrompt {
 
   /**
    * Shows the confirm dialog for a link, or the reason it cannot be opened. `pane: false`: the
-   * system browser only (asked for from a page in Monolith's browser).
+   * system browser only (asked for from a page in Monolith's browser). `then`: what opening it goes
+   * on to do, once it opened.
    */
-  request(raw: string, options: { pane?: boolean } = {}): boolean {
+  request(raw: string, options: { pane?: boolean; then?: () => void } = {}): boolean {
     const turn = ++this.#asked;
-    // An open of the link shown before is not this one's.
+    // An open of the link shown before is not this one's, nor is what it went on to do.
     this.busy = false;
+    this.#then = null;
     const check = checkExternalUrl(raw);
     if (!check.ok) {
       this.pending = null;
@@ -66,6 +72,7 @@ export class LinkPrompt {
     this.problem = null;
     const pane = (options.pane ?? true) && this.pane !== null;
     this.pending = { url: check.url, host: check.host, secure: check.secure, pane: options.pane ?? true };
+    this.#then = options.then ?? null;
     this.here = pane ? 'checking' : 'no';
     if (pane) void this.#check(turn, check.url);
     return true;
@@ -80,7 +87,7 @@ export class LinkPrompt {
   /**
    * Opens exactly the address the dialog shows; whether it did. The answer is the dialog's only while
    * that dialog is still the one shown: one cancelled meanwhile, or put aside for another link, takes
-   * nothing of it, neither its failure nor its end.
+   * nothing of it, neither its failure nor its end, and what it would have gone on to do never runs.
    */
   async confirm(): Promise<boolean> {
     const link = this.pending;
@@ -100,7 +107,9 @@ export class LinkPrompt {
       this.problem = { kind: 'openFailed', message: failed };
       return false;
     }
+    const then = this.#then;
     this.#close();
+    then?.();
     return true;
   }
 
@@ -108,8 +117,10 @@ export class LinkPrompt {
   confirmPane(): boolean {
     const link = this.pending;
     if (!link || this.busy || !this.pane || !link.pane || this.here !== 'yes') return false;
+    const then = this.#then;
     this.#close();
     this.pane.open(link.url);
+    then?.();
     return true;
   }
 
@@ -119,6 +130,7 @@ export class LinkPrompt {
 
   #close(): void {
     ++this.#asked;
+    this.#then = null;
     this.pending = null;
     this.problem = null;
     this.here = 'no';

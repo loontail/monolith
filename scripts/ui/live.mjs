@@ -110,7 +110,7 @@ export const scenes = {
   },
   'live-start': async (page) => {
     await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
-    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await page.getByRole('button', { name: 'Trust', exact: true }).click();
     await pause(page, 5000);
   },
   'live-chat': async (page) => {
@@ -123,8 +123,8 @@ export const scenes = {
   },
   'live-answer': async (page) => {
     await openLatestChat(page);
-    await page.locator('[data-card-kind="question"]').getByText('Blue', { exact: true }).click();
-    await page.getByRole('button', { name: /^Submit/ }).click();
+    await page.locator('[data-decision="question"]').getByText('Blue', { exact: true }).click();
+    await page.locator('[data-decision="question"] [data-card-allow]').click();
     await pause(page, 4000);
   },
   'live-perm': async (page) => {
@@ -326,13 +326,11 @@ export const scenes = {
     await pause(page, 3000);
   },
   'live-perm-always': async (page) => {
-    // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
+    // "Always allow…", saved where the CLI suggested (this project, for you).
     await openLatestChat(page);
-    await page
-      .locator('[data-card-kind="permission"]')
-      .last()
-      .getByRole('button', { name: /^Always allow/ })
-      .click();
+    await page.locator('[data-decision="permission"] [data-always]').click();
+    await pause(page);
+    await page.getByRole('menuitem', { name: 'In this project, for me' }).click();
     await pause(page, 2500);
   },
   'live-elicit': async (page) => {
@@ -342,9 +340,9 @@ export const scenes = {
   },
   'live-elicit-answer': async (page) => {
     await openLatestChat(page);
-    const card = page.locator('[data-card-kind="elicitation"]').last();
+    const card = page.locator('[data-decision="elicitation"]');
     await card.getByRole('textbox').first().fill('teal');
-    await card.getByRole('button', { name: /^Submit/ }).click();
+    await card.locator('[data-card-allow]').click();
     await pause(page, 3000);
   },
   'live-elicit-link': async (page) => {
@@ -354,11 +352,7 @@ export const scenes = {
   },
   'live-elicit-decline': async (page) => {
     await openLatestChat(page);
-    await page
-      .locator('[data-card-kind="elicitation"]')
-      .last()
-      .getByRole('button', { name: /^Decline/ })
-      .click();
+    await page.locator('[data-decision="elicitation"] [data-card-deny]').click();
     await pause(page, 2500);
   },
 
@@ -414,12 +408,12 @@ export const scenes = {
     if (await review.isVisible()) {
       await review.click();
       await pause(page, 1200);
-      await page.getByRole('button', { name: 'Trust this folder' }).click();
+      await page.getByRole('button', { name: 'Trust', exact: true }).click();
       await pause(page, 1500);
     }
     await page.getByRole('button', { name: 'Create and start' }).click();
     await pause(page, 4000);
-    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await page.getByRole('button', { name: 'Trust', exact: true }).click();
     await pause(page, 5000);
   },
 
@@ -588,16 +582,14 @@ export const scenes = {
     await openLatestChat(page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 2500);
-    await page.locator('[data-scope-picker]').first().click();
+    await page.locator('[data-decision="permission"] [data-always]').click();
     await pause(page);
   },
   'live-perm-always-user': async (page) => {
     await openLatestChat(page);
-    await page.locator('[data-scope-picker]').first().click();
+    await page.locator('[data-decision="permission"] [data-always]').click();
     await pause(page);
-    await page.locator('[data-scope="userSettings"]').click();
-    await pause(page);
-    await page.locator('[data-always-option] > button').first().click();
+    await page.getByRole('menuitem', { name: 'In all my projects' }).click();
     await pause(page, 2500);
   },
   'live-perm-working': async (page) => {

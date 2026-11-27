@@ -208,13 +208,11 @@ describe('IPC shapes, read tolerantly', () => {
           flags: [],
         },
       ],
-      gateUpdated: true,
     });
     expect(status).toMatchObject({
       trusted: false,
       fingerprint: 'fp',
       changed: true,
-      gateUpdated: true,
       blocking: true,
     });
     expect(status.items.slice(0, 2)).toEqual([
@@ -259,11 +257,10 @@ describe('IPC shapes, read tolerantly', () => {
         fingerprint: 'f',
         acceptedAt: null,
         blocking: false,
-        gateUpdated: false,
         folder: '',
         items: [],
       }),
-    ).toMatchObject({ changed: false, gateUpdated: false, folder: null });
+    ).toMatchObject({ changed: false, folder: null });
   });
 
   it("reads a login's events as the browser sign-in reports them", () => {
@@ -324,7 +321,6 @@ const trust = (trusted: boolean): TrustStatus => ({
   fingerprint: 'fp-1',
   items: [],
   changed: false,
-  gateUpdated: false,
   blocking: false,
   folder: 'C:\\src\\p1',
 });
@@ -420,7 +416,7 @@ describe('SessionsStore', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('asks for trust; only "Trust this folder" records it, and then the start continues', async () => {
+  it('asks for trust; only "Trust" records it, and then the start continues', async () => {
     const start = vi
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))

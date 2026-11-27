@@ -4,15 +4,19 @@
 //!
 //! What goes in: a header (title, project, account, Claude Code session id, the export
 //! time), each user message as a quote with its attachment names, the main conversation's
-//! text, one line per tool call (its name and target), and the compactions. Thinking,
-//! tool results, cards and subagent output stay out. No hidden characters: every character
+//! text, one line per tool call (its name and target), the compactions, and what the user
+//! answered on a card as its record keeps it (chat.md 6.1): questions with their answers,
+//! denials with their reasons, a plan approved or kept with its feedback. Thinking, tool
+//! results, the cards themselves and subagent output stay out. No hidden characters: every character
 //! of the shared hidden set (`stream::hidden`, `fixtures/unicode/hidden-chars.json`) is
 //! written as a visible `⟨U+XXXX⟩` token, and line endings are LF. Caps: one text at most
 //! [`MAX_TEXT_BYTES`], the whole file at most [`MAX_EXPORT_BYTES`] (a last line says where
 //! it stopped).
 
+use std::collections::HashMap;
+
 use monolith_adapter_claude::stream;
-use monolith_core::{Event, EventKind, Session, Timestamp};
+use monolith_core::{AnswerRecord, Event, EventKind, PermissionOutcome, Session, Timestamp};
 use serde_json::Value;
 
 /// The largest file an export writes.
@@ -42,6 +46,8 @@ enum Section {
 pub(crate) struct MarkdownExport {
     out: String,
     section: Section,
+    /// The tool each card of the chat asked about, by its request id (a denial names it).
+    asked: HashMap<String, String>,
     /// The caps cut the export.
     pub truncated: bool,
 }
@@ -125,7 +131,7 @@ impl MarkdownExport {
             out.push_str(&format!("- Claude Code session: {}\n", code(&v.vendor_session_id)));
         }
         out.push_str(&format!("- Exported: {}\n", utc(meta.exported_at)));
-        MarkdownExport { out, section: Section::None, truncated: false }
+        MarkdownExport { out, section: Section::None, asked: HashMap::new(), truncated: false }
     }
 
     /// Whether more may be added.
@@ -209,6 +215,19 @@ impl MarkdownExport {
                 };
                 self.push(&line);
             }
+            EventKind::InteractionOpened => {
+                let request = &p["request"];
+                if let Some(id) = request["id"].as_str() {
+                    let tool = request["payload"]["toolName"].as_str().or_else(|| request["title"].as_str());
+                    self.asked.insert(id.to_string(), one_line(tool.unwrap_or("tool"), 100));
+                }
+            }
+            EventKind::InteractionAnswered => {
+                // Older events have no record: they write nothing.
+                let Ok(record) = serde_json::from_value::<AnswerRecord>(p["record"].clone()) else { return };
+                let tool = p["requestId"].as_str().and_then(|id| self.asked.get(id)).cloned();
+                self.record(&record, tool.as_deref());
+            }
             EventKind::CompactionFinished => {
                 self.section(Section::None);
                 let line = if p["failed"] == true {
@@ -220,6 +239,39 @@ impl MarkdownExport {
             }
             _ => {}
         }
+    }
+
+    /// What the user answered: the questions with their answers, a denial with its reason, a
+    /// plan approved or kept with its feedback. Other answers show in the conversation itself.
+    fn record(&mut self, record: &AnswerRecord, tool: Option<&str>) {
+        let block = match record {
+            AnswerRecord::Question { answers, .. } => {
+                let mut block = String::from("Answers:\n\n");
+                for a in answers {
+                    let chosen: Vec<&str> = a.chosen.iter().map(|c| c.text.as_str()).collect();
+                    let answer =
+                        if chosen.is_empty() { "_Skipped_".to_string() } else { one_line(&chosen.join(", "), 2000) };
+                    block.push_str(&format!("- {}: {answer}\n", one_line(&a.question, 2000)));
+                }
+                block.push('\n');
+                block
+            }
+            AnswerRecord::Permission { outcome: PermissionOutcome::Deny, note, .. } => {
+                let what = tool.map(code).unwrap_or_else(|| "a request".to_string());
+                match note {
+                    Some(note) => format!("Denied {what}: {}\n\n", one_line(note, 2000)),
+                    None => format!("Denied {what}\n\n"),
+                }
+            }
+            AnswerRecord::Plan { approved: true, .. } => "Approved the plan\n\n".to_string(),
+            AnswerRecord::Plan { approved: false, note: Some(note), .. } => {
+                format!("Kept planning: {}\n\n", one_line(note, 2000))
+            }
+            AnswerRecord::Plan { approved: false, note: None, .. } => "Kept planning\n\n".to_string(),
+            AnswerRecord::Permission { .. } | AnswerRecord::Elicitation { .. } => return,
+        };
+        self.section(Section::User);
+        self.push(&block);
     }
 
     /// The finished Markdown, with no hidden character left.
@@ -351,6 +403,52 @@ mod tests {
         for left_out in ["secret plan", "ok, 41 tests", "a.rs"] {
             assert!(!md.contains(left_out), "{left_out}: thinking, results and subagents stay out");
         }
+    }
+
+    #[test]
+    fn questions_go_with_their_answers_and_denials_with_their_reasons() {
+        let opened = |id: &str, tool: &str| {
+            event(
+                EventKind::InteractionOpened,
+                serde_json::json!({ "request": { "id": id, "title": tool, "payload": { "toolName": tool } } }),
+            )
+        };
+        let answered = |id: &str, record: Value| {
+            event(EventKind::InteractionAnswered, serde_json::json!({ "requestId": id, "record": record }))
+        };
+        let (md, _) = render(
+            "t",
+            &[
+                opened("r1", "AskUserQuestion"),
+                answered(
+                    "r1",
+                    serde_json::json!({ "kind": "question", "skipped": false, "note": null, "answers": [
+                        { "question": "Which color?", "header": null, "chosen": [{ "text": "Teal", "own": true }] },
+                        { "question": "Which size?", "header": null, "chosen": [] }
+                    ] }),
+                ),
+                opened("r2", "Bash"),
+                answered(
+                    "r2",
+                    serde_json::json!({ "kind": "permission", "outcome": "deny", "rule": null, "scope": null, "note": "Run only the unit tests" }),
+                ),
+                opened("r3", "Bash"),
+                answered(
+                    "r3",
+                    serde_json::json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "scope": null, "note": null }),
+                ),
+                answered(
+                    "r4",
+                    serde_json::json!({ "kind": "plan", "approved": false, "mode": null, "note": "Split step 2." }),
+                ),
+                // Older events without a record write nothing.
+                answered("r5", Value::Null),
+            ],
+        );
+        assert!(md.contains("## You\n\nAnswers:\n\n- Which color?: Teal\n- Which size?: _Skipped_\n\n"), "{md}");
+        assert!(md.contains("Denied `Bash`: Run only the unit tests\n\n"), "{md}");
+        assert!(md.contains("Kept planning: Split step 2.\n"), "{md}");
+        assert_eq!(md.matches("Denied").count(), 1, "an allowed one is no denial: {md}");
     }
 
     #[test]

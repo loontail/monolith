@@ -1,5 +1,6 @@
 //! `plan`: an ExitPlanMode call answered through `can_use_tool` (only with
-//! `--permission-prompt-tool stdio`); an allow applies the `setMode` it carries.
+//! `--permission-prompt-tool stdio`); an allow applies the `setMode` it carries, and without one
+//! goes back to the mode before plan mode (the CLI's `prePlanMode`), not to `default`.
 
 use serde_json::{Value, json};
 
@@ -33,8 +34,7 @@ impl Chat {
                         .iter()
                         .find(|p| p.get("type").and_then(Value::as_str) == Some("setMode"))
                         .and_then(|p| p.get("mode").and_then(Value::as_str))
-                        .unwrap_or("default")
-                        .to_string();
+                        .map_or_else(|| self.s.pre_plan_mode.clone(), str::to_string);
                     self.s.permission_mode = mode.clone();
                     emit(
                         &json!({ "type": "system", "subtype": "status", "status": null, "permissionMode": mode, "uuid": self.s.uuid(), "session_id": self.s.session_id }),

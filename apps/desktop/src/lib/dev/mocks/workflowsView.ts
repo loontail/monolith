@@ -242,6 +242,7 @@ export function workflowCard(sessionId: string, now: number): InteractionRequest
     title: 'Workflow',
     payload: {
       toolName: 'Workflow',
+      toolKind: 'workflow',
       toolInput: { script: DOCS_SCRIPT },
       toolUseId: 'm1-wf-card-t1',
       route: 'canUseTool',

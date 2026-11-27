@@ -4,7 +4,8 @@
 // user's click on a full card (brief 8.4, C4); events only update what the card shows (C11).
 
 import { SvelteSet } from 'svelte/reactivity';
-import type { CardStatus } from '$lib/cards/model';
+import type { CardStatus, PlanMode } from '$lib/cards/model';
+import type { QuestionDraft } from '$lib/cards/question';
 import type { FormValues } from '$lib/cards/schemaForm';
 import type { AnswerRecord, ChatEvent } from '$lib/chat/events';
 import { call } from '$lib/runtime';
@@ -30,21 +31,23 @@ export interface CardEntry {
 }
 
 /**
- * What the user typed into an open card and has not sent: the card view binds to it, so it
- * survives a chat switch and the windowed list unmounting the card (CU-08). It goes once the
- * card is answered.
+ * What the user typed or chose on an open card and has not sent: the card binds to it, so it
+ * survives a chat switch, another card shown in its place and the card going while the user
+ * types (chat.md 2.18: answers stay). It goes once the card is answered.
  */
 export interface CardDraft {
-  /** The free text of a deny-kind option (deny reason, plan feedback, own-words reply). */
-  message: string;
-  /** The question or elicitation form. */
+  /** An elicitation's form. */
   values: FormValues;
-  /** The permission card's reason box is open. */
-  reasonOpen: boolean;
-  /** A question's own words after "Other…", by field (only with QUESTION_FREE_TEXT_VERIFIED). */
-  other: Record<string, string>;
-  /** The mode a plan continues in after Approve (ux-audit P1-6). */
-  planMode: 'default' | 'acceptEdits' | 'auto';
+  /** What a Deny says to do instead (a permission card). */
+  reason: string;
+  /** Each question's choices and own words, by its field. */
+  own: Record<string, QuestionDraft>;
+  /** The question shown. */
+  step: number;
+  /** The mode a plan continues in after Approve. */
+  planMode: PlanMode;
+  /** What to change in a plan: sent with Keep planning, or after Approve as the next message. */
+  feedback: string;
 }
 
 /** The tool call a card asks about (`payload.toolUseId`), or null. */
@@ -73,8 +76,25 @@ export class SessionCards {
   /** URL-mode elicitations their MCP server confirmed (`elicitationCompleted`, W3-07). */
   readonly completed = new SvelteSet<string>();
 
+  /** The card the user paged to, or the Inbox asked for; the oldest open one without it. */
+  pick = $state<string | null>(null);
+
   get open(): CardEntry[] {
     return this.cards.filter((c) => c.status === 'open' || c.status === 'sending');
+  }
+
+  /** The card in the composer's place: the one picked while it is open, else the oldest. */
+  get current(): CardEntry | null {
+    const open = this.open;
+    return open.find((c) => c.request.id === this.pick) ?? open[0] ?? null;
+  }
+
+  /** The open card before (`-1`) or after (`1`) the current one becomes the current one. */
+  page(by: -1 | 1): void {
+    const open = this.open;
+    const at = open.findIndex((c) => c.request.id === this.current?.request.id);
+    const next = open[at + by];
+    if (next) this.pick = next.request.id;
   }
 
   /** A server confirmed the elicitation `id` (shown on its answered card). */
@@ -127,11 +147,12 @@ export class CardsStore implements SessionPart {
     const known = drafts?.get(request.id);
     if (known) return known;
     const draft = $state<CardDraft>({
-      message: '',
       values: initial(),
-      reasonOpen: false,
-      other: {},
+      reason: '',
+      own: {},
+      step: 0,
       planMode: 'default',
+      feedback: '',
     });
     drafts?.set(request.id, draft);
     return draft;
@@ -164,8 +185,11 @@ export class CardsStore implements SessionPart {
     return true;
   }
 
-  /** The Inbox opened a card: the chat view scrolls to it. */
+  /** The Inbox, Ctrl+J or a notification opened a card: its chat shows it and it takes the focus. */
   requestFocus(requestId: string): void {
+    const entry = this.card(requestId);
+    const part = entry ? this.#ctx.live.get(entry.request.sessionId)?.parts.cards : undefined;
+    if (part) part.pick = requestId;
     this.focusRequest = requestId;
   }
 
