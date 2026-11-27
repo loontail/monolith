@@ -143,7 +143,7 @@ export class ToolsStore {
   #read = 0;
   #listening = false;
   /** The last switch of each file that runs or waits, by the file. */
-  readonly #files = new Map<string, Promise<void>>();
+  readonly #files = new SvelteMap<string, Promise<void>>();
 
   constructor(deps: ToolsDeps) {
     this.#deps = deps;
