@@ -14,8 +14,6 @@ import type {
   ProfileView,
   Result,
   RuntimeStatus,
-  SessionId,
-  TerminalCommand,
 } from '$lib/runtime/types';
 import type { LinkStore } from './link.svelte';
 
@@ -49,8 +47,6 @@ export class AccountsStore {
   busy = $state(false);
   /** Why it was not done. */
   refused = $state.raw<CommandError | null>(null);
-  /** The chat whose "Continue in a terminal…" dialog is open. */
-  terminalFor = $state<SessionId | null>(null);
   /** They were asked for once, whatever the answer. */
   #settled = $state(false);
   #listening = false;
@@ -198,21 +194,6 @@ export class AccountsStore {
 
   #take(view: ProfileView): void {
     this.views = this.views.map((v) => (v.profile.id === view.profile.id ? view : v));
-  }
-
-  // ---- Continue in a terminal (the chat's) ----
-
-  /** The command lines for the chat (a read). */
-  terminalCommand(id: SessionId): Promise<Result<TerminalCommand>> {
-    return call(() => this.#deps.rt().sessions.terminalCommand(id));
-  }
-
-  openTerminal(id: SessionId): void {
-    this.terminalFor = id;
-  }
-
-  closeTerminal(): void {
-    this.terminalFor = null;
   }
 }
 

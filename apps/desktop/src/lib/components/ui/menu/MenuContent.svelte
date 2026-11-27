@@ -13,6 +13,7 @@
 
   let {
     width,
+    at,
     maxPicks,
     side = 'bottom',
     align = 'start',
@@ -24,6 +25,8 @@
   }: MenuContentProps = $props();
 
   const menu = menuAround('Content');
+  // A point to open at, as the floating layer measures an element.
+  let anchor = $derived(at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : undefined);
   const find = typeahead();
   setFloating();
 
@@ -104,6 +107,7 @@
     {align}
     {alignOffset}
     sideOffset={offset}
+    customAnchor={anchor}
     collisionPadding={WINDOW_GAP}
     strategy="fixed"
     preventScroll={false}

@@ -1,5 +1,5 @@
 // The root a tab's target is in (W3-06b): asked again from the core each time a view loads,
-// since root ids last one run. A file the user picked in the open dialog ("Open read-only…")
+// since root ids last one run. A single file the core made a read-only root (the app's licences)
 // is a root of its own for this run only; after a restart its tab says the file is gone.
 
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
@@ -27,21 +27,8 @@ export async function rootOf(target: TabTarget): Promise<RootInfo | null> {
   }
 }
 
-/** A single file the core made a read-only root: one the user picked, the app's licences. */
+/** A single file the core made a read-only root (the app's licences). */
 export function pickedFile(scope: WsScope, root: RootInfo): TabTarget {
   picked.set(root.path.toLowerCase(), root);
   return { scope, base: root.path, path: '' };
-}
-
-/**
- * "Open read-only…": the system's open dialog, on the user's click. The file they choose
- * becomes a read-only root; null when they cancel or the dialog fails.
- */
-export async function pickFile(scope: WsScope): Promise<TabTarget | null> {
-  try {
-    const r = await workspace.wsPickFile();
-    return r.status === 'ok' && r.data ? pickedFile(scope, r.data) : null;
-  } catch {
-    return null;
-  }
 }

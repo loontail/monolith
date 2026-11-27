@@ -41,7 +41,6 @@ describe('SettingsStore', () => {
     ];
     for (const [key, on] of switches) expect(store.get(key), key).toBe(on);
     expect(store.get('chat.defaultPermission')).toBe('default');
-    expect(store.get('chat.archiveAfterDays')).toBe(30);
     expect(store.get('git.pull')).toBe('rebase');
   });
 
@@ -52,7 +51,7 @@ describe('SettingsStore', () => {
       'ui.codeFont': 'consolas',
       'ui.keymap': ['Ctrl+KeyK'],
       'chat.defaultPermission': 'bypassPermissions',
-      'chat.archiveAfterDays': 1,
+      'git.pull': 'sideways',
       'notifications.needsYou': false,
       'notifications.finished': 'yes',
       'window.keepInTray': false,
@@ -66,7 +65,7 @@ describe('SettingsStore', () => {
     expect([store.theme, store.textSize, store.codeFont]).toEqual(['light', 'normal', 'consolas']);
     expect(store.get('ui.keymap')).toEqual({});
     expect(store.get('chat.defaultPermission')).toBe('default');
-    expect(store.get('chat.archiveAfterDays')).toBe(30);
+    expect(store.get('git.pull')).toBe('rebase');
     expect(store.get('notifications.needsYou')).toBe(false);
     expect(store.get('notifications.finished')).toBe(false);
     expect(store.get('window.keepInTray')).toBe(false);
@@ -120,8 +119,8 @@ describe('SettingsStore', () => {
     expect(store.theme).toBe('system');
     expect(await saving).toBe(true);
     expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
-    await store.set('chat.archiveAfterDays', 0);
-    expect(values).toEqual({ 'ui.theme': 'system', 'chat.archiveAfterDays': 0 });
+    await store.set('git.pull', 'merge');
+    expect(values).toEqual({ 'ui.theme': 'system', 'git.pull': 'merge' });
     expect(store.failed.size).toBe(0);
   });
 

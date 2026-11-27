@@ -34,7 +34,7 @@ export interface StripState {
   tried: string | null;
   /** Its root is read-only. */
   readOnlyRoot: boolean;
-  /** Its root is the file itself (one the user picked, the app's licences). */
+  /** Its root is the file itself (the app's licences). */
   fileRoot: boolean;
   /** The default app may open it (the core's answer: never programs and scripts). */
   defaultApp: boolean;

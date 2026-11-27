@@ -1,14 +1,13 @@
 // DEV ONLY. Accounts of the dev mocks: in every sign-in state, what they do on screen (rename, sign
-// out, remove, sign in again), linking a new one in every way that can go, and "Continue in a
-// terminal". Nothing here is real data; paths use placeholders.
+// out, remove, sign in again), linking a new one in every way that can go. Nothing here is real
+// data; paths use placeholders.
 
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import type { AccountPlan, LinkEnd, ProfileView, ShellCommand, SignInState } from '$lib/runtime/types';
+import type { AccountPlan, LinkEnd, ProfileView, SignInState } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
 import { fail, later, ok, wait, type MockArea } from './registry';
-import type { MockWorld } from './world';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -124,34 +123,6 @@ function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number):
   if (flags.has('acc-removed'))
     Object.assign(over, { removed: true, signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 });
   return [{ ...first, ...over }, ...list.slice(1)];
-}
-
-/** "Continue in a terminal" for a mock chat: as `session_terminal_command` builds it. */
-function terminalLines(dir: string | null, id: string): ShellCommand[] {
-  const resume = `claude --resume ${id}`;
-  if (!dir) return (['powershell', 'cmd', 'posix'] as const).map((shell) => ({ shell, line: resume }));
-  return [
-    { shell: 'powershell', line: `$env:CLAUDE_CONFIG_DIR = '${dir}'; ${resume}` },
-    { shell: 'cmd', line: `set "CLAUDE_CONFIG_DIR=${dir}" && ${resume}` },
-    { shell: 'posix', line: `CLAUDE_CONFIG_DIR='${dir}' ${resume}` },
-  ];
-}
-
-function terminalCommand(world: MockWorld, sessionId: string) {
-  const chat = world.chats.find((c) => c.id === sessionId);
-  if (!chat) return fail('notFound', `no session ${sessionId}`, 'notFound');
-  const view = world.viewOf(chat.profileId);
-  const dir = view?.profile.homeDir ?? null;
-  const index = world.chats.indexOf(chat) + 1;
-  const id = `0e7c5b8e-4c61-4f6a-9a0b-${String(index).padStart(12, '0')}`;
-  const removed = view?.removed === true;
-  return ok({
-    conversationId: id,
-    configDir: dir,
-    commands: removed ? [] : terminalLines(dir, id),
-    lockHeld: world.sessions.get(sessionId)?.running === true,
-    profileRemoved: removed,
-  });
 }
 
 /** The CLI's sign-in of the mocks: what it says, and when. */
@@ -306,9 +277,6 @@ export const accounts: MockArea = {
     };
 
     return {
-      sessions: {
-        terminalCommand: async (sessionId) => terminalCommand(world, sessionId),
-      },
       profiles: {
         list: async () => {
           if (world.flags.has('acc-loading')) await new Promise(() => {});

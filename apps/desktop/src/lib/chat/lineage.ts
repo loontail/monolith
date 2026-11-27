@@ -85,19 +85,6 @@ const spaceIn = (out: readonly ViewRow[], row: ViewRow): ViewRow['space'] =>
   row.space === 'none' && out.length > 0 ? 'block' : row.space;
 
 /**
- * The chat menu's Branch chat: off without a runtime, and while the chat's turn runs or a
- * send or control is on its way (the runtime refuses a busy source, `sourceBusy`). The same
- * item in every other state of the chat; it never names an account (C5).
- */
-export function branchMenuItem(
-  live: { working: boolean; busy: boolean; starting: boolean } | null,
-  available: boolean,
-): { disabled: boolean; hint: 'branch.itemHint' | 'branch.afterTurn' } {
-  const waits = live !== null && (live.working || live.busy || live.starting);
-  return { disabled: !available || waits, hint: waits ? 'branch.afterTurn' : 'branch.itemHint' };
-}
-
-/**
  * The bubble that offers Branch from here: the chat's latest user message, once the
  * runtime confirmed it and nothing runs or waits after it. An earlier message would need a
  * truncating resume (D7 (6): only after V3, W5-07).

@@ -1,7 +1,7 @@
 // Scenes of agents and background work: "Started agents" and the live line in the chat, the Agents
 // panel, workflows, schedules and what Stop does to them (docs/design/activity.md).
 
-import { chatBox, framesP95, mock, openChatMenu, openSettings, pause, typeInComposer } from './lib.mjs';
+import { chatBox, framesP95, mock, openSettings, pause, typeInComposer } from './lib.mjs';
 
 export const scenes = {
   // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its
@@ -89,22 +89,6 @@ export const scenes = {
     await page.keyboard.press('Control+Period');
     await pause(page, 700);
     if ((await page.getByRole('alertdialog').count()) > 0) throw new Error('Stop asked, yet the tasks run on');
-  }),
-
-  // Stop chat while background work runs: what ends, with End process.
-  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
-  }),
-
-  // The chat menu's Stop with a background agent and a pending wakeup.
-  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
   }),
 
   // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.
