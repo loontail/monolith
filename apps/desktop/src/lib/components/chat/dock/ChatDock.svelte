@@ -42,6 +42,22 @@
   /** The composer takes the focus when it comes: it had it, or a card the user answered had. */
   let takesFocus = $state(true);
 
+  // The card left with its answer (or went): before the composer comes back, where the focus is
+  // says whether it takes it. In the card, or nowhere (a button that was pressed went with it):
+  // the composer has it again; somewhere else in the window: it stays there.
+  let carded = untrack(() => place) !== null;
+  $effect.pre(() => {
+    const now = place !== null;
+    if (carded && !now) takesFocus = focusIsOurs();
+    carded = now;
+  });
+
+  /** The focus is in the dock, or nowhere. */
+  function focusIsOurs(): boolean {
+    const active = document.activeElement;
+    return active === null || active === document.body || dock?.contains(active) === true;
+  }
+
   $effect(() => {
     const next = wanted;
     const now = asked !== null && next === asked;
@@ -63,8 +79,7 @@
   });
 
   async function show(next: string | null, forced: boolean): Promise<void> {
-    const active = document.activeElement;
-    const ours = active === null || active === document.body || dock?.contains(active) === true;
+    const ours = focusIsOurs();
     takesFocus = ours;
     shown = next;
     if (forced) {

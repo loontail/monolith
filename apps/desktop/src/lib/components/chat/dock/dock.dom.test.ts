@@ -3,7 +3,7 @@
 // from nowhere, and gives it back to the composer after the answer.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, settle, show, trusted } from '$lib/components/ui/dom';
+import { cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
 import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';
@@ -106,6 +106,56 @@ describe('a card and the composer', { timeout: 20_000 }, () => {
     ];
     await wait(100);
     expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('gives the composer the focus after a card that was clicked, wherever the focus was when it came', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    elsewhere.focus();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(document.activeElement).toBe(elsewhere);
+    // The mouse presses Allow once (its press takes the focus); the answer goes, the card leaves.
+    await wait(750);
+    await click('[data-card-allow]');
+    expect(document.activeElement?.hasAttribute('data-card-allow')).toBe(true);
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(composer());
+    elsewhere.remove();
+  });
+
+  it('leaves the focus where the user put it while the card was there', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    (document.activeElement as HTMLElement | null)?.blur();
+    session.cards = [
+      { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    expect(document.activeElement).toBe(card());
+    // The user goes on elsewhere; the card is answered from another place (the Inbox's chat).
+    elsewhere.focus();
+    session.cards = session.cards.map((c) => ({ ...c, status: 'answered' as const }));
+    await wait(50);
+    expect(card()).toBeNull();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
   });

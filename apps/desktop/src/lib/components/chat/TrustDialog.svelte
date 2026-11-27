@@ -5,6 +5,8 @@
   // on screen for its settle time; Cancel starts nothing. It never opens by itself: a start, a send, a
   // retry, a branch or Settings opens it and goes on afterwards. Monolith never trusts for the user.
   // Opened from Settings on a trusted folder, it shows what runs there now and can Stop trusting.
+  // "Trust" settles again whenever the list it applies to comes or changes while the dialog is open.
+  import { untrack } from 'svelte';
   import {
     Button,
     CardList,
@@ -22,9 +24,15 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TrustApplies, TrustItemKind } from '$lib/runtime/types';
   import { app, sessions, worktrees } from '$lib/stores';
+  import type { TrustPrompt } from '$lib/stores/sessions.svelte';
 
   const t = i18n.t;
-  let prompt = $derived(sessions.trust);
+  // What it shows stays as it was while it fades out: the last question, until the next one.
+  let prompt = $state.raw<TrustPrompt | null>(untrack(() => sessions.trust));
+  $effect.pre(() => {
+    const asked = sessions.trust;
+    if (asked !== null) prompt = asked;
+  });
   let project = $derived(prompt ? app.project(prompt.projectId) : undefined);
   let worktree = $derived(worktrees.get(prompt?.worktreeId));
   let status = $derived(prompt?.status ?? null);
@@ -96,11 +104,12 @@
 </script>
 
 <Dialog
-  open={prompt !== null}
+  open={sessions.trust !== null}
   {title}
   size="lg"
   initialFocus="safe"
   settleMs={700}
+  settleOn={status?.fingerprint ?? null}
   busy={prompt?.busy === true && status !== null}
   onclose={() => sessions.cancelTrust()}
   data-trust-dialog
