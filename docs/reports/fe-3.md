@@ -84,3 +84,33 @@ Found by the scenes and fixed:
 
 - A live run with fake-claude and a real repository in conflict, killed with typed text: the restart path is covered by `drafts.dom.test.ts` over the in-memory core and by Rust's drafts tests.
 - Whether the frozen window happened in the Tauri app as it did over the mocks: the loop needs a project whose list is unknown when the last view lets it go.
+
+## Review round (2026-11-27)
+
+Twelve findings of the independent reviewers (two pairs were the same problem), each checked against the code. Fixed with tests, then `main` 74d35b4 (GP-3, FE-2) and GT-4's 1b87767 merged.
+
+| Finding | Verdict | Fix |
+|---|---|---|
+| A draft restored as a conflict kept the disk's new version as its base, so the next start lost the conflict and strip 5 offered Save over the other program's text | confirmed | 03a5740..addac76: `restoreDraft` leaves the buffer on the draft's version and encoding with the disk's text pending, as a live conflict has it; test: three starts, Save still `conflict`, Keep mine writes |
+| A draft of a file that reads as gone, binary, too large, refused or failed was never shown nor deleted, and its tab came back at every start (two findings) | confirmed | addac76: such edits come back as an unsaved new file of the project, named as the file, in a background tab whose draft they are from then on (`Drafts.rehome`, `layout.openUntitled(…, { background })`); tests: too large and binary over three starts, a folder that is gone, read once. Not done: `drop()` deleting a found draft nobody claimed. With `rehome` no path leaves one but a failed `draft_read` or a tab closed while it is read, and deleting those would lose text the user never saw; they come back at the next start |
+| A rename or move in Files left the draft under the old path (two findings) | confirmed | addac76: `FilesStore.retarget` calls `drafts.moved`, which writes the draft again at once under the same id; test: rename, kill, the edits come back on `b.rs` with strip 5 |
+| A draft's encoding was ignored when it came back over its file | confirmed | addac76: the file is read again in the draft's encoding when it is still the version the edits were made on; in a conflict the buffer keeps that encoding for Keep mine; test with windows-1251 against a UTF-8 detection |
+| New file in the + menu gave no caret | confirmed | d8a2768: `newFile` requests the editor's focus for the tab `openUntitled` now returns; plus test, scene `file-untitled-new` (types without a click) |
+| Saving an unsaved new file turned a Markdown (CSV, SVG, log) tab into Preview and dropped the focus | confirmed | d8a2768: the tab becomes the file's in `mode: 'edit'` (`retargetTab` takes a mode it is given) and the remounted editor gets the caret when the text had it; DOM test over `FileTab`, scene |
+| The header said Saving while the system's save dialog waited for the user | confirmed | d8a2768: a private `#choosing` guards against a second dialog; `doc.saving` is not set for the dialog (the core writes in the same call, briefly); test |
+| Overwrite (strip 3) on a guarded file with the read-only attribute did nothing, and an overwrite would have made a guarded file writable (two findings) | confirmed | 03a5740: Overwrite is the user's own save (`byUser`, `format`); only `readOnlyAttribute` turns `writable`; DOM test clicks Overwrite and finds strip 7 again |
+| A quit could take 2 s of saves plus 3 s of drafts while the core exits a quiet quit after 3 s | confirmed | b7943a9: saves get 1.5 s and the drafts the rest of 2.4 s (`QUIT_ANSWER_MS`, noted at `ANSWER_WITHIN`); what is not on disk by then is listed, so the page answers `asking`; test with a slow save and a slow draft |
+
+Found on the way and fixed (addac76): a tab closed while its file was read still got a buffer (with its language server) and claimed its draft; `loadDoc` stops there now, and the draft stays for the next start (test).
+
+Merge of `main` (8b1295e): `BufferHandle` has both sides' methods, FE-2's `diskVersion` may be null (an unsaved new file); `start.ts` reads drafts and Git profiles; GT-4's `GitState` with FE-2's `RefusedFolder` path; the dev mocks of both sides (GT-4 without `fileGit`, GP-3's profiles, FE-3's draft flags beside FE-2's find flags and its `mcp-file` switch); GT-4's `BlameCard` and `FileHistory` use GP-3's `AuthorMark`, which replaced `AuthorRing`. ADR 0035 says all of the above (ea3239d).
+
+### Checks of this round
+
+| What | Result |
+|---|---|
+| new tests against the code before the fixes | `drafts.dom.test.ts` 8 of 24 failed, `file.dom.test.ts` 2 of 10 (and the focus assertion alone without the request) |
+| `check.ps1 -Fast` after both merges | 8 passed, 0 failed |
+| `pnpm -C apps/desktop test` | 218 files, 2745 tests, and the viewers' 92: all pass (the LSP end-to-end test needed `cargo build -p fake-lsp`: the slot's binary was older than FE-2's references) |
+| `cargo test -p monolith-desktop --lib -- quit drafts project_settings bindings`; `-p monolith-workspace --test write` | 26 and 15 passed; bindings unchanged after the merge |
+| scenes over a dev build | `file-untitled-new` (new), `file-untitled`, `-saved`, `-outside`, `file-guarded`, `file-restored`, `-conflict`, `-untitled`, `file-unsaved-close`, `quit-files`, `git-conflict-kept`, `ref:chd`: all get there |
