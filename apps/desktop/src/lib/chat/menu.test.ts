@@ -222,3 +222,21 @@ describe('only the user archives a chat (plan R29)', () => {
     expect(actions).not.toMatch(/setTimeout|setInterval|\.listen\(|on[A-Z][a-zA-Z]*\(\(/u);
   });
 });
+
+describe('an archived chat takes no message (2.15)', () => {
+  it('offers Add to message only in a chat that is not archived; its composer is the Archived bar', () => {
+    const writers = Object.entries(SOURCES)
+      .filter(([file, text]) => /sessions\.editDraft\(/u.test(text) && !file.endsWith('/ChatComposer.svelte'))
+      .map(([file]) => file)
+      .sort();
+    expect(writers).toEqual([
+      '../components/chat/PathMenu.svelte',
+      '../components/file/EditorMenu.svelte',
+      '../components/files/FileTree.svelte',
+      '../components/files/ResultList.svelte',
+    ]);
+    for (const file of writers) expect(SOURCES[file], file).toMatch(/session\.archived/u);
+    const dock = SOURCES['../components/chat/dock/ChatDock.svelte'] ?? '';
+    expect(dock).toMatch(/\{:else if chat\.session\.archived\}/u);
+  });
+});

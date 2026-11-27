@@ -1,12 +1,13 @@
 <script lang="ts">
   // The path menu of a chat (docs/design/redesign/chat.md 2.8; a right click or Shift+F10 on a path
   // link): Open, Open in browser (an HTML file), Add to message (an `@path` in this chat's draft;
-  // nothing is sent, C4), then Show in Explorer, Copy path and Copy relative path. A path outside the
-  // chat's folders can only be copied. Every entry is the user's click.
+  // nothing is sent, C4; not in an archived chat, which takes no message), then Show in Explorer,
+  // Copy path and Copy relative path. A path outside the chat's folders can only be copied. Every
+  // entry is the user's click.
   import { appendMention, mentionPath } from '$lib/chat/mentions';
   import { Menu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { browser, sessions } from '$lib/stores';
+  import { app, browser, sessions } from '$lib/stores';
   import { copyText, openWith } from '$lib/workspace/external';
   import { openResolved } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
@@ -19,6 +20,7 @@
   let resolved = $derived(item?.resolved ?? null);
   let absolute = $derived(resolved?.display ?? item?.path ?? '');
   let name = $derived(absolute.split(/[\\/]/u).pop() ?? absolute);
+  let archived = $derived(app.chat(sessionId)?.session.archived ?? false);
   // W4-08b: whether an HTML file can open in the browser pane (nothing starts).
   $effect(() => {
     if (menu.open && resolved && isPage(name)) void browser.ensure();
@@ -26,7 +28,7 @@
 
   function attach(): void {
     const live = sessions.get(sessionId);
-    if (!resolved || !live) return;
+    if (!resolved || !live || archived) return;
     sessions.editDraft(sessionId, appendMention(live.draft, mentionPath(resolved.display, cwd)));
   }
 </script>
@@ -42,7 +44,9 @@
         {#if isPage(name) && browser.available}
           <Menu.Item onselect={() => browser.openFile(r.target, name)}>{t('browser.openFile')}</Menu.Item>
         {/if}
-        <Menu.Item onselect={attach}>{t('paths.menu.attach')}</Menu.Item>
+        {#if !archived}
+          <Menu.Item onselect={attach}>{t('paths.menu.attach')}</Menu.Item>
+        {/if}
         <Menu.Divider />
       {/if}
       <Menu.Item onselect={() => void openWith(r.root, r.target.path, 'explorer')}>
