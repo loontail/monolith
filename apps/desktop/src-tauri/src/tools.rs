@@ -525,7 +525,8 @@ pub(crate) fn put_back_account(rt: &Runtime, by: &UserAction, profile: &Profile)
 /// One kept hook back into its file, or forgotten when it is there already (blocking).
 fn put_back_now(rt: &Runtime, by: &UserAction, stored: &ParkedHook, file: &SettingsFile) -> Result<(), CommandError> {
     let not_back = || {
-        let why = "a hook that is off in Settings, Tools could not go back into its file: turn it on or remove it first";
+        let why =
+            "a hook that is off in Settings, Tools could not go back into its file: turn it on or remove it first";
         CommandError::refused("hookNotBack", why)
     };
     if in_file(file, stored).ok_or_else(not_back)? {
