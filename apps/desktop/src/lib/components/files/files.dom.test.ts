@@ -163,6 +163,65 @@ describe('the results by keys', () => {
     await press('x');
     expect(back).toBe('x');
   }, 60_000);
+
+  it('goes back to the query when the last result is dismissed', async () => {
+    const s = session();
+    s.files = [found('a.rs', 1)];
+    let back = 0;
+    show(FindResults as never, {
+      session: s,
+      root: ROOT,
+      marks: NO_MARKS,
+      onquery: () => back++,
+      onreplaceall: () => {},
+    });
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    await press('Delete');
+    expect(at().rowKey).toBeUndefined();
+    expect(back).toBe(1);
+  });
+
+  it('replaces one focused row after another with Ctrl Shift 1', async () => {
+    const s = session();
+    s.files = [found('a.rs', 3)];
+    s.showReplace = true;
+    s.replacement = 'n';
+    s.ran = { root: ROOT, options: s.options() };
+    s.replace = async (plan) => {
+      const gone = plan.disk.flatMap((f) => f.lines);
+      s.files = s.files.flatMap((f) => {
+        const lines = f.lines.filter((l) => !gone.includes(l.line));
+        return lines.length > 0 ? [{ ...f, lines }] : [];
+      });
+    };
+    let back = 0;
+    show(FindResults as never, {
+      session: s,
+      root: ROOT,
+      marks: NO_MARKS,
+      onquery: () => back++,
+      onreplaceall: () => {},
+    });
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(at().rowKey).toBe('l:a.rs\n2');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(at().rowKey).toBe('l:a.rs\n3');
+    await press('1', { ctrlKey: true, shiftKey: true, code: 'Digit1' });
+    await settle();
+    expect(s.files).toEqual([]);
+    expect(back).toBe(1);
+  });
 });
 
 describe('the results by the mouse and as they stream', () => {

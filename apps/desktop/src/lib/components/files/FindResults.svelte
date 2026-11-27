@@ -11,6 +11,7 @@
   import type { QuickOpenItem, RootInfo, SearchLine } from '$lib/ipc/bindings';
   import { copyText } from '$lib/workspace/external';
   import { type FoundFile, pathKey } from '$lib/workspace/find/merge';
+  import { planFiles } from '$lib/workspace/find/plan';
   import { replacer } from '$lib/workspace/find/preview';
   import {
     buildRows,
@@ -210,10 +211,19 @@
       ?.focus({ preventScroll: true });
   }
 
-  /** The list from the field: its current row, or the first one. */
-  export function enter(): void {
+  /** The list from the field: its current row, or the first one; false when it has none. */
+  export function enter(): boolean {
     const key = s.current && stops.some((r) => r.key === s.current) ? s.current : stops[0]?.key;
     if (key) void focusRow(key);
+    return key !== undefined;
+  }
+
+  /** Rows went from the `at`th on: the focus goes on to the row there now, else back to the query. */
+  async function onward(at: number): Promise<void> {
+    await tick();
+    const next = stops[Math.min(at, stops.length - 1)];
+    if (next) void focusRow(next.key);
+    else onquery();
   }
 
   // ---- Acting on rows ----
@@ -243,13 +253,10 @@
     else if (row.kind === 'line') s.dismiss(row.file.path, row.line.line);
     else return;
     // The focus goes on to the row after it.
-    void tick().then(() => {
-      const next = stops[Math.min(at, stops.length - 1)];
-      if (next) void focusRow(next.key);
-    });
+    void onward(at);
   }
 
-  function replaceRow(row: Row): void {
+  async function replaceRow(row: Row): Promise<void> {
     if (!s.showReplace || s.replacing) return;
     const plan =
       row.kind === 'file'
@@ -257,7 +264,14 @@
         : row.kind === 'line'
           ? s.plan({ path: row.file.path, line: row.line.line })
           : null;
-    if (plan && plan.disk.length + plan.editors.length > 0) void s.replace(plan);
+    if (!plan || planFiles(plan) === 0) return;
+    const at = stops.findIndex((r) => r.key === row.key);
+    await s.replace(plan);
+    await tick();
+    // The replaced row left the list with the focus (its keys, its button or its menu's way back): the
+    // focus goes on to the row after it, so the next one is replaced with the same keys.
+    const now = document.activeElement;
+    if (!now || now === document.body || now === scroller) await onward(Math.max(0, at));
   }
 
   function noteOf(note: NoteKind): { text: string; action: { label: string; run: () => void } | null } {
@@ -305,7 +319,7 @@
       // As the button: only with Replace on, results there and nothing running.
       if (s.canReplaceAll) onreplaceall();
     } else if (ctrl && event.shiftKey && event.code === 'Digit1') {
-      if (row) replaceRow(row);
+      if (row) void replaceRow(row);
     } else if (event.key === 'ArrowDown') go(at + 1);
     else if (event.key === 'ArrowUp') {
       if (at <= 0) onquery();
@@ -461,7 +475,7 @@
                     letter={letterOf(row)}
                     note={row.kind === 'note' ? noteOf(row.note) : null}
                     busy={s.replacing}
-                    onreplace={() => replaceRow(row)}
+                    onreplace={() => void replaceRow(row)}
                     ondismiss={() => dismiss(row)}
                   />
                 </div>
@@ -484,7 +498,7 @@
           {@const row = menuFor}
           {@const file = row.file}
           {#if s.showReplace && !blocked(file)}
-            <ContextMenu.Item keys="Ctrl Shift 1" onselect={() => replaceRow(row)}>
+            <ContextMenu.Item keys="Ctrl Shift 1" onselect={() => void replaceRow(row)}>
               {t('find.replaceHere')}
             </ContextMenu.Item>
           {/if}
