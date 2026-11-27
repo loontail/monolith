@@ -201,6 +201,8 @@ export interface SelectProps<V extends string> extends RootButton {
    * form's row.
    */
   width?: number | 'full';
+  /** The menu's width in px, where the design gives one; else it fits its rows. */
+  menuWidth?: number;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -775,6 +777,8 @@ export interface SettingRowProps extends Plain {
   struck?: boolean;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** Its two lines close together, as a host of a Git profile has them. */
+  tight?: boolean;
   icon?: IconComponent;
   leading?: Snippet;
   value?: string;
