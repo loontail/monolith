@@ -8,6 +8,7 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const settings = area(['settings.'], {
   'settings.title': 'Settings',
+  'settings.close': 'Close settings',
   'settings.sections': 'Settings sections',
 
   'settings.nav.general': 'General',

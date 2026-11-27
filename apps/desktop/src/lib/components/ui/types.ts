@@ -767,6 +767,8 @@ export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   open: boolean;
   title: string;
   label: string;
+  /** The name of its close button, in the sentence case of the app ("Close settings"); else "Close". */
+  closeLabel?: string;
   nav: Snippet;
   children: Snippet;
   onclose: (reason: CloseReason) => void;

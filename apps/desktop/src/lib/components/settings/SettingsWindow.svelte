@@ -80,6 +80,7 @@
   open={ui.settings.open}
   title={t('settings.title')}
   label={t('settings.title')}
+  closeLabel={t('settings.close')}
   onclose={close}
   data-settings
   data-measure="settings-window"
