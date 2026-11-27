@@ -9,7 +9,7 @@ apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/native/
 
-# Local data, logs and secrets (brief §12.5)
+# Local data, logs and secrets
 *.sqlite*
 *.db
 *.db-*
@@ -22,9 +22,8 @@ apps/desktop/src-tauri/native/
 *.pem
 *.key
 
-# Raw captures and spike output (brief §10.1, §12.5)
+# Raw captures
 fixtures/raw/
-spikes/**/out/
 
 # Transcripts and event logs are allowed only as scrubbed fixtures
 *.jsonl
@@ -38,4 +37,3 @@ spikes/**/out/
 .DS_Store
 Thumbs.db
 desktop.ini
-spikes/**/gen/
