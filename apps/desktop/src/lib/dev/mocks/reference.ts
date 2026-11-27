@@ -7,13 +7,13 @@
 // ahead of it. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { AccountPlan, InteractionRequest, PlanWindow } from '$lib/runtime/types';
+import type { AccountPlan, InteractionRequest, PlanWindow, TaskOutputView } from '$lib/runtime/types';
 import { rememberFile } from '$lib/workspace/quickOpen';
 import { ui } from '$lib/stores';
 import { mockProfile, mockView, PLAN } from './accounts';
 import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
-import type { MockArea } from './registry';
+import { later, type MockArea } from './registry';
 import { Script } from './script';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
@@ -286,6 +286,8 @@ interface Task {
 }
 
 const TRACE = 'ref_trace';
+const CRON_CALL = 'working-cron';
+const CRON_ID = 'cron:check-the-build';
 /** What runs in "Map the session runtime", in the order it started. */
 const TASKS: readonly Task[] = [
   {
@@ -342,7 +344,7 @@ const started = (task: Task): Record<string, Value> => ({
   taskId: task.id,
   runId: `run_${task.id}`,
   toolUseId: task.call,
-  rootToolUseId: task.parent ? 'working-trace' : task.call,
+  rootToolUseId: task.call,
   parentTaskId: task.parent,
   depth: task.kind === 'shell' ? 0 : task.parent ? 2 : 1,
   taskType: task.kind === 'shell' ? 'local_bash' : 'local_agent',
@@ -462,15 +464,28 @@ function workingTurn(s: Script, now: number): void {
     },
     10,
   );
+  // The check it planned: a one-shot cron at 20:15.
+  s.add('toolCallStarted', {
+    toolUseId: CRON_CALL,
+    name: 'CronCreate',
+    kind: 'schedule',
+    input: { cron: '15 20 * * *', prompt: 'Check the build', recurring: false },
+    parentToolUseId: null,
+    mcpServer: null,
+  });
+  s.add(
+    'toolCallFinished',
+    { toolUseId: CRON_CALL, result: { text: 'Scheduled job check-the-build.', truncated: false, bytes: 30 } },
+    10,
+  );
   s.add(
     'scheduleChanged',
     {
       jobs: [
         {
-          id: 'cron:check-the-build',
+          id: CRON_ID,
           source: 'cron',
-          toolUseId: null,
-          prompt: 'Check the build',
+          toolUseId: CRON_CALL,
           humanSchedule: 'at 20:15',
           recurring: false,
           durable: true,
@@ -520,13 +535,182 @@ function workingTurn(s: Script, now: number): void {
   agent(s, after(3), tests, { prompt: 'Find the tests that resize.', model: 'haiku' });
   step(s, after(5), trace, 'Grep', 'search', { pattern: 'fn launch' });
   step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/lifecycle.rs') }, false);
+  step(s, 0, callers, 'Grep', 'search', { pattern: 'size_for', path: file('crates') }, false);
   s.add('backgroundTasksChanged', liveSet(TASKS), 0);
+}
+
+/** What still runs in the working chat: its Stop takes a task away. */
+const stillRunning = new WeakMap<MockSession, Set<string>>();
+function runningOf(s: MockSession): Set<string> {
+  let live = stillRunning.get(s);
+  if (!live) {
+    live = new Set(TASKS.map((t) => t.id));
+    stillRunning.set(s, live);
+  }
+  return live;
+}
+
+/**
+ * Stop on a task of the working chat: it and what it started end as the CLI ends them, the
+ * deepest first (`task_updated killed`, `task_notification stopped`, the smaller set).
+ */
+export function stopRefTask(world: MockWorld, s: MockSession, taskId: string): boolean {
+  if (!world.flags.has('ref') || s.chat.id !== CHAT.working) return false;
+  const live = runningOf(s);
+  if (!live.has(taskId)) return false;
+  const ending: Task[] = [];
+  const walk = (id: string) => {
+    for (const child of TASKS) if (child.parent === id && live.has(child.id)) walk(child.id);
+    const own = TASKS.find((t) => t.id === id);
+    if (own) ending.push(own);
+  };
+  walk(taskId);
+  later(350, () => {
+    for (const task of ending) {
+      live.delete(task.id);
+      const run = `run_${task.id}`;
+      s.emit('taskUpdated', { taskId: task.id, runId: run, status: 'killed' });
+      s.emit('taskEnded', {
+        taskId: task.id,
+        toolUseId: task.call,
+        runId: run,
+        status: 'stopped',
+        summary: task.kind === 'shell' ? task.description : `Agent "${task.description}" was stopped`,
+        usage: task.progress
+          ? { tokens: task.progress.tokens, toolUses: task.progress.uses, durationMs: task.progress.ms }
+          : null,
+      });
+    }
+    s.emit('backgroundTasksChanged', liveSet(TASKS.filter((t) => live.has(t.id))));
+  });
+  return true;
+}
+
+/** What the dev server of the working chat printed: the end of 41 KB. */
+export function refOutput(world: MockWorld, taskId: string): TaskOutputView | null {
+  if (!world.flags.has('ref') || taskId !== 'ref_dev') return null;
+  const lines = [
+    '> atlas@0.1.0 dev',
+    '> vite --port 5173',
+    '',
+    '  VITE v8.3.8  ready in 412 ms',
+    '',
+    '  ➜  Local:   http://localhost:5173/',
+    '  ➜  Network: use --host to expose',
+    '19:02:11 [vite] page reload src/lib/session.ts',
+    '19:14:40 [vite] hmr update /src/lib/terminal.ts',
+    '19:28:05 [vite] hmr update /src/lib/terminal.ts, /src/app.css',
+  ];
+  return {
+    text: `${lines.join('\n')}\n`,
+    totalBytes: 41_960,
+    truncated: true,
+    source: 'file',
+    cached: false,
+  };
+}
+
+// ---- A workflow in "Nightly audit" (flag `ref-workflow`) ----
+
+const AUDIT_CALL = 'audit-workflow';
+const AUDIT_ID = 'ref_audit';
+const AUDIT_SCRIPT = `export const meta = {
+  name: 'ledger-audit',
+  description: 'Compare every account with its entries and list what does not add up',
+  phases: ['Collect the accounts', 'Compare the entries', 'Write the report'],
+}
+
+phase('Collect the accounts')
+`;
+
+function auditWorkflow(s: Script): void {
+  s.add('toolCallStarted', {
+    toolUseId: AUDIT_CALL,
+    name: 'Workflow',
+    kind: 'workflow',
+    input: { script: AUDIT_SCRIPT },
+    parentToolUseId: null,
+    mcpServer: null,
+  });
+  s.add(
+    'taskStarted',
+    {
+      taskId: AUDIT_ID,
+      runId: 'wf_ref_audit',
+      toolUseId: AUDIT_CALL,
+      rootToolUseId: AUDIT_CALL,
+      parentTaskId: null,
+      depth: 0,
+      taskType: 'local_workflow',
+      kind: 'workflow',
+      workflowName: 'ledger-audit',
+      description: 'Compare every account with its entries',
+      background: true,
+      ambient: false,
+    },
+    10,
+  );
+  s.add(
+    'toolCallFinished',
+    {
+      toolUseId: AUDIT_CALL,
+      result: { text: 'Workflow launched in background.', truncated: false, bytes: 32 },
+      structured: {
+        v: 1,
+        kind: 'workflow',
+        tool: 'Workflow',
+        status: 'async_launched',
+        taskId: AUDIT_ID,
+        workflowName: 'ledger-audit',
+      },
+    },
+    10,
+  );
+  const ledger = (rel: string) => `${folder(BILLING)}\\${rel.replaceAll('/', '\\')}`;
+  for (const [i, path] of ['ledger/accounts.ts', 'ledger/entries.ts', 'ledger/rounding.ts'].entries()) {
+    const toolUseId = `${AUDIT_CALL}-read-${i}`;
+    s.add(
+      'toolCallStarted',
+      {
+        toolUseId,
+        name: 'Read',
+        kind: 'read',
+        input: { file_path: ledger(path) },
+        parentToolUseId: AUDIT_CALL,
+      },
+      (i + 1) * 9_000,
+    );
+    s.add(
+      'toolCallFinished',
+      { toolUseId, result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 0 },
+      0,
+    );
+  }
+  s.add(
+    'backgroundTasksChanged',
+    {
+      tasks: [
+        {
+          taskId: AUDIT_ID,
+          runId: 'wf_ref_audit',
+          kind: 'workflow',
+          taskType: 'local_workflow',
+          description: 'Compare every account with its entries',
+          subagentType: null,
+          parentTaskId: null,
+        },
+      ],
+      ambient: 0,
+    },
+    0,
+  );
 }
 
 /** What every agent reported last; live only, so it is told again to every view. */
 function report(s: MockSession): void {
+  const live = runningOf(s);
   for (const task of TASKS) {
-    if (!task.progress) continue;
+    if (!task.progress || !live.has(task.id)) continue;
     s.emit(
       'taskProgress',
       {
@@ -749,6 +933,7 @@ function histories(world: MockWorld): void {
   nightly.text('Comparing every account with its entries.');
   responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
+  if (world.flags.has('ref-workflow')) auditWorkflow(nightly);
   endNow(world, audit, nightly);
 }
 
@@ -835,6 +1020,7 @@ export const reference: MockArea = {
     'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
     'chat-todos': 'with ref: the working chat has a checklist that moves',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
+    'ref-workflow': 'with ref: "Nightly audit" runs a workflow with three planned phases in the background',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
@@ -857,5 +1043,18 @@ export const reference: MockArea = {
   },
   afterAttach: (world, s) => {
     if (world.flags.has('ref') && s.chat.id === CHAT.working) report(s);
+    if (world.flags.has('ref-workflow') && s.chat.id === CHAT.audit)
+      s.emit(
+        'taskProgress',
+        {
+          taskId: AUDIT_ID,
+          runId: 'wf_ref_audit',
+          usage: { tokens: 142_300, toolUses: 3, durationMs: 27_000 },
+          lastTool: 'Read',
+          description: null,
+          summary: null,
+        },
+        { transient: true },
+      );
   },
 };

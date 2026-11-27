@@ -30,7 +30,7 @@
 
 <ConfirmDialog
   open={asked !== null}
-  title={t(asked?.action === 'tasks' ? 'stop.tasks.title' : 'stop.title')}
+  title={t('stop.title')}
   confirm={{ label: t('stop.all'), danger: true, busy: asked?.busy === true }}
   onconfirm={() => void sessions.confirmStop(session.id)}
   oncancel={() => sessions.cancelStop(session.id)}

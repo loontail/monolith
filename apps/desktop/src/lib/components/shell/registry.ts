@@ -3,6 +3,7 @@
 // line. The types are complete records, so nothing can be listed without a view.
 
 import type { Component } from 'svelte';
+import { agentsBusy } from '$lib/agents/model';
 import { chatMark, type ChatMark } from '$lib/attention/marks';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
@@ -27,15 +28,16 @@ import {
   PanelFiles,
   Plus,
 } from '$lib/components/ui/icons';
+import AgentsPanel from '../agents/AgentsPanel.svelte';
+import AgentsStopAll from '../agents/AgentsStopAll.svelte';
 import BrowserTab from '../browser/BrowserTab.svelte';
 import FileTab from '../file/FileTab.svelte';
 import FilesPanel from '../files/FilesPanel.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
-import AgentsPanel from './panels/AgentsPanel.svelte';
 import ContextPanel from './panels/ContextPanel.svelte';
-import { agentsMark, contextMark } from './panels/marks';
+import { contextMark } from './panels/marks';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
@@ -192,9 +194,17 @@ export interface PanelEntry {
   tip?(): string | null;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (CT-1). */
 export const PANELS: readonly PanelEntry[] = [
-  { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
+  {
+    id: 'agents',
+    label: 'shell.panel.agents',
+    icon: PanelAgents,
+    view: AgentsPanel,
+    actions: AgentsStopAll,
+    // Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command.
+    mark: ({ session }) => (session && agentsBusy(session) ? 'working' : null),
+  },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },
   {
     id: 'files',
