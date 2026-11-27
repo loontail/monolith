@@ -15,6 +15,9 @@
   const t = i18n.t;
 
   let box = $state<HTMLTextAreaElement | null>(null);
+  let foot = $state<HTMLElement | null>(null);
+  /** The card: the profile menu's right edge stands on its own (git-profiles.md 2.3). */
+  let card = $derived(foot?.closest<HTMLElement>('[data-card]') ?? null);
   let busy = $derived(repo.runs('commit') !== null);
   let given = $derived(repo.given);
   /** Git has no identity here: nobody to commit as until a profile is picked. */
@@ -69,8 +72,8 @@
       <Textarea value={given} bare readonly minHeight={70} maxHeight={218} data-git-message />
     {/if}
   </label>
-  <div class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
-    <span class="flex min-w-0 flex-1"><IdentityPicker {repo} /></span>
+  <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
+    <span class="flex min-w-0 flex-1"><IdentityPicker {repo} anchor={card} /></span>
     {#if repo.canAmend}
       <Checkbox size="sm" checked={repo.amend} onchange={(on) => (repo.amend = on)}>
         {t('git.commit.amend')}

@@ -122,6 +122,7 @@
     role="tablist"
     aria-orientation="vertical"
     aria-label={label}
+    aria-busy={loading && items.length === 0 ? 'true' : undefined}
     class="mb-px grid gap-px"
     {onkeydown}
   >

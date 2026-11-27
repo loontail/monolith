@@ -1,0 +1,231 @@
+// The uncommitted changes of a checkout (docs/design/redesign/git.md 2.1, 2.13): the groups, the row's
+// button and the keys, what the centre shows, the message, Amend and Commit.
+
+import type { Component } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { git } from '$lib/git';
+import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
+import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
+import type { RepoState } from '$lib/git/repo.svelte';
+import { app, layout } from '$lib/stores';
+import { project as projectItem } from '$lib/testing';
+import PaneOf from './WorkingPane.svelte';
+
+const WorkingPane = PaneOf as unknown as Component<Record<string, unknown>>;
+
+const FILES = [
+  change('src/a.rs', { added: 3, removed: 1 }),
+  change('src/b.rs'),
+  change('src/new.rs', { untracked: true, letter: 'A', added: 2, removed: 0 }),
+  change('README.md', { group: 'staged', added: 2, removed: 2 }),
+];
+const detail = (over: Partial<RepoDetail> = {}): RepoDetail =>
+  repoDetail({
+    files: FILES,
+    brief: repoBrief({
+      changed: true,
+      head: { kind: 'branch', branch: 'main', oid: 'a'.repeat(40), label: 'main' },
+    }),
+    headMessage: 'Clamp terminal resize',
+    ...over,
+  });
+
+let ops: GitOp[] = [];
+let project = 0;
+
+async function pane(where: 'panel' | 'tab', over: Partial<RepoDetail> = {}): Promise<RepoState> {
+  ops = [];
+  useGitApi(
+    fakeGitApi({
+      gitRepos: () => ok(repoList()),
+      gitRepo: () => ok(detail(over)),
+      gitOp: (_repo, op) => {
+        ops.push(op);
+        return ok<OpResult>({ kind: 'done', detail: detail(over), refsMoved: false, note: null });
+      },
+    }),
+  );
+  const projectId = `pane-${++project}`;
+  await git.ensure(projectId);
+  const repo = git.repo(REPO_ID);
+  if (!repo) throw new Error('no repository');
+  repo.take(detail(over));
+  repo.draft = '';
+  repo.amend = false;
+  show(WorkingPane, { projectId, repo, where });
+  await settle();
+  return repo;
+}
+
+const rows = (group: string) => all(`[data-git-files="${group}"] [data-file-row]`);
+const row = (path: string) => $(`[data-file-row$=" ${path}"], [data-file-row$="?${path}"]`);
+const rowButton = (path: string) => row(path).querySelector<HTMLButtonElement>('button') as HTMLButtonElement;
+const focusedRow = () => document.activeElement?.closest<HTMLElement>('[data-file-row]')?.dataset.fileRow;
+
+afterEach(async () => {
+  await cleanup();
+  useGitApi(gitBindings);
+});
+
+describe('the lists of a pane (2.1)', () => {
+  it('lists Changes and Staged as git does, each row named in full', async () => {
+    await pane('panel');
+    expect(rows('Changes').map((r) => r.dataset.fileRow)).toEqual([
+      'unstaged src/a.rs',
+      'unstaged src/b.rs',
+      'unstaged ?src/new.rs',
+    ]);
+    expect(rows('Staged').map((r) => r.dataset.fileRow)).toEqual(['staged README.md']);
+    expect(row('src/a.rs').getAttribute('aria-label')).toBe('a.rs, src, modified, 3 added, 1 removed');
+  });
+
+  it('stages a file with its button, at once, and the focus takes the row that comes in its place', async () => {
+    await pane('panel');
+    const stage = row('src/a.rs').querySelector<HTMLButtonElement>('button[aria-label="Stage"]');
+    stage?.focus();
+    await click(stage as HTMLButtonElement);
+    expect(ops).toEqual([{ op: 'stage', paths: ['src/a.rs'] }]);
+    expect(focusedRow()).toBe('unstaged src/b.rs');
+  });
+
+  it('goes from row to row with the arrows, over the groups, and Space stages or unstages', async () => {
+    await pane('panel');
+    rowButton('src/b.rs').focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(focusedRow()).toBe('staged README.md');
+    await press(' ', { code: 'Space' });
+    expect(ops).toEqual([{ op: 'unstage', paths: ['README.md'] }]);
+    await press('Home');
+    expect(focusedRow()).toBe('unstaged src/a.rs');
+  });
+
+  it('asks to discard the selected files of a group with Delete', async () => {
+    await pane('panel');
+    await click(rowButton('src/a.rs'), { ctrlKey: true });
+    await click(rowButton('src/new.rs'), { ctrlKey: true });
+    rowButton('src/new.rs').focus();
+    await press('Delete');
+    expect(ops).toEqual([
+      {
+        op: 'discard',
+        files: [
+          { path: 'src/a.rs', from: null, group: 'unstaged', untracked: false },
+          { path: 'src/new.rs', from: null, group: 'unstaged', untracked: true },
+        ],
+      },
+    ]);
+  });
+
+  it('gives the focus of a row that left later to the row in its place, and takes none from elsewhere', async () => {
+    const repo = await pane('panel');
+    rowButton('src/a.rs').focus();
+    // A discard after its question: the core's answer has the file no more.
+    repo.take(detail({ files: FILES.filter((e) => e.path !== 'src/a.rs') }));
+    await settle();
+    expect(focusedRow()).toBe('unstaged src/b.rs');
+    // The user went elsewhere: a row that leaves then takes nothing.
+    (document.activeElement as HTMLElement).blur();
+    await new Promise((done) => setTimeout(done, 50));
+    repo.take(detail({ files: FILES.filter((e) => !e.path.startsWith('src/')) }));
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves no focus while a long list only stops drawing its row, which takes it back when drawn', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => change(`part_${String(i).padStart(4, '0')}.rs`));
+    await pane('tab', { files: many });
+    const grid = $('[data-git-files="Changes"] [role="grid"]');
+    const scroller = $('[data-git-scroll]');
+    const scrolled = async (top: number) => {
+      // The rows' box stands `top` px above the pane's: the list draws the rows seen there.
+      grid.getBoundingClientRect = () => new DOMRect(0, -top, 300, many.length * 38);
+      scroller.dispatchEvent(new Event('scroll'));
+      await settle();
+    };
+    rowButton('part_0001.rs').focus();
+    await scrolled(76);
+    // Drawn still, two rows lower among the drawn ones.
+    expect(focusedRow()).toBe('unstaged part_0001.rs');
+    await scrolled(800);
+    expect(all('[data-file-row$=" part_0001.rs"]')).toHaveLength(0);
+    expect(focusedRow()).toBeUndefined();
+    await scrolled(1600);
+    expect(focusedRow()).toBeUndefined();
+    await scrolled(0);
+    expect(focusedRow()).toBe('unstaged part_0001.rs');
+  });
+
+  it('keeps a row selected while the centre shows its file, also once the file is tracked', async () => {
+    const repo = await pane('tab');
+    repo.open({ kind: 'untracked', path: 'src/new.rs' });
+    await settle();
+    expect(row('src/new.rs').getAttribute('aria-selected')).toBe('true');
+    // `git add -N` elsewhere: the view shows the work tree against the index now.
+    repo.take(detail({ files: [change('src/new.rs', { letter: 'A', added: 2, removed: 0 })] }));
+    await settle();
+    expect(row('src/new.rs').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the panel’s row selected while its file’s Diff is the tab, also once the file is tracked', async () => {
+    app.projects = [projectItem(`pane-${project + 1}`)];
+    const repo = await pane('panel');
+    await click(rowButton('src/new.rs'));
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff' });
+    expect(row('src/new.rs').getAttribute('aria-selected')).toBe('true');
+    // Staged with +, then changed again: its Diff shows the work tree against the index.
+    repo.take(
+      detail({
+        files: [
+          change('src/new.rs', { group: 'staged', letter: 'A', added: 2, removed: 0 }),
+          change('src/new.rs', { added: 1, removed: 0 }),
+        ],
+      }),
+    );
+    await settle();
+    const [changed] = rows('Changes');
+    const [staged] = rows('Staged');
+    expect(changed?.getAttribute('aria-selected')).toBe('true');
+    expect(staged?.getAttribute('aria-selected')).toBe('false');
+    app.projects = [];
+  });
+
+  it('says No changes without files, and the commit stays off', async () => {
+    await pane('panel', { files: [] });
+    expect($('[data-git-pane="panel"]').textContent).toContain('No changes');
+    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the commit (2.1)', () => {
+  it('commits the staged files with Ctrl+Enter in the message, and the box empties', async () => {
+    const repo = await pane('panel');
+    const box = $('textarea[data-git-message]') as HTMLTextAreaElement;
+    box.focus();
+    repo.draft = 'Update the README';
+    await settle();
+    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(false);
+    await press('Enter', { ctrlKey: true });
+    expect(ops).toEqual([{ op: 'commit', message: 'Update the README', amend: false, skipHooks: false }]);
+    expect(repo.draft).toBe('');
+  });
+
+  it('takes HEAD’s message into an empty box for Amend, and gives the draft back without it', async () => {
+    const repo = await pane('panel');
+    await click($('[data-git-pane="panel"] [role="checkbox"]'));
+    expect(repo.amend).toBe(true);
+    expect(($('textarea[data-git-message]') as HTMLTextAreaElement).value).toBe('Clamp terminal resize');
+    expect($('[data-git-commit]').textContent?.trim()).toBe('Amend');
+    await click($('[data-git-pane="panel"] [role="checkbox"]'));
+    expect(repo.draft).toBe('');
+    expect($('[data-git-commit]').textContent?.trim()).toBe('Commit');
+  });
+
+  it('says that HEAD is pushed under an Amend of it', async () => {
+    const repo = await pane('panel', { pushedHead: true });
+    repo.amend = true;
+    await settle();
+    expect($('[data-git-pane="panel"]').textContent).toContain('This commit is already pushed');
+  });
+});
