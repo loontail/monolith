@@ -728,6 +728,8 @@ Added by the areas after this listing, in `ui/` beside the others (DS-4 recorded
 
 Every `AccountAvatar` takes `letterGround` too, so a stored colour of the rings (teal #12877d, 4.39:1 under white) carries its letter at 4.5:1.
 
+Options the areas added to the primitives of the listing (`ui/types.ts` has their exact types): `Input bare="line"` (no box among other controls, the focus a line under the text: a card's reason, a choice's own words; CH-2); `SearchField size="bar"` (48 px over the whole width: Search) and `invalid`; `Textarea mono`, `minHeight`, `maxRows`; `Select width="full"` (a field's width and height in a form row), `menuWidth`, `empty`, `tone="attention"` (the chosen one is gone); `Dialog settleOn` (the action settles again when what it asks about changes; CH-2) and `steady` (keeps its top while its content changes); `Popover.Content width="anchor"` and `boundary`; `Menu.Content maxPicks`; `SettingRow why`, `tone`, `struck`; `ItemRow busy`, `why`, `detailTone`; `FileRow grid` (a row of a grid that holds its buttons in cells, DS-4).
+
 ### 2.11 What each screen is made of
 
 Only what differs from the defaults above.
