@@ -32,6 +32,25 @@ describe('a region that scrolls', () => {
     if (typeof off === 'function') off();
   });
 
+  it('follows its text: a line that grows inside an inline child makes it one', async () => {
+    const el = document.createElement('pre');
+    const code = document.createElement('code');
+    code.textContent = 'short';
+    el.append(code);
+    document.body.append(el);
+    const off = scrollStop(el);
+    expect(el.hasAttribute('tabindex')).toBe(false);
+    over = 300;
+    code.textContent = 'claude plugin install deploy-helper@acme-tools --scope user --json';
+    await settle();
+    expect(el.getAttribute('tabindex')).toBe('0');
+    over = 0;
+    (code.firstChild as Text).data = 'short';
+    await settle();
+    expect(el.hasAttribute('tabindex')).toBe(false);
+    if (typeof off === 'function') off();
+  });
+
   it('leaves a tab stop it did not set alone', async () => {
     const el = document.createElement('div');
     el.tabIndex = -1;

@@ -1,7 +1,8 @@
 // A region that scrolls is reached by the keys (WCAG 2.1.1, axe `scrollable-region-focusable`): while
 // it holds more than it shows it is a tab stop, so the arrows scroll what has no control in it (a
 // list of what a folder runs, a long line of a diff, code). Its size and its children's are
-// followed; a tab stop it did not set is left alone.
+// followed, and so is its text (a code block whose line grows keeps its size and its children) and the
+// fonts as they arrive; a tab stop it did not set is left alone.
 
 import type { Attachment } from 'svelte/attachments';
 
@@ -26,11 +27,14 @@ export const scrollStop: Attachment<HTMLElement> = (el) => {
     look();
   };
   const kids = new MutationObserver(follow);
-  kids.observe(el, { childList: true });
+  kids.observe(el, { childList: true, subtree: true, characterData: true });
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+  fonts?.addEventListener?.('loadingdone', look);
   follow();
   return () => {
     kids.disconnect();
     sizes.disconnect();
+    fonts?.removeEventListener?.('loadingdone', look);
     if (ours) el.removeAttribute('tabindex');
   };
 };
