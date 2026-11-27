@@ -1,7 +1,7 @@
 // The Settings window's menu (docs/design/redesign/accounts-settings.md 2.1, 5.1): the sections it
 // lists, in its order and groups, and what each shows. A page loads when it is first opened. An area
-// that draws its page replaces one line here; a section is listed once it has one (Git profiles:
-// GP-3). Until then the sections of areas that are not drawn anew host what they had.
+// that draws its page replaces one line here; a section is listed once it has one. Until then the
+// sections of areas that are not drawn anew host what they had.
 
 import type { Component } from 'svelte';
 import {
@@ -65,6 +65,11 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
     group: 1,
     label: 'settings.nav.aiAccounts',
     view: () => import('./accounts/AccountsPage.svelte'),
+  },
+  gitProfiles: {
+    group: 1,
+    label: 'settings.nav.gitProfiles',
+    view: () => import('../git-profiles/GitProfilesPage.svelte'),
   },
   projects: {
     group: 2,
