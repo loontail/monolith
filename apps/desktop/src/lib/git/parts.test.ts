@@ -271,6 +271,21 @@ describe('the words of Git (5.6)', () => {
     expect(failureText(fail('authDenied'), { op: 'push' }, { view, detail: nothing })).toBe(
       'The host did not accept the sign-in of Sam Reed.',
     );
+    // A profile is named by its label: Personal and Work may both be Sam Reed.
+    const work = repoDetail({
+      ...signedOut,
+      identity: repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' }),
+    });
+    const profiles = [
+      { id: 'personal', label: 'Personal' },
+      { id: 'work', label: 'Work' },
+    ];
+    expect(failureText(fail('authNeeded'), { op: 'fetch' }, { view, detail: work }, profiles)).toBe(
+      'Work is not signed in to git.corp.example.',
+    );
+    expect(failureText(fail('hostNotConnected'), { op: 'fetch' }, { view, detail: work }, [])).toBe(
+      'git.corp.example is not connected to this Git profile.',
+    );
     const origin = repoDetail({ remotes: [{ ...remote, name: 'origin', address: 'x', host: null }] });
     expect(failureText(fail('repoNotFound'), { op: 'push' }, { view, detail: origin })).toMatch(/^origin /u);
   });

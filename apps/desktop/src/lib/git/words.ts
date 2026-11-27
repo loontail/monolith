@@ -11,6 +11,7 @@ import type {
   InProgress,
   PrItemState,
   RemoteView,
+  RepoIdentity,
   RootRefusal,
   UndoOff,
   UndoView,
@@ -134,11 +135,19 @@ const REFUSALS: Readonly<Record<string, MessageKey>> = {
   filtered: 'git.fail.filtered',
 };
 
-/** A failure in one sentence, with what the checkout knows of it. */
+/** The Git profiles a failure may name: by their label. */
+export type NamedProfile = { readonly id: string; readonly label: string };
+
+/**
+ * A failure in one sentence, with what the checkout knows of it. `{profile}` is the Git profile the
+ * checkout commits and signs in as, by its label (one of `profiles`); only a checkout that commits as
+ * Git says, without a profile, is named by its name.
+ */
 export function failureText(
   failure: GitFailure,
   op: GitOp | null,
   repo: Pick<RepoState, 'detail' | 'view'> | null,
+  profiles: readonly NamedProfile[] = [],
 ): string {
   const own = REFUSALS[failure.code];
   if (own) return t(own);
@@ -163,7 +172,7 @@ export function failureText(
   const rebases = op?.op === 'pull' || op?.op === 'rebase';
   const key = code === 'protected' && rebases ? 'git.fail.protected.changed' : FAILURES[code].text;
   const text = t(key, {
-    profile: detail?.identity.name || standIn('git.fail.thisProfile'),
+    profile: profileName(detail?.identity ?? null, profiles) || standIn('git.fail.thisProfile'),
     host:
       subject ??
       detail?.identity.remote?.host ??
@@ -188,6 +197,15 @@ export function failureText(
   return [...used].some((word) => text.startsWith(word))
     ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1)
     : text;
+}
+
+function profileName(
+  identity: Pick<RepoIdentity, 'profileId' | 'name'> | null,
+  profiles: readonly NamedProfile[],
+): string {
+  if (!identity) return '';
+  if (identity.profileId === null) return identity.name;
+  return profiles.find((p) => p.id === identity.profileId)?.label ?? '';
 }
 
 // ---- What runs ----
