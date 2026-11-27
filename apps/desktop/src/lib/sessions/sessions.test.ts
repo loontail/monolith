@@ -10,8 +10,8 @@ import {
   type DraftAttachment,
 } from '$lib/chat/composer';
 import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
-import { tailRow } from '$lib/chat/view';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+import type { UserItem } from '$lib/chat/timeline.svelte';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -139,26 +139,6 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
     expect(r('whatever')).toMatchObject({ kind: 'other' });
     expect(needsTrust({ kind: 'refused', code: 'trustRequired', message: '' })).toBe(true);
     expect(needsTrust(null)).toBe(false);
-  });
-
-  it('adds one tail row for what the conversation does not show', () => {
-    const base = {
-      state: 'idle' as const,
-      running: true,
-      refused: false,
-      turnOpen: false,
-      last: undefined,
-      empty: false,
-    };
-    expect(tailRow(base)).toBeNull();
-    expect(tailRow({ ...base, empty: true })).toMatchObject({ tail: 'empty', space: 'none' });
-    expect(tailRow({ ...base, state: 'starting' })).toMatchObject({ tail: 'starting' });
-    // A running turn shows on the activity line above the composer (W3-01a), not as a row.
-    expect(tailRow({ ...base, state: 'working' })).toBeNull();
-    expect(tailRow({ ...base, state: 'idle', turnOpen: true })).toBeNull();
-    expect(tailRow({ ...base, state: 'error', running: false })).toMatchObject({ tail: 'error' });
-    expect(tailRow({ ...base, running: false, state: 'exited' })).toMatchObject({ tail: 'exited' });
-    expect(tailRow({ ...base, refused: true, state: 'error' })).toMatchObject({ tail: 'refusal' });
   });
 });
 
@@ -543,12 +523,26 @@ describe('SessionsStore', () => {
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     store.editDraft('s1', 'hello');
-    store.addAttachments('s1', [attachment]);
+    const pdf: DraftAttachment = {
+      id: 'a2',
+      name: 'spec.pdf',
+      mediaType: 'application/pdf',
+      size: 4,
+      dataBase64: 'JVBE',
+      url: 'data:application/pdf;base64,JVBE',
+    };
+    store.addAttachments('s1', [attachment, pdf]);
     expect(await store.send('s1')).toBe(true);
     const live = store.get('s1');
     expect(live?.draft).toBe('');
     expect(live?.attachments).toEqual([]);
     expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
+    // Its bubble shows the image's preview and the PDF's name (N1).
+    const bubble = live?.timeline.items.at(-1) as UserItem;
+    expect(bubble.attachments.map((a) => [a.kind, a.url])).toEqual([
+      ['image', attachment.url],
+      ['file', null],
+    ]);
     // An empty draft sends nothing.
     expect(await store.send('s1')).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
@@ -678,6 +672,33 @@ describe('SessionsStore', () => {
     expect(await store.retry('s1')).toBe(false);
     expect(send).not.toHaveBeenCalled();
     expect(store.get('s1')?.draft).toBe('look');
+  });
+
+  it('sends a message it sent with its files again on Try again, files and all', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const live = store.get('s1');
+    if (!live) throw new Error('not open');
+    store.editDraft('s1', 'look');
+    live.attachments = [attachment];
+    expect(await store.send('s1')).toBe(true);
+    emit([
+      event(
+        'userPrompt',
+        { text: 'look', attachments: [{ kind: 'image', name: 'shot.png', mediaType: 'image/png' }] },
+        { itemId: 'u1' },
+      ),
+      event('processExited', { exitCode: 1, stopRequested: false, error: 'panic' }),
+    ]);
+    send.mockClear();
+    expect(await store.retry('s1')).toBe(true);
+    expect(send).toHaveBeenCalledWith('s1', {
+      text: 'look',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
+    // The box keeps what the user typed since.
+    expect(live.draft).toBe('');
   });
 
   it('keeps the commands, model and mode the CLI reports, and idle exits are not errors', async () => {

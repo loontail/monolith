@@ -22,11 +22,13 @@ import {
   openModeMenu,
   openPanel,
   openSettings,
+  openWork,
   pause,
   pickChip,
   redactUser,
   renameChat,
   startFromHome,
+  step,
   typeInComposer,
   waitForServer,
 } from './lib.mjs';
@@ -635,7 +637,7 @@ export const scenes = {
   },
   'live-retry': async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 5000);
   },
   'live-stop': async (page) => {
@@ -665,29 +667,28 @@ export const scenes = {
   'live-accounts': async (page) => openSettings(page, 'AI accounts'),
   'live-about': async (page) => openSettings(page, 'About'),
 
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
-  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
-  // note; fake-claude then ends it after its idle time, with a labelled notification turn);
-  // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Ctrl+. stops
+  // the reply only (perTaskStopAffordance) and the agent runs on (fake-claude then ends it after
+  // its idle time, with a labelled notification turn); Started agents, while it still works,
+  // opens it in the Agents panel. Writes live-bg-1-stop.png on the way.
   'live-bg': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Period');
     await pause(page, 200);
-    await shot('live-bg-1-esc');
-    const stop = page.locator('[data-subagent] [data-task-stop]').last();
-    if (await stop.isVisible().catch(() => false)) await stop.click();
+    await shot('live-bg-1-stop');
+    // The line stands while the agent works; fake-claude may have ended it already.
+    const agents = page.locator('[data-agents-line]').last();
+    if (await agents.isVisible().catch(() => false)) await agents.click();
     await pause(page, 1500);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
-    await pause(page, 300);
   },
 
   // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
   // beside a long reply (fake-claude ends its background agent once the chat is idle, so
-  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
+  // the reply keeps it running). The Agents panel, the agent's Stop (it asks), Ctrl+. (the
   // reply stops, the dev server keeps running), then the dev server's output. Writes
-  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
+  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-stop.png on the way.
   'live-activity': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(
@@ -695,15 +696,7 @@ export const scenes = {
       'background nested bgshell wakeup lengthy: map the crates and start the dev server',
     );
     await pause(page, 2000);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-activity-1-tab');
     await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
     await pause(page, 300);
@@ -711,18 +704,20 @@ export const scenes = {
     await page.locator('[data-task-confirm-stop]').click();
     await pause(page, 1200);
     await shot('live-activity-3-stopped');
-    await page.keyboard.press('Escape');
+    // Ctrl+. stops only in the chat's column: the focus is in the panel after its Stop.
+    await chatBox(page).focus();
+    await page.keyboard.press('Control+Period');
     await pause(page, 1200);
-    await shot('live-activity-4-esc');
+    await shot('live-activity-4-stop');
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
 
-  // W3-01c: the checklist on (Settings › General), then a new chat whose prompt runs a workflow,
-  // makes a checklist and schedules a cron. The Workflow card waits for the click; Allow once starts
-  // the run; the Activity tab lists the run with its phases, the cron and the checklist with ids;
-  // "Ask to cancel" fills the box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on
-  // the way.
+  // W3-01c: the setting Checklist on (Settings › General, on by default), then a new
+  // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
+  // card waits for the click; Allow once starts the run; the Agents panel lists the run with
+  // its phases and the cron, the checklist stands above the composer; "Ask to cancel" fills the
+  // box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
   'live-checklist-on': async (page) => {
     await openSettings(page, 'General');
     const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
@@ -731,6 +726,10 @@ export const scenes = {
     await pause(page, 600);
   },
   'live-workflows': async (page, { shot }) => {
+    // A reload brings back the chat's tab: Ctrl+N opens New chat.
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await page.keyboard.press('Control+KeyN');
+    await pause(page, 600);
     await startFromHome(
       page,
       'workflow todo cron: audit the routes, keep a checklist, check the deploy',
@@ -744,15 +743,7 @@ export const scenes = {
       .first()
       .click();
     await pause(page, 2500);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-workflows-2-tab');
     await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
     await pause(page, 800);
@@ -1046,28 +1037,26 @@ export const scenes = {
   // screenshot) the Write, the commit chips and the screenshot's image.
   'live-preview-cards': async (page, { shot }) => {
     await openLiveChat(page);
-    const read = await findInChat(
-      page,
-      page.locator('[data-tool-row="read"] > button').filter({ hasText: 'main.rs' }),
-    );
+    await openWork(page);
+    const read = await findInChat(page, step(page, 'read', 'main.rs'));
     await read.click();
     await pause(page, 500);
-    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    const group = step(page, 'group').last();
     if ((await group.count()) > 0) await group.click();
     await pause(page, 300);
-    await page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last().click();
+    await step(page, 'edit', 'README.md').last().click();
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 600);
     await shot('live-preview-cards-1-read-edit');
     for (const kind of ['write', 'bash']) {
-      await page.locator(`[data-tool-row="${kind}"] > button`).last().click();
+      await step(page, kind).last().click();
       await pause(page, 400);
     }
-    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 800);
     await shot('live-preview-cards-2-write-bash');
-    const mcp = page.locator('[data-tool-row="mcp"] > button').last();
+    const mcp = step(page, 'mcp').last();
     await mcp.scrollIntoViewIfNeeded();
     await mcp.click();
     await pause(page, 800);

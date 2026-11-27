@@ -31,13 +31,18 @@
   let {
     session,
     compact = false,
+    autofocus = true,
     chips: extraChips = CHAT_COMPOSER_CHIPS,
-  }: { session: LiveSession; compact?: boolean; chips?: Slot<ChatChipProps> } = $props();
+  }: {
+    session: LiveSession;
+    compact?: boolean;
+    /** The box takes the focus when it comes. */
+    autofocus?: boolean;
+    chips?: Slot<ChatChipProps>;
+  } = $props();
   const t = i18n.t;
 
-  // A chat that opens for one of its cards (Ctrl+J, the Inbox, a notification) leaves the focus to
-  // the card: it can be read and answered from the keyboard.
-  const forCard = untrack(() => session.openCards.some((c) => c.request.id === sessions.focusRequest));
+  const takesFocus = untrack(() => autofocus);
 
   let removed = $derived(!session.running && worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
   let canSend = $derived(
@@ -133,7 +138,7 @@
   {canSend}
   busy={session.sending}
   stopping={session.pending === 'interrupt'}
-  autofocus={!forCard}
+  autofocus={takesFocus}
   onInput={(text) => sessions.editDraft(session.id, text)}
   onAttach={(added) => sessions.addAttachments(session.id, added)}
   onRemove={(id) => sessions.removeAttachment(session.id, id)}

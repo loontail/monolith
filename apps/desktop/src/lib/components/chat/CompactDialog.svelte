@@ -4,6 +4,7 @@
   // dialog shows what it will send. Cancel sends nothing.
   import FoldVertical from '@lucide/svelte/icons/fold-vertical';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { Textarea } from '$lib/components/ui';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { compactText } from '$lib/chat/lifecycle';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -42,13 +43,14 @@
       </div>
       <label class="mt-1 flex flex-col gap-1.5 text-label text-muted">
         {t('lifecycle.compact.focus')}
-        <textarea
-          class="min-h-[72px] resize-y rounded-md border border-line-strong surface-card px-3 py-2 text-base leading-5 text-fg outline-none placeholder:text-faint focus-visible:border-fg"
+        <Textarea
+          minHeight={72}
           placeholder={t('lifecycle.compact.placeholder')}
           maxlength={4000}
           value={prompt.focus}
           oninput={(e) => chatActions.editCompact(e.currentTarget.value)}
-          {onkeydown}></textarea>
+          {onkeydown}
+        />
       </label>
       <p class="text-caption leading-4 text-muted" data-compact-preview>
         {t('lifecycle.compact.sends', { text })}

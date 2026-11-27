@@ -23,10 +23,11 @@ export function revealKey(items: readonly ChatItem[], target: RevealTarget): str
   if (end < 0) return null;
   const hits = (target.parts ?? []).filter((part) => part.hit).map((part) => part.text);
   let last: string | null = null;
-  // Back through the turn: the text that says it, else the one the turn ended with.
+  // Back through the turn: the text that says it, else the one the turn ended with. The end of the
+  // turn before, answered, failed or stopped, is where it began.
   for (let i = end - 1; i >= 0; i--) {
     const item = items[i];
-    if (!item || item.kind === 'turn') break;
+    if (!item || item.kind === 'turn' || item.kind === 'failed' || item.kind === 'stopped') break;
     if (item.kind !== 'text') continue;
     last ??= item.key;
     if (hits.some((hit) => item.text.includes(hit))) return item.key;

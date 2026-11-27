@@ -1,21 +1,22 @@
-// W2-05's rows as markup (rendered on the server, no browser): the Working timer (on the
-// activity line since W3-01a) survives a re-mount (E7), a waiting row (E8), a provisional "Writing …" row (E3), a
-// denial row, warning notes with their repeats (BT-05), an edit group (P1-7), the
-// attach-failed tail with Reload (CU-20).
+// The transcript's rows as markup (rendered on the server, no browser): the live line has no clock
+// (E7 is gone with it), a step that waits (E8), a provisional "Writing" step (E3), a denied step
+// with its reason and hidden characters, an edit group (P1-7), the lines that ask approvals again,
+// a withdrawn answer, the foot, and a fresh view per chat (CU-11).
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import { ChatTimeline, chatRows, NoticeItem, type ToolItem } from '$lib/chat/timeline.svelte';
+import { stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
+import { ChatTimeline, FailedItem, NoticeItem, TextItem, type ToolItem } from '$lib/chat/timeline.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import ActivityLine from '../../activity/ActivityLine.svelte';
-import DenialRow from './DenialRow.svelte';
-import NoteRow from './NoteRow.svelte';
-import TailRow from './TailRow.svelte';
-import ToolGroup from './ToolGroup.svelte';
-import ToolRow from './ToolRow.svelte';
+import LiveLine from './LiveLine.svelte';
+import StepRow from './StepRow.svelte';
+import TurnFoot from './TurnFoot.svelte';
+import TurnLineRow from './TurnLineRow.svelte';
+import WithdrawnLine from './WithdrawnLine.svelte';
+import WorkLine from './WorkLine.svelte';
 
 let seq = 0;
 function ev(
@@ -30,8 +31,6 @@ function ev(
     sessionId: 's1',
     turnId: null,
     itemId: null,
-    // The variants W2-05 reads; anything else as `other` (both are read the same, except
-    // permissionDenied's earlier `other` shape).
     kind: (['permissionDenied', 'toolInputProgress'].includes(kind)
       ? { type: kind }
       : { type: 'other', value: kind }) as SessionEvent['kind'],
@@ -51,50 +50,51 @@ const textOf = (html: string): string =>
     .replace(/\s+/gu, ' ')
     .trim();
 const noop = () => {};
-const tail = (session: LiveSession, kind: string) =>
-  render(TailRow, {
-    props: {
-      tail: kind as never,
-      session,
-      onRetry: noop,
-      onResend: noop,
-      onSignIn: noop,
-      onOpenCli: noop,
-      onReload: noop,
-    },
-  }).body;
+const timeline = (...list: SessionEvent[]) => {
+  const t = new ChatTimeline((run) => run());
+  t.apply(events(...list));
+  return t;
+};
+const work = (t: ChatTimeline): WorkItem[] =>
+  t.items.filter(
+    (i): i is WorkItem =>
+      i.kind === 'tool' || i.kind === 'thinking' || i.kind === 'subagent' || i.kind === 'denial',
+  );
+const step = (s: Step, open = false) =>
+  render(StepRow, { props: { step: s, cwd: 'C:\\p', open, onToggle: noop } }).body;
+const call = (item: ToolItem): Step => ({ kind: 'call', key: item.key, item });
 
-describe('the Working timer (E7)', () => {
-  it('counts from the turn start, also when the activity line mounts again', () => {
+describe('the live line (2.6)', () => {
+  it('says what runs in words, without a clock or tokens', () => {
     const session = new LiveSession('s1', (run) => run());
-    session.running = true;
-    session.state = 'working';
-    session.timeline.apply(events(ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 })));
-    const line = () => textOf(render(ActivityLine, { props: { session, cwd: null } }).body);
-    expect(line()).toContain('Working · 14s');
-    expect(line()).toContain('Working · 14s');
+    const t = timeline(
+      ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 }),
+      ev('toolCallStarted', {
+        toolUseId: 'b1',
+        name: 'Bash',
+        kind: 'bash',
+        input: { command: 'cargo test' },
+      }),
+    );
+    const item = t.get('b1') as ToolItem;
+    const html = render(LiveLine, {
+      props: {
+        session,
+        live: { kind: 'call', item },
+        cwd: null,
+        open: false,
+        opens: true,
+        movable: null,
+        onToggle: noop,
+      },
+    }).body;
+    expect(textOf(html)).toBe('Running cargo test');
+    expect(html).toContain('data-live="call"');
+    expect(html).toContain('aria-expanded="false"');
   });
 });
 
-describe('a chat whose events could not be read (CU-20)', () => {
-  it('says so and offers Reload', () => {
-    const session = new LiveSession('s1', (run) => run());
-    session.attachError = { kind: 'storage', code: 'storage', message: 'database is locked' };
-    const html = tail(session, 'attachFailed');
-    expect(textOf(html)).toContain('This chat could not be loaded');
-    expect(textOf(html)).toContain('database is locked');
-    expect(html).toMatch(/<button[^>]*>[\s\S]*Reload[\s\S]*<\/button>/u);
-    expect(textOf(html)).not.toContain('Send a message to start');
-  });
-});
-
-describe('tool rows', () => {
-  const timeline = (...list: SessionEvent[]) => {
-    const t = new ChatTimeline((run) => run());
-    t.apply(events(...list));
-    return t;
-  };
-  const row = (tool: ToolItem) => textOf(render(ToolRow, { props: { tool, cwd: 'C:\\p' } }).body);
+describe('steps', () => {
   const request = (toolUseId: string): Value => ({
     id: 'c1',
     sessionId: 's1',
@@ -107,7 +107,7 @@ describe('tool rows', () => {
     expiresAt: null,
   });
 
-  it('a waiting call says so instead of "Running" (E8)', () => {
+  it('a waiting call says it waits for you (E8)', () => {
     const t = timeline(
       ev('toolCallStarted', {
         toolUseId: 't1',
@@ -117,12 +117,13 @@ describe('tool rows', () => {
       }),
       ev('interactionOpened', { request: request('t1') }),
     );
-    const text = row(t.get('t1') as ToolItem);
-    expect(text).toContain('Waiting for approval cargo test');
-    expect(text).not.toContain('Running');
+    const html = step(call(t.get('t1') as ToolItem));
+    expect(textOf(html)).toContain('Running cargo test');
+    expect(html).toContain('data-mark="waits"');
+    expect(html).toContain('Waits for you');
   });
 
-  it('a streaming input reads "Writing <name>… 12 KB" (E3)', () => {
+  it('a streaming input reads "Writing" and opens nothing (E3)', () => {
     const t = timeline(
       ev(
         'toolInputProgress',
@@ -131,10 +132,12 @@ describe('tool rows', () => {
       ),
       ev('toolInputProgress', { toolUseId: 'w1', bytes: 12_288 }, { seq: 0 }),
     );
-    expect(row(t.get('w1') as ToolItem)).toContain('Writing Write … 12 KB');
+    const html = step(call(t.get('w1') as ToolItem));
+    expect(textOf(html)).toBe('Writing');
+    expect(html).not.toContain('aria-expanded');
   });
 
-  it('a denial reads "Denied by auto mode: <tool> <target> · <reason>", hidden characters shown', () => {
+  it('a denial says who denied it; opened, the reason with its hidden characters', () => {
     const t = timeline(
       ev('toolCallStarted', {
         toolUseId: 'd1',
@@ -146,17 +149,18 @@ describe('tool rows', () => {
         toolUseId: 'd1',
         toolName: 'Bash',
         reasonType: 'classifier',
-        reason: 'Deletes files outside the project ⟨U+202E⟩',
+        reason: 'Deletes files outside the project \u202E',
         message: 'Permission to use Bash has been denied.',
         hiddenCharacters: true,
       }),
       ev('toolCallFailed', { toolUseId: 'd1', error: 'Permission to use Bash has been denied.' }),
     );
-    const text = row(t.get('d1') as ToolItem);
-    expect(text).toContain(
-      'Denied by auto mode: Bash rm -rf ../build · Deletes files outside the project ⟨U+202E⟩',
-    );
-    expect(text).not.toContain('Failed');
+    const closed = textOf(step(call(t.get('d1') as ToolItem)));
+    expect(closed).toBe('Ran rm -rf ../build Denied by Auto mode');
+    const opened = textOf(step(call(t.get('d1') as ToolItem), true));
+    expect(opened).toContain('Deletes files outside the project ⟨U+202E⟩');
+    expect(opened).toContain('Holds hidden characters, shown as codes');
+    expect(opened).not.toContain('Failed');
     const alone = timeline(
       ev('permissionDenied', {
         toolUseId: 'x',
@@ -164,14 +168,13 @@ describe('tool rows', () => {
         reasonType: 'rule',
         reason: 'Read(./.env) is denied',
       }),
-    ).items[0];
-    if (alone?.kind !== 'denial') throw new Error('no denial row');
-    expect(textOf(render(DenialRow, { props: { item: alone } }).body)).toBe(
-      'Denied by a rule: Read · Read(./.env) is denied',
     );
+    const [denial] = stepsOf(work(alone));
+    if (!denial) throw new Error('no denial');
+    expect(textOf(step(denial))).toBe('Used Read Denied by a rule');
   });
 
-  it('consecutive edits read "Edited 2 files +n −m" (P1-7)', () => {
+  it('consecutive edits read "Edited 2 files +3 −1" (P1-7)', () => {
     const t = timeline(
       ev('toolCallStarted', {
         toolUseId: 'e1',
@@ -188,31 +191,82 @@ describe('tool rows', () => {
       }),
       ev('toolCallFinished', { toolUseId: 'e2', result: { text: 'ok' } }),
     );
-    const [group] = chatRows(t.items);
+    const [group] = stepsOf(work(t));
     if (group?.kind !== 'group') throw new Error('no group');
-    const text = textOf(
-      render(ToolGroup, { props: { tools: group.tools, cwd: null, group: group.group } }).body,
-    );
-    expect(text).toMatch(/^Edited 2 files \+3 −1/u);
+    expect(textOf(step(group))).toBe('Edited 2 files +3 −1');
   });
 });
 
-describe('notes', () => {
-  it('a warning note shows its text and how often it came (BT-05)', () => {
-    const t = new ChatTimeline((run) => run());
-    t.apply(
-      events(
-        ev('warning', {
-          code: 'lineTooLong',
-          message: 'A line from Claude Code was too long and was dropped.',
-        }),
-        ev('warning', { code: 'lineTooLong', message: 'again' }),
-      ),
+describe('lines and the foot', () => {
+  it('a line that asks approvals again shows the runtime’s words; a rerouted model its name', () => {
+    const line = (item: NoticeItem, kind: 'restart' | 'answeredBy' | 'refusal') =>
+      textOf(
+        render(TurnLineRow, {
+          props: { line: { kind, item }, account: 'Main', model: 'opus', movedTo: null },
+        }).body,
+      );
+    expect(
+      line(new NoticeItem('n1', 'restart', 'Tools changed: approvals are asked again.'), 'restart'),
+    ).toBe('Tools changed: approvals are asked again.');
+    expect(line(new NoticeItem('n2', 'refusal', 'x', 'claude-sonnet-5-5'), 'answeredBy')).toBe(
+      'Answered by claude-sonnet-5-5',
     );
-    const note = t.items[0] as NoticeItem;
-    expect(textOf(render(NoteRow, { props: { item: note } }).body)).toBe(
-      'A line from Claude Code was too long and was dropped. ×2',
-    );
+    expect(line(new NoticeItem('n3', 'refusal', ''), 'refusal')).toBe('The model declined to answer');
+  });
+
+  it('a failed turn offers Try again only when a message of the user’s began it', () => {
+    const item = new FailedItem('turn:1', 1, null, {
+      cause: 'overloaded',
+      subtype: 'error_during_execution',
+      message: 'Overloaded',
+      limit: null,
+      reason: null,
+      details: '',
+    });
+    const line = (asked: boolean) =>
+      render(TurnLineRow, {
+        props: {
+          line: { kind: 'failed', item },
+          account: 'Main',
+          model: 'opus',
+          movedTo: null,
+          act: noop,
+          asked,
+        },
+      }).body;
+    expect(line(true)).toContain('data-line-action="retry"');
+    // A wakeup, a cron or an agent's end began it: there is nothing of the user's to send again.
+    expect(line(false)).not.toContain('data-line-action');
+    expect(textOf(line(false))).toContain('Claude is busy');
+  });
+
+  it('a withdrawn answer is a line that opens to it', () => {
+    const item = new TextItem('t:m1:0', null, 1);
+    item.text = "I can't help";
+    item.retracted = 'refusalFallback';
+    const closed = render(WithdrawnLine, { props: { item, open: false, onToggle: noop } }).body;
+    expect(textOf(closed)).toBe('Withdrawn answer');
+    expect(closed).toContain('aria-expanded="false"');
+  });
+
+  it('the foot copies the last answer; without changed files there is no menu', () => {
+    const answer = new TextItem('t:m2:0', null, 1);
+    answer.text = 'Here it is';
+    const html = render(TurnFoot, { props: { files: [], answer: [answer] } }).body;
+    expect(html).toContain('data-copy-answer');
+    expect(html).toContain('aria-label="Copy answer"');
+    expect(html).not.toContain('data-changed-files');
+    // It stands there, not only under the pointer (H19).
+    expect(html).not.toMatch(/opacity-0|group-hover/u);
+  });
+
+  it('a work line opens on a click and says whether it is open', () => {
+    const html = render(WorkLine, {
+      props: { word: 'worked', open: true, opens: true, onToggle: noop },
+    }).body;
+    expect(textOf(html)).toBe('Worked');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-work');
   });
 });
 

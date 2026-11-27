@@ -8,26 +8,38 @@
       loading = null;
       throw e;
     }));
+
+  /** A longer block shows its first lines until it is asked for. */
+  const LONG_LINES = 60;
+  const SHOWN_LINES = 40;
 </script>
 
 <script lang="ts">
-  // A fenced code block in a message: the language, a copy button, and syntax colours once
-  // the fence is complete (a fence that still streams stays plain). Text and spans only.
-  import Check from '@lucide/svelte/icons/check';
-  import Copy from '@lucide/svelte/icons/copy';
+  // A fenced code block in a message: the language, a copy button, and syntax colours once the fence
+  // is complete (a fence that still streams stays plain). Text and spans only.
+  import { CodeBlock, ContextMenu, Pressable } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Run } from '$lib/chat/highlight';
+  import { copyText } from '$lib/workspace/external';
 
-  let {
-    lang,
-    text,
-    partial = false,
-    caret = false,
-  }: { lang: string | null; text: string; partial?: boolean; caret?: boolean } = $props();
+  let { lang, text, partial = false }: { lang: string | null; text: string; partial?: boolean } = $props();
   const t = i18n.t;
 
-  let runs = $state.raw<Run[] | null>(null);
-  let copied = $state(false);
+  let runs = $state.raw<{ text: string; cls: string | null }[][] | null>(null);
+  let all = $state(false);
+  let lines = $derived(text.split('\n'));
+  let cut = $derived(!partial && !all && lines.length > LONG_LINES);
+  let shown = $derived(cut ? lines.slice(0, SHOWN_LINES).join('\n') : text);
+
+  function byLine(flat: readonly Run[]): { text: string; cls: string | null }[][] {
+    const out: { text: string; cls: string | null }[][] = [[]];
+    for (const run of flat)
+      run.text.split('\n').forEach((part, i) => {
+        if (i > 0) out.push([]);
+        if (part) out.at(-1)?.push({ text: part, cls: run.token ? `syn-${run.token}` : null });
+      });
+    return out;
+  }
 
   $effect(() => {
     const code = text;
@@ -39,7 +51,8 @@
     let gone = false;
     load()
       .then((h) => {
-        if (!gone) runs = h.highlight(language, code);
+        const flat = gone ? null : h.highlight(language, code);
+        if (!gone) runs = flat ? byLine(flat) : null;
       })
       .catch(() => {
         // Plain mono: the text is all there.
@@ -48,34 +61,33 @@
       gone = true;
     };
   });
-
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access: nothing to show.
-    }
-  }
 </script>
 
-<div class="md-code group/code overflow-hidden rounded-md border border-line surface-card">
-  <div class="flex h-8 items-center gap-2 border-b border-line surface-card pr-1.5 pl-3.5">
-    <span class="flex-1 truncate font-mono text-caption text-muted lowercase select-none">
-      {lang ?? t('code.plain')}
-    </span>
-    <button
-      type="button"
-      class="flex h-6 items-center gap-1.5 rounded-sm px-2 text-caption text-muted transition-colors hover:bg-hover hover:text-fg"
-      aria-label={copied ? t('code.copied') : t('code.copy')}
-      onclick={() => void copy()}
-    >
-      {#if copied}<Check class="size-3.5" />{t('code.copied')}{:else}<Copy class="size-3.5" />{t(
-          'code.copy',
-        )}{/if}
-    </button>
-  </div>
-  <!-- prettier-ignore -->
-  <pre class="overflow-x-auto px-4 py-3 font-mono text-code text-fg select-text"><code>{#if runs}{#each runs as run, i (i)}{#if run.token}<span class={`syn-${run.token}`}>{run.text}</span>{:else}{run.text}{/if}{/each}{:else}{text}{/if}{#if caret}<span class="md-caret" aria-hidden="true"></span>{/if}</code></pre>
-</div>
+{#snippet showAll()}
+  <Pressable
+    inset
+    class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
+    onclick={() => (all = true)}
+  >
+    {t('ui.showAll')}
+  </Pressable>
+{/snippet}
+
+<ContextMenu.Root>
+  <ContextMenu.Trigger disabled={partial}>
+    {#snippet child({ props })}
+      <div {...props} class="md-code">
+        <CodeBlock
+          code={shown}
+          language={lang ?? undefined}
+          runs={runs ? (cut ? runs.slice(0, SHOWN_LINES) : runs) : undefined}
+          oncopy={() => void navigator.clipboard.writeText(text).catch(() => undefined)}
+          foot={cut ? showAll : undefined}
+        />
+      </div>
+    {/snippet}
+  </ContextMenu.Trigger>
+  <ContextMenu.Content>
+    <ContextMenu.Item onselect={() => void copyText(text)}>{t('ui.copy')}</ContextMenu.Item>
+  </ContextMenu.Content>
+</ContextMenu.Root>

@@ -31,22 +31,47 @@ export function visibleRange(tops: Float64Array, from: number, to: number): [num
   return [start, Math.max(end, start + 1)];
 }
 
-/** Closer to the bottom than this counts as "at the bottom": new content keeps it in view. */
+/** Closer to the end than this counts as at the end: new content keeps it in view. */
 export const STICK_PX = 48;
 
 export function atBottom(scrollTop: number, clientHeight: number, scrollHeight: number): boolean {
   return scrollHeight - scrollTop - clientHeight <= STICK_PX;
 }
 
+/** A row and where its top stands from the view's top (negative: above it). */
+export interface Anchor {
+  key: string;
+  offset: number;
+}
+
+/** How many rows a fold may take from the view before its place is lost. */
+const CANDIDATES = 200;
+
 /**
- * How far to move the scroll position when rows change height: only rows that lie fully
- * above the first visible row push the content, so what the user reads stays in place.
+ * What is read: the first row in view and those after it, for a list whose rows change. The first
+ * that is still there keeps its place.
  */
-export function anchorShift(
-  changes: readonly { top: number; before: number; after: number }[],
+export function anchorsAt(
+  keys: readonly string[],
+  tops: Float64Array,
   scrollTop: number,
-): number {
-  let shift = 0;
-  for (const c of changes) if (c.top + c.before <= scrollTop) shift += c.after - c.before;
-  return shift;
+  from = indexAt(tops, scrollTop),
+): Anchor[] {
+  const out: Anchor[] = [];
+  for (let i = from; i < Math.min(keys.length, from + CANDIDATES); i++)
+    out.push({ key: keys[i] as string, offset: (tops[i] as number) - scrollTop });
+  return out;
+}
+
+/** The scroll position that puts the first anchor that is still there back; null without one. */
+export function anchorTop(
+  anchors: readonly Anchor[],
+  index: ReadonlyMap<string, number>,
+  tops: Float64Array,
+): number | null {
+  for (const { key, offset } of anchors) {
+    const i = index.get(key);
+    if (i !== undefined) return Math.max(0, (tops[i] as number) - offset);
+  }
+  return null;
 }

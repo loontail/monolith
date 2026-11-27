@@ -1,9 +1,9 @@
 // Hard constraint 5 (accounts are identities, not capacity; roadmap 2.1 "C5 in every
-// note"): no refusal, limit, credits, error or denial note offers another account or an
-// account action, and none names another account. W2-05 adds this render test and the
-// source scan; each work package that adds such a note extends NOTES or SCANNED below.
-// W3-04 extends it in accounts/c5.test.ts: every refusal code rendered, the plan limits,
-// and where "Continue in another account…" and the global default may live.
+// note"): no refusal, limit, credits, error or denial line offers another account or an
+// account action, and none names another account. Each work package that adds such a line
+// extends the rendered cases or SCANNED below. accounts/c5.test.ts renders every refusal
+// code, the plan limits, and where "Continue in another account…" and the global default
+// may live.
 //
 // Rendered on the server: what the markup holds, without a browser.
 
@@ -11,18 +11,18 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import { ChatTimeline, type ChatItem, type ToolItem } from '$lib/chat/timeline.svelte';
-import { LiveSession } from '$lib/stores/sessions.svelte';
-import DenialRow from '$lib/components/chat/rows/DenialRow.svelte';
-import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
-import TailRow from '$lib/components/chat/rows/TailRow.svelte';
-import ToolRow from '$lib/components/chat/rows/ToolRow.svelte';
+import { chatEvent, FAIL_CAUSES, type ChatEvent } from '$lib/chat/events';
+import { lineOf } from '$lib/chat/failure';
+import { splitTurns, turnRows, type LineData, type ViewRow } from '$lib/chat/turns';
+import { ChatTimeline, type ToolItem } from '$lib/chat/timeline.svelte';
+import { i18n } from '$lib/i18n/index.svelte';
+import StepRow from '$lib/components/chat/rows/StepRow.svelte';
+import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 
 /** Words that would offer another account or an account action. */
 const ACCOUNT_ACTIONS =
   /another account|other account|switch account|switch to|move to|continue in|use account|add an account|sign in with|log in|fork/iu;
-/** Accounts a test world could hold; a note never names one. */
+/** Accounts a test world could hold; a line never names one. */
 const OTHER_ACCOUNTS = ['Personal', 'Work', 'other@example.com'];
 
 let seq = 0;
@@ -34,7 +34,7 @@ function ev(kind: string, payload: Record<string, Value> = {}): SessionEvent {
     sessionId: 's1',
     turnId: null,
     itemId: null,
-    kind: ['permissionDenied', 'warning', 'notification'].includes(kind)
+    kind: ['permissionDenied', 'warning', 'notification', 'userPrompt'].includes(kind)
       ? ({ type: kind } as SessionEvent['kind'])
       : { type: 'other', value: kind },
     payload,
@@ -45,101 +45,101 @@ function ev(kind: string, payload: Record<string, Value> = {}): SessionEvent {
 const events = (...list: SessionEvent[]): ChatEvent[] =>
   list.map(chatEvent).filter((e): e is ChatEvent => e !== null);
 
-/** Every warning code the runtime sends, with its runtime words (chat-structured.md 2). */
-const WARNINGS: [string, string][] = [
-  ['unknownMessage', 'Claude Code sent a message type Monolith does not know (x); it is ignored.'],
-  ['apiKeySource', 'This account reports an API key; the chat stopped.'],
-  ['assistantError', 'Claude Code reported an error: billing_error'],
-  ['creditsRequired', "The plan's included usage is used up."],
-  ['lineTooLong', 'A line from Claude Code was too long and was dropped.'],
-  ['runtimeFilesChanged', 'Monolith runtime files changed; stop the chat to be safe.'],
-  ['decisionDenied', 'The answer was denied.'],
-  ['internalError', 'Something went wrong; stop it and start a new one.'],
-  ['sessionWritesLost', 'Claude Code could not save part of this conversation.'],
-  ['settingsNotInEffect', 'The chat was stopped: its settings were not applied.'],
-  ['eventsDropped', 'Some events were dropped.'],
-];
-
-function notes(): ChatItem[] {
-  const t = new ChatTimeline((run) => run());
-  t.apply(
-    events(
-      ...WARNINGS.map(([code, message]) => ev('warning', { code, message })),
-      ev('warning', { code: 'mystery', message: null }),
-      ev('modelRefusal', {
-        fallback: true,
-        originalModel: 'a',
-        fallbackModel: 'b',
-        message: 'a declined; b answers.',
-      }),
-      ev('modelRefusal', { fallback: false, originalModel: 'a', message: '' }),
-      ev('notification', {
-        message: "We're changing auto mode to no longer charge for classifier requests…",
-        level: 'warning',
-        source: 'informational',
-        code: 'classifierCharges',
-      }),
-      ev('notification', {
-        message: 'Usage limit reached; resets at 14:00.',
-        level: 'warning',
-        source: 'notification',
-      }),
-      ev('permissionDenied', { toolUseId: 'x', toolName: 'Bash', reasonType: 'classifier', reason: 'Risky' }),
-      ev('permissionDenied', { toolUseId: 'y', toolName: 'Read', reasonType: 'rule', reason: 'Deny rule' }),
-      ev('turnFailed', { subtype: 'error_max_budget_usd', message: 'Budget reached' }),
-      // W2-10: a chat held open by background work, and one closed to make room.
-      ev('idleCeilingHeld', { reasons: ['schedule'], until: 5 }),
-      ev('chatEvicted', { forSessionId: 's2', forTitle: 'Fix the build' }),
-    ),
-  );
-  return t.items;
-}
-
-function markup(item: ChatItem): string {
-  if (item.kind === 'denial') return render(DenialRow, { props: { item } }).body;
-  if (item.kind === 'notice' || item.kind === 'failed') return render(NoteRow, { props: { item } }).body;
-  throw new Error(`not a note: ${item.kind}`);
-}
 const buttons = (html: string): string[] =>
-  [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map((m) =>
+  [...html.matchAll(/<button(?:"[^"]*"|[^>"])*>([\s\S]*?)<\/button>/gu)].map((m) =>
     (m[1] ?? '')
       .replace(/<[^>]+>/gu, '')
       .replace(/\s+/gu, ' ')
       .trim(),
   );
 
-describe('C5: notes offer no account', () => {
-  it('every warning, refusal, credits, limit, classifier and denial note renders no account action', () => {
-    const items = notes();
-    expect(items.length).toBe(WARNINGS.length + 1 + 2 + 2 + 2 + 1 + 2);
-    for (const item of items) {
-      const html = markup(item);
-      expect(html, item.kind).not.toMatch(ACCOUNT_ACTIONS);
-      for (const name of OTHER_ACCOUNTS) expect(html, item.kind).not.toContain(name);
-      expect(buttons(html), item.kind).toEqual([]);
+/** The lines of a conversation that ends in each failure, a refusal and a rerouted model. */
+function lines(): LineData[] {
+  const t = new ChatTimeline((run) => run());
+  for (const cause of FAIL_CAUSES)
+    t.apply(
+      events(
+        ev('userPrompt', { text: `ask ${cause}` }),
+        ev('agentText', {
+          messageId: `m-${cause}`,
+          text: 'Claude reported an error: rate_limit',
+          apiError: 'x',
+        }),
+        ev('turnFailed', {
+          subtype: 'error_during_execution',
+          cause,
+          message: `The CLI says ${cause}.`,
+          limit: cause === 'limit' ? { resetsAt: 7_200_000, window: 'five_hour' } : null,
+        }),
+      ),
+    );
+  t.apply(
+    events(
+      ev('userPrompt', { text: 'refuse' }),
+      ev('modelRefusal', { fallback: true, originalModel: 'a', fallbackModel: 'b', message: 'b answers.' }),
+      ev('modelRefusal', { fallback: false, originalModel: 'a', message: '' }),
+      ev('turnCompleted', { durationMs: 1, usage: {} }),
+    ),
+  );
+  const facts = {
+    open: { has: () => false },
+    held: () => false,
+    card: () => undefined,
+    confirmed: () => false,
+    live: () => null,
+    waiting: () => false,
+  };
+  return splitTurns(t.items)
+    .flatMap((turn) => turnRows(turn, { ...facts, last: true, running: false }))
+    .flatMap((row: ViewRow) => (row.kind === 'line' ? [row.line] : []));
+}
+
+const markup = (line: LineData, act = true) =>
+  render(TurnLineRow, {
+    props: { line, account: 'Main', model: 'opus', movedTo: null, act: act ? () => {} : undefined },
+  }).body;
+
+describe('C5: lines offer no account', () => {
+  it('every failure, refusal and rerouted model renders no account action', () => {
+    const all = lines();
+    expect(all.filter((l) => l.kind === 'failed')).toHaveLength(FAIL_CAUSES.length);
+    expect(all.filter((l) => l.kind !== 'failed').map((l) => l.kind)).toEqual(['answeredBy', 'refusal']);
+    for (const line of all) {
+      const html = markup(line);
+      const what = line.kind === 'failed' ? line.item.failure.cause : line.kind;
+      expect(html, what).not.toMatch(ACCOUNT_ACTIONS);
+      for (const name of OTHER_ACCOUNTS) expect(html, what).not.toContain(name);
+      for (const b of buttons(html))
+        expect(['Sign in', 'Try again', 'Compact', 'Choose a model', 'New chat', 'Details'], what).toContain(
+          b,
+        );
     }
   });
 
-  it('the tails and a denied tool row offer only Retry and Reload, never an account', () => {
-    const session = new LiveSession('s1', (run) => run());
-    session.stateReason = 'exit 1: the plan limit was reached';
-    session.attachError = { kind: 'storage', code: 'storage', message: 'database is locked' };
-    const noop = () => {};
-    for (const tail of ['error', 'exited', 'attachFailed', 'starting']) {
-      const html = render(TailRow, {
-        props: {
-          tail: tail as never,
-          session,
-          onRetry: noop,
-          onResend: noop,
-          onSignIn: noop,
-          onOpenCli: noop,
-          onReload: noop,
-        },
-      }).body;
-      expect(html, tail).not.toMatch(ACCOUNT_ACTIONS);
-      for (const b of buttons(html)) expect(['Retry', 'Reload'], tail).toContain(b);
-    }
+  it('a limit is one line with the CLI’s time and nothing to do', () => {
+    const limit = lines().find((l) => l.kind === 'failed' && l.item.failure.cause === 'limit');
+    if (limit?.kind !== 'failed') throw new Error('no limit');
+    const t = i18n.t;
+    const now = new Date(1970, 0, 1, 1, 0).getTime();
+    const failure = {
+      ...limit.item.failure,
+      limit: { resetsAt: new Date(1970, 0, 1, 2, 0).getTime(), window: 'five_hour' },
+    };
+    expect(lineOf(failure, { t, now, account: 'Main', model: 'opus', movedTo: 'Personal' })).toEqual({
+      icon: 'clock',
+      text: 'Limit reached until 02:00',
+      says: '',
+      details: '',
+      action: null,
+    });
+    const html = markup(limit);
+    expect(buttons(html)).toEqual([]);
+    expect(html.match(/data-turn-line=/gu)).toHaveLength(1);
+    // The CLI's error sentence is not shown as an answer (it is the line's only text).
+    expect(html).not.toContain('rate_limit');
+  });
+
+  it('a denied step offers no account', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       events(
@@ -152,22 +152,23 @@ describe('C5: notes offer no account', () => {
         }),
       ),
     );
-    const row = render(ToolRow, { props: { tool: t.get('d') as ToolItem, cwd: null } }).body;
-    expect(row).not.toMatch(ACCOUNT_ACTIONS);
+    const item = t.get('d') as ToolItem;
+    const html = render(StepRow, {
+      props: { step: { kind: 'call', key: 'd', item }, cwd: null, open: true, onToggle: () => {} },
+    }).body;
+    expect(html).toContain('Denied by Auto mode');
+    expect(html).not.toMatch(ACCOUNT_ACTIONS);
   });
 });
 
-/**
- * The limit, error, refusal, denial and note components (roadmap 2.1). A WP that adds one
- * lists it here.
- */
+/** The limit, error, refusal, denial and note components (roadmap 2.1). A WP that adds one lists it here. */
 const SCANNED =
-  /\/(session\/[^/]*Refusal|chat\/rows\/(NoteRow|DenialRow|TailRow|ToolRow|ToolDetails)|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|chat\/StopConfirm|activity\/(ActivityLine|ActivityTab|KeptNote|TaskRow|TaskOutput|ScheduledSection|ChecklistSection)|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
+  /\/(session\/[^/]*Refusal|chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerNotice|QueueList|TodoLine)|chat\/StopDialog|ChatView|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|activity\/(ActivityTab|TaskRow|TaskOutput|ScheduledSection)|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
 
-describe('C5: the note components import no account picker or fork entry', () => {
+describe('C5: the line components import no account picker or fork entry', () => {
   const sources = import.meta.glob('./components/**/*.svelte', {
     query: '?raw',
     import: 'default',
@@ -176,11 +177,9 @@ describe('C5: the note components import no account picker or fork entry', () =>
 
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));
-    // W3-05 adds the context ring, the effort line and the /context and /usage tables;
-    // W3-01a the activity line, tab, rows, output tail and note; W3-01c the Scheduled
-    // and Checklist sections (the checklist's hint names no other account); SH-2 the window's
-    // own parts and the Inbox; SH-3 Search, the notices, the problems and the first steps.
-    expect(scanned.length).toBeGreaterThanOrEqual(36);
+    // CH-1: the transcript's lines, steps, records, dividers and the dock's parts; SH-3 Search, the
+    // notices, the problems and the first steps.
+    expect(scanned.length).toBeGreaterThanOrEqual(44);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);
       expect(sources[file], file).not.toMatch(/\bfork\b/iu);
