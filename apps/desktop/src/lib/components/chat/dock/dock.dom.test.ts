@@ -3,10 +3,11 @@
 // from nowhere, and gives it back to the composer after the answer.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatEvent } from '$lib/chat/events';
 import { cleanup, click, settle, show, trusted } from '$lib/components/ui/dom';
 import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
-import type { Result } from '$lib/runtime/types';
+import type { Result, SessionEvent } from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
@@ -158,5 +159,45 @@ describe('a card and the composer', { timeout: 20_000 }, () => {
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
+  });
+});
+
+describe('the queue (2.11)', () => {
+  const prompt = (seq: number, text: string, itemId: string, queued: boolean) =>
+    chatEvent({
+      seq,
+      ts: seq * 1000,
+      sessionId: 's1',
+      turnId: null,
+      itemId,
+      kind: { type: 'other', value: 'userPrompt' } as SessionEvent['kind'],
+      payload: { text, attachments: [], queued },
+      source: 'app',
+      raw: null,
+    });
+
+  it('gives a queued message its buttons once the runtime confirmed it', async () => {
+    const session = new LiveSession('s1', (run) => run());
+    sessions.live.set('s1', session);
+    session.running = true;
+    session.state = 'working';
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    const first = prompt(1, 'go on', 'u1', false);
+    if (first) session.timeline.apply([first]);
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    // Sent while the turn runs: the row shows at once and waits for the runtime.
+    session.timeline.addLocal('and then this', [], Date.now(), true);
+    await settle();
+    const row = () => document.querySelector('[data-queue-row]');
+    expect(row()?.textContent).toContain('and then this');
+    expect(row()?.querySelector('[data-queue-edit]')).toBeNull();
+    // Its `userPrompt` came: Send now, Edit and Remove act on it.
+    const confirmed = prompt(2, 'and then this', 'u2', true);
+    if (confirmed) session.timeline.apply([confirmed]);
+    await settle();
+    expect(row()?.querySelector('[data-queue-send]')).not.toBeNull();
+    expect(row()?.querySelector('[data-queue-edit]')).not.toBeNull();
+    expect(row()?.querySelector('[data-queue-remove]')).not.toBeNull();
   });
 });

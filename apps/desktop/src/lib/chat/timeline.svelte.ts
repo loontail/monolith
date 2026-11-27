@@ -60,7 +60,11 @@ export class UserItem {
   cancelled = $state(false);
   /** Take back or Send now is on its way for it (W3-08): its buttons wait. */
   withdrawing = $state<'takeBack' | 'sendNow' | null>(null);
-  itemId: string | null = null;
+  /**
+   * The runtime's id of its `userPrompt`, once known. State: a queued message's buttons wait for
+   * it, and a view that read it while it was null must see it come.
+   */
+  itemId = $state<string | null>(null);
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
     this.key = key;
