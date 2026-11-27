@@ -59,9 +59,7 @@
       <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
     {/if}
     <ContextMenu.Divider />
-    <ContextMenu.Item keys="Ctrl C" onselect={() => a.copyPaths([path], false)}>
-      {t('files.copyPath')}
-    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.reveal(path)}>{t('files.reveal')}</ContextMenu.Item>
     {#if !fixed}
@@ -84,9 +82,7 @@
       <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
     {/if}
     <ContextMenu.Divider />
-    <ContextMenu.Item keys="Ctrl C" onselect={() => a.copyPaths([path], false)}>
-      {t('files.copyPath')}
-    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.reveal(path)}>{t('files.reveal')}</ContextMenu.Item>
     {#if !fixed}
@@ -115,6 +111,6 @@
     <ContextMenu.Item onselect={() => a.newEntry('newFile', '')}>{t('files.newFile')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.newEntry('newFolder', '')}>{t('files.newFolder')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.collapseAll()}>{t('files.collapse')}</ContextMenu.Item>
-    <ContextMenu.Item keys="F5" onselect={() => a.refresh()}>{t('files.refresh')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.refresh()}>{t('files.refresh')}</ContextMenu.Item>
   {/if}
 </ContextMenu.Content>
