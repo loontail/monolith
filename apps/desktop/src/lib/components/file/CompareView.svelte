@@ -53,12 +53,19 @@
       theme,
       nonce ? EditorView.cspNonce.of(nonce) : [],
     ];
+    // Each side is named by its heading and reached by the keys, the one to read too.
+    const named = (label: string) => EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' });
     const merge = new MergeView({
       a: {
         doc: buffer.pending.text,
-        extensions: [...common, EditorState.readOnly.of(true), EditorView.editable.of(false)],
+        extensions: [
+          ...common,
+          named(t('file.compare.disk')),
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+        ],
       },
-      b: { doc: buffer.state.doc, extensions: common },
+      b: { doc: buffer.state.doc, extensions: [...common, named(t('file.compare.mine'))] },
       parent: host,
       revertControls: 'a-to-b',
       highlightChanges: true,
