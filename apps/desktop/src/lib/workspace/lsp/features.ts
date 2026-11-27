@@ -32,6 +32,7 @@ import { Compartment, EditorState, type Extension, Facet } from '@codemirror/sta
 import { type Command, EditorView, hoverTooltip, keymap, showDialog, type Tooltip } from '@codemirror/view';
 import { mount, unmount } from 'svelte';
 import HoverCard from '$lib/components/workspace/lsp/HoverCard.svelte';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { TabTarget } from '$lib/layout/strip';
 import { docOffset } from './edits';
 import { problemCard, stepProblem } from './problemCard';
@@ -47,6 +48,13 @@ import type {
   Range,
   WorkspaceEdit,
 } from './protocol';
+
+const t = i18n.t;
+
+/** What failed, in the server's words (text only). */
+function why(e: unknown): string {
+  return (e as { message?: string })?.message ?? String(e);
+}
 
 /**
  * Whether the server may answer `provider` (lsp-client's own check is internal): false only
@@ -201,6 +209,9 @@ const capabilities: LSPClientExtension = {
         resolveSupport: { properties: ['edit'] },
       },
       publishDiagnostics: { dataSupport: true },
+      // Pulled where a server offers it (diagnostics.ts): the Svelte server keeps its compiler's
+      // errors for pull.
+      diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
     },
   },
 };
@@ -276,14 +287,14 @@ export async function requestRename(
       newName,
     });
   } catch (e) {
-    host.notify('error', `Rename failed: ${(e as { message?: string })?.message ?? String(e)}`);
+    host.notify('error', t('lsp.msg.renameFailed', { reason: why(e) }));
     return;
   }
   if (!edit) {
-    host.notify('info', 'The language server found nothing to rename here.');
+    host.notify('info', t('lsp.msg.nothingToRename'));
     return;
   }
-  await host.previewEdit(edit, `Rename to ${newName}`);
+  await host.previewEdit(edit, t('lsp.msg.renameTo', { name: newName }));
 }
 
 /** F2: asks for the new name, then shows the server's edits as a preview. */
@@ -295,15 +306,15 @@ export function renameCommand(host: FeatureHost): Command {
     const word = view.state.wordAt(head);
     if (!word) return false;
     if (!host.writable(view)) {
-      host.notify('info', 'This file is read-only here.');
+      host.notify('info', t('lsp.msg.readOnly'));
       return true;
     }
     const current = view.state.sliceDoc(word.from, word.to);
     const { close, result } = showDialog(view, {
-      label: 'Rename to',
+      label: t('lsp.rename.label'),
       input: { name: 'name', value: current, spellcheck: 'false', autocomplete: 'off' },
       focus: true,
-      submitLabel: 'Preview',
+      submitLabel: t('lsp.rename.preview'),
       class: 'cm-lsp-rename-panel',
     });
     void result.then((form) => {
@@ -354,7 +365,7 @@ export async function runAction(host: FeatureHost, action: CodeAction): Promise<
         }),
       );
     } catch (e) {
-      host.notify('error', `${a.title}: ${(e as { message?: string })?.message ?? String(e)}`);
+      host.notify('error', t('lsp.msg.commandFailed', { title: a.title, reason: why(e) }));
     }
   }
 }
@@ -380,7 +391,7 @@ export function codeActionCommand(host: FeatureHost): Command {
           },
         );
       } catch (e) {
-        host.notify('error', `Code actions failed: ${(e as { message?: string })?.message ?? String(e)}`);
+        host.notify('error', t('lsp.msg.actionsFailed', { reason: why(e) }));
         return;
       }
       // A bare Command (older servers) is an action with only that command.
@@ -395,11 +406,11 @@ export function codeActionCommand(host: FeatureHost): Command {
           Number(b.kind === 'quickfix') - Number(a.kind === 'quickfix'),
       );
       if (list.length === 0) {
-        host.notify('info', 'No code actions here.');
+        host.notify('info', t('lsp.msg.noActions'));
         return;
       }
       if (!host.writable(view)) {
-        host.notify('info', 'This file is read-only here.');
+        host.notify('info', t('lsp.msg.readOnly'));
         return;
       }
       const picked = await host.pickAction(view, list);

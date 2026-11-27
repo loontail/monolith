@@ -9,12 +9,32 @@
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { defaultAppAllows, openWith } from '$lib/workspace/external';
+  import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import type { FileDoc } from '$lib/workspace/store.svelte';
-  import { fileStrip, type StripAction } from '$lib/workspace/strips';
+  import { fileStrip, type ServerStrip, type StripAction } from '$lib/workspace/strips';
   import { filePopover } from './popover.svelte';
 
   let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
   const t = i18n.t;
+
+  /** What the file's language server waits for (the editor chunk's clients, once it is loaded). */
+  let entry = $derived(activeLsp.clients?.entryKeyOf(doc.key) ?? null);
+  let server = $derived.by((): ServerStrip | null => {
+    const state = activeLsp.clients?.stateOf(doc.key);
+    switch (state?.kind) {
+      // Strip 12 is for a server that ran and stopped; one that never started has the popover's row.
+      case 'server':
+        return state.server.status === 'crashed' || state.server.status === 'failed'
+          ? { kind: 'stopped', name: state.server.name }
+          : null;
+      case 'untrusted':
+        return { kind: 'untrusted' };
+      case 'needsReview':
+        return { kind: 'review', name: state.preview.launch.name };
+      default:
+        return null;
+    }
+  });
 
   /** Its default app can open it (asked of the core for a file too large to edit). */
   let defaultApp = $state(false);
@@ -48,6 +68,7 @@
       fileRoot: doc.root?.isFile ?? false,
       defaultApp,
       mode,
+      server,
     }),
   );
   let text = $derived.by(() => {
@@ -86,7 +107,7 @@
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
   }
 
-  const DO: Readonly<Record<StripAction, () => void>> = {
+  const DO: Readonly<Record<StripAction, (event: MouseEvent) => void>> = {
     compare: () => {
       // Both texts show where the file is edited.
       if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
@@ -115,6 +136,16 @@
     openDefault: () => away('default'),
     discard: () => void buffer?.discardRestored(),
     save: () => void buffer?.save(BY_USER),
+    output: (e) => {
+      if (entry) void activeLsp.clients?.showOutput(entry, e);
+    },
+    restart: (e) => {
+      if (entry) void activeLsp.clients?.restart(entry, e);
+    },
+    trust: (e) => {
+      if (entry) activeLsp.clients?.trust(entry, e);
+    },
+    review: () => (activeLsp.reviewing = entry),
   };
 </script>
 

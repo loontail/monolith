@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { formatBytes } from '$lib/chat/composer';
 import { en } from '$lib/i18n/en';
 import type { ArchiveEntry, PreviewNoteCode } from '$lib/ipc/bindings';
 import { hasSource, hasTree, viewerOf } from './preview';
 import {
   archiveRows,
+  archiveTree,
   characters,
   covers,
   hexDump,
+  mergeNotes,
   MAX_SCROLL,
   noteKey,
   pictureBlob,
@@ -136,6 +139,27 @@ describe('words', () => {
       expect(en[problemKey(code)], String(code)).toBeTruthy();
     expect(problemKey('denied')).toBe('preview.problem.other');
   });
+
+  it('a note a file and its table both give is one, with the counts added', () => {
+    // Parquet: a column of a type not read (the file) and a column that could not be read (the page).
+    expect(
+      mergeNotes(
+        [
+          { code: 'columnsNotShown', count: 1 },
+          { code: 'walNotRead', count: 0 },
+        ],
+        [
+          { code: 'truncated', count: 0 },
+          { code: 'columnsNotShown', count: 2 },
+        ],
+      ),
+    ).toEqual([
+      { code: 'columnsNotShown', count: 3 },
+      { code: 'walNotRead', count: 0 },
+      { code: 'truncated', count: 0 },
+    ]);
+    expect(mergeNotes([], [])).toEqual([]);
+  });
 });
 
 describe('the grid', () => {
@@ -157,6 +181,35 @@ describe('the grid', () => {
     expect(last.top + (total - last.from) * 26).toBeCloseTo(MAX_SCROLL, 0);
     expect(scrollRows(total, 26, MAX_SCROLL * 2, 520).to).toBe(total);
   });
+
+  /**
+   * Where the last row ends, from the top of the rows' own view, at the end of the scroll: the grid
+   * is a header of 26 over the rows, then the scroll area (`height`) and its room.
+   */
+  function lastRowEnd(total: number, clientHeight: number, room: number): { end: number; view: number } {
+    const header = 26;
+    const view = clientHeight - header;
+    const first = scrollRows(total, 26, 0, view, room);
+    const scrollTop = header + first.height + room - clientHeight;
+    const s = scrollRows(total, 26, scrollTop, view, room);
+    expect(s.to).toBe(total);
+    // Rows are drawn at `top` in the scroll area, which starts under the header.
+    return { end: header + s.top + (total - s.from) * 26 - scrollTop - header, view };
+  }
+
+  it('scrolled to the end, the last row is in view, above the floating bar’s room', () => {
+    // people.sqlite: 320 rows in a grid of 778 px with the table picker's room.
+    const withBar = lastRowEnd(320, 778, 72);
+    expect(withBar.end).toBe(withBar.view - 72);
+    // files.csv: no bar, the last row ends at the bottom.
+    const plain = lastRowEnd(240, 778, 0);
+    expect(plain.end).toBe(plain.view);
+    // Taller than the browser draws: the same.
+    const big = lastRowEnd(50_000_000, 778, 72);
+    expect(big.end).toBeCloseTo(big.view - 72, 0);
+    // Fewer rows than fill the view: nothing scrolls.
+    expect(scrollRows(3, 26, 0, 700, 72)).toMatchObject({ from: 0, to: 3, top: 0 });
+  });
 });
 
 describe('archives', () => {
@@ -175,17 +228,73 @@ describe('archives', () => {
       ...extra,
     }) as ArchiveEntry;
 
-  it('files by path, folders left out, filtered by name', () => {
-    const rows = archiveRows(
-      [entry('src/', { isDir: true }), entry('src/b.rs'), entry('a.txt'), entry('../up')],
-      '',
-    );
-    expect(rows.map((r) => [r.folder, r.name])).toEqual([
-      ['../', 'up'],
-      ['', 'a.txt'],
-      ['src/', 'b.rs'],
+  it('a tree of folders and files, folders first, open as asked', () => {
+    const tree = archiveTree([
+      entry('src/', { isDir: true }),
+      entry('src/b.rs'),
+      entry('src/deep/c.rs'),
+      entry('a.txt'),
+      entry('../up'),
+      entry('empty/', { isDir: true }),
     ]);
-    expect(archiveRows([entry('src/B.rs'), entry('a.txt')], ' b.R ').map((r) => r.name)).toEqual(['B.rs']);
+    const seen = (rows: ReturnType<typeof archiveRows>) =>
+      rows.map((r) => `${'  '.repeat(r.depth)}${r.node.name}`);
+    expect(seen(archiveRows(tree, new Set(), ''))).toEqual(['..', 'empty', 'src', 'a.txt']);
+    expect(seen(archiveRows(tree, new Set(['src', 'src/deep', '..']), ''))).toEqual([
+      '..',
+      '  up',
+      'empty',
+      'src',
+      '  deep',
+      '    c.rs',
+      '  b.rs',
+      'a.txt',
+    ]);
+    expect(archiveRows(tree, new Set(), '').find((r) => r.node.name === 'a.txt')?.node.entry?.path).toBe(
+      'a.txt',
+    );
+  });
+
+  it('a filter keeps the files whose path holds it, and opens the way to them', () => {
+    const tree = archiveTree([entry('src/B.rs'), entry('src/x.ts'), entry('a.txt'), entry('lib/b2.rs')]);
+    const rows = archiveRows(tree, new Set(), ' b.R ');
+    expect(rows.map((r) => [r.node.path, r.depth, r.open])).toEqual([
+      ['src', 0, true],
+      ['src/B.rs', 1, false],
+    ]);
+    expect(archiveRows(tree, new Set(), 'nothing')).toEqual([]);
+  });
+
+  it('a path that is there twice, or a file and a folder of one name, keep rows of their own', () => {
+    // A tar appended to twice, and a zip that names `doc` as a file and as a folder.
+    const tree = archiveTree([
+      entry('file.txt', { index: 0 }),
+      entry('file.txt', { index: 1 }),
+      entry('doc', { index: 2 }),
+      entry('doc/a.md', { index: 3 }),
+      entry('my dir/b.md', { index: 4 }),
+    ]);
+    const rows = archiveRows(tree, new Set(['doc', 'my dir']), '');
+    expect(rows.map((r) => [r.node.id, r.node.path])).toEqual([
+      ['ddoc', 'doc'],
+      ['e3', 'doc/a.md'],
+      ['dmy dir', 'my dir'],
+      ['e4', 'my dir/b.md'],
+      ['e2', 'doc'],
+      ['e0', 'file.txt'],
+      ['e1', 'file.txt'],
+    ]);
+    expect(new Set(rows.map((r) => r.node.id)).size).toBe(rows.length);
+    // A filter lists both copies too.
+    expect(archiveRows(tree, new Set(), 'file').map((r) => r.node.id)).toEqual(['e0', 'e1']);
+  });
+
+  it('sizes go on to gigabytes (an entry that unpacks to 4 GB)', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(88 * 1024)).toBe('88 KB');
+    expect(formatBytes(1023.9 * 1024 * 1024)).toBe('1023.9 MB');
+    expect(formatBytes(1024 ** 3)).toBe('1.0 GB');
+    expect(formatBytes(4_300_000_000)).toBe('4.0 GB');
   });
 
   it('bytes in rows of sixteen', () => {

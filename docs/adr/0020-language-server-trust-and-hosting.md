@@ -7,6 +7,8 @@ decision-makers: lead agent (docs/design/ide-program.md W4-10; L16); W4-10 (the 
 # Language-server trust, lifecycle and edits in the editor
 
 > Amended by [ADR 0031](0031-languages-in-settings.md) (AS-4, 2026-11-25): Format on save is one switch for every language and also runs when a file is left; a language's switch off and Stop trusting end its servers.
+>
+> Amended by FE-4 (2026-11-25; docs/design/redesign/files-editor.md 2.15, 6.3, open question 2): the first-start confirmation per server and folder is gone. A language's switch, or its Install, in Settings › Editor and terminal is the consent to run its server; in a folder with the user's Monolith trust it starts at once. Only a server whose program, or a path among its arguments, lies inside the folder itself still asks, once per exact command line and folder (strip 14, "Start {server}?", a single click after 700 ms). An untrusted folder starts nothing; strip 13's Trust this folder opens the trust dialog, which says that language servers run the project's code. Nothing a server says by itself (`window/showMessageRequest`) becomes a notice: it is kept for Output. The section "Start" below is replaced by this.
 
 It completes [ADR 0014](0014-language-servers-download-and-hosting.md), which owns downloads and the process.
 
@@ -16,7 +18,7 @@ W4-12 downloads and hosts servers. W4-10 decides when one may start for a folder
 
 ## Decision Outcome
 
-* **Start.** Only in a folder with the user's Monolith trust, and after the user's Start click on a card that names the program, its arguments, its source and the folder (L16). The confirmation covers that exact launch in that folder. A program or path argument inside the folder is repository code (C10): the card says so, and its own fingerprint needs its own confirmation. Rust enforces the gates; the check for a running server and the spawn are one step under a lock.
+* **Start** (replaced by the FE-4 amendment above). Only in a folder with the user's Monolith trust, and after the user's Start click on a card that names the program, its arguments, its source and the folder (L16). The confirmation covers that exact launch in that folder. A program or path argument inside the folder is repository code (C10): the card says so, and its own fingerprint needs its own confirmation. Rust enforces the gates; the check for a running server and the spawn are one step under a lock.
 * **One server per launch and folder**, shared by its languages. After a webview reload the running server is stopped and started again: `initialize` runs once per process, so a new client cannot take its session over.
 * **End.** `shutdown`, `exit`, then `lsp_stop`. One automatic restart after a crash, then Restart (a click). Three minutes after its last file closes. With the app, through the kill-on-close job.
 * **Edits.** A server never writes. Rename, code actions and a solicited `workspace/applyEdit` become a preview, and only Apply writes: open files as one undoable change, other files through `fs_write_text` at the version the preview read. One URI outside the folder's roots, a file operation, a read-only or lossy file, a malformed list, or any change since the preview refuses the whole edit. An unsolicited `applyEdit` is answered `applied: false`.
@@ -35,5 +37,5 @@ W4-12 downloads and hosts servers. W4-10 decides when one may start for a folder
 ### Confirmation
 
 * `crates/fake-lsp/tests`: each feature over the real host, order under a 10 MB `didOpen`, stderr never logged, an app that is killed leaves no server.
-* `lsp_manager::tests`: the gates with a spawn counter, project-local launches, two starts at once.
-* `lib/workspace/lsp/*.test.ts`: fake-lsp behind the app's transport, the edit rules, the L16 card, hostile documentation, format on save.
+* `lsp_manager::tests`: the gates with a spawn counter (a trusted folder starts without a record; a project-local launch refuses without its record and after its program changes; an untrusted folder refuses; a language that is off never asks), two starts at once.
+* `lib/workspace/lsp/*.test.ts`: fake-lsp behind the app's transport, the edit rules, the start rules and the Review, hostile documentation, format on save, references.

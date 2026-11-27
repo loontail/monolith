@@ -1,23 +1,27 @@
-// The editor's language servers (W4-10): which server serves an open file, the L16 first-start
-// confirmation, and the servers' lifecycle.
+// The editor's language servers (W4-10; files-editor.md 2.15, 5.5): which server serves an open
+// file, and the servers' lifecycle.
 //
 // When a buffer's language is known (editor/buffer.ts, BUFFER_SERVICES) and the language is on
-// (Settings, Editor and terminal; one without a server is not):
+// (Settings, Editor and terminal: its switch or its Install is the consent to run its server):
 //   1. the folder is the project's, or the worktree's (the chat folder), never an added
 //      folder, an attachment or a picked file;
-//   2. `lsp_launch_preview` says what would start and whether the folder is trusted and the
-//      launch confirmed. Untrusted: nothing starts. Not confirmed: the editor shows the
-//      confirmation card, and only its Start click (`lsp_confirm_start`) starts the server.
-//      Confirmed: it starts (one server per launch and folder, shared by its languages);
+//   2. `lsp_launch_preview` says what would start and whether the folder is trusted. Untrusted:
+//      nothing starts, and the file's strip offers Trust this folder. A program that lies in the
+//      folder itself is repository code: it waits for the user's Review of exactly its command
+//      line (strip 14, `lsp_confirm_start`). Anything else starts at once (one server per launch
+//      and folder, shared by its languages);
 //   3. the buffer gets the server's extensions (features.ts) and opens on the server.
 // A language that is switched off ends the servers no other language uses; one whose server was
-// updated starts anew, with the files of every language on that server.
+// updated starts anew, with the files of every language on that server; a folder that is trusted,
+// or installed for, is looked at again. Nothing here shows a notice that no click of the user is
+// behind.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { EditorView } from '@codemirror/view';
 import { getIndentUnit, indentUnit } from '@codemirror/language';
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
+import { i18n } from '$lib/i18n/index.svelte';
 import { app, links, lsp, notices, sessions, settings, worktrees } from '$lib/stores';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import type { Buffer } from '$lib/workspace/editor/buffer';
@@ -41,16 +45,27 @@ import { fileUri, joinWin, uriKey, uriPath, within } from './uri';
 /** What a folder's language server is doing for the editor. */
 export type FolderState =
   | { kind: 'checking' }
-  /** Nothing installed, or switched off (Settings). */
+  /** Its server is not installed (Settings, Editor and terminal offers Install). */
   | { kind: 'notConfigured'; message: string }
-  /** The folder has no Monolith trust: no server starts (C10). */
+  /** Its language is switched off (Settings). */
+  | { kind: 'off' }
+  /** The folder has no Monolith trust: no server starts (C10; strip 13). */
   | { kind: 'untrusted'; preview: LaunchPreview }
-  /** Waiting for the user's Start (L16). */
-  | { kind: 'confirm'; preview: LaunchPreview }
-  /** "Not now" on the card: asked again after a restart of the app. */
-  | { kind: 'declined'; preview: LaunchPreview }
+  /** Its program lies in the folder: it waits for the user's Review (strip 14). */
+  | { kind: 'needsReview'; preview: LaunchPreview }
+  /** It could not be looked at, or its Start failed: it never ran. */
   | { kind: 'error'; code: string; message: string }
   | { kind: 'server'; server: LspServer };
+
+/** States that are looked at again after an install, a switch or a trust. */
+function again(state: FolderState): boolean {
+  return (
+    state.kind === 'notConfigured' ||
+    state.kind === 'off' ||
+    state.kind === 'error' ||
+    state.kind === 'untrusted'
+  );
+}
 
 interface Entry {
   key: string;
@@ -67,7 +82,11 @@ interface Attached {
   on: boolean;
 }
 
-const notConfiguredCodes = new Set(['switchedOff', 'notInstalled', 'unknownLanguage', 'runtimeMissing']);
+const notConfiguredCodes = new Set(['notInstalled', 'unknownLanguage', 'runtimeMissing']);
+/** A Review's Start refused for these: the folder is looked at again (`#evaluate`). */
+const lookedAtAnew = new Set(['launchChanged', 'notNeeded', 'trustRequired', 'switchedOff']);
+
+const t = i18n.t;
 
 /** The language's server folder for a file tab: the project's, or the worktree's. */
 export async function folderOf(scope: WsScope, root: RootInfo): Promise<LspFolder | null> {
@@ -109,16 +128,15 @@ function bufferAt(path: string): Buffer | null {
   return null;
 }
 
-const REFUSAL: Readonly<Record<Refusal, string>> = {
-  empty: 'The language server proposed no changes.',
-  outsideRoots: 'The change touches a file outside this folder, so it was not applied.',
-  fileOperations:
-    'The change creates, renames or deletes files, which Monolith does not apply from a language server.',
-  readOnly: 'The change touches a file that is read-only here, so it was not applied.',
-  unreadable: 'A file the change touches could not be read, so it was not applied.',
-  badEdits: 'The language server sent overlapping or malformed edits, so nothing was applied.',
-  versionMismatch: 'The file changed since the language server computed the change. Try again.',
-};
+const REFUSAL = {
+  empty: 'lsp.msg.refused.empty',
+  outsideRoots: 'lsp.msg.refused.outsideRoots',
+  fileOperations: 'lsp.msg.refused.fileOperations',
+  readOnly: 'lsp.msg.refused.readOnly',
+  unreadable: 'lsp.msg.refused.unreadable',
+  badEdits: 'lsp.msg.refused.badEdits',
+  versionMismatch: 'lsp.msg.refused.versionMismatch',
+} as const satisfies Readonly<Record<Refusal, string>>;
 
 export class LspClients {
   /** Per (language, folder). */
@@ -136,11 +154,14 @@ export class LspClients {
   constructor() {
     languageSettings.listen((languages) => void this.#languagesChanged(languages));
     lsp.listen(() => void this.retry());
+    sessions.onTrust(
+      (projectId, trusted) => void (trusted ? this.#trusted(projectId) : this.#trustTakenBack(projectId)),
+    );
   }
 
   // ---- Buffers ----
 
-  /** A buffer's language is known: find, confirm or start its server. */
+  /** A buffer's language is known: find or start its server. */
   async attach(buffer: Buffer): Promise<void> {
     const doc = buffer.doc;
     const served = servedLanguage(doc.name);
@@ -166,8 +187,7 @@ export class LspClients {
     this.byDoc.set(doc.key, key);
     const state = this.states.get(key);
     if (state?.kind === 'server') this.#join(state.server, buffer);
-    else if (!state || state.kind === 'notConfigured' || state.kind === 'error' || state.kind === 'untrusted')
-      await this.#evaluate(entry);
+    else if (!state || again(state)) await this.#evaluate(entry);
   }
 
   /** The buffer's tab closed. */
@@ -191,7 +211,7 @@ export class LspClients {
     void this.attach(buffer);
   }
 
-  /** The state of a document's server (the editor's card and the file popover read it). */
+  /** The state of a document's server (the file's strip and popover read it). */
   stateOf(docKey: string): FolderState | null {
     const key = this.byDoc.get(docKey);
     return key ? (this.states.get(key) ?? null) : null;
@@ -201,17 +221,25 @@ export class LspClients {
     return this.byDoc.get(docKey) ?? null;
   }
 
-  /** The switch of a file's language is off. */
-  isOff(name: string): boolean {
-    const served = servedLanguage(name);
-    return served !== null && !languageSettings.enabled(served.language);
+  /**
+   * Trust this folder (a click): the trust dialog, which says that language servers run the
+   * project's code. Its server is looked for again once the folder is trusted (`#trusted`).
+   */
+  trust(entryKey: string, event: { isTrusted: boolean }): void {
+    const folder = this.#entries.get(entryKey)?.folder;
+    if (!event.isTrusted || !folder) return;
+    sessions.askTrust(folder.projectId, 'lsp', async () => undefined, null, folder.worktreeId);
   }
 
-  /** Opens the folder's trust review (a click); its server is looked for again after "Trust". */
-  trust(entryKey: string): void {
-    const folder = this.#entries.get(entryKey)?.folder;
-    if (!folder) return;
-    sessions.askTrust(folder.projectId, 'lsp', () => this.retry(entryKey), null, folder.worktreeId);
+  /**
+   * A folder of the project was trusted (here, from a chat, or in Settings): the servers that waited
+   * for it start; the ones that run go on.
+   */
+  async #trusted(projectId: string): Promise<void> {
+    for (const entry of this.#entriesOf((e) => e.folder.projectId === projectId)) {
+      const state = this.states.get(entry.key);
+      if (entry.buffers.size > 0 && state?.kind === 'untrusted') await this.#evaluate(entry);
+    }
   }
 
   // ---- Starting ----
@@ -223,47 +251,46 @@ export class LspClients {
       const code = r.error.code ?? r.error.kind;
       this.states.set(
         entry.key,
-        notConfiguredCodes.has(code)
-          ? { kind: 'notConfigured', message: r.error.message }
-          : { kind: 'error', code, message: r.error.message },
+        code === 'switchedOff'
+          ? { kind: 'off' }
+          : notConfiguredCodes.has(code)
+            ? { kind: 'notConfigured', message: r.error.message }
+            : { kind: 'error', code, message: r.error.message },
       );
       return;
     }
     const preview = r.data;
     if (!preview.trusted) this.states.set(entry.key, { kind: 'untrusted', preview });
-    else if (!preview.confirmed) this.states.set(entry.key, { kind: 'confirm', preview });
+    else if (preview.needsConfirm) this.states.set(entry.key, { kind: 'needsReview', preview });
     else await this.#launch(entry, preview);
   }
 
-  /** The card's Start (a click, L16): records the confirmation for exactly this launch. */
-  async confirm(entryKey: string, event: { isTrusted: boolean }): Promise<void> {
+  /**
+   * Start in the Review of a program inside the folder (a click): records the confirmation for
+   * exactly the launch the dialog showed, and starts it.
+   */
+  async review(entryKey: string, event: { isTrusted: boolean }): Promise<void> {
     const state = this.states.get(entryKey);
     const entry = this.#entries.get(entryKey);
-    if (!event.isTrusted || !entry || (state?.kind !== 'confirm' && state?.kind !== 'declined')) return;
+    if (!event.isTrusted || !entry || state?.kind !== 'needsReview') return;
     const r = await hostPort().confirm(entry.served.language, entry.folder, state.preview.fingerprint);
     if (r.status === 'error') {
-      if (r.error.code === 'launchChanged') await this.#evaluate(entry);
-      else
-        this.states.set(entryKey, {
-          kind: 'error',
-          code: r.error.code ?? r.error.kind,
-          message: r.error.message,
-        });
+      const code = r.error.code ?? r.error.kind;
+      // What it would run changed, needs nothing any more, the folder lost its trust, the language
+      // was switched off or its server is gone meanwhile: it is looked at anew, and says so itself.
+      if (lookedAtAnew.has(code) || notConfiguredCodes.has(code)) {
+        await this.#evaluate(entry);
+        return;
+      }
+      // The confirmation could not be recorded: the user's Start says why.
+      this.states.set(entryKey, { kind: 'error', code, message: r.error.message });
+      notices.push(
+        'error',
+        t('lsp.msg.startFailed', { server: state.preview.launch.name, reason: r.error.message }),
+      );
       return;
     }
     await this.#launch(entry, r.data);
-  }
-
-  /** "Start…" after Not now: the confirmation card again. */
-  ask(entryKey: string): void {
-    const state = this.states.get(entryKey);
-    if (state?.kind === 'declined') this.states.set(entryKey, { kind: 'confirm', preview: state.preview });
-  }
-
-  /** The card's Not now: nothing starts in this run unless the user asks. */
-  decline(entryKey: string): void {
-    const state = this.states.get(entryKey);
-    if (state?.kind === 'confirm') this.states.set(entryKey, { kind: 'declined', preview: state.preview });
   }
 
   async #launch(entry: Entry, preview: LaunchPreview): Promise<void> {
@@ -318,14 +345,13 @@ export class LspClients {
     for (const [key, entry] of this.#entries) if (entry.buffers.size === 0) this.#entries.delete(key);
   }
 
-  /** Looks again at folders that had no server (after an install or a trust). */
+  /** Looks again at folders that had no server (after an install, a switch or a trust). */
   async retry(entryKey?: string): Promise<void> {
     for (const entry of this.#entries.values()) {
       if (entryKey && entry.key !== entryKey) continue;
       if (entry.buffers.size === 0) continue;
       const state = this.states.get(entry.key);
-      if (!state || state.kind === 'notConfigured' || state.kind === 'error' || state.kind === 'untrusted')
-        await this.#evaluate(entry);
+      if (!state || again(state)) await this.#evaluate(entry);
     }
   }
 
@@ -346,11 +372,12 @@ export class LspClients {
     if (event.isTrusted && state?.kind === 'server') await state.server.stop();
   }
 
-  /** Output (a click): the server's stderr, from memory. */
+  /** Output (a click): the server's stderr and what it asked to show, from memory. */
   async showOutput(entryKey: string, event: { isTrusted: boolean }): Promise<void> {
     const state = this.states.get(entryKey);
     if (!event.isTrusted || state?.kind !== 'server') return;
-    lspUi.output = { name: state.server.name, text: await state.server.output() };
+    const server = state.server;
+    lspUi.output = { name: server.name, text: await server.output(), messages: [...server.messages] };
   }
 
   /** Languages were switched, or their server is another one now (all of one change at once). */
@@ -435,8 +462,8 @@ export class LspClients {
     );
   }
 
-  /** The user trusted a project's folders, or took that back. */
-  async trustChanged(projectId: string): Promise<void> {
+  /** The user took the project's trust back (Settings, Projects): its servers end, and wait for it. */
+  async #trustTakenBack(projectId: string): Promise<void> {
     await this.#again(this.#entriesOf((e) => e.folder.projectId === projectId));
   }
 
@@ -502,12 +529,13 @@ export class LspClients {
       port: hostPort,
       problems,
       resolve: (uri) => this.#resolveTarget(projectScope, uri),
-      displayFile: (uri) => this.#display(projectScope, uri, true),
+      displayFile: (uri) => this.#display(projectScope, uri, true, true),
       extensions: (server) => clientExtensions(this.#features(server)),
       requests: {
-        openFile: async (uri, takeFocus) => (await this.#display(projectScope, uri, takeFocus)) !== null,
+        // The server asks by itself: what it may not open is refused without a word.
+        openFile: async (uri, takeFocus) =>
+          (await this.#display(projectScope, uri, takeFocus, false)) !== null,
         openExternal: (uri) => void links.request(uri),
-        showMessage: (type, message) => notices.push(type === 1 ? 'error' : 'info', message),
       },
       previewEdit: (server, edit, label) => this.previewEdit(host(server), edit, label),
       changed: (server) => this.#changed(server),
@@ -540,29 +568,28 @@ export class LspClients {
   #pick(view: EditorView, actions: CodeAction[]): Promise<CodeAction | null> {
     const head = view.state.selection.main.head;
     const c = view.coordsAtPos(head);
-    return lspUi.pick({ x: c?.left ?? 0, y: c?.bottom ?? 0 }, actions);
+    return lspUi.pick({ x: c?.left ?? 0, y: c?.bottom ?? 0 }, actions, () => view.focus());
   }
 
   /** The plan, the preview and, on Apply, the edit (rename, code actions, applyEdit). */
   async previewEdit(host: EditHost, edit: WorkspaceEdit, label: string): Promise<ApplyWorkspaceEditResult> {
     const planned = await planEdit(edit, label, host);
     if (!planned.ok) {
-      const text = REFUSAL[planned.reason];
-      if (planned.reason !== 'empty') notices.push('error', text);
-      else notices.push('info', text);
+      const text = t(REFUSAL[planned.reason]);
+      notices.push(planned.reason === 'empty' ? 'info' : 'error', text);
       return { applied: false, failureReason: text };
     }
-    if (!(await lspUi.ask(planned.plan)))
-      return { applied: false, failureReason: 'The user cancelled the change.' };
+    if (!(await lspUi.ask(planned.plan))) return { applied: false, failureReason: t('lsp.msg.cancelled') };
     const r = await applyPlan(planned.plan, host, 'lsp.edit');
     if (r.refused) {
-      const text = 'A file changed since the preview, so nothing was applied. Try again.';
+      const text = t('lsp.msg.changedSince');
       notices.push('error', text);
       return { applied: false, failureReason: text };
     }
     if (r.failed.length) {
-      notices.push('error', `Not written: ${r.failed.map((f) => `${f.display} (${f.code})`).join(', ')}`);
-      return { applied: false, failureReason: 'Some files could not be written.' };
+      const files = r.failed.map((f) => `${f.display} (${f.code})`).join(', ');
+      notices.push('error', t('lsp.msg.notWritten', { files }));
+      return { applied: false, failureReason: t('lsp.msg.notWritten', { files }) };
     }
     return { applied: true };
   }
@@ -633,13 +660,16 @@ export class LspClients {
     return (await this.#resolve(scope, uri))?.target ?? null;
   }
 
-  /** Opens a file of the folder as a tab and waits for its editor (go to definition). */
-  async #display(scope: WsScope, uri: string, focus: boolean): Promise<EditorView | null> {
+  /**
+   * Opens a file of the folder as a tab and waits for its editor (go to definition). `say`: the
+   * user's own jump, which hears why a file does not open.
+   */
+  async #display(scope: WsScope, uri: string, focus: boolean, say: boolean): Promise<EditorView | null> {
     const path = uriPath(uri);
     const open = path ? bufferAt(path) : null;
     const r = await this.#resolve(scope, uri);
     if (!r) {
-      notices.push('info', 'That file is outside this folder, so it does not open here.');
+      if (say) notices.push('info', t('lsp.msg.outside'));
       return null;
     }
     openFile(r.target, null, {

@@ -5,7 +5,7 @@ import type * as pdfjsLib from 'pdfjs-dist';
 
 type Pdf = Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>;
 
-const WIDTH = 120;
+const WIDTH = 150;
 /** Pages beyond this get no thumbnail (the strip would be the cost). */
 const MAX_THUMBS = 2000;
 
