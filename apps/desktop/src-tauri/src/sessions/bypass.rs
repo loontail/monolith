@@ -24,6 +24,18 @@ fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandErro
     Ok(())
 }
 
+/// A chat that goes on in another account starts there without the opt-in (ADR 0011: it is
+/// never carried over; the user's dialog asks again).
+pub(crate) fn forget_bypass(rt: &Runtime, id: &SessionId) -> Result<(), CommandError> {
+    rt.store.setting_delete(&bypass_key(id))?;
+    Ok(())
+}
+
+/// The opt-in the chat had before a move that was taken back (the user's own, given there).
+pub(crate) fn restore_bypass(rt: &Runtime, id: &SessionId) -> Result<(), CommandError> {
+    save_bypass(rt, id, true)
+}
+
 /// Whether the sidebar shows a chat as a bypass chat: opted in, and its last pick is Bypass,
 /// in any folder.
 pub(crate) fn is_bypass_chat(store: &crate::store::StoreHandle, session: &Session) -> bool {
@@ -109,6 +121,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         assert!(!is_bypass_chat(&rt.store, &session), "opted in, but Manual");
         save_options(&rt, &id, &ChatOptions { permission_mode: Some(BYPASS_MODE.into()), ..ChatOptions::default() });

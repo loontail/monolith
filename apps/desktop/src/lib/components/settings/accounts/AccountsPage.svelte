@@ -5,7 +5,8 @@
 
 <script lang="ts">
   // Settings, AI accounts (docs/design/redesign/accounts-settings.md 2.5): the accounts in the order
-  // they were linked, and the chosen one: its sign-in, its limits, and what its organization set.
+  // they were linked, and the chosen one: its sign-in, its limits, what its organization set, and,
+  // for an organization's account, where its chats may continue.
   import { untrack } from 'svelte';
   import { labelProblem, MAX_LABEL, planText, PROGRAM, type LabelProblem } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
@@ -16,6 +17,7 @@
   import type { ProfileView } from '$lib/runtime/types';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
   import AccountMark from '../../accounts/AccountMark.svelte';
+  import ContinueRules from '../../accounts/ContinueRules.svelte';
   import LimitsCard from '../../accounts/LimitsCard.svelte';
   import { programPage } from '../../accounts/program';
   import SignInCard from '../../accounts/SignInCard.svelte';
@@ -183,6 +185,8 @@
         {/each}
       </CardList>
     {/if}
+
+    {#if view.plan?.kind === 'organization'}<ContinueRules {view} />{/if}
   {/snippet}
 
   {#snippet empty()}

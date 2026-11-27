@@ -552,12 +552,14 @@ function Resolve-DevGitToolsFolder {
 function Invoke-CapturedScript {
     # Runs a PowerShell script in a child powershell.exe with this process's environment and
     # returns ExitCode, StdOut and StdErr separately (for scripts that parse JSON output).
-    param([Parameter(Mandatory = $true)][string]$Script, [string[]]$Arguments = @(), [string]$WorkingDirectory = (Get-Location).ProviderPath)
+    # -InputText is written to its stdin before stdin closes (a stream-json control request of
+    # a spike; never a prompt into an interactive session).
+    param([Parameter(Mandatory = $true)][string]$Script, [string[]]$Arguments = @(), [string]$WorkingDirectory = (Get-Location).ProviderPath, [string]$InputText = '')
     $envMap = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
     $current = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
     foreach ($k in $current.Keys) { $envMap[[string]$k] = [string]$current[$k] }
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    return Invoke-ChildProcess -FilePath $ps -Arguments (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Script) + @($Arguments)) -Environment $envMap -WorkingDirectory $WorkingDirectory -Capture
+    return Invoke-ChildProcess -FilePath $ps -Arguments (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Script) + @($Arguments)) -Environment $envMap -WorkingDirectory $WorkingDirectory -Capture -InputText $InputText
 }
 
 function ConvertFrom-JsonOutput([string]$Text) {
@@ -619,7 +621,9 @@ function Invoke-ChildProcess {
         [string[]]$Arguments = @(),
         [Parameter(Mandatory = $true)]$Environment,
         [Parameter(Mandatory = $true)][string]$WorkingDirectory,
-        [switch]$Capture
+        [switch]$Capture,
+        # With -Capture: written to stdin before it closes.
+        [string]$InputText = ''
     )
     Initialize-NativeHelpers
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -647,6 +651,7 @@ function Invoke-ChildProcess {
     $process = [System.Diagnostics.Process]::Start($psi)
     try {
         if ($Capture) {
+            if ($InputText) { $process.StandardInput.Write($InputText) }
             $process.StandardInput.Close()
             $stdout = $process.StandardOutput.ReadToEndAsync()
             $stderr = $process.StandardError.ReadToEndAsync()

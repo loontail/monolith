@@ -68,7 +68,8 @@ export function lineageRows(
       key: `lineage:${link.sessionId}`,
       space: out.length === 0 ? 'none' : 'block',
       divider: {
-        kind: 'branched',
+        // A hand-off names its source only: none of its history is shown above it.
+        kind: link.kind === 'handOff' ? 'handedFrom' : 'branched',
         sessionId: link.sessionId,
         title: link.title,
         exists: link.exists,

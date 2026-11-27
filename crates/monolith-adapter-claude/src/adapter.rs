@@ -279,14 +279,15 @@ pub struct CliStatus {
 }
 
 /// A launch: a new conversation, or `resume` = the vendor conversation to continue, or
-/// `fork` = the parent conversation a branch's first launch forks into the chat's own
-/// (W3-12; [`fork_args`]).
+/// `fork` = the conversation a branch's or a moved chat's first launch forks into the chat's
+/// own (W3-12, accounts-settings.md 6.6; [`fork_args`]).
 #[derive(Clone, Debug)]
 pub struct LaunchRequest {
     pub start: StartSession,
     pub resume: Option<String>,
-    /// The parent's conversation id (`--resume <fork> --fork-session --session-id <own>`):
-    /// the session's own stored fork origin must name it ([`ClaudeAdapter::check_fork_source`]).
+    /// The forked conversation's id (`--resume <fork> --fork-session --session-id <own>`): the
+    /// session's pending move or its branch origin must name it
+    /// ([`ClaudeAdapter::check_fork_source`]).
     pub fork: Option<String>,
 }
 
@@ -583,26 +584,37 @@ impl ClaudeAdapter {
         )
     }
 
-    /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
-    /// a UUID that Monolith assigned with `--session-id` (the session's first vendor
-    /// conversation) or one whose transcript exists in the profile's own `projects\`
-    /// folder (the conversation a chat moved on to).
+    /// Whether `id` may be resumed for `session` in `profile` (review finding: a forged
+    /// SessionStart): a UUID that Monolith assigned with `--session-id` in this account
+    /// ([`Session::assigned_vendor`]) or one whose transcript exists in the profile's own
+    /// `projects\` folder (the conversation a chat moved on to). A conversation of the chat that
+    /// lives in another account never is, nor the one a move forks: their copies in this
+    /// account's folder are resumed only with `--fork-session` (accounts-settings.md 6.6.1;
+    /// resuming one would give the same id to two accounts).
     pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
         let Some(id) = vendor::session_id(id) else { return false };
-        let assigned = session
-            .vendor_sessions
-            .first()
-            .and_then(|v| vendor::session_id(&v.vendor_session_id))
-            .is_some_and(|first| first == id);
+        let same = |raw: &str| vendor::session_id(raw).is_some_and(|v| v == id);
+        let elsewhere =
+            session.vendor_sessions.iter().any(|v| same(&v.vendor_session_id) && session.account_of(v) != &profile.id)
+                || session
+                    .moves
+                    .iter()
+                    .any(|m| m.source_vendor_session.as_deref().is_some_and(same) && m.from != profile.id);
+        if elsewhere {
+            return false;
+        }
+        let assigned = session.profile_id == profile.id && session.assigned_vendor().is_some_and(same);
         assigned || self.account_config_dir(profile).is_some_and(|dir| vendor::has_transcript(&dir, &id))
     }
 
-    /// The newest resumable vendor conversation of `session` (see [`Self::is_resumable`]).
+    /// The newest resumable vendor conversation of `session` in its account (see
+    /// [`Self::is_resumable`]).
     pub fn resume_target(&self, session: &Session, profile: &Profile) -> Option<String> {
         session
             .vendor_sessions
             .iter()
             .rev()
+            .filter(|v| session.account_of(v) == &profile.id)
             .find(|v| self.is_resumable(session, profile, &v.vendor_session_id))
             .and_then(|v| vendor::session_id(&v.vendor_session_id))
     }
@@ -635,11 +647,11 @@ impl ClaudeAdapter {
         }
     }
 
-    /// The parent conversation a branch's first launch forks (W3-12): a conversation id
-    /// (never a path) that the session's own stored fork origin names, of this same
-    /// profile, other than `own` (the chat's own conversation), whose transcript is in the
-    /// profile's own `projects\` folder. A same-account branch copies and stages nothing
-    /// (C2); continuing in another account is W4-09's stager. Returns the canonical id.
+    /// The conversation a fork launch continues: a conversation id (never a path), other than
+    /// `own` (the chat's own conversation), whose transcript is in the profile's own
+    /// `projects\` folder, named either by the chat's pending move to this account (the copy
+    /// the move staged there, accounts-settings.md 6.6.3) or by a branch's stored fork origin of
+    /// this same profile (W3-12; a branch copies and stages nothing). Returns the canonical id.
     pub fn check_fork_source(
         &self,
         source: &str,
@@ -648,17 +660,19 @@ impl ClaudeAdapter {
         own: &str,
     ) -> Result<String, AdapterError> {
         let id = vendor::session_id(source)
-            .ok_or_else(|| AdapterError::Invalid("a branch forks a conversation id, never a path".into()))?;
-        let origin = session.fork.as_ref().filter(|f| !f.failed);
-        let named = origin.and_then(|f| vendor::session_id(&f.parent_vendor_session)).is_some_and(|p| p == id);
-        if !named {
-            return Err(AdapterError::Refused("this chat does not continue that conversation".into()));
-        }
-        if origin.is_some_and(|f| f.parent_profile != profile.id) {
-            return Err(AdapterError::Refused(
-                "a branch continues a conversation of its own account only; another account's needs its copy (W4-09)"
-                    .into(),
-            ));
+            .ok_or_else(|| AdapterError::Invalid("a fork continues a conversation id, never a path".into()))?;
+        let same = |raw: &str| vendor::session_id(raw).is_some_and(|v| v == id);
+        let moved = session
+            .pending_move()
+            .is_some_and(|m| m.to == profile.id && m.source_vendor_session.as_deref().is_some_and(same));
+        if !moved {
+            let origin = session.pending_fork();
+            if !origin.is_some_and(|f| same(&f.parent_vendor_session)) {
+                return Err(AdapterError::Refused("this chat does not continue that conversation".into()));
+            }
+            if origin.is_some_and(|f| f.parent_profile != profile.id) {
+                return Err(AdapterError::Refused("a branch continues a conversation of its own account only".into()));
+            }
         }
         if id == own {
             return Err(AdapterError::Invalid("a chat cannot fork its own conversation".into()));
@@ -791,8 +805,9 @@ impl ClaudeAdapter {
                 (id.clone(), id)
             }
         };
-        // A branch's first launch (W3-12): the parent conversation it forks into `vendor_id`.
-        // Only the chat's own id is locked: the parent's process may keep running.
+        // A fork launch: the conversation it forks into `vendor_id` (a branch's parent, W3-12, or
+        // a moved chat's copy, 6.6.3). Only the chat's own id is locked: the parent's process may
+        // keep running.
         let fork = match &req.fork {
             Some(source) => Some(self.check_fork_source(source, &start.session, &profile, &vendor_id)?),
             None => None,
@@ -999,7 +1014,7 @@ pub(crate) struct Prepared {
     /// The canonical conversation id (the lock key).
     pub vendor_id: String,
     pub resumed: bool,
-    /// A branch's first launch: the parent conversation forked into `vendor_id` (W3-12).
+    /// A fork launch: the conversation forked into `vendor_id` (W3-12, 6.6.3).
     pub fork: Option<String>,
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
@@ -1021,7 +1036,7 @@ pub(crate) struct Prepared {
 
 impl Prepared {
     /// `--disallowedTools <rules>` (variadic, so another flag follows), `--plugin-dir`,
-    /// `--settings`, then `--session-id <uuid>`, `--resume <target>`, or a branch's
+    /// `--settings`, then `--session-id <uuid>`, `--resume <target>`, or a fork's
     /// [`fork_args`].
     pub(crate) fn session_args(&self) -> Vec<String> {
         let mut args = self.generated.disallowed_tools_args();
@@ -1031,7 +1046,7 @@ impl Prepared {
     }
 }
 
-/// Where a launch's conversation comes from: a branch's [`fork_args`], `--resume <target>`,
+/// Where a launch's conversation comes from: a fork's [`fork_args`], `--resume <target>`,
 /// or `--session-id <target>` for a new conversation.
 fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<String> {
     match fork {
@@ -1041,8 +1056,8 @@ fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<Str
     }
 }
 
-/// A branch's first launch (W3-12): the parent conversation resumed into a new one that
-/// keeps the id Monolith assigned. `--resume` and `--fork-session` are documented
+/// A fork launch (a branch's first, W3-12; a moved chat's first in its new account, 6.6.3): the
+/// conversation resumed into a new one that keeps the id Monolith assigned. `--resume` and `--fork-session` are documented
 /// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG, profiles.md F3).
 // shape: that the CLI's init then reports `own` (and never `source`) is V2's to confirm; the
 // init guard (structured/init.rs) stops a process that kept `source` and adopts any other id.
@@ -1318,6 +1333,7 @@ mod tests {
                 archived: false,
                 started_identity: None,
                 fork: None,
+                moves: Vec::new(),
             },
             profile: Profile {
                 id: ProfileId::new("ab12cd34"),

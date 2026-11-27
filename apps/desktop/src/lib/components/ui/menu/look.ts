@@ -16,7 +16,7 @@ export const menuPanel =
  * click lights nothing until one of them comes; the row of a submenu that is open stays lit.
  */
 export const menuRow = tv({
-  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
   variants: {
     tall: { true: 'py-2' },
     /** In a context menu: one size for every area. */

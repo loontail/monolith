@@ -465,6 +465,7 @@ mod tests {
                     vendor_session_id: "0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10".into(),
                     transcript_path: None,
                     started_at: Timestamp(1),
+                    profile_id: None,
                 }],
                 title: format!("Chat {id}"),
                 status: SessionStatus::Idle,
@@ -473,6 +474,7 @@ mod tests {
                 archived: false,
                 started_identity: None,
                 fork: None,
+                moves: Vec::new(),
             };
             db.upsert_session(&session).unwrap();
             session

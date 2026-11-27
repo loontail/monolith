@@ -67,6 +67,7 @@ export function mockView(
     loginTerminal: null,
     pendingIdentity: null,
     plan: null,
+    continueTo: [],
     ...extra,
   };
 }
