@@ -66,9 +66,30 @@
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
 
-  // A picture has its Diff only where a repository holds it (2.5): the project's checkouts are read.
+  // A picture has its Diff only where a repository holds it (2.5): the deepest one, also in a folder
+  // outside the project's (2.9), asked for each time the tab shows; a checkout the project lists
+  // answers at once.
   let picture = $derived(doc !== null && doc.untitled === null && isPicture(doc.name, doc.stat));
-  let held = $derived(picture && doc !== null && git.checkoutOf(tab.projectId, doc.path) !== null);
+  let located = $state(false);
+  $effect(() => {
+    const target = tab.target;
+    if (!visible || !picture || !target) return;
+    let live = true;
+    untrack(() => git.locate(target)).then(
+      (at) => {
+        if (live) located = at.kind === 'found';
+      },
+      () => {
+        // Not known: what the project lists decides.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  });
+  let held = $derived(
+    picture && doc !== null && (located || git.checkoutOf(tab.projectId, doc.path) !== null),
+  );
   let view = $derived.by(() => {
     if (!doc) return null;
     if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };

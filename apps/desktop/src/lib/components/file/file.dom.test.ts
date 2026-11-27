@@ -334,23 +334,37 @@ describe('a picture’s chips', () => {
     return picks.map((c) => c.textContent?.trim() ?? '');
   };
 
-  it('are Preview and Diff where a repository holds it, and none elsewhere', async () => {
-    useGitApi(fakeGitApi({ gitRepos: () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] })) }));
-    await git.rescan('p1');
+  const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
+  const shown = async (): Promise<string[]> => {
     const { tab } = await tabOf('shots/chart.png', false);
     mountOf(FileTab, { tab, visible: true });
     await settle();
-    expect(await chips()).toEqual(['Preview', 'Diff']);
+    await settle();
+    const seen = await chips();
     await cleanup();
     layout.forceClose(layout.tabs.map((t) => t.id));
+    return seen;
+  };
 
-    useGitApi(fakeGitApi({ gitRepos: () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] })) }));
+  it('are Preview and Diff where a repository holds it, and none elsewhere', async () => {
+    const listed = () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] }));
+    useGitApi(fakeGitApi({ gitRepos: listed, gitLocate: nowhere }));
     await git.rescan('p1');
-    const other = await tabOf('shots/chart.png', false);
-    mountOf(FileTab, { tab: other.tab, visible: true });
-    await settle();
-    await settle();
-    expect(await chips()).toEqual([]);
+    expect(await shown()).toEqual(['Preview', 'Diff']);
+
+    const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
+    useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: nowhere }));
+    await git.rescan('p1');
+    expect(await shown()).toEqual([]);
+  });
+
+  it('are Preview and Diff in a repository the project does not list', async () => {
+    // A folder added to the chat, or a picked picture: the deepest repository holds it.
+    const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
+    const found = (_root: string, path: string) => gitOk({ kind: 'found' as const, repo: 'elsewhere', path });
+    useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: found }));
+    await git.rescan('p1');
+    expect(await shown()).toEqual(['Preview', 'Diff']);
   });
 });
 
