@@ -155,7 +155,6 @@
           ]
         : []),
       ...(tables.createdBy ? [{ key: 'viewer.fact.writtenBy' as const, value: tables.createdBy }] : []),
-      { key: 'viewer.fact.format', value: String(tables.format).toUpperCase() },
     ]);
   });
 

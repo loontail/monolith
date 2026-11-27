@@ -38,7 +38,7 @@
     defaultApp
       ? [
           {
-            label: t('paths.menu.defaultApp'),
+            label: t('file.do.openDefault'),
             onclick: () => void openWith(props.root, props.target.path, 'default'),
           },
         ]

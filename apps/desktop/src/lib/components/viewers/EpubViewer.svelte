@@ -21,7 +21,6 @@
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
-  import BarValue from './BarValue.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -157,15 +156,18 @@
 {#if problem}
   <PreviewProblem {...props} code={problem} />
 {:else if available && !available.available}
-  <EmptyState
-    scale="page"
-    text={available.reason === 'notBuilt'
-      ? t('frame.unavailable.notBuilt')
-      : t('frame.unavailable.noHandler')}
-    actions={[
-      { label: t('paths.menu.defaultApp'), onclick: () => void openWith(root, target.path, 'default') },
-    ]}
-  />
+  <div class="flex h-full min-h-0 flex-col" data-epub-viewer="unavailable">
+    <EmptyState
+      scale="page"
+      text={available.reason === 'notBuilt'
+        ? t('frame.unavailable.notBuilt')
+        : t('frame.unavailable.noHandler')}
+      actions={[
+        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
+      ]}
+      data-viewer-unavailable={available.reason}
+    />
+  </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer={book ? status : 'loading'}>
     <div class="relative flex min-h-0 flex-1">
@@ -229,7 +231,6 @@
             disabled={chapter === 0}
             onclick={() => go(chapter - 1)}
           />
-          <BarValue>{t('preview.epub.position', { n: chapter + 1, total: book.chapters.length })}</BarValue>
           <IconButton
             size="sm"
             icon={ChevronRight}

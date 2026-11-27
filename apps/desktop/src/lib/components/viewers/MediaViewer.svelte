@@ -63,7 +63,7 @@
       scale="page"
       text={unsure ? t('preview.media.unsupported') : t('preview.media.failed')}
       actions={[
-        { label: t('paths.menu.defaultApp'), onclick: () => void openWith(root, target.path, 'default') },
+        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
       ]}
     />
   {:else}

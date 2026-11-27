@@ -198,7 +198,6 @@
         ? [{ key: 'viewer.fact.points' as const, value: facts.points.toLocaleString('en') }]
         : []),
       { key: 'viewer.fact.units', value: known ? unitText(unit) : t('model3d.unitsUnknown') },
-      { key: 'viewer.fact.format', value: facts.format.toUpperCase() },
     ]);
   });
 
@@ -212,7 +211,7 @@
 
   /** The one thing to do where the model is not drawn: its own app. */
   let away = $derived({
-    label: t('paths.menu.defaultApp'),
+    label: t('file.do.openDefault'),
     onclick: () => void openWith(root, target.path, 'default'),
   });
 

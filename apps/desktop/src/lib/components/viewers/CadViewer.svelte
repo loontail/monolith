@@ -1,7 +1,8 @@
 <script lang="ts">
   // STEP, IGES and BREP (W5-04; files-editor.md 2.11; L12, U5): drawing them needs a CAD kernel, and
   // the free one is LGPL, so Monolith has none. A centred block says so and offers, on a click, the
-  // user's own FreeCAD when one is installed, the default app, Explorer, or the file's bytes.
+  // user's own FreeCAD when one is installed, Explorer, or the file's bytes (the default app is the
+  // file popover's).
   import { EmptyState, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { CadStatus } from '$lib/ipc/bindings';
@@ -44,11 +45,7 @@
         ]
       : []),
     {
-      label: t('paths.menu.defaultApp'),
-      onclick: () => void openWith(props.root, props.target.path, 'default'),
-    },
-    {
-      label: t('paths.menu.explorer'),
+      label: t('file.do.reveal'),
       onclick: () => void openWith(props.root, props.target.path, 'explorer'),
     },
     { label: t('preview.external.bytes'), onclick: () => (bytes = true) },

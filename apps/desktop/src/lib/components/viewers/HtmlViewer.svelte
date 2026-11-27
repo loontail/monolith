@@ -113,7 +113,7 @@
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
       actions={[
-        { label: t('paths.menu.defaultApp'), onclick: () => void openWith(root, target.path, 'default') },
+        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
       ]}
       data-viewer-unavailable={available.reason}
     />

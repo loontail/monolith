@@ -52,7 +52,6 @@ export const documents = area(
     'preview.epub.chapter': 'Part {n}',
     'preview.epub.previous': 'Previous part',
     'preview.epub.next': 'Next part',
-    'preview.epub.position': '{n} of {total}',
     'preview.epub.note': 'Scripts and remote addresses are left out',
 
     'preview.notebook.in': 'In [{n}]',

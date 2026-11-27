@@ -27,13 +27,13 @@
     ...(defaultApp
       ? [
           {
-            label: t('paths.menu.defaultApp'),
+            label: t('file.do.openDefault'),
             onclick: () => void openWith(props.root, props.target.path, 'default'),
           },
         ]
       : []),
     {
-      label: t('paths.menu.explorer'),
+      label: t('file.do.reveal'),
       onclick: () => void openWith(props.root, props.target.path, 'explorer'),
     },
     { label: t('preview.external.bytes'), onclick: () => (bytes = true) },
