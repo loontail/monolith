@@ -409,6 +409,39 @@ export const scenes = {
       same('a long path', await parts(), [whole, cut]);
     },
   ),
+  // A blank tab beside the chat in a small window: the servers' projects give way, every port stays
+  // whole (a pick list's label is cut only after what follows it).
+  'browser-list-narrow': checked(
+    'browser-list-narrow',
+    'ref,open:done,split,tabs:git=atlas+chat+browser',
+    async (page, { resize }) => {
+      await resize(1032, 700);
+      await page.locator('[data-browser-list] [data-pick-row]').nth(1).waitFor();
+      await pause(page, 300);
+      const widths = await page.locator('[data-browser-list] [data-pick-row]').evaluateAll((rows) =>
+        rows.flatMap((row) =>
+          [...row.querySelectorAll('span')]
+            .filter(
+              (s) => s.children.length === 0 && /^(localhost:\d+|atlas|billing-api)$/u.test(s.textContent),
+            )
+            .map((s) => {
+              const copy = s.cloneNode(true);
+              copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+              document.body.append(copy);
+              const whole = copy.getBoundingClientRect().width;
+              copy.remove();
+              return [s.textContent, s.getBoundingClientRect().width >= whole - 0.01];
+            }),
+        ),
+      );
+      same('whole', widths, [
+        ['localhost:5173', true],
+        ['atlas', true],
+        ['localhost:8080', true],
+        ['billing-api', false],
+      ]);
+    },
+  ),
   // More over a live page: it is a hole, and Larger makes the page grow while the menu stays.
   'browser-holes': checked(
     'browser-holes',

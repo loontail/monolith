@@ -66,15 +66,20 @@
   <!-- With a second line 54 high (Search). -->
   <span class="grid min-w-0 flex-1 gap-[3px]">
     <span class="flex min-w-0 gap-1">
-      <!-- What comes after the label gives way first. -->
-      <span class={cn('min-w-0 shrink truncate', mono && 'font-mono text-code')} use:fullText>
+      <!--
+        What comes after the label gives way first, all of it: it has no width of its own but the
+        room the label leaves, so the label is cut only once that is none.
+      -->
+      <span class={cn('min-w-0 truncate', mono && 'font-mono text-code')} use:fullText>
         {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
               {part.text}
             </span>{:else}{part.text}{/if}{/each}
       </span>
-      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{hint}</span>{/if}
-      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>{detail}</span>{/if}
-      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{path}</span>{/if}
+      {#if hint || detail || path}<span class="flex min-w-0 flex-1 gap-1 overflow-hidden">
+          {#if hint}<span class="min-w-0 truncate text-faint" use:fullText>{hint}</span>{/if}
+          {#if detail}<span class="min-w-0 truncate text-muted" use:fullText>{detail}</span>{/if}
+          {#if path}<span class="min-w-0 truncate text-faint" use:fullText>{path}</span>{/if}
+        </span>{/if}
     </span>
     {#if typeof sub === 'string'}
       <span class="truncate text-label text-muted" use:fullText>{sub}</span>
