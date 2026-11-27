@@ -39,7 +39,9 @@ export interface ChatActionsDeps {
    * in `projectId`.
    */
   leave(id: SessionId, projectId: string | null): void;
-  notify(kind: NoticeKind, text: string, options?: NoticeOptions): void;
+  /** Pushes a notice; its id dismisses it again. */
+  notify(kind: NoticeKind, text: string, options?: NoticeOptions): number;
+  dismissNotice(id: number): void;
   t(key: MessageKey, params?: Params): string;
   /** Branch (W3-12): `sessions.branch`. */
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
@@ -83,6 +85,10 @@ export class ChatActionsStore {
   branchingId = $state<SessionId | null>(null);
 
   readonly #d: ChatActionsDeps;
+  /** The "Archived" notice of each chat, while its Undo may still bring the chat back. */
+  // A plain map: nothing reads it reactively.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #archivedNotices = new Map<SessionId, number>();
 
   constructor(deps: ChatActionsDeps) {
     this.#d = deps;
@@ -175,12 +181,14 @@ export class ChatActionsStore {
       const projectId = this.#d.chat(id)?.session.projectId ?? null;
       this.#d.patchChat(id, { archived: true });
       this.#leave(id, projectId);
-      this.#d.notify('info', this.#d.t('lifecycle.archived', { title }), {
+      this.#dropNotice(id);
+      const notice = this.#d.notify('info', this.#d.t('lifecycle.archived', { title }), {
         action: {
           label: this.#d.t('ui.undo'),
           run: () => void this.unarchive(id, true),
         },
       });
+      this.#archivedNotices.set(id, notice);
       return true;
     } finally {
       this.#mark(id, false);
@@ -198,12 +206,21 @@ export class ChatActionsStore {
         return false;
       }
       this.#d.patchChat(id, { archived: false });
+      this.#dropNotice(id);
       const projectId = this.#d.chat(id)?.session.projectId;
       if (open && projectId) this.#d.openChat(id, projectId);
       return true;
     } finally {
       this.#mark(id, false);
     }
+  }
+
+  /** An "Archived" notice whose Undo no longer has a chat to bring back goes. */
+  #dropNotice(id: SessionId): void {
+    const notice = this.#archivedNotices.get(id);
+    if (notice === undefined) return;
+    this.#archivedNotices.delete(id);
+    this.#d.dismissNotice(notice);
   }
 
   /** Only where the chat was the open one New chat follows it into its project. */
@@ -265,6 +282,7 @@ export class ChatActionsStore {
       return false;
     }
     this.deleting = null;
+    this.#dropNotice(prompt.id);
     this.#leave(prompt.id, projectId);
     this.#d.removeChat(prompt.id);
     this.#d.forgetLive(prompt.id);

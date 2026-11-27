@@ -322,6 +322,7 @@ export const chatActions = new ChatActionsStore({
     layout.dropChat(id);
   },
   notify: (kind, text, options) => notices.push(kind, text, options),
+  dismissNotice: (id) => notices.dismiss(id),
   t: i18n.t,
   branch: (request) => sessions.branch(request),
   openChat: (id, projectId) => ui.openChat(id, projectId),

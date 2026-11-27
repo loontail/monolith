@@ -72,6 +72,7 @@ function setup(opts: { open?: string | null } = {}) {
   const rt = { available: true, sessions } as unknown as Runtime;
   const sent: string[] = [];
   const notices: Notice[] = [];
+  const dismissed: number[] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
   const deps: ChatActionsDeps = {
@@ -91,7 +92,8 @@ function setup(opts: { open?: string | null } = {}) {
     cancelQueued: vi.fn(async () => ok(null)),
     openChatId: () => (opts.open === undefined ? 's1' : opts.open),
     leave: (id, projectId) => void left.push([id, projectId]),
-    notify: (kind, text, options) => void notices.push({ kind, text, options }),
+    notify: (kind, text, options) => notices.push({ kind, text, options }),
+    dismissNotice: (n) => void dismissed.push(n),
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
     branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
       request.onBranched?.('s9');
@@ -100,7 +102,7 @@ function setup(opts: { open?: string | null } = {}) {
     openChat: (id, projectId) => void opened.push([id, projectId]),
   };
   const store = new ChatActionsStore(deps);
-  return { store, deps, sessions, chats, live, sent, notices, left, opened };
+  return { store, deps, sessions, chats, live, sent, notices, dismissed, left, opened };
 }
 
 /** A turn runs in the chat. */
@@ -298,6 +300,19 @@ describe('Export and Delete', () => {
     expect(left).toEqual([['s1', 'proj']]);
     expect(deps.forgetLive).toHaveBeenCalledWith('s1');
     expect(notices.at(-1)?.text).toContain('lifecycle.deleted');
+  });
+
+  it('the "Archived" notice goes when its chat comes back or is deleted: its Undo has nothing left', async () => {
+    const { store, notices, dismissed } = setup();
+    await store.archive('s1');
+    const first = notices.length;
+    await store.unarchive('s1');
+    expect(dismissed).toEqual([first]);
+    await store.archive('s1');
+    const second = notices.length;
+    store.askDelete('s1');
+    expect(await store.confirmDelete()).toBe(true);
+    expect(dismissed).toEqual([first, second]);
   });
 });
 
