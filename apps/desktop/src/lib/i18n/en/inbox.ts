@@ -33,7 +33,6 @@ export const inbox = area(['inbox.'], {
 
   // "Stop all".
   'inbox.stopAll.title': 'Stop all running work?',
-  'inbox.stopAll.keepsCommands': 'its turn cannot stop without ending its background commands',
   'inbox.stopAll.busy': 'the chat is busy with another request',
   'inbox.stopAll.gone': 'the chat is not open any more',
 });

@@ -688,9 +688,8 @@ export class SessionsStore {
   /**
    * "Stop all" in the Inbox, on its click: per chat the interrupt of its turn when one runs, then
    * the Stop of each agent listed, children before their parents. Background commands, watchers
-   * and schedules run on: a turn whose interrupt would end them (a process without
-   * `perTaskStopAffordance`) is not interrupted and counts as refused. A turn or a task that ended
-   * meanwhile counts as stopped.
+   * and schedules run on: every process declares `perTaskStopAffordance`, so the interrupt ends
+   * only the turn. A turn or a task that ended meanwhile counts as stopped.
    */
   async stopAllRunning(
     targets: readonly { chatId: SessionId; turn: boolean; taskIds: readonly string[] }[],
@@ -709,13 +708,7 @@ export class SessionsStore {
         continue;
       }
       if (target.turn && session.working) {
-        if (this.activity.confirmFor(session, 'interrupt') !== null)
-          refused({
-            kind: 'refused',
-            code: 'keepsCommands',
-            message: 'Its turn cannot stop without ending its background commands.',
-          });
-        else if (await this.#interruptNow(session)) out.sent += 1;
+        if (await this.#interruptNow(session)) out.sent += 1;
         else
           refused(
             session.actionError ?? {

@@ -328,17 +328,4 @@ describe('"Stop all"', () => {
     // It was the last row: the one before it takes the focus.
     expect(document.activeElement?.getAttribute('data-inbox-agent')).toBe('a1');
   });
-
-  it('keeps a turn whose interrupt would end its background commands, and says so', async () => {
-    const ids = await inbox();
-    const live = sessions.get(ids.agents);
-    if (!live) throw new Error('no chat');
-    live.parts.activity.perTaskStop = false;
-    await click('[data-inbox-stop-all]');
-    await click('[data-stop-all-confirm]');
-    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1', `interrupt:${ids.turn}`]);
-    expect(text('[data-stop-all-failed]')).toBe(
-      '1 of 4 did not stop: its turn cannot stop without ending its background commands',
-    );
-  });
 });

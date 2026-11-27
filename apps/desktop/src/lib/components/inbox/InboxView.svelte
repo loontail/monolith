@@ -97,7 +97,6 @@
 
   /** Reasons this window gives itself, in the words of the question. */
   const REASONS: Readonly<Record<string, MessageKey>> = {
-    keepsCommands: 'inbox.stopAll.keepsCommands',
     busy: 'inbox.stopAll.busy',
     notAttached: 'inbox.stopAll.gone',
   };
