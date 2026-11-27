@@ -151,6 +151,19 @@ const FIXTURE = (): SessionEvent[] => [
     source: 'monolith',
     code: 'chatEvicted',
   }),
+  // Restarts the conversation tells of as lines of its own: not lines here.
+  ev('notification', {
+    message: 'Claude Code restarts with the changed tools.',
+    level: 'notice',
+    source: 'monolith',
+    code: 'toolsRestart',
+  }),
+  ev('notification', {
+    message: 'Restarting this chat: Bypass permissions was turned on.',
+    level: 'notice',
+    source: 'monolith',
+    code: 'bypassRestart',
+  }),
   ev('processExited', { exitCode: 3 }),
   ev('processStarted', { cliVersion: '2.1.330', resumed: true }),
   // Read in the new process: a line again.

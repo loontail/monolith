@@ -6,6 +6,7 @@
 import type { ChatEvent } from '$lib/chat/events';
 import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
 import { modelName } from '$lib/chat/models';
+import { inConversation } from '$lib/chat/timeline.svelte';
 import type { Tone } from '$lib/components/ui';
 import { isEffort } from '$lib/chat/models';
 import { baseName, hookTime, seconds, share, type Translate } from './format';
@@ -336,6 +337,8 @@ export class LogProjector {
           this.#add(e, 'session', 'attention', (t) => t('ctx.log.evicted'));
           break;
         }
+        // A restart the conversation tells of: its Stopped and Started lines are here.
+        if (inConversation(e.code)) break;
         const text = firstLine(e.message) || e.code || '';
         if (text) this.#add(e, 'notice', e.level === 'warning' ? 'attention' : 'muted', () => text);
         break;
