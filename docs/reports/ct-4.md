@@ -69,7 +69,7 @@ Checks: `cargo test` adapter-claude 396, store 56 (+1 ignored), core, desktop `-
 
 ## Review step 3: main with every dependency landed
 
-Main d7d296c merged, then bde6a18 (AI-3, no conflicts, bindings unchanged): CT-3, AS-2 and now FE-3 are on main, with CH-1, CH-2, CH-4, AS-3, AI-2, BR-4, GT-4, FE-4 and GP-4 since the last merge. FE-3 has no code after the tip this branch held (334d813), only its merges with main, so nothing of this package waited for it. **CT-1 (`task/ct-1` 04456ed) is still not on main**: this branch carries it, and its conflicts with CH-1, CH-2 and CH-4, which step 2 left to `task/ct-1`, are resolved here.
+Main d7d296c merged, then bde6a18 (AI-3, no conflicts, bindings unchanged) and f96311e (CH-3): CT-3, AS-2 and now FE-3 are on main, with CH-1, CH-2, CH-4, AS-3, AI-2, BR-4, GT-4, FE-4 and GP-4 since the last merge. FE-3 has no code after the tip this branch held (334d813), only its merges with main, so nothing of this package waited for it. **CT-1 (`task/ct-1` 04456ed) is still not on main**: this branch carries it, and its conflicts with CH-1, CH-2 and CH-4, which step 2 left to `task/ct-1`, are resolved here.
 
 Resolved (36 conflicts):
 
@@ -85,6 +85,15 @@ Resolved (36 conflicts):
 - **Docs**: chat-structured.md CH-4 §25 and CT-1 §26; settings.md no longer names `components/settings/hosted/` (gone: every section is drawn).
 
 Checks after d7d296c: bindings regenerated. `cargo test` core, store, workspace, adapter-claude, fake-claude, desktop: 1,481 passed; `runtime-tests` all 29 binaries, 203 passed. `pnpm -C apps/desktop test`: 3,024 tests, 249 files; the two LSP end-to-end tests that failed ran against a stale `fake-lsp.exe` of this slot and passed (21 of 21) after `cargo build -p fake-lsp`. After bde6a18: `cargo check --workspace --tests` clean, `cargo test` core, store, desktop 791 passed, svelte-check 0 problems, `pnpm -C apps/desktop test` 3,047 and the viewers' 93 passed. `node --test scripts/*.test.mjs` 79 passed. `check.ps1 -Fast`: 8 PASS after each merge. Scenes over Vite (port 1640, `--launch`): `ref:stools`, `ref-light:stools` and the 56 `stools-*` captures, then `ref:ctx`, `ref:ctxu`, `ref:chd`, `chat-menu`, `trust-dialog`, `ctx-compact`, `ctx-usage`, `ctx-demo`, `ctx-signin`, `ctx-own-setup`; looked at against `screens/{dark,light}/stools.png`: as in step 2 (rows by name, Lucide's ellipsis), no text under 12 px.
+
+Then main f96311e (CH-3, 18 conflicts), CT-1 against CH-3:
+
+- **What is left of the context**: CH-3's composer figure (`chat/dock/ContextLeft`) and CT-1's Usage bar read one figure now. `contextLeft(used, window, autoCompactAt)` (`lib/chat/usage.ts`) is the share left of the auto-compact threshold, else of the window (null without either); `CONTEXT_LOW` (0.2) is where the chat shows it and the bar turns amber; `ContextLeft` takes the panel's `contextUse` (the newer of the context report and the last turn), so both say the same. CH-3's `contextFill` and `ContextFill` were not taken: nothing else used them. Tests: the share, the bar's tone at the same point, the chat's figure only at 20 % or less and not while compacting, and that it asks the runtime nothing.
+- CH-3 renamed the default mode "Ask first": CT-1's Session group and Log tests read it.
+- Stay deleted: the composer's `slots.ts` (CH-3 deleted it, CT-1 had emptied it), the extension chip's and choices' tests (`extensions/choices.test.ts`, `extensions.test.ts`, of CT-1's removed tab), the Session popover's test (`composer.test.ts` keeps CH-3's Send and Stop, `/` list and pressed Stop), the ring's `usage.*` words and the old Extensions tab's `extensions.*` words. The `cli.*` words had no user on either side, so the settings area lost its `cli.` prefix.
+- `c5.test.ts` scans CH-3's dock and composer beside CT-1's Context tabs (53 at least); the accounts' C5 test takes CH-3's `RefusalNotice`. `rules.test.ts`: neither the composer's `PromptBox` (CH-3) nor the library's components (CT-4) are left among the focus exceptions. Mocks: `context` with CH-3's lifecycle comment. `composer.mjs` is CH-3's. Docs: chat-structured.md §17 keeps CT-1's `view_reads` line and CH-3's figure; extensions.md's UI is CT-1's. `ui-debt.json`: what both sides left (5).
+
+Checks after f96311e: `cargo check --workspace --tests` clean, bindings unchanged; `cargo test` adapter-claude, desktop and runtime-tests: 38 binaries, 1,318 passed; `pnpm -C apps/desktop test` 3,076 and the viewers' 93 passed; `check.ps1 -Fast` 8 PASS (after prettier over the three files of the merge). Scenes over Vite (port 1640): `ref:stools`, `stools-add-server`, `stools-menu`, `composer-split-context` and `composer-360-context` (both checked: the figure reads 12%), `ctx-usage-high`, `ref:ctxu`.
 
 ## Deviations
 
