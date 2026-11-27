@@ -14,7 +14,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
-  import { stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
+  import { chatCommands, stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
   import BypassDialog from '../bypass/BypassDialog.svelte';
   import EffortMenu from '../composer/EffortMenu.svelte';
   import ModelMenu from '../composer/ModelMenu.svelte';
@@ -101,9 +101,7 @@
 
   let mentions = $derived(chatMentions(session.id));
   let commands = $derived({
-    items: session.init?.commands ?? [],
-    hidden: session.parts.extensions.loaded?.terminalCommands ?? [],
-    skills: session.parts.extensions.loaded?.skills ?? [],
+    ...chatCommands(session),
     loading: session.state === 'starting' && (session.init?.commands.length ?? 0) === 0,
   });
   let queued = $derived(session.timeline.queued.findLast((item) => item.itemId !== null && !item.pending));

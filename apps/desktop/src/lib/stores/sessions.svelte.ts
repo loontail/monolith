@@ -18,6 +18,7 @@ import {
   type ChatEvent,
   type ChatState,
   type ScheduledJob,
+  type SlashCommand,
 } from '$lib/chat/events';
 import type { RevealTarget } from '$lib/chat/reveal';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
@@ -180,6 +181,25 @@ export class LiveSession {
   get working(): boolean {
     return this.running && (this.state === 'working' || this.state === 'needsYou');
   }
+}
+
+/** What a chat's `/` list offers (chat.md 2.11). */
+export interface ChatCommands {
+  items: readonly SlashCommand[];
+  /** Those that need a terminal: never listed. */
+  hidden: readonly string[];
+  /** Init's skills: a bare name among them is the project's. */
+  skills: readonly string[];
+}
+
+/** The commands the chat's CLI said it has, with those it said need a terminal, and its skills. */
+export function chatCommands(session: LiveSession): ChatCommands {
+  const loaded = session.parts.extensions.loaded;
+  return {
+    items: session.init?.commands ?? [],
+    hidden: loaded?.terminalCommands ?? [],
+    skills: loaded?.skills ?? [],
+  };
 }
 
 /** What the chat's Stop stops now: its turn, else the agents that run without one; null: nothing. */

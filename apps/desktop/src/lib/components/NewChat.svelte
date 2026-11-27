@@ -19,7 +19,6 @@
   import { Button, ConfirmDialog, Divider, IconButton, Notice } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { SlashCommand } from '$lib/chat/events';
   import type { ProjectId } from '$lib/ipc/client';
   import {
     accounts,
@@ -32,6 +31,7 @@
     ui,
     worktrees,
   } from '$lib/stores';
+  import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
   import DraftAccountChip from './accounts/DraftAccountChip.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
@@ -120,17 +120,19 @@
 
   // ---- The `/` list: what chats of this project and account last knew ----
 
-  let known = $derived.by((): readonly SlashCommand[] => {
-    if (!projectId || !profile) return [];
-    const id = profile.id;
+  /** The newest such chat's commands, without those that need a terminal, with its skills. */
+  let commands = $derived.by((): ChatCommands | null => {
+    if (!projectId || !profileId) return null;
+    const id = profileId;
     const chats = app.sessions
       .filter((c) => c.session.projectId === projectId && c.session.profileId === id)
       .sort((a, b) => lastActivity(b) - lastActivity(a));
     for (const chat of chats) {
-      const commands = sessions.get(chat.session.id)?.init?.commands ?? [];
-      if (commands.length > 0) return commands;
+      const live = sessions.get(chat.session.id);
+      const known = live ? chatCommands(live) : null;
+      if (known && known.items.length > 0) return known;
     }
-    return [];
+    return null;
   });
   let mentions = $derived(projectId ? projectMentions(projectId) : null);
 
@@ -266,8 +268,8 @@
         tall
         disabled={starting}
         autofocus
-        commands={known.length > 0 ? { items: known } : null}
         lists="bottom"
+        {commands}
         {mentions}
         onInput={(text) => home.editDraft(text)}
         onAttach={(added) => home.addAttachments(added)}

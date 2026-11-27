@@ -26,7 +26,7 @@ import EffortMenu from '$lib/components/composer/EffortMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
 import { sessions as appSessions } from '$lib/stores';
 import { chipView } from '$lib/stores/options.svelte';
-import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
+import { chatCommands, LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import { chat as listItem } from '$lib/testing';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
@@ -548,6 +548,21 @@ describe('Send and Stop (chat.md 2.9)', () => {
       ['a1', { taskId: 'a1', kind: 'agent', status: 'running', ambient: false, background: true } as never],
     ]);
     expect(show(ChatComposer, { session: s })).toContain('data-stop');
+  });
+});
+
+describe("a chat's `/` list (chat.md 2.11)", () => {
+  it('offers what its CLI said, without what needs a terminal, with its skills (New chat too)', () => {
+    const s = new LiveSession('s1');
+    s.init = { commands: [{ name: 'review', description: 'Review', argumentHint: null }] } as never;
+    s.parts.extensions.loaded = { terminalCommands: ['login', 'config'], skills: ['release-notes'] } as never;
+    expect(chatCommands(s)).toEqual({
+      items: [{ name: 'review', description: 'Review', argumentHint: null }],
+      hidden: ['login', 'config'],
+      skills: ['release-notes'],
+    });
+    const none = new LiveSession('s2');
+    expect(chatCommands(none)).toEqual({ items: [], hidden: [], skills: [] });
   });
 });
 
