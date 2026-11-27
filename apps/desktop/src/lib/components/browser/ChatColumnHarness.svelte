@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Tests only: a chat in the centre's column of the chat (keys/column.ts `CHAT_COLUMN`), inside the
+  // Tests only: a chat in the centre's column, as CenterArea draws it beside a page, inside the
   // tooltips the window has (beside.dom.test.ts).
   import { Tooltip } from '$lib/components/ui';
   import type { SessionListItem } from '$lib/ipc/client';

@@ -1,6 +1,6 @@
 // A page beside the chat, by its keys (docs/design/redesign/browser.md 2.9, 2.12): each column keeps
 // its own. Keys typed in the chat never reach the page, Ctrl+F there is not the page's, and nothing
-// that comes from the page, or is typed in its column, is the chat's: no Esc stops a turn, no chord
+// that comes from the page, or is typed in its column, is the chat's: no key stops a turn, no chord
 // answers a card.
 
 import type { Component } from 'svelte';
@@ -10,7 +10,6 @@ import { Page } from '$lib/browser/store.svelte';
 import { cleanup, settle, show } from '$lib/components/ui/dom';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { TabRef } from '$lib/layout/strip';
-import { chatHasKeys, CHAT_COLUMN } from '$lib/keys/column';
 import { browser, keymap, layout, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import BrowserTabView from './BrowserTabView.svelte';
@@ -171,25 +170,6 @@ describe('a page beside the chat', () => {
 });
 
 describe('the chat’s keys beside a page', () => {
-  it('are never those of a page, nor of the browser’s column', () => {
-    const box = chatColumn();
-    const bar = document.querySelector<HTMLElement>('[data-browser-bar]') as HTMLElement;
-    const at = (target: EventTarget, page = false) => {
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
-      Object.defineProperty(event, 'target', { value: target });
-      return chatHasKeys(event, { fromPage: page, beside: layout.beside });
-    };
-    expect(at(box)).toBe(true);
-    expect(at(bar)).toBe(false);
-    // The page has the keyboard: nothing in the document has it.
-    expect(at(document.body)).toBe(false);
-    expect(at(window, true)).toBe(false);
-    expect(document.querySelector(CHAT_COLUMN)).not.toBeNull();
-    // Alone on screen the chat keeps what it had.
-    expect(chatHasKeys(new KeyboardEvent('keydown'), { fromPage: false, beside: false })).toBe(true);
-    expect(chatHasKeys(new KeyboardEvent('keydown'), { fromPage: true, beside: false })).toBe(false);
-  });
-
   it('do not match a chord that came from a page, whatever it is bound to', () => {
     const allow = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true });
     const stop = new KeyboardEvent('keydown', { key: '.', code: 'Period', ctrlKey: true });
@@ -208,44 +188,49 @@ describe('the chat’s keys beside a page', () => {
   });
 });
 
-describe('the chat’s Esc beside a page', () => {
-  /** The chat on screen in its column beside the page, with a turn that runs. */
-  async function working(): Promise<{ column: HTMLElement; interrupt: MockInstance }> {
+describe('the chat’s Stop beside a page', () => {
+  /** The chat in its column beside the page, with a turn that runs; its own section and Stop. */
+  async function working(): Promise<{ chat: HTMLElement; stop: MockInstance }> {
     const live = new LiveSession('m1', (run) => run());
     live.running = true;
     live.state = 'working';
     sessions.live.set('m1', live);
     show(Column, { chat: item('m1') });
     await settle();
-    const interrupt = vi.spyOn(sessions, 'interrupt').mockResolvedValue(true);
-    return { column: document.querySelector<HTMLElement>(CHAT_COLUMN) as HTMLElement, interrupt };
+    const stop = vi.spyOn(sessions, 'stopWork').mockResolvedValue(true);
+    const chat = document.querySelector<HTMLElement>('[data-center-view="chat"] > section') as HTMLElement;
+    return { chat, stop };
   }
   afterEach(async () => {
     // The chat goes first: it shows that chat until then.
     await cleanup();
     sessions.live.delete('m1');
   });
+  const STOP = { ctrlKey: true, key: '.' } as const;
 
   it('stops nothing from the browser’s column or from the page', async () => {
-    const { interrupt } = await working();
+    const { stop } = await working();
     const more = document.querySelector<HTMLElement>(
       '[data-browser-view] [data-browser-menu]',
     ) as HTMLElement;
     more.focus();
-    key(more, 'Escape');
-    fromPage('Escape');
+    expect(key(more, 'Period', STOP).defaultPrevented).toBe(false);
+    expect(fromPage('Period', STOP).defaultPrevented).toBe(false);
     await settle();
-    expect(interrupt).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
   });
 
-  it('stops the turn from a control of the chat’s own column', async () => {
-    const { column, interrupt } = await working();
+  it('stops the turn from the chat’s own column, and never by Esc', async () => {
+    const { chat, stop } = await working();
     // What has the focus in the chat that is not a field: the list, a button of a row.
-    const control = column.appendChild(document.createElement('div'));
+    const control = chat.appendChild(document.createElement('div'));
     control.tabIndex = 0;
     control.focus();
-    expect(key(control, 'Escape').defaultPrevented).toBe(true);
+    expect(key(control, 'Escape').defaultPrevented).toBe(false);
     await settle();
-    expect(interrupt.mock.calls).toEqual([['m1']]);
+    expect(stop).not.toHaveBeenCalled();
+    expect(key(control, 'Period', STOP).defaultPrevented).toBe(true);
+    await settle();
+    expect(stop.mock.calls).toEqual([['m1']]);
   });
 });
