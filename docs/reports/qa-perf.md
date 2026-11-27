@@ -41,3 +41,19 @@ Results after the fixes, same data root: after opening every chat once, 2,994 DO
 - Chat (qa-chat): the scrolling above. Ideas from the trace: one context menu for the transcript instead of a root and trigger per row; formatters made once in `chat/format.ts`; `VirtualList` reading its own sizes instead of `scrollHeight` after a change.
 - Runtime (qa-core-a): `runtime.rs` logs "archive pass: not implemented yet" at every start, a stub line (R29 says there is no archive pass).
 - Terminal (qa-shell): the first opening resizes the new shell twice (130x8, 133x9, 130x8); a terminal reply (`ESC[5;129R`) goes to `shell_write` with the cause `key`.
+
+## Integration gate (2026-11-27)
+
+main 32c3bb3 (qa-changes) merged without conflicts (865997a), then 9a10c67 (STATUS only, bf89ae9). Nothing was uncommitted. Both sides touched `CommitBlock.svelte`: qa-changes' card anchor for the profile menu and this package's `{@attach keepsClear}` stand together, and no `data-keep-clear` is left in the code. No Rust changed here, so `bindings.ts` is main's (its test passed in cargo-test); no migration or ADR number is shared; `git grep -i` for the old product name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 10 PASS (fmt, clippy, deny, lint, svelte-check, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331); cargo-test and js-test FAIL, load flakes below |
+| `check.ps1 -Only cargo-test,js-test` | PASS both (1,230 s and 188 s) |
+
+Load flakes, recorded and not changed, on a machine shared with other builds (lint alone took 344 s):
+
+- `monolith-browser`'s live `the_browser_ends_with_a_crashed_app` (the sweep wiped 0, the folder still held), the family BP-1, BR-2, CT-3, FE-1, FE-3, GT-3 and SH-4 list. Passed alone three times out of three (15-21 s).
+- js-test: four tests over their time (`settings/sections.test.ts` load the page of general, 30 s; `files/files.dom.test.ts` walks 200 rows of 440, 60 s; `shell/search.dom.test.ts` the commands scope, 5 s; `git/dialogs/PublishDialog.dom.test.ts` a name the host has, 5 s) and two timing assertions (`browser/pane.dom.test.ts` checks the frozen picture inside its 150 ms cap; `files.dom.test.ts` "keeps the row with the focus in place" ran while the timed-out walk before it was still pressing keys). The five files passed alone three times out of three (69 tests each run).
+
+None of these is this package's code.
