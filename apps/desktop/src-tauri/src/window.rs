@@ -108,6 +108,9 @@ fn page_gone(app: &AppHandle) {
     if let Some(shells) = app.try_state::<Arc<ShellHost>>() {
         shells.views_gone();
     }
+    if let Some(git) = app.try_state::<Arc<crate::git::registry::GitView>>() {
+        crate::git::watch::page_gone(&git);
+    }
 }
 
 /// How often a page whose process ended is loaded again: a page that fails again and again would
