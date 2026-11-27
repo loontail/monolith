@@ -136,3 +136,17 @@ The first full gate on 0291fb77 failed only in `cargo-test`: `monolith_relay-…
 | `pnpm -C apps/desktop test` | 2997 and 93 passed |
 | `node --test scripts/*.test.mjs` | 79 passed |
 | Scenes over the mocks (Vite 1580) | `ref:inbox`, `ref-light:inbox`, every `inbox-*`, `needs-you-next`, `start-failed`, `side-keys`, `tray-inbox`, `window-loading`, `card-hidden`, `agents-list`, `agents-stop-all-done`, `ref:dec` and `ref-light:dec` pass. The first run met Vite re-optimizing and the gate rebuilding the viewers (blank pages); the rerun passed |
+
+## Integration on main d7d296c4
+
+`main` d7d296c4 merged (FE-3 landed). One conflict, in the header comment of `shell/start.ts`: FE-3 added the drafts that come back at the start (`drafts.reopen()` after `app.load()`), and this branch had moved the tabs' following of the lists there (`followLists`, run by the window as `$effect.pre`). The comment names both; the code merged on its own. `AppShell.svelte` keeps FE-3's `files.unsafe` alone (the untitled store is gone) beside `$effect.pre(followLists)`. `bindings.ts` merged on its own and is up to date. Neither package added a migration; FE-3's ADR 0035 is the only new one.
+
+The drafts reopen their tabs while the tabs follow the lists: `file-restored`, `file-restored-untitled`, `file-untitled` and `quit-files` show the kept text back in its tab after the merge.
+
+| What | Result |
+|---|---|
+| `scripts\check.ps1` (full) | 12 passed, 0 failed, 0 skipped |
+| `cargo test --workspace` (in the gate) | 2355 passed, `bindings_are_up_to_date` among them |
+| `pnpm -C apps/desktop test` (in the gate) | 3020 and 93 passed |
+| `node --test scripts/*.test.mjs` (in the gate) | 79 passed |
+| Scenes over a dev build (`--launch=build`) | `ref:inbox`, `ref-light:inbox`, every `inbox-*`, `needs-you-next`, `window-loading`, `start-failed`, `side-keys`, `tray-inbox`, `card-hidden`, `file-restored`, `file-restored-untitled`, `file-untitled`, `quit-files`: all get there; the only console line is the dev build's `history.replaceState` warning |
