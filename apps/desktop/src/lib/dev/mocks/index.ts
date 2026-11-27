@@ -23,7 +23,7 @@ import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { gitMockValues } from './git';
 import { MockWorld } from './world';
-import { mockFileUrls } from './workspace';
+import { mockFileUrls, seedDraft } from './workspace';
 
 export { FLAGS, MOCK_AREAS } from './areas';
 
@@ -57,6 +57,7 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
   narrow: 'the window is at its smallest (scripts/ui-snapshot.mjs sizes it)',
   bare: 'without the side bar',
   split: 'pages show beside the chat',
+  'autosave-off': 'Save automatically is off: edited files wait for Ctrl+S, their drafts hold them',
 };
 
 /** The flags with a value, `name:value`, in the order they are applied. */
@@ -121,6 +122,8 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-prs': (state) => {
     gitMockValues.prs = state;
   },
+  /** `draft:atlas/<path>`: edits of that file kept from last time; `draft:atlas/untitled`: Untitled's text. */
+  draft: (value, world) => seedDraft(world, value),
   /** `git-prompt:host`: SSH asks that of what reaches a remote; `git-publish:none`. */
   'git-prompt': (kind) => {
     gitMockValues.prompt = kind;

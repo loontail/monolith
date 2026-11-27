@@ -38,7 +38,7 @@
 <script lang="ts">
   // One file of a root, in one tab (files-editor.md 2.5): the header with its name, folder and the
   // chips of what it can show, at most one strip, and under them Preview, Edit, Diff or Blame. An
-  // unsaved new file has its own pane until it is a file (FE-3).
+  // unsaved new file (2.13) is text only: no folder and no chips until Ctrl+S gives it a place.
   import { untrack } from 'svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -52,7 +52,6 @@
   import { jumps } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { TabViewProps } from '../shell/registry';
-  import UntitledPane from '../workspace/UntitledPane.svelte';
   import FileHeader from './FileHeader.svelte';
   import FileStrip from './FileStrip.svelte';
 
@@ -67,9 +66,11 @@
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
 
-  let view = $derived(
-    doc ? fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode }) : null,
-  );
+  let view = $derived.by(() => {
+    if (!doc) return null;
+    if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };
+    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode });
+  });
   let modes = $derived(view?.modes ?? []);
   let mode = $derived(view?.mode ?? 'edit');
   let attempt = $state(0);
@@ -108,14 +109,17 @@
 
   // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
   // read, and the checkout that holds the file is kept up to date while the tab shows. The watch
-  // follows only whether the tab shows and has a Diff: a list it reads, or a new version of the
-  // file, would otherwise end it and start the next one, which reads the list again, for good.
+  // follows only whether the tab shows and has a Diff: what the reading changes in the Git state, a
+  // list it reads or a new version of the file would otherwise end it and start the next one, which
+  // reads again, for good, and the window would stop answering.
   let diff = $derived(modes.includes('diff'));
   $effect(() => {
     const project = tab.projectId;
     if (!visible || !project || !diff) return;
-    untrack(() => void git.ensure(project));
-    return git.attach(project);
+    return untrack(() => {
+      void git.ensure(project);
+      return git.attach(project);
+    });
   });
   $effect(() => {
     if (!visible || !doc || !diff) return;
@@ -151,7 +155,7 @@
         show(next);
         editorFocus.request(tab.id);
       }
-    } else if (action === 'save') void doc.buffer?.save({ format: true });
+    } else if (action === 'save') void doc.buffer?.save({ format: true, byUser: true });
     else if (action === 'jumpBack') jumps.back();
     else if (action === 'jumpForward') jumps.forward();
     else return;
@@ -161,10 +165,13 @@
 
 <svelte:window {onkeydown} />
 
-{#if tab.untitled !== undefined}
-  <UntitledPane {tab} {visible} />
-{:else if doc}
-  <div class="flex h-full min-h-0 flex-col surface-ground" data-file-tab data-file-mode={mode}>
+{#if doc}
+  <div
+    class="flex h-full min-h-0 flex-col surface-ground"
+    data-file-tab
+    data-file-mode={mode}
+    data-untitled={doc.untitled ?? undefined}
+  >
     <FileHeader {tab} {doc} {modes} {mode} {labels} controls="{id}-body" onmode={show} />
     <FileStrip {tab} {doc} {mode} />
     <div

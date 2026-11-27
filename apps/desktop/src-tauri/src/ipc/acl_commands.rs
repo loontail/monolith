@@ -185,6 +185,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    "ws_save_as",
+    "draft_put",
+    "draft_list",
+    "draft_read",
+    "draft_delete",
     // W4-05 (workspace/search.rs): quick open, find in files, replace.
     "ws_quick_open",
     "ws_search",

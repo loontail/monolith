@@ -8,7 +8,7 @@ import { chatMark, type ChatMark } from '$lib/attention/marks';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
-import { plainPlace, plainTitle } from '$lib/layout/title';
+import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
 import { app, browser, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import type { PanelId } from '$lib/stores/layout.svelte';
@@ -75,12 +75,6 @@ export function chatTitle(chat: SessionListItem | undefined): string {
   if (!chat) return '';
   const title = plainTitle(sessions.get(chat.session.id)?.title ?? chat.session.title);
   return title === '' ? i18n.t('shell.tab.new') : title;
-}
-
-/** "Untitled", then "Untitled 2"; '' for a file that has a name. */
-function untitledName(n: number | undefined): string {
-  if (n === undefined) return '';
-  return n === 1 ? i18n.t('shell.tab.untitled') : i18n.t('shell.tab.untitledMore', { n });
 }
 
 export const TABS: Readonly<Record<TabKind, TabEntry>> = {

@@ -46,7 +46,8 @@ use crate::runtime::{CommandError, Runtime};
 use crate::window::MAIN_LABEL;
 use crate::{platform, tray, window_state};
 
-/// How long the UI may take to answer a quit, or to ask about it.
+/// How long the UI may take to answer a quit, or to ask about it. The page's saves and drafts of a
+/// quit end before this (`QUIT_ANSWER_MS`, lib/workspace/store.svelte.ts).
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 /// How long a session start that is under way when the user's answer comes takes to show itself.
 const START_SHOWS: Duration = Duration::from_millis(150);

@@ -231,7 +231,8 @@ export const scenes = {
     async (page) => {
       await pause(page, 900);
       // Unsaved text, behind another tab.
-      await page.locator('[data-untitled] textarea').fill('notes');
+      await page.locator('[data-untitled] .cm-content').click();
+      await page.keyboard.type('notes');
       await page.locator('[data-tab-kind="file"]').first().click();
       await pause(page, 900);
     },

@@ -251,6 +251,27 @@ export const scenes = {
     same('chip', await page.getByRole('tab', { name: 'Merge' }).count(), 1);
     await pause(page, 300);
   }),
+  // What is typed into a conflict and not marked resolved waits in a draft (FE-3): it is there again
+  // when the file's tab shows Merge after Edit.
+  'git-conflict-kept': panel('git-conflict', async (page) => {
+    const blocks = () => page.locator('[data-git-conflict-block]').count();
+    await fileRow(page, 'panel', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    const before = await blocks();
+    await page
+      .locator('[data-git-conflict-block="0"]')
+      .getByRole('button', { name: 'Take', exact: true })
+      .first()
+      .click();
+    await pause(page, 700);
+    same('blocks after Take', await blocks(), before - 1);
+    await page.getByRole('tab', { name: 'Edit' }).click();
+    await page.locator('[data-file-mode="edit"] .cm-content').waitFor({ timeout: 10_000 });
+    await page.getByRole('tab', { name: 'Merge' }).click();
+    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    same('blocks when Merge shows again', await blocks(), before - 1);
+    await pause(page, 300);
+  }),
 
   // A diff of 20 000 lines (6.18): rows in the page, scrolling, tints as wide as the longest line.
   'git-diff-perf': tab('git-diff-big', async (page, { out }) => {

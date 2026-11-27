@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::RootId;
+use crate::ids::{ProjectId, RootId, SessionId};
 
 /// Where a root comes from (ide §4.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -242,9 +242,13 @@ pub enum FileAccess {
     ReadOnlyAttribute,
     /// The root is read-only (attachments, a picked file).
     ReadOnlyRoot,
-    /// The file changes what Claude runs (`.mcp.json`, `.claude/settings*.json`, managed
-    /// settings): it is never written here.
+    /// The machine's managed settings (by name, or in the managed-settings folder): never
+    /// written here.
     ViewOnly,
+    /// Agents read the file as they start (`.mcp.json`, `.claude/settings.json`,
+    /// `.claude/settings.local.json`): only the user's own save writes it, never autosave,
+    /// replace in files, a language server or a file operation (files-editor.md 2.13).
+    Guarded,
     /// The file is reached through a symbolic link or a junction. Writes never pass through
     /// links, so it opens read-only.
     Linked,
@@ -372,6 +376,10 @@ pub enum FsErrorCode {
     Invalid,
     /// The system call failed for another reason.
     Unavailable,
+    /// A place a file is saved to lies outside the writable folders of its project.
+    Outside,
+    /// A store of its own is full (drafts: their number or their size in all).
+    Full,
 }
 
 impl FsErrorCode {
@@ -391,6 +399,8 @@ impl FsErrorCode {
             FsErrorCode::Unsupported => "unsupported",
             FsErrorCode::Invalid => "invalid",
             FsErrorCode::Unavailable => "unavailable",
+            FsErrorCode::Outside => "outside",
+            FsErrorCode::Full => "full",
         }
     }
 }
@@ -399,6 +409,82 @@ impl std::fmt::Display for FsErrorCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
+}
+
+/// Where an unsaved new file was saved (`ws_save_as`): the root it lies in now, and its path
+/// there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct SavedAs {
+    pub root: RootInfo,
+    /// Relative to the root, with `/`.
+    pub path: String,
+    pub version: FileVersion,
+}
+
+/// Text a save does not hold yet, kept on this computer until it is saved or discarded
+/// (files-editor.md 2.13, 6.2): what `draft_put` writes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct DraftPut {
+    /// The draft this one replaces; none: a new one.
+    pub id: Option<String>,
+    pub of: DraftOf,
+    pub encoding: String,
+    pub bom: bool,
+    /// The version of the file the edits were made on (none for an unsaved new file, or a file
+    /// that was not on disk).
+    pub base_version: Option<FileVersion>,
+    pub text: String,
+}
+
+/// Whose text a draft is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct DraftOf {
+    pub project: ProjectId,
+    /// The chat whose folders the file was opened from; none: the project's.
+    pub chat: Option<SessionId>,
+    /// An unsaved new file's number (`file:untitled:<n>`); none: a file of a root.
+    pub untitled: Option<u32>,
+    /// The tab's name: a file's name, or the name an unsaved new file is suggested to get.
+    pub name: String,
+    /// The root's folder and the path in it, with `/` (none for an unsaved new file). For the
+    /// text of a conflict view, the checkout's folder and the file's path in the repository.
+    pub base: Option<String>,
+    pub path: Option<String>,
+    /// The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+    /// opens no tab, and comes back when that view opens again over the same version.
+    pub merge: bool,
+}
+
+/// One kept draft, without its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct DraftInfo {
+    /// 16 hex digits, made by the core.
+    pub id: String,
+    /// When it was written, ms since 1970.
+    pub saved_at: i64,
+    pub of: DraftOf,
+    /// The text's length in UTF-8 bytes.
+    pub bytes: u64,
+}
+
+/// A kept draft with its text (`draft_read`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub info: DraftInfo,
+    pub encoding: String,
+    pub bom: bool,
+    pub base_version: Option<FileVersion>,
+    pub text: String,
 }
 
 #[cfg(test)]
@@ -424,6 +510,8 @@ mod tests {
             FsErrorCode::Unsupported,
             FsErrorCode::Invalid,
             FsErrorCode::Unavailable,
+            FsErrorCode::Outside,
+            FsErrorCode::Full,
         ] {
             assert_eq!(serde_json::to_value(code).unwrap(), serde_json::json!(code.as_str()));
         }
@@ -436,6 +524,7 @@ mod tests {
             serde_json::json!("readOnlyAttribute")
         );
         assert_eq!(serde_json::to_value(FileAccess::ViewOnly).unwrap(), serde_json::json!("viewOnly"));
+        assert_eq!(serde_json::to_value(FileAccess::Guarded).unwrap(), serde_json::json!("guarded"));
         let enc = SaveEncoding { encoding: "UTF-8".into(), bom: true };
         assert_eq!(serde_json::to_value(&enc).unwrap(), serde_json::json!({"encoding": "UTF-8", "bom": true}));
     }

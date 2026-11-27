@@ -9,7 +9,7 @@ import { workspace } from './index';
 /** Picked files by their path (this run only). */
 const picked = new Map<string, RootInfo>();
 
-/** The root of a picked file, while this run lasts. */
+/** The root of a picked file, while this run lasts; null for any other target. */
 export function pickedRoot(target: TabTarget): RootInfo | null {
   return target.path === '' ? (picked.get(target.base.toLowerCase()) ?? null) : null;
 }

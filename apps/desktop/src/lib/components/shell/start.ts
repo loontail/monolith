@@ -1,9 +1,10 @@
-// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
-// and the chats that still run after a reload. Reads only.
+// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards,
+// the chats that still run after a reload, and the unsaved text kept from last time. Reads only.
 
 import { gitProfiles } from '$lib/git-profiles';
 import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
+import { drafts } from '$lib/workspace/files';
 
 /**
  * The window has its tabs: as they were left, or New chat alone when the core did not say which chats
@@ -38,6 +39,8 @@ export async function start(): Promise<void> {
   quitFlow.listen();
   void keymap.load();
   await app.load();
+  // The edits no save held come back in their tabs (files-editor.md 2.13).
+  void drafts.reopen();
   // Search finds the Git profiles, and the Git views know whose commits are the user's.
   void gitProfiles.ensure();
   // Notification clicks open their chat or card from now on.

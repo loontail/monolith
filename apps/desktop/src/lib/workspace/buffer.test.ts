@@ -93,8 +93,8 @@ const TAB: TabRef = {
 };
 
 async function open(chats: ChatLike[] = []) {
-  const autosave = new Autosave();
-  autosave.enabled = false;
+  // On, as the user has it, but its timers never fire: each test saves when it means to.
+  const autosave = new Autosave({ set: () => 0, clear: () => undefined });
   const store = new FilesStore({ chats: () => chats }, autosave);
   const doc = store.open(TAB);
   if (!doc) throw new Error('no doc');
@@ -248,7 +248,7 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
     await loadDoc(doc, store);
     const buffer = doc.buffer as Buffer;
     buffer.apply({ changes: { from: 0, insert: '// mine\r\n' }, userEvent: 'input' });
-    expect(store.unsafe).toBe(1);
+    expect(doc.isDirty).toBe(true);
     return { store, doc, buffer };
   }
 

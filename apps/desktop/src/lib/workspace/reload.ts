@@ -7,6 +7,7 @@
 // line. The reload is one transaction, `userEvent: "reload.external"`, not in the undo
 // history; the EOL map is rebuilt from the new text.
 
+import { isolateHistory } from '@codemirror/commands';
 import { diff } from '@codemirror/merge';
 import {
   type ChangeSpec,
@@ -52,15 +53,19 @@ function at(doc: Text, where: { line: number; col: number }): number {
 export function planReload(
   state: EditorState,
   text: string,
-  options: { topLine?: number; fallbackEol?: EolKind; edit?: boolean } = {},
+  options: { topLine?: number; fallbackEol?: EolKind; edit?: boolean; restore?: boolean } = {},
 ): ReloadPlan {
   const old = state.doc.toString();
   const fresh = normalize(text);
   // An edit (Compare's result) maps the breaks through its changes instead of re-reading them.
   const eols = options.edit ? [] : [setEols.of(eolMapOf(text, options.fallbackEol))];
+  // A draft that comes back (`restore`) is an edit of the user's: one step of the history, with
+  // the draft's own breaks.
   const annotations = options.edit
     ? [Transaction.userEvent.of('input.compare')]
-    : [Transaction.userEvent.of(RELOAD_EVENT), Transaction.addToHistory.of(false)];
+    : options.restore
+      ? [Transaction.userEvent.of('input.restore'), isolateHistory.of('full')]
+      : [Transaction.userEvent.of(RELOAD_EVENT), Transaction.addToHistory.of(false)];
   if (old === fresh) return { spec: { effects: eols, annotations }, crude: false, changed: [] };
   const changes = diff(old, fresh, RELOAD_DIFF);
   const span = changes.reduce((sum, c) => sum + (c.toA - c.fromA), 0);

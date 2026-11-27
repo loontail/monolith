@@ -152,15 +152,15 @@ fn a_read_only_file_asks_first() {
 fn view_only_files_refuse_every_write_in_rust() {
     let c = corpus();
     let r = &c.root.id;
-    for (rel, body) in [
-        (".mcp.json", "{}"),
-        (".claude/settings.json", "{}"),
-        (".claude/settings.local.json", "{}"),
-        ("pkg/.mcp.json", "{}"),
-        ("managed-settings.json", "{}"),
+    for (rel, body, access) in [
+        (".mcp.json", "{}", FileAccess::Guarded),
+        (".claude/settings.json", "{}", FileAccess::Guarded),
+        (".claude/settings.local.json", "{}", FileAccess::Guarded),
+        ("pkg/.mcp.json", "{}", FileAccess::Guarded),
+        ("managed-settings.json", "{}", FileAccess::ViewOnly),
     ] {
         write(&c.proj.join(rel), body);
-        assert_eq!(c.ws.access(r, rel), Ok(FileAccess::ViewOnly), "{rel}");
+        assert_eq!(c.ws.access(r, rel), Ok(access), "{rel}");
         let f = read(&c.ws, r, rel);
         assert_eq!(save(&c.ws, r, rel, "{\"x\":1}", &f), Err(FsErrorCode::Denied), "{rel}");
         assert_eq!(std::fs::read_to_string(c.proj.join(rel)).unwrap(), body, "{rel}");
@@ -195,6 +195,126 @@ fn view_only_files_refuse_every_write_in_rust() {
     let p = read(&c.ws, &managed.id, "policy.json");
     assert_eq!(save(&c.ws, &managed.id, "policy.json", "{\"a\":1}", &p), Err(FsErrorCode::Denied));
     assert_eq!(c.ws.create(&managed.id, "new.json", false), Err(FsErrorCode::Denied));
+}
+
+/// The user's own save of a guarded file (`guarded_ok`): over the version that was read, and
+/// nothing more. Managed settings stay closed to it.
+fn own(
+    c: &common::Corpus,
+    r: &RootId,
+    rel: &str,
+    text: &str,
+    from: Option<&FileVersion>,
+) -> Result<FileVersion, FsErrorCode> {
+    c.ws.save_text(r, rel, text, &utf8(), from, false, true)
+}
+
+#[test]
+fn a_guarded_file_changes_only_by_the_users_own_save() {
+    let c = corpus();
+    let r = &c.root.id;
+    for rel in [".mcp.json", ".claude/settings.json", ".claude/settings.local.json", "pkg/.mcp.json"] {
+        write(&c.proj.join(rel), "{}");
+        let f = read(&c.ws, r, rel);
+        // Autosave, replace in files and a language server's edit: not without the flag.
+        assert_eq!(
+            c.ws.save_text(r, rel, "{\"a\":1}", &utf8(), Some(&f.version), false, false),
+            Err(FsErrorCode::Denied)
+        );
+        let v = own(&c, r, rel, "{\"a\":1}", Some(&f.version)).unwrap();
+        assert_eq!(std::fs::read_to_string(c.proj.join(rel)).unwrap(), "{\"a\":1}", "{rel}");
+        // Still version-checked: a change on disk is a conflict.
+        assert_eq!(own(&c, r, rel, "{\"b\":2}", Some(&f.version)), Err(FsErrorCode::Conflict), "{rel}");
+        own(&c, r, rel, "{\"b\":2}", Some(&v)).unwrap();
+        assert_eq!(c.ws.access(r, rel), Ok(FileAccess::Guarded), "{rel}");
+    }
+    // Never created, moved to, copied over or deleted, flag or not.
+    assert_eq!(own(&c, r, "new/.mcp.json", "{}", None), Err(FsErrorCode::Denied));
+    assert!(!c.proj.join("new").join(".mcp.json").exists());
+    let gone = read(&c.ws, r, ".mcp.json");
+    std::fs::remove_file(c.proj.join(".mcp.json")).unwrap();
+    assert_eq!(own(&c, r, ".mcp.json", "{}", Some(&gone.version)), Err(FsErrorCode::Conflict));
+    assert!(!c.proj.join(".mcp.json").exists(), "a guarded file that went is not made again");
+    assert_eq!(c.ws.copy(r, "ok.txt", ".claude/settings.json"), Err(FsErrorCode::Denied));
+    assert_eq!(c.ws.trash(r, &[".claude/settings.local.json".into()], 0), Err(FsErrorCode::Denied));
+    // Managed settings, by name or by folder, never.
+    write(&c.proj.join("managed-settings.json"), "{}");
+    let m = read(&c.ws, r, "managed-settings.json");
+    assert_eq!(own(&c, r, "managed-settings.json", "{\"x\":1}", Some(&m.version)), Err(FsErrorCode::Denied));
+    write(&c.base.join("managed").join(".mcp.json"), "{}");
+    let tree =
+        c.ws.add_root(RootSpec {
+            kind: RootKind::AddedDir,
+            path: c.base.join("managed"),
+            scope: c.scope.clone(),
+            read_only: false,
+        })
+        .unwrap();
+    assert_eq!(c.ws.access(&tree.id, ".mcp.json"), Ok(FileAccess::ViewOnly));
+    let t = read(&c.ws, &tree.id, ".mcp.json");
+    assert_eq!(own(&c, &tree.id, ".mcp.json", "{\"x\":1}", Some(&t.version)), Err(FsErrorCode::Denied));
+    assert_eq!(std::fs::read_to_string(c.base.join("managed").join(".mcp.json")).unwrap(), "{}");
+}
+
+#[test]
+fn save_as_writes_only_into_a_writable_folder_of_the_scope() {
+    let c = corpus();
+    let enc = utf8();
+    // A new file, in a folder the dialog's place names.
+    let (root, rel, v) = c.ws.save_as(&c.scope, &c.proj.join("src").join("new.rs"), "fn n() {}\n", &enc).unwrap();
+    assert_eq!((root.id.clone(), rel.as_str()), (c.root.id.clone(), "src/new.rs"));
+    assert_eq!(std::fs::read_to_string(c.proj.join("src").join("new.rs")).unwrap(), "fn n() {}\n");
+    assert_eq!(read(&c.ws, &root.id, "src/new.rs").version.tag, v.tag);
+    // Over an existing file: the dialog asked; it is replaced.
+    c.ws.save_as(&c.scope, &c.proj.join("ok.txt"), "replaced\n", &enc).unwrap();
+    assert_eq!(std::fs::read_to_string(c.proj.join("ok.txt")).unwrap(), "replaced\n");
+    // Outside every root, in another scope's root, in the data root: `outside`, nothing written.
+    for place in [c.outside.join("x.txt"), c.home.join("drafts").join("x.json"), c.proj.clone()] {
+        assert_eq!(
+            c.ws.save_as(&c.scope, &place, "x", &enc).map(|_| ()),
+            Err(FsErrorCode::Outside),
+            "{}",
+            place.display()
+        );
+    }
+    assert_eq!(c.ws.save_as("chat:other", &c.proj.join("other.txt"), "x", &enc).map(|_| ()), Err(FsErrorCode::Outside));
+    assert!(!c.outside.join("x.txt").exists() && !c.proj.join("other.txt").exists());
+    // A read-only root of the scope is no place either.
+    let ro = c.base.join("ro");
+    std::fs::create_dir_all(&ro).unwrap();
+    c.ws.add_root(RootSpec { kind: RootKind::AddedDir, path: ro.clone(), scope: c.scope.clone(), read_only: true })
+        .unwrap();
+    assert_eq!(c.ws.save_as(&c.scope, &ro.join("x.txt"), "x", &enc).map(|_| ()), Err(FsErrorCode::Outside));
+    // Onto a guarded or protected name, into a link: refused as any save.
+    for rel in [".mcp.json", ".claude/settings.json", ".credentials.json"] {
+        assert_eq!(
+            c.ws.save_as(&c.scope, &c.proj.join(rel), "{}", &enc).map(|_| ()),
+            Err(FsErrorCode::Denied),
+            "{rel}"
+        );
+    }
+    assert!(!c.proj.join(".mcp.json").exists());
+    assert_eq!(std::fs::read_to_string(c.proj.join(".credentials.json")).unwrap(), SECRET);
+    mklink_j(&c.proj.join("jout"), &c.outside);
+    assert_eq!(
+        c.ws.save_as(&c.scope, &c.proj.join("jout").join("y.txt"), "x", &enc).map(|_| ()),
+        Err(FsErrorCode::Denied)
+    );
+    assert!(!c.outside.join("y.txt").exists());
+    // A folder of that name, and a folder that is not there.
+    assert_eq!(c.ws.save_as(&c.scope, &c.proj.join("src"), "x", &enc).map(|_| ()), Err(FsErrorCode::Invalid));
+    assert!(c.ws.save_as(&c.scope, &c.proj.join("nope").join("x.txt"), "x", &enc).is_err());
+    // The deepest root that holds the place is the one it is saved in.
+    let nested =
+        c.ws.add_root(RootSpec {
+            kind: RootKind::ChatCwd,
+            path: c.proj.join("src"),
+            scope: c.scope.clone(),
+            read_only: false,
+        })
+        .unwrap();
+    let (root, rel, _) = c.ws.save_as(&c.scope, &c.proj.join("src").join("deep.rs"), "x", &enc).unwrap();
+    assert_eq!((root.id, rel.as_str()), (nested.id, "deep.rs"));
 }
 
 #[test]

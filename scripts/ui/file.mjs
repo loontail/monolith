@@ -14,6 +14,8 @@ const FILE = {
 const SESSION = 'crates/runtime/src/session.rs';
 const at = (path) => `ref,open:working,tabs:git=atlas+file=atlas/${path}`;
 const FLAGS = at(SESSION);
+/** An unsaved new file of the project (the + menu's New file). */
+const UNTITLED = "ref,open:working,tabs:git=atlas+untitled=atlas";
 
 /** The text of the file on screen, once it is there. */
 const editor = async (page) => {
@@ -185,6 +187,105 @@ export const scenes = {
     await editor(page);
     await strip('linked')(page);
   }),
+  // Unsaved files, saving and drafts (files-editor.md 2.13, FE-3).
+  "file-untitled": mock(UNTITLED, async (page) => {
+    await editor(page);
+    await type(page, "Notes for the resize work");
+    await page.locator("[data-tab-dirty]").waitFor();
+    if (await page.locator('[data-file-tab] [data-measure="chips"]').count())
+      throw new Error("an unsaved new file has chips");
+    if (await page.locator('[data-file-tab] [data-measure="file-folder"]').count())
+      throw new Error("an unsaved new file has a folder");
+    await page.locator("[data-file-name]").click();
+    await page.locator('[data-file-popover="facts"]').waitFor();
+    if (await page.locator("[data-file-path], [data-do]").count())
+      throw new Error("the popover of an unsaved new file has path rows");
+    await pause(page, 300);
+  }),
+  // Ctrl+S: the dialog's place (the mocks take the suggested name) is a file of the project now.
+  "file-untitled-saved": mock(UNTITLED, async (page) => {
+    await editor(page);
+    await type(page, "Notes for the resize work");
+    await page.keyboard.press("Control+KeyS");
+    await page
+      .locator('[data-file-tab] [data-measure="chips"]')
+      .waitFor({ timeout: 10_000 });
+    const name = (await page.locator("[data-file-name]").innerText()).trim();
+    if (name !== "Untitled.txt") throw new Error(`the saved file is "${name}"`);
+    await page.locator("[data-tab-dirty]").waitFor({ state: "detached" });
+    await pause(page, 300);
+  }),
+  // The + menu's New file: what is typed goes into its text without a click, and Ctrl+S keeps the
+  // file it became in Edit (a Markdown file opens in Preview) with the caret.
+  "file-untitled-new": mock("ref,open:working,tabs:git=atlas,plus:file", async (page) => {
+    await pause(page, 700);
+    await page.keyboard.type("notes.md");
+    await page.locator("[data-pick-row]", { hasText: "New file" }).click();
+    await editor(page);
+    await page.keyboard.type("# Plan for the resize work");
+    await page.locator("[data-tab-dirty]").waitFor();
+    await page.keyboard.press("Control+KeyS");
+    await page
+      .locator('[data-file-tab] [data-measure="chips"]')
+      .waitFor({ timeout: 10_000 });
+    const mode = await page.locator("[data-file-tab]").getAttribute("data-file-mode");
+    if (mode !== "edit") throw new Error(`the saved file shows ${mode}`);
+    await page.locator("[data-tab-dirty]").waitFor({ state: "detached" });
+    await page.keyboard.type("\n\nResize first.");
+    await page.locator("[data-tab-dirty]").waitFor();
+    await pause(page, 300);
+  }),
+  "file-untitled-outside": mock(`${UNTITLED},save-as-outside`, async (page) => {
+    await editor(page);
+    await type(page, "Notes for the resize work");
+    await page.keyboard.press("Control+KeyS");
+    await page
+      .locator('[data-overlay="notice"]', { hasText: "Choose a place in the project." })
+      .waitFor();
+    await page.locator("[data-tab-dirty]").waitFor();
+    await pause(page, 300);
+  }),
+  // Closing a file that does not save itself asks (autosave off).
+  "file-unsaved-close": mock(`${FLAGS},autosave-off`, async (page) => {
+    await editor(page);
+    await type(page, "\n// mine");
+    await pause(page, 1500);
+    // The close mark stands where the unsaved dot does, on hover.
+    const tab = page.locator("[data-tab-dirty]");
+    await tab.hover();
+    await tab.locator("[data-tab-close]").click();
+    await page.locator("[data-unsaved]").waitFor();
+    await pause(page, 300);
+  }),
+  // Edits from last time: over the file as it is, or as a conflict when it changed meanwhile.
+  "file-restored": mock(`${FLAGS},draft:atlas/${SESSION}`, async (page) => {
+    await toDrawn(page);
+    await strip("restored")(page);
+    await page.locator("[data-tab-dirty]").waitFor();
+  }),
+  "file-restored-conflict": mock(
+    `${FLAGS},draft:atlas/${SESSION},draft-stale`,
+    async (page) => {
+      await editor(page);
+      await strip("changed")(page);
+    },
+  ),
+  "file-restored-untitled": mock(
+    "ref,open:working,tabs:git=atlas,draft:atlas/untitled",
+    async (page) => {
+      await page.locator('[data-tab-id="file:untitled:1"]').click();
+      await editor(page);
+      const text = await page
+        .locator("[data-file-tab] .cm-content")
+        .first()
+        .innerText();
+      if (!text.includes("Notes from last time."))
+        throw new Error(`the unsaved new file reads "${text}"`);
+      if (await page.locator("[data-file-strip]").count())
+        throw new Error("an unsaved new file came back with a strip");
+    },
+  ),
+
   // Leaving the text saves what was typed: Diff and Blame show the file as it is on disk.
   'file-leave-edit': mock(FLAGS, async (page) => {
     await editor(page);
