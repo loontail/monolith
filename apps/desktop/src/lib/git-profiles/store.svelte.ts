@@ -117,6 +117,16 @@ export class GitProfilesStore {
     );
   }
 
+  /** The list could not be read, and nothing of it is known. */
+  get listFailed(): boolean {
+    return this.failed !== null && this.profiles.length === 0;
+  }
+
+  /** The list is read: the profile a repository names can be shown (`chipFace`'s `listed`). */
+  get listed(): boolean {
+    return this.loaded && !this.listFailed;
+  }
+
   /** Git itself is not installed: hosts and keys cannot be used. */
   get gitMissing(): boolean {
     return this.tools !== null && !this.tools.git?.usable;
@@ -142,7 +152,7 @@ export class GitProfilesStore {
       });
     }
     this.#ensured ??= this.reload().then(() => {
-      if (this.failed && this.profiles.length === 0) this.#ensured = null;
+      if (this.listFailed) this.#ensured = null;
     });
     return this.#ensured;
   }

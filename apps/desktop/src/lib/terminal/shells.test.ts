@@ -11,6 +11,7 @@ import { InputGate, isProtocolReply } from './input';
 import { placeName, shownTitle, tabName } from './names';
 import { osc52Text } from './osc52';
 import { ShellPanelStore, type PanelDeps, type StartCommand } from './panel.svelte';
+import { openSetup, type SetupCalls } from './setup';
 import type { ShellCommand, ShellHandle, ShellInfo, ShellKind, ShellPort, ShellsView } from './shells';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -490,6 +491,60 @@ describe('the terminal panel', () => {
     await Promise.all([opening, panel.openStarted('Setup, atlas', setupCommand('sh-9'))]);
     expect(panel.tabs.map((tab) => tab.label)).toEqual(['Setup, atlas']);
     expect(fake.port.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a new worktree’s setup once, and Restart is the shell again where it ran', async () => {
+    const fake = fakePort(VIEW);
+    let shown = false;
+    const panel = panelWith(fake, { shown: () => shown, show: () => (shown = true) });
+    const cwd = 'C:\\src\\atlas\\.monolith\\worktrees\\w1';
+    const calls = {
+      setup: vi.fn<SetupCalls['setup']>(async () =>
+        ok({ ...runningShell('sh-9', 'windowsPowerShell'), cwd }),
+      ),
+      again: vi.fn<SetupCalls['again']>(async (shell) => ok({ ...shell, shellId: 'sh-10' })),
+    };
+    const opening = openSetup(panel, 'w1', 'Setup, atlas', calls);
+    // What the panel does once it is on screen.
+    await Promise.all([panel.opened(), opening]);
+    expect(calls.setup).toHaveBeenCalledWith('w1', panel.size, ...CHANNELS);
+    expect(panel.tabs.map((tab) => [tab.label, tab.state])).toEqual([['Setup, atlas', 'running']]);
+    expect(panel.wantsFocus).toBe(false);
+    const id = panel.activeTab ?? '';
+    panel.markExited(id, 1);
+    await panel.restart(id);
+    // The command ran once: the same shell starts again in the worktree, as a plain terminal.
+    expect(calls.setup).toHaveBeenCalledTimes(1);
+    expect(calls.again).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'windowsPowerShell', cwd }),
+      panel.size,
+      ...CHANNELS,
+    );
+    expect(panel.tab(id)).toMatchObject({ shellId: 'sh-10', state: 'running' });
+    expect(fake.port.open).not.toHaveBeenCalled();
+    expect(fake.writes).toEqual([]);
+  });
+
+  it('asks for a setup again only when it did not start', async () => {
+    const fake = fakePort(VIEW);
+    const panel = panelWith(fake);
+    const calls = {
+      setup: vi
+        .fn<SetupCalls['setup']>()
+        .mockResolvedValueOnce({
+          status: 'error',
+          error: { kind: 'refused', code: 'trustRequired', message: 'trustRequired' },
+        })
+        .mockResolvedValueOnce(ok(runningShell('sh-9', 'cmd'))),
+      again: vi.fn<SetupCalls['again']>(),
+    };
+    await openSetup(panel, 'w1', 'Setup, atlas', calls);
+    const id = panel.activeTab ?? '';
+    expect(panel.tab(id)).toMatchObject({ state: 'failed', error: 'trustRequired' });
+    await panel.restart(id);
+    expect(calls.setup).toHaveBeenCalledTimes(2);
+    expect(calls.again).not.toHaveBeenCalled();
+    expect(panel.tab(id)?.state).toBe('running');
   });
 
   it('keeps the terminal the user types in on screen while another starts beside it', async () => {

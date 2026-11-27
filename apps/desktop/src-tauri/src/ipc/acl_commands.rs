@@ -28,6 +28,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_trust_revoke",
     "project_remove",
     "project_running",
+    // ---- New worktrees of a project (worktree_setup.rs) ----
+    "project_worktree_get",
+    "project_worktree_set",
+    "shell_open_setup",
     // ---- Folders and dialogs (ipc/folders.rs) ----
     "open_logs_folder",
     "open_data_folder",

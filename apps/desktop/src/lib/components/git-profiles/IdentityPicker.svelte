@@ -18,14 +18,19 @@
 
   let open = $state(false);
   let identity = $derived(gitProfiles.identityOf(repo));
-  let face = $derived(chipFace(identity, gitProfiles.profiles));
+  let face = $derived(chipFace(identity, gitProfiles.profiles, gitProfiles.listed));
   let writing = $derived(gitProfiles.writing.has(repo.id));
   let menu = $derived(
-    menuRows(identity, gitProfiles.profiles, {
-      changed: t('gitProfiles.picker.changed'),
-      notWritten: t('gitProfiles.picker.notWritten'),
-      signIn: (host) => t('gitProfiles.picker.signIn', { host }),
-    }),
+    menuRows(
+      identity,
+      gitProfiles.profiles,
+      {
+        changed: t('gitProfiles.picker.changed'),
+        notWritten: t('gitProfiles.picker.notWritten'),
+        signIn: (host) => t('gitProfiles.picker.signIn', { host }),
+      },
+      gitProfiles.listed,
+    ),
   );
   let label = $derived(
     face.kind === 'profile'
@@ -36,8 +41,13 @@
           ? t('gitProfiles.picker.choose')
           : '',
   );
-  /** A write runs in the repository, or who commits there is not read yet. */
-  let off = $derived(repo.running.length > 0 || face.kind === 'unknown');
+  /**
+   * Who commits there, or the profile it names, is on its way. Where the list of profiles failed the
+   * chip opens on the failure and its Try again.
+   */
+  let waiting = $derived(face.kind === 'unknown' && !(identity !== null && gitProfiles.listFailed));
+  /** A write runs in the repository, or it waits. */
+  let off = $derived(repo.running.length > 0 || waiting);
 
   // A failure's "Choose" opens it.
   $effect(() => {
@@ -74,7 +84,7 @@
         aria-label={face.kind === 'none' || face.kind === 'unknown'
           ? label || t('gitProfiles.picker.head')
           : t('gitProfiles.picker.label', { label })}
-        aria-busy={face.kind === 'unknown' ? 'true' : undefined}
+        aria-busy={waiting ? 'true' : undefined}
         data-identity-picker={face.kind}
         data-measure="identity-chip"
       >
@@ -103,7 +113,7 @@
     alignOffset={8}
     label={t('gitProfiles.picker.head')}
   >
-    {#if gitProfiles.failed && gitProfiles.profiles.length === 0}
+    {#if gitProfiles.listFailed}
       <Menu.Failed text={t('gitProfiles.notRead')} onretry={() => void gitProfiles.reload()} />
     {:else}
       <ProfileMenu
