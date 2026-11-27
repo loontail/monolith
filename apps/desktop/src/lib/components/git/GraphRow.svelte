@@ -14,6 +14,9 @@
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import GraphCell from './GraphCell.svelte';
 
+  /** Names a pill's tooltip lists at most. */
+  const LISTED = 12;
+
   interface Props {
     id: string;
     commit: GraphCommit | null;
@@ -45,7 +48,12 @@
   const t = i18n.t;
 
   let first = $derived(tips[0]);
-  let names = $derived(tips.map((tip) => visibleText(tip.name)).join('\n'));
+  /** The tooltip of a pill of several: their names one a line, the first of them when there are many. */
+  let names = $derived.by(() => {
+    const listed = tips.slice(0, LISTED).map((tip) => visibleText(tip.name));
+    if (tips.length > LISTED) listed.push(t('git.ref.more', { count: tips.length - LISTED }));
+    return listed.join('\n');
+  });
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
@@ -72,7 +80,7 @@
     )}
   >
     {#if first}
-      <Tip text={tips.length > 1 ? names : ''}>
+      <Tip text={tips.length > 1 ? names : ''} lines>
         {#snippet children({ props })}
           <RefPill
             {...props}
