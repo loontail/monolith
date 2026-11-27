@@ -9,7 +9,7 @@ import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
-import { ChatTimeline, NoticeItem, TextItem, type ToolItem } from '$lib/chat/timeline.svelte';
+import { ChatTimeline, FailedItem, NoticeItem, TextItem, type ToolItem } from '$lib/chat/timeline.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import LiveLine from './LiveLine.svelte';
 import StepRow from './StepRow.svelte';
@@ -214,6 +214,32 @@ describe('lines and the foot', () => {
     expect(line(new NoticeItem('n3', 'refusal', ''), 'refusal')).toBe('The model declined to answer');
   });
 
+  it('a failed turn offers Try again only when a message of the user’s began it', () => {
+    const item = new FailedItem('turn:1', 1, null, {
+      cause: 'overloaded',
+      subtype: 'error_during_execution',
+      message: 'Overloaded',
+      limit: null,
+      reason: null,
+      details: '',
+    });
+    const line = (asked: boolean) =>
+      render(TurnLineRow, {
+        props: {
+          line: { kind: 'failed', item },
+          account: 'Main',
+          model: 'opus',
+          movedTo: null,
+          act: noop,
+          asked,
+        },
+      }).body;
+    expect(line(true)).toContain('data-line-action="retry"');
+    // A wakeup, a cron or an agent's end began it: there is nothing of the user's to send again.
+    expect(line(false)).not.toContain('data-line-action');
+    expect(textOf(line(false))).toContain('Claude is busy');
+  });
+
   it('a withdrawn answer is a line that opens to it', () => {
     const item = new TextItem('t:m1:0', null, 1);
     item.text = "I can't help";
@@ -230,6 +256,8 @@ describe('lines and the foot', () => {
     expect(html).toContain('data-copy-answer');
     expect(html).toContain('aria-label="Copy answer"');
     expect(html).not.toContain('data-changed-files');
+    // It stands there, not only under the pointer (H19).
+    expect(html).not.toMatch(/opacity-0|group-hover/u);
   });
 
   it('a work line opens on a click and says whether it is open', () => {

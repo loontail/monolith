@@ -14,8 +14,9 @@ export interface SettingsView {
   focus: SettingsFocus | null;
 }
 
-/** Search's scopes (shell.md 2.9). */
-export type SearchScope = 'all' | 'chats' | 'files' | 'commands' | 'settings';
+/** Search's scopes (shell.md 2.9), in their order. */
+export const SEARCH_SCOPES = ['all', 'chats', 'files', 'commands', 'settings'] as const;
+export type SearchScope = (typeof SEARCH_SCOPES)[number];
 export interface SearchView {
   open: boolean;
   query: string;
@@ -129,6 +130,17 @@ export class UiStore {
   openSearch(query = '', scope: SearchScope = 'all'): void {
     this.closePlus();
     this.search = { open: true, query, scope };
+  }
+
+  /** What Search looks in: a `>` in front means the commands. */
+  get searchScope(): SearchScope {
+    return this.search.query.startsWith('>') ? 'commands' : this.search.scope;
+  }
+
+  /** A scope of Search is picked; a `>` in front would be another one. */
+  setSearchScope(scope: SearchScope): void {
+    this.search.scope = scope;
+    if (this.search.query.startsWith('>')) this.search.query = this.search.query.slice(1).trimStart();
   }
 
   closeSearch(): void {

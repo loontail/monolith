@@ -1,12 +1,15 @@
 <script lang="ts">
-  // "Changed files" of a turn: one opens what the chat changed in it, several are a list. The numbers
-  // are the turn's own patches. A file that is gone says so and opens nothing.
+  // "Changed files" of a turn (chat.md 2.6): one file opens its tab in Diff against the last commit,
+  // several are a list that opens each the same way. Where git shows no change of a file (no
+  // repository, committed since) it opens in Edit at the first line the turn changed (the line its
+  // patch numbers, else the one that holds what it wrote). The numbers are the turn's own patches. A
+  // file that is gone says so and opens nothing.
   import { Button, Menu, StatusLetter } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { baseName, relativePath } from '$lib/chat/tools';
-  import type { TurnFile } from '$lib/chat/turnFiles';
+  import { firstAdded, firstLine, type TurnFile } from '$lib/chat/turnFiles';
+  import { hasDiff } from '$lib/workspace/gitFile.svelte';
   import type { Resolved } from '$lib/workspace/links';
-  import { openChatDiff } from '$lib/workspace/open';
   import { chatPaths } from '../paths';
 
   let { files }: { files: readonly TurnFile[] } = $props();
@@ -26,18 +29,27 @@
     return found;
   }
 
-  function show(file: TurnFile, at: Resolved | null | undefined): void {
-    if (paths && at && !at.isDir) openChatDiff(paths.chatId, at);
-    else if (paths && at === undefined) void find().then((now) => show(file, now.get(file.key) ?? null));
+  async function show(file: TurnFile, known: Resolved | null | undefined): Promise<void> {
+    const at = known === undefined ? ((await find()).get(file.key) ?? null) : known;
+    if (!paths || !at || at.isDir) return;
+    if (await hasDiff(at.root, at.target.path)) {
+      paths.open(at, null, { mode: 'diff', keep: true });
+      return;
+    }
+    const line = firstLine(file);
+    paths.open(at, line, { mode: 'edit', keep: true, find: line === null ? firstAdded(file) : null });
   }
 
   async function one(file: TurnFile): Promise<void> {
     asking = true;
-    const at = (await find()).get(file.key) ?? null;
-    asking = false;
-    if (at) show(file, at);
-    // It is gone: the list says so.
-    else open = true;
+    try {
+      const at = (await find()).get(file.key) ?? null;
+      if (at) await show(file, at);
+      // It is gone: the list says so.
+      else open = true;
+    } finally {
+      asking = false;
+    }
   }
 
   const folder = (file: TurnFile): string => {
@@ -78,9 +90,9 @@
     <Menu.Content width={330} maxPicks={10}>
       {#each files as file (file.key)}
         {@const gone = found.get(file.key) === null}
-        <Menu.Item disabled={gone} onselect={() => show(file, found.get(file.key))}>
+        <Menu.Item disabled={gone} onselect={() => void show(file, found.get(file.key))}>
           <span class="flex min-w-0 items-center gap-2.5">
-            <StatusLetter status={gone ? 'D' : file.status} />
+            <StatusLetter status={gone ? 'D' : file.created ? 'A' : 'M'} />
             <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
               <span class="min-w-0 truncate">{baseName(file.path)}</span>
               <span class="min-w-0 shrink-[999] truncate text-label text-faint">

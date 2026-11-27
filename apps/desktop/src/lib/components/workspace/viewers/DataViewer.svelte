@@ -22,7 +22,7 @@
   const t = i18n.t;
   const PAGE = 500;
 
-  let tab = $derived(targetId('preview', target));
+  let tab = $derived(targetId('file', target));
   let tables = $state.raw<DataTables | null>(null);
   let problem = $state<string | null>(null);
   let current = $state(0);

@@ -15,12 +15,11 @@ export interface PanelTabProps {
 /** Props of the earlier views of a project. */
 export interface ProjectViewProps {
   projectId: ProjectId;
-  /** The chat in view, if any (its worktree is the default folder, its files are marked). */
+  /** The chat in view, if any (its worktree is the default folder). */
   chat: SessionListItem | undefined;
 }
 
 class PanelViews {
-  changes = $state<'chat' | 'git'>('git');
   files = $state<'tree' | 'search' | 'problems'>('tree');
 }
 

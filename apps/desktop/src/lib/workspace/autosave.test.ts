@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ChatLike, editedFiles, normPath, writesInFlight } from './agents';
+import { type ChatLike, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 
 const FILE = 'C:\\proj\\src\\main.rs';
@@ -8,7 +8,6 @@ const FILE = 'C:\\proj\\src\\main.rs';
 function chat(phase: 'running' | 'done' | null, card = false, working = true): ChatLike {
   return {
     id: 'c1',
-    title: 'Fix the parser',
     working,
     items:
       phase === null
@@ -30,7 +29,6 @@ function chat(phase: 'running' | 'done' | null, card = false, working = true): C
           },
         ]
       : [],
-    edits: phase === 'done' ? [{ input: { file_path: FILE }, startedAt: 5 }] : [],
   };
 }
 
@@ -59,17 +57,6 @@ describe('agents writing a file (W3-14, L11)', () => {
       ],
     };
     expect(writesInFlight([nested]).has(normPath(FILE))).toBe(true);
-  });
-
-  it('names the chat that edited a file last', () => {
-    const other: ChatLike = {
-      ...chat('done'),
-      id: 'c2',
-      title: 'Later',
-      edits: [{ input: { file_path: FILE }, startedAt: 9 }],
-    };
-    const map = editedFiles([chat('done'), other]);
-    expect(map.get(normPath(FILE))).toEqual({ chatId: 'c2', title: 'Later', at: 9 });
   });
 });
 

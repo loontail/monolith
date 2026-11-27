@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use monolith_core::Profile;
 use monolith_store::SessionFilter;
 use serde_json::Value;
 use tauri::{AppHandle, State};
@@ -80,7 +79,8 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
 }
 
 /// Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-/// from their next start on, the tray and the taskbar count at once.
+/// from their next start on; the tray, the window's own theme and ground, and the taskbar count
+/// at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
@@ -99,20 +99,13 @@ pub async fn settings_set(
         SettingKey::ChatThinkingSummaries | SettingKey::ChatChecklist => {
             settings::hand_to_chats(&rt.store, &rt.adapter);
         }
+        SettingKey::UiTheme => crate::look::follow(&app),
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
         _ => {}
     }
     tracing::info!(key = key.as_str(), "setting saved");
     Ok(())
-}
-
-/// Profiles known to Monolith (empty until profiles arrive in Phase 2).
-#[tauri::command]
-#[specta::specta]
-pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, IpcError> {
-    let store = Arc::clone(&state.store);
-    Ok(tauri::async_runtime::spawn_blocking(move || store.list_profiles()).await.map_err(join_error)??)
 }
 
 /// Sidebar rows (empty until sessions arrive in Phase 2).

@@ -28,7 +28,8 @@
   <ContextMenu.Root bind:open>
     <ContextMenu.Trigger disabled={item.streaming}>
       {#snippet child({ props })}
-        <div {...props} bind:this={el} data-answer>
+        <!-- Alt+Up and Alt+Down reach it as they reach a message, and Shift+F10 opens its menu. -->
+        <div {...props} bind:this={el} tabindex="-1" data-message data-answer>
           <Markdown blocks={item.blocks} streaming={item.streaming} />
         </div>
       {/snippet}

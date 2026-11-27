@@ -2,7 +2,7 @@
 // its last stretch of work stands. Nothing is counted in it but the seconds until a retry.
 
 import type { Params, MessageKey } from '$lib/i18n/index.svelte';
-import { callView, isPage, type T } from './steps';
+import { callView, isPage, isQuiet, type T } from './steps';
 import type { ChatItem, SubagentItem, ToolItem } from './timeline.svelte';
 import { fetchTarget, verbKey } from './tools';
 
@@ -36,17 +36,20 @@ export function liveState(f: LiveFacts): LiveState | null {
   if (f.starting) return { kind: 'starting' };
   if (f.retrying) return { kind: 'retrying', at: f.retrying.at ?? null };
   if (f.compacting) return { kind: 'compacting' };
-  const call = f.items.findLast(running);
-  if (call) return { kind: 'call', item: call };
+  const agents = f.items.some((i) => i.kind === 'subagent' && !isPage(i) && i.phase === 'running');
+  // A checklist beside the agents is no work of its own (2.4: quiet steps).
+  const call = f.items.findLast((i) => running(i) && !(agents && isQuiet(i)));
+  if (call?.kind === 'tool') return { kind: 'call', item: call };
   const page = f.items.findLast(
     (i): i is SubagentItem => i.kind === 'subagent' && isPage(i) && i.phase === 'running',
   );
   if (page) return { kind: 'page', item: page };
   const last = f.items.at(-1);
-  // The text says it itself; "Started agents" stands for agents alone.
+  // The text says it itself.
   if (last?.kind === 'text' && last.streaming) return null;
-  if (last?.kind === 'subagent' && last.phase === 'running') return null;
-  return last?.kind === 'thinking' && last.streaming ? { kind: 'thinking' } : { kind: 'working' };
+  if (last?.kind === 'thinking' && last.streaming) return { kind: 'thinking' };
+  // "Started agents" stands for agents alone, whatever came after them (2.4, 2.6).
+  return agents ? null : { kind: 'working' };
 }
 
 export interface LiveWords {

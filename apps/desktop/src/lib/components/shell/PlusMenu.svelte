@@ -6,13 +6,10 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
-  import { app, browser, layout, ui, worktrees } from '$lib/stores';
+  import { app, browser, layout, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
-  import { openAt } from '$lib/workspace/goto';
-  import { nameOf, openTarget } from '$lib/workspace/open';
-  import { viewerOf } from '$lib/workspace/preview';
-  import { rememberFile } from '$lib/workspace/quickOpen';
-  import { addProject } from './actions';
+  import { openFile } from '$lib/workspace/open';
+  import { addProject, worktreeOf } from './actions';
   import FilePicker from './FilePicker.svelte';
   import { readAgain } from './start';
 
@@ -27,12 +24,7 @@
   });
   /** The step on screen: without a project to look in, it is asked for first. */
   let step = $derived<PlusStep>(ui.plus.step === 'file' && projectId === null ? 'project' : ui.plus.step);
-  /** The folder of the chat's worktree, when the chat runs in one of this project's. */
-  let rootPath = $derived.by(() => {
-    const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
-    if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
-    return worktrees.get(chat.session.worktreeId)?.path ?? null;
-  });
+  let rootPath = $derived(worktreeOf(projectId));
   /** Where the step before is; the project is asked for from File, unless File has none. */
   let before = $derived<PlusStep>(step === 'project' && projectId !== null ? 'file' : 'root');
 
@@ -56,14 +48,10 @@
     browser.newTab();
   }
 
-  /** Text opens as a kept tab, other kinds in their viewer, an HTML file as a page, offline. */
+  /** A kept tab; an HTML file is a page, offline (files-editor.md 2.4). */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
-    if (projectId !== null) rememberFile(projectId, { base: target.base, path: target.path });
-    const name = nameOf(target);
-    if (line === null && viewerOf(name, null) === 'html') browser.openFile(target, name);
-    else if (background) openTarget(target, null, { keep: true, background: true, line });
-    else void openAt(target, line, true);
+    openFile(target, null, { keep: true, line, background });
   }
 
   function newFile(name: string): void {

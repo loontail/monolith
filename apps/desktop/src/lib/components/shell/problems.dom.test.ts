@@ -40,6 +40,8 @@ const inStrip = () =>
   all('[data-problem]')
     .filter((el) => !el.closest(ABOUT))
     .map((el) => el.dataset.problem);
+const words = (id: string) => $(`[data-problem="${id}"]`).textContent?.replace(/\s+/gu, ' ').trim();
+const buttons = (id: string) => all(`[data-problem="${id}"] button`).map((b) => b.textContent?.trim());
 
 beforeEach(() => {
   // About reads the programs when it opens.
@@ -69,7 +71,10 @@ describe('the problems of the app', () => {
     strip();
     about();
     await settle();
-    expect(inStrip()).toEqual(['runtime:databaseUnavailable', 'setting:disk full']);
+    expect(inStrip()).toEqual(['runtime:databaseUnavailable', `setting:${settings.failures}`]);
+    expect(words('runtime:databaseUnavailable')).toBe(
+      'The database is not available, so chats cannot be stored. Open logs',
+    );
     expect(shown(ABOUT)).toEqual([
       'foldersNotProtected',
       'loggingDegraded',
@@ -78,12 +83,12 @@ describe('the problems of the app', () => {
       'runtime:devCliOverride',
     ]);
     const text = $(ABOUT).textContent ?? '';
-    expect(text).toContain(i18n.t('warning.runtime.bridgeUnavailable'));
+    expect(text).toContain(i18n.t('shell.problem.bridgeUnavailable'));
     expect(text).toContain(
-      i18n.t('warning.runtime.devCliOverride', { detail: 'C:\\src\\target\\debug\\fake-claude.exe' }),
+      i18n.t('shell.problem.devCliOverride', { detail: 'C:\\src\\target\\debug\\fake-claude.exe' }),
     );
     expect(text).toContain(
-      i18n.t('warning.runtime.providerVariablesIgnored', { detail: 'ANTHROPIC_BASE_URL' }),
+      i18n.t('shell.problem.providerVariablesIgnored', { detail: 'ANTHROPIC_BASE_URL' }),
     );
   });
 
@@ -95,7 +100,6 @@ describe('the problems of the app', () => {
     about();
     strip();
     await settle();
-    const buttons = (id: string) => all(`[data-problem="${id}"] button`).map((b) => b.textContent?.trim());
     expect(buttons('foldersNotProtected')).toEqual(['Open logs']);
     expect(buttons('loggingDegraded')).toEqual([]);
     expect(buttons('unreachable')).toEqual(['Try again', '']);
@@ -110,19 +114,37 @@ describe('the problems of the app', () => {
     settings.failed.set('ui.textSize', 'locked');
     strip();
     await settle();
-    expect(inStrip()).toEqual(['setting:locked']);
-    expect($('[data-problem="setting:locked"]').textContent).toContain(
-      i18n.t('warning.saveFailed', { message: 'locked' }),
-    );
+    const id = `setting:${settings.failures}`;
+    expect(inStrip()).toEqual([id]);
+    expect(words(id)).toBe(`${i18n.t('shell.problem.notSaved', { message: 'locked' })} Try again`);
     ui.openSettings('appearance');
     await settle();
     expect(inStrip()).toEqual([]);
     ui.closeSettings();
     await settle();
-    expect(inStrip()).toEqual(['setting:locked']);
+    expect(inStrip()).toEqual([id]);
   });
 
-  it('a strip that is closed is gone for the run', async () => {
+  it('of a setting that was not saved: Try again saves it', async () => {
+    const set = vi
+      .spyOn(commands, 'settingsSet')
+      .mockResolvedValueOnce({ status: 'error', error: { kind: 'storage', message: 'disk full' } } as never)
+      .mockResolvedValue({ status: 'ok', data: null });
+    vi.spyOn(commands, 'settingsGetAll').mockResolvedValue({ status: 'ok', data: {} } as never);
+    await settings.set('ui.theme', 'light');
+    strip();
+    await settle();
+    const id = `setting:${settings.failures}`;
+    expect(inStrip()).toEqual([id]);
+    expect(words(id)).toBe('A setting could not be saved: disk full Try again');
+    await click(all(`[data-problem="${id}"] button`)[0] as HTMLElement);
+    await vi.waitFor(() => expect(inStrip()).toEqual([]));
+    expect(set).toHaveBeenLastCalledWith('ui.theme', 'light');
+    expect(settings.theme).toBe('light');
+    await settings.set('ui.theme', 'dark');
+  });
+
+  it('a strip that is closed is gone for the run, until what it says comes back', async () => {
     cli.runtime = runtime([{ code: 'databaseUnavailable', detail: null }]);
     strip();
     await settle();
@@ -132,6 +154,33 @@ describe('the problems of the app', () => {
     strip();
     await settle();
     expect(inStrip()).toEqual([]);
+    // The database answers again, and later does not.
+    cli.runtime = runtime([]);
+    await settle();
+    cli.runtime = runtime([{ code: 'databaseUnavailable', detail: null }]);
+    await settle();
+    expect(inStrip()).toEqual(['runtime:databaseUnavailable']);
+  });
+
+  it('a core that never answered is the centre’s, not a strip', async () => {
+    const was = { loaded: app.loaded, chats: app.chatsRead, projects: app.projectsRead };
+    app.unreachable = true;
+    app.loaded = false;
+    strip();
+    await settle();
+    expect(inStrip()).toEqual(['unreachable']);
+    // `noCore`: the core was asked, did not answer, and nothing was read.
+    app.loaded = true;
+    app.chatsRead = false;
+    app.projectsRead = false;
+    try {
+      await settle();
+      expect(inStrip()).toEqual([]);
+    } finally {
+      app.loaded = was.loaded;
+      app.chatsRead = was.chats;
+      app.projectsRead = was.projects;
+    }
   });
 
   it('of a debug override are not listed in a release build', async () => {

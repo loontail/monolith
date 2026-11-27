@@ -17,7 +17,7 @@ import { RING_COLORS } from '$lib/identity';
 import { browser, ui } from '$lib/stores';
 import BrowserProfiles from './BrowserProfiles.svelte';
 import BrowserSettings from './BrowserSettings.svelte';
-import IdentityChip from './IdentityChip.svelte';
+import IdentityMenu from './IdentityMenu.svelte';
 import PageState from './PageState.svelte';
 import SiteAnswers from './SiteAnswers.svelte';
 
@@ -43,6 +43,7 @@ const CAPABILITIES = {
   ...{ find: true, zoom: true, cutouts: true, contextMenu: true, localServers: true },
   ...{ runtimeServices: true, trustedInput: false, axTree: false, networkLog: false },
   ...{ responseBodies: false, isolatedWorld: false },
+  ...{ find: true, zoom: true, cutouts: true, contextMenu: true, localServers: true },
 };
 
 const port: BrowserPort = {
@@ -356,7 +357,7 @@ describe('the identity of a tab', () => {
   async function chip(identity: Identity): Promise<Page> {
     await browser.refresh();
     const page = browser.page(browser.newTab(null, identity)) as Page;
-    mounted.push(mount(IdentityChip, { target: document.body, props: { page } }));
+    mounted.push(mount(IdentityMenu, { target: document.body, props: { page } }));
     await settle();
     return page;
   }
@@ -365,7 +366,7 @@ describe('the identity of a tab', () => {
       new PointerEvent('pointerdown', { bubbles: true, button: 0, cancelable: true }),
     );
     await settle();
-    return all('[data-browser-pick]');
+    return all('[data-browser-identities] [role="menuitemradio"]');
   }
 
   it('is one of the profiles or Private, picked in a menu that only picks', async () => {
@@ -382,7 +383,7 @@ describe('the identity of a tab', () => {
     ]);
     // One check, on the one it has; no boxes.
     expect(rows.map((row) => row.querySelectorAll('svg.lucide-check').length)).toEqual([0, 1, 0]);
-    expect(all('[data-browser-pick] [data-identity]').map((mark) => mark.style.width)).toEqual([
+    expect(all('[data-browser-identities] [data-identity]').map((mark) => mark.style.width)).toEqual([
       '24px',
       '24px',
     ]);
@@ -405,7 +406,8 @@ describe('the identity of a tab', () => {
   it('opens the settings at the profiles', async () => {
     await chip({ kind: 'private' });
     await openMenu();
-    await click('[data-browser-manage]');
+    all('[data-browser-identities] [role="menuitem"]').at(-1)?.click();
+    await settle();
     expect([ui.settings.open, ui.settings.section, ui.settings.focus]).toEqual([
       true,
       'browser',
@@ -437,17 +439,18 @@ describe('a page whose profile is gone', () => {
 
   it('offers nothing that would open it as that profile again', async () => {
     await state(made('gone', (p) => (p.error = { code: 'profileGone', message: 'x' })));
-    expect(text('[data-browser-state]')).toEqual(['This profile was removed.']);
+    expect(text('[data-browser-state]')).toEqual(['This profile was removed']);
+    expect(all('[data-browser-state] button')).toEqual([]);
     await unmount(mounted.pop() as Record<string, unknown>);
     await state(made('gone', (p) => (p.ended = 'host')));
-    expect([text('[data-browser-state]'), all('[data-browser-again]')]).toEqual([
-      ['This page was closed.'],
+    expect([text('[data-browser-state]'), all('[data-browser-state] button')]).toEqual([
+      ['This page was closed'],
       [],
     ]);
     await unmount(mounted.pop() as Record<string, unknown>);
     // A profile that is there opens again.
     await state(made('w', (p) => (p.ended = 'host')));
-    expect(text('[data-browser-again]')).toEqual(['Open again']);
+    expect(text('[data-browser-state] button')).toEqual(['Open again']);
   });
 });
 

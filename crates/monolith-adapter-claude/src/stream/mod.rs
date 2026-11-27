@@ -33,7 +33,6 @@ mod failure;
 pub mod hooks;
 mod init;
 mod mask;
-pub mod permissions;
 mod result;
 pub mod results;
 mod schedule;
@@ -44,7 +43,7 @@ pub mod usage;
 mod user;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, account_plan, commands, models, plan_word};
+pub use init::{EFFORT_LEVELS, account_plan, commands, models, plan, plan_of, plan_word};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;

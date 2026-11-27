@@ -4,49 +4,42 @@
 // budget with twenty agents; and the chat's "Started agents" and live line. The walks fail the run
 // when the panel does not do what it must.
 
-import {
-  framesP95,
-  mock,
-  openChatMenu,
-  pause,
-  ref,
-  typeInComposer,
-} from "./lib.mjs";
+import { chatBox, framesP95, mock, openChatMenu, pause, ref, typeInComposer } from './lib.mjs';
 
 // ---- What the panel measures, as the reference does ----
 
 const PANEL = '[data-panel="agents"]';
 const LIST = {
-  "a card’s label": {
+  'a card’s label': {
     at: `${PANEL} [data-agents-group="working"] > :first-child`,
     h: 26,
   },
-  "an agent of two lines": {
+  'an agent of two lines': {
     at: `${PANEL} [data-agent-row="ref_trace"]`,
     h: 56,
-    pad: "9px 13px",
+    pad: '9px 13px',
   },
-  "an agent it started": {
+  'an agent it started': {
     at: `${PANEL} [data-agent-row="ref_manifests"]`,
     h: 34,
-    pad: "0px 13px 0px 46px",
+    pad: '0px 13px 0px 46px',
   },
-  "a command": {
+  'a command': {
     at: `${PANEL} [data-agent-row="ref_dev"]`,
     h: 38,
-    pad: "9px 13px",
+    pad: '9px 13px',
   },
-  "a schedule": {
+  'a schedule': {
     at: `${PANEL} [data-agent-row="cron:check-the-build"]`,
     h: 38,
-    pad: "9px 13px",
+    pad: '9px 13px',
   },
-  "a finished agent": {
+  'a finished agent': {
     at: `${PANEL} [data-agent-row="ref_fix"]`,
     h: 38,
-    pad: "9px 13px",
+    pad: '9px 13px',
   },
-  "the line to the agents it started": {
+  'the line to the agents it started': {
     at: `${PANEL} [data-agent-row="ref_manifests"] .corner`,
     of: `${PANEL} [data-agent-row="ref_manifests"]`,
     w: 17,
@@ -54,35 +47,35 @@ const LIST = {
   },
 };
 const ONE = {
-  "All agents": { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
-  "the title": { at: `${PANEL} [data-agent-title]`, h: 22.1 },
-  "a fact": {
+  'All agents': { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
+  'the title': { at: `${PANEL} [data-agent-title]`, h: 22.1 },
+  'a fact': {
     at: `${PANEL} [data-agent-facts] [data-card] > :first-child`,
     h: 36,
-    pad: "0px 13px",
+    pad: '0px 13px',
   },
-  "a step": {
+  'a step': {
     at: `${PANEL} [data-agent-step] > :first-child`,
     h: 36,
-    pad: "0px 13px",
+    pad: '0px 13px',
   },
-  "Stop this agent": {
+  'Stop this agent': {
     at: `${PANEL} [data-agent-stop] button`,
     h: 32,
     radius: 8,
   },
 };
 
-const FLAGS = "ref,open:working,tabs:git=atlas+chat";
+const FLAGS = 'ref,open:working,tabs:git=atlas+chat';
 const AT = {
   list: `${FLAGS},panel:agents`,
   one: `${FLAGS},agent:working-trace`,
   command: `${FLAGS},agent:ref_dev`,
   schedule: `${FLAGS},agent:cron:check-the-build`,
-  workflow: "ref,ref-workflow,open:audit,agent:ref_audit",
-  empty: "ref,open:done,tabs:git=atlas+chat,panel:agents",
-  loading: "ref,attach-slow,open:working,panel:agents",
-  error: "ref,attach-failed,open:working,panel:agents",
+  workflow: 'ref,ref-workflow,open:audit,agent:ref_audit',
+  empty: 'ref,open:done,tabs:git=atlas+chat,panel:agents',
+  loading: 'ref,attach-slow,open:working,panel:agents',
+  error: 'ref,attach-failed,open:working,panel:agents',
 };
 
 /** A scene in Black and in Fog (`-light`). */
@@ -121,214 +114,179 @@ const frameWork = (page, count) =>
   );
 
 export const scenes = {
-  ...ref("work", { sizes: LIST }),
-  ...ref("one", { sizes: ONE }),
+  ...ref('work', { sizes: LIST }),
+  ...ref('one', { sizes: ONE }),
 
-  ...both("agents-list", AT.list),
-  ...both("agents-one", AT.one),
+  ...both('agents-list', AT.list),
+  ...both('agents-one', AT.one),
   // The dev server's view: its time, when it stops on its own, the end of its output.
-  ...both("agents-command", AT.command, async (page) => {
+  ...both('agents-command', AT.command, async (page) => {
     await page.locator(`${PANEL} [data-agent-output-text]`).waitFor();
     await page.locator(`${PANEL} [data-agent-output-text]`).hover();
     await pause(page, 600);
   }),
-  ...both("agents-schedule", AT.schedule),
-  ...both("agents-workflow", AT.workflow),
-  ...both("agents-empty", AT.empty),
-  ...both("agents-loading", AT.loading, async (page) => {
+  ...both('agents-schedule', AT.schedule),
+  ...both('agents-workflow', AT.workflow),
+  ...both('agents-empty', AT.empty),
+  ...both('agents-loading', AT.loading, async (page) => {
     await page.locator(`${PANEL} [data-agents-state="loading"]`).waitFor();
     await pause(page, 400);
   }),
-  ...both("agents-error", AT.error, async (page) => {
+  ...both('agents-error', AT.error, async (page) => {
     await page.locator(`${PANEL} [data-agents-state="error"]`).waitFor();
     await pause(page, 400);
   }),
   // "Stop all": the question lists what stops; nothing is written before the click.
-  ...both("agents-stop-all", AT.list, async (page) => {
+  ...both('agents-stop-all', AT.list, async (page) => {
     await pause(page, 700);
-    await page.locator("[data-agents-stop-all]").click();
-    await page.locator("[data-stop-all]").waitFor();
-    if ((await page.locator("[data-stop-all-rows] > *").count()) !== 5)
-      fail(
-        "Stop all does not list the three agents, the command and the second agent",
-      );
+    await page.locator('[data-agents-stop-all]').click();
+    await page.locator('[data-stop-all]').waitFor();
+    if ((await page.locator('[data-stop-all-rows] > *').count()) !== 5)
+      fail('Stop all does not list the three agents, the command and the second agent');
     await pause(page, 400);
   }),
 
   // Stop all goes out: the rows read "Stopping…", then the agents and the command are gone and
   // the schedule stays. Writes agents-stop-all-done-1-stopping.png on the way.
-  "agents-stop-all-done": mock(AT.list, async (page, { shot }) => {
+  'agents-stop-all-done': mock(AT.list, async (page, { shot }) => {
     await pause(page, 700);
-    await page.locator("[data-agents-stop-all]").click();
-    await page.locator("[data-stop-all-confirm]").click();
+    await page.locator('[data-agents-stop-all]').click();
+    await page.locator('[data-stop-all-confirm]').click();
     await pause(page, 150);
-    await shot("agents-stop-all-done-1-stopping");
-    await page.locator("[data-stop-all]").waitFor({ state: "detached" });
+    await shot('agents-stop-all-done-1-stopping');
+    await page.locator('[data-stop-all]').waitFor({ state: 'detached' });
     await pause(page, 900);
-    if (
-      (await page.locator(`${PANEL} [data-agents-group="working"]`).count()) !==
-      0
-    )
-      fail("agents still work after Stop all");
-    if (
-      (await page
-        .locator(`${PANEL} [data-agent-row="cron:check-the-build"]`)
-        .count()) !== 1
-    )
-      fail("Stop all took the schedule");
+    if ((await page.locator(`${PANEL} [data-agents-group="working"]`).count()) !== 0)
+      fail('agents still work after Stop all');
+    if ((await page.locator(`${PANEL} [data-agent-row="cron:check-the-build"]`).count()) !== 1)
+      fail('Stop all took the schedule');
   }),
 
   // Stop of a parent ends what it started: "Stopping…", then its children and it are Finished.
-  "agents-stop": mock(AT.one, async (page, { shot }) => {
+  'agents-stop': mock(AT.one, async (page, { shot }) => {
     await pause(page, 700);
     await page.locator(`${PANEL} [data-agent-stop] button`).click();
     await pause(page, 100);
-    await shot("agents-stop-1-stopping");
+    await shot('agents-stop-1-stopping');
     await pause(page, 900);
     await page.locator(`${PANEL} [data-agents-back]`).click();
     await pause(page, 300);
-    const finished = page.locator(
-      `${PANEL} [data-agents-group="finished"] [data-agent-row]`,
-    );
-    for (const key of ["ref_trace", "ref_manifests", "ref_tests"])
-      if (
-        (await finished
-          .and(page.locator(`[data-agent-row="${key}"]`))
-          .count()) !== 1
-      )
+    const finished = page.locator(`${PANEL} [data-agents-group="finished"] [data-agent-row]`);
+    for (const key of ['ref_trace', 'ref_manifests', 'ref_tests'])
+      if ((await finished.and(page.locator(`[data-agent-row="${key}"]`)).count()) !== 1)
         fail(`${key} did not stop with its parent`);
   }),
 
   // Up and Down move between rows, Enter opens one, Esc goes back to the row it came from and
   // never reaches the chat.
-  "agents-keys": mock(AT.list, async (page) => {
+  'agents-keys': mock(AT.list, async (page) => {
     await pause(page, 700);
     await page.locator(`${PANEL} [data-agent-row="ref_trace"]`).focus();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    const at = await page.evaluate(() =>
-      document.activeElement?.getAttribute("data-agent-row"),
-    );
-    if (at !== "ref_tests")
-      fail(`Down twice is on ${at}, not on the second agent it started`);
-    await page.keyboard.press("Enter");
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const at = await page.evaluate(() => document.activeElement?.getAttribute('data-agent-row'));
+    if (at !== 'ref_tests') fail(`Down twice is on ${at}, not on the second agent it started`);
+    await page.keyboard.press('Enter');
     await page.locator(`${PANEL} [data-agent-view="ref_tests"]`).waitFor();
-    await page.keyboard.press("Escape");
+    await page.keyboard.press('Escape');
     await pause(page, 300);
-    const back = await page.evaluate(() =>
-      document.activeElement?.getAttribute("data-agent-row"),
-    );
-    if (back !== "ref_tests")
-      fail(`Esc went back to ${back}, not to the row it came from`);
-    if ((await page.locator(PANEL).count()) !== 1) fail("Esc closed the panel");
+    const back = await page.evaluate(() => document.activeElement?.getAttribute('data-agent-row'));
+    if (back !== 'ref_tests') fail(`Esc went back to ${back}, not to the row it came from`);
+    if ((await page.locator(PANEL).count()) !== 1) fail('Esc closed the panel');
   }),
 
   // "Started agents" in the chat opens the panel on its agents and points them out.
-  "agents-started": mock("ref,open:working", async (page) => {
+  'agents-started': mock('ref,open:working', async (page) => {
     await pause(page, 700);
-    await page.locator("[data-agents-line]").last().click();
-    await page
-      .locator(`${PANEL} [data-agent-row][aria-current="true"]`)
-      .first()
-      .waitFor();
+    await page.locator('[data-agents-line]').last().click();
+    await page.locator(`${PANEL} [data-agent-row][aria-current="true"]`).first().waitFor();
     await pause(page, 200);
   }),
 
   // Twenty agents report progress every 50 ms: a frame's work stays under 8 ms (p95).
-  "perf-agents": mock("demo,act-perf,open:m1,panel:agents", async (page) => {
+  'perf-agents': mock('demo,act-perf,open:m1,panel:agents', async (page) => {
     await pause(page, 1500);
     const work = await frameWork(page, 300);
     const frames = await framesP95(page, 300);
     console.log(
       `ui-snapshot: agents panel frame work p95 ${work.toFixed(1)} ms, frames p95 ${frames.toFixed(1)} ms`,
     );
-    if (work > 8)
-      fail(`a frame's work takes ${work.toFixed(1)} ms (p95), over 8 ms`);
+    if (work > 8) fail(`a frame's work takes ${work.toFixed(1)} ms (p95), over 8 ms`);
   }),
 
   // ---- The chat's side: "Started agents" and the live line ----
 
   // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its
   // turn, gone from the finished turn once it is done.
-  "chat-bg-agent": mock("demo,bg-agent,open:m1", async (page) => {
+  'chat-bg-agent': mock('demo,bg-agent,open:m1', async (page) => {
     await pause(page, 900);
-    await page.locator("[data-agents-line]").last().scrollIntoViewIfNeeded();
+    await page.locator('[data-agents-line]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
-  "chat-bg-agent-done": mock("demo,bg-agent,open:m1", (page) =>
-    pause(page, 9000),
-  ),
+  'chat-bg-agent-done': mock('demo,bg-agent,open:m1', (page) => pause(page, 9000)),
 
   // A turn that runs beside a background agent: Ctrl+. stops the turn, the agent runs on.
-  "chat-bg-stop": mock(
-    "demo,bg-agent,bg-long,bg-turn,open:m1",
-    async (page) => {
-      await pause(page, 1800);
-      await page
-        .locator('[role="log"][aria-label="Conversation"]')
-        .click({ position: { x: 20, y: 20 } });
-      await page.keyboard.press("Control+Period");
-      await pause(page, 500);
-    },
-  ),
+  'chat-bg-stop': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
+    await pause(page, 1800);
+    await page.locator('[role="log"][aria-label="Conversation"]').click({ position: { x: 20, y: 20 } });
+    await page.keyboard.press('Control+Period');
+    await pause(page, 500);
+  }),
 
   // The live line while things run: a foreground `cargo test` and "Run in background".
-  "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
-    pause(page, 5600),
-  ),
+  'chat-live-line': mock('demo,act,act-turn,open:m1', (page) => pause(page, 5600)),
 
   // The Workflow card (name, planned phases, the usage caution, Ultracode on).
-  "workflow-card": mock("demo,wf,wf-card,open:m1", (page) => pause(page, 4200)),
+  'workflow-card': mock('demo,wf,wf-card,open:m1', (page) => pause(page, 4200)),
   // The checklist over the composer, opened.
-  "activity-checklist-line": mock("demo,wf,open:m1", async (page) => {
+  'activity-checklist-line': mock('demo,wf,open:m1', async (page) => {
     await pause(page, 2600);
-    await page.locator("[data-todo-line] button[aria-expanded]").click();
+    await page.locator('[data-todo-line] button[aria-expanded]').click();
     await pause(page, 400);
+  }),
+  // With the setting Checklist off, no line.
+  'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:agents', (page) => pause(page, 1500)),
+
+  // Ctrl+. while background work runs (plan R3: Esc never stops a turn): the turn stops, and the
+  // background tasks, which the per-task stop spares, run on without a question.
+  'activity-stop-key': mock('demo,act,act-turn,open:m1', async (page) => {
+    await pause(page, 3000);
+    await chatBox(page).focus();
+    await page.keyboard.press('Control+Period');
+    await pause(page, 700);
+    if ((await page.getByRole('alertdialog').count()) > 0)
+      throw new Error('Stop asked, yet the tasks run on');
   }),
 
   // Stop chat while background work runs: what ends, with End process.
-  "activity-stop-chat": mock("demo,act,open:m1", async (page) => {
+  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
     await pause(page, 900);
     await openChatMenu(page);
-    await page.getByRole("menuitem", { name: /^Stop/ }).click();
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
     await pause(page, 500);
   }),
-  "chat-bg-stop-chat": mock(
-    "demo,bg-agent,bg-long,bg-held,open:m1",
-    async (page) => {
-      await pause(page, 900);
-      await openChatMenu(page);
-      await page.getByRole("menuitem", { name: /^Stop/ }).click();
-      await pause(page, 500);
-    },
-  ),
+  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
+    await pause(page, 900);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 500);
+  }),
 
   // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.
-  "chat-bg-refusal": mock(
-    "demo,bg-agent,bg-long,bg-refusal,open:m1",
-    async (page) => {
-      await pause(page, 600);
-      await typeInComposer(page, "One more thing: run the linter.");
-      await pause(page, 600);
-    },
-  ),
-  "chat-bg-refusal-confirm": mock(
-    "demo,bg-agent,bg-long,bg-refusal,open:m1",
-    async (page) => {
-      await pause(page, 600);
-      await typeInComposer(page, "One more thing: run the linter.");
-      await pause(page, 600);
-      await page
-        .locator('[data-refusal="backgroundWork"]')
-        .getByRole("button", { name: "Stop" })
-        .click();
-      await pause(page, 500);
-    },
-  ),
+  'chat-bg-refusal': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+  }),
+  'chat-bg-refusal-confirm': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+    await page.locator('[data-refusal="backgroundWork"]').getByRole('button', { name: 'Stop' }).click();
+    await pause(page, 500);
+  }),
 
   // The idle ceiling held by a wakeup (the note), and a chat closed to make room.
-  "chat-idle-held": mock("demo,bg-agent,bg-long,bg-held,open:m1", (page) =>
-    pause(page, 1200),
-  ),
-  "chat-evicted": mock("demo,bg-evicted,open:m2", (page) => pause(page, 1200)),
+  'chat-idle-held': mock('demo,bg-agent,bg-long,bg-held,open:m1', (page) => pause(page, 1200)),
+  'chat-evicted': mock('demo,bg-evicted,open:m2', (page) => pause(page, 1200)),
 };

@@ -28,25 +28,59 @@ export interface Notice {
 export const NOTICE_MS = 6000;
 export const MAX_NOTICES = 4;
 
+/** A notice the user was at does not go the moment they leave it. */
+const LEAVE_MS = 1500;
+
+type Page = Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+
 /**
- * Runs `run` once the page has been on screen for `ms`: what came while the window was in the tray
- * or minimized is still there when it is shown. Returns the cancel.
+ * Runs `run` once `card` was on screen for `ms`. The time does not pass while the window is hidden
+ * (in the tray, minimized), nor while the pointer or the focus is on the card. Returns the cancel.
  */
-export function whileShown(
-  run: () => void,
-  ms: number,
-  page: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document,
-): () => void {
+export function expires(card: HTMLElement, run: () => void, ms: number, page: Page = document): () => void {
+  let left = ms;
+  let since = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let hovered = false;
+  let focused = false;
+
   const follow = () => {
+    if (timer !== undefined) left = Math.max(LEAVE_MS, left - (performance.now() - since));
     clearTimeout(timer);
-    if (page.visibilityState !== 'hidden') timer = setTimeout(run, ms);
+    timer = undefined;
+    if (hovered || focused || page.visibilityState === 'hidden') return;
+    since = performance.now();
+    timer = setTimeout(run, left);
+  };
+  const enter = () => {
+    hovered = true;
+    follow();
+  };
+  const leave = () => {
+    hovered = false;
+    follow();
+  };
+  const focus = () => {
+    focused = true;
+    follow();
+  };
+  const blur = (event: FocusEvent) => {
+    focused = event.relatedTarget instanceof Node && card.contains(event.relatedTarget);
+    follow();
   };
   page.addEventListener('visibilitychange', follow);
+  card.addEventListener('pointerenter', enter);
+  card.addEventListener('pointerleave', leave);
+  card.addEventListener('focusin', focus);
+  card.addEventListener('focusout', blur);
   follow();
   return () => {
     clearTimeout(timer);
     page.removeEventListener('visibilitychange', follow);
+    card.removeEventListener('pointerenter', enter);
+    card.removeEventListener('pointerleave', leave);
+    card.removeEventListener('focusin', focus);
+    card.removeEventListener('focusout', blur);
   };
 }
 

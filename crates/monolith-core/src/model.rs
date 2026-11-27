@@ -516,6 +516,30 @@ pub struct AuthStatus {
     pub config_directory: Option<PathBuf>,
     pub expires_at: Option<Timestamp>,
     pub organization: Option<String>,
+    /// The plan's plain word as the CLI names it ("max", "team"); nothing that names a person.
+    pub plan: Option<String>,
+}
+
+/// Whose plan it is: what the lines about data terms and organizations depend on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum PlanKind {
+    Personal,
+    Organization,
+    Unknown,
+}
+
+/// A plan as the vendor's adapter maps its own word for it; nothing else reads that word.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct AccountPlan {
+    /// The vendor's word ("max", "team_premium").
+    pub word: String,
+    /// As people say it ("Max", "Team Premium").
+    pub label: String,
+    pub kind: PlanKind,
 }
 
 /// One vendor CLI install found on the machine (brief A.12).

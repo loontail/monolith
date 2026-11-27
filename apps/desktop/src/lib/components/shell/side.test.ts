@@ -221,6 +221,8 @@ describe('the side bar', () => {
 
   it('selects the row of the chat on screen, not of one behind another tab', () => {
     app.sessions = [chat('a', 'p1'), chat('b', 'p1')];
+    // The window has its tabs.
+    layout.restore({ sessions: app.sessions, projects: app.projects });
     ui.openChat('a', 'p1');
     expect(row(show(), 'chat:a')).toContain('aria-current="page"');
     expect(row(show(), 'chat:b')).not.toContain('aria-current');
@@ -232,6 +234,7 @@ describe('the side bar', () => {
     expect(row(show(), 'inbox')).toContain('aria-current="page"');
     layout.showNew();
     expect(row(show(), 'new')).toContain('aria-current="page"');
+    layout.forget();
   });
 
   it('is one tab stop in its list: the chat on screen, else the first row', () => {
@@ -248,9 +251,16 @@ describe('the side bar', () => {
   it('says what is the case: loading, failed, no project, no chat, no folder', () => {
     app.loaded = false;
     expect(textOf(show())).toContain('Projects Loading…');
+    // Nothing is on screen yet, so no row says it is.
+    expect(show()).not.toContain('aria-current');
     app.loaded = true;
     app.projectsRead = false;
     expect(textOf(show())).toContain('Chats and projects could not be read Try again');
+    // A core that never answered is the centre's to say, with its own Try again.
+    app.unreachable = true;
+    expect(textOf(show())).not.toMatch(/could not be read|Try again|Loading/u);
+    expect(textOf(show())).toContain('Projects');
+    app.unreachable = false;
     app.projectsRead = true;
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');

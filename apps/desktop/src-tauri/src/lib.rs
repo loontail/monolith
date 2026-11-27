@@ -11,6 +11,7 @@ mod accounts;
 mod attachments;
 mod autostart;
 mod browser;
+mod chats_search;
 mod extensions;
 mod external;
 mod fsproto;
@@ -20,8 +21,10 @@ mod instance;
 mod ipc;
 mod library;
 mod limits;
+mod link;
 mod links;
 mod logging;
+mod look;
 mod lsp_manager;
 mod mcp_library;
 mod navigation;
@@ -29,16 +32,19 @@ mod notifications;
 mod office;
 mod ops;
 mod paths;
+mod permission_rules;
 mod platform;
 mod policy;
 mod profiles;
 mod programs;
+mod project_settings;
 mod projects;
 mod quit;
 mod registry;
 mod runtime;
 mod sessions;
 mod settings;
+mod settings_files;
 mod shells;
 mod store;
 mod terminals;
@@ -49,6 +55,7 @@ mod updates;
 mod viewproto;
 mod webview_env;
 mod window;
+mod window_state;
 mod workspace;
 mod worktrees;
 
@@ -154,7 +161,6 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // The language-server manager (W4-12): local only here; the opt-in update check, off by
     // default, is the only request it may make without a click.
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
-    lsp.startup();
     // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
     let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
@@ -202,6 +208,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
+        .manage(window_state::Keeper::default())
         .manage(quit::Pending::default())
         .manage(Arc::clone(&instance))
         .manage(git_view)
@@ -221,6 +228,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
                 tracing::warn!(error = %e, "a second start cannot show this window");
             }
             tray::follow_setting(app.handle(), &limit_watch);
+            limit_watch.account_events.connect(app.handle());
             limits::start(app.handle(), &limit_watch);
             Ok(())
         })
@@ -233,15 +241,23 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                window_state::keep(app);
                 if tray::keeps(app, &runtime) {
                     tray::hide_main(app, &runtime);
                 } else {
                     quit::request(app);
                 }
             }
-            // The pane's own windows follow the main window.
-            tauri::WindowEvent::Moved(_) => browser.window_moved(),
-            tauri::WindowEvent::Resized(_) => browser.window_resized(app),
+            // The pane's own windows follow the main window; its place is kept.
+            tauri::WindowEvent::Moved(_) => {
+                browser.window_moved();
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::Resized(_) => {
+                browser.window_resized(app);
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::ThemeChanged(_) => look::follow(app),
             _ => {}
         },
         tauri::RunEvent::Exit => {

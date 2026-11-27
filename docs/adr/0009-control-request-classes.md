@@ -41,7 +41,7 @@ Every host-to-CLI subtype Monolith can name is a `ControlSubtype` variant (`crat
 |---|---|---|---|
 | `Launch` | the protocol handshake of a launch the user started | once per process, right after the spawn | `initialize` |
 | `UserAction` | changes the CLI's state, or makes it call out | only with the `UserAction` proof of the click that asks for it | `interrupt`, `set_permission_mode`, `set_model`, `set_max_thinking_tokens`, `apply_flag_settings`, `mcp_toggle`, `mcp_reconnect`, `get_usage`, `reload_plugins`, `reload_skills`, `reload_output_styles`, `rename_session`, `stop_task`, `background_tasks`, `cancel_async_message`, `rewind_files` |
-| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, the launch's one readback, or a visible view the user opened (D1 (a), from W2-10) | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `get_task_output` |
+| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, the launch's one readback, or a visible view the user opened (D1 (a), from W2-10) | `get_settings`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `get_task_output` |
 
 `get_usage` only reads, but the CLI calls the plan-usage endpoint for it, so it needs a click. `get_context_usage` with `detail: "full"` makes token-count API calls and is never built as a read-only request.
 
@@ -65,7 +65,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 D1 (roadmap §9) asked whether read-only requests may be sent without a separate click. Decision:
 * Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
 * Always-visible chips, hidden or background chats, and timers never trigger one.
-* Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
+* Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
 * `get_usage` stays click-only, and so does every state-changing request.
 
 W2-10 needed it first (`get_task_output` for an output expander) and added it:
@@ -87,11 +87,7 @@ W3-02a built the `mcp_status` rate for the Extensions views (the panel's Extensi
 * `mcp_authenticate`, `mcp_oauth_callback_url` and `mcp_clear_auth` stay unrepresentable: MCP sign-in is the CLI's own `claude mcp login <name>` (`crate::mcp_login`), in browser mode with its output dropped, or in the embedded console.
 * Tests: the runtime tests `pending_servers_connect_through_bounded_reads_while_the_view_is_open`, `a_server_that_stays_pending_is_asked_at_most_four_times_and_never_after_20_s` (an impatient view calling every 250 ms for 21 s writes four) and `the_composer_alone_writes_no_mcp_status_across_five_turns` (`structured_extensions.rs`, counted on the fake's stdin); `structured::extensions::tests` for `McpWatch`; the vitest `lib/extensions/extensions.test.ts` for `McpReads` and the call sites.
 
-W3-07 built the `list_permission_rules` rate for the Permissions views (the panel's Permissions tab, Settings › Permissions; docs/design/permissions.md):
-* `session_permission_rules(sessionId)` is the views' one call; its handler creates `ViewOpen::visible("session_permission_rules")`. `ChatSession::permission_rules` sends `ReadRequest::ListPermissionRules` with that grant once per call; the subtype's 1 s `min_interval` floor refuses a faster call before a write (`tooSoon`). Nothing goes out while no process is ready (`None`).
-* The UI calls only from those two views, only while the view is open, the window visible and the process ready (`PermissionReads`): when the view opens (another chat, a new process count as an open) and on its Refresh click. No timer, no follow-ups.
-* Read-only (roadmap L2): no typed request carries rules (`FlagSettings` refuses `permissions`; `update_settings` has no variant), and no app command writes one (`sessions::permissions::tests::no_app_command_writes_a_permission_rule`).
-* Tests: the runtime tests `the_composer_alone_writes_no_list_permission_rules_across_five_turns` and `an_open_view_reads_once_and_a_call_within_the_floor_writes_nothing` (`structured_permissions.rs`, counted on the fake's stdin); the vitest `lib/permissions/permissions.test.ts` for `PermissionReads` and the call sites.
+W3-07's `list_permission_rules`, the read of the Permissions view, is gone (CT-3): Settings, Permissions reads the settings files ([ADR 0032](0032-settings-files-edited-on-a-click.md)), and no control request names rules.
 
 W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answered on a click (ADR 0016); they are no host-to-CLI subtype and need no class.
 
@@ -134,7 +130,7 @@ W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answer
   * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
   * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` and, since W3-01a, `perTaskStopAffordance`. W3-01a's output expander is the first view on the view-open grant (`session_task_output` with `visible: true` every 2 s while it shows).
   * W3-05 added `get_context_usage` (summary) and `get_usage`; W3-02a added `mcp_status` (read-only, the Extensions views' schedule), `mcp_toggle` and `mcp_reconnect` (user actions).
-  * W3-07 added `list_permission_rules` (read-only, the Permissions views: on open and Refresh).
+  * W3-07 added `list_permission_rules`; CT-3 removed it.
   * W3-02b added `reload_plugins` (`hold_on_cache_impact`, and `refuse_if_busy` where `reload_plugins_refuse_if_busy_v1` is offered), `reload_skills` and `reload_output_styles` (user actions, each a click), and `apply_flag_settings` with the chat's full `enabledPlugins` or `skillOverrides` map (typed `FlagSettings` builders only; `permissions` is never sent live). A held reload is applied only by the user's second click. `claude plugin list --json`, which the Extensions view reads once per open, is a CLI subcommand under the profile's CLI lock, not a control request.
   * CT-2 added no subtype: hook runs arrive on stdout because every launch passes `--include-hook-events` (chat-structured.md §2), so nothing asks for them and `get_hooks_listing` stays without a variant.
   * W2-02f removed `file_suggestions` (W3-06b) with its rate: the `@` picker asks W4-05's index. V1 (F7) saw the CLI's answer empty for its first two seconds, then also with absolute paths in the account's synced skills, whose folder names are the organization's and the account's ids. No request of that name exists any more (`stream::tests::paths_with_account_ids_reach_no_event`).

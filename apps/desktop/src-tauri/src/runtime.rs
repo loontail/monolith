@@ -179,6 +179,14 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// When each account's plan usage was last asked for (sessions/usage.rs).
+    pub usage_reads: crate::sessions::usage::UsageReads,
+    /// The account being linked (link.rs).
+    pub links: crate::link::Links,
+    /// What the UI is told of accounts and their limits (accounts.rs).
+    pub account_events: crate::accounts::AccountEvents,
+    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
+    pub rule_undos: crate::permission_rules::RuleUndos,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -268,6 +276,7 @@ impl Runtime {
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         crate::settings::hand_to_chats(&store, &adapter);
+        adapter.set_project_folders(crate::project_settings::for_launches(&store));
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -297,6 +306,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -304,7 +317,13 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
-        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
+        Runtime::for_tests_with(paths, store, Arc::new(adapter))
+    }
+
+    /// A runtime over `paths`, `store` and an adapter of the test's own (unit tests).
+    #[cfg(test)]
+    pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
         let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
@@ -320,6 +339,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -529,6 +552,9 @@ pub struct CliInfo {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+    /// `detectionFailed` when the search itself could not run.
+    pub problem_code: Option<String>,
     /// Every install found, in detection order (path, version, source, gate result).
     pub candidates: Vec<monolith_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
@@ -551,6 +577,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         gate: s.gate,
         meets_gate: s.meets_gate,
         problem: s.problem,
+        problem_code: s.problem_code.map(str::to_string),
         candidates: s.installation.candidates,
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,

@@ -28,7 +28,7 @@
   let { root, target, stat }: ViewerProps = $props();
   const t = i18n.t;
 
-  let owner = $derived(targetId('preview', target));
+  let owner = $derived(targetId('file', target));
   let key = $derived(`${root.id}|${target.path}|${stat.version.tag}`);
   let available = $state<ViewerStatus | null>(null);
   let info = $state<{ loaded: number; blocked: number; removed: number } | null>(null);

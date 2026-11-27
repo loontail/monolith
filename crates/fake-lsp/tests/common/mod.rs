@@ -35,13 +35,13 @@ pub fn fake_lsp() -> PathBuf {
 
 pub fn launch(args: &[&str]) -> ServerLaunch {
     ServerLaunch {
-        server: "custom".into(),
+        server: "fake-lsp".into(),
         name: "fake-lsp".into(),
         program: fake_lsp(),
         args: args.iter().map(|s| s.to_string()).collect(),
         env_additions: vec![],
         version: None,
-        source: LaunchSource::Custom,
+        source: LaunchSource::Found,
     }
 }
 
@@ -101,7 +101,7 @@ impl Client {
         let sink = Arc::new(Sink { messages: Mutex::new(mt), events: Mutex::new(et) });
         let base: Vec<(String, String)> = std::env::vars().collect();
         let host = Host::start(
-            HostKey { server: "custom".into(), root: root.to_path_buf() },
+            HostKey { server: "fake-lsp".into(), root: root.to_path_buf() },
             launch(args),
             server_env(&base, &[]),
             root.to_path_buf(),

@@ -19,7 +19,10 @@
     <div
       {...props}
       aria-disabled="true"
-      class={cn(menuRow(), 'wrap-anywhere text-muted data-highlighted:bg-transparent')}
+      class={cn(
+        menuRow(),
+        'wrap-anywhere text-muted [&[data-highlighted]:is(:hover,:focus-visible)]:bg-transparent',
+      )}
     >
       <span class="min-w-0">{text ?? t('ui.nothingToChoose')}</span>
     </div>
