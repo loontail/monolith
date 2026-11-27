@@ -1602,7 +1602,7 @@ export type BrowserChanged = BrowserChanged_Serialize | BrowserChanged_Deseriali
  */
 export type BrowserChanged_Deserialize = {
 	events: EngineEvent_Deserialize[],
-	/**  Refusals left out because there were too many at once. */
+	/**  Refusals and links left out because there were too many at once. */
 	dropped: number,
 };
 
@@ -1612,7 +1612,7 @@ export type BrowserChanged_Deserialize = {
  */
 export type BrowserChanged_Serialize = {
 	events: EngineEvent_Serialize[],
-	/**  Refusals left out because there were too many at once. */
+	/**  Refusals and links left out because there were too many at once. */
 	dropped: number,
 };
 
