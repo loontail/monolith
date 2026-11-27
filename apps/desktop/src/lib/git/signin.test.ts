@@ -35,10 +35,8 @@ beforeEach(() => {
 });
 
 describe('the remote it is about', () => {
-  const remotes = [
-    remote('fork', 'https://github.com/sam/atlas.git'),
-    remote('origin', 'https://github.com/team/atlas.git'),
-  ];
+  const fork = remote('fork', 'https://github.com/sam/atlas.git');
+  const remotes = [fork, remote('origin', 'https://github.com/team/atlas.git')];
 
   it('is the push target for a push, the upstream for the pull requests', () => {
     const repo = repoWith({
@@ -52,8 +50,8 @@ describe('the remote it is about', () => {
 
   it('is origin without an upstream, else the only one, else none for the list', () => {
     expect(listRemote(repoWith({ remotes }))?.name).toBe('origin');
-    expect(listRemote(repoWith({ remotes: [remotes[0]!] }))?.name).toBe('fork');
-    expect(listRemote(repoWith({ remotes: [remotes[0]!, remote('up', 'x')] }))).toBeUndefined();
+    expect(listRemote(repoWith({ remotes: [fork] }))?.name).toBe('fork');
+    expect(listRemote(repoWith({ remotes: [fork, remote('up', 'x')] }))).toBeUndefined();
     expect(pushRemote(repoWith({ remotes }))?.name, 'a push without a target: the first').toBe('fork');
   });
 });
