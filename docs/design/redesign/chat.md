@@ -661,7 +661,7 @@ New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of
 
 ### 6.5 Archive
 
-- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking { items }` (turn, agents, commands; the list the dialog shows); with `stop = true` stops first, like Delete.
+- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking` (its message names what runs: `turn`, `background`, `watcher`, `schedule`, `cliBusy`; `CommandError` carries no list); with `stop = true` stops first, like Delete. The dialog's list is the window's own (`chat/menu.ts` `refusedWork`: the turn, each agent and command, watchers, wakeups and crons), or one row that says work runs when the window knows none of it.
 - Void (plan R29), not built: `archive.rs`: `due(now, days, rows) -> Vec<SessionId>` (pure): not archived, last event (else creation) older than `days`, no process, no open card, no terminal, not in the strip (`sessions_keep(ids)`, sent whenever the strip changes). Runs 30 s after start and every 24 h by the wall clock, at most 200 per run; event `sessions-archived { ids, first }`; Undo = `sessions_unarchive(ids)`. Never deletes, never stops.
 
 ### 6.6 Settings
