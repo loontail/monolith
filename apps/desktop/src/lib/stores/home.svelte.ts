@@ -225,8 +225,10 @@ export class HomeStore {
         return null;
       }
       const session = this.#ctx.ensure(result.data.sessionId);
+      // A new chat has nothing stored to read: the view does not wait for a replay.
       session.attached = true;
       session.running = true;
+      session.loaded = true;
       session.options = request.options;
       if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
       await this.#ctx.send(session, request.text, request.attachments);

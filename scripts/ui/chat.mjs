@@ -349,6 +349,12 @@ export const scenes = {
     await pause(page, 400);
   }),
   'branch-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Branch in the chat menu: the new chat shows its parent's history and a composer, no "Loading…".
+  'chat-branch': mock('demo,open:m2', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Branch/);
+    await pause(page, 1500);
+  }),
   'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
     await pause(page, 1200);
     await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
