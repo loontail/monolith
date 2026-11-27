@@ -150,6 +150,23 @@ export const scenes = {
     if ((await page.locator(`${PAGE} [role="alert"]`).count()) !== 1) fail('the failure is told twice');
   }),
 
+  // Try again by the keyboard, and the chats come: the window keeps its Inbox, and the focus is on
+  // its first row.
+  'inbox-read-again': mock('ref,lists-locked', async (page) => {
+    await openInbox(page);
+    await page.evaluate(() => {
+      window.__inboxBefore = document.querySelector('[data-inbox]');
+    });
+    await page.locator(PAGE).getByRole('button', { name: 'Try again' }).focus();
+    await page.keyboard.press('Enter');
+    await page.locator(`${PAGE} [data-inbox-row]`).first().waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    const kept = await page.evaluate(() => window.__inboxBefore?.isConnected === true);
+    if (!kept) fail('the Inbox was built anew when the chats came');
+    const at = await page.evaluate(() => document.activeElement?.getAttribute('data-inbox-row'));
+    if (at !== 'decide') fail(`the focus is on ${at ?? 'no row'}, not on the first row`);
+  }),
+
   // "Stop all": the question lists each turn and each agent with its project; nothing is written
   // before the click.
   ...both('inbox-stop-all', LIST, async (page) => {

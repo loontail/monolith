@@ -31,7 +31,7 @@
   import ProblemStrip from './ProblemStrip.svelte';
   import RightPanel from './RightPanel.svelte';
   import SideBar from './SideBar.svelte';
-  import { noCore, readAgain, start } from './start';
+  import { followLists, noCore, readAgain, start } from './start';
   import TerminalPlace from './TerminalPlace.svelte';
   import TitleBar from './TitleBar.svelte';
 
@@ -109,12 +109,9 @@
     });
   });
 
-  // The tabs as they were left (nothing of them loads before it shows), and from then on without
-  // the chats and the projects that are gone.
-  $effect(() => {
-    const lists = app.lists;
-    if (lists) untrack(() => layout.follow(lists));
-  });
+  // The tabs as they were left, and from then on without the chats and the projects that are gone;
+  // before the DOM updates (`followLists`).
+  $effect.pre(followLists);
 
   // The chat the user looks at has no new result.
   $effect(() => {
