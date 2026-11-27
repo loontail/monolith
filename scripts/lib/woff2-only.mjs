@@ -22,8 +22,15 @@ export function woff2OnlyCss(css) {
 }
 
 /**
+ * @typedef {object} Woff2OnlyPlugin
+ * @property {string} name
+ * @property {'pre'} enforce
+ * @property {(code: string, id: string) => { code: string, map: null } | null} transform
+ */
+
+/**
  * The Vite plugin: before Vite reads the sheet's `url()`s, so the other files are never emitted.
- * @returns {import('vite').Plugin}
+ * @returns {Woff2OnlyPlugin}
  */
 export function woff2Only() {
   return {
