@@ -248,3 +248,16 @@ describe('a pick list whose field stands outside', () => {
     expect(seen).toEqual(['key ArrowDown']);
   });
 });
+
+describe('a pick list of names from a repository or a folder', () => {
+  it('shows what a name hides as tokens, also in the part that matches', async () => {
+    show(Picking, { log, names: ['invoice\u202etxt.exe', 'a\u200bb.rs'] });
+    await click('#trigger');
+    expect($('[data-value="invoice\u202etxt.exe"]').textContent?.replace(/\s+/g, '')).toBe(
+      'invoice⟨U+202E⟩txt.exe',
+    );
+    await type('e\u202et');
+    expect($('[data-value="invoice\u202etxt.exe"] .font-semibold').textContent?.trim()).toBe('e⟨U+202E⟩t');
+    expect(all('[data-value="a\u200bb.rs"]')).toEqual([]);
+  });
+});

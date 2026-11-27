@@ -1,7 +1,6 @@
 <script lang="ts">
   // Finding a branch to switch to, or making one (docs/design/redesign/git.md 2.9). `pick` only chooses:
   // "Cherry-pick onto".
-  import { visibleText } from '$lib/cards/visibleText';
   import { PickList, Popover } from '$lib/components/ui';
   import { Branch, Check, Folder } from '$lib/components/ui/icons';
   import type { LocalRef } from '$lib/git/api';
@@ -119,7 +118,7 @@
             {#each locals as b (b.name)}
               <PickList.Item
                 value="local {b.name}"
-                label={visibleText(b.name)}
+                label={b.name}
                 icon={Branch}
                 onselect={() => done(() => onpick(b))}
               >
@@ -138,7 +137,7 @@
             {#each remotes as b (b.full)}
               <PickList.Item
                 value="remote {b.full}"
-                label={visibleText(b.full)}
+                label={b.full}
                 icon={Branch}
                 onselect={() => done(() => onremote?.(b.remote, b.name))}
               />

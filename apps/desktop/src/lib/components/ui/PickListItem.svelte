@@ -1,4 +1,7 @@
 <script lang="ts">
+  // A row of a pick list. What a name hides (a bidi override, a zero-width character) shows as a
+  // token: names come from repositories, folders and pages.
+  import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
   import { ChevronRight } from './icons';
   import { matched } from './match';
@@ -69,15 +72,21 @@
       <!-- What comes after the label gives way first. -->
       <span class={cn('min-w-0 shrink truncate', mono && 'font-mono text-code')} use:fullText>
         {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
-              {part.text}
-            </span>{:else}{part.text}{/if}{/each}
+              {visibleText(part.text)}
+            </span>{:else}{visibleText(part.text)}{/if}{/each}
       </span>
-      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{hint}</span>{/if}
-      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>{detail}</span>{/if}
-      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{path}</span>{/if}
+      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>
+          {visibleText(hint)}
+        </span>{/if}
+      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>
+          {visibleText(detail)}
+        </span>{/if}
+      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>
+          {visibleText(path)}
+        </span>{/if}
     </span>
     {#if typeof sub === 'string'}
-      <span class="truncate text-label text-muted" use:fullText>{sub}</span>
+      <span class="truncate text-label text-muted" use:fullText>{visibleText(sub)}</span>
     {:else if sub}
       <span class="truncate text-label text-muted" use:fullText>{@render sub()}</span>
     {/if}
