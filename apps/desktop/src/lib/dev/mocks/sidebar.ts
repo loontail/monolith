@@ -170,6 +170,7 @@ export const sidebar: MockArea = {
     many: '60 projects with 2,000 chats besides the demo ones, every project expanded',
     'chats-slow': 'the chats never come',
     'lists-locked': 'the chats and projects cannot be read the first time',
+    'reread-slow': 'every read of the chats after the first never answers',
     'projects-locked':
       'the projects cannot be read at the start nor when Settings › Projects reads them again',
   },
@@ -187,9 +188,12 @@ export const sidebar: MockArea = {
   api: (world) => {
     const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
     let projectsLocked = world.flags.has('projects-locked') ? 2 : 0;
+    let reads = 0;
     return {
       listSessions: async () => {
-        if (world.flags.has('chats-slow')) return new Promise(() => {});
+        reads += 1;
+        if (world.flags.has('chats-slow') || (world.flags.has('reread-slow') && reads > 1))
+          return new Promise(() => {});
         if (refuses.delete('chats')) return locked();
         return okData(
           world.chats.map((c) =>

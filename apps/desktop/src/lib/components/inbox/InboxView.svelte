@@ -146,7 +146,7 @@
     <CardList
       density="page"
       label={t('inbox.needsYou')}
-      busy={app.loading && app.loaded}
+      busy={app.loading && read}
       data-inbox-group="needsYou"
     >
       {#if !read}

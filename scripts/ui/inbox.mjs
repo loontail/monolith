@@ -120,11 +120,20 @@ export const scenes = {
       fail('Stop all stands over nothing');
   }),
 
-  // The chats never come: both groups wait, with words.
-  ...both('inbox-loading', 'chats-slow', async (page) => {
+  // The chats are read again after they did not load (while the window itself loads there is no tab:
+  // shell.md 2.17): Try again is busy until they come, as in the side bar, and nothing else spins;
+  // the rows still say why there is nothing.
+  ...both('inbox-loading', 'lists-locked,reread-slow', async (page) => {
     await openInbox(page);
+    const again = page.locator(PAGE).getByRole('button', { name: 'Try again' });
+    await again.click();
+    await pause(page, 400);
+    if ((await again.getAttribute('aria-busy')) !== 'true') fail('Try again does not say it reads');
+    if ((await page.locator(`${PAGE} [data-inbox-group] > :first-child .spinner`).count()) !== 0)
+      fail('a label spins beside the busy Try again');
     for (const group of ['needsYou', 'running'])
-      if ((await groupText(page, group)) !== 'Loading…') fail(`${group} does not say it loads`);
+      if (!(await groupText(page, group)).startsWith('The chats did not load'))
+        fail(`${group} lost what the last read said`);
   }),
 
   // The chats cannot be read: both groups say so, and "Try again" reads them again.

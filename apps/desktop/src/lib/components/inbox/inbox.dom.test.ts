@@ -197,6 +197,7 @@ afterEach(async () => {
   ui.agentKey = null;
   app.sessions = [];
   app.projects = [];
+  app.loading = false;
 });
 
 describe('the Inbox', () => {
@@ -250,10 +251,22 @@ describe('the Inbox', () => {
       'The chats did not load Try again',
       'The chats did not load',
     ]);
+    // Read again: Try again says so, the rows keep what the last read said.
+    const label = '[data-inbox-group="needsYou"] > :first-child .spinner';
+    app.loading = true;
+    await settle();
+    expect($('[data-inbox-group="needsYou"] button').getAttribute('aria-busy')).toBe('true');
+    expect(document.querySelector(label)).toBeNull();
     app.chatsRead = true;
+    app.loading = false;
     await settle();
     expect(rows('[data-inbox-group] [data-card]')).toEqual(['No chat needs you', 'Nothing is running']);
     expect(document.querySelector('[data-inbox-stop-all]')).toBeNull();
+    expect(document.querySelector(label)).toBeNull();
+    // A read while the lists show: the label of Needs you spins.
+    app.loading = true;
+    await settle();
+    expect(document.querySelector(label)).not.toBeNull();
   });
 });
 
