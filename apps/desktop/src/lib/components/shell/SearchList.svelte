@@ -40,7 +40,7 @@
   import { openFile } from '$lib/workspace/open';
   import { entryOf, SETTINGS_ICONS } from '../settings/sections';
   import { worktreeOf } from './actions';
-  import { shownCommands, type Command } from './commands';
+  import { commandLabel, shownCommands, type Command } from './commands';
   import { chatTitle } from './registry';
   import { readAgain } from './start';
 
@@ -162,7 +162,7 @@
 
   let commands = $derived.by(() => {
     if (!looksIn('commands')) return [];
-    const rows = commandRows(shownCommands(), words, (command) => t(command.label));
+    const rows = commandRows(shownCommands(), words, commandLabel);
     return empty && scope === 'all' ? rows.filter((row) => FIRST.includes(row.item.id)) : rows;
   });
   let shownCommandRows = $derived(commands.slice(0, cap));
@@ -353,7 +353,7 @@
           <PickList.Item
             value="command:{item.id}"
             icon={item.icon}
-            label={t(item.label)}
+            label={commandLabel(item)}
             {match}
             onselect={() => run(item)}
           >

@@ -14,6 +14,7 @@ import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
 import GitDialogs from '../git/dialogs/GitDialogs.svelte';
+import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
@@ -40,6 +41,7 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'account-question', component: AccountDialogs },
   { id: 'continue-in', component: ContinueDialog },
   { id: 'hand-off', component: HandOffDialog },
+  { id: 'connect-host', component: ConnectHostDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'git', component: GitDialogs },

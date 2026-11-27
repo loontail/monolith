@@ -21,6 +21,7 @@
     value,
     mono = false,
     disabled = false,
+    tight = false,
     class: className,
     children,
     ...rest
@@ -51,7 +52,7 @@
   {:else if Icon}
     <Icon size={16} class="shrink-0" />
   {/if}
-  <span class="grid min-w-0 flex-1">
+  <span class={cn('grid min-w-0 flex-1', tight && 'leading-[1.4]')}>
     {#if tip}
       <Tip text={tip} lines>
         {#snippet children({ props })}
@@ -66,7 +67,7 @@
       <span
         id="{id}-detail"
         role={detailTone === 'error' ? 'alert' : undefined}
-        class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}
+        class={cn('min-w-0 text-label wrap-anywhere', tight && 'leading-[1.4]', toneText[detailTone])}
       >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>

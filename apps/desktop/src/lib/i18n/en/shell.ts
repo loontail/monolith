@@ -166,6 +166,8 @@ export const shell = area(['shell.'], {
   'shell.search.findInFiles': 'Find “{text}” in files',
   'shell.command.inbox': 'Inbox',
   'shell.command.findInFiles': 'Find in files',
+  'shell.command.replaceInFiles': 'Replace in files',
+  'shell.command.problems': 'Problems',
   'shell.command.sideBar': 'Hide or show the sidebar',
   'shell.command.addProject': 'Add project',
   'shell.command.settings': 'Settings',
