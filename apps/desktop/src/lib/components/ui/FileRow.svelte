@@ -1,5 +1,8 @@
 <script lang="ts">
   // A changed file: Git's letter, its name and folder, the lines it gained and lost, and one action.
+  // Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
+  // grid's `row` that says whether it is selected and carries the full name, and the button and the
+  // action each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
   import Pressable from './Pressable.svelte';
@@ -16,6 +19,7 @@
     removed,
     binary = false,
     selected = false,
+    grid = false,
     label,
     tab,
     action,
@@ -25,20 +29,11 @@
   }: FileRowProps = $props();
 </script>
 
-<div
-  class={cn(
-    'flex h-[38px] min-w-0 items-center gap-1',
-    action && 'pr-1',
-    selected ? 'bg-selected' : 'hover:bg-hover',
-    className,
-  )}
-  {...rest}
->
+{#snippet open()}
   <Pressable
     inset
     tabindex={tab}
-    aria-label={label}
-    aria-current={selected ? 'true' : undefined}
+    aria-current={!grid && selected ? 'true' : undefined}
     class={[
       'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
       !action && 'pr-3.5',
@@ -60,15 +55,35 @@
       </span>
     {/if}
   </Pressable>
-  {#if action}
-    <IconButton
-      label={action.label}
-      icon={action.icon}
-      iconSize={15}
-      tabindex={tab}
-      busy={action.busy}
-      why={action.why}
-      onclick={action.onclick}
-    />
+{/snippet}
+
+{#snippet act(a: NonNullable<FileRowProps['action']>)}
+  <IconButton
+    label={a.label}
+    icon={a.icon}
+    iconSize={15}
+    tabindex={tab}
+    busy={a.busy}
+    why={a.why}
+    onclick={a.onclick}
+  />
+{/snippet}
+
+<div
+  class={cn(
+    'flex h-[38px] min-w-0 items-center gap-1',
+    action && 'pr-1',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    className,
+  )}
+  {...rest}
+  {...grid ? { role: 'row', 'aria-selected': selected, 'aria-label': label } : {}}
+>
+  {#if grid}
+    <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
+    {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
+  {:else}
+    {@render open()}
+    {#if action}{@render act(action)}{/if}
   {/if}
 </div>

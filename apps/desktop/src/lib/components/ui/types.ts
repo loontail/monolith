@@ -910,7 +910,9 @@ export interface FileRowProps extends Plain {
   removed?: number | null;
   binary?: boolean;
   selected?: boolean;
-  /** Its name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
+  /** A row of a grid whose rows are selected (`role="row"`, `aria-selected`); its container is the `grid`. */
+  grid?: boolean;
+  /** In a grid, the row's name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
   label?: string;
   /** -1 in a list whose rows are reached with the arrows. */
   tab?: number;

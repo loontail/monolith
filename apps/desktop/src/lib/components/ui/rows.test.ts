@@ -291,6 +291,22 @@ describe('a changed file', () => {
     expect(tag(html, 'aria-label="Stage"')['aria-description']).toBe('A merge is running');
   });
 
+  it('in a grid is a row that is selected, named in full, with its button and action in cells', () => {
+    const action = { label: 'Stage', icon: Plus, onclick: nothing };
+    const props = { status: 'M', name: 'a.rs', path: 'src', added: 3, action, onclick: nothing } as const;
+    const label = 'a.rs, src, modified, 3 added';
+    const html = show(FileRow, { ...props, grid: true, selected: true, label });
+    expect(tag(html)).toMatchObject({ role: 'row', 'aria-selected': 'true', 'aria-label': label });
+    expect(html.match(/role="gridcell"/g)).toHaveLength(2);
+    // The button is named by what it shows, so its name holds its visible words.
+    expect(tag(html, '<button')['aria-label']).toBeUndefined();
+    expect(tag(html, '<button')['aria-current']).toBeUndefined();
+    const plain = show(FileRow, { ...props, label });
+    expect([tag(plain).role, tag(plain)['aria-label']]).toEqual([undefined, undefined]);
+    expect(plain).not.toContain('gridcell');
+    expect(tag(plain, '<button')['aria-label']).toBeUndefined();
+  });
+
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
     expect(classes(plain, '<button')).toEqual(expect.arrayContaining(['pl-[13px]', 'pr-3.5']));
