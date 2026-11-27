@@ -222,9 +222,8 @@ export const scenes = {
     await pause(page, 900);
     await fromMenu(page, 'Archive');
   }),
-  'notices-apart': checked('notices-apart', 'ref,open:done,bare,narrow', async (page) => {
+  'notices-apart': checked('notices-apart', 'ref,open:done,bare,narrow,errors:1', async (page) => {
     await pause(page, 900);
-    await fromMenu(page, 'Copy session id');
     await page.locator('[data-notice]').first().waitFor();
     await apart(page, '[data-notice]', '[data-composer]');
     // Over the terminal, and still clear of the composer.
