@@ -15,12 +15,14 @@ import {
   Moon,
   Plug,
   Plus,
+  Replace,
   ScrollText,
   Shield,
   SideBar,
   Sliders,
   Sun,
   SunMoon,
+  TriangleAlert,
   Undo2,
   UserPlus,
   X,
@@ -33,6 +35,7 @@ import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { ThemeSetting } from '$lib/theme.svelte';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
 import { PANELS } from './registry';
 
@@ -94,7 +97,25 @@ export const COMMANDS: readonly Command[] = [
     action: 'findInFiles',
     words: 'search text',
     shown: () => layout.projectId !== null,
-    run: () => layout.openPanel('files', { find: '' }),
+    run: () => filesPanel.findIn(),
+  },
+  {
+    id: 'replace-in-files',
+    label: 'shell.command.replaceInFiles',
+    icon: Replace,
+    action: 'replaceInFiles',
+    words: 'search text',
+    shown: () => layout.projectId !== null,
+    run: () => filesPanel.findIn({ replace: true }),
+  },
+  {
+    id: 'problems',
+    label: 'shell.command.problems',
+    icon: TriangleAlert,
+    action: 'problems',
+    words: 'errors warnings diagnostics',
+    shown: () => layout.projectId !== null,
+    run: () => filesPanel.show('problems'),
   },
   {
     id: 'git',

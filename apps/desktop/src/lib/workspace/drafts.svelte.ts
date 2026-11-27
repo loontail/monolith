@@ -7,7 +7,9 @@
 //
 // At the next start every draft's tab comes back, in the background when it was not open, and
 // its text with it: a file's edits over the file as it is now with strip 5, or as a conflict
-// (strip 1) when the file changed in between; an unsaved new file's text silently.
+// (strip 1) when the file changed in between; an unsaved new file's text silently. Edits of a file
+// that cannot take them any more (its folder is gone, it is no text now) come back as an unsaved new
+// file of its project. A rename or move in Files writes the draft again under the new place.
 //
 // The text typed into a conflict view and not marked resolved (git.md 2.10) is kept the same way
 // (`conflicts`): it opens no tab, and comes back when the view of that file opens again over the
@@ -41,6 +43,8 @@ export interface DraftsDeps {
   tabs(): readonly TabRef[];
   /** Opens a tab without switching to it. */
   open(tab: DraftTab): void;
+  /** Opens an unsaved new file of the project, named `name`, without switching to it. */
+  untitled(projectId: ProjectId, name: string): TabRef;
   /** The app knows this chat (a file opened from it is looked for in its folders). */
   knowsChat(id: SessionId): boolean;
   /** Reads a doc's file and its draft (the editor chunk's `loadDoc`). */
@@ -139,6 +143,9 @@ export class Drafts implements DraftKeeper {
   /** Last time's conflict texts that no view has taken yet, by `conflictKey`. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
   readonly #typedFound = new Map<string, DraftInfo>();
+  /** Drafts read already, for the unsaved new files they come back in (`rehome`), by tab id. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #handed = new Map<string, { id: string; kept: KeptText }>();
   #listed: Promise<void> | null = null;
   #stop: (() => void) | null = null;
 
@@ -199,6 +206,11 @@ export class Drafts implements DraftKeeper {
 
   /** Last time's draft of a doc that is being read, with its text (it stays found until claimed). */
   async find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null> {
+    const handed = this.#handed.get(doc.key);
+    if (handed) {
+      this.#handed.delete(doc.key);
+      return handed;
+    }
     await this.ready;
     const info = this.#found.get(doc.key);
     if (!info) return null;
@@ -224,6 +236,40 @@ export class Drafts implements DraftKeeper {
     const track = this.#track(doc);
     track.written = doc.edits;
     this.#failed.delete(doc);
+  }
+
+  /**
+   * Last time's edits of a file that cannot take them now (its folder is gone; it is no text the
+   * editor takes any more, or could not be read): they come back as an unsaved new file of its
+   * project, named as the file, in a tab of its own in the background. There they are saved where
+   * the user picks, or discarded as its tab closes; the file's tab shows the file as it is.
+   */
+  async rehome(doc: FileDoc, draft: { id: string; kept: KeptText }): Promise<void> {
+    const info = this.#found.get(doc.key);
+    if (info?.id !== draft.id) return;
+    this.#found.delete(doc.key);
+    const tab = this.#deps.untitled(info.of.project, doc.name);
+    const next = this.#files.open(tab);
+    if (!next) return;
+    this.#handed.set(tab.id, draft);
+    const loading = this.#deps.load(next).finally(() => {
+      next.loading = null;
+    });
+    next.loading = loading;
+    await loading;
+    // The draft is the new file's now, also for the next start.
+    if (next.draft?.id === draft.id) await this.#rewrite(next);
+  }
+
+  /** The doc's file was renamed or moved: its draft names the new place. */
+  moved(doc: FileDoc): void {
+    if (doc.draft) void this.#rewrite(doc);
+  }
+
+  /** The doc's draft is written again as the doc is now (its place changed). */
+  #rewrite(doc: FileDoc): Promise<void> {
+    this.#track(doc).written = null;
+    return this.#put(doc);
   }
 
   /** Hears the open files: each change of one that needs a draft writes it a moment later. */

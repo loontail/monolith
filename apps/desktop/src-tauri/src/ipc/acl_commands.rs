@@ -193,6 +193,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "ws_search",
     "ws_search_cancel",
     "ws_replace",
+    "ws_replace_undo",
+    "ws_replace_text",
     // W5-05 (workspace/preview.rs): previews of spreadsheets, documents, archives and the rest.
     "preview_tables",
     "preview_table_page",

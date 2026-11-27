@@ -68,9 +68,13 @@
   /** A Save clicked in the strip is the user's own, as Ctrl+S is. */
   const BY_USER = { format: true, byUser: true } as const;
 
-  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
+  /**
+   * Over the read-only attribute: the save that met it, in the encoding it was in. The click is the
+   * user's own save, so a guarded file that has the attribute is written too.
+   */
   async function overwrite(): Promise<void> {
-    if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
+    if ((await buffer?.retrySave({ ...BY_USER, overwriteReadOnly: true })) === 'saved')
+      buffer?.refreshAccess();
   }
 
   async function saveAgain(): Promise<void> {

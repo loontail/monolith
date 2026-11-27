@@ -30,6 +30,7 @@ function load(doc: FileDoc): Promise<void> {
 export const drafts: Drafts = new Drafts(files, {
   tabs: () => layout.tabs,
   open: (tab) => layout.open(tab, { keep: true, background: true }),
+  untitled: (projectId, name) => layout.openUntitled(projectId, name, { background: true }),
   knowsChat: (id) => app.chat(id) !== undefined,
   load,
 });

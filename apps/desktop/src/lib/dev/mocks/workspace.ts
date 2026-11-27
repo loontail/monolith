@@ -9,8 +9,8 @@
 // W3-14: the editor's read (`fs_open_text`), writes and file operations on the in-memory
 // tree, with change batches for the watcher (`watchRoot`).
 //
-// W4-05: quick open (subsequence matches), find in files (literal, case-insensitive unless
-// asked; include and exclude globs as plain substrings) and replace over the same tree.
+// W4-05, FE-2: quick open (subsequence matches), and find and replace in files over the same tree
+// (find.ts).
 //
 // FE-3: guarded files written only with the user's own save, the save of an unsaved new file (the
 // suggested name in the project's folder, as if the dialog took it), and drafts in memory.
@@ -26,8 +26,8 @@ import type {
   RootInfo,
   RootPath,
   SearchEvent_Serialize,
-  SearchFile_Serialize,
   SearchOptions,
+  SearchOverlay,
   TextFile,
   WsScope,
 } from '$lib/ipc/bindings';
@@ -36,6 +36,7 @@ import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
+import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -415,44 +416,39 @@ function quickMatches(root: string, query: string, limit: number, dirs: boolean)
     .map(({ path, isDir, positions }) => ({ path, isDir, positions }));
 }
 
-function searchTree(root: string, o: SearchOptions): SearchFile_Serialize[] {
-  const needle = o.caseSensitive ? o.pattern : o.pattern.toLowerCase();
-  const matches = (globs: string[], path: string) =>
-    globs.some((g) => path.includes(g.replaceAll('*', '').replaceAll('/', '')));
-  return Object.entries(treeOf(root)).flatMap(([path, text]): SearchFile_Serialize[] => {
-    if (typeof text !== 'string' || IGNORED.has(path.split('/')[0] ?? '')) return [];
-    if (o.include.length > 0 && !matches(o.include, path)) return [];
-    if (matches(o.exclude, path)) return [];
-    const found = lines(text).flatMap((line, i) => {
-      const hay = o.caseSensitive ? line : line.toLowerCase();
-      const hits: { start: number; end: number }[] = [];
-      for (let at = hay.indexOf(needle); at >= 0 && needle; at = hay.indexOf(needle, at + needle.length))
-        hits.push({ start: at, end: at + needle.length });
-      const trimmed = line.trimStart();
-      return hits.length
-        ? [
-            {
-              line: i + 1,
-              preview: trimmed,
-              previewStart: line.length - trimmed.length,
-              cutBefore: false,
-              matches: hits,
-            },
-          ]
-        : [];
-    });
-    return found.length
-      ? [
-          {
-            path,
-            version: versionOf(root, path, text),
-            lines: found,
-            viewOnly: path.endsWith('.mcp.json'),
-            lossy: false,
-          },
-        ]
-      : [];
-  });
+/** Find in files over a root's tree (find.ts). */
+const finders = new Map<string, ReturnType<typeof mockFind>>();
+let undoFinder: ReturnType<typeof mockFind> = mockFind(
+  { files: () => ({}), version: (_p, t) => versionOf('', '', t), write: () => {}, ignored: () => false },
+  () => ({ perf: false, delay: 0, fails: false, large: () => false }),
+);
+
+function finder(world: MockWorld, root: string): ReturnType<typeof mockFind> {
+  let f = finders.get(root);
+  if (!f) {
+    f = mockFind(
+      {
+        files: () => treeOf(root),
+        version: (path, text) => versionOf(root, path, text),
+        write: (path, text) => {
+          treeOf(root)[path] = text;
+          versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+          queueMicrotask(() => changed(root, path, 'changed'));
+        },
+        ignored: (path) => IGNORED.has(path.split('/')[0] ?? ''),
+      },
+      () => ({
+        perf: world.flags.has('find-perf'),
+        delay: world.flags.has('find-slow') ? 2500 : 60,
+        fails: world.flags.has('find-fails'),
+        large: (path) => world.flags.has('find-large') && path.endsWith('.log'),
+      }),
+    );
+    finders.set(root, f);
+  }
+  // The undo and the replace of a text are the last folder's.
+  undoFinder = f;
+  return f;
 }
 
 function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
@@ -464,50 +460,28 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
         complete: true,
         truncated: false,
       }),
-    searchRoot: async (root: string, options: SearchOptions, on: (event: SearchEvent_Serialize) => void) => {
-      const found = searchTree(root, options);
-      setTimeout(() => {
-        if (found.length) on({ kind: 'files', files: found });
-        const summary = {
-          files: found.length,
-          lines: found.reduce((n, f) => n + f.lines.length, 0),
-          matches: found.reduce((n, f) => n + f.lines.reduce((m, l) => m + l.matches.length, 0), 0),
-          searched: Object.keys(treeOf(root)).length,
-          skippedLarge: 0,
-          limitHit: false,
-          cancelled: false,
-          elapsedMs: 1,
-          firstMs: 1,
-          error: null,
-        };
-        on({ kind: 'done', summary });
-      }, 60);
-      return { id: 1 };
-    },
+    searchRoot: (
+      root: string,
+      options: SearchOptions,
+      overlays: SearchOverlay[],
+      on: (e: SearchEvent_Serialize) => void,
+    ) => finder(world, root).searchRoot(root, options, overlays, on),
     wsSearchCancel: async () => okData(null) as never,
-    wsReplace: async (root: string, options: SearchOptions, replacement: string, files: ReplaceFile[]) => {
-      const tree = treeOf(root);
-      return okData(
-        files.map((f) => {
-          const text = tree[f.path];
-          if (typeof text !== 'string' || versionOf(root, f.path, text).tag !== f.version.tag)
-            return { path: f.path, replaced: 0, error: 'conflict', version: null };
-          let replaced = 0;
-          const next = lines(text)
-            .map((line, i) => {
-              if (!f.lines.includes(i + 1)) return line;
-              const parts = line.split(options.pattern);
-              replaced += parts.length - 1;
-              return parts.join(replacement);
-            })
-            .join(LF);
-          tree[f.path] = next;
-          versions.set(`${root}|${f.path}`, (versions.get(`${root}|${f.path}`) ?? 0) + 1);
-          queueMicrotask(() => changed(root, f.path, 'changed'));
-          return { path: f.path, replaced, error: null, version: versionOf(root, f.path, next) };
-        }),
-      ) as never;
-    },
+    wsReplace: (
+      root: string,
+      options: SearchOptions,
+      replacement: string,
+      preserve: boolean,
+      files: ReplaceFile[],
+    ) => finder(world, root).wsReplace(root, options, replacement, preserve, files),
+    wsReplaceUndo: (undo: number) => undoFinder.wsReplaceUndo(undo),
+    wsReplaceText: (
+      options: SearchOptions,
+      replacement: string,
+      preserve: boolean,
+      text: string,
+      lines: number[],
+    ) => undoFinder.wsReplaceText(options, replacement, preserve, text, lines),
     wsRoots: async (scope: WsScope) => {
       const project = projectOfScope(world, scope);
       const root = project ? rootOf(world, project) : null;
@@ -515,8 +489,11 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     // Every mock project's folder is a root.
     wsRefusedRoots: async () => okData([]),
-    fsList: async (root: string, path: string) =>
-      okData({ entries: entriesOf(root, path), truncated: false }) as never,
+    fsList: async (root: string, path: string) => {
+      if (world.flags.has('files-fail') && (path === '' || path === 'crates')) return fail('unavailable');
+      if (world.flags.has('files-empty')) return okData({ entries: [], truncated: false }) as never;
+      return okData({ entries: entriesOf(root, path), truncated: false }) as never;
+    },
     fsResolve: async (scope: WsScope, paths: string[]) => {
       const project = projectOfScope(world, scope);
       const root = project ? rootOf(world, project) : null;
@@ -758,14 +735,28 @@ export const workspace: MockArea = {
     'save-as-cancel': 'the save dialog of an unsaved new file is cancelled',
     'draft-stale': 'a seeded draft was made on another version of its file (it opens as a conflict)',
     'drafts-full': 'no draft can be kept (the folder is full)',
+    'mcp-file': 'the reference project has a .mcp.json (a guarded file)',
+    'files-empty': 'every folder is empty',
+    'files-fail': 'the top folder and crates cannot be listed',
+    'find-slow': 'find in files answers after 2.5 s',
+    'find-fails': 'find in files cannot run to its end',
+    'find-large': 'find in files skips the .log files as too large',
+    'find-many': 'the reference project has a trace of 25,000 lines that match "resize"',
+    'find-perf': 'find in files streams 20,000 lines in 2,000 files, as the core does on 200,000 files',
   },
   // Each load is a fresh start: no draft of another world comes back.
   init: () => {
     DRAFTS.clear();
     nextDraft = 1;
   },
-  reference: () => {
+  reference: (world) => {
     for (const [id, tree] of Object.entries(REFERENCE_TREES)) TREES[id] = { ...tree };
+    const atlas = TREES.atlas;
+    if (atlas && !world.flags.has('mcp-file')) Reflect.deleteProperty(atlas, '.mcp.json');
+    if (atlas && world.flags.has('find-many'))
+      atlas['docs/trace.txt'] = Array.from({ length: 25_000 }, (_, i) => `resize ${i + 1} to 120 x 40`).join(
+        LF,
+      );
   },
   workspace: workspaceApi,
 };

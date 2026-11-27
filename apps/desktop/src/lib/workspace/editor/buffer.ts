@@ -33,7 +33,7 @@ import type { FileAccess, FileVersion, SaveEncoding, SavedAs, TextFile, TextMeta
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, notices, worktrees } from '$lib/stores';
 import { onLook } from '$lib/theme.svelte';
-import { parseOpenedText, workspace } from '$lib/workspace';
+import { type OpenedText, parseOpenedText, workspace } from '$lib/workspace';
 import { defaultRoot } from '../goto';
 import {
   convertEols,
@@ -50,11 +50,21 @@ import { convertedIndent, DEFAULT_INDENT, detectIndent, type Indentation } from 
 import { languageFor, languageNamed, loadLanguage } from './languages';
 import { planReload } from '../reload';
 import type { OutlineItem } from '../outline';
-import type { BufferHandle, FileDoc, FilesStore, KeptText, SaveOptions, SaveOutcome } from '../store.svelte';
+import type {
+  BufferHandle,
+  DocStatus,
+  FileDoc,
+  FilesStore,
+  KeptText,
+  SaveOptions,
+  SaveOutcome,
+} from '../store.svelte';
+import { editorFocus } from '../editorFocus.svelte';
 import { findField } from './find';
 import { changedLines, FLASH_MS, flashLines } from './flash';
 import { outlineOf } from './outline';
 import { BUFFER_SERVICES } from './services';
+import { editorCommands } from '../lsp/features';
 import { darkExtension } from './theme';
 import {
   type Band,
@@ -78,8 +88,11 @@ const fallbackEol = (meta: TextMeta): EolKind | undefined =>
 /** A text as a buffer starts from: a file as read, or nothing yet (no version). */
 type Start = Omit<TextFile, 'version'> & { version: FileVersion | null };
 
-/** A text without a file (an unsaved new file, a file deleted under kept edits): empty. */
-function blank(kept: KeptText | null): Start {
+/**
+ * A text without a file, empty: an unsaved new file (no version), or a file deleted under kept
+ * edits (the version they were made on).
+ */
+function blank(kept: KeptText | null, version: FileVersion | null): Start {
   return {
     text: '',
     meta: {
@@ -90,7 +103,26 @@ function blank(kept: KeptText | null): Start {
       finalNewline: false,
       lossy: false,
     },
-    version: kept?.baseVersion ?? null,
+    version,
+  };
+}
+
+/** The file is still the version a draft's edits were made on. */
+function madeOn(base: FileVersion | null, now: FileVersion): boolean {
+  if (base === null) return false;
+  return base.sha256 && now.sha256 ? base.sha256 === now.sha256 : base.tag === now.tag;
+}
+
+/** What a buffer that holds a draft's text has of its file: the encoding the edits were made in. */
+function keptMeta(meta: TextMeta, kept: KeptText): TextMeta {
+  if (meta.encoding === kept.encoding && meta.bom === kept.bom && !meta.lossy) return meta;
+  const same = meta.encoding === kept.encoding;
+  return {
+    ...meta,
+    encoding: kept.encoding,
+    bom: kept.bom,
+    source: same ? meta.source : 'requested',
+    lossy: false,
   };
 }
 
@@ -113,30 +145,40 @@ export async function loadDoc(
   encoding: string | null = null,
 ): Promise<void> {
   doc.status = 'loading';
+  // Its tab closed while it was read: nothing more is made of it, and its draft stays for the next
+  // start (no buffer, no language server, no claim of a draft nobody saw).
+  const closed = () => store.get(doc.key) !== doc;
   const draft = await store.drafts.find(doc);
+  if (closed()) return;
   if (doc.untitled !== null) {
-    const buffer = begin(doc, store, blank(draft?.kept ?? null), 'writable');
+    const buffer = begin(doc, store, blank(draft?.kept ?? null, null), 'writable');
     if (draft) {
       buffer.restore(draft.kept.text);
       store.drafts.claim(doc, draft.id, false);
     }
     return;
   }
+  // Last time's edits that cannot go over the file as it is now (its folder is gone, it is no text
+  // the editor takes any more, it could not be read) come back as an unsaved new file of its project.
+  const elsewhere = async (status: DocStatus): Promise<void> => {
+    doc.status = status;
+    if (draft && !closed()) await store.drafts.rehome(doc, draft);
+  };
   const root = await store.place(doc);
-  if (!root) {
-    doc.status = 'gone';
-    return;
-  }
+  if (!root) return elsewhere('gone');
   const path = doc.target.path;
+  // One call, with the text as a raw body (no JSON for 5 MB of text); files over the editor's limit
+  // are refused before they are read.
+  const read = (asked: string | null) => workspace.fsOpenText(root.id, path, asked, EDIT_MAX_BYTES);
+  let file: OpenedText;
   try {
-    // One call, with the text as a raw body (no JSON for 5 MB of text); files over the
-    // editor's limit are refused before they are read.
-    const opened = await workspace.fsOpenText(root.id, path, encoding, EDIT_MAX_BYTES);
+    const opened = await read(encoding);
+    if (closed()) return;
     if (opened.status !== 'ok') {
       const code = opened.error.code ?? '';
       if (code === 'notFound' && draft) {
         // Deleted while its edits were kept: they come back, and Save again writes them.
-        const buffer = begin(doc, store, blank(draft.kept), 'writable');
+        const buffer = begin(doc, store, blank(draft.kept, draft.kept.baseVersion), 'writable');
         buffer.restore(draft.kept.text);
         doc.deleted = true;
         doc.conflict = 'deleted';
@@ -147,7 +189,7 @@ export async function loadDoc(
         const stat = await workspace.fsStat(root.id, [path]);
         doc.bytes = stat.status === 'ok' ? (stat.data[0]?.stat?.size ?? 0) : 0;
       }
-      doc.status =
+      return await elsewhere(
         code === 'binary'
           ? 'binary'
           : code === 'notFound'
@@ -156,10 +198,26 @@ export async function loadDoc(
               ? 'tooLarge'
               : code === 'denied'
                 ? 'refused'
-                : 'failed';
-      return;
+                : 'failed',
+      );
     }
-    const file = parseOpenedText(opened.data);
+    file = parseOpenedText(opened.data);
+    // The edits were made on this very file in an encoding it is not told by now (a Reopen with):
+    // it is read in theirs, as it was then.
+    if (
+      draft &&
+      encoding === null &&
+      file.meta.encoding !== draft.kept.encoding &&
+      madeOn(draft.kept.baseVersion, file.version)
+    ) {
+      const again = await read(draft.kept.encoding);
+      if (again.status === 'ok') file = parseOpenedText(again.data);
+    }
+  } catch {
+    return elsewhere('failed');
+  }
+  if (closed()) return;
+  try {
     doc.bytes = file.version.size;
     const buffer = begin(doc, store, file, file.access);
     if (!draft) return;
@@ -196,6 +254,8 @@ export class Buffer implements BufferHandle {
   band: Band;
   indentation: Indentation;
   #saveAgain = false;
+  /** An unsaved new file's save dialog is open. */
+  #choosing = false;
   #checkAgain = false;
   #checking: Promise<void> | null = null;
   #disposed = false;
@@ -416,7 +476,8 @@ export class Buffer implements BufferHandle {
         doc.conflict = null;
         doc.askOverwrite = false;
         this.pending = null;
-        if (options.overwriteReadOnly) doc.access = 'writable';
+        // The attribute is gone; a guarded file stays guarded.
+        if (options.overwriteReadOnly && doc.access === 'readOnlyAttribute') doc.access = 'writable';
         this.#refreshDirty();
         // The text is on disk: the draft that held it goes.
         if (!doc.isDirty && doc.draft) this.store.drafts.drop(doc);
@@ -457,23 +518,26 @@ export class Buffer implements BufferHandle {
    */
   async #saveAs(options: SaveOptions): Promise<SaveOutcome> {
     const doc = this.doc;
-    if (this.#disposed || options.byUser !== true || doc.saving) return 'skipped';
-    const project = doc.projectId;
-    const root = defaultRoot(await this.store.roots({ kind: 'project', id: project }), placeOf(project));
-    if (!root) {
-      notices.push('error', i18n.t('file.notice.noPlace'));
-      return 'failed';
-    }
-    const state = this.state;
-    const text = serialize(state);
-    const savedDoc = state.doc;
-    const savedBreaks = state.field(eolField).breaks;
-    const encoding = { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom };
-    doc.saving = true;
-    doc.saveError = null;
+    if (this.#disposed || options.byUser !== true || this.#choosing) return 'skipped';
+    // The dialog is the user's until it closes: nothing is being written meanwhile, so the header
+    // does not say Saving; a second Ctrl+S opens no second one.
+    this.#choosing = true;
     try {
+      const project = doc.projectId;
+      const root = defaultRoot(await this.store.roots({ kind: 'project', id: project }), placeOf(project));
+      if (!root) {
+        notices.push('error', i18n.t('file.notice.noPlace'));
+        return 'failed';
+      }
+      const state = this.state;
+      const text = serialize(state);
+      const savedDoc = state.doc;
+      const savedBreaks = state.field(eolField).breaks;
+      const encoding = { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom };
+      // The caret goes back into the text when the tab remounts as the file's.
+      const focused = this.#hasFocus();
+      doc.saveError = null;
       const r = await workspace.wsSaveAs(project, root.id, doc.title, text, encoding);
-      doc.saving = false;
       if (this.#disposed) return 'skipped';
       if (r.status !== 'ok') {
         const code = r.error.code ?? 'unavailable';
@@ -483,17 +547,27 @@ export class Buffer implements BufferHandle {
       }
       // The dialog was cancelled.
       if (r.data === null) return 'skipped';
-      this.#became(r.data, savedDoc, savedBreaks);
+      this.#became(r.data, savedDoc, savedBreaks, focused);
       return 'saved';
     } catch {
-      doc.saving = false;
       doc.saveError = 'unavailable';
       return 'failed';
+    } finally {
+      this.#choosing = false;
     }
   }
 
-  /** The unsaved new file was saved: its tab becomes the file's tab, with its text and history. */
-  #became(saved: SavedAs, savedDoc: Text, savedBreaks: Uint8Array): void {
+  /** The focus is in this buffer's view (its text, or its find bar). */
+  #hasFocus(): boolean {
+    const now = typeof document === 'undefined' ? null : document.activeElement;
+    return !!this.view && now !== null && this.view.dom.contains(now);
+  }
+
+  /**
+   * The unsaved new file was saved: its tab becomes the file's tab, with its text and history, in
+   * Edit whatever the file's name would open in, and with the caret when the text had it.
+   */
+  #became(saved: SavedAs, savedDoc: Text, savedBreaks: Uint8Array, focused: boolean): void {
     const doc = this.doc;
     const oldKey = doc.key;
     const target: TabTarget = {
@@ -511,11 +585,12 @@ export class Buffer implements BufferHandle {
       this.#refreshDirty();
       layout.forceClose([oldKey]);
       layout.activate(id);
+      if (focused) editorFocus.request(id);
       void this.store.get(id)?.buffer?.diskChanged();
       return;
     }
     const title = saved.path.split('/').pop() ?? saved.path;
-    const tab: TabRef = { id, kind: 'file', title, projectId: doc.projectId, target };
+    const tab: TabRef = { id, kind: 'file', title, projectId: doc.projectId, target, mode: 'edit' };
     doc.untitled = null;
     doc.title = '';
     doc.root = saved.root;
@@ -526,6 +601,8 @@ export class Buffer implements BufferHandle {
     this.#refreshDirty();
     this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
     this.renamed(oldKey);
+    // The strip remounts the tab under its new id: its new editor takes the caret.
+    if (focused) editorFocus.request(id);
     // What follows a file's buffer (its language server) starts now that there is a file.
     for (const service of BUFFER_SERVICES) service.attach(this);
   }
@@ -542,13 +619,17 @@ export class Buffer implements BufferHandle {
    */
   restoreDraft(kept: KeptText, file: TextFile): 'same' | 'restored' | 'conflict' {
     if (kept.text === file.text) return 'same';
-    const base = kept.baseVersion;
-    const hashes = base?.sha256 && file.version.sha256;
-    const unchanged =
-      base !== null && (hashes ? base.sha256 === file.version.sha256 : base.tag === file.version.tag);
     this.restore(kept.text);
-    if (unchanged) return 'restored';
+    if (madeOn(kept.baseVersion, file.version)) return 'restored';
+    // As a conflict that came up while the edits were made: the buffer stays on the version and in
+    // the encoding they were made on, and the file as it is now waits in the strip. So the next
+    // draft keeps that version, and only Keep mine or Use the disk version ends the conflict.
     this.pending = file;
+    const meta = keptMeta(this.disk.meta, kept);
+    this.disk = { version: kept.baseVersion, meta };
+    this.doc.meta = meta;
+    this.doc.lossy = meta.lossy;
+    this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
     this.doc.conflict = 'changed';
     return 'conflict';
   }
@@ -811,6 +892,60 @@ export class Buffer implements BufferHandle {
   /** The file's definitions and headings. */
   outline(): OutlineItem[] {
     return outlineOf(this.view?.state ?? this.state);
+  }
+
+  text(): string {
+    return this.state.doc.toString();
+  }
+
+  diskVersion(): FileVersion | null {
+    return this.disk.version;
+  }
+
+  selection(): string {
+    const { ranges, main } = this.state.selection;
+    if (ranges.length !== 1 || main.empty) return '';
+    const doc = this.state.doc;
+    if (doc.lineAt(main.from).number !== doc.lineAt(main.to).number) return '';
+    return this.state.sliceDoc(main.from, main.to);
+  }
+
+  replaceText(next: string): (() => boolean) | null {
+    if (this.#disposed || !this.#canWrite(this.disk.meta)) return null;
+    const old = this.state.doc.toString();
+    if (old === next) return null;
+    // One change from the first to the last character that differ: one step of undo.
+    let head = 0;
+    while (head < old.length && head < next.length && old.charCodeAt(head) === next.charCodeAt(head)) head++;
+    let tail = 0;
+    while (
+      tail < old.length - head &&
+      tail < next.length - head &&
+      old.charCodeAt(old.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail)
+    )
+      tail++;
+    const inserted = next.slice(head, next.length - tail);
+    this.apply({
+      changes: { from: head, to: old.length - tail, insert: inserted },
+      userEvent: 'input.replace.all',
+    });
+    const after = this.state.doc;
+    return () => {
+      if (this.#disposed || !this.state.doc.eq(after)) return false;
+      this.apply({
+        changes: { from: head, to: head + inserted.length, insert: old.slice(head, old.length - tail) },
+        userEvent: 'input.replace.all',
+      });
+      return true;
+    };
+  }
+
+  command(name: 'quickFix'): boolean {
+    const view = this.view;
+    const commands = view?.state.facet(editorCommands)[0];
+    if (!view || !commands?.[name]()) return false;
+    view.focus();
+    return commands.run[name](view);
   }
 
   dispose(): void {

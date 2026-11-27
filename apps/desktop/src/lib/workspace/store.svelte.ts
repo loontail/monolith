@@ -67,6 +67,19 @@ export interface BufferHandle {
   renamed?(oldKey: string): void;
   /** The text as a draft keeps it. */
   kept?(): KeptText | null;
+  /** The text, `\n` between lines (find in files searches it in place of the disk's). */
+  text?(): string;
+  /** The disk's version the text was read at or last saved as; none for a text without a file. */
+  diskVersion?(): FileVersion | null;
+  /** The selection when it is one range on one line (find in files takes it as its text). */
+  selection?(): string;
+  /**
+   * Takes `next` as the whole text in one undoable edit (a replace in files); the way back while
+   * the text is still `next`, or null when nothing changed or it may not be written.
+   */
+  replaceText?(next: string): (() => boolean) | null;
+  /** Runs a language server's command at the caret (Problems' Quick fix); false: it has none. */
+  command?(name: 'quickFix'): boolean;
   dispose(): void;
 }
 
@@ -220,6 +233,10 @@ export interface DraftKeeper {
   find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null>;
   /** That draft is the doc's now (`restored`: its edits came back over the file as it is). */
   claim(doc: FileDoc, id: string, restored: boolean): void;
+  /** Its file cannot take that draft's edits now: they come back as an unsaved new file. */
+  rehome(doc: FileDoc, draft: { id: string; kept: KeptText }): Promise<void>;
+  /** The doc's file was renamed or moved: its draft names the new place. */
+  moved(doc: FileDoc): void;
   /** Writes the drafts of `docs`, and the conflict views' texts, now, and waits for them. */
   flush(docs: readonly FileDoc[]): Promise<void>;
   /** A draft holds the doc's text as it is now. */
@@ -245,16 +262,22 @@ export const NO_DRAFTS: DraftKeeper = {
   ready: Promise.resolve(),
   find: async () => null,
   claim: () => undefined,
+  rehome: async () => undefined,
+  moved: () => undefined,
   flush: async () => undefined,
   holds: () => false,
   canHold: () => false,
   drop: () => undefined,
 };
 
-/** How long a quit waits for what saves itself. */
-export const QUIT_FLUSH_MS = 2000;
-/** How long a quit waits for the drafts of what did not save. */
-export const QUIT_DRAFT_MS = 3000;
+/**
+ * How long a quit takes at most before the page answers the core. The core waits 3 s for that
+ * (`ANSWER_WITHIN`, src-tauri/src/quit.rs) and then ends a quit it has no question for, so what is
+ * not on disk by now is listed in the quit dialog instead.
+ */
+export const QUIT_ANSWER_MS = 2400;
+/** Of that, how long a quit waits for what saves itself; the drafts of the rest have the time left. */
+export const QUIT_FLUSH_MS = 1500;
 /** How long "Save and quit" waits for each file; one that takes longer is not saved yet. */
 export const QUIT_SAVE_MS = 8000;
 /** How often a running save is looked at meanwhile. */
@@ -385,8 +408,9 @@ export class FilesStore {
     doc.key = tab.id;
     doc.target = tab.target;
     this.docs.set(tab.id, doc);
-    // What was about to save still does, under the new name.
+    // What was about to save still does, under the new name; its draft names that too.
     if (saves) this.autosave.edited(doc);
+    this.drafts.moved(doc);
     doc.buffer?.renamed?.(oldKey);
   }
 
@@ -510,10 +534,12 @@ export class FilesStore {
   /**
    * The app is about to quit: saves what saves itself, keeps the rest as drafts, and returns what
    * neither holds. A save that runs already is waited for, and what the user types meanwhile is
-   * saved too, at most `withinMs` in all; the drafts are written after that.
+   * saved too, at most `withinMs` in all; the drafts are written after that, until `answerMs` from
+   * the start. A draft not written by then is returned, so the quit dialog lists it.
    */
-  async flushForQuit(withinMs = QUIT_FLUSH_MS): Promise<FileDoc[]> {
-    const until = Date.now() + withinMs;
+  async flushForQuit(withinMs = QUIT_FLUSH_MS, answerMs = QUIT_ANSWER_MS): Promise<FileDoc[]> {
+    const start = Date.now();
+    const until = start + withinMs;
     const settle = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, () => Date.now() < until);
       // Not late: from then on the user decides about it.
@@ -526,7 +552,7 @@ export class FilesStore {
     }
     const left = this.dirtyDocs();
     // What was typed into a conflict view is written too, with or without files left.
-    await within(this.drafts.flush(left), QUIT_DRAFT_MS);
+    await within(this.drafts.flush(left), start + answerMs - Date.now());
     return left.filter((doc) => doc.isDirty && !this.drafts.holds(doc));
   }
 
