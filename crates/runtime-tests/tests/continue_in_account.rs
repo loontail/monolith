@@ -1,7 +1,7 @@
 //! Continue in another account end to end on the structured transport, against fake-claude with
-//! two account folders that hold canary credential files (docs/design/redesign/accounts-settings.md
-//! 6.6, 6.12): the desktop's steps (the copy into the target's own folder, the row in the target
-//! account) as `session_continue` takes them, then the chat as the desktop opens it. Nothing is
+//! two account folders that hold canary credential files: the desktop's steps (the copy into
+//! the target's own folder, the row in the target account) as `session_continue` takes them, then
+//! the chat as the desktop opens it. Nothing is
 //! launched or written to a CLI by the move; the user's first message launches `--resume <source>
 //! --fork-session --session-id <assigned>` with the target's `CLAUDE_CONFIG_DIR`; the source's
 //! transcript and the canaries stay byte-identical; the init guard in its three cases; the old
@@ -213,7 +213,7 @@ async fn a_cli_that_did_not_fork_is_stopped_with_continue_failed() {
         .wait("continueFailed", |e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed")
         .await;
     assert_eq!(failed.payload["cause"], "start");
-    // The account it went to: the line names it, and the summary is offered there (R11).
+    // The account it went to: the line names it, and the summary is offered there.
     assert_eq!(failed.payload["account"]["id"], b.id.as_str());
     let message = failed.payload["message"].as_str().unwrap();
     assert!(!message.contains("another account") && !message.contains("other account"), "{message}");

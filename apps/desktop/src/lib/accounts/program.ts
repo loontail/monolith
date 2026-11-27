@@ -1,5 +1,4 @@
-// The program that answers for an account (docs/design/redesign/accounts-settings.md 2.5, 2.6), from
-// what the core found (`cli_status`).
+// The program that answers for an account, from what the core found (`cli_status`).
 
 import type { CliInfo } from '$lib/runtime/types';
 

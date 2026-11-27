@@ -1,4 +1,4 @@
-//! A new repository on a host, for Publish (docs/design/redesign/git.md 2.9, 6.13), and who may own
+//! A new repository on a host, for Publish, and who may own
 //! it there.
 //!
 //! | Host | Owners | Made by |

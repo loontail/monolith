@@ -1,4 +1,4 @@
-// The viewer frames' message schema (W4-01; ADR 0022; ide §5.4). Shared by the UI (the
+// The viewer frames' message schema. Shared by the UI (the
 // parent, $lib/viewers/frames) and the pages in src-viewers/, which import this file by path,
 // so both sides parse with the same code. No imports: the viewer build bundles it alone.
 //
@@ -23,7 +23,7 @@ export const PAGE_URL: Readonly<Record<ViewerPage, string>> = {
 };
 
 const MIB = 1024 * 1024;
-/** Above this a PDF goes to its frame as a capability URL instead of bytes (spike-ide 9: the
+/** Above this a PDF goes to its frame as a capability URL instead of bytes (the
  * reason is peak memory, since a transfer is a cross-process copy). */
 export const TRANSFER_MAX = 64 * MIB;
 /** A frame refuses a transferred buffer above this. */
@@ -34,7 +34,7 @@ export const HTML_MAX = 16 * MIB;
 export const RESOURCE_MAX = 16 * MIB;
 /** Resources one HTML document may ask for. */
 export const RESOURCE_COUNT_MAX = 256;
-/** A 3D model above this is asked about first, and above MODEL_MAX refused (ide-program §2.8). */
+/** A 3D model above this is asked about first, and above MODEL_MAX refused. */
 export const MODEL_WARN = 200 * MIB;
 export const MODEL_MAX = 1024 * MIB;
 /** One sibling file of a model (a buffer, a texture), and all of one model's. */
@@ -77,7 +77,7 @@ export type Command =
   | { name: 'findClose' }
   | { name: 'thumbs'; show: boolean }
   | { name: 'rotate' }
-  // The 3D model page (W5-04).
+  // The 3D model page.
   | { name: 'fit' }
   | { name: 'wireframe'; on: boolean }
   | { name: 'grid'; on: boolean }
@@ -112,7 +112,7 @@ export type DocError =
   | 'tooLarge'
   | 'unreadable'
   | 'render'
-  // The 3D model page (W5-04): over a cap, nothing to draw, not a format shown here, no
+  // The 3D model page: over a cap, nothing to draw, not a format shown here, no
   // WebGL, or not opened in time.
   | 'tooComplex'
   | 'empty'

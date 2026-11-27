@@ -1,4 +1,4 @@
-// The quit dialog's words (ADR 0027, docs/design/session-runtime.md "Exit"): why each chat would
+// The quit dialog's words: why each chat would
 // lose work, from what the core says (`quit-requested`) and what this run knows of the chat, and
 // why a file is not saved. Pure functions.
 

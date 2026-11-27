@@ -1,4 +1,4 @@
-//! What the workspace guard refuses stays out of every command (SEC-01, hard constraint 2).
+//! What the workspace guard refuses stays out of every command (hard constraint 2).
 
 use monolith_core::workspace::RootRefusal;
 
@@ -347,9 +347,8 @@ fn paths_and_ids_from_the_webview_are_checked() {
     }
 }
 
-/// Nothing a bridge endpoint or an agent reaches can start what only a click starts
-/// (docs/design/redesign/git.md 6.15): those modules are named by the webview's command list
-/// alone.
+/// Nothing a bridge endpoint or an agent reaches can start what only a click starts:
+/// those modules are named by the webview's command list alone.
 #[test]
 fn what_changes_a_repository_is_reached_by_the_webviews_commands_only() {
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

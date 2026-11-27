@@ -1,4 +1,4 @@
-// DEV ONLY. The world of the approved picture (docs/design/redesign; flag `ref`): its projects,
+// DEV ONLY. The world of the approved picture (flag `ref`): its projects,
 // accounts and chats, in the state every screen shows them in. It takes the place of the demo
 // chats; each area adds what it shows of these in its own `reference` hook (registry.ts): Git
 // its repositories, Files its trees, Context its servers, the browser its pages.
@@ -1162,7 +1162,7 @@ function histories(world: MockWorld): void {
       ['Find every resize caller', 'Finding every resize caller', 'in_progress'],
       ['Write down what each caller expects', 'Writing down what each caller expects', 'pending'],
     ]);
-  // A fifth of the window is left: the composer says it (chat.md 2.12).
+  // A fifth of the window is left: the composer says it.
   if (world.flags.has('chat-context-low')) responded(map, 9_000, 176_000);
   if (world.flags.has('chat-queue'))
     map.add(
@@ -1201,7 +1201,7 @@ function histories(world: MockWorld): void {
   const migration = new Script(CHAT.limit);
   firstTurn(migration);
   if (world.flags.has('moved')) {
-    // The chat went on in the personal account after its first answer (accounts 6.6).
+    // The chat went on in the personal account after its first answer.
     migration.add('accountMoved', { from: { name: 'Claude Work' }, to: { name: 'Claude Personal' } }, 60);
     clampTurn(migration);
   } else {
@@ -1251,7 +1251,7 @@ function histories(world: MockWorld): void {
   endNow(world, audit, nightly);
 }
 
-// ---- How a turn ends badly (chat.md 2.7; flag `chat-failed:<cause>`) ----
+// ---- How a turn ends badly (flag `chat-failed:<cause>`) ----
 
 /** What the CLI says, by the cause of a failed turn. */
 const SAYS: Readonly<Record<string, string>> = {

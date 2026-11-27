@@ -1,9 +1,8 @@
 // What floats over the app right now: menus, popovers, dialogs, the settings window, tooltips and
-// notices (docs/design/redesign/design-system.md 5.7). The primitives of components/ui put their
-// element in here while it is mounted; nothing else floats. The browser pane reads the list,
-// because the engine's window covers whatever the app draws under it: it opens a hole for a menu
-// and shows a still picture under a dialog. A chat that streams beside the page costs it nothing,
-// since nothing watches the document.
+// notices. The primitives of components/ui put their element in here while it is mounted; nothing
+// else floats. The browser pane reads the list, because the engine's window covers whatever the app
+// draws under it: it opens a hole for a menu and shows a still picture under a dialog. A chat that
+// streams beside the page costs it nothing, since nothing watches the document.
 
 import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';

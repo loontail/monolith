@@ -1,5 +1,5 @@
-//! Links inside a worktree, removed as links before the worktree goes (amendments §6.7,
-//! BG-56; brief §9.1: a planted junction is a data-destruction vector on removal).
+//! Links inside a worktree, removed as links before the worktree goes (a planted junction is a
+//! data-destruction vector on removal).
 //!
 //! [`remove_links`] walks the worktree without ever entering a link: every symbolic link
 //! and junction (a name-surrogate reparse point) is deleted itself, so its target is never

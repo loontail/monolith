@@ -1,4 +1,4 @@
-//! AI accounts (docs/design/accounts.md): what is kept of an account besides its sign-in, the
+//! AI accounts: what is kept of an account besides its sign-in, the
 //! account each project was used with last, and the events that tell the UI of changes.
 //!
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
@@ -194,7 +194,7 @@ fn memory(rt: &Runtime) -> Result<HashMap<ProjectId, ProfileId>, CommandError> {
 
 /// What is kept of a removed account besides its row and its state goes with it. `readable`: its
 /// chats stay readable, so its row stays, and with it what decides where those chats may go on:
-/// its plan (an organization's chats stay an organization's, A5) and its own "Chats may continue
+/// its plan (an organization's chats stay an organization's) and its own "Chats may continue
 /// in" switches. No chat can continue in it any more.
 pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId, readable: bool) -> Result<(), CommandError> {
     for (project, profile) in memory(rt)? {
@@ -282,7 +282,7 @@ mod tests {
         rt.store.setting_set(&key, &serde_json::json!({ "removedAt": 5 })).unwrap();
     }
 
-    /// 6.3: one plan per account, mapped once; the kind comes with the word.
+    /// One plan per account, mapped once; the kind comes with the word.
     #[test]
     fn the_plan_is_kept_with_its_kind() {
         let (_tmp, rt) = runtime();
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(load_meta(&rt, &id), AccountMeta::default());
     }
 
-    /// S2, S17: one rule for names, and no two accounts with the same one; a removed account (S4)
+    /// One rule for names, and no two accounts with the same one; a removed account
     /// and the account itself do not count.
     #[test]
     fn a_name_is_free_or_taken_whatever_its_case() {

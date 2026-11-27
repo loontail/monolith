@@ -1,5 +1,5 @@
 //! The browser arguments of an identity's environment: fixed in code, never from a setting, a
-//! page or an agent (ADR 0003 T20). No debugging switch exists here, and the started process's
+//! page or an agent. No debugging switch exists here, and the started process's
 //! command line is checked for one (`super::process`).
 
 use crate::engine::EngineChoices;
@@ -12,7 +12,7 @@ use crate::policy::UrlPolicy;
 pub fn browser_arguments(policy: &UrlPolicy, identity: &Identity, choices: EngineChoices, web: &[String]) -> String {
     let mut args = vec![format!("--host-resolver-rules=\"{}\"", guard::resolver_rules(policy, identity, web))];
     if !choices.smart_screen || identity.is_local() {
-        // D4: off unless the user turned it on (wry's main webview has it off too). A local
+        // Off unless the user turned it on (wry's main webview has it off too). A local
         // page's addresses are never sent anywhere.
         args.push("--disable-features=msSmartScreenProtection".to_string());
     }

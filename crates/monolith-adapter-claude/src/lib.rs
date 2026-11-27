@@ -1,10 +1,9 @@
 //! monolith-adapter-claude: the Claude Code adapter.
 //!
-//! Static parts (docs/brief.md §4-§5, Appendix A and B, corrected by
-//! docs/research/verification-2026-11-22*):
+//! Static parts:
 //!
 //! - [`detect`]: install candidates, `claude --version` with a clean environment, version gate.
-//! - [`env`]: the Appendix B child environment built from the user's default block.
+//! - [`env`]: the child environment (docs/constraints.md Appendix B) built from the user's default block.
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
@@ -18,22 +17,22 @@
 //! - [`extfiles`]: the account's and the project's extension folders and settings keys,
 //!   read when the library opens (no process, no credential file, no link followed).
 //! - [`extmcp`]: adding, signing out of and removing MCP servers through the CLI's own
-//!   commands, with the configuration on stdin (W4-07).
+//!   commands, with the configuration on stdin.
 //! - [`probe`], [`extprobe`]: probes, a chat launch without a message, on a click.
 //! - [`hooks_config`]: which hook events the user's, the organization's and the plugins' own
 //!   configuration handles (names only).
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
-//!   start, pinned (W4-07; the requests are the desktop's, on a click).
+//!   start, pinned (the requests are the desktop's, on a click).
 //! - [`settings_edit`], [`json_edit`]: the settings writer, one entry of one of the user's settings
-//!   files per click, every other byte as it was (ADR 0032).
+//!   files per click, every other byte as it was.
 //! - [`rules`]: the permission rules those files and the organization's hold.
 //! - [`mapper`]: decision payloads to interaction cards and the answers to them.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
-//! - [`policy`]: the read-only managed-policy reader and its key table (brief §A.10).
+//! - [`policy`]: the read-only managed-policy reader and its key table.
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
 //! - [`vendor`]: checks for vendor conversation ids and transcript paths (Resume targets).
 //!
-//! Runtime (docs/design/session-runtime.md):
+//! Runtime:
 //!
 //! - [`adapter`]: [`ClaudeAdapter`] and the launch steps of a chat process.
 //! - [`structured`], [`stream`]: [`structured::ChatSession`], the chats, and their parser.
@@ -46,11 +45,11 @@
 //! - [`reports`]: each profile's last reported CLI version and capabilities (gating before
 //!   a process's first init, the CLI-version notice).
 //! - [`bypass`]: when a chat may use bypass permissions (any folder, with the per-chat
-//!   opt-in, where policy allows; ADR 0011).
+//!   opt-in, where policy allows).
 //! - [`attachments`]: images of chats (user attachments, tool-result images) stored by
 //!   content hash with thumbnails, caps and the eviction order.
 //! - [`stage`]: the copy of one conversation into another account's folder, for a chat that
-//!   continues there (accounts-settings.md 6.6.2), and its undo.
+//!   continues there, and its undo.
 //!
 //! Nothing here reads credential or account files or talks to the network (hard
 //! constraints 2 and 12). Every write to a chat's stdin comes from a user action (hard

@@ -120,7 +120,7 @@ fn knob_on(name: &str) -> bool {
 }
 
 /// `FAKE_CLAUDE_FORK_KEEPS_ID`: `--fork-session` is ignored and the resumed conversation
-/// keeps its id (a CLI that did not fork; Monolith's init guard stops it, W3-12).
+/// keeps its id (a CLI that did not fork; Monolith's init guard stops it).
 fn fork_keeps_id() -> bool {
     knob_on("FAKE_CLAUDE_FORK_KEEPS_ID")
 }
@@ -132,14 +132,14 @@ fn fork_ignores_session_id() -> bool {
 }
 
 /// `FAKE_CLAUDE_FORK_TRANSCRIPT=first-message`: the fork's transcript is written with its
-/// first message, not at start (whether the real CLI writes it at start is V2's).
+/// first message, not at start (whether the real CLI writes it at start is unverified).
 fn fork_lazy() -> bool {
     std::env::var("FAKE_CLAUDE_FORK_TRANSCRIPT").is_ok_and(|v| v.trim() == "first-message")
 }
 
 /// What a start in bypass prints before exiting 1 under `FAKE_CLAUDE_BYPASS_DISABLED`.
-// shape: the CLI's own text is undocumented (settings.md SET-58 (b): "whether the CLI exits
-// on a rejected flag is undocumented"); W3-09 (V2) records the real one.
+// shape: the CLI's own text is undocumented (so is whether the CLI exits on a rejected
+// flag); the real one is unrecorded.
 pub const BYPASS_DISABLED_START: &str =
     "Error: bypassPermissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)";
 
@@ -148,7 +148,7 @@ pub const BYPASS_DISABLED_START: &str =
 pub const BYPASS_DISABLED_SET: &str = "Cannot set permission mode to bypassPermissions: bypass permissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)";
 
 /// `set_permission_mode bypassPermissions` in a session started without an enabling flag
-/// (V1, a1-control:35; with `error_code: "bypass_not_launched"`).
+/// (a1-control:35; with `error_code: "bypass_not_launched"`).
 pub const BYPASS_NOT_LAUNCHED: &str = "Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions";
 
 /// The model without `--model` (or with `--model default`): `FAKE_CLAUDE_MODEL`, else
@@ -449,7 +449,7 @@ impl Session {
     }
 
     /// A rename (`rename_session`): the custom-title entry the CLI appends, once the
-    /// transcript exists (the real CLI's form is internal; brief A.11).
+    /// transcript exists (the real CLI's form is internal).
     pub fn record_title(&mut self, title: &str) {
         let written = self.transcript.enabled && self.transcript.path.exists();
         if written {

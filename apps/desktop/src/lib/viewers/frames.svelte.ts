@@ -1,4 +1,4 @@
-// The viewer frames' pool (W4-01; ADR 0022). Each frame is an `<iframe sandbox="allow-scripts
+// The viewer frames' pool. Each frame is an `<iframe sandbox="allow-scripts
 // allow-same-origin">` showing a page from the viewer origin, which Monolith's own WebView2
 // handler serves (src-tauri/src/viewproto.rs) so that Tauri refuses its IPC.
 //

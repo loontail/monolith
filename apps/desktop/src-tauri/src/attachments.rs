@@ -1,4 +1,4 @@
-//! Chat attachments in the shell (roadmap W2-09; docs/design/chat-structured.md §2.1):
+//! Chat attachments in the shell:
 //! the index of the images each chat stored, the per-chat cap, the thumbnail command, and
 //! the delete paths. The files are written by the chat itself
 //! (`monolith_adapter_claude::attachments`) before the events that reference them go out.
@@ -11,7 +11,7 @@
 //!   built; the chat's profile comes from the store, never from the caller.
 //! - **Lifetime.** A deleted chat's folder goes with its row ([`delete_chat`]); a deleted
 //!   profile's folder with the profile ([`remove_profile`]). Nothing purges by age: the
-//!   retention pass of brief §5.6 is not built.
+//!   retention pass is not built.
 
 use std::collections::HashMap;
 use std::sync::Arc;

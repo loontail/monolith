@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An MCP server's detail (context-tools.md 2.2, 2.3): its state, how long it runs, what it runs
+  // An MCP server's detail: its state, how long it runs, what it runs
   // and the names of its variables, its tools with this conversation's calls, and the one or two
   // things a click can do. "Turn off here" is the chat's own choice: it applies at the next message.
   // The pressed button keeps the focus while its click runs; when the click changed what the detail

@@ -1,7 +1,7 @@
-// What a file's tab can show of it, and what it opens in (docs/design/redesign/files-editor.md 2.5):
+// What a file's tab can show of it, and what it opens in:
 // Preview, Edit, Diff and Blame, decided from the name with the core's kind and size when known. The
 // mode the user last picked by a chip for an extension wins over the table (a per-window
-// convenience); an HTML file always opens as a page (plan.md R6).
+// convenience); an HTML file always opens as a page.
 
 import type { FsStat } from '$lib/ipc/bindings';
 import type { FileMode } from '$lib/layout/strip';
@@ -14,7 +14,7 @@ type Stat = Pick<FsStat, 'kind' | 'size'> | null;
 const ALL: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame'];
 const TEXT: readonly FileMode[] = ['edit', 'diff', 'blame'];
 
-/** A picture the window draws itself: its Diff is the old and the new one side by side (git.md 2.7). */
+/** A picture the window draws itself: its Diff is the old and the new one side by side. */
 export function isPicture(name: string, stat: Stat): boolean {
   return viewerOf(name, stat) === 'image';
 }

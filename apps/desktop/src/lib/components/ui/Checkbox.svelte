@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Part of an answer, or one of several (design-system.md 2.10). The whole label is the target.
+  // Part of an answer, or one of several. The whole label is the target.
   import { Checkbox, mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { Check, Minus } from './icons';

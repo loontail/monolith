@@ -1,13 +1,13 @@
-//! Licences of catalog entries against the list Monolith itself ships under (brief §12.4,
-//! `deny.toml` `[licenses].allow`; a test keeps the two equal).
+//! Licences of catalog entries against the list Monolith itself ships under (`deny.toml`
+//! `[licenses].allow`; a test keeps the two equal).
 //!
 //! A server off the list is still offered: the user downloads it from its publisher with a
 //! click and it runs as a separate program over stdio, so Monolith neither redistributes nor
-//! links it (the lead's reading in docs/design/ide-program.md W4-12, not legal advice). It is
+//! links it (the lead's reading, not legal advice). It is
 //! flagged instead: the UI shows the licence with a notice before the download, and such a
-//! binary never goes into an installer, an offline bundle or THIRD_PARTY_NOTICES (ADR 0014).
+//! binary never goes into an installer, an offline bundle or THIRD_PARTY_NOTICES.
 
-/// brief §12.4, the same list as `deny.toml` `[licenses].allow`.
+/// The licences Monolith ships under, the same list as `deny.toml` `[licenses].allow`.
 pub const ALLOWED: &[&str] = &[
     "MIT",
     "Apache-2.0",
@@ -187,7 +187,7 @@ mod tests {
         assert!(allowed("WITH MIT").is_err());
     }
 
-    /// The list here is exactly deny.toml's (brief §12.4): one policy for code and servers.
+    /// The list here is exactly deny.toml's: one policy for code and servers.
     #[test]
     fn the_list_is_deny_toml_s() {
         let deny: toml::Table = toml::from_str(include_str!("../../../deny.toml")).unwrap();

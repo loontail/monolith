@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Link an AI account (docs/design/redesign/accounts-settings.md 2.6): a name, and the CLI's own
+  // Link an AI account: a name, and the CLI's own
   // sign-in. The account exists once that worked; Cancel, Esc and a closed window leave nothing.
   import { tick, untrack } from 'svelte';
   import { AGENT, MAX_LABEL, PROGRAM } from '$lib/accounts/names';

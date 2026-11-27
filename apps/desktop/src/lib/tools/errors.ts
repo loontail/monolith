@@ -1,4 +1,4 @@
-// Why a change of Settings, Tools did nothing, in the app's words (context-tools.md 2.7, 2.8, 6.11):
+// Why a change of Settings, Tools did nothing, in the app's words:
 // the settings writer's codes through `refusalText`, the others here; a code the app does not know
 // shows the core's message (cleaned there).
 

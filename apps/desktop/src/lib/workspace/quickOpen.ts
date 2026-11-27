@@ -1,4 +1,4 @@
-// The query language of finding a file (W4-05; ide §4.3), and what was picked before: the + menu's
+// The query language of finding a file, and what was picked before: the + menu's
 // File step (Ctrl+P) lists files of the project's folder from the core's index (`ws_quick_open`).
 //
 //   main.rs        files, fuzzy; several words must all match
@@ -6,7 +6,7 @@
 //   :42            go to line 42 of the file on screen
 //   @name          go to a definition or heading of the file on screen
 //
-// Opening is a tab only: nothing is written to a chat (C4).
+// Opening is a tab only: nothing is written to a chat (hard constraint 4).
 
 export type QuickQuery =
   | { kind: 'files'; text: string; line: number | null }

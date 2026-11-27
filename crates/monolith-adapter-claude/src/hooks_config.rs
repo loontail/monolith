@@ -1,4 +1,4 @@
-//! Which hook events something other than Monolith's bridge handles in a chat (CT-2): event
+//! Which hook events something other than Monolith's bridge handles in a chat: event
 //! names only, no handler, command or value is kept. [`crate::stream::hooks`] drops the frames
 //! of the bridge's own hook, and only for the events nothing here handles, because the frames
 //! do not say whose hook they are.

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Why a folder or a repository shows no changes, and what can be done (docs/design/redesign/git.md 2.3,
-  // 2.8): the same states fill the panel and the tab. None of them hides itself.
+  // Why a folder or a repository shows no changes, and what can be done: the same states fill the panel
+  // and the tab. None of them hides itself.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
@@ -147,7 +147,7 @@
     data-git-state="refused"
   />
 {:else}
-  <!-- The reason when Git's failure is a known one; what was said is folded away (2.3). -->
+  <!-- The reason when Git's failure is a known one; what was said is folded away. -->
   <ErrorState
     {scale}
     title={t('git.state.unreadable')}

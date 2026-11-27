@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Agents panel (docs/design/redesign/agents-inbox.md 2.1, 2.2): who works for the chat of the
+  // The Agents panel: who works for the chat of the
   // first tab, on what, right now. A file tab shows the panel of the chat open on the left.
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

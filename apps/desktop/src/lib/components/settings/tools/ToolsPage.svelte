@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Tools (docs/design/redesign/context-tools.md 2.7): an account's MCP servers, skills,
+  // Settings, Tools: an account's MCP servers, skills,
   // plugins and hooks, each with its switch and its menu, and Add. The rows are read from the files
   // when the page opens; Claude Code runs only for a click. Until the accounts are known it says so,
   // and where they could not be read, why. A file that cannot be read stands above the groups (a

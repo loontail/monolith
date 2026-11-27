@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A viewer's one floating bar (files-editor.md 2.11): bottom centre, 16 px over the bottom of the
+  // A viewer's one floating bar: bottom centre, 16 px over the bottom of the
   // viewer, 40 high, radius 12, `card` with a `lineStrong` border and the popover shadow, padding
   // 0 6, small icon buttons and short values. It never fades (nothing hides itself), and lies over
   // the viewer frames (z-bar over their host). Its parent is `relative`; scrolling viewers end with

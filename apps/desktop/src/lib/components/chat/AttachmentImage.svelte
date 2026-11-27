@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A stored image (W2-09): a local preview while the message is new, else the thumbnail the runtime
+  // A stored image: a local preview while the message is new, else the thumbnail the runtime
   // kept (it shows after a restart). One that is no longer kept says so in its tooltip.
   import { Image as ImageIcon, ImageOff } from '$lib/components/ui/icons';
   import { Tip } from '$lib/components/ui';

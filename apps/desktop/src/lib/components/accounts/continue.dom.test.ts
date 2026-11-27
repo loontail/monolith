@@ -1,4 +1,4 @@
-// Continue in another account in a DOM (docs/design/redesign/accounts-settings.md 2.10, 2.11), over
+// Continue in another account in a DOM, over
 // the dev mocks: the chat's menu gates by the account a continue starts from (a pending move's
 // source, which the core takes back first), a hand-off row says a limit before what it does, New
 // chat's menu opens on its pick, the dialog's focus follows its lines once they are in, and a chat

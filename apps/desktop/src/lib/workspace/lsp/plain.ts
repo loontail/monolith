@@ -1,6 +1,6 @@
 // Server documentation that lsp-client writes through `innerHTML` (completion details and
 // signature help: `plugin.docToHTML`, marked's output, raw HTML included). It passes the
-// client's `sanitizeHTML` first, and Monolith lets only text through (brief §9.2): the HTML is
+// client's `sanitizeHTML` first, and Monolith lets only text through: the HTML is
 // parsed into an inert document (nothing loads, no script runs), its text is read, and that
 // text is escaped. No element, attribute, link or style of the server's can come out; line
 // breaks are the one thing kept. Hover is drawn by the safe Markdown renderer instead

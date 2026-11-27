@@ -1,4 +1,4 @@
-// The Context panel's Loaded tab as data (context-tools.md 2.1 to 2.3): the rows of each group with
+// The Context panel's Loaded tab as data: the rows of each group with
 // their marks and words, the details of a server, a skill, a hook and a plugin, hook attribution,
 // and the mark of the Context button.
 

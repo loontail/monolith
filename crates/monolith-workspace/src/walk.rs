@@ -1,4 +1,4 @@
-//! A parallel walk of a root for the file index and find in files (W4-05; ide §4.3).
+//! A parallel walk of a root for the file index and find in files.
 //!
 //! It lists folders the way `Workspace::list` does and leaves out what a listing leaves out,
 //! and a little more:

@@ -1,6 +1,6 @@
-//! `skill`: a Skill call with arguments (W2-05, E10: a named row instead of "Used a tool").
+//! `skill`: a Skill call with arguments (a named row instead of "Used a tool").
 //! With `FAKE_CLAUDE_EXTENSIONS=rich` the skill is the plugin's `issue-kit:triage-plus`
-//! (W3-02c: the row names the plugin) while the chat lists it (W3-02b).
+//! (the row names the plugin) while the chat lists it.
 //!
 //! shape: the Skill tool's input `{skill, args?}` and its result text "Launching skill:
 //! <name>" follow the CLI's tool description; no `tool_use_result` (its shape is not in the

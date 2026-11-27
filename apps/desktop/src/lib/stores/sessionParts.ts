@@ -1,8 +1,8 @@
-// The contract between the session store (sessions.svelte.ts) and its sub-stores (W2-00b):
+// The contract between the session store (sessions.svelte.ts) and its sub-stores:
 // cards, options, home, activity and extensions, one file each. A sub-store keeps its own
 // per-session state in a part of LiveSession (`session.parts.<area>`) and reads its events
 // in `onEvent`; it reaches the runtime and the rest of the store only through this context.
-// Everything here runs on the user's action or on an event; nothing sends on its own (C4).
+// Everything here runs on the user's action or on an event; nothing sends on its own (hard constraint 4).
 
 import type { SvelteMap } from 'svelte/reactivity';
 import type { ChatEvent, ChatState, McpServer, SlashCommand } from '$lib/chat/events';
@@ -59,7 +59,7 @@ export interface SessionsContext {
   /**
    * Opens the trust gate; `resume` runs only on the user's "Trust". With the
    * chat a send or retry continues, the gate also lists its session mods; with a worktree
-   * (a new chat in it), the gate looks at the worktree's own folder (W2-11).
+   * (a new chat in it), the gate looks at the worktree's own folder.
    */
   askTrust(
     projectId: ProjectId,
@@ -71,7 +71,7 @@ export interface SessionsContext {
   /** Where a runtime channel delivers a chat's events. */
   onEvents(batch: SessionEvent[]): void;
   /**
-   * Runs a call that may change the user's own setup (the adopted default login, D5): asks once
+   * Runs a call that may change the user's own setup (the adopted default login): asks once
    * per account and run of the app when the core refuses with `ownSetupConfirm`; null: not
    * confirmed, nothing ran.
    */

@@ -1,4 +1,4 @@
-//! Per-session bearer tokens and request ids (brief 9.3).
+//! Per-session bearer tokens and request ids.
 //!
 //! A token is 256 bits from the OS CSPRNG (`getrandom`, `ProcessPrng` on Windows), written
 //! as 64 lowercase hex characters. It lives only in this process's memory and in the child

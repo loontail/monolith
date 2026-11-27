@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A stash (docs/design/redesign/git.md 2.9b): its message, where it was made, its files, and what can be
+  // A stash: its message, where it was made, its files, and what can be
   // done with it.
   import { Button, EmptyState, ErrorState, PanelBody, Skeleton, Tip } from '$lib/components/ui';
   import { fullTime, longAge } from '$lib/age';

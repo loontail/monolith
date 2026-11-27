@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The step in front of every external link (docs/design/redesign/browser.md 2.10): the whole
+  // The step in front of every external link: the whole
   // address, then the system browser or Monolith's own, each only after a click. "Open here" waits for
   // the core's word that the browser would show it, and is not offered where it would not (an AI
   // vendor's site, the organization's policy, a port of the app, no engine) or where a page's own menu

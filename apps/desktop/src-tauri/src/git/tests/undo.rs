@@ -1,4 +1,4 @@
-//! Undo and Redo of every operation that can be taken back (docs/design/redesign/git.md 6.7): each
+//! Undo and Redo of every operation that can be taken back: each
 //! starts from a repository with work in it (a change, a staged change, a new file, a file with
 //! Windows line ends) and after Undo is exactly as it was, every byte of the work tree, the index
 //! and HEAD; after Redo exactly as the operation left it.

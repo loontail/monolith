@@ -1,4 +1,4 @@
-//! Finding the repositories in a project's folder (W4-04; docs/design/ide-layout.md §6.1),
+//! Finding the repositories in a project's folder,
 //! with no network and no git process: a walk of the folder for `.git` entries.
 //!
 //! - Up to [`MAX_DEPTH`] levels below the folder, every folder with a `.git` (a directory,

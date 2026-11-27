@@ -1,4 +1,4 @@
-//! Print mode (`-p`): text, json or stream-json output (brief A.13; the Agent SDK message
+//! Print mode (`-p`): text, json or stream-json output (the Agent SDK message
 //! types in agent-sdk__typescript.md). Hooks run as in interactive mode, with one
 //! MessageDisplay call per assistant message; a PermissionRequest that no hook decides is
 //! denied (nobody can answer a prompt).
@@ -52,7 +52,7 @@ pub fn run(p: &Parsed) -> i32 {
         Ok(s) => s,
         Err(e) => {
             eprintln!("{e}");
-            // V1 (a3-resume-missing:2): with the variable a refused start also writes a
+            // 2.1.331 (a3-resume-missing:2): with the variable a refused start also writes a
             // result, without `startup_failure_reason` for a conversation it does not know.
             let results = std::env::var("CLAUDE_CODE_STARTUP_FAILURE_RESULTS");
             if out_fmt == "stream-json" && matches!(results.as_deref().map(str::trim), Ok("1" | "true")) {

@@ -1,4 +1,4 @@
-// The + menu (docs/design/redesign/shell.md 2.4): its steps and keys, what it opens, and its states.
+// The + menu: its steps and keys, what it opens, and its states.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';

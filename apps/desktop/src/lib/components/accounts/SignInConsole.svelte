@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The CLI's own sign-in in a console (docs/design/redesign/accounts-settings.md 2.6): what it shows
+  // The CLI's own sign-in in a console: what it shows
   // goes to this view only, never recorded or parsed; what is typed is the user's, but for Esc: that
   // key stays the dialog's, which it cancels as Cancel does, so the keyboard always has a way out of
   // the console (every other key, Tab too, is the CLI's).

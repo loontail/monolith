@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The dock's notice (docs/design/redesign/chat.md 2.7): what the last click did not do, one at a
+  // The dock's notice: what the last click did not do, one at a
   // time, the newest first: a refused send, a control that failed (a pick, a queue action), a file
   // that cannot be attached, or Monolith's own trouble with the chat. Each closes; none names or
   // offers another account.

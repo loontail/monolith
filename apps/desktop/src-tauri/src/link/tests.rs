@@ -195,7 +195,7 @@ fn code<T>(r: Result<T, CommandError>) -> String {
     r.err().and_then(|e| e.code).unwrap_or_default()
 }
 
-/// A7: nothing is stored before the CLI reported the sign-in; then the row, the state and the plan
+/// Nothing is stored before the CLI reported the sign-in; then the row, the state and the plan
 /// are there together, and the folder is an account's.
 #[test]
 fn an_account_is_stored_only_after_the_sign_in_worked() {
@@ -277,7 +277,7 @@ fn a_cancelled_link_leaves_nothing() {
     assert!(create(&w.rt, "Claude Work").is_ok());
 }
 
-/// Every end without an account is said, and none is stored (S15: the check that failed, too).
+/// Every end without an account is said, and none is stored (the check that failed, too).
 #[test]
 fn an_end_without_an_account_is_said() {
     let w = world();
@@ -338,7 +338,7 @@ fn only_the_last_sign_in_of_a_link_counts() {
 }
 
 /// Where the CLI does not say, or does not sign out, folder and marker stay for the next start. The
-/// marker keeps the cancel: however its sign-in reads by then, it is never stored (A7).
+/// marker keeps the cancel: however its sign-in reads by then, it is never stored.
 #[test]
 fn what_cannot_be_cleaned_up_now_is_later() {
     for state in [SignIn::Unreadable, SignIn::Stuck] {

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The rows of a profile menu (docs/design/redesign/git-profiles.md 2.0): it only picks. Rich, 322
+  // The rows of a profile menu: it only picks. Rich, 322
   // wide, with the name and e-mail under each profile; compact, 230 wide, with the label alone, and a
-  // second line only where the current one is not as written (2.3). The current row has the check;
-  // picking it again writes it again. `own` ends the list with Git's own settings (2.5).
+  // second line only where the current one is not as written. The current row has the check;
+  // picking it again writes it again. `own` ends the list with Git's own settings.
   import { Menu } from '$lib/components/ui';
   import type { MenuRow } from '$lib/git-profiles/model';
   import GitProfileMark from './GitProfileMark.svelte';

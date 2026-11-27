@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What Search finds (shell.md 2.9): a field, what it looks in, and the rows by group. With nothing
+  // What Search finds: a field, what it looks in, and the rows by group. With nothing
   // typed the recent chats and the places every window has. The rows are search/all.ts's, the files
   // search/finder's, what was written in the chats search/messages'.
   import { untrack } from 'svelte';

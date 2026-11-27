@@ -1,6 +1,6 @@
-// Usage reports (chat-structured.md 2, 14, 24): what each API response used (the main
+// Usage reports: what each API response used (the main
 // conversation's and the subagents'), the CLI's running totals per model, the context breakdown an
-// open Usage view asked for (D1), and the structured copy of a typed `/context` or `/usage` answer.
+// open Usage view asked for, and the structured copy of a typed `/context` or `/usage` answer.
 // Data to show only. The plan's limits are the account's (stores/limits.svelte.ts): the core keeps
 // what a chat reports of them.
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Video and audio (W3-06b; files-editor.md 2.11): Chromium's player over `monolith-fs`, which
+  // Video and audio: Chromium's player over `monolith-fs`, which
   // answers Range requests in parts of at most 1 MiB, so seeking a large file reads only what it
   // shows. The player's own controls are its bar. Containers the player may not take (MKV, AVI, WMV)
   // are tried, with a note; nothing plays until the user presses play. Duration and dimensions go

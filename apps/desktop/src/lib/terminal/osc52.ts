@@ -1,4 +1,4 @@
-// OSC 52 (W3-15): a program in a shell may put text on the clipboard (`ESC ] 52 ; c ;
+// OSC 52: a program in a shell may put text on the clipboard (`ESC ] 52 ; c ;
 // <base64> ST`), as vim or tmux do on a yank. Monolith only ever writes the clipboard this
 // way and never answers a read (`?`): a program cannot read what the user copied.
 

@@ -1,11 +1,11 @@
-//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): the append-only
+//! monolith-store: Monolith's own SQLite database: the append-only
 //! per-session event log, projections the UI reads (sessions, profiles, projects, open
 //! interactions), settings, and FTS5 search.
 //!
 //! The API is synchronous; async callers wrap calls in `spawn_blocking`. One `Store`
 //! holds one connection behind a mutex (WAL mode, foreign keys on).
 //!
-//! CONTRACT (owned by the lead): signatures below are fixed for Phase 1; the bodies are
+//! CONTRACT (owned by the lead): signatures below are fixed; the bodies are
 //! implemented by the store task.
 //!
 //! Implementation notes:
@@ -76,7 +76,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 pub enum InteractionState {
     Open,
     Answered,
-    /// Timed out, disconnected or the session ended: read-only (brief 8.4).
+    /// Timed out, disconnected or the session ended: read-only.
     Expired,
 }
 
@@ -174,8 +174,7 @@ impl Store {
     /// file's name carries the layout of the tables, so a file of another layout (an earlier
     /// build's, a later one's) is neither read nor changed: it stays next to this one.
     ///
-    /// The folder must exist: it is created by the caller with the protected DACL of brief
-    /// 9.4.
+    /// The folder must exist: it is created by the caller with a protected DACL.
     pub fn open_in(dir: &Path) -> Result<Store> {
         Self::open(&dir.join(migrations::file_name()))
     }
@@ -247,7 +246,7 @@ impl Store {
         let keys = stmt.query_map([prefix], |row| row.get(0))?;
         Ok(keys.collect::<rusqlite::Result<_>>()?)
     }
-    /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
+    /// Removes a setting (a deleted chat's options). Idempotent.
     pub fn setting_delete(&self, key: &str) -> Result<()> {
         self.lock().execute("DELETE FROM settings WHERE key = ?1", [key])?;
         Ok(())
@@ -356,7 +355,7 @@ impl Store {
         })
     }
 
-    // Worktrees (W2-11; brief 6.7)
+    // Worktrees
     /// Inserts or replaces a Monolith worktree. Its project must exist (`NotFound`); two
     /// live worktrees cannot share a folder (`Invalid`), and a removed one stays removed.
     pub fn upsert_worktree(&self, worktree: &Worktree) -> Result<()> {
@@ -482,10 +481,10 @@ impl Store {
             write_session(conn, session)
         })
     }
-    /// A chat goes on in another account, or back (docs/design/redesign/accounts-settings.md
-    /// 6.6.1): in one transaction the stored row must still be `expected`'s and the new account
-    /// must exist (`NotFound`), `event` is appended (its seq written back, and given to a move
-    /// that waits for it) and the row is written with its new account. Returns the event's seq.
+    /// A chat goes on in another account, or back: in one transaction the stored row must still
+    /// be `expected`'s and the new account must exist (`NotFound`), `event` is appended (its seq
+    /// written back, and given to a move that waits for it) and the row is written with its new
+    /// account. Returns the event's seq.
     pub fn move_session(&self, session: &mut Session, expected: &ProfileId, event: &mut Event) -> Result<u64> {
         if event.session_id != session.id {
             return Err(StoreError::Invalid("the event belongs to another session".into()));
@@ -608,7 +607,7 @@ impl Store {
         Ok(())
     }
     /// The highest event seq the session was ever given (0 before its first event; a purge
-    /// does not lower it); `None` for an unknown session. A branch's fork point (W3-12).
+    /// does not lower it); `None` for an unknown session. A branch's fork point.
     pub fn last_seq(&self, id: &SessionId) -> Result<Option<u64>> {
         let seq: Option<i64> = self
             .lock()
@@ -616,7 +615,7 @@ impl Store {
             .optional()?;
         seq.map(|s| to_u64(s, "last seq")).transpose()
     }
-    /// The latest stored event of `kind` in a session: its seq and item id (W3-12: "Branch
+    /// The latest stored event of `kind` in a session: its seq and item id ("Branch
     /// from here" names the latest user message).
     pub fn latest_of_kind(
         &self,
@@ -672,7 +671,7 @@ impl Store {
     }
     /// Events of a session with `after_seq < seq <= up_to_seq`, in order, at most `limit`:
     /// a branch shows its parent's history up to the fork point this way, by reference
-    /// (W3-12; a purge of the parent applies to it too).
+    /// (a purge of the parent applies to it too).
     pub fn events_between(
         &self,
         session: &SessionId,
@@ -740,7 +739,7 @@ impl Store {
             Ok(())
         })
     }
-    /// Open requests, of one session or (None) of all sessions: the Inbox (brief 8.2).
+    /// Open requests, of one session or (None) of all sessions: the Inbox.
     ///
     /// Oldest first. The state is what the caller last stored: `expires_at` alone does not
     /// close a request.

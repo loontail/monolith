@@ -1,4 +1,4 @@
-//! Bypass permissions in a chat (ADR 0011, roadmap W3-03, W3-03b): the per-chat opt-in, the pick
+//! Bypass permissions in a chat: the per-chat opt-in, the pick
 //! check, what a launch does with the chat's last pick, and the end of a bypass chat whose runtime
 //! files changed. The place, policy and flag rules are [`crate::bypass`]'s; the restart after the
 //! opt-in changed is [`super::restart`]'s.

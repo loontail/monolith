@@ -1,4 +1,4 @@
-// One hosted language server for one folder (W4-10): its LSPClient, the transport over the
+// One hosted language server for one folder: its LSPClient, the transport over the
 // host channel, its open files, and its lifecycle.
 //
 // - Start: `lsp_start` (the gates are Rust's: trust, the Review of a program inside the folder).
@@ -9,7 +9,7 @@
 //   `lsp_stop`.
 // - A crash restarts the server once by itself; after a second one it stays down and the UI
 //   offers Restart (a click).
-// - The last file closing stops the server after an idle delay (C4 does not apply: this
+// - The last file closing stops the server after an idle delay (hard constraint 4 does not apply: this
 //   writes nothing anywhere, it only ends a process Monolith started).
 // - Diagnostics: what the server pushes, and where it offers pull diagnostics what the client asks
 //   for after each change (diagnostics.ts), go together to the editor and the Problems list.
@@ -62,12 +62,12 @@ export interface ServerDeps {
   changed(server: LspServer): void;
 }
 
-/** `initializationOptions` for servers that need them (docs/design/lsp.md §3, notes). */
+/** `initializationOptions` for servers that need them. */
 export function initializationOptions(preview: LaunchPreview): unknown {
   const launch = preview.launch;
   if (launch.server === 'typescript-language-server' && launch.source === 'managed') {
     // The install's own TypeScript, not the project's (a project's TypeScript is repository
-    // code, C10): `<install>\node_modules\typescript\lib`.
+    // code, hard constraint 10): `<install>\node_modules\typescript\lib`.
     const script = launch.args[0] ?? '';
     const at = script.replaceAll('/', '\\').toLowerCase().lastIndexOf('\\node_modules\\');
     if (at > 0) return { tsserver: { path: `${script.slice(0, at)}\\node_modules\\typescript\\lib` } };
@@ -126,14 +126,14 @@ export class LspServer {
       rootUri: fileUri(preview.folder),
       initializationOptions: initializationOptions(preview),
       timeout: REQUEST_TIMEOUT_MS,
-      // lsp-client writes documentation through innerHTML: only escaped text reaches it (§9.2).
+      // lsp-client writes documentation through innerHTML: only escaped text reaches it.
       sanitizeHTML: plainHtml,
       workspace: (client) =>
         (workspace = new MonolithWorkspace(client, { displayFile: (uri) => deps.displayFile(uri) })),
       notificationHandlers: {
-        // Server messages are content: not echoed to the console (brief §9.5).
+        // Server messages are content: not echoed to the console.
         'window/logMessage': () => true,
-        // Kept for Output, never put on screen by itself (2.15: no popup without a click behind it);
+        // Kept for Output, never put on screen by itself (no popup without a click behind it);
         // lsp-client's own handler would open a panel over the first editor.
         'window/showMessage': (_client, params: { type?: unknown; message?: unknown } | null) => {
           if (typeof params?.message === 'string')

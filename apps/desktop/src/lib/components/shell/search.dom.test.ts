@@ -1,4 +1,4 @@
-// Search (docs/design/redesign/shell.md 2.9): its scopes, rows and states, and what a row opens.
+// Search: its scopes, rows and states, and what a row opens.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, press, settle, show } from '$lib/components/ui/dom';

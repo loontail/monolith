@@ -1,4 +1,4 @@
-// The windowed list's math (docs/design/redesign/chat.md 2.22): the rows near the view, and what is
+// The windowed list's math: the rows near the view, and what is
 // read keeps its place when rows above it fold, open, come or go.
 
 import { describe, expect, it } from 'vitest';

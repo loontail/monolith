@@ -1,4 +1,4 @@
-// What the Git area gives the files of the editor (docs/design/redesign/git.md 5.1, 7.1): the marks of the
+// What the Git area gives the files of the editor: the marks of the
 // tree with one read per repository, the repository of a tab's file, and the diff a tab shows.
 
 import { describe, expect, it } from 'vitest';

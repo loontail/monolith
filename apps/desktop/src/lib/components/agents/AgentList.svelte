@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Agents panel's list (docs/design/redesign/agents-inbox.md 2.1): Working as a tree by parent
+  // The Agents panel's list: Working as a tree by parent
   // on one unbroken line, Background (commands, watchers, then schedules), Finished (the last 50,
   // then "Show all"). A group without rows is not shown. Tokens only, under one column head. Rows
   // are buttons: Up and Down move between them, Enter opens one. A row that stops says so where its

@@ -1,4 +1,4 @@
-// English UI strings for the trust dialog (docs/design/redesign/chat.md 2.16).
+// English UI strings for the trust dialog.
 
 import { area } from './area';
 

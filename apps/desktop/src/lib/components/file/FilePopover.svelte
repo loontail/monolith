@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Everything there is to know of a file, under its name (files-editor.md 2.6): its path, the facts of
+  // Everything there is to know of a file, under its name: its path, the facts of
   // its text or of what the preview shows, and where else it opens. A fact that can be chosen opens
   // its choice here: a menu, or a step with a list.
   import { tick } from 'svelte';

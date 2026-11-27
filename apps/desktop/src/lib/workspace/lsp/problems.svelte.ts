@@ -1,7 +1,7 @@
-// The Problems list (W4-10): what the language servers published, per file, for the bottom
-// panel and the editor's counts. Diagnostics are data (C11): they are shown, opened at their
+// The Problems list: what the language servers published, per file, for the bottom
+// panel and the editor's counts. Diagnostics are data (hard constraint 11): they are shown, opened at their
 // line on a click, or put into a chat's draft by "Add to chat" (a draft; nothing is sent,
-// C4). This module stays light (no CodeMirror, no lsp-client): the panel is in the main chunk.
+// hard constraint 4). This module stays light (no CodeMirror, no lsp-client): the panel is in the main chunk.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { TabTarget } from '$lib/layout/strip';

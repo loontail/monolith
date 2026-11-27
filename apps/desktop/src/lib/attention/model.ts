@@ -1,6 +1,6 @@
-// Attention (W3-11; docs/design/attention.md): what the taskbar count, the tray icon and the Windows
-// notifications show, as pure functions. Nothing here picks, suggests or names another account (C5),
-// and nothing answers a card (brief 8.4).
+// Attention: what the taskbar count, the tray icon and the Windows notifications show, as pure
+// functions. Nothing here picks, suggests or names another account (hard constraint 5), and nothing
+// answers a card.
 
 import { chatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';

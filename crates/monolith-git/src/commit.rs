@@ -1,4 +1,4 @@
-//! Commits (docs/design/redesign/git.md 6.4), on the user's click.
+//! Commits, on the user's click.
 
 use std::path::Path;
 

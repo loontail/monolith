@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The commit at the foot of a pane (docs/design/redesign/git.md 2.1): its message, who it is made as
-  // (git-profiles.md 2.3), Amend and Commit. The draft is the checkout's, so the panel and the Git tab
+  // The commit at the foot of a pane: its message, who it is made as,
+  // Amend and Commit. The draft is the checkout's, so the panel and the Git tab
   // have the same.
   import { Button, CardList, Checkbox, Textarea } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
@@ -17,7 +17,7 @@
 
   let box = $state<HTMLTextAreaElement | null>(null);
   let foot = $state<HTMLElement | null>(null);
-  /** The card: the profile menu's right edge stands on its own (git-profiles.md 2.3). */
+  /** The card: the profile menu's right edge stands on its own. */
   let card = $derived(foot?.closest<HTMLElement>('[data-card]') ?? null);
   let busy = $derived(repo.runs('commit') !== null);
   let given = $derived(repo.given);

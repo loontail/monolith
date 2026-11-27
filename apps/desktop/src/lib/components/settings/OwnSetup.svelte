@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The question before the user's own setup is changed (context-tools.md 2.8), one for the app.
+  // The question before the user's own setup is changed, one for the app.
   import { ConfirmDialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { ownSetup } from '$lib/stores';

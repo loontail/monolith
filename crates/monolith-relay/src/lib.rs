@@ -1,4 +1,4 @@
-//! monolith-relay: Monolith's prompt for SSH (docs/design/redesign/plan.md R7a, git.md 6.11).
+//! monolith-relay: Monolith's prompt for SSH.
 //!
 //! SSH asks an SSH key's passphrase and whether to trust a host it does not know through the
 //! program named by `SSH_ASKPASS`, with the question as its one argument; what that program

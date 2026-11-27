@@ -1,4 +1,4 @@
-//! `git_op`: every operation the user starts (docs/design/redesign/git.md 6.4, 6.15).
+//! `git_op`: every operation the user starts.
 //!
 //! An operation is data. Before anything runs, its arguments are checked here (paths, names and
 //! ids from the webview are never trusted), the repository is opened through the guard, the
@@ -241,7 +241,7 @@ impl GitOp {
         }
     }
 
-    /// What the operation holds while it runs (docs/design/redesign/git.md 6.2).
+    /// What the operation holds while it runs.
     pub fn classes(&self) -> &'static [Class] {
         match self {
             GitOp::Fetch { .. }

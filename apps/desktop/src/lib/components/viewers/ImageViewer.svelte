@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Images and SVG (W3-06b; files-editor.md 2.11): Chromium's own <img> over `monolith-fs`, so an
+  // Images and SVG: Chromium's own <img> over `monolith-fs`, so an
   // SVG is a picture and its scripts never run (no inline SVG, no <object>; the protocol's sandbox
   // CSP besides). Fit, zoom with the bar or the wheel around the pointer, pan by dragging, a
   // checkerboard behind transparency; EXIF orientation is the browser's default. Pictures Chromium
-  // does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as PNG from the
+  // does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD) come as PNG from the
   // core, at most 4096 pixels a side. A new version on disk shows at the same zoom.
   import { IconButton } from '$lib/components/ui';
   import { Grid2x2, Maximize2, Minus, Plus } from '$lib/components/ui/icons';

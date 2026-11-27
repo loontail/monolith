@@ -1,7 +1,7 @@
-// What a chat's CLI has loaded, a sub-store of the session store (docs/design/extensions.md): the
+// What a chat's CLI has loaded, a sub-store of the session store: the
 // `/` menu's commands (`commandsChanged`), init's plugins, load errors, skills and agents, the
 // `initialize` catalog, the MCP servers as the latest `mcp_status` reported them, and what the user
-// turned off for this chat. Nothing here runs on its own (C4): `viewRead` is called only by an open,
+// turned off for this chat. Nothing here runs on its own: `viewRead` is called only by an open,
 // visible Context panel (`ContextReads`), everything else only from its button.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -89,7 +89,7 @@ export class ExtensionsStore implements SessionPart {
   }
 
   /**
-   * The read of an open Context panel (D1): `opened` when it opens, its window comes back or a turn
+   * The read of an open Context panel: `opened` when it opens, its window comes back or a turn
    * ended, else a follow-up the answer's `nextInMs` asked for. Only `ContextReads` calls it.
    */
   async viewRead(id: SessionId, opened: boolean): Promise<McpRead | null> {

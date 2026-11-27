@@ -1,7 +1,7 @@
-//! The viewer origin's answers (W4-01): the frame CSP on every response, workers included;
+//! The viewer origin's answers: the frame CSP on every response, workers included;
 //! only bundled files; the main CSP's `frame-src`; the embedded build; and the record of the
 //! live frame probe, which must match the Tauri stack in Cargo.lock (it reruns on every Tauri
-//! upgrade: spike-ide recommendation 2, ADR 0003 T24).
+//! upgrade).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -82,7 +82,7 @@ fn each_page_has_its_own_policy() {
     assert_eq!(html["worker-src"], ["'none'"]);
     assert_eq!(html["img-src"], ["blob:", "data:"]);
     assert!(!html.contains_key("frame-src"), "the nested static document is a srcdoc frame (default-src applies)");
-    // The 3D view (W5-04): wasm decoders and its worker from its folder, capability URLs; no
+    // The 3D view: wasm decoders and its worker from its folder, capability URLs; no
     // image, font or media address at all (textures are decoded from bytes).
     assert_eq!(model["script-src"], [own("model"), "'wasm-unsafe-eval'".to_owned()]);
     assert_eq!(model["worker-src"], [own("model")], "no blob: workers");
@@ -110,7 +110,7 @@ fn every_answer_carries_its_page_policy_workers_and_errors_included() {
         assert!(s.header("Permissions-Policy").is_some_and(|v| v.contains("camera=()")), "{path}");
         assert!(s.header("Access-Control-Allow-Origin").is_none(), "{path}: nothing outside the origin reads these");
     }
-    // The pdf.js worker takes its policy from this very response (S-IDE-1 2.4).
+    // The pdf.js worker takes its policy from this very response.
     let worker = get("/pdf/pdfjs/pdf.worker.min.mjs");
     assert_eq!(worker.header("Content-Type"), Some("text/javascript; charset=utf-8"));
     assert!(
@@ -261,7 +261,7 @@ fn the_status_is_unavailable_until_installed() {
 
 /// The build embedded by build.rs, when one was made (`pnpm -C apps/desktop/src-viewers
 /// build`; the gate's svelte-check step builds and checks it too): only the pages' folders, no
-/// Liberation fonts (GPL with a font exception, L12), nothing of pdf.js's scripting (QuickJS),
+/// Liberation fonts (GPL with a font exception), nothing of pdf.js's scripting (QuickJS),
 /// no source maps; the 3D page's licences and its two reviewed wasm files.
 #[test]
 fn the_embedded_build_holds_only_reviewed_files() {
@@ -296,7 +296,7 @@ fn the_embedded_build_holds_only_reviewed_files() {
 }
 
 /// The main CSP (tauri.conf.json): exactly one view origin in `frame-src` (a frame can
-/// navigate itself to any origin listed there, S-IDE-1 2.5), and no wasm in the UI.
+/// navigate itself to any origin listed there), and no wasm in the UI.
 #[test]
 fn the_main_csp_frames_the_view_origin_only() {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
@@ -312,7 +312,7 @@ fn the_main_csp_frames_the_view_origin_only() {
 
 /// The live frame probe (`node scripts/frame-probe.mjs`) ran against this Tauri stack and
 /// every check passed. A Tauri, wry or WebView2 crate upgrade fails this test until the probe
-/// runs again and its record is committed (spike-ide 2, ADR 0003 T24).
+/// runs again and its record is committed.
 #[test]
 fn the_frame_probe_ran_on_this_tauri_stack() {
     let record: serde_json::Value = serde_json::from_str(include_str!("frame-probe.json")).unwrap();

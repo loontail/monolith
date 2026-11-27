@@ -1,8 +1,8 @@
-//! The chat menu's lifecycle actions (W3-08; docs/design/redesign/chat.md 2.3, 2.15): archive and
+//! The chat menu's lifecycle actions: archive and
 //! unarchive, delete, export as Markdown, and Send now on a queued message. Each command runs only
 //! on the user's click. Export writes nothing to a CLI; Archive ends an idle process quietly, and
 //! work only after "Stop and archive?" (`stop`). Send now is a control request and a message to the
-//! chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
+//! chat's running process ([`ChatSession::send_now`]). Take back is
 //! `session_cancel_queued` (tasks.rs): both use the one `cancel_async_message` path.
 //!
 //! Delete removes the chat from Monolith: its process ends first (as Stop does), then its row
@@ -127,7 +127,7 @@ pub(crate) async fn end(rt: &Runtime, id: &SessionId) {
 
 /// Removes a chat from the store with everything kept about it: its events, cards, search text and
 /// attachments, its options, its bypass opt-in, the trust of its mods, and what its moves copied
-/// into other accounts' folders (accounts-settings.md 6.6.4).
+/// into other accounts' folders.
 pub(crate) fn forget(rt: &Runtime, profile: &ProfileId, id: &SessionId) -> Result<(), CommandError> {
     let db = rt.db()?;
     super::continue_in::forget_chat(rt, id);

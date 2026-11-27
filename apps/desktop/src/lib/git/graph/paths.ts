@@ -1,4 +1,4 @@
-// How the graph's lanes are drawn (docs/design/redesign/git.md 2.5, 5.4): rows 30 px high, the node in
+// How the graph's lanes are drawn: rows 30 px high, the node in
 // the middle of its row, and a round corner where a line turns into another lane.
 
 import type { Piece } from './layout';

@@ -1,4 +1,4 @@
-// What Search found in a chat, in its conversation (docs/design/redesign/shell.md 6.1): the row of the
+// What Search found in a chat, in its conversation: the row of the
 // stored event, and the words in that row's text.
 
 import { describe, expect, it } from 'vitest';

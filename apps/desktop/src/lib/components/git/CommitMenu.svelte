@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of a commit (docs/design/redesign/git.md 2.11).
+  // The menu of a commit.
   import { ContextMenu } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';

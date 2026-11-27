@@ -1,10 +1,10 @@
-// License gate for production npm dependencies (docs/brief.md 12.4, 12.7).
+// License gate for production npm dependencies.
 //
 // Runs `pnpm -r licenses list --prod --json` over every workspace project and checks each
 // reported package against the license allow list of deny.toml (the same policy as
 // `cargo deny check`). SPDX expressions are compared case-insensitively, with AND, OR,
 // WITH and parentheses evaluated; anything that is not allowed, unknown or unparsable
-// fails. Because pnpm 12 lists only the current project unless -r is given (B2 STK-74),
+// fails. Because pnpm 12 lists only the current project unless -r is given,
 // every external direct production dependency of every workspace project must appear in
 // the report, so a report that silently covers nothing fails.
 //

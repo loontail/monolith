@@ -1,5 +1,5 @@
 //! Why a git run did not do what was asked: [`GitError`] for what Monolith's own side says, and
-//! [`classify`] for what git printed (docs/design/redesign/git.md 6.17).
+//! [`classify`] for what git printed.
 //!
 //! Every run has `LC_ALL=C.UTF-8`, so the texts are English whatever the machine speaks. Text no
 //! pattern knows stays [`FailureCode::Failed`] with its first line.
@@ -76,7 +76,7 @@ impl GitError {
     }
 }
 
-/// Why an operation failed, as the UI words it (docs/design/redesign/git.md 2.12).
+/// Why an operation failed, as the UI words it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FailureCode {
     AuthNeeded,

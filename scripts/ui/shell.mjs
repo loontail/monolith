@@ -1,4 +1,4 @@
-// Scenes of the shell (docs/design/redesign/shell.md): the window, its strip, the + menu, the side
+// Scenes of the shell: the window, its strip, the + menu, the side
 // bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
 // the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 

@@ -1,5 +1,5 @@
-//! A file's bytes on one side of a diff: the index, HEAD, a commit or a stash
-//! (docs/design/redesign/git.md 6.5). For pictures, as they would stand in the work tree.
+//! A file's bytes on one side of a diff: the index, HEAD, a commit or a stash. For pictures, as
+//! they would stand in the work tree.
 
 use crate::checkout::Checkout;
 use crate::checks::{is_commit_id, plain_path};

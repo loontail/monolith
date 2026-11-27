@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, About (docs/design/redesign/accounts-settings.md 2.9): the version, whether there is a
+  // Settings, About: the version, whether there is a
   // newer one (only in a build that has a feed, only on a click), the programs Monolith works with, the
   // folders it keeps, and what is wrong with the app. Nothing is downloaded, installed or updated.
   import { onMount, tick } from 'svelte';
@@ -103,7 +103,7 @@
       : []),
   ]);
 
-  /** What is wrong with the app and has no strip (shell.md 2.16); the debug overrides in a debug build. */
+  /** What is wrong with the app and has no strip; the debug overrides in a debug build. */
   let wrong = $derived(problems.about);
 </script>
 

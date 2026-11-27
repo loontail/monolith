@@ -1,5 +1,5 @@
-//! The tables, as numbered SQL files. There are no migrations (docs/design/redesign/plan.md
-//! R20): the files are only the way the tables are created, in the order of their numbers.
+//! The tables, as numbered SQL files. There are no migrations: the files are only the way the
+//! tables are created, in the order of their numbers.
 //! Edit them freely, and add a file for new tables.
 //!
 //! The files together are a layout, and [`layout`] is its stamp: a hash of their text without

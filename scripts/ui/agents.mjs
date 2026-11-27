@@ -1,4 +1,4 @@
-// Scenes of agents and background work (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): the
+// Scenes of agents and background work: the
 // Agents panel as the reference draws it (`work`, `one`), each of its views (a command, a schedule, a
 // workflow), its states (empty, loading, error), "Stop all", Stop of a parent, the keys, the frame
 // budget with twenty agents; and the chat's "Started agents" and live line. The walks fail the run
@@ -223,7 +223,7 @@ export const scenes = {
 
   // ---- The chat's side: "Started agents" and the live line ----
 
-  // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its
+  // A subagent launched in the background: "Started agents" while it runs after its
   // turn, gone from the finished turn once it is done.
   'chat-bg-agent': mock('demo,bg-agent,open:m1', async (page) => {
     await pause(page, 900);
@@ -254,7 +254,7 @@ export const scenes = {
   // With the setting Checklist off, no line.
   'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:agents', (page) => pause(page, 1500)),
 
-  // Ctrl+. while background work runs (plan R3: Esc never stops a turn): the turn stops, and the
+  // Ctrl+. while background work runs (Esc never stops a turn): the turn stops, and the
   // background tasks, which the per-task stop spares, run on without a question.
   'activity-stop-key': mock('demo,act,act-turn,open:m1', async (page) => {
     await pause(page, 3000);

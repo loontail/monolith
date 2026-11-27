@@ -1,4 +1,4 @@
-// Scenes of a file's tab (docs/design/redesign/files-editor.md 2.5 to 2.10, FE-1): the drawn screen,
+// Scenes of a file's tab: the drawn screen,
 // its header, popover, strips, find bar, menu, modes and states, over the dev mocks' world `ref`.
 
 import { mock, pause, ref } from './lib.mjs';
@@ -133,7 +133,7 @@ export const scenes = {
     await page.locator('[data-file-mode="diff"] [data-state-view]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
-  // No repository: git.md 2.3's state, whose Create repository makes the project's folder one.
+  // No repository: the state whose Create repository makes the project's folder one.
   'file-diff-norepo': mock(`${FLAGS},git-none`, async (page) => {
     await page.getByRole('tab', { name: 'Diff' }).click();
     await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
@@ -164,7 +164,7 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // The strips (files-editor.md 2.7).
+  // The strips.
   'file-conflict': mock(`${FLAGS},file-changes`, async (page) => {
     await editor(page);
     await type(page, '\n// mine');
@@ -202,7 +202,7 @@ export const scenes = {
     await editor(page);
     await strip('linked')(page);
   }),
-  // Unsaved files, saving and drafts (files-editor.md 2.13, FE-3).
+  // Unsaved files, saving and drafts.
   "file-untitled": mock(UNTITLED, async (page) => {
     await editor(page);
     await type(page, "Notes for the resize work");

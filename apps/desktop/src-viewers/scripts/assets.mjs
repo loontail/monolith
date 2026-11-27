@@ -1,5 +1,5 @@
-// The files the viewer build ships beside its pages (W4-01; brief 12.4: bundled files are
-// reviewed by hand, and this list is that review), and the checks on the finished build.
+// The files the viewer build ships beside its pages (bundled files are reviewed by hand,
+// and this list is that review), and the checks on the finished build.
 // THIRD-PARTY.md names each one with its licence.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -10,7 +10,7 @@ export const PDFJS_VERSION = '6.5.438';
 
 /**
  * What goes from pdfjs-dist into dist/pdf/pdfjs/, as [from, to] relative paths. Not shipped:
- * `standard_fonts/Liberation*` and `LICENSE_LIBERATION` (GPL-2.0 with a font exception, L12),
+ * `standard_fonts/Liberation*` and `LICENSE_LIBERATION` (GPL-2.0 with a font exception),
  * `wasm/quickjs-eval.*` and `build/pdf.sandbox*` (PDF scripting, never run), source maps,
  * the legacy build and the image decoders package.
  * @param {string} pkg the pdfjs-dist folder
@@ -49,7 +49,7 @@ export function pdfjsAssets(pkg) {
   return files.map(([from, to]) => [from, to.replace(/^web\//u, '')]);
 }
 
-/** The model page's pinned packages (package.json pins them exactly; W5-04). */
+/** The model page's pinned packages (package.json pins them exactly). */
 export const PINNED = { three: '0.187.0', fflate: '0.8.3' };
 
 /**

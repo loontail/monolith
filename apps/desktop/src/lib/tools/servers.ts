@@ -1,4 +1,4 @@
-// An MCP server in Add (docs/design/redesign/context-tools.md 2.8): its form, what a paste fills in,
+// An MCP server in Add: its form, what a paste fills in,
 // what Edit knows of a server, and the words of a plan. Nothing here calls anything.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';

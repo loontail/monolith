@@ -1,4 +1,4 @@
-// What the window's editors look for (files-editor.md 2.8): one text for all of them, so the next
+// What the window's editors look for: one text for all of them, so the next
 // file is searched for the same.
 
 export interface FindText {

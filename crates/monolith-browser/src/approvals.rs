@@ -1,17 +1,16 @@
-//! Site approvals (D4, L14; browser.md §4.2; docs/design/browser.md "Site approvals"): the
-//! data model W5-01 and W5-02 enforce for every agent tool.
+//! Site approvals: the data model enforced for every agent tool.
 //!
 //! - An approval is per identity, per origin and per scope (read or act), and lasts once, for
 //!   one chat, or always.
 //! - **The permission mode is not an input.** Nothing here takes one, so Auto, Plan, "don't
-//!   ask" and bypass change nothing (D4: "required in every permission mode, bypass included").
+//!   ask" and bypass change nothing.
 //! - Only a [`BrowserClick`] grants or revokes; agents can only ask ([`Access::NeedsApproval`]).
 //! - An approval never opens what [`UrlPolicy`] refuses: vendor hosts, the app's own hosts and
 //!   ports, other schemes. Such an origin cannot be granted, and the check comes first.
 //! - A chat's own dev servers (session-local ports) and local pages need no approval; every
 //!   other loopback port, private host and public site does.
 //!
-//! The book is in memory. Storing `always` approvals (a table, Settings › Browser) is W5-02;
+//! The book is in memory. Storing `always` approvals (a table, Settings › Browser) is a later step;
 //! [`SiteApproval`] is the row.
 
 use std::collections::BTreeSet;
@@ -89,7 +88,7 @@ pub struct SiteApproval {
     pub origin: SiteOrigin,
     pub scope: Scope,
     pub lifetime: Lifetime,
-    /// The agent may act here while the pane is hidden (L14).
+    /// The agent may act here while the pane is hidden.
     pub while_hidden: bool,
     pub granted_at: Timestamp,
     pub last_used: Option<Timestamp>,
@@ -552,7 +551,7 @@ mod tests {
         assert!(again.list().is_empty());
     }
 
-    /// D4: the decision has no permission mode to look at.
+    /// The decision has no permission mode to look at.
     #[test]
     fn the_permission_mode_is_not_an_input() {
         let text = include_str!("approvals.rs");

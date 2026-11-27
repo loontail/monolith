@@ -1,8 +1,8 @@
-//! Thumbnails for the `/t/` route (ide §5.3, §6): raster images through the `image` crate
+//! Thumbnails for the `/t/` route: raster images through the `image` crate
 //! (PNG, JPEG, GIF, WebP; nothing else, whatever `monolith-preview` builds the crate with)
 //! under decoder limits, SVG through resvg without text, raster images, external files or
 //! fonts. The result is a PNG no wider or taller than the asked size. Pictures the webview
-//! does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as PNG up to
+//! does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD) come as PNG up to
 //! their own larger size.
 
 use std::io::{Cursor, Read};

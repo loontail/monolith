@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A 3D model (W5-04; files-editor.md 2.11): glTF, GLB, OBJ with its MTL, STL, PLY, FBX and 3MF,
-  // drawn by three.js in a viewer frame's worker, which has no IPC and no network (ADR 0022). This
+  // A 3D model: glTF, GLB, OBJ with its MTL, STL, PLY, FBX and 3MF,
+  // drawn by three.js in a viewer frame's worker, which has no IPC and no network. This
   // side reads the file through the guard and transfers the bytes; above 64 MiB the frame gets a
   // capability URL for this one file. The buffers, materials and textures beside the model are read
   // here too, on the frame's request, inside the same root only.

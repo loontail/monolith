@@ -1,4 +1,4 @@
-// W3-02c: the sources of steps, as markup (rendered on the server): an MCP step names its server,
+// The sources of steps, as markup (rendered on the server): an MCP step names its server,
 // with the server's source as its tooltip; a skill step and an agent step name where they come
 // from. Sources come from what the chat received (init, `mcp_status`, a context breakdown); one
 // nothing reported is left out.
@@ -107,7 +107,7 @@ const block = (item: SubagentItem, s: RowSources | null = sources()) =>
     context: context(s),
   }).body;
 
-describe('MCP steps carry their server, with its source (W3-02c)', () => {
+describe('MCP steps carry their server, with its source', () => {
   it('a plugin server reads by its own name, its plugin in the tooltip', () => {
     const html = row(call('mcp__plugin_issue-kit_tracker__search', 'mcp', {}, 'plugin:issue-kit:tracker'));
     expect(textOf(html)).toBe('Used search tracker');
@@ -135,7 +135,7 @@ describe('MCP steps carry their server, with its source (W3-02c)', () => {
   });
 });
 
-describe('skill steps name where the skill comes from (W3-02c)', () => {
+describe('skill steps name where the skill comes from', () => {
   it('a plugin’s skill by its name, with or without a chat view', () => {
     const tool = call('Skill', 'skill', { skill: 'issue-kit:triage-plus', args: 'the flaky issues' });
     expect(textOf(row(tool))).toBe('Used triage-plus (issue-kit)');
@@ -159,7 +159,7 @@ describe('skill steps name where the skill comes from (W3-02c)', () => {
   });
 });
 
-describe('agent steps name the agent’s source (W3-02c)', () => {
+describe('agent steps name the agent’s source', () => {
   it('a plugin’s agent by its name', () => {
     expect(textOf(block(agent('issue-kit:triager'), sources(null)))).toBe(
       'Started Triage the flaky issues Plugin issue-kit',

@@ -1,4 +1,4 @@
-//! Per-chat extension choices (W3-02b): what the `--settings` file says about plugins
+//! Per-chat extension choices: what the `--settings` file says about plugins
 //! (`enabledPlugins`), skills (`skillOverrides`), the output style (`outputStyle`), MCP
 //! servers (`deniedMcpServers`, `disabledMcpjsonServers`, `disableClaudeAiConnectors`)
 //! and agents (`permissions.deny` entries `Agent(<name>)`); the flag layer's
@@ -316,8 +316,8 @@ impl Chat {
     /// during a turn gets an error.
     // shape: `{commands, agents, plugins, mcpServers, error_count}` follows the SDK's
     // reload_plugins response; `held` and `cache_impact {mcp_servers_added,
-    // mcp_servers_removed, lsp_tool_change}` and the busy refusal text are the W3-02b
-    // contract's and the fake's (V2 checks them).
+    // mcp_servers_removed, lsp_tool_change}` and the busy refusal text are the
+    // fake's, not checked on the real CLI.
     pub(super) fn reload_plugins(&mut self, req: &Value) -> Result<Value, String> {
         let hold_key = req.get("hold_on_cache_impact");
         let asked = hold_key.and_then(Value::as_bool) == Some(true);

@@ -1,4 +1,4 @@
-//! Files as they are before an operation replaces them (docs/design/redesign/git.md 6.7): their
+//! Files as they are before an operation replaces them: their
 //! bytes become objects no ref names (`hash-object -w --no-filters`), so a filter or a line end
 //! never changes them. Git keeps such objects for two weeks.
 //!

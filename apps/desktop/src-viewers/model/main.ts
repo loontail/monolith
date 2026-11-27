@@ -1,4 +1,4 @@
-// The 3D model page (W5-04; ADR 0022; ide-program §2.8). It owns the canvas and the pointer;
+// The 3D model page. It owns the canvas and the pointer;
 // everything that touches the file runs in a worker of its own (worker.ts), so this thread
 // stays free whatever the file does, and ends the worker when the file takes too long. The
 // parent sends the bytes (transferred) or, above 64 MiB, a capability URL for this one file,

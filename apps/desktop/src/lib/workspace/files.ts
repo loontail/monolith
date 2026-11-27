@@ -26,7 +26,7 @@ function load(doc: FileDoc): Promise<void> {
   return import('./editor/buffer').then(({ loadDoc }) => loadDoc(doc, files));
 }
 
-/** The edits no save holds, kept until they are saved or discarded (files-editor.md 2.13). */
+/** The edits no save holds, kept until they are saved or discarded. */
 export const drafts: Drafts = new Drafts(files, {
   tabs: () => layout.tabs,
   open: (tab) => layout.open(tab, { keep: true, background: true }),
@@ -36,7 +36,7 @@ export const drafts: Drafts = new Drafts(files, {
 });
 files.drafts = drafts;
 drafts.follow();
-// What is typed into a conflict view is one of them (git.md 2.10).
+// What is typed into a conflict view is one of them.
 useConflictKeeper(drafts.conflicts);
 
 // The tab strip asks before it closes a file with unsaved edits, and says when one closed.
@@ -48,7 +48,7 @@ layout.closeHooks = {
 files.closeNow = (ids) => layout.forceClose(ids);
 followAutosave(files, () => settings.get('editor.autosave'));
 
-// The window lost focus: what may autosave, saves (L11).
+// The window lost focus: what may autosave, saves.
 if (typeof window !== 'undefined') window.addEventListener('blur', () => files.flushAll());
 
 /**

@@ -1,5 +1,5 @@
-// What the trust dialog lists (docs/design/chat-structured.md 1): the folder's items in two
-// sections (amendments 4.4), what runs in chats now and what applies only once Claude Code
+// What the trust dialog lists: the folder's items in two
+// sections, what runs in chats now and what applies only once Claude Code
 // itself trusts the folder, each by kind, in the order a reader should weigh them (what
 // runs on its own first).
 

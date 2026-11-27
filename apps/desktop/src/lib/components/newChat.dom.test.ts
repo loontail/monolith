@@ -1,4 +1,4 @@
-// New chat (docs/design/redesign/chat.md 2.1): a project whose folder is missing says so, "Locate"
+// New chat: a project whose folder is missing says so, "Locate"
 // moves the project to the folder the user picks, and a move that was refused says why; `@` lists the
 // folder the chat will run in.
 

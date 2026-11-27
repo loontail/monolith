@@ -1,4 +1,4 @@
-//! Linking an AI account (docs/design/redesign/accounts-settings.md 2.6, 6.4).
+//! Linking an AI account.
 //!
 //! An account is stored only after the CLI reported a usable sign-in. Until then there is a
 //! folder with a marker in it (`signin::LINK_MARKER`) and the link here, one at a time:

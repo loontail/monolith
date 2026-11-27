@@ -1,5 +1,5 @@
 // Live scenes: the real core and the structured transport with fake-claude
-// (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native files"), on a throwaway data
+// (MONOLITH_DEV_CLAUDE_EXE), on a throwaway data
 // root. They change that data root; run them in the order listed.
 // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan, perm,
 // autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
@@ -70,7 +70,7 @@ async function gitTabOfOne(page) {
 
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
-  // Linking an account (accounts-settings.md 2.6): the CLI's own sign-in, then the account.
+  // Linking an account: the CLI's own sign-in, then the account.
   'live-add-account': async (page) => {
     await openLink(page);
     await pause(page, 1500);
@@ -133,8 +133,8 @@ export const scenes = {
     await pause(page, 3000);
   },
 
-  // W3-14 live (after live-start, in a project with src/main.rs): the Files tree opens
-  // src/main.rs in the editor (README.md would open W3-06b's Markdown preview), a line is
+  // Live (after live-start, in a project with src/main.rs): the Files tree opens
+  // src/main.rs in the editor (README.md would open the Markdown preview), a line is
   // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
   'live-editor': async (page) => {
     await openLatestChat(page);
@@ -151,9 +151,9 @@ export const scenes = {
     await pause(page, 200);
   },
 
-  // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
+  // Live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
   // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
-  // PC). The project is trusted, so the first file starts the server without a question (FE-4);
+  // PC). The project is trusted, so the first file starts the server without a question;
   // then diagnostics, hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-start': async (page) => {
     await openEditorFile(page, 'src/main.rs');
@@ -215,7 +215,7 @@ export const scenes = {
     await pause(page, 400);
   },
 
-  // CT-1 live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): Loaded on a
+  // Live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): Loaded on a
   // chat whose servers start (since, started in), the panel closed again (nothing more is asked),
   // "Turn off here" then a message (one restart, the server off), the sign-in in place, Usage, Log.
   'live-ctx-loaded': async (page) => {
@@ -291,7 +291,7 @@ export const scenes = {
     await pause(page, 2500);
   },
 
-  // W3-02c live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
+  // Live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
   // tab's breakdown then names the agent's source; the `/` menu grouped, then with the
   // command just sent first.
   'live-chips': async (page) => {
@@ -339,11 +339,11 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
+  // Live: a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
   // New worktree from New chat's project list, picked; the chat starts in it. A worktree that runs
-  // what its trusted project runs asks nothing more (chat.md 6.7).
+  // what its trusted project runs asks nothing more.
   'live-worktree': async (page) => {
     await page.locator('[data-chip="project"]').click();
     await pause(page, 600);
@@ -364,7 +364,7 @@ export const scenes = {
     await pause(page, 5000);
   },
 
-  // W3-08 live (chat-structured.md 15), after live-start: a rename while the CLI runs
+  // Live, after live-start: a rename while the CLI runs
   // (rename_session; the sidebar row follows), a queued message taken back
   // (cancel_async_message; the bubble goes after the receipt, its text returns). Export opens
   // the system save dialog, which CDP cannot drive: the scenario stops with the dialog open.
@@ -379,7 +379,7 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await pause(page, 1500);
   },
-  // Edit takes a queued message back into the composer, before what it holds (chat.md 2.11).
+  // Edit takes a queued message back into the composer, before what it holds.
   'live-queue-edit': async (page) => {
     await openLiveChat(page, false);
     await typeInComposer(page, 'lengthy story again');
@@ -390,7 +390,7 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W3-12, CH-4 live (fake-claude), after live-start: Branch in the chat menu runs on the click; the
+  // Live (fake-claude), after live-start: Branch in the chat menu runs on the click; the
   // new chat opens with the parent's history above the divider and takes a first message;
   // live-branch-top shows its start.
   'live-branch': async (page) => {
@@ -415,7 +415,7 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W3-03b live (ADR 0011 as amended on 2026-11-24), after live-start: the plain project
+  // Live (hard constraint 7: Bypass in any folder), after live-start: the plain project
   // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
   // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
   // Bypass for this chat" drops the flag at the next launch.
@@ -448,7 +448,7 @@ export const scenes = {
     await pause(page, 5000);
   },
 
-  // W2-07a live (fake-claude): the credits question asks once per chat; a mode change
+  // Live (fake-claude): the credits question asks once per chat; a mode change
   // during a launch; two sends of the same words each confirmed by their own prompt; the
   // chips after an app restart (run live-chips-stored after restarting the app).
   'live-fable': async (page) => {
@@ -498,7 +498,7 @@ export const scenes = {
     console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
 
-  // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
+  // Live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
   // thinking row, and the Working row after an approval.
   'live-model-menu': async (page) => {
     await openLatestChat(page);
@@ -580,7 +580,7 @@ export const scenes = {
     await pause(page, 5000);
   },
 
-  // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
+  // Live: a denial without a card (auto mode and a rule), the classifier notice, then
   // a reload that replays them from the log.
   'live-denied': async (page) => {
     await openLatestChat(page);
@@ -600,7 +600,7 @@ export const scenes = {
   'live-accounts': async (page) => openSettings(page, 'AI accounts'),
   'live-about': async (page) => openSettings(page, 'About'),
 
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Ctrl+. stops
+  // Live: a background agent beside a long reply. Ctrl+. stops
   // the reply only (perTaskStopAffordance) and the agent runs on (fake-claude then ends it after
   // its idle time, with a labelled notification turn); Started agents, while it still works,
   // opens it in the Agents panel. Writes live-bg-1-stop.png on the way.
@@ -617,7 +617,7 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // AI-2 live (fake-claude with FAKE_CLAUDE_AGENT_STEP_MS=1500): two background agents, the first
+  // Live (fake-claude with FAKE_CLAUDE_AGENT_STEP_MS=1500): two background agents, the first
   // with two of its own, a dev server and a cron. The Agents panel lists them as a tree and their
   // steps come in; Stop of the parent ends it and the two it started; the dev server runs on and
   // its output is read while its view shows. Writes live-agents-1-list.png, -2-one.png and
@@ -648,7 +648,7 @@ export const scenes = {
     await pause(page, 4500);
   },
 
-  // W3-01c: the setting Checklist on (Settings › General, on by default), then a new
+  // The setting Checklist on (Settings › General, on by default), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
   // card waits for the click; Allow once starts the run; the Agents panel lists the run and the
   // cron, the checklist stands above the composer; the cron's view asks Claude to cancel it in a
@@ -692,7 +692,7 @@ export const scenes = {
     await pause(page, 800);
   },
 
-  // GT-2 live (after live-project with UI_SNAPSHOT_PROJECT a scratch folder holding git
+  // Live (after live-project with UI_SNAPSHOT_PROJECT a scratch folder holding git
   // repositories): the project's first chat with the Changes panel.
   'live-git-panel': async (page) => {
     await openGitPanel(page);
@@ -796,7 +796,7 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // GT-4 live (after live-project, the data root's one project: Ctrl+Shift+G opens its Git tab, no chat
+  // Live (after live-project, the data root's one project: Ctrl+Shift+G opens its Git tab, no chat
   // needed). A file's diff in the Git tab (UI_SNAPSHOT_STAGE, default src/render.rs, changed in two
   // places), its first added line picked by its number and staged by real git, then the file's Blame and
   // history. What git staged is checked outside (`git diff --cached`).
@@ -829,7 +829,7 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // The same in the file's own tab (files-editor.md 2.9): Open file from the row's menu in the Git tab,
+  // The same in the file's own tab: Open file from the row's menu in the Git tab,
   // the Diff chip, the first added line picked, the bar's Stage, Show unstaged; then the Blame chip.
   'live-git-file-lines': async (page, { shot }) => {
     const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
@@ -866,7 +866,7 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // GT-4's conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
+  // The conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
   // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main, take what
   // comes in in render.rs's first block by a click and both sides of its second by the keys, Mark
   // resolved; crlf.rs opens next, F7 and Alt+2 take what comes in; commit the merge. The files' text
@@ -1118,7 +1118,7 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // GT-3 live: what reaches a remote, on clicks (UI_SNAPSHOT_PROJECT: a repository whose origin is a
+  // Live: what reaches a remote, on clicks (UI_SNAPSHOT_PROJECT: a repository whose origin is a
   // bare repository on disk and whose main is one commit ahead of it; UI_SNAPSHOT_OTHER: another
   // clone of that bare repository, where somebody else pushes). Push main; fetch and pull what the
   // other clone pushed; push a new branch, which makes it there and follows it; delete it there after
@@ -1248,7 +1248,7 @@ export const scenes = {
     writeFileSync(out('live-git-perf.json'), JSON.stringify(result, null, 2));
   },
 
-  // W3-06b live (fake-claude; after live-signin-done, live-project with a scratch folder that
+  // Live (fake-claude; after live-signin-done, live-project with a scratch folder that
   // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
   'live-previews': async (page) => {
     await openLiveChat(page);
@@ -1287,7 +1287,7 @@ export const scenes = {
     await pause(page, 800);
   },
 
-  // The `@` picker over the chat folder's index (a running chat too, W2-02f), then a PDF and a
+  // The `@` picker over the chat folder's index (a running chat too), then a PDF and a
   // JSON file attached (their chips), sent: the bubble lists them as documents.
   'live-preview-at': async (page, { shot }) => {
     await openLiveChat(page);
@@ -1326,7 +1326,7 @@ export const scenes = {
     console.log(`ui-snapshot: title after ${name}: ${await page.title()}`);
   },
 
-  // W5-04 live (after live-previews in a folder that scripts/lib/model-fixtures.mjs filled):
+  // Live (after live-previews in a folder that scripts/lib/model-fixtures.mjs filled):
   // one of each 3D format, opened from the reply and drawn; writes live-model-<name>.png.
   // UI_SNAPSHOT_MODELS names other files (comma-separated).
   'live-models': async (page, { shot }) => {
@@ -1353,7 +1353,7 @@ export const scenes = {
     }
   },
 
-  // BR-4 live: Settings › Browser profiles against the real core (a data root of its own: the list
+  // Live: Settings › Browser profiles against the real core (a data root of its own: the list
   // starts with "Default"). A profile is made, kept, renamed, moved and removed; nothing says it
   // could not. Writes live-browser-profiles-<step>.png.
   'live-browser-profiles': async (page, { shot }) => {
@@ -1398,7 +1398,7 @@ export const scenes = {
     console.log(`ui-snapshot: profiles ${before.join(', ')} -> ${(await names()).join(', ')}`);
   },
 
-  // BR-4 live: Settings › Browser against the real core: the search engine and what goes to
+  // Live: Settings › Browser against the real core: the search engine and what goes to
   // Microsoft are stored, and read back after a reload. Writes live-browser-settings-<step>.png.
   'live-browser-settings': async (page, { shot }) => {
     const open = async () => {
@@ -1418,7 +1418,7 @@ export const scenes = {
     const search = (await page.locator('[data-browser-search]').textContent())?.trim();
     const smart = await page.locator('[data-browser-choice="smartScreen"]').getAttribute('aria-checked');
     if (search !== 'DuckDuckGo' || smart !== 'true') throw new Error(`read back: ${search}, ${smart}`);
-    // Back to the defaults (L14: no engine before the user picks one; SmartScreen off).
+    // Back to the defaults (no engine before the user picks one; SmartScreen off).
     await page.locator('[data-browser-search]').click();
     await page.getByRole('menuitemradio', { name: 'Ask' }).click();
     await page.locator('[data-browser-choice="smartScreen"]').click();

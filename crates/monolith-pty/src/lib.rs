@@ -1,13 +1,13 @@
-//! monolith-pty: the ConPTY host (ADR 0002, docs/research/s1-conpty-2026-11-22.md).
+//! monolith-pty: the ConPTY host.
 //!
-//! CONTRACT (owned by the lead; bodies implemented in Phase 2):
+//! CONTRACT (owned by the lead):
 //! - `PtySession::spawn` starts an absolute program with an explicit environment block
 //!   in a pseudo console from the bundled conpty.dll (absolute path; OpenConsole.exe must
 //!   exist) or the inbox one, inside a kill-on-close Job Object joined at creation.
 //! - The output is never parsed: every byte reaches the terminal emulator unchanged, which
-//!   answers the program's queries itself (ADR 0003 T7).
+//!   answers the program's queries itself.
 //! - Output is coalesced into frames of at least `frame_interval` (default 16 ms) or
-//!   `max_frame_bytes`, then delivered through the callback (brief 6.2).
+//!   `max_frame_bytes`, then delivered through the callback.
 //! - A watcher closes the pseudo console when the child exits (ConPTY keeps the output
 //!   pipe open until then) and reports `PtyEvent::Exited`.
 //! - Spawns are serialized with every other process spawn through `spawn_lock()`.
@@ -55,7 +55,7 @@ pub enum ConptySource {
     /// `conpty.dll` at this absolute path; `OpenConsole.exe` next to it or in `<arch>\`.
     Bundled(PathBuf),
     /// kernel32 + conhost.exe (fallback only: an older console host, which rewrites some
-    /// sequences, S1).
+    /// sequences).
     Inbox,
 }
 
@@ -86,7 +86,7 @@ pub struct PtyConfig {
     pub conpty: ConptySource,
     /// Kill-on-close Job Object (default true).
     pub job: bool,
-    /// Allow CREATE_BREAKAWAY_FROM_JOB children (the CLI supervisor, S9).
+    /// Allow CREATE_BREAKAWAY_FROM_JOB children (the CLI supervisor).
     pub breakaway_ok: bool,
     pub frame_interval: Duration,
     pub max_frame_bytes: usize,
@@ -202,7 +202,7 @@ impl Drop for PtySession {
 }
 
 /// The process-wide lock every spawn in the app takes (conpty.dll creates the console host
-/// with inheritable handle duplicates; ADR 0002 requirement 7).
+/// with inheritable handle duplicates).
 ///
 /// `PtySession::spawn` takes it itself; do not hold it while calling `spawn` (the lock is not
 /// re-entrant).

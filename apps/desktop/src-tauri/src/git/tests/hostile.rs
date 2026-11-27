@@ -1,7 +1,6 @@
 //! A repository made to attack whoever opens it: its settings name a program wherever git
 //! could run one, every hook is there, its names and refs look like options and patterns, its
-//! messages carry terminal sequences. Every read the views make runs none of it
-//! (docs/design/redesign/git.md G6, G12, 6.5, 6.10).
+//! messages carry terminal sequences. Every read the views make runs none of it.
 
 use std::io::Write as _;
 

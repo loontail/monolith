@@ -1,8 +1,8 @@
-//! What a chat loaded, and MCP sign-in (docs/design/extensions.md).
+//! What a chat loaded, and MCP sign-in.
 //!
 //! - `session_extensions_view` is the call of a Context panel the user opened and that is on
 //!   screen: `opened` when it opens, its window comes back or a turn ended, then the follow-ups the
-//!   answer's `nextInMs` asks for, while a server is pending (D1, ADR 0009). The proof of it
+//!   answer's `nextInMs` asks for, while a server is pending. The proof of it
 //!   ([`ViewOpen`]) is made here and nowhere else; the runtime enforces the schedule, so another
 //!   call writes nothing.
 //! - `session_extensions_choose` changes what the chat turned off, on the user's click: kept in the
@@ -44,7 +44,7 @@ impl From<McpViewRead> for McpViewReadView {
     }
 }
 
-/// The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
+/// The read of a Context panel that the user opened and that is on screen: `opened` when it
 /// opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
 /// answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer
 /// arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
@@ -118,7 +118,7 @@ pub async fn session_extensions_reload(rt: State<'_, Arc<Runtime>>, session_id: 
 
 /// "Turn on" for a server that Claude Code itself keeps off for the project (`mcp_toggle`), the
 /// user's click; then one `mcp_status`. The CLI remembers it for the project, so on the adopted
-/// default login it asks once more (`ownSetupConfirm`; D5). Refused: `notRunning`,
+/// default login it asks once more (`ownSetupConfirm`). Refused: `notRunning`,
 /// `unknownServer`, `policyLocked`, `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
@@ -179,7 +179,7 @@ fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<M
 }
 
 /// The adopted default login asks once more before a sign-in: the CLI keeps the token in the
-/// user's own setup (D5).
+/// user's own setup.
 pub(crate) fn check_own_setup(profile: &Profile, confirmed: bool) -> Result<(), CommandError> {
     if monolith_adapter_claude::extcli::is_own_setup(profile) && !confirmed {
         return Err(CommandError::refused(
@@ -239,7 +239,7 @@ fn sign_in_plan(
 /// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 /// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 /// `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
-/// "This changes your own Claude Code setup outside Monolith"; D5). Returns the terminal id
+/// "This changes your own Claude Code setup outside Monolith"). Returns the terminal id
 /// (`terminal_close` cancels it).
 #[tauri::command]
 #[specta::specta]
@@ -424,7 +424,7 @@ mod tests {
         (tmp, rt, own, work)
     }
 
-    /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
+    /// A chat's sign-in asks once more on the adopted default login, before anything starts;
     /// a Monolith account does not.
     #[test]
     fn a_sign_in_on_the_default_login_asks_once_more() {

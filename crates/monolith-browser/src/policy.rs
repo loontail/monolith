@@ -1,11 +1,10 @@
-//! The URL policy (docs/design/browser.md "URL policy"; ADR 0003 T19, T38, T40): which
-//! addresses the pane may load, for the user and for agents alike. It is pure: the engine asks
-//! it in every navigation, frame, new-window and request event, and the host sets the parts
-//! only it knows (the app's own ports, the managed policy).
+//! The URL policy: which addresses the pane may load, for the user and for agents alike. It is
+//! pure: the engine asks it in every navigation, frame, new-window and request event, and the host
+//! sets the parts only it knows (the app's own ports, the managed policy).
 //!
 //! What is never loaded, whoever asks and whatever was approved:
 //!
-//! - Anthropic and OpenAI hosts ([`VENDOR_HOSTS`]; C2, C12, D4: "never"), in pages, frames,
+//! - Anthropic and OpenAI hosts ([`VENDOR_HOSTS`]; hard constraints 2 and 12), in pages, frames,
 //!   new windows and requests;
 //! - the app's own hosts ([`is_app_host`]) and ports (`app_ports`: the bridge, the dev server);
 //! - every scheme but `http` and `https` (`about:blank`, `about:srcdoc` and, below the top
@@ -38,7 +37,7 @@ pub const VENDOR_HOSTS: &[&str] = &[
 
 /// Hosts that mean the app itself (Tauri's protocols, the file protocol, the viewer frames).
 /// `*.localhost` resolves to loopback port 80, so a page could otherwise reach whatever
-/// listens there under an app name (spike-s8 1.3).
+/// listens there under an app name.
 pub const APP_HOSTS: &[&str] =
     &["tauri.localhost", "ipc.localhost", "asset.localhost", "monolith-fs.localhost", "monolith-view.localhost"];
 
@@ -148,7 +147,7 @@ pub enum TabScope<'a> {
     Local { host: &'a str, web: &'a [String] },
 }
 
-/// The managed keys the pane mirrors (C8; docs/design/policy.md). Read by the adapter's
+/// The managed keys the pane mirrors (hard constraint 8). Read by the adapter's
 /// policy reader; only names cross this boundary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -382,7 +381,7 @@ const MAX_SEARCH: usize = 512;
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 pub enum SearchEngine {
-    /// Nowhere before the user picked one (L14).
+    /// Nowhere before the user picked one.
     #[default]
     Ask,
     DuckDuckGo,
@@ -448,7 +447,7 @@ pub fn input_kind(input: &str) -> InputKind {
 
 /// What the user typed into the address bar: an address ([`parse_address`]), or, with a search
 /// engine's address, a search for anything that is none ([`input_kind`]). Without it nothing is
-/// ever sent to a search engine (L14), and words are refused.
+/// ever sent to a search engine, and words are refused.
 pub fn parse_input(input: &str, search: Option<&str>) -> Result<Url, BlockReason> {
     let text = input.trim();
     match (input_kind(text), search.filter(|t| check_search(t).is_ok())) {

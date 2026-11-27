@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The uncommitted changes of a checkout (docs/design/redesign/git.md 2.1): conflicts, changes and what
+  // The uncommitted changes of a checkout: conflicts, changes and what
   // is staged as cards, and the commit at the foot. The Changes panel and the Git tab's column are the
   // same pane.
   import { tick } from 'svelte';
@@ -71,7 +71,7 @@
     else if (event.shiftKey) picked.extend(entry, order);
     else {
       picked.only(entry);
-      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel (2.4).
+      // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel.
       if (!entry.folder) openDiff(projectId, repo, entry, where);
     }
   }

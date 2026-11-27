@@ -1,4 +1,4 @@
-// What the actions of keys/actions.ts do (docs/design/redesign/shell.md 2.14). The chat's own
+// What the actions of keys/actions.ts do. The chat's own
 // (Send, New line, Allow once, Deny, Stop) are the chat area's; Save, the modes and the jumps are a
 // file tab's.
 

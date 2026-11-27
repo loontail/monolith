@@ -1,5 +1,4 @@
-// English UI strings for New chat (docs/design/redesign/chat.md 2.1; its first steps are the
-// shell's, `shell.first.*`).
+// English UI strings for New chat (its first steps are the shell's, `shell.first.*`).
 
 import { area } from './area';
 

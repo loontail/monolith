@@ -5,7 +5,7 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const cards = area(['card.', 'form.'], {
-  // Titles (chat.md 2.13, 2.18).
+  // Titles.
   'card.title.bash': 'Run this command?',
   'card.title.edit': 'Edit {file}?',
   'card.title.write': 'Write {file}?',

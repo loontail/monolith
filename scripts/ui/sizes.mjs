@@ -1,6 +1,5 @@
-// What the interface must measure, in CSS px, by the `data-measure` names in the page
-// (docs/design/redesign/design-system.md 2.6, 5.11). One pixel of tolerance: text is not laid out
-// on whole pixels.
+// What the interface must measure, in CSS px, by the `data-measure` names in the page.
+// One pixel of tolerance: text is not laid out on whole pixels.
 //
 // An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at?, x?, right?, of?, min? }`:
 // the element's border box, its top left corner and its padding, or with `inner` those of the first
@@ -117,7 +116,7 @@ export const DRAWN_SIZES = {
   'drawn-select-font': { w: 103, h: 26, text: true },
   'drawn-segmented': { w: 176.2, h: 30, text: true },
   'drawn-segmented-two': { w: 127.1, h: 30, text: true },
-  // 10 px in the reference's markup, 8 in its text (C6).
+  // 10 px in the reference's markup, 8 in its text.
   'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
@@ -315,7 +314,7 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
 }
 
 /**
- * What of the composer's row stands outside its box (chat.md 2.9: Send and Stop never leave): the
+ * What of the composer's row stands outside its box (Send and Stop never leave): the
  * names of Send, Stop, the context figure and the chips that run out of a composer on screen.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}

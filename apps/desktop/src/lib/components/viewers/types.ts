@@ -1,4 +1,4 @@
-// What every preview viewer gets (W3-06b; files-editor.md 2.11): the root and the file, what
+// What every preview viewer gets: the root and the file, what
 // `fs_stat` said (a new version when the file changed on disk: the viewer reads it again and keeps
 // its place where it can), whether its tab is on screen (a hidden viewer pauses: no reads, no
 // watching), and where its facts go: the file popover lists them, the viewer shows none itself.

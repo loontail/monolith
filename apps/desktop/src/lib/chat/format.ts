@@ -20,7 +20,7 @@ export function formatTokens(n: number): string {
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/u, '')}M`;
 }
 
-/** An API-equivalent estimate (brief 8.6): never presented as what a subscription bills. */
+/** An API-equivalent estimate: never presented as what a subscription bills. */
 export function formatCost(usd: number | null): string {
   if (usd === null || !Number.isFinite(usd)) return '';
   if (usd === 0) return '$0';
@@ -46,7 +46,7 @@ const date = (ts: number): string =>
 
 /**
  * A moment that may be on another day: "20:15" today, "Fri 20:15" up to six days away, else
- * "Dec 24" (the UI is English, ui-v2 R12).
+ * "Dec 24" (the UI is English).
  */
 export function formatMoment(ts: number, now = Date.now()): string {
   const days = Math.abs(dayOf(ts) - dayOf(now));

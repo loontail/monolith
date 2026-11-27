@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The code actions at the caret (Ctrl+., W4-10), preferred and quick fixes first, in the design
+  // The code actions at the caret (Ctrl+.), preferred and quick fixes first, in the design
   // system's menu under the caret. Picking one shows its edit as a preview (nothing writes before
   // Apply) or runs its command, whose edits come back to the same preview. Esc or a click outside
   // picks nothing and gives the caret back.

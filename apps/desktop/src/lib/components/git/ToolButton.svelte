@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A tool of the Git toolbar (docs/design/redesign/git.md 2.5): an icon over its name. While its
+  // A tool of the Git toolbar: an icon over its name. While its
   // operation runs a spinner stands in the icon's place and a click stops it.
   import { Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -1,4 +1,4 @@
-// The lineage view of a branch (W3-12; profiles.md 3.5): each parent's history up to its fork point,
+// The lineage view of a branch: each parent's history up to its fork point,
 // by reference (the runtime reads the parent's stored events, so the parent's retention applies), and
 // under it the divider "Branched from …". Parent rows are read-only: no card of theirs is shown, no
 // line of theirs acts and no foot of theirs copies or opens anything, and their keys carry the
@@ -87,7 +87,7 @@ const spaceIn = (out: readonly ViewRow[], row: ViewRow): ViewRow['space'] =>
 /**
  * The bubble that offers Branch from here: the chat's latest user message, once the
  * runtime confirmed it and nothing runs or waits after it. An earlier message would need a
- * truncating resume (D7 (6): only after V3, W5-07).
+ * truncating resume (a hidden CLI flag, not verified yet).
  */
 export function branchPoint(
   items: readonly ChatItem[],

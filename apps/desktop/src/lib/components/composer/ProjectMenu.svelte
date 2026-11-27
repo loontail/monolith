@@ -1,5 +1,5 @@
 <script lang="ts">
-  // New chat's project chip and its list (docs/design/redesign/chat.md 2.1, 2.10, H16): the projects,
+  // New chat's project chip and its list: the projects,
   // with a field to find one from nine on; under the picked one its worktrees, which a chat can start
   // in (or that they are being read, or why they could not be); under a line "New worktree", disabled
   // with the reason where the folder has no repository, and "Add project". While a name is typed only

@@ -1,8 +1,8 @@
-/* The PDF viewer page (W4-01). A file, not an inline <style>: the page's CSP allows inline
+/* The PDF viewer page. A file, not an inline <style>: the page's CSP allows inline
    styles, but nothing here needs them. Colours follow the app's themes, Black and Fog
    (src/styles/tokens.css: ground, card, side, line, muted text, text, thumb; palette.test.ts).
-   The pages list is a left column of 220 px on the side colour, as every viewer's left list
-   (files-editor.md 2.11); the pages end with room for the host's floating bar. */
+   The pages list is a left column of 220 px on the side colour, as every viewer's left list;
+   the pages end with room for the host's floating bar. */
 
 :root {
   --bg: #000000;

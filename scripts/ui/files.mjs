@@ -1,5 +1,5 @@
-// Scenes of files: the Files panel (its tree, find in files, Problems and References;
-// files-editor.md 2.1-2.3) and the chat's previews of files (rich cards, path links, a local image,
+// Scenes of files: the Files panel (its tree, find in files, Problems and References)
+// and the chat's previews of files (rich cards, path links, a local image,
 // the path menu and the `@` picker). The viewers' own scenes are viewers.mjs.
 
 import { chatBox, findInChat, mock, openWork, pause, ref, step } from './lib.mjs';
@@ -333,7 +333,7 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // W3-06b: chat previews on the dev mocks (`previews` adds m1's turn with rich cards, path
+  // Chat previews on the dev mocks (`previews` adds m1's turn with rich cards, path
   // links, a local image and formulas). Each viewer opens from a code span in the answer.
   'preview-cards': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);

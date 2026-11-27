@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One row of the results (files-editor.md 2.2): a group's label, a name match, "Show more", a file,
+  // One row of the results: a group's label, a name match, "Show more", a file,
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
   import { visibleText } from '$lib/cards/visibleText';

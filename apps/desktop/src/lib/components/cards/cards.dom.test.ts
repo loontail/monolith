@@ -1,4 +1,4 @@
-// The card in place of the composer, in the page (docs/design/redesign/chat.md 2.13, 2.18): the keys
+// The card in place of the composer, in the page: the keys
 // act only from the chat's column or from nowhere, and only once the card was on screen 700 ms (its
 // tab shown, its window in front), never from a held key; Esc does nothing; Deny takes the typed
 // reason, and no key allows past it; a guarded card takes no key that approves; the cards page

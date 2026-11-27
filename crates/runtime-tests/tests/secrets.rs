@@ -1,8 +1,8 @@
 //! No bridge token (or any token-shaped value) in the CLI's command line, the session's
 //! events, the runtime files, fake-claude's record of what it got, or Monolith's own logs
-//! at trace level (brief §9.3, §9.5); and nothing of the `initialize` response's `account`
+//! at trace level; and nothing of the `initialize` response's `account`
 //! but its checked plan (its e-mail and organization name never reach an event or a log
-//! line; profiles.md T12, W3-04). Its own test binary: it installs a global log subscriber.
+//! line). Its own test binary: it installs a global log subscriber.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -40,7 +40,7 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     let profile = h.signed_in_profile().await;
     // fake-claude's `initialize` answers with an `account` that carries an e-mail and an
     // organization name beside `subscriptionType` (FAKE_CLAUDE_PLAN: "Claude Max", the display
-    // name the real CLI sends, F3).
+    // name the real CLI sends).
     let (chat, mut rec) = h.started_chat(&profile).await;
     let started = rec.wait_kind(EventKind::ProcessStarted).await;
     assert_eq!(started.payload["profileId"], profile.id.as_str(), "the chat's process names its account");
@@ -60,7 +60,7 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     chat.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 
-    // The chat goes on in another account (accounts-settings.md 6.12): its copy, its fork and its
+    // The chat goes on in another account: its copy, its fork and its
     // first message there log no folder, e-mail or message text.
     let other = h.signed_in_profile().await;
     let mut session = h.chat_session(&profile);

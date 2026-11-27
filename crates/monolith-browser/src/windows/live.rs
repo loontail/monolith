@@ -1,5 +1,4 @@
-//! Live checks of the Windows engine with the installed WebView2 runtime: the rows of spike S8
-//! that W4-08a builds on, as tests (ADR 0003 T19, T35, T36, T38-T41, T45). Each runs hostile
+//! Live checks of the Windows engine with the installed WebView2 runtime, as tests. Each runs hostile
 //! pages from a loopback server in this process against the real engine.
 //!
 //! Nothing here reaches the internet: every host that is not loopback goes to a dead proxy, and
@@ -591,8 +590,7 @@ fn probe_pages() -> Pages {
 
 // ---- The tests ---------------------------------------------------------------------------
 
-/// Accept: no page reaches IPC (spike-s8 1.1-1.5, reworded by its recommendation 9: no web
-/// message is delivered and nothing the app serves is reachable).
+/// Accept: no page reaches IPC (no web message is delivered and nothing the app serves is reachable).
 #[test]
 fn no_page_reaches_the_app() {
     need_runtime!();
@@ -916,7 +914,7 @@ fn hostile_pages_are_refused() {
 }
 
 /// Accept: with Keep cookies off, cookies are cleared at exit; InPrivate leaves no browsing
-/// data; identities are apart (spike-s8 2.1, 2.5, 4.2, 4.4).
+/// data; identities are apart.
 #[test]
 fn identities_are_apart_and_wiped_at_exit() {
     need_runtime!();
@@ -1293,7 +1291,7 @@ fn stopping_an_identity_ends_what_is_being_opened() {
     live.stop();
 }
 
-/// C12: no environment of the pane uploads crash dumps. The option is set, read back from the
+/// Hard constraint 12: no environment of the pane uploads crash dumps. The option is set, read back from the
 /// object the environment is made from; it is the only such object; and each kind of identity
 /// starts with it and keeps its reports in its own folder. (Nothing is crashed to see it.)
 #[test]
@@ -1353,7 +1351,7 @@ fn crash_dumps_stay_local_in_every_environment() {
 }
 
 /// The app crashed (or was ended) with a page no window owns still open: its browser processes
-/// end with it, the folder is free, and the next start clears the data (T36; spike-s8 3.9, 3.10).
+/// end with it, the folder is free, and the next start clears the data.
 #[test]
 fn the_browser_ends_with_a_crashed_app() {
     need_runtime!();
@@ -1381,7 +1379,7 @@ fn the_browser_ends_with_a_crashed_app() {
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(tmp.path(), marker), Vec::<String>::new(), "{marker}");
     }
-    // And the next start works on the same folder (spike-s8 3.10: it failed after an orphan).
+    // And the next start works on the same folder (an orphan once made it fail).
     let live = Live::start(tmp.path(), UrlPolicy::default());
     let echo = server.url("localhost", "echo-after-crash");
     let tab = live.open(a, &echo).id;
@@ -1439,8 +1437,7 @@ impl LocalFiles for Folder {
     }
 }
 
-/// A local page: served by our handler with its CSP, scripts on, and it reaches nothing else
-/// (T41; spike-s8 section 6).
+/// A local page: served by our handler with its CSP, scripts on, and it reaches nothing else.
 #[test]
 fn a_local_page_is_offline() {
     need_runtime!();
@@ -1560,7 +1557,7 @@ unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
 }
 
 /// History, the tab's reported state, placing and hiding, pictures, suspending, the host's
-/// chords, the tab limit (spike-s8 5.1-5.8, 5.12).
+/// chords, the tab limit.
 #[test]
 fn tabs_navigate_hide_and_stop() {
     need_runtime!();
@@ -1734,7 +1731,7 @@ fn tabs_navigate_hide_and_stop() {
 }
 
 /// What a page asks reaches the user, and only their answer counts: features per site and
-/// identity, dialogs, leaving (T39). Nothing is granted by waiting.
+/// identity, dialogs, leaving. Nothing is granted by waiting.
 /// What a tab reports while nothing has answered: it is where it was (a new one nowhere), loading,
 /// and not failed, whether the user waits, enters another address or stops. The pane's address bar
 /// rests on it (lib/browser/store.svelte.ts `Page.address`).
@@ -2068,7 +2065,7 @@ fn any_host_server() -> (u16, Arc<Mutex<Vec<String>>>) {
 }
 
 /// "Load from the web": the hosts the user named, encrypted, and nothing else; never a service
-/// of this machine (T41). What the page asked for offline is reported by host.
+/// of this machine. What the page asked for offline is reported by host.
 ///
 /// Here every name and port leads to one server, so what arrives there is what the CSP and the
 /// request filter let through by themselves; the resolver rules are the next test.

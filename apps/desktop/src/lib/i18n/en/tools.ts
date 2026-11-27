@@ -1,7 +1,7 @@
-// English UI strings of the pages over an account's settings files (docs/design/redesign/
-// context-tools.md 2.7-2.9, 5): Settings, Tools and its Add, and what Tools and Permissions share: whose
-// a row is, why a file cannot be read or written, and the question before the user's own setup is
-// changed. Server, plugin, marketplace and registry names are data (constraint 6).
+// English UI strings of the pages over an account's settings files: Settings, Tools and its Add, and
+// what Tools and Permissions share: whose a row is, why a file cannot be read or written, and the
+// question before the user's own setup is changed. Server, plugin, marketplace and registry names are
+// data (hard constraint 6).
 
 import { area } from './area';
 

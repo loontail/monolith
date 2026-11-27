@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An account's plan limits, in Settings (docs/design/redesign/accounts-settings.md 2.5): one row per
+  // An account's plan limits, in Settings: one row per
   // window the CLI reported. "Check" asks on the click; while nothing was reported, or the figures are
   // old, it is the way to them. Limits only inform (hard constraint 5).
   import { untrack } from 'svelte';

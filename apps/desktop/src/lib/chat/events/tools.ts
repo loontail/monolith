@@ -1,5 +1,5 @@
-// Tool calls, subagents and the todo list (chat-structured.md 2), the input of a call
-// while it streams (E3), and calls the CLI denied without asking (W2-05).
+// Tool calls, subagents and the todo list, the input of a call
+// while it streams, and calls the CLI denied without asking.
 
 import type { Value } from '$lib/ipc/client';
 import { imageRefs, structuredOf, type ImageRef, type StructuredResult } from './attachments';
@@ -18,7 +18,7 @@ export type ToolKind =
   | 'plan'
   | 'question'
   | 'mcp'
-  /** The 2.1.330 tools with rows of their own (E10 = P25). */
+  /** The 2.1.330 tools with rows of their own. */
   | 'workflow'
   | 'skill'
   | 'message'
@@ -27,7 +27,7 @@ export type ToolKind =
   | 'agents'
   | 'notify'
   | 'findings'
-  /** TaskCreate, TaskUpdate, TaskList, TaskGet (P25's `task`, the subagent kind here). */
+  /** TaskCreate, TaskUpdate, TaskList, TaskGet (`task` is the subagent kind here). */
   | 'checklist'
   | 'other';
 
@@ -86,7 +86,7 @@ export function denialBy(type: string | null): DenialBy {
 export type TodoStatus = 'pending' | 'in_progress' | 'completed';
 
 export interface Todo {
-  /** The task tools' id (TaskCreate, W3-01c); null for a TodoWrite item. */
+  /** The task tools' id (TaskCreate); null for a TodoWrite item. */
   id: string | null;
   content: string;
   activeForm: string;
@@ -101,15 +101,15 @@ export interface ToolResult {
   /** Cut for storage (e.g. at 64 KiB). */
   truncated: boolean;
   bytes: number;
-  /** Images the result carried, stored by hash (W2-09). */
+  /** Images the result carried, stored by hash. */
   images?: ImageRef[];
-  /** The CLI's structured output, projected and version-tagged (W2-09); null when unknown. */
+  /** The CLI's structured output, projected and version-tagged; null when unknown. */
   structured?: StructuredResult | null;
 }
 
 /**
  * An Agent call launched in the background (`toolCallFinished.background`): the call
- * returned at once and its subagent runs on until its task ends (`taskEnded`, CU-05).
+ * returned at once and its subagent runs on until its task ends (`taskEnded`).
  */
 export interface BackgroundLaunch {
   status: 'async_launched' | 'remote_launched';

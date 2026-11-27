@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A chat under its project in the side bar (shell.md 2.5): its mark, its title and its account. A
-  // click opens it to write in, as Search does (2.9): its composer, or the card in its place, takes the
+  // A chat under its project in the side bar: its mark, its title and its account. A
+  // click opens it to write in, as Search does: its composer, or the card in its place, takes the
   // keys. Everything else that can be done with it is in its own header's menu.
   import { AccountAvatar, NavRow, StateMark } from '$lib/components/ui';
   import { accountLetter } from '$lib/accounts/names';

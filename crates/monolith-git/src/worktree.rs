@@ -1,4 +1,4 @@
-//! Worktrees of a repository: made, locked, removed (docs/design/worktrees.md), on the user's
+//! Worktrees of a repository: made, locked, removed, on the user's
 //! click. The checks before one is removed are the caller's.
 
 use std::ffi::OsString;

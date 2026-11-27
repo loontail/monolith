@@ -1,4 +1,4 @@
-// Pick lists (design-system.md 2.10): the field has the keys, and nothing closes because nothing
+// Pick lists: the field has the keys, and nothing closes because nothing
 // matches.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

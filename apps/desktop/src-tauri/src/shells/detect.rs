@@ -1,4 +1,4 @@
-//! Which shells the user has (W3-15). Every program is found by absolute path in the
+//! Which shells the user has. Every program is found by absolute path in the
 //! user's default environment block; nothing is searched for in the current folder, and a
 //! relative or UNC `PATH` entry is skipped (a repository cannot plant a `pwsh.exe`).
 //!

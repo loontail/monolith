@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Context, Loaded (context-tools.md 2.1): what the chat's CLI has loaded, group by group, with the
+  // Context, Loaded: what the chat's CLI has loaded, group by group, with the
   // state of each thing and one detail open at a time; then the chat's session facts and "Manage
   // tools". A chat that does not run keeps what it last knew, under a line that offers Start.
   import {

@@ -1,5 +1,5 @@
-// W3-08: the session commands sent as the user's visible message, the goal chip, the withdrawn
-// queued bubble; C5 for every word of a chat's lifecycle.
+// The session commands sent as the user's visible message, the goal chip, the withdrawn
+// queued bubble; hard constraint 5 for every word of a chat's lifecycle.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -52,7 +52,7 @@ describe('session commands as the user’s visible message', () => {
   });
 });
 
-describe('the timeline (W3-08)', () => {
+describe('the timeline', () => {
   it('shows a goal from a typed /goal until it is cleared, also in a replay', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(events(ev('userPrompt', { text: '/goal all tests pass', attachments: [] }, 'u1')));
@@ -236,7 +236,7 @@ describe('the timeline (W3-08)', () => {
     expect(r.turnOpen).toBe(false);
   });
 
-  it('a message sent mid-turn joins the conversation when Claude reads it (E5)', () => {
+  it('a message sent mid-turn joins the conversation when Claude reads it', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       events(
@@ -263,7 +263,7 @@ describe('the timeline (W3-08)', () => {
 });
 
 describe('the lifecycle words', () => {
-  it('C5: no lifecycle text offers another account', () => {
+  it('hard constraint 5: no lifecycle text offers another account', () => {
     const account = /another account|other account|switch account|move to|continue in|use account|sign in/iu;
     for (const [key, text] of Object.entries(lifecycle.strings)) expect(text, key).not.toMatch(account);
   });

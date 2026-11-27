@@ -1,4 +1,4 @@
-//! Finding `git.exe` and running it (docs/design/redesign/git.md 6.2).
+//! Finding `git.exe` and running it.
 //!
 //! Both pipes are drained by their own threads for as long as anything holds them, so a child
 //! never blocks on a full pipe. A read whose output passes its cap is stopped and answers

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Git profiles (docs/design/redesign/git-profiles.md 2.1): the profiles in the order
+  // Settings › Git profiles: the profiles in the order
   // they were made, and the chosen one. Opened at a profile or with New profile or Connect a host
   // when Settings is opened so.
   import { untrack } from 'svelte';

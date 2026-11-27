@@ -1,8 +1,8 @@
-// Branch chat (W3-12; docs/design/chat-structured.md 20), a sub-store of the session store:
+// Branch chat, a sub-store of the session store:
 // the branch itself, on the user's click in its dialog. The runtime creates a new chat of the
 // same account that continues the source's conversation and launches it on the same click
 // (only the launch's handshake reaches the CLI); the first message goes out on that click too,
-// and only when the user typed one (C4). No account is chosen or offered (C5). A refusal that
+// and only when the user typed one (hard constraint 4). No account is chosen or offered. A refusal that
 // needs the folder's trust opens the gate, which continues exactly this branch.
 
 import { call } from '$lib/runtime';
@@ -23,7 +23,7 @@ export interface BranchRequest {
   onBranched?: (id: SessionId) => void;
 }
 
-/** What a branch starts with: the source's options, never Bypass (D2, as the runtime does). */
+/** What a branch starts with: the source's options, never Bypass (as the runtime does). */
 export function branchOptions(source: ChatOptions): ChatOptions {
   return {
     ...source,
@@ -60,7 +60,7 @@ export class BranchStore {
       );
       if (result.status === 'error') {
         if (needsTrust(result.error)) {
-          // The gate lists the source's session mods too: the fork loads them (SDK-30).
+          // The gate lists the source's session mods too: the fork loads them.
           this.#ctx.askTrust(
             request.projectId,
             'branch',

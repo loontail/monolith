@@ -1,8 +1,8 @@
-// Paths in a chat as links (W3-13 phase B, docs/design/ide-layout.md §7): the chat view provides how
+// Paths in a chat as links: the chat view provides how
 // its rows resolve and open a path; a step's file and a code span that names a file use it. Outside a
 // chat view (cards, Settings) there is no context and paths stay text.
 //
-// W3-06b: resolution is batched (`peek` answers what is known without asking), a path is drawn as a
+// Resolution is batched (`peek` answers what is known without asking), a path is drawn as a
 // link only once the core found it in the chat's roots, and a right click opens the path menu.
 
 import { getContext, setContext } from 'svelte';

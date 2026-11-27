@@ -1,4 +1,4 @@
-//! What keeps a repository in shape (docs/design/redesign/git.md 6.2): no operation stops for
+//! What keeps a repository in shape: no operation stops for
 //! git's housekeeping, so it runs after one, in the background.
 //!
 //! It is never stopped: git would leave `objects/maintenance.lock` behind, and with that its

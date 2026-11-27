@@ -1,4 +1,4 @@
-// The refs column's groups and rows (docs/design/redesign/git.md 2.5): what stands in them, in which
+// The refs column's groups and rows: what stands in them, in which
 // order, and what the filter leaves. Pure.
 
 import type {

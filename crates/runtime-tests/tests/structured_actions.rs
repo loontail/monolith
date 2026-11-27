@@ -1,8 +1,8 @@
-//! W3-08 end to end with fake-claude: the rename as the CLI's own title
-//! (`rename_session`), Take back (W2-10's `cancel_queued`: `cancel_async_message` and its
+//! End to end with fake-claude: the rename as the CLI's own title
+//! (`rename_session`), Take back (`cancel_queued`: `cancel_async_message` and its
 //! receipt), Send now (the same take back, then `priority: "now"`), and `/compact`,
-//! `/recap` and `/goal` sent as the user's messages. Archive (docs/design/redesign/chat.md
-//! 2.15): an idle process ends quietly, work is refused with what runs (`chatWorking`'s list)
+//! `/recap` and `/goal` sent as the user's messages. Archive: an idle process ends quietly,
+//! work is refused with what runs (`chatWorking`'s list)
 //! until "Stop and archive", a send that is still launching goes first, and an archived chat
 //! takes no message.
 
@@ -34,7 +34,7 @@ fn item_id(e: &Event) -> String {
     e.item_id.as_ref().unwrap().as_str().to_string()
 }
 
-/// The bubble's Take back: W2-10's cancel, on the click.
+/// The bubble's Take back: the cancel, on the click.
 async fn take_back(chat: &ChatSession, id: &str) -> Result<(), monolith_core::CoreError> {
     chat.cancel_queued(&UserAction::clicked("session_cancel_queued"), id).await
 }
@@ -282,7 +282,7 @@ async fn compact_recap_and_goal_go_out_as_the_users_messages() {
     chat.terminate().await.unwrap();
 }
 
-/// Archive on the click (chat.md 2.15).
+/// Archive on the click.
 fn archive_click() -> UserAction {
     UserAction::clicked("session_archive")
 }

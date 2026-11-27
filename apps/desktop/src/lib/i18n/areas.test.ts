@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en, EN_AREAS } from './en';
 import { area, ownerOf } from './en/area';
 
-describe('dictionary areas (W2-00b)', () => {
+describe('dictionary areas', () => {
   const areas = Object.entries(EN_AREAS);
 
   it('joins every area into the dictionary, with no key in two areas', () => {

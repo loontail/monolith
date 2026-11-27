@@ -1,9 +1,9 @@
-// A server's diagnostics as the editor and the Problems list show them (files-editor.md 2.15; LSP
+// A server's diagnostics as the editor and the Problems list show them (LSP
 // 3.17): what it pushes (`textDocument/publishDiagnostics`) and, where it offers them, what the client
 // pulls (`textDocument/diagnostic`) a moment after it told the server about a file. A server may keep
 // some only for pull: the Svelte server, which does not trust a project's own compiler, reports the
-// compiler's errors only so (ADR 0031). A file shows both lists, each replaced by its own next one.
-// Nothing here writes a file or answers a question; diagnostics are data (C11).
+// compiler's errors only so. A file shows both lists, each replaced by its own next one.
+// Nothing here writes a file or answers a question; diagnostics are data (hard constraint 11).
 
 import type { Diagnostic } from './protocol';
 

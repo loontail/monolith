@@ -1,4 +1,4 @@
-// What the side bar lists (docs/design/redesign/shell.md 2.5): every project with the chats it shows,
+// What the side bar lists: every project with the chats it shows,
 // as rows of one height, so a list of any length draws only the rows in view. Pure.
 
 import { strongest, type ChatMark } from '$lib/attention/marks';

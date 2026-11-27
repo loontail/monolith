@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What to do instead, in the row of a card's buttons (docs/design/redesign/chat.md 2.13): it goes
+  // What to do instead, in the row of a card's buttons: it goes
   // with the refusal (Deny, Keep planning). Enter with text refuses with it; Ctrl+Backspace in it
   // does too (the card's `card.deny`). Narrow, it takes a row of its own where it stands: under the
   // buttons before it, over the refusal, so Tab goes the way the rows read. It is the design

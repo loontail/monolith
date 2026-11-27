@@ -1,4 +1,4 @@
-// Search and Git (docs/design/redesign/git.md 5.1): opening Search reads the project in view, so the
+// Search and Git: opening Search reads the project in view, so the
 // commands that apply to it can be listed although no Git view has shown it yet; closing it ends that.
 
 import { flushSync } from 'svelte';

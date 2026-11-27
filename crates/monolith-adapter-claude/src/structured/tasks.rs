@@ -1,9 +1,9 @@
-//! The chat's background-work controls (W2-10, docs/design/activity.md): stop one task,
+//! The chat's background-work controls: stop one task,
 //! move foreground work to the background, read a task's output, drop a queued message,
-//! and close an idle chat to make room for another (automatic eviction, BT-10).
+//! and close an idle chat to make room for another (automatic eviction).
 //!
 //! Every control is the user's click ([`UserAction`]) except the output refresh of an
-//! expander the user opened ([`ViewOpen`], D1 (a)). Each checks what it names against what
+//! expander the user opened ([`ViewOpen`]). Each checks what it names against what
 //! the chat knows before anything is written: an unknown or ended task, a call that is not
 //! running in the foreground, a message no longer queued is refused without a write. An
 //! error answer from the CLI (these requests are undocumented for raw clients) is
@@ -30,7 +30,7 @@ const TAIL_EVERY_MS: i64 = 1000;
 const MAX_PROJECT_DIRS: usize = 64;
 
 /// What asked for a task's output: the user's click, or the expander the user opened
-/// while it shows (D1 (a)).
+/// while it shows.
 #[derive(Debug)]
 pub enum OutputTrigger<'a> {
     Click(&'a UserAction),
@@ -62,7 +62,7 @@ pub struct TaskOutput {
 }
 
 /// Removes terminal sequences (CSI, OSC, other escapes) and the control characters
-/// [`stream::clean_text`] removes: output is shown as plain text (orchestration.md §6).
+/// [`stream::clean_text`] removes: output is shown as plain text.
 pub fn strip_terminal(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -192,7 +192,7 @@ impl ChatShared {
             .ok_or_else(|| policy("notRunning", "no process runs"))
     }
 
-    /// The one `cancel_async_message` path (W2-10's cancel, W3-08's Take back and Send
+    /// The one `cancel_async_message` path (cancel, Take back and Send
     /// now): only a message this chat sent while a turn ran that no turn answered yet
     /// (`queued`; else `notQueued` without a write). A receipt that says `cancelled: false`
     /// means the CLI read it first: `notQueued` too, and it no longer counts as queued.
@@ -211,7 +211,7 @@ impl ChatShared {
         let mut st = lock(&self.state);
         let at = st.queued.iter().position(|q| q.uuid == item_id);
         let message = at.map(|i| st.queued.remove(i));
-        // shape: protocol.md §1.8 `{cancelled}`; a reply without the field is taken as done.
+        // shape: `{cancelled}`; a reply without the field is taken as done.
         if receipt.get("cancelled").and_then(Value::as_bool) == Some(false) {
             return Err(policy("notQueued", "Claude Code has already read this message"));
         }
@@ -230,8 +230,8 @@ impl ChatShared {
 impl ChatSession {
     /// Stops one task (`stop_task`, the user's click): a task this chat knows runs (the
     /// CLI's registry or its live set); anything else is `unknownTask`, without a write. The
-    /// CLI's answer says nothing: `{}` for anything, an ended or unknown task too (V1,
-    /// spike-v1.md F10). Only the task's own end (`taskEnded`, from its `task_notification`)
+    /// CLI's answer says nothing: `{}` for anything, an ended or unknown task too.
+    /// Only the task's own end (`taskEnded`, from its `task_notification`)
     /// says that it stopped.
     pub async fn stop_task(&self, by: &UserAction, task_id: &str) -> Result<(), CoreError> {
         let proc = self.shared.live_proc()?;
@@ -287,7 +287,7 @@ impl ChatSession {
     }
 
     /// A task's latest output (`session_task_output`): the passive tail of its output file
-    /// where one can be read, else `get_task_output` (D1). Agents and workflows have no
+    /// where one can be read, else `get_task_output`. Agents and workflows have no
     /// output to read (`notAvailable`, without a write); an unknown task is `unknownTask`.
     /// Sooner than the rate allows, the last read comes back (`cached`).
     pub async fn task_output(&self, trigger: OutputTrigger<'_>, task_id: &str) -> Result<TaskOutput, CoreError> {
@@ -364,10 +364,10 @@ impl ChatSession {
     }
 
     /// Closes this idle chat to make room for another chat of its account (automatic
-    /// eviction, BT-10; L19): inside the user's own launch or send that met the profile
+    /// eviction): inside the user's own launch or send that met the profile
     /// cap, only while the close predicate holds (checked again here). Closing stdin writes
     /// nothing. The chat gets a note naming the chat it made room for and saying that
-    /// approvals given in it will be asked again (L21). Returns whether it closed.
+    /// approvals given in it will be asked again. Returns whether it closed.
     pub async fn evict(&self, by: &UserAction, for_session: &SessionId, for_title: Option<&str>) -> bool {
         if !self.close_idle(by).await {
             return false;

@@ -1,4 +1,4 @@
-//! The operations that change a repository on this computer (docs/design/redesign/git.md 6.4), on
+//! The operations that change a repository on this computer, on
 //! the user's click. Each is one or a few git commands; what can be taken back is recorded for Undo
 //! ([`journal`]). A question (`need`) comes back before anything changed.
 

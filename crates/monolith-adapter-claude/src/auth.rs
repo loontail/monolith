@@ -1,5 +1,4 @@
-//! `claude auth status` and the identity check before every launch (brief §5.2-§5.3,
-//! Appendix B.6, corrected by B2 CLI-H5, CLI-33, CLI-103, ENV-69, ENV-73, ENV-74, CLN-19).
+//! `claude auth status` and the identity check before every launch (Appendix B.6).
 //!
 //! The status is read only through the CLI, with the session's exact environment and
 //! cwd, never from credential or account files (hard constraint 2). `auth status` takes
@@ -24,7 +23,7 @@ use crate::runner::{CommandRunner, RunError, RunRequest};
 
 /// How long the status command may run before Monolith stops waiting (it is not killed).
 pub const AUTH_STATUS_TIMEOUT: Duration = Duration::from_secs(60);
-/// The only `authMethod` a session may start with (brief §5.3).
+/// The only `authMethod` a session may start with.
 pub const REQUIRED_AUTH_METHOD: &str = "claude.ai";
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -61,7 +60,7 @@ pub fn auth_status_held(
 }
 
 /// The account e-mail as `auth status` reported it. It is kept only long enough to hash
-/// it for the identity pin (brief §5.3) and is never stored, logged or shown; `Debug` is
+/// it for the identity pin and is never stored, logged or shown; `Debug` is
 /// redacted and there is no `Display` or `Serialize`.
 pub struct AccountEmail(String);
 
@@ -79,7 +78,7 @@ impl fmt::Debug for AccountEmail {
 }
 
 /// `auth status` with the account e-mail, when the CLI reports one (the field name is
-/// pending a CLI check, B2 CLI-33, ENV-68: verify in spike S3).
+/// pending a CLI check).
 #[derive(Debug)]
 pub struct AuthReport {
     pub status: AuthStatus,
@@ -178,7 +177,7 @@ fn first_json_object(text: &str) -> Option<Value> {
 }
 
 /// `loginExpiresAt`: null, Unix seconds or milliseconds, or an RFC 3339 string (the exact
-/// format is pending a CLI check, B2 CLI-33).
+/// format is pending a CLI check).
 pub fn parse_timestamp(v: &Value) -> Option<Timestamp> {
     match v {
         Value::Number(n) => {
@@ -260,7 +259,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Why a session is refused before launch (brief §5.3). Shown to the user.
+/// Why a session is refused before launch. Shown to the user.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IdentityMismatch {
     NotLoggedIn,

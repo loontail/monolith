@@ -1,5 +1,4 @@
-//! What git says of a folder: a checkout, or why it is none
-//! (docs/design/redesign/git.md 2.3, 6.6).
+//! What git says of a folder: a checkout, or why it is none.
 //!
 //! Git is not started where something it would open is on another computer ([`reach`]). The
 //! answer is remembered together with everything it depends on: the `.git` entry (its content

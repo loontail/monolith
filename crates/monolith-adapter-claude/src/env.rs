@@ -1,6 +1,5 @@
-//! The spawn environment of every `claude` Monolith starts (brief Appendix B, corrected by
-//! B2: verification-2026-11-22/env.md and amendments.md "Appendix B"; ported from
-//! scripts/lib/MonolithDev.psm1).
+//! The spawn environment of every `claude` Monolith starts (docs/constraints.md Appendix B;
+//! ported from scripts/lib/MonolithDev.psm1).
 //!
 //! 1. Base: the user's default environment block ([`user_default_environment`]), never
 //!    this process's environment. [`build`] itself never reads the process environment:
@@ -14,7 +13,7 @@
 //! 4. Never set the [`NEVER_SET`] names; [`ChildEnv::assert_clean`] checks the result.
 //!
 //! [`ChildEnv`] holds the values for the spawner but its `Debug` prints names only, and
-//! nothing here logs a value (brief §9.5).
+//! nothing here logs a value.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -24,7 +23,7 @@ use monolith_bridge::SecretToken;
 use monolith_core::git_profile::{TOOL_ENV_SET, TOOL_ENV_UNSET};
 use monolith_core::{Paths, Profile, ToolEnvChange};
 
-/// Per-session bearer token of the bridge's hook route (brief §9.3).
+/// Per-session bearer token of the bridge's hook route.
 pub use monolith_bridge::ENV_BRIDGE_TOKEN;
 /// Monolith identifies itself only as a terminal (hard constraint 3).
 pub const TERM_PROGRAM_VALUE: &str = "Monolith";
@@ -32,7 +31,7 @@ pub const TERM_PROGRAM_VALUE: &str = "Monolith";
 /// B.2: every name with one of these prefixes is removed from the base (case-insensitive).
 pub const REMOVE_PREFIXES: &[&str] = &["CLAUDE_", "ANTHROPIC_", "OTEL_", "VSCODE_", "TERM_PROGRAM", "CCR_"];
 
-/// B.2: removed names without one of the prefixes (B2 OTEL-24, ENV-55, ENV-86).
+/// B.2: removed names without one of the prefixes.
 pub const REMOVE_NAMES: &[&str] = &[
     "CLAUDECODE",
     "AI_AGENT",
@@ -45,14 +44,14 @@ pub const REMOVE_NAMES: &[&str] = &[
     "ENABLE_ENHANCED_TELEMETRY_BETA",
     "TRACEPARENT",
     "TRACESTATE",
-    // B.4 never-set name that no prefix strips (brief A.12: never set it).
+    // B.4 never-set name that no prefix strips.
     "DISABLE_AUTOUPDATER",
 ];
 
 /// Names of the B.2 families the user's own environment keeps: the user's (or organization's)
-/// choice to keep no transcripts (B2 SET-20), where Git Bash is when it is in no default place
-/// (the CLI's own `shell_tool_missing` refusal says to set it; cli-features.md), and the mTLS
-/// certificate, key and key passphrase of a corporate proxy (B2 ENV-59, ENV-86). They are the
+/// choice to keep no transcripts, where Git Bash is when it is in no default place
+/// (the CLI's own `shell_tool_missing` refusal says to set it), and the mTLS
+/// certificate, key and key passphrase of a corporate proxy. They are the
 /// user's own settings and say nothing about the client; Monolith never sets them.
 pub const KEEP_FROM_BASE: &[&str] = &[
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY",
@@ -62,7 +61,7 @@ pub const KEEP_FROM_BASE: &[&str] = &[
     "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
 ];
 
-/// B.4 (with the B2 additions): never present in a child environment.
+/// B.4, with later additions: never present in a child environment.
 pub const NEVER_SET: &[&str] = &[
     "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_AGENT_SDK_VERSION",
@@ -129,28 +128,26 @@ pub const PARENT_MARKERS: &[&str] = &[
     "WT_PROFILE_ID",
 ];
 
-/// Names Monolith itself may add through [`ChildEnvSpec::additions`] besides `MONOLITH_*`
-/// (B2 MOD-70, SDK-52, SDK-76, TERM-49).
+/// Names Monolith itself may add through [`ChildEnvSpec::additions`] besides `MONOLITH_*`.
 pub const MONOLITH_ADDITIONS: &[&str] = &[
     "CLAUDE_CODE_PLUGIN_DIR_WATCH",
     "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS",
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS",
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT",
-    // A worktree chat's first port (W2-11, amendments BG-55: Desktop's `PORT` convention);
+    // A worktree chat's first port (Desktop's `PORT` convention);
     // not a client marker, and only ever a number from the worktree's own range.
     "PORT",
 ];
 
 /// Monolith's fixed additions for every structured (`claude -p` stream-json) chat launch:
-/// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
-/// reports its session state as `system/session_state_changed` (decision D7 (1), amendments
-/// Appendix B step 3, SDK-52; P15). Both switch CLI features on; neither tells the CLI or a
+/// a refused start writes a result naming the reason, and the CLI reports its session state
+/// as `system/session_state_changed`. Both switch CLI features on; neither tells the CLI or a
 /// server who the client is (hard constraint 3), and neither is set for utility invocations
 /// or terminals.
 pub const STRUCTURED_ADDITIONS: &[(&str, &str)] =
     &[("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1"), ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")];
 
-/// A worktree chat's port variables (W2-11, BG-55): `PORT` (the range's first port) and
+/// A worktree chat's port variables: `PORT` (the range's first port) and
 /// `MONOLITH_PORT_RANGE=<start>-<end>`; none outside a worktree or without a range.
 pub fn worktree_port_env(worktree: Option<&monolith_core::Worktree>) -> Vec<(String, String)> {
     let Some(range) = worktree.and_then(|w| w.ports) else { return Vec::new() };
@@ -160,7 +157,7 @@ pub fn worktree_port_env(worktree: Option<&monolith_core::Worktree>) -> Vec<(Str
     ]
 }
 
-/// Inherited names that change behaviour and get a one-time notice (B2 ENV-56).
+/// Inherited names that change behaviour and get a one-time notice.
 pub const INHERITED_WARNING_NAMES: &[&str] = &["IS_DEMO", "DISABLE_LOGIN_COMMAND", "CI"];
 
 /// Names Monolith sets from [`ChildEnvSpec`] itself.
@@ -204,7 +201,7 @@ fn is_provider_or_credential(name: &str) -> bool {
         || up == "CLAUDE_SESSION_INGRESS_TOKEN_FILE"
 }
 
-/// Which config folders the child gets (brief 5.1).
+/// Which config folders the child gets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileEnv {
     /// The adopted default login: `CLAUDE_CONFIG_DIR` stays unset (setting it to the
@@ -232,7 +229,7 @@ impl ProfileEnv {
     }
 }
 
-/// The loopback bridge of one session (brief §9.3). The token value is only copied into
+/// The loopback bridge of one session. The token value is only copied into
 /// the child environment.
 #[derive(Debug)]
 pub struct BridgeEnv<'a> {
@@ -308,13 +305,13 @@ pub enum EnvError {
 pub struct EnvNotices {
     /// Provider and credential variables Monolith does not pass to sessions (B.2).
     pub provider: Vec<String>,
-    /// `DISABLE_AUTOUPDATER` was set and is not passed on (brief A.12).
+    /// `DISABLE_AUTOUPDATER` was set and is not passed on.
     pub autoupdater: bool,
     /// Parent-session or IDE markers found in the user's default block.
     pub parent_markers: Vec<String>,
     /// Inherited names that change the CLI's behaviour (`IS_DEMO`, `DISABLE_LOGIN_COMMAND`, `CI`).
     pub inherited: Vec<String>,
-    /// `NODE_TLS_REJECT_UNAUTHORIZED=0` is inherited (B2 ENV-59).
+    /// `NODE_TLS_REJECT_UNAUTHORIZED=0` is inherited.
     pub tls_verification_off: bool,
 }
 
@@ -368,7 +365,7 @@ impl ChildEnv {
     }
 
     /// A `CLAUDE_CONFIG_DIR` persisted in the user's environment (stripped by B.2). The
-    /// default-profile offer uses it as the existing login's folder (B2 ENV-90).
+    /// default-profile offer uses it as the existing login's folder.
     pub fn inherited_config_dir(&self) -> Option<&Path> {
         self.inherited_config_dir.as_deref()
     }
@@ -737,8 +734,7 @@ mod tests {
             // A parent's value for a structured chat's own switch never passes through.
             ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "0"),
             // An exported task-tools opt-in is stripped too; only the setting "Checklist" sets it,
-            // in the `--settings` env (plugin.rs `CHECKLIST_ENV`), never in the process env
-            // (amendments HOOK-89).
+            // in the `--settings` env (plugin.rs `CHECKLIST_ENV`), never in the process env.
             ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
         ]);
         let hook = SecretToken::new("a".repeat(64));
@@ -747,7 +743,7 @@ mod tests {
             term_program_version: "0.1.0".into(),
             bridge: Some(BridgeEnv { token: &hook }),
             // A structured chat's additions (structured::spawn): the generated session's
-            // watch switch, then STRUCTURED_ADDITIONS (D7 (1) adds the session-state events).
+            // watch switch, then STRUCTURED_ADDITIONS (with the session-state events).
             additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
             tool_env: ToolEnvChange::default(),
         };

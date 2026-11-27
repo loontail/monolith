@@ -1,4 +1,4 @@
-// Tolerant readers for event payloads (brief 12.3): a missing or mistyped field gets a
+// Tolerant readers for event payloads: a missing or mistyped field gets a
 // neutral value; nothing here throws.
 
 import type { Value } from '$lib/ipc/client';

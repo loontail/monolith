@@ -1,4 +1,4 @@
-// The transcript's rows (docs/design/redesign/chat.md 2.4, 2.5): the conversation as turns, each with
+// The transcript's rows: the conversation as turns, each with
 // its message, its work folded into lines, its answer and its foot. A running turn shows its texts
 // and a line per stretch of work; a finished one folds everything before the answer into one line,
 // but for what never folds. Opened work is rows of this list, so thousands of steps cost nothing.
@@ -60,7 +60,7 @@ export type DividerData =
   | { kind: 'handedOff'; item: HandOffItem }
   /** Under a parent's history: this chat branched from it. */
   | { kind: 'branched'; sessionId: string; title: string; exists: boolean; at: number }
-  /** First of a chat that a summary of another one started (accounts-settings.md 2.11). */
+  /** First of a chat that a summary of another one started. */
   | { kind: 'handedFrom'; sessionId: string; title: string; exists: boolean; at: number }
   /** A parent's history that is on its way, or could not be read. */
   | { kind: 'parent'; title: string; error: string | null };

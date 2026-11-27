@@ -1,5 +1,5 @@
-// DEV ONLY. Bypass permissions in a chat, in any folder, in the dev mocks (W3-03, W3-03b,
-// ADR 0011): the opt-in command with the runtime's refusal (policy), the pick of
+// DEV ONLY. Bypass permissions in a chat, in any folder, in the dev mocks: the opt-in
+// command with the runtime's refusal (policy), the pick of
 // Bypass (refused before the opt-in, waiting for the restart while the process lacks the
 // flag), and a seeded bypass chat. The texts follow the adapter's.
 
@@ -10,7 +10,7 @@ import type { MockSession, MockWorld } from './world';
 
 const POLICY = 'Bypass permissions is turned off by policy (permissions.disableBypassPermissionsMode)';
 const APPROVALS = 'Approvals you gave in this chat will be asked again.';
-// shape: the CLI's refusal text is unverified (V2); fake-claude uses one like it.
+// shape: the CLI's refusal text is unverified; fake-claude uses one like it.
 const CLI_REFUSAL =
   'Cannot set permission mode to bypassPermissions: bypass permissions mode is disabled by settings (permissions.disableBypassPermissionsMode)';
 

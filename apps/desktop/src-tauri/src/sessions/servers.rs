@@ -1,4 +1,4 @@
-//! The MCP servers Monolith knows of an account (docs/design/redesign/context-tools.md 6.10): the
+//! The MCP servers Monolith knows of an account: the
 //! names its chats' CLIs and "Check" reported, and what Settings, Tools added and removed, with where
 //! they are set up. `.claude.json`, which holds the account's and the local ones, is never read. No
 //! command, address or value is kept. Settings, Tools lists them ([`known`]).
@@ -104,7 +104,7 @@ fn merged(mut known: Vec<KnownServer>, seen: Vec<KnownServer>) -> Vec<KnownServe
 /// What is kept of the account, or `None` before anything reported its servers.
 fn stored(rt: &Runtime, profile: &ProfileId) -> Option<Vec<KnownServer>> {
     let stored = rt.store.setting_get(&key(profile)).ok().flatten()?;
-    // A value that does not read is none (plan.md R20).
+    // A value that does not read is none.
     Some(serde_json::from_value(stored).unwrap_or_default())
 }
 

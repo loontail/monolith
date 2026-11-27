@@ -1,5 +1,5 @@
 //! The part of an account's extension inventory that Monolith reads itself, when the view
-//! opens (W4-06; extensions research §3.2): the non-credential extension folders and the
+//! opens: the non-credential extension folders and the
 //! extension keys of the settings files. No process starts, nothing is written and nothing
 //! is fetched.
 //!
@@ -10,7 +10,7 @@
 //! - **Settings.** The account's `settings.json` and the project's `.claude\settings.json`
 //!   and `settings.local.json`: the extension keys only ([`SWITCH_FLAGS`] and the maps below),
 //!   and per event how many hook commands a file declares (the script's name, no arguments).
-//! - **Never** `.claude.json`, `.credentials.json` or another brief §3.2 name (the trust
+//! - **Never** `.claude.json`, `.credentials.json` or another file hard constraint 2 names (the trust
 //!   gate's `protected` check), a plugin's internal files, or anything behind a link: a
 //!   linked entry is listed with the flag `link` and not opened.
 //! - Every walk and file is bounded; text is cleaned like CLI text.
@@ -440,7 +440,7 @@ mod tests {
         assert!(!f.truncated && f.unreadable.is_empty(), "{f:?}");
     }
 
-    /// C2: credential and account files are never listed, opened or read, and no value of
+    /// Hard constraint 2: credential and account files are never listed, opened or read, and no value of
     /// an env, a URL or a command line is kept.
     #[test]
     fn credentials_and_values_are_never_read_or_kept() {

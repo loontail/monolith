@@ -1,7 +1,7 @@
-// What the chats do to files (ide §4.5): the paths an agent is writing right now (autosave waits
+// What the chats do to files: the paths an agent is writing right now (autosave waits
 // for them). Read from the sessions store; nothing here writes or sends anything.
 
-/** The tools that write a file (ide §4.5). */
+/** The tools that write a file. */
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 /** A path as compared here: backslashes, lower case (as Windows compares), no trailing slash. */

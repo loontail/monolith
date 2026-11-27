@@ -1,4 +1,4 @@
-// The store of Git profiles (docs/design/redesign/git-profiles.md 5.2) over a fake core: one read that
+// The store of Git profiles over a fake core: one read that
 // follows the core's changes, a pick that shows at once and goes back when it cannot be written, the
 // dialogs of the page, and host checks that are not repeated within five minutes.
 

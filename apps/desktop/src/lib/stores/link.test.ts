@@ -1,4 +1,4 @@
-// Linking an account and signing one in again, as the UI drives them (accounts-settings.md 2.6, 6.4):
+// Linking an account and signing one in again, as the UI drives them:
 // no account exists before the core says `linked`; Cancel at every step leaves nothing; what comes
 // late belongs to no later sign-in; a reloaded window finds the link that runs.
 import { describe, expect, it, vi } from 'vitest';

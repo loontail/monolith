@@ -1,4 +1,4 @@
-//! Undo and Redo (docs/design/redesign/git.md 6.7): what Monolith's own operations did, kept per
+//! Undo and Redo: what Monolith's own operations did, kept per
 //! checkout in `git_journal`, and, for what happened outside, HEAD's reflog.
 //!
 //! An entry holds what is needed to go back and forth: HEAD before and after, the refs it moved,

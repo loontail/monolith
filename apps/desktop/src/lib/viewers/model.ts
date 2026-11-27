@@ -1,4 +1,4 @@
-// What the 3D viewer's tab knows about a file before its frame does (W5-04).
+// What the 3D viewer's tab knows about a file before its frame does.
 
 /** How long the frame may take before its tab gives up: the frame's own limit for this size
  * (src-viewers/model/limits.ts) and some more, since the frame should say it first. */

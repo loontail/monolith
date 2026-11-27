@@ -1,4 +1,4 @@
-//! One file's diff, in the bytes git compares (docs/design/redesign/git.md 6.5, 6.8): hunks with
+//! One file's diff, in the bytes git compares: hunks with
 //! line numbers, and a `rev` that says whether the same change is still there.
 //!
 //! Nothing is decoded here: the caller decodes what it shows, and line picks work on bytes.

@@ -1,11 +1,11 @@
-//! What may reach a shell's input, and the write counter (W3-15, hard constraint 4).
+//! What may reach a shell's input, and the write counter (hard constraint 4).
 //!
 //! Every `shell_write` names the user event that caused it: a key (typing, IME), a paste,
 //! or a pointer event (a click, drag or wheel the program asked to receive). The one
 //! exception is a terminal reply: the emulator's fixed answer to a query the program
 //! itself printed (device attributes, cursor and status reports, mode and keyboard-flag
-//! reports, focus reports, colour and window reports, DECRQSS/XTVERSION strings; ADR 0003
-//! T7). A write that claims to be a reply must parse as one ([`is_protocol_reply`]) and is
+//! reports, focus reports, colour and window reports, DECRQSS/XTVERSION strings).
+//! A write that claims to be a reply must parse as one ([`is_protocol_reply`]) and is
 //! refused otherwise, so nothing the app chose can arrive under that name. The counter
 //! records each cause, the refusals and the resizes, per shell.
 

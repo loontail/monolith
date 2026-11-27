@@ -1,4 +1,4 @@
-// "Changed files" under a turn (chat.md 2.6) in a DOM: a file opens in Diff where git shows a change
+// "Changed files" under a turn in a DOM: a file opens in Diff where git shows a change
 // of it, else in Edit at the first line the turn changed; several are a list; a gone file says so and
 // opens nothing.
 

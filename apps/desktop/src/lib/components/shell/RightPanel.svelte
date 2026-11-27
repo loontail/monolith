@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The right panel's frame (shell.md 2.6, 2.13): a header with the panel's name, its own action and
+  // The right panel's frame: a header with the panel's name, its own action and
   // the four buttons, and the panel's view under it. It stands beside the centre and its terminal;
   // under 1100 px it floats over them, and a click outside closes it.
   import { Bar, ResizeHandle, Tip } from '$lib/components/ui';

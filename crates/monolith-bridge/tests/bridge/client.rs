@@ -1,4 +1,4 @@
-//! A raw HTTP/1.1 client over a tokio `TcpStream` (port of spikes/bridge-probe/src/http1.rs)
+//! A raw HTTP/1.1 client over a tokio `TcpStream`
 //! and a test harness around a real `Bridge`. Requests are built by hand so tests can send
 //! what a normal client library would refuse to: wrong Host, Origin, duplicate headers,
 //! absolute targets, chunked bodies.

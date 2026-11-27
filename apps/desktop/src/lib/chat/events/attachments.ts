@@ -1,4 +1,4 @@
-// Stored images and structured tool results (W2-09; chat-structured.md 2.1): the
+// Stored images and structured tool results: the
 // references `userPrompt.attachments[]` and `toolCallFinished.result.attachments[]` carry
 // (never the data), and the version-tagged `toolCallFinished.structured` projection.
 

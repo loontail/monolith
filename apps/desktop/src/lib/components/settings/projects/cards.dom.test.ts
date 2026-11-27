@@ -1,5 +1,5 @@
-// The cards of Git profiles on Settings › Projects in a DOM (docs/design/redesign/git-profiles.md 2.5,
-// browser.md 0.1): a repository's profile is picked as at the commit button and is the same state,
+// The cards of Git profiles on Settings › Projects in a DOM:
+// a repository's profile is picked as at the commit button and is the same state,
 // the files and the command of new worktrees change only by their dialogs' Save, a changed file is
 // never overwritten without the user's word, and a foreign folder's trust goes only by its Remove.
 
@@ -129,7 +129,7 @@ describe('the card "Git profile"', () => {
     await pick('Work');
     const card = '[data-settings-group="git-profile"]';
     await until(() => ($(card).textContent ?? '').includes('could not be written'), 'the failure is said');
-    // In the words of 6.19 for its code, not the core's own.
+    // In the words of its code, not the core's own.
     expect($(card).textContent).toContain(
       'The profile could not be written: Another program is changing the repository’s settings',
     );

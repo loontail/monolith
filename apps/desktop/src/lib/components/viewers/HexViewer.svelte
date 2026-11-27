@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Bytes (W3-06b; files-editor.md 2.11): 16-byte rows with offset and ASCII columns, read in 64 KiB
+  // Bytes: 16-byte rows with offset and ASCII columns, read in 64 KiB
   // pages (`fs_read_range`) as rows come into view, and a data inspector for the selected byte. The
   // bar: Little / Big endian, the inspector, an offset to go to. A click or the arrow keys select a
   // byte. View only; executables and unknown binaries open here, never with their app. A new version

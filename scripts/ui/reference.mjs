@@ -1,5 +1,5 @@
 // The screens of the approved reference, by the names of their pictures: what the redesign is
-// accepted against (docs/design/redesign/plan.md R22). The flags here open a screen's chat, tabs and
+// accepted against. The flags here open a screen's chat, tabs and
 // panel; the areas that draw it add their parts with `ref('<id>', ...)` in their own files (lib.mjs).
 // The side by side page (compare.mjs) says which screens no area has taken over.
 

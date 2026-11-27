@@ -3,7 +3,7 @@ import { besideState, chatWidth, MIN_BESIDE_WIDTH, type BesideFacts } from './sp
 
 const wide: BesideFacts = { kind: 'browser', split: true, chatOpen: true, width: 1168 };
 
-describe('the page beside the chat (browser.md 2.9)', () => {
+describe('the page beside the chat', () => {
   it('shows with the chat on a browser tab only, when it is wanted', () => {
     expect(besideState(wide)).toBe('on');
     expect(besideState({ ...wide, split: false })).toBe('off');

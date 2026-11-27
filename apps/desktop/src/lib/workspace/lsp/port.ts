@@ -1,5 +1,5 @@
-// The host commands the editor's LSP client uses (W4-12's channel, docs/design/lsp.md §4):
-// the launch preview and the L16 confirmation, start, send, stop and the stderr buffer. The
+// The host commands the editor's LSP client uses:
+// the launch preview and the confirmation, start, send, stop and the stderr buffer. The
 // desktop IPC implements it; tests swap in a fake that runs a scripted server in memory.
 
 import { Channel } from '@tauri-apps/api/core';
@@ -24,7 +24,7 @@ export interface LspFolder {
 export interface LspHostPort {
   /** -> `lsp_launch_preview`: what would start, the folder's trust, the confirmation. Local. */
   preview(language: string, folder: LspFolder): Promise<Result<LaunchPreview>>;
-  /** -> `lsp_confirm_start`: the user's click on Start (L16), for exactly that launch. */
+  /** -> `lsp_confirm_start`: the user's click on Start, for exactly that launch. */
   confirm(language: string, folder: LspFolder, fingerprint: string): Promise<Result<LaunchPreview>>;
   /** -> `lsp_start`: one LSP body per `ArrayBuffer` on `onMessage`, lifecycle on `onEvent`. */
   start(

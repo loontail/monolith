@@ -1,4 +1,4 @@
-// The JSON viewer's worker (W3-06b): parses the file once and keeps the value here; the
+// The JSON viewer's worker: parses the file once and keeps the value here; the
 // view asks for one node's children at a time. Nothing in the text is evaluated. `handle`
 // is the whole job, so tests and the no-worker fallback call it directly.
 

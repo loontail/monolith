@@ -1,4 +1,4 @@
-// Names and addresses as they are typed (docs/design/redesign/git.md 2.9): what is wrong is said under
+// Names and addresses as they are typed: what is wrong is said under
 // the field. The core checks all of it again.
 
 /** Git takes it as the name of a branch, a tag or a remote (`crates/monolith-git/src/checks.rs`). */

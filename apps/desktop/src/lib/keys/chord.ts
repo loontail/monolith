@@ -1,4 +1,4 @@
-// Key chords (docs/design/redesign/shell.md 2.14, 5.4): parsing, writing, matching and showing
+// Key chords: parsing, writing, matching and showing
 // them. A chord names the physical key (`KeyG`), so it works in any keyboard layout (Ctrl+K is
 // Ctrl+Л on a Russian one); the caps show the letter the user's own layout has on that key.
 
@@ -136,7 +136,7 @@ function virtualKey(code: string): number | null {
 }
 
 /**
- * Keys a page always keeps (browser.md 6.4): in the chat they send, stop or answer a card, and
+ * Keys a page always keeps: in the chat they send, stop or answer a card, and
  * a key pressed in a page must never do that beside it. The core refuses them too.
  */
 const PAGE_KEYS = new Set(['Enter', 'Backspace', 'Escape', 'Delete', 'Space', 'Period']);

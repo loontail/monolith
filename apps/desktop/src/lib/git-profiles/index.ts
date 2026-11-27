@@ -1,4 +1,4 @@
-// The app's Git profiles (docs/design/redesign/git-profiles.md 5): one store, over the port that
+// The app's Git profiles: one store, over the port that
 // tests and the dev mocks can replace.
 
 import { notices, ui } from '$lib/stores';

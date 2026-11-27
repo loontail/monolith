@@ -1,4 +1,4 @@
-// The rows of the results (files-editor.md 2.2): one windowed list with fixed heights by kind, so a
+// The rows of the results: one windowed list with fixed heights by kind, so a
 // list of 20,000 lines places any row by arithmetic. Names come first (while they show), then the
 // text results by path: a file's row, its match lines and, with Context, the lines around them with
 // a small gap between groups that do not touch. Notes stand at the top (the files changed) or at the

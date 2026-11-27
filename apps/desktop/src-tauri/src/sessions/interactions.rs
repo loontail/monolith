@@ -15,7 +15,7 @@ pub async fn interactions_open(
         .map_err(CommandError::join)?
 }
 
-/// The user's answer on a full card (spec §3). `optionId: null` denies, with `message`
+/// The user's answer on a full card. `optionId: null` denies, with `message`
 /// as the reason Claude sees.
 #[tauri::command]
 #[specta::specta]

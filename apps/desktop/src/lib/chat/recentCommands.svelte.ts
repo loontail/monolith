@@ -1,4 +1,4 @@
-// The `/` menu's recently used commands (W3-02c): the names of commands the user sent, the
+// The `/` menu's recently used commands: the names of commands the user sent, the
 // latest first, so they lead the menu in every chat. A per-window convenience in
 // localStorage (like the sidebar's expanded projects), not a setting: without storage the
 // list lives for this run. Only the user's own send adds to it.

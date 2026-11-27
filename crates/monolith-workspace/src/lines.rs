@@ -1,4 +1,4 @@
-//! The line index for large text (ide §6, logs and huge text): one pass over the file,
+//! The line index for large text (logs and huge text): one pass over the file,
 //! counting line breaks with memchr and keeping the offset of every 1024th line, so a
 //! viewer reads any line range with one seek and a short scan. Growing files (logs) are
 //! indexed incrementally from where the last pass stopped.

@@ -1,4 +1,4 @@
-// Scenes of what opens over the page (docs/design/redesign/design-system.md 2.8, 2.10, 5.11): every
+// Scenes of what opens over the page: every
 // layer of the gallery in both themes with its sizes, a walk through them with keys and pointer, and
 // what a long diff costs. A part of scripts/ui/design.mjs.
 

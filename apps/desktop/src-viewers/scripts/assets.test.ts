@@ -1,5 +1,5 @@
-// The reviewed lists of bundled files (pdf.js; the 3D page's libraries and licences, W5-04)
-// and the checks on a finished build (W4-01; brief 12.4; L12).
+// The reviewed lists of bundled files (pdf.js; the 3D page's libraries and licences)
+// and the checks on a finished build.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

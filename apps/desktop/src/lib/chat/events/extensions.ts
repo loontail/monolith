@@ -1,4 +1,4 @@
-// What the chat's CLI has loaded (chat-structured.md 2; docs/design/extensions.md): its MCP
+// What the chat's CLI has loaded: its MCP
 // servers (from init, and in detail from `mcp_status`), plugins and their load errors,
 // skills, agents, output styles, and the slash commands of the `/` menu. Data to show only:
 // nothing here acts (constraint 11).
@@ -22,7 +22,7 @@ export interface SlashCommand {
   argumentHint: string | null;
   aliases?: string[];
   builtin?: boolean;
-  /** `builtin`, `mcpPrompt`, `account`, `plugin` or `custom` (W3-02a; W3-02c groups by it). */
+  /** `builtin`, `mcpPrompt`, `account`, `plugin` or `custom` (the `/` menu groups by it). */
   origin?: string | null;
 }
 
@@ -37,7 +37,7 @@ export interface McpTool {
   hasUi: boolean;
 }
 
-/** An MCP server as `mcp_status` reports it, its config reduced to names (C2). */
+/** An MCP server as `mcp_status` reports it, its config reduced to names (hard constraint 2). */
 export interface McpServerView {
   name: string;
   status: string;
@@ -81,7 +81,7 @@ export interface PluginError {
   path: string | null;
 }
 
-/** What an init lists besides tools and commands (W3-02a). */
+/** What an init lists besides tools and commands. */
 export interface LoadedInit {
   plugins: LoadedPlugin[];
   pluginErrors: PluginError[];
@@ -107,7 +107,7 @@ export interface SessionCatalog {
 }
 
 /**
- * What the user turned off for one chat (docs/design/extensions.md "Per-chat choices"), written into
+ * What the user turned off for one chat, written into
  * each launch's settings.
  */
 export interface ExtensionChoices {
@@ -252,7 +252,7 @@ export const extensionParsers: EventParsers<ExtensionsEvent> = {
           name,
           description: str(c?.description),
           argumentHint: str(c?.argumentHint),
-          // W3-02a: only what the CLI said (W3-02c groups by origin).
+          // Only what the CLI said (the `/` menu groups by origin).
           ...(aliases.length > 0 ? { aliases } : {}),
           ...(c?.builtin === true ? { builtin: true } : {}),
           ...(origin ? { origin } : {}),

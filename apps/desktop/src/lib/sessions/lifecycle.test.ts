@@ -1,6 +1,6 @@
-// W2-03: the replay that a live pipeline may overtake (BT-03, CU-03 both variants), the
-// answer whose process ended (BT-16), the profile cap's "Stop idle chats" (BT-10, click
-// part) and the refusals of the session lifecycle (profileBusy, chatIdentityChanged).
+// The replay that a live pipeline may overtake, the answer whose process ended, the profile
+// cap's "Stop idle chats" (the click part) and the refusals of the session lifecycle
+// (profileBusy, chatIdentityChanged).
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
@@ -135,7 +135,7 @@ function chat(store: SessionsStore): LiveSession {
 }
 const kinds = (store: SessionsStore) => chat(store).timeline.items.map((i) => i.kind);
 
-describe('a replay the live pipeline overtakes (BT-03, CU-03)', () => {
+describe('a replay the live pipeline overtakes', () => {
   it('keeps the whole history when a newer stored event came first (seen-seq set)', async () => {
     const h = history();
     const { rt } = runtime(async (on) => {
@@ -146,7 +146,7 @@ describe('a replay the live pipeline overtakes (BT-03, CU-03)', () => {
     });
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
-    // Appendix test C inverted: the history is there, each event once.
+    // The history is there, each event once.
     expect(kinds(store).filter((k) => k === 'user')).toHaveLength(2);
     expect(kinds(store)).toContain('text');
     expect(chat(store).lastSeq).toBe((h[4] as SessionEvent).seq);
@@ -203,7 +203,7 @@ describe('a replay the live pipeline overtakes (BT-03, CU-03)', () => {
   });
 });
 
-describe('an answer the chat can no longer take (BT-16)', () => {
+describe('an answer the chat can no longer take', () => {
   async function openCard(answer: () => Promise<Result<null>>) {
     const { rt, emit } = runtime(async (on) => {
       on([ev('interactionOpened', { request: card as unknown as Value })]);
@@ -319,7 +319,7 @@ describe('"Stop idle chats of <account>" (BT-10, the click part)', () => {
 
 describe('lifecycle refusals', () => {
   const error = (code: string): CommandError => ({ kind: 'refused', code, message: code });
-  it('name their kind and offer no account action (chat.md 2.7)', () => {
+  it('name their kind and offer no account action', () => {
     expect(refusalOf(error('profileCap')).kind).toBe('cap');
     expect(refusalOf(error('profileBusy')).kind).toBe('profileBusy');
     expect(refusalOf(error('conversationOpen')).kind).toBe('busy');

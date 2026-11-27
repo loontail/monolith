@@ -1,4 +1,4 @@
-//! Output coalescing (brief 6.2; S1: ConPTY delivers output in ~100-byte chunks).
+//! Output coalescing (ConPTY delivers output in ~100-byte chunks).
 //!
 //! Frames are at least `interval` apart: after an idle period the first output is due at
 //! once (keystroke echo stays fast), later output waits until `interval` has passed since

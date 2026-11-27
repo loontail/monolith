@@ -8,16 +8,16 @@ use crate::hooks_config;
 use crate::plugin::HOOK_EVENTS;
 
 /// How long app exit waits in total for every chat to end after their stdin closed, before
-/// the job ends what is left (BT-15).
+/// the job ends what is left.
 pub const EXIT_GRACE: Duration = Duration::from_millis(2500);
 
 /// How long a send or launch waits for a process whose input is closed but that has not
-/// ended yet, before it says Claude Code is finishing background work (BT-14). The job ends
+/// ended yet, before it says Claude Code is finishing background work. The job ends
 /// such a process after `stop_grace` ([`ChatShared::close_input`]).
 pub const BACKGROUND_WORK_WAIT: Duration = Duration::from_secs(2);
 
-/// What the shared close predicate looks at (roadmap W2-03, W2-10; [`CloseFacts::may_close`]).
-/// The idle ceiling, "Stop idle chats of <account>" (BT-10) and automatic eviction close a
+/// What the shared close predicate looks at ([`CloseFacts::may_close`]).
+/// The idle ceiling, "Stop idle chats of <account>" and automatic eviction close a
 /// chat's process only while it holds. Data Monolith does not have counts as busy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CloseFacts {
@@ -31,23 +31,23 @@ pub struct CloseFacts {
     pub control_requests: usize,
     /// The last `background_tasks_changed` set, ambient tasks included.
     pub background_tasks: usize,
-    /// Of that set, the ambient tasks (watchers; they count, BT-14).
+    /// Of that set, the ambient tasks (watchers; they count).
     pub ambient_tasks: usize,
     /// Backgrounded tasks of the CLI's registry still running (`task_started` without its
     /// end), in case the set has not caught up.
     pub running_tasks: usize,
-    /// Pending wakeups and session crons that have not expired (W2-10).
+    /// Pending wakeups and session crons that have not expired.
     pub scheduled: usize,
     /// A scheduling result Monolith could not read: a job may be pending.
     pub schedule_unknown: bool,
-    /// The CLI's own session state says `running` or `requires_action` (P15 cross-check).
+    /// The CLI's own session state says `running` or `requires_action` (a cross-check).
     pub cli_busy: bool,
 }
 
 impl CloseFacts {
     /// No turn, no open card, no pending control request, no background task (ambient
     /// included), no wakeup or session cron that may be pending, and the CLI does not say
-    /// it runs (brief §11).
+    /// it runs.
     pub fn may_close(&self) -> bool {
         self.quiet() && self.held_by().is_empty()
     }
@@ -77,7 +77,7 @@ impl CloseFacts {
         out
     }
 
-    /// What archiving would stop (chat.md 2.15, "Stop and archive?"): `turn` (a turn, or a card
+    /// What archiving would stop ("Stop and archive?"): `turn` (a turn, or a card
     /// that waits), then what [`CloseFacts::held_by`] names. A control request on its way is not
     /// work of the user's: it ends with the process, and the next start applies what it asked.
     pub fn work(&self) -> Vec<&'static str> {
@@ -132,7 +132,7 @@ pub(crate) async fn join_all<F: std::future::Future>(futures: Vec<F>) {
     .await;
 }
 
-/// App exit (BT-15): every chat's stdin closes at once (an end of input; nothing is
+/// App exit: every chat's stdin closes at once (an end of input; nothing is
 /// written), then they get `grace` in total to end, then the job ends what is left. With
 /// `by` (the user's confirmed quit), a chat whose turn runs gets the control-protocol
 /// interrupt first, as Stop does. Returns how many processes the job had to end.
@@ -280,7 +280,7 @@ fn read_stderr(file: impl Read, tail: Arc<Mutex<Tail>>) {
     }
 }
 
-/// T10: the chat started under another identity pin of its profile than the one it has
+/// The chat started under another identity pin of its profile than the one it has
 /// now (the stored fingerprints only; nothing new is read). A chat of a profile without a
 /// pin has none and is not refused.
 fn identity_changed(start: &StartSession) -> bool {
@@ -387,7 +387,7 @@ impl ChatShared {
             // Its cleanup releases the conversation lock the next launch needs. A process
             // that ended already is cleaning up (bounded); one that still runs with its input
             // closed is finishing background work: a short wait, then the user is told and
-            // may stop it (BT-14), instead of a long wait and `conversationOpen`. The job
+            // may stop it, instead of a long wait and `conversationOpen`. The job
             // ends it after the grace.
             let ended = *p.exited.borrow() || p.child.wait(Some(Duration::ZERO)).is_some();
             let wait = if ended { Duration::from_secs(20) } else { BACKGROUND_WORK_WAIT };
@@ -448,7 +448,7 @@ impl ChatShared {
             if st.closed {
                 return Err(policy("notRunning", "the chat was closed"));
             }
-            // T10: a chat never continues silently under another sign-in of its account.
+            // A chat never continues silently under another sign-in of its account.
             // Refused before anything happens: no event, no process, no write.
             if identity_changed(&st.start) {
                 return Err(policy(
@@ -456,7 +456,7 @@ impl ChatShared {
                     "this chat started under a different sign-in of this account; it stays readable but cannot continue under the current one",
                 ));
             }
-            // W3-12: a branch whose fork failed never tries again (its own conversation was
+            // A branch whose fork failed never tries again (its own conversation was
             // never made; a launch now could only continue the parent's).
             if st.start.session.fork.as_ref().is_some_and(|f| f.failed) {
                 return Err(policy(
@@ -464,7 +464,7 @@ impl ChatShared {
                     "Claude Code did not branch this chat's conversation; it stays readable, branch the original again",
                 ));
             }
-            // A move the CLI did not take (accounts-settings.md 6.6.5): nothing runs until it is
+            // A move the CLI did not take: nothing runs until it is
             // undone.
             if st.start.session.moves.last().is_some_and(|m| m.state == MoveState::Failed) {
                 return Err(policy(
@@ -474,11 +474,11 @@ impl ChatShared {
             }
             (st.vendor.clone(), st.start.profile.clone())
         };
-        // BT-07: `--resume` only when the conversation has a transcript; otherwise the same
+        // `--resume` only when the conversation has a transcript; otherwise the same
         // id again with `--session-id` (a process that ended before its first message left
         // none, and neither does a `/clear` before the next message). A chat whose own
         // conversation has none yet forks what it continues: a pending move's copy in this
-        // account (6.6.3), or a branch's parent (W3-12).
+        // account, or a branch's parent.
         let adapter = Arc::clone(&self.adapter);
         let resume = tokio::task::spawn_blocking(move || {
             let dir = adapter.account_config_dir(&profile)?;
@@ -540,16 +540,16 @@ impl ChatShared {
         ultracode: bool,
         choices: monolith_core::ExtensionChoices,
     ) -> Result<Arc<Proc>, AdapterError> {
-        // Monolith's trust gate (spec §1): what the folder runs, against what the user
+        // Monolith's trust gate: what the folder runs, against what the user
         // trusted. Checked on every launch, resumes included; a resume also covers the mods
-        // in the conversation's own mods folder, which load without asking (SDK-30).
+        // in the conversation's own mods folder, which load without asking.
         let cwd_source = req
             .start
             .worktree
             .as_ref()
             .map_or_else(|| req.start.project.path.clone(), monolith_core::Worktree::chat_dir);
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
-        // A fork resumes the parent's conversation, so the parent's session mods load (W3-12).
+        // A fork resumes the parent's conversation, so the parent's session mods load.
         let mods = req
             .resume
             .as_deref()
@@ -581,8 +581,8 @@ impl ChatShared {
         let prepared = self.adapter.prepare(&req, &extra, settings_ultracode, Some(&choices)).await?;
         let own_hooks = self.own_hook_events(prepared.hook_route, &req.start.profile, report.items).await;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
-        // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
-        // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
+        // `prepare` ran (seconds: detection, `auth status`) is not lost. Then the
+        // policy may turn Auto into Manual, and Bypass needs the opt-in's flag.
         let (mode, model, opted_in) = {
             let st = lock(&self.state);
             (st.mode.clone(), st.start.model.clone(), st.bypass_opt_in)
@@ -669,7 +669,7 @@ impl ChatShared {
             let mut st = lock(&self.state);
             st.generation += 1;
             // The launch's mode (the policy may have turned Auto into Manual), unless the
-            // user's own change is on its way (BT-04).
+            // user's own change is on its way.
             if st.mode_pending == 0 {
                 st.mode.clone_from(&mode);
             }
@@ -738,7 +738,7 @@ impl ChatShared {
             EventKind::ProcessStarted,
             json!({
                 "pid": pid,
-                // The account it runs under (W3-04): every chat has one for its whole life.
+                // The account it runs under: every chat has one for its whole life.
                 "profileId": req.start.profile.id,
                 "exe": cli.exe,
                 "cliVersion": cli.version.to_string(),
@@ -755,12 +755,12 @@ impl ChatShared {
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
                 "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,
                 "bypass": bypass.payload(),
-                // W3-07: the plugin's Elicitation hook was registered (else no plugin).
+                // The plugin's Elicitation hook was registered (else no plugin).
                 "elicitationHook": hook_route,
                 // How many extension choices this launch wrote.
                 "extensionChoices": choices.count(),
-                // A fork launch: a branch's parent (W3-12), or a moved chat's conversation in
-                // this account's copy (`move`, accounts-settings.md 6.6.3).
+                // A fork launch: a branch's parent, or a moved chat's conversation in
+                // this account's copy (`move`).
                 "fork": fork.as_ref().map(|source| json!({ "source": source, "move": moved })),
             }),
         )];
@@ -780,7 +780,7 @@ impl ChatShared {
         Ok(proc)
     }
 
-    /// The launch under the policy read for it (roadmap W2-12): Auto falls back to Manual
+    /// The launch under the policy read for it: Auto falls back to Manual
     /// where `disableAutoMode` applies (the CLI refuses `--permission-mode auto` there), and
     /// the chat gets a `policyViewChanged` event when the policy differs from the one of its
     /// last launch. Returns the mode to launch with and the events; the view becomes the
@@ -803,7 +803,7 @@ impl ChatShared {
     }
 
     /// Managed `allowManagedPermissionRulesOnly` in the policy of the latest launch: cards
-    /// offer no rule-saving options (B2 HOOK-37, SET-25).
+    /// offer no rule-saving options.
     pub(super) fn rules_only(&self) -> bool {
         lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
     }
@@ -851,7 +851,7 @@ impl ChatShared {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
         }
-        // W3-12, 6.6.5: what a process the init guard stopped still printed belongs to the
+        // What a process the init guard stopped still printed belongs to the
         // source's conversation, not to this chat.
         if matches!(proc.refused_by.get(), Some(&"forkFailed" | &"continueFailed")) {
             return;
@@ -865,7 +865,7 @@ impl ChatShared {
         // Task progress goes out in frames at least 16 ms apart, the latest per task.
         let frame = lock(&self.progress).take(&mut events, ts);
         events.extend(frame);
-        // The `/` commands change up to three times while the account's skills load (F12).
+        // The `/` commands change up to three times while the account's skills load.
         lock(&self.commands).take(&mut events, ts);
         self.keep_attachments(mapped.attachments, &mut events).await;
         self.note_plugin_hooks(&events).await;
@@ -891,7 +891,7 @@ impl ChatShared {
                     Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {
                         // A turn starts: nothing waits for a turn of its own any more.
                         st.queue.waiting = 0;
-                        // W3-12, the init guard: a fork launch that kept the parent's id is
+                        // The init guard: a fork launch that kept the parent's id is
                         // stopped, and nothing of its init is adopted.
                         if self.fork_kept_source(proc, &mut st, session_id.as_deref(), &mut events) {
                             fork_failed = true;
@@ -923,9 +923,9 @@ impl ChatShared {
                         }
                     }
                     Signal::MessageStarted(uuid) => {
-                        // E5: a queued message Claude reads now can no longer be taken back;
+                        // A queued message Claude reads now can no longer be taken back;
                         // its bubble joins the conversation here. A Send now read here
-                        // stopped nothing (W3-08).
+                        // stopped nothing.
                         st.queue.started(uuid);
                         let before = st.queued.len();
                         st.queued.retain(|q| q.uuid != *uuid);
@@ -938,10 +938,10 @@ impl ChatShared {
                         }
                     }
                     Signal::TurnEnded { failed, total_cost_usd, queued, answered } => {
-                        // An open Usage view may read once more (D1, `ViewLedger`).
+                        // An open Usage view may read once more (`ViewLedger`).
                         lock(&proc.view_reads).turn_ended();
                         let interrupted = st.interrupt_sent;
-                        // Messages waiting for turns of their own keep the chat working (BT-09).
+                        // Messages waiting for turns of their own keep the chat working.
                         st.turn_running = *queued > 0;
                         st.interrupt_sent = false;
                         st.queued.retain(|q| !answered.contains(&q.uuid));
@@ -956,7 +956,7 @@ impl ChatShared {
                         if let Some(t) = total_cost_usd {
                             st.last_total_cost = Some(*t);
                         }
-                        // What still waits; a Send now's interrupt (W3-08), marked once Stop's
+                        // What still waits; a Send now's interrupt, marked once Stop's
                         // own has made the turn an abort.
                         let for_now = st.queue.on_result(*queued, answered);
                         for e in events.iter_mut() {
@@ -977,7 +977,7 @@ impl ChatShared {
                         }
                     }
                     Signal::EmptyResult { total_cost_usd, queued } => {
-                        // No turn ended (F6); the running cost it names is where the next
+                        // No turn ended; the running cost it names is where the next
                         // turn's counts from, and what waits keeps the chat working.
                         st.turn_running = *queued > 0;
                         st.queue.waiting = *queued;
@@ -986,8 +986,8 @@ impl ChatShared {
                         }
                     }
                     Signal::PermissionMode(m) => {
-                        // Not while the user's own change is on its way (BT-04). Bypass only
-                        // while the chat is opted in (ADR 0011).
+                        // Not while the user's own change is on its way. Bypass only
+                        // while the chat is opted in.
                         let offered = LAUNCH_PERMISSION_MODES.contains(&m.as_str())
                             || (m == crate::bypass::BYPASS_MODE && st.bypass_opt_in);
                         if offered && st.mode_pending == 0 {
@@ -1016,7 +1016,7 @@ impl ChatShared {
             }
             self.refresh(&mut st, &mut out_after);
         }
-        // W3-07: a confirmed URL-mode elicitation closes its open card (no answer goes back).
+        // A confirmed URL-mode elicitation closes its open card (no answer goes back).
         for sig in &mapped.signals {
             if let Signal::ElicitationComplete { server, elicitation_id } = sig {
                 self.on_elicitation_complete(proc, server, elicitation_id, &mut out_after);
@@ -1049,7 +1049,7 @@ impl ChatShared {
         let mut next: Option<Timestamp> = None;
         let mut consider = |t: Timestamp| next = Some(next.map_or(t, |n| n.min(t)));
         // The idle ceiling only while the close predicate holds (what `on_timer` closes on);
-        // otherwise a past deadline would wake the loop at once, over and over (BT-02).
+        // otherwise a past deadline would wake the loop at once, over and over.
         // While background work holds a quiet chat, the ceiling's time brings its note once
         // per hold (`held_noted`), and every pending job's expiry (which may let it close).
         let facts = self.close_facts(&st, proc);
@@ -1100,9 +1100,9 @@ impl ChatShared {
         }
     }
 
-    /// Closes the process's stdin (an end of input: nothing is written, C4) and has the job
+    /// Closes the process's stdin (an end of input: nothing is written, hard constraint 4) and has the job
     /// end the process if it is still there after `grace`. The CLI outlives its input for as
-    /// long as a background shell runs (V1 Part D: 22 minutes and more, silent, F19), so
+    /// long as a background shell runs (22 minutes and more, silent), so
     /// nothing waits for it past the grace.
     pub(super) fn close_input(&self, proc: &Arc<Proc>, grace: Duration) {
         // Never waits: a write the CLI does not read stays with the input's writer.
@@ -1415,7 +1415,7 @@ async fn finish(
     if !clean && let Some(excerpt) = lock(&proc.stderr).excerpt() {
         payload["error"] = Value::String(excerpt);
     }
-    // BT-12: the stop was Monolith's refusal, not the user's Stop (the error status stays).
+    // The stop was Monolith's refusal, not the user's Stop (the error status stays).
     if proc.refused.load(Ordering::Acquire) {
         let by = proc.refused_by.get().copied().unwrap_or("apiKeySource");
         payload["refused"] = Value::String(by.into());
@@ -1479,7 +1479,7 @@ impl ChatSession {
         .is_ok()
     }
 
-    /// One user message (spec §4 `session_send`): text and attachments as content blocks,
+    /// One user message (`session_send`): text and attachments as content blocks,
     /// `origin: {kind: "human"}`. Starts (resumes) the process first when none runs.
     /// `Queued` while a turn runs or a card is open: the CLI queues it.
     pub async fn send(&self, msg: ChatMessage) -> Result<SendOutcome, CoreError> {
@@ -1508,7 +1508,7 @@ impl ChatSession {
             let mut st = lock(&self.shared.state);
             let queued = st.turn_running || !st.pending.is_empty();
             if queued {
-                // Its content too, for Send now (W3-08: written again with `priority: "now"`).
+                // Its content too, for Send now (written again with `priority: "now"`).
                 let kept = super::actions::QueuedMessage {
                     uuid: uuid.clone(),
                     text: msg.text.clone(),
@@ -1592,13 +1592,13 @@ impl ChatSession {
         Some(self.shared.close_facts(&st, &proc))
     }
 
-    /// The shared close predicate (roadmap W2-03): a process runs and nothing in it may be
+    /// The shared close predicate: a process runs and nothing in it may be
     /// lost by closing it. False while no process runs.
     pub fn may_close(&self) -> bool {
         self.close_facts().is_some_and(|f| f.may_close())
     }
 
-    /// "Stop idle chats of <account>" (BT-10, the user's click): closes stdin (an end of
+    /// "Stop idle chats of <account>" (the user's click): closes stdin (an end of
     /// input; nothing is written) if the close predicate still holds, checked again here.
     /// Returns whether it closed; the caller waits for the exit (at most
     /// [`SessionOptions::close_wait`]: the job ends what outlives the grace). One send or
@@ -1619,7 +1619,7 @@ impl ChatSession {
         true
     }
 
-    /// Archive, on the user's click (docs/design/redesign/chat.md 2.15). One send or launch at a
+    /// Archive, on the user's click. One send or launch at a
     /// time: a message on its way is sent first and then counts as the turn. Without a process, or
     /// with one that ends already, nothing more happens; an idle one (a process still starting
     /// included) ends quietly: its input closes, nothing is written. Work that would stop refuses
@@ -1670,7 +1670,7 @@ impl ChatSession {
     }
 
     /// The user's click on a Git profile may have changed what the programs of this chat's folder
-    /// get (docs/design/redesign/git-profiles.md 6.14). A process started with something else
+    /// get. A process started with something else
     /// ends like an idle one: at once when the close predicate holds, else after its turn. The
     /// next message resumes it.
     pub async fn follow_tool_env(&self, by: &UserAction) {
@@ -1689,7 +1689,7 @@ impl ChatSession {
         }
     }
 
-    /// App exit (BT-15, [`end_all`]): stdin closes (nothing is written); with `by`, the
+    /// App exit ([`end_all`]): stdin closes (nothing is written); with `by`, the
     /// user's confirmed quit, a running turn is interrupted first.
     pub(super) async fn end_input(&self, by: Option<&UserAction>) {
         let Some(proc) = self.shared.current() else { return };
@@ -1707,7 +1707,7 @@ impl ChatSession {
                 w
             };
             if working {
-                // Like Stop: the queued messages go too, so the quit is not held up (BT-09).
+                // Like Stop: the queued messages go too, so the quit is not held up.
                 let _ = self.shared.interrupt(&proc, by, true, Duration::from_secs(1)).await;
             }
         }

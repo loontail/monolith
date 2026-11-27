@@ -1,4 +1,4 @@
-// The root a tab's target is in (W3-06b): asked again from the core each time a view loads,
+// The root a tab's target is in: asked again from the core each time a view loads,
 // since root ids last one run. A single file the core made a read-only root (the app's licences)
 // is a root of its own for this run only; after a restart its tab says the file is gone. So is the
 // folder of an account's skill that Settings, Tools opens.

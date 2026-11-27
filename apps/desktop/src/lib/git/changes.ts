@@ -1,4 +1,4 @@
-// The changed files of a checkout as the lists show them (docs/design/redesign/git.md 2.1, 5.3): the
+// The changed files of a checkout as the lists show them: the
 // groups, and what staging moves before the core has answered.
 
 import type { FileStatus } from '$lib/components/ui';

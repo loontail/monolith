@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The address of a repository (docs/design/redesign/git.md 2.9, 6.4): what is wrong with it is said under
+  // The address of a repository: what is wrong with it is said under
   // the field.
   import { Field, Input } from '$lib/components/ui';
   import { addressProblem, isPlainHttp, type AddressProblem } from '$lib/git/names';

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Jupyter notebooks, read-only (W5-05; files-editor.md 2.11): parsed in Rust, Markdown cells
+  // Jupyter notebooks, read-only: parsed in Rust, Markdown cells
   // through the chat's safe renderer with formulas, code cells highlighted, and the outputs the
   // notebook kept. Nothing runs: there is no kernel, and JavaScript and widget outputs are only
-  // named. An HTML output shows below the notebook, in W4-01's frame without scripts, on a click.
+  // named. An HTML output shows below the notebook, in the static HTML frame without scripts, on a click.
   // Cells and language go to the file popover. A new version on disk is read again in place.
   import { onDestroy } from 'svelte';
   import { Button, EmptyState, IconButton, LoadingState } from '$lib/components/ui';

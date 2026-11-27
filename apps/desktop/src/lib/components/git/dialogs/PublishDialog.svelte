@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Publishing a repository that has no remote (docs/design/redesign/git.md 2.9, 6.13): a new repository on
+  // Publishing a repository that has no remote: a new repository on
   // a connected host of the repository's Git profile, or an address. What the host would not take is said
   // where it was chosen.
   import { untrack } from 'svelte';

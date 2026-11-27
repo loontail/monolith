@@ -1,4 +1,4 @@
-//! Log redaction (brief 9.5): tokens, keys and URL query strings never reach a log line.
+//! Log redaction: tokens, keys and URL query strings never reach a log line.
 //! The tracing layer in the shell runs every formatted message through `redact`; what git and a
 //! Git host's tools print passes through it before it is shown.
 

@@ -1,10 +1,10 @@
-// Paths in a chat as links (W3-13 phase B, docs/design/ide-layout.md §7). A tool row's file
+// Paths in a chat as links. A tool row's file
 // and an inline code span that names a file open a tab. A candidate becomes a target only
 // through the core: `fs_resolve` maps it into the chat's roots (paths outside them stay
 // text), `fs_stat` checks that it exists. A relative path the chat's folder does not hold
 // may still name a file the chat read or edited, when exactly one of those ends with it.
 //
-// W3-06b: a chat resolves its paths in batches (`createResolver`: one `fs_resolve` per
+// A chat resolves its paths in batches (`createResolver`: one `fs_resolve` per
 // batch, one `fs_stat` per root), so a span is drawn as a link only once the core said
 // where it is; UNC and device paths are never candidates; tool output is split into text,
 // URLs (the link dialog) and path candidates (`textLinks`).
@@ -23,7 +23,7 @@ const EXTENSIONS = new Set(
     'xlsx xlsm xlsb xls ods docx docm doc odt rtf pptx pptm ppt odp epub parquet sqlite sqlite3 db ' +
     'jar whl nupkg vsix tar tgz gz xz txz zst ttf otf ttc woff woff2 tif tiff tga dds qoi ppm hdr exr psd jxl heic ' +
     'mp4 webm mov mkv mp3 wav ogg flac m4a opus ' +
-    // 3D and CAD (W5-04)
+    // 3D and CAD
     'glb gltf vrm obj mtl stl ply fbx 3mf step stp iges igs brep brp'
   ).split(' '),
 );

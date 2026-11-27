@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The files of a draft (docs/design/redesign/chat.md 2.9), above its text: a picture as itself,
+  // The files of a draft, above its text: a picture as itself,
   // 64 px; a PDF or a text file as a chip with its name and size. Each has its close button on its
   // corner. The tooltip says how it is sent.
   import { IconButton, Tip } from '$lib/components/ui';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Problems and References in the Files panel (files-editor.md 2.3), in place of the tree; a back row
+  // Problems and References in the Files panel, in place of the tree; a back row
   // returns to it. Problems: what the language servers report for the open files of the project, by
   // file, the active file first. References: where the symbol is used, by file, with each line read
   // when its file comes into view. A row opens its file at the place; diagnostics and lines are data,

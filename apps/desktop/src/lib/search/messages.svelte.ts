@@ -1,4 +1,4 @@
-// Finds what was written in the chats for Search (docs/design/redesign/shell.md 2.9): prompts and
+// Finds what was written in the chats for Search: prompts and
 // answers, from the core's index (`chats_search`), as they are typed for. It only reads.
 
 import { api, type ChatHit } from '$lib/ipc/client';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Files panel (files-editor.md 2.1-2.3): the field "Find in files" over the tree of the folder
+  // The Files panel: the field "Find in files" over the tree of the folder
   // the tab on screen belongs to, the results in place of the tree while the field has text, and the
   // Problems and References lists. Each folder keeps its tree and its search for the run; an open
   // panel watches its folder and looks at the checkouts in it (its marks stay fresh).

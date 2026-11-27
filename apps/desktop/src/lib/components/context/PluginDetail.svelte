@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A plugin's detail (context-tools.md 2.1, Plugins): its state, why it failed, its version and
+  // A plugin's detail: its state, why it failed, its version and
   // where it comes from; Reload for a failed one, and the chat's own "Turn off here" where a choice
   // can name it (`name@marketplace`; a plugin that only failed may be known by its name alone).
   import { Button } from '$lib/components/ui';

@@ -1,5 +1,5 @@
-//! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
-//! (docs/brief.md 12.2). It accepts the flags Monolith passes, answers `--version`,
+//! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary.
+//! It accepts the flags Monolith passes, answers `--version`,
 //! `auth status`, `agents --json`, `mcp login`, `mcp list` and `plugin ...`, runs the `-p` print
 //! mode and its structured chats, which fire the documented hooks, writes a transcript, and
 //! shows the sign-in screen or a prompt when it runs in a terminal. It never calls a model,
@@ -42,7 +42,7 @@ const LOGGED_ENV_VALUES: &[&str] = &[
     "COLORTERM",
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
-    // A worktree chat's ports (W2-11).
+    // A worktree chat's ports.
     "PORT",
     "MONOLITH_PORT_RANGE",
     // Where the folder's Git profile has the tools of Git hosts keep what they know.

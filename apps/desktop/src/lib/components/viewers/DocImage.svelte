@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A picture inside a document (W5-05): read from the package when it comes near the view,
+  // A picture inside a document: read from the package when it comes near the view,
   // shown as a `blob:` through <img>. The core took its type from its first bytes.
   import { onMount } from 'svelte';
   import type { RootInfo } from '$lib/ipc/bindings';

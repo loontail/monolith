@@ -1,4 +1,4 @@
-// What the window loads at start (docs/perf/qa-perf-2026-11-27.md; quality.md, qa-perf): the static
+// What the window loads at start: the static
 // imports from the page reach none of the parts that only a click brings on screen. Each of them is
 // a chunk of its own, asked for at its first use, so the start loads and compiles none of it.
 
@@ -57,7 +57,7 @@ function reach(entries: string[]): Set<string> {
 
 const name = (path: string) => (path.startsWith(SRC) ? relative(SRC, path).replaceAll('\\', '/') : path);
 
-describe('the start (qa-perf)', () => {
+describe('the start', () => {
   const start = [...reach([join(SRC, 'routes', '+layout.svelte'), join(SRC, 'routes', '+page.svelte')])].map(
     name,
   );

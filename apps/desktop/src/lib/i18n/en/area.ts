@@ -1,4 +1,4 @@
-// One area of the English dictionary (W2-00b): its strings and the key prefixes it owns. A
+// One area of the English dictionary: its strings and the key prefixes it owns. A
 // key belongs to the area that declares its longest matching prefix (`chat.state.` beats
 // `chat.`), so a new string goes to the file that owns its prefix, and a new area claims a
 // new prefix (checked by areas.test.ts).

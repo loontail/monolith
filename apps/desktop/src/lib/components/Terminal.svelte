@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A sign-in console (docs/design/chat-structured.md 6): xterm.js, bound to a login
+  // A sign-in console: xterm.js, bound to a login
   // TerminalSource, shown inside the dialog of the sign-in it runs. Links open only through the
   // confirm dialog. `windowKey` names the keys that stay the dialog's (its Esc).
   import type { TerminalSource } from '$lib/runtime/ports';

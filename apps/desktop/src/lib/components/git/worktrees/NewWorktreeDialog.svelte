@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "New worktree" (docs/design/redesign/git.md 2.9; ADR 0010): a branch, new or existing, in a folder of
+  // "New worktree": a branch, new or existing, in a folder of
   // its own, with the files it copies and the command its first chat runs (Settings › Projects). Git
   // runs the repository's hooks, so Create waits for the project's trust; nothing is made before the
   // click.
@@ -168,7 +168,7 @@
           </span>
         {/if}
         {#if plan.run}
-          <!-- With its first chat, after the worktree's own trust (git-profiles.md 6.16). -->
+          <!-- With its first chat, after the worktree's own trust. -->
           <span class="flex min-w-0 gap-1" data-worktree-runs>
             <span class="shrink-0">{t('worktree.new.runs')}</span>
             <span class="mono min-w-0 truncate">{visibleText(plan.run)}</span>

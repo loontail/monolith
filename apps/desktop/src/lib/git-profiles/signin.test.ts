@@ -1,4 +1,4 @@
-// The Connect dialog's state (docs/design/redesign/git-profiles.md 2.2) over a fake core: where it
+// The Connect dialog's state over a fake core: where it
 // starts, what a tile and an address change, every step a sign-in can be in, the answers, a failure,
 // Cancel, and that a token is handed over once.
 

@@ -1,10 +1,10 @@
-// A chat's tokens by model (docs/design/redesign/agents-inbox.md 2.0, chat-structured.md 24):
+// A chat's tokens by model:
 // the CLI's last running totals (`modelUsage`: every call, subagents and, after a resume,
 // earlier processes included) plus the responses since then, so the number moves while a turn
 // or an agent works. Two things the totals alone do not say:
 //
 // - What a process that resumes the conversation goes on from. After a process that ended well
-//   it is its totals (V1, b2 and b4); after a hard end, or after another session of the folder,
+//   it is its totals (b2 and b4); after a hard end, or after another session of the folder,
 //   it may be the last result's, an earlier process's, a part of them or nothing (not recorded).
 //   So a process's first report is compared with what the chat's earlier ones may have left
 //   (`restored`), and what the CLI does not have stays counted.

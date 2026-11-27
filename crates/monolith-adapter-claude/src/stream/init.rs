@@ -1,5 +1,5 @@
 //! `system/init` and the `initialize` response: the vendor session, the launch checks,
-//! the slash commands and the model catalog (docs/design/chat-structured.md §1-§2).
+//! the slash commands and the model catalog.
 
 use monolith_core::{AccountPlan, Event, EventKind, PlanKind, Timestamp};
 use serde_json::{Map, Value, json};
@@ -50,7 +50,7 @@ impl StreamMapper {
                 "capabilities": capabilities,
                 "outputStyle": s(v, "output_style"),
                 "effort": v.get("effort").cloned().unwrap_or(Value::Null),
-                // What the chat loaded (W3-02a; docs/design/extensions.md).
+                // What the chat loaded.
                 "loadedPlugins": super::extensions::loaded_plugins(v.get("plugins")),
                 "pluginErrors": super::extensions::plugin_errors(v.get("plugin_errors")),
                 "skills": super::extensions::names(v.get("skills")),
@@ -58,8 +58,8 @@ impl StreamMapper {
                 "terminalSlashCommands": super::extensions::names(v.get("terminal_slash_commands")),
                 "fastModeState": s(v, "fast_mode_state").map(|f| clean_text(truncate(f, 32).0)),
         });
-        // 2.1.330 sends init every turn (protocol.md §0 item 1): stored once per process and
-        // when it changes, else a transient with the same payload (E11 = P8).
+        // 2.1.330 sends init every turn: stored once per process and
+        // when it changes, else a transient with the same payload.
         let kind = if self.last_init.as_ref() == Some(&payload) {
             EventKind::SessionInfo
         } else {
@@ -181,9 +181,9 @@ pub fn models(v: Option<&Value>) -> Vec<Value> {
 }
 
 /// The plan of the signed-in account, from the `initialize` response's `account`
-/// (`subscriptionType`): the plain word, or the display name 2.1.331 sends there (V1,
-/// spike-v1.md F3), as that word ([`plan_of`]). Nothing else of `account` is read here: it can
-/// carry the e-mail and the organization's name, which Monolith never keeps (profiles.md T12, C2).
+/// (`subscriptionType`): the plain word, or the display name 2.1.331 sends there,
+/// as that word ([`plan_of`]). Nothing else of `account` is read here: it can
+/// carry the e-mail and the organization's name, which Monolith never keeps (hard constraint 2).
 pub fn account_plan(account: Option<&Value>) -> Option<String> {
     plan_of(account?.get("subscriptionType")?.as_str()?)
 }
@@ -279,7 +279,7 @@ mod tests {
         assert!(models(None).is_empty());
     }
 
-    /// F3 (spike-v1.md): the real CLI's `account` names the plan by its display name; the
+    /// The real CLI's `account` names the plan by its display name; the
     /// fixture's is `Claude <Plan>` (the plan itself is replaced there).
     #[test]
     fn the_plans_display_name_gives_its_plain_word() {
@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(plan(&"x".repeat(33)), None);
     }
 
-    /// T12: only `subscriptionType` is read, and only a plain plan name.
+    /// Only `subscriptionType` is read, and only a plain plan name.
     #[test]
     fn the_account_plan_is_the_checked_subscription_type_only() {
         let account = |plan: Value| {
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(account_plan(None), None);
     }
 
-    /// accounts-settings.md A6: the plan's own word says whose it is; an unknown one is shown as
+    /// The plan's own word says whose it is; an unknown one is shown as
     /// it is and belongs to nobody in particular.
     #[test]
     fn a_plan_word_becomes_a_plan() {
@@ -360,7 +360,7 @@ mod tests {
         })
     }
 
-    /// E11 = P8: 2.1.330 sends init every turn (protocol.md §0 item 1, REAL seq 8 and 21).
+    /// 2.1.330 sends init every turn (REAL seq 8 and 21).
     #[test]
     fn an_identical_init_is_a_transient_session_info() {
         let mut m = mapper();

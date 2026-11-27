@@ -1,4 +1,4 @@
-// How wide the composer is (docs/design/redesign/chat.md 2.9): its chips give way to their icons
+// How wide the composer is: its chips give way to their icons
 // in a narrow one (container queries), and then say their names in their tooltips.
 
 import { getContext, setContext } from 'svelte';

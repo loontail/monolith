@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Exactly what a plugin's or a marketplace's change runs (context-tools.md 2.8; D5): the command and
+  // Exactly what a plugin's or a marketplace's change runs: the command and
   // its folder, what it writes, whether Claude Code may go online, where it comes from and the
   // marketplace's publisher; and a command the marketplace declares, which runs only after its own
   // click.

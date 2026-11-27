@@ -1,7 +1,6 @@
 //! Cards: `can_use_tool` requests, `elicitation` requests and `Elicitation` hooks become
 //! interactions, answered only from the user's click (hard constraints 4, 9 and 11);
-//! refusals on expiry, a changed runtime folder or an internal error
-//! (docs/design/chat-structured.md §3; ADR "Elicitation route", W3-07).
+//! refusals on expiry, a changed runtime folder or an internal error.
 //!
 //! An MCP elicitation comes on the chat's own stdin and stdout (the `elicitation` control
 //! request) when no hook settled it: always where the structured plugin registers no
@@ -17,7 +16,7 @@ use super::*;
 pub(super) enum Route {
     /// A `can_use_tool` control request (the stdio permission host).
     Control { control_id: String, input: Value },
-    /// An `elicitation` control request (W3-07), answered `{action, content?}` on stdin.
+    /// An `elicitation` control request, answered `{action, content?}` on stdin.
     Elicitation { control_id: String, server: String, elicitation_id: Option<String> },
     /// An `Elicitation` hook held by the bridge.
     Hook,
@@ -40,13 +39,13 @@ pub(super) struct Card {
     pub(super) generation: u64,
 }
 
-/// How often a card's traffic re-checks the generated runtime files (ADR 0003 T2).
+/// How often a card's traffic re-checks the generated runtime files.
 const FILES_CHECK_MS: i64 = 2_000;
 
 impl ChatShared {
     /// Re-checks the generated runtime files (rate-limited, or at once with `force`). On a
     /// change: every open card is denied, later requests are denied at once, a
-    /// `runtimeFilesChanged` warning offers Stop (ADR 0003 T2).
+    /// `runtimeFilesChanged` warning offers Stop.
     pub(super) async fn check_files(&self, proc: &Arc<Proc>, force: bool) -> bool {
         if proc.tampered.load(Ordering::Acquire) {
             return true;
@@ -79,7 +78,7 @@ impl ChatShared {
             }),
         )]);
         self.deny_all(proc, "runtimeFilesChanged", "Denied: Monolith's files for this session changed.").await;
-        // In bypass almost nothing reaches a card: the job ends such a chat (ADR 0011).
+        // In bypass almost nothing reaches a card: the job ends such a chat.
         if proc.bypass.flag {
             self.end_bypass_chat(proc);
         }
@@ -129,7 +128,7 @@ impl ChatShared {
         }
     }
 
-    /// A `can_use_tool` request becomes a card (spec §3); one that cannot be shown in full
+    /// A `can_use_tool` request becomes a card; one that cannot be shown in full
     /// is denied.
     pub(super) async fn on_permission(&self, proc: &Arc<Proc>, control_id: &str, req: &Value) {
         let ts = now();
@@ -181,7 +180,7 @@ impl ChatShared {
             pending.request.options.retain(|o| o.kind != OptionKind::AllowAlways);
         }
         let fields = card_fields(req, &input);
-        // The card is the interaction surface (protocol.md §1.7): no "for this chat" or
+        // The card is the interaction surface: no "for this chat" or
         // "always" option on a permission, so nothing answers the next one for the user.
         if fields.get("requiresUserInteraction") == Some(&Value::Bool(true))
             && pending.request.kind == InteractionKind::Permission
@@ -207,9 +206,9 @@ impl ChatShared {
         self.publish(out);
     }
 
-    /// An `elicitation` control request (W3-07) becomes a card answered only on a click; one
+    /// An `elicitation` control request becomes a card answered only on a click; one
     /// that cannot be shown in full is declined. The CLI sends it when no Elicitation hook
-    /// settled the MCP server's request (protocol.md §1.5).
+    /// settled the MCP server's request.
     pub(super) async fn on_elicitation(&self, proc: &Arc<Proc>, control_id: &str, req: &Value) {
         let decline = |why: &str| {
             tracing::debug!(session = %self.id, why, "elicitation declined");
@@ -267,7 +266,7 @@ impl ChatShared {
     /// card for it closes (`completed`) without an answer: the user finished in the browser,
     /// and no app-chosen action goes back (hard constraint 4).
     // shape: whether the CLI settles its open request on completion (the TS SDK lets a handler
-    // send no response, sdk.mjs `suppressControlResponse`) is a V2 item (Q17).
+    // send no response, sdk.mjs `suppressControlResponse`) is not yet checked.
     pub(super) fn on_elicitation_complete(
         &self,
         proc: &Proc,
@@ -299,7 +298,7 @@ impl ChatShared {
 
     pub(super) async fn on_bridge(&self, proc: &Arc<Proc>, msg: BridgeMessage) {
         match msg {
-            // Without the hook route (W3-07) nothing on the bridge becomes a card.
+            // Without the hook route nothing on the bridge becomes a card.
             BridgeMessage::Decision { request, event, .. } if event == "Elicitation" && !proc.hook_route => {
                 tracing::warn!(session = %self.id, "an Elicitation hook call for a chat that registered none; cancelled");
                 if let Some(h) = self.adapter.hub() {
@@ -377,9 +376,9 @@ impl ChatShared {
 
 impl ChatSession {
     /// The user's answer on a card: a `control_response` for a permission, question or
-    /// plan card, the hook response for an elicitation. `optionId: null` denies (spec §4).
+    /// plan card, the hook response for an elicitation. `optionId: null` denies.
     /// Every "no open interaction" path is `notOpen`; a card whose process is gone, or
-    /// whose answer could not be written, closes with `sessionEnded` (BT-16).
+    /// whose answer could not be written, closes with `sessionEnded`.
     pub(super) async fn answer_card(&self, id: RequestId, answer: InteractionAnswer) -> monolith_core::Result<()> {
         let card = lock(&self.shared.state)
             .pending
@@ -419,7 +418,7 @@ impl ChatSession {
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
                     return Err(not_open(format!("no open interaction {id}")));
                 }
-                // An approved call runs from now: its duration starts at the answer (P28).
+                // An approved call runs from now: its duration starts at the answer.
                 if decision["behavior"] == "allow"
                     && let Some(tool) = decision["toolUseID"].as_str()
                 {
@@ -463,7 +462,7 @@ impl ChatSession {
         let mut out = Vec::new();
         match &result {
             Ok(()) => {
-                // What was answered stays with the answer (chat.md 6.1); only its kind is logged.
+                // What was answered stays with the answer; only its kind is logged.
                 let record = mapper::answer_record(&card.pending, &answer);
                 tracing::debug!(session = %self.id, record = record.as_ref().map(|r| r.kind()), "card answered");
                 out.push(app_event(
@@ -473,7 +472,7 @@ impl ChatSession {
                 ));
             }
             Err(_) => {
-                // A failed write means the process ended (BT-16, not `expired`); an
+                // A failed write means the process ended (not `expired`); an
                 // elicitation the bridge no longer holds was closed there.
                 let reason = match card.route {
                     Route::Control { .. } | Route::Elicitation { .. } => "sessionEnded",
@@ -552,7 +551,7 @@ const CAP_RULE: usize = 1000;
 const CAP_SOURCE: usize = 200;
 const CAP_ID: usize = 200;
 
-/// Removes ANSI escape sequences (`decision_reason` may carry them, protocol.md §1.7):
+/// Removes ANSI escape sequences (`decision_reason` may carry them):
 /// CSI (`ESC [ ... final`), OSC (`ESC ] ... BEL` or `ESC \`) and two-character escapes.
 fn strip_ansi(s: &str) -> String {
     if !s.contains('\u{1b}') {
@@ -593,10 +592,10 @@ fn text(v: Option<&Value>, max: usize) -> Option<Value> {
     Some(Value::String(stream::truncate(cleaned.trim(), max).0.to_string()))
 }
 
-/// The card payload fields a `can_use_tool` request adds (spec §3, protocol.md §1.7): the
+/// The card payload fields a `can_use_tool` request adds: the
 /// CLI's own wording and reason, cleaned and capped; the tool name and the full input stay
 /// the card's primary content (mapper). `defaultToNo` is the CLI's advice alone; an input with
-/// hidden characters says so in `hiddenCharacters`, which opens the card on Deny of its own (BT-06).
+/// hidden characters says so in `hiddenCharacters`, which opens the card on Deny of its own.
 pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String, Value> {
     let mut p = serde_json::Map::new();
     let flag = |a: &str, b: &str| req.get(a).or_else(|| req.get(b)).and_then(Value::as_bool);
@@ -654,7 +653,7 @@ pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String,
     p
 }
 
-/// Caps of an `elicitation` request (W3-07): its message, the form's schema (serialized),
+/// Caps of an `elicitation` request: its message, the form's schema (serialized),
 /// its properties, the URL.
 const CAP_MESSAGE: usize = 4000;
 const CAP_SCHEMA: usize = 64 << 10;
@@ -677,7 +676,7 @@ fn web_url(url: &str) -> Option<&str> {
 /// message cleaned and capped, the URL only when it is a web address, the schema only when
 /// it fits. `None` for a request that cannot be shown in full (no server, a schema too
 /// large or with too many properties).
-// shape: sdk.d.ts:4217-4243 (`SDKControlElicitationRequest`); V2 Q17 confirms the CLI sends it.
+// shape: sdk.d.ts:4217-4243 (`SDKControlElicitationRequest`); not yet confirmed that the CLI sends it.
 pub(super) fn elicitation_body(req: &Value) -> Option<Value> {
     let server = text(req.get("mcp_server_name"), CAP_SOURCE)?.as_str().filter(|s| !s.is_empty())?.to_string();
     let mode = if req.get("mode").and_then(Value::as_str) == Some("url") { "url" } else { "form" };
@@ -802,12 +801,12 @@ fn not_open(message: impl std::fmt::Display) -> CoreError {
     policy("notOpen", message)
 }
 
-/// The control-protocol decision for the user's answer on a card (spec §3): the mapper's
+/// The control-protocol decision for the user's answer on a card: the mapper's
 /// hook decision, or a deny for `optionId: null`; an allow always carries `updatedInput`
 /// (the original input unless the answer changes it). Like the TS SDK's, every answer names
 /// its call (`toolUseID`) and says how the user decided (`decisionClassification`:
 /// `user_reject` for a deny, `user_permanent` for an allow that saves a rule outside the
-/// session, else `user_temporary`; P24).
+/// session, else `user_temporary`).
 fn structured_decision(
     pending: &PendingInteraction,
     answer: &InteractionAnswer,
@@ -831,7 +830,7 @@ fn structured_decision(
     let mut decision = body["hookSpecificOutput"]["decision"].clone();
     let allow = decision.get("behavior").and_then(Value::as_str) == Some("allow");
     if answer.interrupt {
-        // "Deny and stop": the deny also ends the turn (protocol.md §1.7). Set after the
+        // "Deny and stop": the deny also ends the turn. Set after the
         // body check, which keeps every hook answer at `interrupt: false`.
         if decision.get("behavior").and_then(Value::as_str) != Some("deny") {
             return Err(policy("invalidAnswer", "Deny and stop goes only with a deny"));
@@ -898,7 +897,7 @@ mod tests {
             allow,
             json!({ "behavior": "allow", "updatedInput": { "command": "ls" }, "decisionClassification": "user_temporary" })
         );
-        // The card's call is named on the answer (P24).
+        // The card's call is named on the answer.
         let mut q = p.clone();
         q.request.payload["toolUseId"] = json!("toolu_1");
         let allow = structured_decision(&q, &pick_once(), &input).unwrap();
@@ -1055,7 +1054,7 @@ mod tests {
         })
     }
 
-    /// W3-07: an `elicitation` request's card and its `{action, content?}` answers.
+    /// An `elicitation` request's card and its `{action, content?}` answers.
     #[test]
     fn an_elicitation_request_becomes_a_card_and_answers_with_its_action() {
         let p = elicitation_card(&form_request());

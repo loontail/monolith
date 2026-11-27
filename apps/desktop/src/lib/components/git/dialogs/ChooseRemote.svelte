@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Where a branch without an upstream goes (docs/design/redesign/git.md 2.9): the remotes, at the Push
+  // Where a branch without an upstream goes: the remotes, at the Push
   // control that is on screen.
   import { Dialog, PickList, Popover } from '$lib/components/ui';
   import { Cloud } from '$lib/components/ui/icons';

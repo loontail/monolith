@@ -1,4 +1,4 @@
-// The viewer frames' message schema (W4-01): versions, types, caps and the checks that keep
+// The viewer frames' message schema: versions, types, caps and the checks that keep
 // a frame from steering the parent.
 
 import { describe, expect, it } from 'vitest';
@@ -89,7 +89,7 @@ describe('the parent to frame messages', () => {
     expect(cmd({ name: 'print' })).toBeNull();
   });
 
-  it('reads the 3D page’s commands (W5-04)', () => {
+  it('reads the 3D page’s commands', () => {
     const cmd = (command: unknown) => parseToFrame({ v: 1, type: 'command', doc: 1, command });
     expect(cmd({ name: 'fit' })).toMatchObject({ command: { name: 'fit' } });
     for (const name of ['wireframe', 'grid', 'axes']) {
@@ -141,7 +141,7 @@ describe('the frame to parent messages', () => {
     }
   });
 
-  it('reads a model’s facts: numbers only (W5-04)', () => {
+  it('reads a model’s facts: numbers only', () => {
     const model = {
       v: 1,
       type: 'model',

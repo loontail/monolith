@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The top of one agent's, command's or schedule's view (docs/design/redesign/agents-inbox.md 2.2):
+  // The top of one agent's, command's or schedule's view:
   // "All agents", then its title, which wraps, and how it stands. As drawn, the mark's ring stands at
   // the title's left edge and the words 8 px after it: its 16 px box sits 2 px further left, 6 px
   // before them.

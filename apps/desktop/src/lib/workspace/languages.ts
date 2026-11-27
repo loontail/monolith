@@ -1,4 +1,4 @@
-// The highlighter's language for a file name (W3-06b: Read excerpts in the chat), the same
+// The highlighter's language for a file name (for Read excerpts in the chat), the same
 // table the read-only file view uses. The highlighter itself loads lazily ($lib/chat/highlight).
 
 const LANGS: Readonly<Record<string, string>> = {

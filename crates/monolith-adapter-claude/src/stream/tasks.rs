@@ -1,4 +1,4 @@
-//! Background work (W2-10, docs/design/activity.md): the CLI's task registry and its frames.
+//! Background work: the CLI's task registry and its frames.
 //!
 //! - `system/task_started` -> `taskStarted`, `system/task_updated` -> `taskUpdated`,
 //!   `system/task_notification` -> `taskEnded` (stored), `system/task_progress` ->
@@ -8,9 +8,9 @@
 //! - `system/background_tasks_changed` -> `backgroundTasksChanged`: the CLI's live set
 //!   (replace semantics), without ambient tasks in the list but with their count; a task of
 //!   the registry the set no longer lists has ended.
-//! - `tool_progress` -> `toolProgress` (transient heartbeats, with `subagent_retry`; D9).
+//! - `tool_progress` -> `toolProgress` (transient heartbeats, with `subagent_retry`).
 //! - `system/session_state_changed` -> `sessionStateChanged` (needs
-//!   `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, P15): a cross-check for the close predicate.
+//!   `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`): a cross-check for the close predicate.
 //!
 //! The registry stays with the chat across its processes, so a notification without
 //! `tool_use_id` still finds its Agent call. The session reads its facts through
@@ -332,7 +332,7 @@ impl StreamMapper {
     /// `system/task_notification`: a task completed, failed or was stopped. `toolUseId` is
     /// the call that launched it: the notification's own, else the Agent call whose launch
     /// named this task. An unknown status reads `stopped` (neither completed nor failed).
-    /// `report` says that the summary is the agent's own answer (`summary_is_report`; V1,
+    /// `report` says that the summary is the agent's own answer (`summary_is_report`;
     /// b3-background:41), not the CLI's line about its end.
     /// `output_file` stays in the registry (the output tail reads it); it is never an event.
     pub(super) fn task_notification(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -380,7 +380,7 @@ impl StreamMapper {
 
     /// `tool_progress` (TS:5717-5754): a heartbeat of a long tool call (transient), with
     /// the subagent's API retry when it waits one out (`subagent_retry`).
-    // shape: protocol.md §1.4 row `tool_progress` names `subagent_retry` without its fields;
+    // shape: the documented `tool_progress` names `subagent_retry` without its fields;
     // `attempt`, `max_retries`, `retry_delay_ms`, `error_status` follow `system/api_retry`.
     pub(super) fn tool_progress(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let Some(call) = id(v, "tool_use_id") else { return };
@@ -402,7 +402,7 @@ impl StreamMapper {
         out.events.push(self.event(ts, EventKind::ToolProgress, p));
     }
 
-    /// `system/session_state_changed {state: idle | running | requires_action}` (P15).
+    /// `system/session_state_changed {state: idle | running | requires_action}`.
     pub(super) fn session_state(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let state = match s(v, "state") {
             Some("idle") => "idle",
@@ -426,7 +426,7 @@ impl StreamMapper {
 
 /// Coalesces transient progress (`taskProgress`, `toolProgress`): the latest frame per task
 /// or call waits, and all go out together at most once per [`PROGRESS_FRAME_MS`]; a frame
-/// of a task whose end is published first is dropped (W2-10).
+/// of a task whose end is published first is dropped.
 #[derive(Debug, Default)]
 pub struct ProgressFrames {
     pending: HashMap<String, monolith_core::Event>,
@@ -434,7 +434,7 @@ pub struct ProgressFrames {
     last_flush: Option<Timestamp>,
 }
 
-/// Progress frames go out at least this far apart (brief §6.2's frame).
+/// Progress frames go out at least this far apart.
 pub const PROGRESS_FRAME_MS: i64 = 16;
 
 /// The key a progress event is coalesced under, or None for any other event.
@@ -737,7 +737,7 @@ mod tests {
         assert!(blank.events[0].payload["prompt"].is_null());
     }
 
-    /// V1 (b3-background:32-41): the prompt on the start, and the end's summary is the agent's
+    /// b3-background:32-41: the prompt on the start, and the end's summary is the agent's
     /// own answer.
     #[test]
     fn the_real_agent_keeps_its_prompt_and_its_end_is_a_report() {

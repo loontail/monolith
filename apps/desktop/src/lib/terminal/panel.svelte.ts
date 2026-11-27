@@ -1,4 +1,4 @@
-// The terminal panel's state (docs/design/redesign/shell.md 2.8; ADR 0013): the user's own shells, one
+// The terminal panel's state: the user's own shells, one
 // per tab. Hidden at start and lazy: nothing is detected or started before the user opens the panel
 // (Ctrl+`), and only the user's clicks and keys start or end a terminal. The panel never writes into
 // a shell: its only path to a shell's input is the view's input gate (./input.ts), fed by the user's
@@ -39,7 +39,7 @@ type StartShell = (size: TerminalSize) => Promise<Result<ShellHandle>>;
 
 /**
  * A core command that starts the shell of a tab at a size, with its own command line (a new
- * worktree's setup, GP-4): `(size, output, events) => commands.shellOpenSetup(worktreeId, size.cols,
+ * worktree's setup): `(size, output, events) => commands.shellOpenSetup(worktreeId, size.cols,
  * size.rows, output, events)`.
  */
 export type StartCommand = (
@@ -206,8 +206,8 @@ export class ShellPanelStore {
   }
 
   /**
-   * A tab whose shell the core starts with a command line of its own (a new worktree's setup,
-   * git-profiles.md 6.16), after the shells a UI reload left. The panel opens, the focus stays where
+   * A tab whose shell the core starts with a command line of its own (a new worktree's setup),
+   * after the shells a UI reload left. The panel opens, the focus stays where
    * it is and a terminal the user types in stays on screen. Restart runs `command` again. Its first
    * output is at the panel's width: the shell starts once the panel measured itself, which the first
    * opening does after its chunk was loaded.

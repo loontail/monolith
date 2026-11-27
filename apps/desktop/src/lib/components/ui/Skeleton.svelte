@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The shape of text that is about to come, for a wait under a second (design-system.md 2.10):
+  // The shape of text that is about to come, for a wait under a second:
   // a transcript, a tree. Never decoration; with reduced motion it rests.
   import { cn } from '$lib/utils';
   import type { SkeletonProps } from './types';

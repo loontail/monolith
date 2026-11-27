@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A permission card (docs/design/redesign/chat.md 2.13): what the agent wants to do, in full, and one
+  // A permission card: what the agent wants to do, in full, and one
   // row of buttons: Allow once, "Always allow…" with the scopes the request offered, a reason to send
   // with Deny, and Deny. A card the user must answer himself, one with hidden characters or one the
   // CLI suggests denying opens on Deny, and no key approves it. Every answer is the click's or the

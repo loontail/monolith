@@ -1,4 +1,4 @@
-// A card's words and guards (docs/design/redesign/chat.md 2.13): its kind and title, the lines under
+// A card's words and guards: its kind and title, the lines under
 // it, what "Always allow…" offers, and when no key may approve it. When a key may answer at all is
 // CardDock's gate (cards.dom.test.ts).
 

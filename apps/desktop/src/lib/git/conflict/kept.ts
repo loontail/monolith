@@ -1,6 +1,6 @@
-// What was typed into a conflict and not marked resolved yet (docs/design/redesign/git.md 2.10):
+// What was typed into a conflict and not marked resolved yet:
 // kept by checkout and path, over the version of the file it was typed on, and back when the view
-// of that file opens again over the same version. The app keeps it as one of FE's drafts
+// of that file opens again over the same version. The app keeps it as one of the editor's drafts
 // (workspace/drafts.svelte.ts), so neither a quit nor a crash loses it; without them (the views'
 // tests) it is kept for the run.
 

@@ -1,5 +1,5 @@
-// Markdown of a text block while it streams (docs/design/chat-structured.md 5: "markdown
-// is parsed once per completed block"). Every top-level block that is followed by another
+// Markdown of a text block while it streams: markdown
+// is parsed once per completed block. Every top-level block that is followed by another
 // one is complete: it is parsed once and kept (same object, so its view never re-renders).
 // Only the last, still growing block is parsed again per frame. A fence that is not closed
 // yet is marked `partial` (shown as plain mono, highlighted once it closes).

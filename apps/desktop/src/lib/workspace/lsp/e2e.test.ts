@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The editor's client end to end (W4-10 Accept): the real fake-lsp process (crates/fake-lsp)
+// The editor's client end to end: the real fake-lsp process (crates/fake-lsp)
 // behind the host port, the app's transport (one ArrayBuffer per message), LSPClient, the
 // workspace, the features and the edit flow. Only the IPC call and the stores are stand-ins.
 

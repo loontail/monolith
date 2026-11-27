@@ -1,13 +1,12 @@
 //! Interaction cards from Claude Code's decision payloads: the stdio permission host's
 //! `can_use_tool` requests (in the `PermissionRequest` hook's shape) and the `Elicitation`
-//! hook and control request (brief §8.4, A.2, corrected by B2 hooks.md). Input is tolerant
+//! hook and control request. Input is tolerant
 //! `serde_json::Value`: missing or mistyped fields become absent, unknown fields are ignored.
 //!
 //! Interaction answers echo only what the vendor offered: an "always" option is exactly
 //! one `permission_suggestions` entry with its own destination as the scope; nothing is
 //! synthesized; the only change ever made to a suggestion is the destination of a rule
-//! the user re-scoped on the card themselves (docs/design/chat-structured.md §3, user decision
-//! 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
+//! the user re-scoped on the card themselves; `updatedInput` only carries the user's own AskUserQuestion
 //! answers or the unchanged ExitPlanMode input; no answer ever carries `displayContent`,
 //! `additionalContext` or rewritten tool arguments (hard constraint 9).
 
@@ -43,8 +42,8 @@ fn put_str(m: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     put(m, key, value.map(|v| Value::String(v.to_string())));
 }
 
-/// The universal and conditional input fields every event carries (hooks.md common fields;
-/// B2 HOOK-70: `permission_mode` `default` means Manual, `effort` is an object).
+/// The universal and conditional input fields every event carries (`permission_mode`
+/// `default` means Manual, `effort` is an object).
 fn common(body: &Value, event: &str, ctx: &MapContext<'_>) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("hookEvent".into(), Value::String(event.to_string()));
@@ -72,14 +71,13 @@ pub struct DecisionContext<'a> {
     pub request: &'a RequestId,
     /// When the request times out (the card turns read-only).
     pub expires_at: Option<Timestamp>,
-    /// Managed `allowManagedPermissionRulesOnly`: no rule-saving "always" options (B2 HOOK-37).
+    /// Managed `allowManagedPermissionRulesOnly`: no rule-saving "always" options.
     pub managed_rules_only: bool,
-    /// The user enabled bypass for this session and policy allows it (brief A.2).
+    /// The user enabled bypass for this session and policy allows it.
     pub bypass_available: bool,
 }
 
-/// The longest answer to a question in the user's own words ("Other…", spike-v1.md,
-/// b1-main:67), in characters.
+/// The longest answer to a question in the user's own words ("Other…", b1-main:67), in characters.
 pub const MAX_FREE_TEXT: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -107,7 +105,7 @@ pub struct PendingInteraction {
 
 impl PendingInteraction {
     /// For a URL-mode elicitation: the URL the app opens in the system browser after the
-    /// user's click, before answering (B2 HOOK-101).
+    /// user's click, before answering.
     pub fn url_to_open(&self) -> Option<&str> {
         match &self.origin {
             Origin::Elicitation { url, .. } => url.as_deref(),
@@ -215,7 +213,7 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
             }
             match (kind, dest) {
                 // A chat keeps it in its Folders list and passes it as `--add-dir` from the
-                // next start on (docs/design/chat-structured.md §3); the card shows the path.
+                // next start on; the card shows the path.
                 ("addDirectories", "session") if dirs.len() == 1 => "Allow, and add this folder to the chat".into(),
                 ("addDirectories", "session") => "Allow, and add these folders to the chat".into(),
                 _ => {
@@ -235,7 +233,7 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
         Some(serde_json::to_string(sugg).unwrap_or_default()),
     );
     // Where an "allow" rule is saved is the user's pick: the suggested scope first, then the
-    // others (docs/design/chat-structured.md §3).
+    // others.
     if is_allow_rule(sugg) {
         opt.scopes = std::iter::once(dest)
             .chain(RULE_DESTINATIONS.iter().copied().filter(|d| *d != dest))
@@ -325,7 +323,7 @@ fn request(ctx: &DecisionContext<'_>, kind: InteractionKind, title: String, payl
     }
 }
 
-/// What a permission card asks for, the word its title and body go by (chat.md 2.13): `bash`,
+/// What a permission card asks for, the word its title and body go by: `bash`,
 /// `edit`, `write`, `read`, `search`, `web`, `mcp`, `task`, `skill`, `workflow`; `None` for any
 /// other tool (the card names it).
 fn tool_kind(tool: &str, mcp: bool) -> Option<&'static str> {
@@ -557,7 +555,7 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                     if chosen.is_empty() {
                         continue;
                     }
-                    // Multi-select answers join labels with commas (hooks.md AskUserQuestion).
+                    // Multi-select answers join labels with commas.
                     answers.insert(q.question.clone(), Value::String(chosen.join(", ")));
                 }
                 if answers.is_empty() {
@@ -670,7 +668,7 @@ fn suggestion_mode(sugg: &Value) -> Option<String> {
     Some(record_text(s(sugg, "mode")?, RECORD_SERVER)).filter(|m| !m.is_empty())
 }
 
-/// What the user answered on `pending`, for the conversation (docs/design/redesign/chat.md 6.1):
+/// What the user answered on `pending`, for the conversation:
 /// built only from the card and the answer the user's click sent. Texts are cleaned and capped
 /// ([`RECORD_TEXT`] characters, 10 questions, 20 answers each); an elicitation's form values are
 /// never in it. `None` for an answer the card could not have taken.
@@ -758,7 +756,7 @@ pub fn answer_record(pending: &PendingInteraction, answer: &InteractionAnswer) -
     }
 }
 
-/// Fields no Monolith hook response may ever contain (B2 CLN-53, CLO-13).
+/// Fields no Monolith hook response may ever contain.
 pub const FORBIDDEN_RESPONSE_FIELDS: &[&str] = &[
     "displayContent",
     "additionalContext",

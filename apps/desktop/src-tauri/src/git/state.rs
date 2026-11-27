@@ -1,4 +1,4 @@
-//! The user's git and what runs with it (docs/design/redesign/git.md 6.2, 6.12, 6.16): found
+//! The user's git and what runs with it: found
 //! once per run, with the choices the user made per folder; who writes where; the operations of
 //! this run with their output; and git's housekeeping afterwards.
 
@@ -114,7 +114,7 @@ pub struct GitState {
     needs: Mutex<HashMap<String, OpenNeed>>,
     /// What stopped and waits, by checkout.
     begun: Mutex<HashMap<String, Begun>>,
-    /// What SSH asks the user for an operation (plan R7a).
+    /// What SSH asks the user for an operation.
     prompts: super::prompts::Prompts,
     /// The open pull requests the hosts listed.
     prs: super::prs::PrCache,

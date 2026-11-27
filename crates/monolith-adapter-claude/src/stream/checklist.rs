@@ -1,7 +1,7 @@
-//! Claude's checklist from the task tools (orchestration G9): TaskCreate, TaskUpdate and
+//! Claude's checklist from the task tools: TaskCreate, TaskUpdate and
 //! TaskList feed `taskListChanged` with ids (`source: "tasks"`), as TodoWrite does without
 //! them (`tools.rs`). 2.1.330 offers the task tools only on some models or with an opt-in
-//! (W3-01c's switch); this is the mapping.
+//! (the setting "Checklist"); this is the mapping.
 //!
 //! An item is `{id, content, activeForm, status}`: the subject and active form from the
 //! call's input (TaskCreate returns only `{task: {id, subject}}`), the status from TaskUpdate
@@ -53,7 +53,7 @@ impl StreamMapper {
         ));
     }
 
-    /// A finished TaskCreate, TaskUpdate or TaskList call (its W2-09 projection).
+    /// A finished TaskCreate, TaskUpdate or TaskList call (its projection).
     pub(super) fn checklist_result(
         &mut self,
         tool: &str,

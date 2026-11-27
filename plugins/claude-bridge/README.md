@@ -1,6 +1,6 @@
 # claude-bridge plugin template
 
-This folder holds the source of the bridge plugin. Monolith generates one copy per Claude Code chat process (brief §A.1, hard constraint 9) into `<MONOLITH_HOME>\runtime\<session>\plugin\`:
+This folder holds the source of the bridge plugin. Monolith generates one copy per Claude Code chat process (hard constraint 9) into `<MONOLITH_HOME>\runtime\<session>\plugin\`:
 
 | File | Role |
 |---|---|

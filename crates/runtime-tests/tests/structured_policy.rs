@@ -1,4 +1,4 @@
-//! Managed policy at chat launches (roadmap W2-12, docs/design/policy.md), with
+//! Managed policy at chat launches, with
 //! fake-claude on the structured transport and a temporary managed-settings folder (never
 //! `C:\Program Files`, never the registry): the policy is read again before every launch,
 //! Auto falls back to Manual under `disableAutoMode`, cards offer no rule-saving options

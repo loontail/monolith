@@ -1,4 +1,4 @@
-// What the model page's tests load with (W5-04): the real loaders, textures decoded to their
+// What the model page's tests load with: the real loaders, textures decoded to their
 // size only, and files beside the model from a table.
 
 import { DataTexture, type BufferGeometry } from 'three';

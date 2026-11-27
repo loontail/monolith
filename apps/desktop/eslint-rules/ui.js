@@ -1,4 +1,4 @@
-// The design system's lint rules (docs/design/redesign/design-system.md 5.8). `ui-tokens` holds
+// The design system's lint rules. `ui-tokens` holds
 // everywhere, without exceptions: colours, text sizes, radii, layers, shadows and times have
 // names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-classes`
 // keeps what the primitives draw in the primitives (./primitives.js).
@@ -36,7 +36,7 @@ const COLOURED = new RegExp(`^${COLOUR}-[a-z]`);
 /**
  * Words of a colour class's form that are no class: tailwind-merge's group of grounds (utils.ts) and
  * a row of Settings. Every other one is a class wherever it stands: in a class attribute, a constant,
- * a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build (R4), and a word that is
+ * a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build, and a word that is
  * none is named here.
  */
 const NOT_CLASSES = new Set(['bg-color', 'text-size']);

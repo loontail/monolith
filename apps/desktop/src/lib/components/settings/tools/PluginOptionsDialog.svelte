@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A plugin's options (context-tools.md 2.7, the row menu's Options): the form its schema describes.
+  // A plugin's options (the row menu's Options): the form its schema describes.
   // A sensitive field is masked, never prefilled, and cleared as soon as it was handed to Claude Code on
   // its standard input; Monolith keeps nothing of it.
   import { Button, CardList, Dialog, Input, LoadingState, Select, SettingRow } from '$lib/components/ui';

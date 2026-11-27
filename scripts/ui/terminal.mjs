@@ -1,4 +1,4 @@
-// Scenes of the terminal panel (docs/design/redesign/shell.md 2.8): what it measures, its states, and
+// Scenes of the terminal panel: what it measures, its states, and
 // the walks with the keyboard and the pointer, which fail the run when the panel does not do what it
 // must. The shells are the dev mocks' pretend ones.
 

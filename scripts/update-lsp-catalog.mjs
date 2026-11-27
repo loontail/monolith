@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // DEV ONLY, real network, not part of the gate: proposes updates to Monolith's language-server
-// catalog (crates/monolith-lsp-manager/catalog/servers.toml; W4-12, ADR 0014) for review.
+// catalog (crates/monolith-lsp-manager/catalog/servers.toml) for review.
 //
 //   node scripts/update-lsp-catalog.mjs [--only=<id>,<id>...] [--lockfiles]
 //

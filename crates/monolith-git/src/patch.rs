@@ -1,4 +1,4 @@
-//! Lines of a diff, staged, unstaged or taken back (docs/design/redesign/git.md 6.8).
+//! Lines of a diff, staged, unstaged or taken back.
 //!
 //! What the user saw is named by the diff's `rev`; anything else is [`LinesError::Stale`]. Lines go
 //! to git as a patch over the bytes git itself compared, so line ends and encodings pass as they

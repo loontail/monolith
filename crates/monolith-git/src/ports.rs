@@ -1,4 +1,4 @@
-//! Per-worktree port ranges (amendments §6.7, BG-55): a Monolith design with no CLI
+//! Per-worktree port ranges: a Monolith design with no CLI
 //! equivalent. Each worktree gets [`BLOCK`] ports of its own in [`FIRST`]..=[`LAST`];
 //! its chats get the first one as `PORT` (Desktop's `PORT` convention) and the range as
 //! `MONOLITH_PORT_RANGE` (`monolith_adapter_claude::env::worktree_port_env`). A block is

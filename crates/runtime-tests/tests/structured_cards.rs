@@ -38,7 +38,7 @@ async fn permission_cards_allow_deny_and_wait_for_the_user() {
     let id = request_id(&opened);
     chat.answer(id.clone(), pick("allow-once")).await.unwrap();
     assert!(chat.answer(id, pick("allow-once")).await.is_err(), "a card is answerable once");
-    // What was answered stays with the answer (chat.md 6.1).
+    // What was answered stays with the answer.
     let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
     assert_eq!(
         answered.payload["record"],
@@ -124,7 +124,7 @@ async fn ask_user_question_answers_reach_the_cli() {
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
     assert_eq!(req["kind"]["type"], "question");
-    // V1: a label, or the user's own words (the stdio host took an answer that was no label).
+    // A label, or the user's own words (the stdio host took an answer that was no label).
     assert_eq!(req["form"]["properties"]["q0"]["anyOf"][0]["enum"], json!(["Blue", "Red"]));
     assert_eq!(req["form"]["properties"]["q0"]["anyOf"][1]["type"], "string");
     let answer = InteractionAnswer {
@@ -141,7 +141,7 @@ async fn ask_user_question_answers_reach_the_cli() {
     assert_eq!(a["tool"], "AskUserQuestion");
     assert_eq!(a["answers"], json!({ "Which color should the button be?": "Red" }));
 
-    // F1 (spike-v1.md Constants): the user's own words go as the answer.
+    // The user's own words go as the answer.
     let from = rec.mark();
     chat.send(text("ask me again")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
@@ -171,7 +171,7 @@ async fn ask_user_question_answers_reach_the_cli() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
-    // A CLI that suggests the mode on the card (2.1.331 does not, V1; the next test).
+    // A CLI that suggests the mode on the card (2.1.331 does not; the next test).
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LEGACY", "permission")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("plan"), Some(h.trusted()));
@@ -224,7 +224,7 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// F16 (V1, b1-main:217): the plan's card has no suggestions. Approve continues in the mode
+/// The plan's card has no suggestions. Approve continues in the mode
 /// before the plan; the picked mode is the same click's own `set_permission_mode`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_plan_card_without_suggestions_is_approved_and_the_mode_follows_on_the_click() {
@@ -248,7 +248,7 @@ async fn a_plan_card_without_suggestions_is_approved_and_the_mode_follows_on_the
 
 /// A plain approve leaves plan mode for the mode before it, not for Ask first: a chat that went
 /// from Accept edits into plan mode is in Accept edits again. So "then Ask first" is the host's own
-/// `set_permission_mode default` on the click (chat.md 2.18), never the approve alone.
+/// `set_permission_mode default` on the click, never the approve alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_plain_approve_goes_back_to_the_mode_before_the_plan() {
     let h = Harness::new(Options::default()).await;
@@ -346,7 +346,7 @@ async fn the_user_picks_where_an_always_rule_is_saved() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_the_process_can_no_longer_take_closes_the_card_with_session_ended() {
-    // BT-16: the CLI asks, then its process ends; the user's click comes too late.
+    // The CLI asks, then its process ends; the user's click comes too late.
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
@@ -386,9 +386,9 @@ fn option_ids(opened: &monolith_core::Event) -> Vec<String> {
         .collect()
 }
 
-/// W2-06 (protocol.md P23): a card carries the CLI's own wording and reason; a request that
+/// A card carries the CLI's own wording and reason; a request that
 /// needs the user's interaction offers no session or always option; hidden characters open
-/// the card on Deny (BT-06).
+/// the card on Deny.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     let h = Harness::new(Options::default()).await;
@@ -399,7 +399,7 @@ async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     chat.send(text("perm please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let p = &opened.payload["request"]["payload"];
-    // F16 (V1): never a title; the display name is the tool's.
+    // Never a title; the display name is the tool's.
     assert!(p.get("displayTitle").is_none_or(serde_json::Value::is_null), "{p}");
     assert_eq!(p["displayName"], "Bash");
     assert_eq!(p["description"], "Print a test line");
@@ -435,7 +435,7 @@ async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// W2-06 (cli-features B9): "Deny and stop" denies with `interrupt: true` and the turn ends.
+/// "Deny and stop" denies with `interrupt: true` and the turn ends.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn deny_and_stop_denies_with_interrupt_and_ends_the_turn() {
     let h = Harness::new(Options::default()).await;
@@ -464,7 +464,7 @@ async fn deny_and_stop_denies_with_interrupt_and_ends_the_turn() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// W2-06 (cli-features B10): the user's answer on an `addDirectories` option adds the folder
+/// The user's answer on an `addDirectories` option adds the folder
 /// to the chat's Folders list, and every later launch passes it as `--add-dir`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
@@ -476,7 +476,7 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     assert!(argv_after(&h.chat_starts()[0], "--add-dir").is_none(), "no folders yet");
 
     let from = rec.mark();
-    // F17 (V1, b2-resume:21): a Read outside suggests a session rule only, no folder.
+    // A Read outside suggests a session rule only, no folder.
     chat.send(text("outside notes")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
@@ -485,7 +485,7 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     chat.answer(request_id(&opened), pick("deny")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
 
-    // A command that changes a file there suggests the folder too (V1, b1-main:96).
+    // A command that changes a file there suggests the folder too.
     let from = rec.mark();
     chat.send(text("touchbeside please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;

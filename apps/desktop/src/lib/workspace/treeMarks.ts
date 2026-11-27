@@ -1,6 +1,6 @@
-// Git's marks in the Files tree (files-editor.md 2.1): a letter per changed file, a dot on the folders
+// Git's marks in the Files tree: a letter per changed file, a dot on the folders
 // above it, and the deleted files git still tracks as ghosts of their folder. Built from the changed
-// files of the checkouts that meet the tree's folder (git.md 5.1, `ChangeEntry`). Inside a nested
+// files of the checkouts that meet the tree's folder (`ChangeEntry`). Inside a nested
 // checkout only that checkout speaks: what the one around it says of its folder (an untracked folder,
 // mostly) is not shown. A folder git lists as untracked (`dir/`) marks itself and everything below
 // it as added.

@@ -1,6 +1,6 @@
-// Every icon of the app (docs/design/redesign/design-system.md 2.9): lucide's under their lucide
+// Every icon of the app: lucide's under their lucide
 // names, and our own where lucide has no equal. Nothing else imports lucide; what is not imported
-// from here is not in the build. Sizes are 2.6's, the stroke is 1.6 (styles/theme.css).
+// from here is not in the build. The stroke is 1.6 (styles/theme.css).
 
 export { default as RawIcon } from './RawIcon.svelte';
 export type { IconProps } from './types';

@@ -1,4 +1,4 @@
-//! Downloads, verification and the store against the local HTTPS fixture (W4-12 acceptance).
+//! Downloads, verification and the store against the local HTTPS fixture.
 //! No test reaches the internet: every catalog here points at 127.0.0.1.
 //! (Not named `install.rs`: Windows asks for elevation to run a test binary named "install…".)
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The page of one project (accounts-settings.md 2.7): its name and folder, the folders its chats get
+  // The page of one project: its name and folder, the folders its chats get
   // besides, and its trust. A missing folder can be located; the rest of the page waits for it.
   import { untrack } from 'svelte';
   import { AddRow, Button, CardList, IconButton, Menu, SettingRow } from '$lib/components/ui';

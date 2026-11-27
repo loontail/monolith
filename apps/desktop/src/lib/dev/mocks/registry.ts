@@ -1,7 +1,7 @@
-// DEV ONLY. The registry of the dev mocks (W2-00b): each area file (mocks/<area>.ts) adds
+// DEV ONLY. The registry of the dev mocks: each area file (mocks/<area>.ts) adds
 // its flags, its fixtures and seeded histories, and the runtime or data-API methods of its
-// part of the app; index.ts lists the areas once. A WP that changes an IPC signature or an
-// event payload fixes it here first ("contract first", roadmap 2.1), so the UI side builds
+// part of the app; index.ts lists the areas once. Work that changes an IPC signature or an
+// event payload fixes it here first ("contract first"), so the UI side builds
 // against its area's mocks.
 
 import type { Api } from '$lib/ipc/client';
@@ -46,7 +46,7 @@ export interface MockArea {
   api?(world: MockWorld): Partial<Api>;
   /** Runtime methods by namespace. */
   runtime?(world: MockWorld): RuntimeParts;
-  /** W3-06a's workspace commands (roots, listings, texts; W3-13 phase B). */
+  /** The workspace commands (roots, listings, texts). */
   workspace?(world: MockWorld): Partial<WorkspaceApi>;
 }
 

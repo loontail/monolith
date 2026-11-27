@@ -1,4 +1,4 @@
-// Branch opens the new chat with its composer focused (chat.md 2.3), also when the menu that ran it
+// Branch opens the new chat with its composer focused, also when the menu that ran it
 // still had the keys; a branch that did not open leaves the focus alone.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

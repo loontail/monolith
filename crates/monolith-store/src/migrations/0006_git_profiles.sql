@@ -1,5 +1,4 @@
--- 0006 (gp-1): Git profiles
--- (docs/design/redesign/git-profiles.md 6.3).
+-- 0006: Git profiles.
 --
 -- No password and no token is ever in these tables: sign-ins are in Windows Credential Manager,
 -- the SSH and GPG agents, or with gh and glab.

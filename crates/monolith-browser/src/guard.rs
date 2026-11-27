@@ -1,4 +1,4 @@
-//! The request guard (docs/design/browser.md "Request guard"): the parts an engine arms for
+//! The request guard: the parts an engine arms for
 //! every tab, in one place and without any platform call.
 //!
 //! Two layers refuse what [`UrlPolicy`] refuses:

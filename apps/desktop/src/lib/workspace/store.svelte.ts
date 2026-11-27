@@ -4,10 +4,10 @@
 // which hangs itself on `doc.buffer`. This module stays light: it is in the main chunk because the
 // tab strip reads it.
 //
-// Also here: one watcher per root that has open files or a tree on screen (`ws_watch`), autosave
-// (L11), the close guard for tabs with unsaved edits, the agents' writes in flight (read from the
-// sessions store; nothing is sent to a chat, C4), and what a quit leaves: what may save itself is
-// saved, the rest is kept as a draft (`DraftKeeper`, drafts.svelte.ts; files-editor.md 2.13).
+// Also here: one watcher per root that has open files or a tree on screen (`ws_watch`), autosave,
+// the close guard for tabs with unsaved edits, the agents' writes in flight (read from the
+// sessions store; nothing is sent to a chat, hard constraint 4), and what a quit leaves:
+// what may save itself is saved, the rest is kept as a draft (`DraftKeeper`, drafts.svelte.ts).
 //
 // An unsaved new file (`file:untitled:<n>`) is a `FileDoc` too, without a root until the user
 // saves it into a folder of its project.
@@ -117,7 +117,7 @@ export class FileDoc implements AutosaveTarget {
   stat = $state.raw<FsStat | null>(null);
   /** Counts the file's changes on disk: a preview on screen reads again. */
   touched = $state(0);
-  /** What the preview's viewer knows of the file, for the popover (files-editor.md 2.11). */
+  /** What the preview's viewer knows of the file, for the popover. */
   facts = $state.raw<readonly ViewerFact[]>([]);
   /** Unsaved edits. */
   isDirty = $state(false);

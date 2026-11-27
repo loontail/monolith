@@ -1,4 +1,4 @@
-// Conflict markers in a file's text (docs/design/redesign/git.md 2.10): where each block is, what its
+// Conflict markers in a file's text: where each block is, what its
 // sides hold, and the text with one side, the other or both taken. Git writes three layouts: `merge`
 // (current, `=======`, incoming), `diff3` and `zdiff3` (with the base after `|||||||`). A block ends at
 // the closing marker of its own length, so the longer markers of a nested conflict are its text. Pure.

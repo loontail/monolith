@@ -1,4 +1,4 @@
-//! Monolith's own folders (brief 6.4). Rooted at MONOLITH_HOME when set, else
+//! Monolith's own folders. Rooted at MONOLITH_HOME when set, else
 //! %LOCALAPPDATA%\Monolith (debug builds: %LOCALAPPDATA%\Monolith-dev). Never Tauri's
 //! app_data_dir(). The caller passes the environment values in (no IO here).
 
@@ -58,17 +58,17 @@ impl Paths {
         self.root.join("logs")
     }
     /// Text that no save holds yet (unsaved new files, files that do not save themselves),
-    /// one file per draft, until it is saved or discarded (files-editor.md 2.13).
+    /// one file per draft, until it is saved or discarded.
     pub fn drafts(&self) -> PathBuf {
         self.root.join("drafts")
     }
-    /// Monolith-created git worktrees outside their repositories (`<repo-hash>\<name>`,
-    /// roadmap L6). Ordinary user folders: no protected DACL, no deny rules.
+    /// Monolith-created git worktrees outside their repositories (`<repo-hash>\<name>`).
+    /// Ordinary user folders: no protected DACL, no deny rules.
     pub fn worktrees(&self) -> PathBuf {
         self.root.join("worktrees")
     }
 
-    /// Folders created with a protected DACL (current user + SYSTEM, inheritance off; 9.4).
+    /// Folders created with a protected DACL (current user + SYSTEM, inheritance off).
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
         vec![self.profiles(), self.attachments(), self.runtime(), self.db(), self.browser(), self.git(), self.drafts()]
     }
@@ -82,18 +82,18 @@ impl Paths {
     pub fn profile_root(&self, id: &ProfileId) -> PathBuf {
         self.profiles().join(id.as_str())
     }
-    /// CLAUDE_CONFIG_DIR of a non-default profile (5.1).
+    /// CLAUDE_CONFIG_DIR of a non-default profile.
     pub fn profile_config_dir(&self, id: &ProfileId) -> PathBuf {
         self.profile_root(id).join("claude")
     }
-    /// CLAUDE_CODE_TMPDIR of a profile (5.1, 9.4).
+    /// CLAUDE_CODE_TMPDIR of a profile.
     pub fn profile_tmp_dir(&self, id: &ProfileId) -> PathBuf {
         self.profile_root(id).join("tmp")
     }
     pub fn session_attachments(&self, profile: &ProfileId, session: &SessionId) -> PathBuf {
         self.attachments().join(profile.as_str()).join(session.as_str())
     }
-    /// Generated plugin and settings of one session; deleted on exit, stale ones swept (6.4).
+    /// Generated plugin and settings of one session; deleted on exit, stale ones swept.
     pub fn session_runtime(&self, session: &SessionId) -> PathBuf {
         self.runtime().join(session.as_str())
     }

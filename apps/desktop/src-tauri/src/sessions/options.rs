@@ -54,7 +54,7 @@ pub(super) fn remember_cli_report(rt: &Runtime, profile: &ProfileId, e: &Event) 
     }
 }
 
-/// The chat's launch options (spec §4); `None` leaves the CLI's default.
+/// The chat's launch options; `None` leaves the CLI's default.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatOptions {
@@ -71,14 +71,14 @@ pub struct ChatOptions {
     /// `foldersChanged` event) and shrinks through `session_remove_folder`.
     #[serde(default)]
     pub add_dirs: Option<Vec<String>>,
-    /// The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+    /// The chat's extension choices, written
     /// into every launch's generated settings; changed only through
     /// `session_extensions_choose` (`None`: none).
     #[serde(default)]
     pub extensions: Option<monolith_core::ExtensionChoices>,
 }
 
-/// The effort settings of a chat, always both (spec §4 `session_apply_settings`).
+/// The effort settings of a chat, always both (`session_apply_settings`).
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSettings {
@@ -94,7 +94,7 @@ pub struct EffectiveView {
     pub effort: Option<String>,
     /// Ultracode is on (asked for and available).
     pub ultracode: Option<bool>,
-    /// The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8).
+    /// The running model has Ultracode; `Some(false)`: a request for it stays off.
     pub ultracode_available: Option<bool>,
 }
 
@@ -142,7 +142,7 @@ pub struct ApplyResult {
     /// "now" (the running process took it) or "nextStart".
     pub applied: String,
     /// The chat's stored options after the call ([`keep_change`]): what the chips show
-    /// for the next start (CU-15).
+    /// for the next start.
     pub options: ChatOptions,
 }
 
@@ -163,8 +163,8 @@ pub(crate) fn save_options(rt: &Runtime, id: &SessionId, o: &ChatOptions) {
     }
 }
 
-/// Keeps one change of a chat's options where it is in effect or will be at the next start
-/// (W2-07a, ux-audit P1-4): the running process took it (`now`), or no process runs (the
+/// Keeps one change of a chat's options where it is in effect or will be at the next start:
+/// the running process took it (`now`), or no process runs (the
 /// next start passes it). A running chat whose process did not take it in time keeps its
 /// stored options, so they never claim what the CLI does not run. Returns the stored
 /// options after the call.
@@ -183,13 +183,13 @@ pub(super) fn keep_change(
     o
 }
 
-/// The stored options of a stored chat (CU-15): what its next start or resume uses.
+/// The stored options of a stored chat: what its next start or resume uses.
 fn stored_options(rt: &Runtime, id: &SessionId) -> Result<ChatOptions, CommandError> {
     rt.db()?.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
     Ok(load_options(rt, id))
 }
 
-/// The chat's stored options (CU-15): the chips show them when the chat opens, before its
+/// The chat's stored options: the chips show them when the chat opens, before its
 /// replay ends and after an app restart. A read; nothing reaches a CLI.
 #[tauri::command]
 #[specta::specta]
@@ -216,7 +216,7 @@ pub async fn session_set_model(
 }
 
 /// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
-/// `bypassPermissions` for a chat the user opted in, ADR 0011): a control request while its
+/// `bypassPermissions` for a chat the user opted in): a control request while its
 /// process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
 /// the running CLI does not take it (`auto` on a model without it, bypass under a policy
 /// Monolith cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
@@ -231,7 +231,7 @@ pub async fn session_set_permission_mode(
     let rt = Arc::clone(&rt);
     let live = open_or_reopen(&rt, &session_id).await?;
     let applied = live.chat.set_permission_mode(&mode).await.map_err(CommandError::from_core)?;
-    // A Bypass pick that waits for the restart at the next message (W3-03: the running
+    // A Bypass pick that waits for the restart at the next message (the running
     // process was launched without the opt-in's flag) is the pick the next start uses.
     let waits_for_restart = mode == monolith_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
     let running = live.chat.is_running() && !waits_for_restart;
@@ -239,7 +239,7 @@ pub async fn session_set_permission_mode(
     Ok(ApplyResult { applied: applied.as_str().to_string(), options })
 }
 
-/// The effort level and the Ultracode switch, always both (spec §4): an
+/// The effort level and the Ultracode switch, always both: an
 /// `apply_flag_settings` control request while the chat's process runs (then
 /// `get_settings` for what the CLI applies), otherwise from the next start (`--effort`).
 /// Refused (`settingsRefused`) when the running CLI does not take it.
@@ -346,8 +346,8 @@ mod tests {
         assert_eq!(marker.payload["lastSeq"], 7);
     }
 
-    /// W2-07a: a change is stored where it runs now or applies at the next start, and
-    /// `session_options` reads back what the next start uses (CU-15, after an app restart).
+    /// A change is stored where it runs now or applies at the next start, and
+    /// `session_options` reads back what the next start uses (after an app restart).
     #[test]
     fn options_are_kept_only_where_they_apply_and_read_back_for_a_stored_chat() {
         use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus};
@@ -416,7 +416,7 @@ mod tests {
     }
 
     /// The profile's CLI report: kept from a stored init, handed to the adapter before the
-    /// profile's next chat runs (W2-04: gating before the first init, the version notice).
+    /// profile's next chat runs (gating before the first init, the version notice).
     #[test]
     fn a_profiles_cli_report_is_kept_and_seeded() {
         let tmp = tempfile::tempdir().unwrap();

@@ -1,6 +1,6 @@
-// W3-12: the branch itself, on the dialog's button: one runtime call; the first message only
+// The branch itself, on the dialog's button: one runtime call; the first message only
 // when the user typed one, on the same click; the trust gate continues exactly this branch; a
-// refusal sends nothing. No account is part of any request (C5).
+// refusal sends nothing. No account is part of any request (hard constraint 5).
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Runtime } from '$lib/runtime/ports';
@@ -46,7 +46,7 @@ const request = (text = '', fromItem: string | null = null) => ({
   text,
 });
 
-describe('Branch chat (W3-12)', () => {
+describe('Branch chat', () => {
   it('starts the branch in one call and sends nothing without a typed message', async () => {
     const { store, sessions, reloads } = setup();
     const opened: string[] = [];
@@ -113,7 +113,7 @@ describe('Branch chat (W3-12)', () => {
     expect(sessions.branch).toHaveBeenCalledTimes(1);
   });
 
-  it('a branch never starts in Bypass (D2)', () => {
+  it('a branch never starts in Bypass', () => {
     const o = {
       model: 'opus',
       permissionMode: 'bypassPermissions' as const,

@@ -1,4 +1,4 @@
-// The Files panel by keys alone (files-editor.md 2.1, 2.2): the tree and the results are windowed,
+// The Files panel by keys alone: the tree and the results are windowed,
 // and the row that has the focus is always there, however far the keys walk.
 
 import { afterEach, describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-// A document in a viewer frame as its tab sees it (W4-01): opened once, replayed when the tab
+// A document in a viewer frame as its tab sees it: opened once, replayed when the tab
 // shows again, opened again when the tab hid mid-read, and given up when a frame is silent.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -1,4 +1,4 @@
-//! Turns the API refuses (CH-1): `limit-hit` (the five-hour window), `limit-hit-weekly` (the
+//! Turns the API refuses: `limit-hit` (the five-hour window), `limit-hit-weekly` (the
 //! weekly window), `auth-error` and `overloaded`. The CLI says it in a message of its own (model
 //! `<synthetic>`, no usage, flagged with `error`), then the turn ends with a `success` result that
 //! `is_error`. The scenarios the prompt names besides run first.
@@ -11,7 +11,7 @@ use crate::chat::{Chat, emit};
 impl Chat {
     /// The failure a word of the prompt names.
     // shape: pages/errors.md and hooks.md (`StopFailure` `error` values); `<synthetic>` and the zero
-    // usage as in V1's own texts; the sentences are the fake's.
+    // usage as in the real CLI's own texts; the sentences are the fake's.
     pub(in crate::chat) fn api_failure(&mut self, lower: &str) -> Option<ApiError> {
         let (code, status, text) = if lower.contains("limit-hit") {
             let weekly = lower.contains("limit-hit-weekly");

@@ -1,7 +1,6 @@
 //! Structured print mode: `-p --input-format stream-json --output-format stream-json`, the
-//! transport of Monolith chats (ADR 0008). By default the frames follow what Claude Code
-//! 2.1.330 sends (docs/research/discovery-2026-11-22/protocol.md §1, its rows F1-F11, and
-//! the Agent SDK reference it cites); the fake's earlier shapes stay behind knobs.
+//! transport of Monolith chats. By default the frames follow what Claude Code
+//! 2.1.330 sends (and the Agent SDK reference); the fake's earlier shapes stay behind knobs.
 //!
 //! - **Long-lived.** stdin is read on its own thread; one turn runs per `user` line, more
 //!   lines queue; control requests are answered while a turn runs. End of input finishes
@@ -49,7 +48,7 @@
 //!   state), `skills` (with the launch folder's `.claude/skills/<name>/SKILL.md` names),
 //!   `terminal_slash_commands`; `FAKE_CLAUDE_EXTENSIONS=rich` adds skills, plugins, a
 //!   `plugin_errors` entry, agents, commands and an output style to init and `initialize`.
-//! - **Extension choices** (W3-02b, `extensions.rs`). The `--settings` keys
+//! - **Extension choices** (`extensions.rs`). The `--settings` keys
 //!   `enabledPlugins` (an install that is off takes its skills, agents, commands, output
 //!   styles and `plugin:<name>:...` MCP servers with it; `lint-kit@market: true` loads
 //!   lint-kit; `true` for an id not installed logs `plugin_fetch`), `skillOverrides`
@@ -542,7 +541,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     {
         log("not_simulated", json!({ "flag": "--permission-prompt-tool", "value": tool }));
     }
-    // 2.1.330 writes the transcript with the first user message (BT-07; append creates it).
+    // 2.1.330 writes the transcript with the first user message (append creates it).
     if c.legacy.transcript {
         c.s.transcript.touch();
     }
@@ -554,7 +553,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     c.empty_result =
         c.s.source == "resume" && var("FAKE_CLAUDE_RESUME_EMPTY_RESULT").as_deref().map(str::trim) == Some("1");
     if c.empty_result {
-        // V1 (b4-fork:2): the task the last process left, before the `initialize` reply.
+        // 2.1.331 (b4-fork:2): the task the last process left, before the `initialize` reply.
         c.system(json!({ "subtype": "task_notification", "task_id": "bash_old", "tool_use_id": "toolu_old", "status": "stopped",
             "output_file": "", "summary": "Background shell command didn't finish before the previous session ended" }));
     }
@@ -588,7 +587,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         }
     }
     // A CLI finishing background work outlives its input: for as long as a background shell
-    // runs (V1, d2-stdin-closed), and `FAKE_CLAUDE_EOF_LINGER_MS`.
+    // runs (d2-stdin-closed), and `FAKE_CLAUDE_EOF_LINGER_MS`.
     let shells = c.live_tasks.iter().filter(|t| t["task_type"] == "local_bash").count();
     let linger = scenarios::eof_linger(shells);
     if !linger.is_zero() {
@@ -619,7 +618,7 @@ impl Chat {
         log("stdin", json!({ "type": kind, "subtype": subtype, "in_turn": self.in_turn }));
         match kind.as_str() {
             "user" => {
-                // `priority: "now"` with the human origin (W3-08 Send now): the fake interrupts
+                // `priority: "now"` with the human origin (Send now): the fake interrupts
                 // the running turn and reads the message next, or with FAKE_CLAUDE_SEND_NOW=fold
                 // reads it in the running turn, as the real CLI may after moving work to the
                 // background (TS:1809-1813).
@@ -659,7 +658,7 @@ impl Chat {
                 } else {
                     self.queue.push_back(v);
                 }
-                // V1: an idle process turns `running` and reports the message `queued` before
+                // An idle process turns `running` and reports the message `queued` before
                 // its turn starts; a message sent during a turn is queued at once.
                 if let Some(uuid) = message_uuid {
                     if !self.in_turn {
@@ -729,7 +728,7 @@ impl Chat {
     }
 
     /// `system/session_state_changed` (only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`,
-    /// TS:5932-5958): sent when the state changes (V1).
+    /// TS:5932-5958): sent when the state changes.
     fn session_state(&mut self, state: &str) {
         if self.last_state == state {
             return;
@@ -743,7 +742,7 @@ impl Chat {
     }
 
     /// `command_lifecycle` for a uuid-stamped user message, when init offers
-    /// `msg_lifecycle_v1` (V1, fixtures/claude/2.1.331/stream/b1-main.ndjson): `command_uuid`
+    /// `msg_lifecycle_v1` (fixtures/claude/2.1.331/stream/b1-main.ndjson): `command_uuid`
     /// is the message's uuid, and the states are `queued` (when it arrives), `started` (its
     /// turn begins), `completed` (after its turn's result) or `cancelled` (its turn was
     /// interrupted, or Stop dropped it from the queue). The real CLI folds a `priority: next`

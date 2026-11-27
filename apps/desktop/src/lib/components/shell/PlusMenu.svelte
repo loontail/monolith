@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The + after the last tab (shell.md 2.4): it opens a file, a project's Git or an empty browser
+  // The + after the last tab: it opens a file, a project's Git or an empty browser
   // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead.
   import { Button, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
   import { File, Folder, Git, Globe, Plus } from '$lib/components/ui/icons';
@@ -49,13 +49,13 @@
     browser.newTab();
   }
 
-  /** A kept tab; an HTML file is a page, offline (files-editor.md 2.4). */
+  /** A kept tab; an HTML file is a page, offline. */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
     openFile(target, null, { keep: true, line, background });
   }
 
-  /** An unsaved new file, with the caret in its one empty line (files-editor.md 2.13). */
+  /** An unsaved new file, with the caret in its one empty line. */
   function newFile(name: string): void {
     ui.closePlus();
     if (projectId !== null) editorFocus.request(layout.openUntitled(projectId, name).id);

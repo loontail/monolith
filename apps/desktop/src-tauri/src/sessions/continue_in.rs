@@ -1,5 +1,5 @@
-//! Continue in another account (docs/design/redesign/accounts-settings.md 2.10-2.12, 6.6; ADR
-//! 0033): a chat goes on in another account of the same provider in place, the same row, title,
+//! Continue in another account:
+//! a chat goes on in another account of the same provider in place, the same row, title,
 //! tabs, draft, worktree and events.
 //!
 //! - `session_continue_preview(sessionId, target)` (a read): whether the move may happen and what
@@ -14,8 +14,8 @@
 //! - `session_continue_undo(sessionId)`: back, while no message followed (and for a move the CLI
 //!   refused); the copy, the pictures, the options, the account and its conversations as they
 //!   were, with `accountMoveUndone`.
-//! - A move the CLI refuses at its first launch (its init kept the source's id, 6.6.5) is undone
-//!   at once (plan R11); the failed turn's line offers the hand-off to that account.
+//! - A move the CLI refuses at its first launch (its init kept the source's id) is undone
+//!   at once; the failed turn's line offers the hand-off to that account.
 //! - A crash record (`move.pending.<session>`) is written before each step and names what will be
 //!   or was done (the files a copy is about to write among it); the start of the next run finishes
 //!   or undoes what it finds. What was copied stays in `move.staged.<session>` until the chat is
@@ -25,7 +25,7 @@
 //!   from the record, which the next start replays when a run dies in between. A move whose source
 //!   account was removed cannot be taken back: the chat goes on where it is, its copy with it.
 //!
-//! The organization gate (A5, `accounts.continueTo`): chats of an organization's account continue
+//! The organization gate (`accounts.continueTo`): chats of an organization's account continue
 //! only in the accounts switched on for it, here and for hand-offs. Nothing here picks, offers or
 //! orders an account (hard constraint 5): the user names the target.
 
@@ -41,7 +41,7 @@ use super::*;
 use crate::profiles::{SignInState, view_of};
 
 // ---------------------------------------------------------------------------------------
-// The organization gate (A5)
+// The organization gate
 // ---------------------------------------------------------------------------------------
 
 /// `{ "<from>": ["<to>", …] }`: where chats of an organization's account may continue.
@@ -72,7 +72,7 @@ pub(crate) fn continue_to(rt: &Runtime, from: &ProfileId) -> Vec<ProfileId> {
     continue_rules(rt).remove(from).unwrap_or_default()
 }
 
-/// Whether chats of `from` may go on in `to` (A5: an organization's account only where the user
+/// Whether chats of `from` may go on in `to` (an organization's account only where the user
 /// switched it on; an unknown plan counts as personal for the gate). A chat that goes on in its
 /// own account (the summary of a conversation the CLI no longer has) stays in it: no gate.
 pub(crate) fn continue_allowed(rt: &Runtime, from: &ProfileId, to: &ProfileId) -> bool {
@@ -162,7 +162,7 @@ pub async fn account_continue_set(
 // The crash record and the copies
 // ---------------------------------------------------------------------------------------
 
-/// What a move under way has done, written before each step (6.6.3 step 7).
+/// What a move under way has done, written before each step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MoveRecord {
@@ -232,7 +232,7 @@ fn config_of(rt: &Runtime, id: &ProfileId) -> Option<PathBuf> {
     get_profile(rt, id).ok().and_then(|p| rt.adapter.account_config_dir(&p))
 }
 
-/// A deleted chat takes its copies and its record (6.6.4).
+/// A deleted chat takes its copies and its record.
 pub(crate) fn forget_chat(rt: &Runtime, id: &SessionId) {
     let mut copies = load_copies(rt, id);
     if let Some(record) = load_record(rt, id) {
@@ -363,7 +363,7 @@ fn put_back(rt: &Runtime, id: &SessionId, record: &MoveRecord) {
     }
 }
 
-/// What the chat starts with in `to` (6.6.3 step 9): a model the target does not offer goes
+/// What the chat starts with in `to`: a model the target does not offer goes
 /// (when its catalog is known), Bypass and Auto that the target's policy refuses go to Ask first,
 /// the extension choices of the other account go; folders, effort and Ultracode stay.
 fn options_for(
@@ -418,7 +418,7 @@ pub enum ContinueKind {
     Summary,
 }
 
-/// The lines of the dialog that apply (2.11).
+/// The lines of the dialog that apply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ContinueWarning {
@@ -436,7 +436,7 @@ pub enum ContinueWarning {
     SameSignIn,
 }
 
-/// Why it cannot happen now, with the refusal's code (6.6.6).
+/// Why it cannot happen now, with the refusal's code.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinueBlock {
@@ -491,7 +491,7 @@ struct Pair {
     worktree: Option<Worktree>,
 }
 
-/// Where a continue starts (6.6.3 step 5).
+/// Where a continue starts.
 enum Start {
     /// From `p.from`; `undo`: the chat's pending move is taken back first, on the same click, so
     /// the chat continues from that move's source account.
@@ -579,7 +579,7 @@ fn check_target(rt: &Runtime, p: &Pair) -> Result<monolith_core::PolicyView, Com
     Ok(policy)
 }
 
-/// The source is quiet (6.6.3 step 3): no turn, card, launch, queued message, background task,
+/// The source is quiet: no turn, card, launch, queued message, background task,
 /// schedule, and no other process holds its conversation.
 fn check_quiet(rt: &Runtime, session: &Session, live: Option<&Arc<LiveSession>>) -> Result<(), CommandError> {
     if let Some(live) = live {
@@ -609,7 +609,7 @@ fn has_prompt(rt: &Runtime, id: &SessionId) -> Result<bool, CommandError> {
     Ok(rt.db()?.latest_of_kind(id, &EventKind::UserPrompt)?.is_some())
 }
 
-/// The conversation the move forks (6.6.3 step 6): the open chat's own, else the newest one of
+/// The conversation the move forks: the open chat's own, else the newest one of
 /// the source account Monolith may resume, else a pending branch's parent; `None` when nothing
 /// has been said. Refused: `noTranscript`, `ambiguousTranscript`.
 fn source_of(rt: &Runtime, p: &Pair, live: Option<String>) -> Result<Option<String>, CommandError> {
@@ -645,7 +645,7 @@ fn source_of(rt: &Runtime, p: &Pair, live: Option<String>) -> Result<Option<Stri
     Ok(None)
 }
 
-/// The lines about plans, organizations and sign-ins (A6: an unknown plan is an organization's for
+/// The lines about plans, organizations and sign-ins (an unknown plan is an organization's for
 /// these lines).
 fn plan_lines(rt: &Runtime, p: &Pair) -> Vec<ContinueWarning> {
     let same = match (&p.from.identity_pin, &p.to.identity_pin) {
@@ -761,7 +761,7 @@ fn preview(
     })
 }
 
-/// What the dialog's Continue may do (blocking): the checks of steps 1-4 on the row as it is,
+/// What the dialog's Continue may do (blocking): the checks on the row as it is,
 /// with `token` against what the preview saw.
 enum Checked {
     Back,
@@ -847,7 +847,7 @@ fn account_ref(profile: &Profile) -> serde_json::Value {
     serde_json::json!({ "id": profile.id, "name": profile.label })
 }
 
-/// Steps 7-10 of 6.6.3 for a quiet, closed chat (blocking), on the user's click `by`. A failure
+/// The move's steps for a quiet, closed chat (blocking), on the user's click `by`. A failure
 /// undoes what was done, in reverse order, and is `stageFailed` (or the copy's own code).
 fn do_move(
     rt: &Runtime,
@@ -887,7 +887,7 @@ fn do_move(
         put_back(rt, &id, record);
         e
     };
-    // The copy (step 7): what it writes is in the record before its first file is.
+    // The copy: what it writes is in the record before its first file is.
     if let Some(conversation) = &source {
         let (Some(src), Some(dst)) = (rt.adapter.account_config_dir(&p.from), rt.adapter.account_config_dir(&p.to))
         else {
@@ -908,7 +908,7 @@ fn do_move(
             return Err(fail(&record, e));
         }
     }
-    // The pictures (step 8), recorded before they move.
+    // The pictures, recorded before they move.
     match pictures_of(rt, &id, &p.from.id, &p.to.id) {
         Err(e) => return Err(fail(&record, e)),
         Ok(None) => {}
@@ -922,13 +922,13 @@ fn do_move(
             }
         }
     }
-    // The options (step 9): never a bypass opt-in in another account (ADR 0011).
+    // The options: never a bypass opt-in in another account.
     let (moved, dropped) = options_for(&options, catalog_of(rt, &p.to.id).as_ref(), policy);
     save_options(rt, &id, &moved);
     if bypass && let Err(e) = super::bypass::forget_bypass(rt, &id) {
         return Err(fail(&record, e));
     }
-    // The row and its event (step 10), in one transaction.
+    // The row and its event, in one transaction.
     let mut session = p.session.clone();
     session.move_account(Moving {
         to: p.to.id.clone(),
@@ -983,8 +983,8 @@ pub(crate) fn stage_refusal(e: &StageError) -> CommandError {
     }
 }
 
-/// "Continue" in the dialog (6.6.3): the chat goes on in `target`, in place. Nothing is launched
-/// and nothing reaches a CLI; the user's next message does. Refusals: 6.6.6.
+/// "Continue" in the dialog: the chat goes on in `target`, in place. Nothing is launched
+/// and nothing reaches a CLI; the user's next message does.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_continue(
@@ -1022,9 +1022,9 @@ pub async fn session_continue(
             .map_err(CommandError::join)?
         }
     };
-    // The checks before anything changes (steps 1-4), against what the preview saw.
+    // The checks before anything changes, against what the preview saw.
     let mut checked = check(Some(token)).await?;
-    // A pending move is taken back first, on the same click (step 5); then the checks again on
+    // A pending move is taken back first, on the same click; then the checks again on
     // the row as it is now.
     if matches!(checked, Checked::Back | Checked::Move { undo: true, .. }) {
         if let Some(live) = rt.sessions.find(&session_id)
@@ -1043,7 +1043,7 @@ pub async fn session_continue(
         return Err(refused("continueStale", "something changed; check again"));
     };
     let live = rt.sessions.find(&session_id);
-    // The source's process ends (step 6); one that does not end in time keeps the chat here.
+    // The source's process ends; one that does not end in time keeps the chat here.
     if let Some(live) = &live
         && live.chat.is_running()
         && (!live.chat.close_idle(&by).await || !live.wait_exited(rt.adapter.config().session.close_wait()).await)
@@ -1067,11 +1067,11 @@ pub async fn session_continue(
 enum Undo {
     /// The user's Undo, or a new continue: a pending move no message followed, or a failed one.
     Pending,
-    /// The CLI refused the move at its first launch (R11).
+    /// The CLI refused the move at its first launch.
     Refused,
 }
 
-/// Takes the chat's last move back (6.6.4; blocking part), all or nothing: everything is checked
+/// Takes the chat's last move back (blocking part), all or nothing: everything is checked
 /// first; the pictures go back (refused while one is open: `picturesOpen`), then the row with its
 /// event in one transaction, then the rest from the record (replayed by the next start when the
 /// run dies before). Refused: `cannotUndo`, also when the account it came from was removed.
@@ -1207,7 +1207,7 @@ pub(super) fn note_move_event(
     Ok(failed)
 }
 
-/// The CLI refused the move at its first launch (6.6.5, R11): once its process has ended, the
+/// The CLI refused the move at its first launch: once its process has ended, the
 /// move is taken back, so the chat goes on where it was; the failed turn's line offers the
 /// hand-off.
 pub(super) fn undo_refused(rt: &Arc<Runtime>, id: &SessionId) {
@@ -1265,7 +1265,7 @@ pub(super) fn ensure_staged(rt: &Runtime, by: &UserAction, id: &SessionId) -> Re
 // The next start after a crash
 // ---------------------------------------------------------------------------------------
 
-/// Each record a run left (6.6.4): a row still in `from` had its move cut short, or its undo after
+/// Each record a run left: a row still in `from` had its move cut short, or its undo after
 /// the row went back (the pictures, the copy or what a copy cut short left, the options and the
 /// opt-in go back); a row in `to` whose move the CLI took keeps its copy with the chat; a row in
 /// `to` still pending or refused keeps its record.
@@ -1487,7 +1487,7 @@ mod tests {
         assert_eq!(view_of(rt, &w.work.id).unwrap().continue_to, vec![w.personal.id.clone()]);
         assert!(set_rule(rt, &w.work.id, &w.personal.id, false).unwrap().is_empty());
         assert!(!continue_allowed(rt, &w.work.id, &w.personal.id));
-        // An unknown plan is no organization's for the gate (A6).
+        // An unknown plan is no organization's for the gate.
         let mut unknown = w.personal.clone();
         unknown.id = ProfileId::new("unkn0001");
         rt.db().unwrap().upsert_profile(&unknown).unwrap();
@@ -1681,7 +1681,7 @@ mod tests {
             let canary = p.home_dir.as_ref().unwrap().join(".credentials.json");
             assert_eq!(std::fs::read_to_string(canary).unwrap(), CANARY);
         }
-        // The old conversation is never resumed in the new account (S1).
+        // The old conversation is never resumed in the new account.
         let target = get_profile(&w.rt, &w.personal.id).unwrap();
         assert!(!w.rt.adapter.is_resumable(&moved, &target, V1), "the copy is forked only");
         assert_eq!(w.rt.adapter.resume_target(&moved, &target).as_deref(), moved.assigned_vendor());
@@ -1732,7 +1732,7 @@ mod tests {
     }
 
     /// The opt-in is the chat's in one account: one given after the move stays there when the move
-    /// is taken back (ADR 0011).
+    /// is taken back.
     #[test]
     fn an_undo_puts_back_exactly_the_opt_in_the_chat_had() {
         let w = world();

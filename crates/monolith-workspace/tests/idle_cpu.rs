@@ -1,4 +1,4 @@
-//! Idle CPU with three watched roots is about 0 (roadmap W3-06a; spike-ide 4.8, 26). Its
+//! Idle CPU with three watched roots is about 0. Its
 //! own test binary, so no other test runs in the process while it measures.
 
 #![cfg(windows)]

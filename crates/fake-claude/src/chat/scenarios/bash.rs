@@ -4,7 +4,7 @@
 //! needs approval and its input carries a bidi control. `interact`: it needs approval with
 //! `requires_user_interaction: true` (no mode answers it). `touchfile`: a command that changes
 //! a file of the project, `touchbeside` one in the folder beside it; both ask with the real
-//! suggestions for such a command (V1, b1-main:96): the exact rule, the folder, accept edits.
+//! suggestions for such a command (b1-main:96): the exact rule, the folder, accept edits.
 
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ impl Chat {
         let decision = match asks {
             _ if settings == Some("deny") => Decision::Deny("Permission to use Bash has been denied.".into()),
             Some(mut ask) => {
-                // V1 (b3-background:20): a command without file changes suggests its rule only.
+                // 2.1.331 (b3-background:20): a command without file changes suggests its rule only.
                 ask.description = Some(description.into());
                 let rule = json!([{ "toolName": "Bash", "ruleContent": "echo fake-claude" }]);
                 let mut suggestions = vec![

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Whose sign-ins the tab uses (docs/design/redesign/browser.md 0.1, 2.4): the browser profiles, then
+  // Whose sign-ins the tab uses: the browser profiles, then
   // Private, then the way to manage them. A pick is not confirmed: the page opens again at its address
   // as that profile; on a blank tab the address takes the focus. The chip looks the same in every
-  // state: nothing in it, and nothing in an error or a limit, offers another account (C5).
+  // state: nothing in it, and nothing in an error or a limit, offers another account (hard constraint 5).
   import { identityKey, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { BrowserProfileMark, Button, fullText, Menu, Tip } from '$lib/components/ui';
@@ -40,7 +40,7 @@
     {#snippet child({ props })}
       <Tip text={t('browser.bar.identity')} side="top">
         {#snippet children({ props: tip })}
-          <!-- Open, it keeps the look it has at rest (webp, browser.md 2.1). -->
+          <!-- Open, it keeps the look it has at rest. -->
           <Button
             {...props}
             {...tip}

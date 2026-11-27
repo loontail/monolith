@@ -18,7 +18,7 @@ fn short(v: &Value, key: &str, max: usize) -> Option<String> {
 }
 
 /// Drops ANSI escape sequences (CSI `ESC [ … final`, OSC `ESC ] … BEL | ESC \`, and two-byte
-/// `ESC x`): the CLI's reasons may carry its terminal colours (protocol.md §1.6).
+/// `ESC x`): the CLI's reasons may carry its terminal colours.
 fn strip_ansi(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -59,7 +59,7 @@ fn strip_ansi(text: &str) -> String {
 }
 
 /// Hidden characters (the [`clean_text`] set) shown as `⟨U+202E⟩` instead of removed, so the
-/// reason the user reads is the reason the CLI gave (W2-05; W2-06's `visibleText` in the UI
+/// reason the user reads is the reason the CLI gave (the UI's `visibleText`
 /// uses the same set). The flag says whether any was there.
 fn shown_text(text: &str) -> (String, bool) {
     let mut found = false;
@@ -146,7 +146,7 @@ impl StreamMapper {
             "model_refusal_fallback" | "model_refusal_no_fallback" => self.refusal(v, sub, ts, out),
             "session_writes_lost" => {
                 // The disk is full (or over quota): transcript lines are lost, so a later
-                // resume misses part of the conversation (P13).
+                // resume misses part of the conversation.
                 let code = short(v, "error_code", 32);
                 let lost = v.get("lost").and_then(Value::as_array).map_or(0, Vec::len);
                 let message = format!(
@@ -199,7 +199,7 @@ impl StreamMapper {
         }
     }
 
-    /// `system/elicitation_complete {mcp_server_name, elicitation_id}` (W3-07; sdk.d.ts:5706):
+    /// `system/elicitation_complete {mcp_server_name, elicitation_id}` (sdk.d.ts:5706):
     /// the server confirmed a URL-mode elicitation. A stored `elicitationCompleted` (an
     /// answered card shows it as confirmed) and the signal that closes an open card.
     fn elicitation_complete(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -214,7 +214,7 @@ impl StreamMapper {
         out.signals.push(Signal::ElicitationComplete { server, elicitation_id: id });
     }
 
-    /// `system/status`: compaction (and its failure, P26), an API request in flight
+    /// `system/status`: compaction (and its failure), an API request in flight
     /// (`requesting`, a transient that keeps the chat working), and the reported mode (a
     /// stored `permissionModeChanged` only when it changed).
     fn status(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -254,7 +254,7 @@ impl StreamMapper {
     /// `system/permission_denied` (`tool_name`, `tool_use_id`, `agent_id`,
     /// `decision_reason_type`, `decision_reason`, `message`; TS:2297-2317): a call the CLI
     /// denied without asking (auto mode's classifier, a rule, the mode, a hook). Its own
-    /// event kind since W2-05 (before: `other` `permissionDenied`, whose `reason` held the
+    /// event kind (before: `other` `permissionDenied`, whose `reason` held the
     /// type); the texts are cut and their hidden characters shown, the type is a short code.
     fn permission_denied(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let (reason, hidden_reason) = denial_text(v, "decision_reason", MAX_DENIAL_BYTES);
@@ -279,7 +279,7 @@ impl StreamMapper {
     }
 
     /// `system/informational` (`content`, `level`, `tag`, `tool_use_id`,
-    /// `prevent_continuation`). `settings_not_in_effect` also signals the session (G13);
+    /// `prevent_continuation`). `settings_not_in_effect` also signals the session;
     /// auto mode's classifier-charges notice gets `code: "classifierCharges"`, so the chat
     /// shows it once.
     fn informational(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -304,7 +304,7 @@ impl StreamMapper {
         }
     }
 
-    /// `system/notification` (`key`, `text`, `priority`, `color`, `timeout_ms`; P12): the
+    /// `system/notification` (`key`, `text`, `priority`, `color`, `timeout_ms`): the
     /// text, its priority as a level, and the key; the same text again under its key is not
     /// stored twice in one process.
     fn notification(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -341,7 +341,7 @@ impl StreamMapper {
     }
 
     /// `system/model_refusal_fallback` (the model refused; the CLI retried on a fallback
-    /// model and withdrew the refused output) and `system/model_refusal_no_fallback` (P13):
+    /// model and withdrew the refused output) and `system/model_refusal_no_fallback`:
     /// a `modelRefusal` notice, and `messagesRetracted` for the withdrawn items.
     fn refusal(&mut self, v: &Value, sub: &str, ts: Timestamp, out: &mut Mapped) {
         let fallback = sub == "model_refusal_fallback";
@@ -372,7 +372,7 @@ mod tests {
     use crate::stream::tests::{kinds, mapper};
     use crate::stream::*;
 
-    /// W3-07: a confirmed URL-mode elicitation is stored and signalled; a frame without its
+    /// A confirmed URL-mode elicitation is stored and signalled; a frame without its
     /// ids is dropped.
     #[test]
     fn elicitation_complete_is_stored_and_signalled() {
@@ -416,7 +416,7 @@ mod tests {
         assert!(m.abandon(Timestamp(7), "x").is_empty());
     }
 
-    /// P12: `system/notification {key, text, priority, color, timeout_ms}` (DTS:6053-6063).
+    /// `system/notification {key, text, priority, color, timeout_ms}` (DTS:6053-6063).
     #[test]
     fn notifications_carry_their_text_priority_and_key() {
         let mut m = mapper();
@@ -444,7 +444,7 @@ mod tests {
         assert!(i.signals.is_empty());
     }
 
-    /// G13: `system/informational` with `tag: settings_not_in_effect` (protocol.md §1.4).
+    /// `system/informational` with `tag: settings_not_in_effect`.
     #[test]
     fn settings_not_in_effect_signals_the_session() {
         let mut m = mapper();
@@ -458,9 +458,9 @@ mod tests {
         );
     }
 
-    /// P13: `model_refusal_fallback {original_model, fallback_model, scope,
+    /// `model_refusal_fallback {original_model, fallback_model, scope,
     /// retracted_message_uuids, refused_user_message_uuid, content}`, `model_refusal_no_fallback`
-    /// and `session_writes_lost {error_code, lost, transcript_session_ids}` (protocol.md §1.4).
+    /// and `session_writes_lost {error_code, lost, transcript_session_ids}`.
     #[test]
     fn refusal_fallbacks_and_lost_writes_are_mapped() {
         let mut m = mapper();
@@ -490,7 +490,7 @@ mod tests {
         assert!(lost.events[0].payload["message"].as_str().unwrap().contains("2 entries"));
     }
 
-    /// W2-05: `system/permission_denied {tool_name, tool_use_id, agent_id?,
+    /// `system/permission_denied {tool_name, tool_use_id, agent_id?,
     /// decision_reason_type?, decision_reason?, message}` (TS:2297-2317).
     #[test]
     fn denials_without_a_card_get_their_own_event() {
@@ -535,7 +535,7 @@ mod tests {
         assert!(bare.events[0].item_id.is_none());
     }
 
-    /// ux-patterns §3 item 1: auto mode's classifier-charges notice, a `system` warning in
+    /// Auto mode's classifier-charges notice, a `system` warning in
     /// stream-json (`docs:auto-mode-classifier-billing`).
     #[test]
     fn the_classifier_charges_notice_has_its_code() {
@@ -558,8 +558,8 @@ mod tests {
         assert_eq!(super::strip_ansi("a\u{1b}]0;title\u{7}b\u{1b}=c\u{1b}]8;;x\u{1b}\\d\u{1b}"), "abcd");
     }
 
-    /// P26: `system/status {status: "requesting" | "compacting" | null, compact_result,
-    /// compact_error, permissionMode}` (protocol.md §1.4).
+    /// `system/status {status: "requesting" | "compacting" | null, compact_result,
+    /// compact_error, permissionMode}`.
     #[test]
     fn requests_failed_compactions_and_mode_changes() {
         let mut m = mapper();

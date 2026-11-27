@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A server's request for input (docs/design/redesign/chat.md 2.18): its title, its message as plain
+  // A server's request for input: its title, its message as plain
   // text, its form in the server's order, Submit and Decline. In address mode the address stands in
   // full and Open hands it to the link dialog (never opened directly): the card is answered only once
   // the user opened it there, and stays open on Cancel; the transcript then waits for the server to

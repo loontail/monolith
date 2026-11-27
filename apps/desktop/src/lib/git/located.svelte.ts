@@ -1,4 +1,4 @@
-// The repository of a file's tab (files-editor.md 2.9): found for its Diff and Blame, also in a folder
+// The repository of a file's tab: found for its Diff and Blame, also in a folder
 // outside the project's, watched with the project while the tab shows, and read again when the file
 // changed on disk.
 

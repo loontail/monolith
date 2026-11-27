@@ -41,7 +41,7 @@ const req = (extra: Partial<InteractionRequest> = {}): InteractionRequest => ({
   ...extra,
 });
 
-describe('card options (brief 8.4)', () => {
+describe('card options', () => {
   const options = [
     opt('allow-once', 'allowOnce'),
     opt('always-0', 'allowAlways', 'localSettings'),

@@ -1,4 +1,4 @@
-// "Sign in" of the Git area (docs/design/redesign/git.md 2.9, 2.12, 6.11): GP's Connect dialog for the
+// "Sign in" of the Git area: the Git profiles' Connect dialog for the
 // repository's profile, with the host of the remote it is about filled in. It only opens the dialog;
 // what was refused is the user's to start again.
 
@@ -43,7 +43,7 @@ export function signIn(
   });
 }
 
-/** "Connect a host" where no host of the profile can take a new repository (2.9 Publish). */
+/** "Connect a host" where no host of the profile can take a new repository (Publish). */
 export function connectHost(repo: RepoState): void {
   gitProfiles.signIn(gitProfiles.identityOf(repo)?.profileId ?? null, {});
 }

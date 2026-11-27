@@ -1,4 +1,4 @@
-// The conversation itself (chat-structured.md 2): the user's prompts, the assistant's text
+// The conversation itself: the user's prompts, the assistant's text
 // and thinking (final blocks, live deltas and live counters), turn ends and compaction, and
 // what the CLI tells the chat besides (notices, refusals, messages Stop cancelled).
 
@@ -13,7 +13,7 @@ export interface MessageAttachment {
   kind: 'image' | 'file';
   name: string;
   mediaType: string;
-  /** The stored image (W2-09): its thumbnail shows after a restart. */
+  /** The stored image: its thumbnail shows after a restart. */
   image?: ImageRef | null;
 }
 
@@ -23,7 +23,7 @@ export interface TokenUsage extends Usage {
 }
 
 /**
- * What started a turn (`result.origin`, G13): `human`, `task-notification` (with the run of
+ * What started a turn (`result.origin`): `human`, `task-notification` (with the run of
  * the task that ended), `peer`, `channel`, `auto-continuation`, or a scheduled fire.
  */
 export interface TurnOrigin {
@@ -92,7 +92,7 @@ export type ConversationEvent =
       text: string;
       redacted: boolean;
       parent: string | null;
-      /** When the block began and how long it took (its `content_block_start`, CU-09). */
+      /** When the block began and how long it took (its `content_block_start`). */
       startedAt: number | null;
       durationMs: number | null;
     }
@@ -110,9 +110,9 @@ export type ConversationEvent =
       contextTokens: number | null;
       /** The context window of the main model (its `modelUsage` row), when known. */
       contextWindow: number | null;
-      /** Messages that wait for turns of their own (BT-09): the chat goes on working. */
+      /** Messages that wait for turns of their own: the chat goes on working. */
       queuedTurns: number;
-      /** What started it; null when the CLI did not say (W3-01a labels the others). */
+      /** What started it; null when the CLI did not say. */
       origin: TurnOrigin | null;
     }
   | {
@@ -146,7 +146,7 @@ export type ConversationEvent =
       code: string | null;
     }
   | {
-      /** The model refused; with `fallback`, another model answered instead (P13). */
+      /** The model refused; with `fallback`, another model answered instead. */
       type: 'refusal';
       fallback: boolean;
       originalModel: string | null;
@@ -154,13 +154,13 @@ export type ConversationEvent =
       message: string;
     }
   /**
-   * These queued messages were dropped (their `userPrompt` item ids): by Stop (BT-09, no
-   * `reason`), or withdrawn by the user's Take back or Send now (W3-08: the bubble goes).
+   * These queued messages were dropped (their `userPrompt` item ids): by Stop (no
+   * `reason`), or withdrawn by the user's Take back or Send now (the bubble goes).
    */
   | { type: 'cancelled'; itemIds: string[]; reason: 'takenBack' | 'sendNow' | null }
-  /** Claude reads these queued messages now (`command_lifecycle started`, E5). */
+  /** Claude reads these queued messages now (`command_lifecycle started`). */
   | { type: 'started'; itemIds: string[] }
-  /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
+  /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | {
       type: 'compaction';

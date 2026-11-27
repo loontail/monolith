@@ -1,7 +1,7 @@
-// What the parent does for a viewer frame (W4-01): it reads the file through the workspace
+// What the parent does for a viewer frame: it reads the file through the workspace
 // guard (frames never see paths), and for an HTML document it resolves the relative
 // resources the frame asks for inside the document's own root; for a 3D model, its buffers,
-// materials and textures the same way (W5-04).
+// materials and textures the same way.
 
 import type { RootInfo, ViewerStatus } from '$lib/ipc/bindings';
 import { workspace } from '$lib/workspace';

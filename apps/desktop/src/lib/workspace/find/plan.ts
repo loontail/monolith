@@ -1,4 +1,4 @@
-// What a replace in files may change (files-editor.md 2.2): every shown line of every shown file,
+// What a replace in files may change: every shown line of every shown file,
 // split between the files open in an editor (they change there, as one undoable edit) and the rest
 // (the core writes them, each only over the version the search showed). Files that are never
 // replaced here are left out and counted: guarded ones, ones that did not decode cleanly, a

@@ -1,4 +1,4 @@
-//! The browser profiles (docs/design/browser.md "Profiles"; ADR 0023): the user's list of them,
+//! The browser profiles: the user's list of them,
 //! and which one a project's pages open as. A profile is a name, a colour and a data folder of its
 //! own; it knows nothing of AI accounts and Git profiles.
 //!
@@ -177,7 +177,7 @@ impl BrowserState {
             id: new_id(),
             label,
             color: color(of_color)?,
-            // D4: off before the user says so.
+            // Off before the user says so.
             keep_data: false,
             created_at: now(),
         };

@@ -1,5 +1,5 @@
-//! The structured mode's default frames follow Claude Code 2.1.330 (protocol.md §2.2 rows
-//! F1-F11, BT-17): one test per row on the frames the built binary writes, each also
+//! The structured mode's default frames follow Claude Code 2.1.330: one test per shape on
+//! the frames the built binary writes, each also
 //! checking the knob that keeps the fake's earlier shape. The chat runs on piped stdio
 //! with a hermetic environment and a temporary `CLAUDE_CONFIG_DIR`.
 
@@ -348,7 +348,7 @@ fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests(
     assert_eq!(wrapper["pending_user_dialog_requests"], json!([]));
     let r = &wrapper["response"];
     let models = r["models"].as_array().unwrap();
-    // V1 (a1-control:2): every model has effort levels and Auto but Haiku 4.5, which has neither.
+    // 2.1.331 (a1-control:2): every model has effort levels and Auto but Haiku 4.5, which has neither.
     let full = |m: &&Value| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"] == true;
     assert_eq!(models.iter().filter(full).count(), models.len() - 1);
     assert!(models.iter().any(|m| m["displayName"] == "Haiku 4.5" && m.get("supportsEffort").is_none()));
@@ -358,9 +358,9 @@ fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests(
     assert!(r["available_output_styles"].as_array().unwrap().len() > 1);
     assert_eq!(r["output_style"], "default");
     assert_eq!(r["fast_mode_state"], "off");
-    // V1: the plan's display name.
+    // 2.1.331: the plan's display name.
     assert_eq!(r["account"]["subscriptionType"], "Claude Pro");
-    // F17 (V1, a1-control:2): no `apiKeySource` here, and 8 capabilities.
+    // 2.1.331 (a1-control:2): no `apiKeySource` here, and 8 capabilities.
     assert!(r["account"].get("apiKeySource").is_none());
     assert_eq!(r["account"]["apiProvider"], "firstParty");
     assert_eq!(r["capabilities"].as_array().unwrap().len(), 8);
@@ -402,7 +402,7 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     let ask = chat.wait("Bash ask", |v| v["type"] == "control_request");
     let r = &ask["request"];
     assert_eq!(r["tool_name"], "Bash");
-    // V1: never a `title`; `display_name` is the tool's name.
+    // 2.1.331: never a `title`; `display_name` is the tool's name.
     assert!(r.get("title").is_none());
     assert_eq!(r["display_name"], "Bash");
     assert_eq!(r["description"], "Print a test line");
@@ -434,7 +434,7 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     deny(&mut chat, &ask);
     chat.result();
 
-    // F16 (V1, b1-main:96): a command that changes a file: the exact rule, the folder, accept
+    // 2.1.331 (b1-main:96): a command that changes a file: the exact rule, the folder, accept
     // edits, the path, and no reason.
     chat.user("touchfile", None);
     let ask = chat.wait("touch", |v| v["type"] == "control_request");
@@ -446,7 +446,7 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     assert!(r.get("decision_reason").is_none());
     deny(&mut chat, &ask);
     chat.result();
-    // F17 (V1, b2-resume:21): a Read outside the folders: one session rule, no folder.
+    // 2.1.331 (b2-resume:21): a Read outside the folders: one session rule, no folder.
     chat.user("outside", None);
     let ask = chat.wait("outside", |v| v["type"] == "control_request");
     let r = &ask["request"];
@@ -713,7 +713,7 @@ fn message_delta_has_the_output_count_and_assistant_messages_the_placeholder() {
     assert!(!frames[first]["message"]["stop_reason"].is_null());
 }
 
-/// W2-04's scenarios: `notify`, `refusal`, `declined`, `diskfull`; the settings notice
+/// Scenarios: `notify`, `refusal`, `declined`, `diskfull`; the settings notice
 /// knob; "Default" in `set_model`; `--thinking-display`.
 #[test]
 fn w2_04_notices_refusals_lost_writes_and_the_settings_notice() {
@@ -774,7 +774,7 @@ fn w2_04_notices_refusals_lost_writes_and_the_settings_notice() {
     assert_eq!(frames.iter().find(|v| is(v, "system", Some("init"))).unwrap()["model"], "fake-model");
 }
 
-/// W2-05's scenarios: `autodeny` and `ruledeny` (`system/permission_denied` between the call
+/// Scenarios: `autodeny` and `ruledeny` (`system/permission_denied` between the call
 /// and its failed result, and the call in `permission_denials`), `classifier` (auto mode's
 /// classifier-charges warning), `skill` (a Skill call with `args`).
 #[test]
@@ -835,7 +835,7 @@ fn result_of<'a>(frames: &'a [Value], id: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no result for {id}"))
 }
 
-/// W3-01c: the task tools come with `CLAUDE_CODE_ENABLE_TODO_TOOLS` (the `--settings` env
+/// The task tools come with `CLAUDE_CODE_ENABLE_TODO_TOOLS` (the `--settings` env
 /// wins over the process env), and `todo` fills Claude's checklist through them.
 #[test]
 fn w3_01c_task_tools_follow_the_settings_env_and_todo_uses_them() {
@@ -896,7 +896,7 @@ fn w3_01c_task_tools_follow_the_settings_env_and_todo_uses_them() {
     assert_eq!(tool_uses(&frames).iter().filter(|b| b["name"] == "TaskCreate").count(), 3);
 }
 
-/// W3-01c: a Workflow call always asks; allowed, its `WorkflowOutput` comes at once, its
+/// A Workflow call always asks; allowed, its `WorkflowOutput` comes at once, its
 /// task (`local_workflow`) runs in the background and ends with its notification and a
 /// task-notification turn; denied, the call fails and no task starts.
 #[test]
@@ -908,7 +908,7 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     let req = ask["request"].clone();
     assert_eq!((req["subtype"].as_str(), req["tool_name"].as_str()), (Some("can_use_tool"), Some("Workflow")));
     assert!(req["input"]["script"].as_str().unwrap().starts_with("export const meta = {\n  name: 'audit-routes',"));
-    // V1 (o2-ultracode:43): its description, and neither a title nor suggestions.
+    // 2.1.331 (o2-ultracode:43): its description, and neither a title nor suggestions.
     assert!(req.get("title").is_none() && req.get("permission_suggestions").is_none());
     assert!(req["description"].as_str().is_some_and(|d| !d.is_empty()));
     let call = req["tool_use_id"].as_str().unwrap().to_string();
@@ -972,8 +972,8 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     assert_eq!(result["permission_denials"][0]["tool_name"], "Workflow");
 }
 
-/// AI-1: `agents` starts two agents by one response; the first starts two of its own. Each
-/// makes five responses with a tool call and then answers, with the frames' fields of V1
+/// `agents` starts two agents by one response; the first starts two of its own. Each
+/// makes five responses with a tool call and then answers, with the frames' fields of 2.1.331
 /// (b3-background:39), and ends after its children with its answer as the summary.
 #[test]
 fn ai_1_agents_work_step_by_step_and_end_with_their_answers() {
@@ -1108,7 +1108,7 @@ fn totals_once(result: &Value) -> u64 {
     rows.values().map(|r| n(r, "inputTokens") + n(r, "cacheCreationInputTokens") + n(r, "outputTokens")).sum()
 }
 
-/// AI-1: the process totals count the calls of every subagent, not only of `agents`: the main
+/// The process totals count the calls of every subagent, not only of `agents`: the main
 /// conversation's own usage and what the agents' results and ends say. The frames carry the
 /// placeholder of the output, so what they add up to never exceeds the totals.
 #[test]
@@ -1174,7 +1174,7 @@ fn ai_1_a_text_of_the_clis_own_has_no_usage() {
     assert_eq!(totals_once(&second), totals_once(&first));
 }
 
-/// V1 (b1-main:170): `/clear`'s result has no totals, and they start over after it.
+/// 2.1.331 (b1-main:170): `/clear`'s result has no totals, and they start over after it.
 #[test]
 fn ai_1_the_totals_start_over_with_a_cleared_conversation() {
     let dirs = Dirs::new();

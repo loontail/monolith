@@ -1,4 +1,4 @@
-// The transcript's rows (docs/design/redesign/chat.md 2.4): a finished turn folds what led to its
+// The transcript's rows: a finished turn folds what led to its
 // answer into one line, but for what never folds; a running turn shows every block and its live
 // line; opening, holding and the cache keep the rows still; reveal finds the row of an item.
 

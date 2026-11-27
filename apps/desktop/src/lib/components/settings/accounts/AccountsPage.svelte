@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // Settings, AI accounts (docs/design/redesign/accounts-settings.md 2.5): the accounts in the order
+  // Settings, AI accounts: the accounts in the order
   // they were linked, and the chosen one: its sign-in, its limits, what its organization set, and,
   // for an organization's account, where its chats may continue.
   import { untrack } from 'svelte';

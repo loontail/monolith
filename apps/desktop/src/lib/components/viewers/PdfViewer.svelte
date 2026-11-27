@@ -1,6 +1,6 @@
 <script lang="ts">
-  // PDF (W4-01; files-editor.md 2.11): pdf.js in a viewer frame from the viewer origin, which has no
-  // IPC (ADR 0022). This side reads the file through the guard and transfers the bytes; above 64 MiB
+  // PDF: pdf.js in a viewer frame from the viewer origin, which has no
+  // IPC. This side reads the file through the guard and transfers the bytes; above 64 MiB
   // the frame gets a capability URL for this one file and reads it in parts. The bar is ours (pages
   // list, page, zoom, rotate, find); it sends commands, and shows only the numbers and states the
   // frame reports, never its strings. The page count goes to the file popover. A new version on disk
@@ -38,7 +38,7 @@
     onfacts,
     owner: tab,
   }: ViewerProps & {
-    /** The tab, when the PDF is not the tab's own file (a converted office file, W5-05). */
+    /** The tab, when the PDF is not the tab's own file (a converted office file). */
     owner?: string;
   } = $props();
   const t = i18n.t;

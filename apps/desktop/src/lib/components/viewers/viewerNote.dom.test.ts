@@ -1,4 +1,4 @@
-// A viewer's notes line (files-editor.md 2.11): every note shows, whatever its id, and a line that
+// A viewer's notes line: every note shows, whatever its id, and a line that
 // is cut gives all of it on hover.
 
 import { afterEach, describe, expect, it } from 'vitest';

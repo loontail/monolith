@@ -1,4 +1,4 @@
-// The Files tree's state across a rename or move of an open folder (files-editor.md 2.1).
+// The Files tree's state across a rename or move of an open folder.
 
 import { describe, expect, it } from 'vitest';
 import type { FsEntry, RootInfo } from '$lib/ipc/bindings';

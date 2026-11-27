@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // Outcomes without a place of their own (shell.md 2.15). They stand at the foot of the side bar,
+  // Outcomes without a place of their own. They stand at the foot of the side bar,
   // over its line; without a side bar, or while a dialog is open, at the window's foot on the left,
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and
   // the browser's page makes room (where not even a card has room beside a dialog, they wait unseen

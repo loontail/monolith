@@ -1,7 +1,7 @@
 //! Win32 pieces shared by the pseudo-console host (`conpty.rs`) and the pipe host
 //! (`process.rs`): the kill-on-close Job Object, the process handle, the attribute list,
-//! the explicit UTF-16 environment block and the quoted command line (brief §6.5,
-//! Appendix B; ADR 0002).
+//! the explicit UTF-16 environment block and the quoted command line (docs/constraints.md
+//! Appendix B).
 //!
 //! Every handle is owned by a guard, so error paths leak nothing.
 

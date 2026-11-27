@@ -1,10 +1,10 @@
-// Context usage as the UI shows it (W3-05): how much context is left and the effort cap.
+// Context usage as the UI shows it: how much context is left and the effort cap.
 
 import { EFFORTS, type EffectiveSettings, type Effort } from '$lib/runtime/types';
 
 /**
- * What is left of the context from this share on: the composer shows it (chat.md 2.12) and the
- * Context panel's Usage bar takes the attention tone (context-tools.md 2.5).
+ * What is left of the context from this share on: the composer shows it and the
+ * Context panel's Usage bar takes the attention tone.
  */
 export const CONTEXT_LOW = 0.2;
 

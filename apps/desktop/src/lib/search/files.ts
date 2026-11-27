@@ -1,4 +1,4 @@
-// The rows that find a file (docs/design/redesign/shell.md 2.4, 2.9): the + menu's File step and
+// The rows that find a file: the + menu's File step and
 // Search list the same ones. Pure; search/finder.svelte.ts asks the core.
 
 import type { QuickOpenItem } from '$lib/ipc/bindings';

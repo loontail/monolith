@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A browser profile's row while it is edited, or the new one at the foot (browser.md 0.1): its name,
+  // A browser profile's row while it is edited, or the new one at the foot: its name,
   // its colour, Cancel and Save. Escape is Cancel and stays here; what the core refuses is said under
   // the name, which keeps the focus.
   import { tick } from 'svelte';

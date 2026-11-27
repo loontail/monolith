@@ -1,4 +1,4 @@
-// The steps of a stretch of work (docs/design/redesign/chat.md 2.5): its calls and thinking in order,
+// The steps of a stretch of work: its calls and thinking in order,
 // with reads and searches in a row, and edits in a row, as one step. What each says (its word, what
 // it acted on, what came of it) is here; the rows draw it (components/chat/rows/StepRow.svelte). The
 // Agents panel's Steps are the same.

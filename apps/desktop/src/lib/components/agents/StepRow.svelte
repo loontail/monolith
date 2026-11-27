@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One step of an agent (docs/design/redesign/agents-inbox.md 2.2): when, since the agent started;
+  // One step of an agent: when, since the agent started;
   // the tool, red when it failed; what it acted on. A click opens the call's input and result as
   // the chat shows them; an agent's row opens that agent. The row is the card's own (36 px with its
   // divider); what it opens hangs under it without one of its own.

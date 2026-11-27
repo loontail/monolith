@@ -1,4 +1,4 @@
-// The Files tree of one folder (files-editor.md 2.1, 5.2): its listings, which folders are open, what
+// The Files tree of one folder: its listings, which folders are open, what
 // is selected and focused, and where it was scrolled. One state per folder path for the run, so a
 // panel switch or another tab's folder never folds it; the open folders (500 at most) and the scroll
 // are also kept in `localStorage` for the next start. Listings outlive the view: showing it again

@@ -34,7 +34,7 @@
     (or MONOLITH_CONPTY_CACHE).
     Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
     When the package version changes, update the version and every pinned hash in
-    scripts\lib\ConptyPins.psm1, and re-run the S1 checks (ADR 0002).
+    scripts\lib\ConptyPins.psm1, and re-run the ConPTY tests in crates/monolith-pty.
 #>
 
 param([string]$CacheRoot)

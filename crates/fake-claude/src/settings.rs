@@ -189,7 +189,7 @@ pub fn load(p: &Parsed, cwd: &Path, config_dir: &Path) -> Loaded {
                 }
             }
             for m in &modules {
-                // `modules` paths are relative to hooks/hooks.json (B2 HOOK-57).
+                // `modules` paths are relative to hooks/hooks.json.
                 if !root.join("hooks").join(m).is_file() {
                     out.warnings.push(format!("plugin {name}: module {m} not found next to hooks/hooks.json"));
                 }

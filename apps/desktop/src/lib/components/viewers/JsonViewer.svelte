@@ -1,9 +1,9 @@
 <script lang="ts">
-  // JSON and JSONC as a tree (W3-06b; files-editor.md 2.11): parsed in a worker (up to 50 MB) that
+  // JSON and JSONC as a tree: parsed in a worker (up to 50 MB) that
   // keeps the value; each expanded node asks for its children, 200 at a time. The bar expands and
   // collapses everything (as far as 5,000 nodes) and filters keys and values (500 matches, with the
   // way to them). A parse error names its line and column, with the source one click away. YAML,
-  // TOML and XML (`tree`, W5-05) come as JSON from the core and use the same tree. A new version on
+  // TOML and XML (`tree`) come as JSON from the core and use the same tree. A new version on
   // disk is parsed again with the same nodes open.
   import {
     EmptyState,

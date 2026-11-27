@@ -1,4 +1,4 @@
-// What a result line shows (files-editor.md 2.2): its parts (text, matches and, with Replace on, what
+// What a result line shows: its parts (text, matches and, with Replace on, what
 // replaces each match), the replacement a match gets, and the case it keeps. The core does the real
 // replace (`ws_replace`, `ws_replace_text`); this module only previews it, with the same reading of
 // `$1` and `${name}` and the same table of cases (search.rs `PRESERVE_CASES`). The browser's regex

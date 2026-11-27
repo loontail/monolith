@@ -1,4 +1,4 @@
-//! Watching checkouts (docs/design/redesign/git.md 6.6).
+//! Watching checkouts.
 //!
 //! One watcher per set of checkouts, on the outermost folders only. A handle on a folder inside
 //! a project would keep everybody from renaming the folders above it, so a nested repository,

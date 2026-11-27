@@ -1,4 +1,4 @@
-// The open-file path without a window (W3-14): load, save with the file's own line breaks
+// The open-file path without a window: load, save with the file's own line breaks
 // and encoding, reload on an outside change, the conflict banner's choices, the close guard
 // and autosave against an agent's write. The workspace commands are an in-memory fake.
 
@@ -104,7 +104,7 @@ async function open(chats: ChatLike[] = []) {
 
 const MIXED = 'fn a() {}\r\nfn b() {}\nfn c() {}\r\n';
 
-describe('an open file (W3-14)', () => {
+describe('an open file', () => {
   afterEach(() => vi.useRealTimers());
 
   it('saves with each line’s own break and the file’s encoding, against the version it read', async () => {
@@ -232,7 +232,7 @@ describe('an open file (W3-14)', () => {
   });
 });
 
-describe('before the app quits (AI-4, ADR 0027)', () => {
+describe('before the app quits', () => {
   // What a test leaves dirty saves itself a second later, into the disk of the test after it.
   const autosaves: Autosave[] = [];
   afterEach(() => {
@@ -473,7 +473,7 @@ describe('before the app quits (AI-4, ADR 0027)', () => {
   });
 });
 
-describe('fs_open_text’s body (W3-14)', () => {
+describe('fs_open_text’s body', () => {
   it('carries the header and the UTF-8 text, whatever the text holds', async () => {
     const { parseOpenedText } = await import('$lib/workspace');
     const file = {

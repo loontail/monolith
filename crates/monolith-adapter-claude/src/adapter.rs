@@ -1,17 +1,16 @@
-//! [`ClaudeAdapter`]: the Claude Code provider (brief §5, §6.3, §6.5, §9; ADR 0008). Chats
+//! [`ClaudeAdapter`]: the Claude Code provider. Chats
 //! use the structured transport ([`crate::structured`], `ClaudeAdapter::open_chat`); the
 //! terminals it starts ([`ClaudeAdapter::spawn_terminal`]) are the CLI's own sign-in.
 //!
-//! Every chat process starts through [`ClaudeAdapter::prepare`], which follows brief §5.3,
-//! §6.5 and §9, corrected by B2:
+//! Every chat process starts through [`ClaudeAdapter::prepare`]:
 //!
 //! 1. the app-wide bridge must be running;
 //! 2. the installation is resolved to an absolute `claude.exe` and re-checked against the
-//!    version gate on every launch (A.12); the managed policy is read again
+//!    version gate on every launch; the managed policy is read again
 //!    ([`crate::policy`]) and a CLI outside a managed version range is refused;
 //! 3. the session takes its launch locks: one process per conversation and the
-//!    per-profile cap (§5.7), and the profile's CLI lock, held until the spawn so no
-//!    `auth status` of the profile overlaps the launch (B2 CLN-19);
+//!    per-profile cap, and the profile's CLI lock, held until the spawn so no
+//!    `auth status` of the profile overlaps the launch;
 //! 4. the bridge registers the session (a fresh token), the runtime folder is generated
 //!    (plugin, `--settings`, deny rules) and the Appendix B environment is built;
 //! 5. `claude auth status` runs with exactly that environment and the session's cwd; the
@@ -80,17 +79,16 @@ pub struct AdapterConfig {
     pub exe_override: Option<PathBuf>,
     /// The launcher size floor ([`detect::MIN_EXE_BYTES`]); test configurations lower it.
     pub min_exe_bytes: u64,
-    /// Running sessions per profile (brief §5.7).
+    /// Running sessions per profile.
     pub profile_cap: usize,
     /// The per-installation salt of the identity pins' e-mail hashes, or why it is not
     /// available (then every identity operation is refused: launches, "Check sign-in",
     /// default-login detection; nothing is pinned with another salt).
     pub identity_salt: Result<String, String>,
     pub session: SessionOptions,
-    /// Chats register the plugin's `Elicitation` HTTP hook (W3-07; the default is
+    /// Chats register the plugin's `Elicitation` HTTP hook (the default is
     /// [`plugin::ELICITATION_HOOK`]). Off, a chat passes no `--plugin-dir` and takes MCP
-    /// elicitations only as `elicitation` control requests on its own stdin (ADR "Elicitation
-    /// route").
+    /// elicitations only as `elicitation` control requests on its own stdin.
     pub elicitation_hook: bool,
     /// How long a card of that hook stays open (the bridge holds the request this long).
     pub hook_hold: Duration,
@@ -174,7 +172,7 @@ pub enum AdapterError {
         "Claude Code has no saved history of the conversation this chat continues in this account's folder (its retention may have deleted it)"
     )]
     NoTranscript,
-    /// A library command refused before it ran (W4-06, [`crate::extcli`]; W4-07,
+    /// A library command refused before it ran ([`crate::extcli`],
     /// [`crate::extmcp`]): `code` is one of `ownSetupConfirm`, `policyLocked`, `needsProject`,
     /// `commandNotShown`, `planNotShown`, `shareRequired`, `notRemovable`, or a server check's
     /// (`reservedName`, `literalSecret`, `mcpUrl`, …).
@@ -279,7 +277,7 @@ pub struct CliStatus {
 
 /// A launch: a new conversation, or `resume` = the vendor conversation to continue, or
 /// `fork` = the conversation a branch's or a moved chat's first launch forks into the chat's
-/// own (W3-12, accounts-settings.md 6.6; [`fork_args`]).
+/// own ([`fork_args`]).
 #[derive(Clone, Debug)]
 pub struct LaunchRequest {
     pub start: StartSession,
@@ -321,14 +319,13 @@ pub struct ClaudeAdapter {
     tools_epochs: std::sync::Mutex<std::collections::HashMap<ProfileId, u64>>,
     /// The folders a project gives its chats, read at every launch.
     project_folders: RwLock<Option<ProjectFolders>>,
-    /// The marketplace-declared commands the UI was given to show (W4-06).
+    /// The marketplace-declared commands the UI was given to show.
     pub(crate) ext_shown: crate::extcli::Shown,
-    /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
+    /// The latest MCP plan shown per account ([`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
     /// One change of a settings file at a time ([`crate::settings_edit`]).
     pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
-    /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
-    /// git-profiles.md 6.14); asked at every launch.
+    /// What a folder's Git profile changes in a chat's environment; asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
 }
 
@@ -605,8 +602,8 @@ impl ClaudeAdapter {
     /// ([`Session::assigned_vendor`]) or one whose transcript exists in the profile's own
     /// `projects\` folder (the conversation a chat moved on to). A conversation of the chat that
     /// lives in another account never is, nor the one a move forks: their copies in this
-    /// account's folder are resumed only with `--fork-session` (accounts-settings.md 6.6.1;
-    /// resuming one would give the same id to two accounts).
+    /// account's folder are resumed only with `--fork-session` (resuming one would give the
+    /// same id to two accounts).
     pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
         let Some(id) = vendor::session_id(id) else { return false };
         let same = |raw: &str| vendor::session_id(raw).is_some_and(|v| v == id);
@@ -656,8 +653,8 @@ impl ClaudeAdapter {
     /// The conversation a fork launch continues: a conversation id (never a path), other than
     /// `own` (the chat's own conversation), whose transcript is in the profile's own
     /// `projects\` folder, named either by the chat's pending move to this account (the copy
-    /// the move staged there, accounts-settings.md 6.6.3) or by a branch's stored fork origin of
-    /// this same profile (W3-12; a branch copies and stages nothing). Returns the canonical id.
+    /// the move staged there) or by a branch's stored fork origin of
+    /// this same profile (a branch copies and stages nothing). Returns the canonical id.
     pub fn check_fork_source(
         &self,
         source: &str,
@@ -723,7 +720,7 @@ impl ClaudeAdapter {
     }
 
     /// The ids of every other profile folder under `profiles\` (their data is denied to
-    /// the session's file tools, brief §9.4).
+    /// the session's file tools).
     pub fn other_profile_ids(&self, own: &ProfileId) -> Vec<ProfileId> {
         let mut out = Vec::new();
         if let Ok(read) = std::fs::read_dir(self.config.paths.profiles()) {
@@ -790,7 +787,7 @@ impl ClaudeAdapter {
         }
         check_chat_options(start)?;
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
-        // A worktree chat runs at the project's place inside the worktree (W2-11).
+        // A worktree chat runs at the project's place inside the worktree.
         let cwd_source = start.worktree.as_ref().map_or_else(|| start.project.path.clone(), Worktree::chat_dir);
         let cwd = normalize_cwd(&cwd_source)?;
         // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
@@ -811,8 +808,8 @@ impl ClaudeAdapter {
                 (id.clone(), id)
             }
         };
-        // A fork launch: the conversation it forks into `vendor_id` (a branch's parent, W3-12, or
-        // a moved chat's copy, 6.6.3). Only the chat's own id is locked: the parent's process may
+        // A fork launch: the conversation it forks into `vendor_id` (a branch's parent, or
+        // a moved chat's copy). Only the chat's own id is locked: the parent's process may
         // keep running.
         let fork = match &req.fork {
             Some(source) => Some(self.check_fork_source(source, &start.session, &profile, &vendor_id)?),
@@ -820,7 +817,7 @@ impl ClaudeAdapter {
         };
 
         let cli = self.resolve_cli().await?;
-        // The managed policy, read again before every spawn (roadmap W2-12).
+        // The managed policy, read again before every spawn.
         let policy = {
             let me = Arc::clone(self);
             let (profile, project, cwd, version) =
@@ -853,10 +850,10 @@ impl ClaudeAdapter {
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
-        // W3-07 (ADR "Elicitation route"): a chat registers the plugin's Elicitation hook only
+        // A chat registers the plugin's Elicitation hook only
         // while the option is on and the hook would run: the policy leaves it (`noHookRoute`) and
-        // the account's own settings do not turn every hook off, which stays the user's word
-        // (CT-1). Otherwise it loads no plugin and gets no bridge address or token, and MCP
+        // the account's own settings do not turn every hook off, which stays the user's word.
+        // Otherwise it loads no plugin and gets no bridge address or token, and MCP
         // elicitations come as control requests on its own stdin.
         let hooks_off = {
             let config_dir = self.account_config_dir(&profile);
@@ -906,7 +903,7 @@ impl ClaudeAdapter {
         std::fs::create_dir_all(self.config.paths.profile_tmp_dir(&profile.id))
             .map_err(|e| AdapterError::Io(e.to_string()))?;
 
-        // The identity check, with the exact spawn environment and cwd (brief §5.3).
+        // The identity check, with the exact spawn environment and cwd.
         let observed = self.observe_identity(&cli.exe, &child_env, &cwd, &cli_hold).await?;
         let expected = profile.home_dir.clone().unwrap_or_else(|| pin.config_directory.clone());
         auth::check_identity(&observed.status, Some(&expected))?;
@@ -936,7 +933,7 @@ impl ClaudeAdapter {
         })
     }
 
-    /// The profile's CLI lock (B2 CLN-19); `authStillRunning` while an earlier command of
+    /// The profile's CLI lock; `authStillRunning` while an earlier command of
     /// the profile still runs, or after waiting as long as one `auth status` may take.
     pub(crate) async fn cli_lock(&self, profile: &ProfileId) -> Result<CliHold, AdapterError> {
         let guard = self
@@ -1006,7 +1003,7 @@ pub(crate) struct Prepared {
     /// The canonical conversation id (the lock key).
     pub vendor_id: String,
     pub resumed: bool,
-    /// A fork launch: the conversation forked into `vendor_id` (W3-12, 6.6.3).
+    /// A fork launch: the conversation forked into `vendor_id`.
     pub fork: Option<String>,
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
@@ -1018,7 +1015,7 @@ pub(crate) struct Prepared {
     pub undo: UndoLaunch,
     /// The managed policy read for this launch.
     pub policy: PolicyView,
-    /// The launch registered the plugin's `Elicitation` hook (W3-07).
+    /// The launch registered the plugin's `Elicitation` hook.
     pub hook_route: bool,
     /// The settings env carries [`plugin::CHECKLIST_ENV`].
     pub checklist: bool,
@@ -1048,24 +1045,24 @@ fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<Str
     }
 }
 
-/// A fork launch (a branch's first, W3-12; a moved chat's first in its new account, 6.6.3): the
+/// A fork launch (a branch's first; a moved chat's first in its new account): the
 /// conversation resumed into a new one that keeps the id Monolith assigned. `--resume` and `--fork-session` are documented
-/// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG, profiles.md F3).
-// shape: that the CLI's init then reports `own` (and never `source`) is V2's to confirm; the
+/// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG).
+// shape: that the CLI's init then reports `own` (and never `source`) is unconfirmed; the
 // init guard (structured/init.rs) stops a process that kept `source` and adopts any other id.
 pub fn fork_args(source: &str, own: &str) -> Vec<String> {
     vec!["--resume".into(), source.into(), "--fork-session".into(), "--session-id".into(), own.into()]
 }
 
 /// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in
-/// `--help`; the SDKs pass it, protocol.md §1.1 and P2): V1 (spike-v1.md Q2) saw 2.1.331
+/// `--help`; the SDKs pass it): 2.1.331 was seen to
 /// accept it on Haiku 5.5 and Opus 5.5, with thinking text on Haiku. Were it false, the flag
 /// would never be passed and the setting "Thinking summaries" would be off and say which version
-/// it needs. There is no control-request fallback (ADR 0009: D1 part (b) is declined).
+/// it needs. There is no control-request fallback.
 pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = true;
 
 /// `--thinking-display summarized` while the setting "Thinking summaries" is on, once
-/// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise (E1 = P2).
+/// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise.
 pub fn thinking_display_args(show_summaries: bool) -> Vec<String> {
     thinking_display_args_if(THINKING_DISPLAY_FLAG_VERIFIED, show_summaries)
 }
@@ -1076,7 +1073,7 @@ fn thinking_display_args_if(verified: bool, show_summaries: bool) -> Vec<String>
 
 /// `--model <model>` for a chosen model. "Default" (`None`) on a resume is `--model
 /// default`: a resume restores the transcript's model, so leaving the flag out would keep a
-/// model the user moved away from (E4 = P21). A new conversation needs no flag for it.
+/// model the user moved away from. A new conversation needs no flag for it.
 pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
     match (model, resume) {
         (Some(m), _) => vec!["--model".into(), m.to_string()],
@@ -1089,8 +1086,8 @@ pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
 /// classifier mode (the CLI refuses it for a model without it and starts in Manual).
 /// `bypassPermissions` is not in this list: a chat may hold it as its pick, and a launch passes
 /// it only for a chat the user opted in, in any folder, where policy allows ([`crate::bypass`],
-/// ADR 0011). Never `dontAsk` either: it denies instead of asking, which an attended chat never
-/// wants (amendments §A.13).
+/// hard constraint 7). Never `dontAsk` either: it denies instead of asking, which an attended
+/// chat never wants.
 pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
 
 /// Checks the optional launch values before they reach the command line: a known
@@ -1125,7 +1122,7 @@ pub fn check_chat_options(start: &StartSession) -> Result<(), AdapterError> {
     Ok(())
 }
 
-/// The canonical spawn cwd (B2 CLN-101, CLI-105): absolute, no `\\?\` prefix, backslashes,
+/// The canonical spawn cwd: absolute, no `\\?\` prefix, backslashes,
 /// an uppercase drive letter, no trailing separator; must be an existing folder.
 pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
     let raw = path.to_string_lossy().replace('/', "\\");
@@ -1153,7 +1150,7 @@ pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
 /// Most `--add-dir` folders one launch passes.
 pub const MAX_ADD_DIRS: usize = 32;
 
-/// `--add-dir <folder>` for each folder of a chat's Folders list (cli-features B10: passed
+/// `--add-dir <folder>` for each folder of a chat's Folders list (passed
 /// again on every launch, resumes included). A folder goes only when it is an absolute local
 /// drive path (`X:\…`, the [`normalize_cwd`] form; no `\\?\` or UNC prefix, no control
 /// characters, never starting with `-`) of an existing folder; the same folder (ignoring
@@ -1185,7 +1182,7 @@ pub fn add_dir_args(dirs: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 /// A new Monolith session id: 12 characters from the profile-id alphabet (short ids keep
-/// runtime and transcript paths short, brief §6.4).
+/// runtime and transcript paths short).
 pub fn new_session_id() -> Result<SessionId, AdapterError> {
     let mut raw = [0u8; 8];
     getrandom::fill(&mut raw).map_err(|e| AdapterError::Io(e.to_string()))?;
@@ -1226,7 +1223,7 @@ mod tests {
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
     }
 
-    /// W3-12: a branch's first launch resumes the parent into the chat's own id; other
+    /// A branch's first launch resumes the parent into the chat's own id; other
     /// launches keep their one flag. Nothing here is a forbidden flag.
     #[test]
     fn a_branchs_first_launch_forks_the_parent_into_its_own_id() {
@@ -1240,7 +1237,7 @@ mod tests {
         }
     }
 
-    /// W2-06 (cli-features B10): each folder of a chat's list is one `--add-dir`.
+    /// Each folder of a chat's list is one `--add-dir`.
     #[test]
     fn add_dir_args_pass_existing_local_folders_once() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1316,7 +1313,7 @@ mod tests {
             effort: None,
         };
         assert!(check_chat_options(&start).is_ok());
-        // A chat may hold Bypass as its pick (the launch decides, W3-03); nothing else is added.
+        // A chat may hold Bypass as its pick (the launch decides); nothing else is added.
         for mode in ["default", "acceptEdits", "plan", "auto", "bypassPermissions"] {
             start.permission_mode = Some(mode.into());
             assert!(check_chat_options(&start).is_ok(), "{mode}");
@@ -1348,7 +1345,7 @@ mod tests {
         assert_eq!(thinking_display_args_if(true, true), vec!["--thinking-display", "summarized"]);
         assert!(thinking_display_args_if(true, false).is_empty(), "the setting is off");
         assert!(thinking_display_args_if(false, true).is_empty(), "not verified for this CLI");
-        // V1 (spike-v1.md Q2): launches pass it while the setting is on, and only then.
+        // Launches pass it while the setting is on, and only then.
         assert_eq!(thinking_display_args(true), vec!["--thinking-display", "summarized"]);
         assert!(thinking_display_args(false).is_empty());
     }

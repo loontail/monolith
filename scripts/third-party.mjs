@@ -1,5 +1,5 @@
 // The licences of what ships with Monolith, as one text file (Settings, About, "Third-party
-// licenses"; docs/design/redesign/accounts-settings.md 6.10): the crates of the app and the relay
+// licenses"): the crates of the app and the relay
 // (`cargo metadata`, the Windows target, without build and development dependencies), the npm
 // packages of the UI and the viewer pages with their fonts (`pnpm licenses`), what the viewer pages
 // carry besides (src-viewers/THIRD-PARTY.md and its licence files), and the bundled console host.
@@ -94,7 +94,7 @@ export function shippedPackages(report) {
 
 const byName = (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
 
-/** The console host's version and licence (scripts/lib/ConptyPins.psm1, ADR 0002). */
+/** The console host's version and licence (scripts/lib/ConptyPins.psm1). */
 export function consoleHost(pins) {
   const version = /^\$script:Version = '([^']+)'/m.exec(pins)?.[1];
   if (!version || !pins.includes('Microsoft.Windows.Console.ConPTY (MIT)'))

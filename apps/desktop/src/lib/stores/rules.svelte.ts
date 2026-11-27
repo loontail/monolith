@@ -1,4 +1,4 @@
-// The permission rules of an account (docs/design/permissions.md): Settings, Permissions reads them
+// The permission rules of an account: Settings, Permissions reads them
 // when it opens or its account changes, and takes one out or puts it back on a click, the user's own
 // (a trusted event). They come from files, so no chat has to run. What was removed is remembered here as
 // the core's name for it: the page cannot put in a rule that was not there. The clicks on the rules of

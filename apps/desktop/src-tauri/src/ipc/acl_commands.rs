@@ -3,7 +3,7 @@
 // build.rs puts this list into the app ACL manifest (`tauri_build::AppManifest::commands`), so
 // Tauri checks app commands against the capabilities, from local pages too, and generates the
 // `app-commands` permission set that capabilities/default.json grants to the `main` webview
-// only (ipc/acl.rs, ADR 0003 T16). A command missing here is refused even from `main`; the
+// only (ipc/acl.rs). A command missing here is refused even from `main`; the
 // tests in ipc/acl.rs fail when this list and `collect_commands!` differ.
 //
 // Plain items only, no inner doc comments: build.rs and ipc/acl.rs both `include!` this file.
@@ -107,7 +107,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "app_quit_request",
     // ---- Policy (policy.rs) ----
     "policy_view",
-    // ---- Usage (sessions/usage.rs; W3-05) ----
+    // ---- Usage (sessions/usage.rs) ----
     "session_usage_view",
     "profiles_limits",
     "profiles_limits_refresh",
@@ -139,7 +139,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "library_options",
     "library_options_save",
     "library_mcp_probe",
-    // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----
+    // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs) ----
     "library_mcp_plan",
     "library_mcp_add",
     "library_mcp_remove_plan",
@@ -195,14 +195,14 @@ pub const APP_COMMANDS: &[&str] = &[
     "draft_list",
     "draft_read",
     "draft_delete",
-    // W4-05 (workspace/search.rs): quick open, find in files, replace.
+    // workspace/search.rs: quick open, find in files, replace.
     "ws_quick_open",
     "ws_search",
     "ws_search_cancel",
     "ws_replace",
     "ws_replace_undo",
     "ws_replace_text",
-    // W5-05 (workspace/preview.rs): previews of spreadsheets, documents, archives and the rest.
+    // workspace/preview.rs: previews of spreadsheets, documents, archives and the rest.
     "preview_tables",
     "preview_table_page",
     "preview_archive",
@@ -215,7 +215,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "preview_font",
     "preview_tree",
     "preview_release",
-    // W5-05 (office.rs): the user's LibreOffice, on a click.
+    // office.rs: the user's LibreOffice, on a click.
     "office_status",
     "office_convert",
     "office_discard",
@@ -300,9 +300,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_host_disconnect",
     "git_signing_set",
     "git_ssh_key_create",
-    // ---- Viewer frames (viewproto.rs; W4-01) ----
+    // ---- Viewer frames (viewproto.rs) ----
     "viewer_status",
-    // ---- Browser pane (browser/; W4-08a, W4-08b) ----
+    // ---- Browser pane (browser/) ----
     "browser_status",
     "browser_open",
     "browser_open_file",

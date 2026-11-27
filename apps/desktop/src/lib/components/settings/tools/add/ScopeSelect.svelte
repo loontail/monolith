@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Projects" of every kind in Add (context-tools.md 2.8): all projects, one project, or (servers and
+  // "Projects" of every kind in Add: all projects, one project, or (servers and
   // plugins) one project's files that are shared in its repository.
   import { Select, SettingRow } from '$lib/components/ui';
   import { visibleLine } from '$lib/cards/visibleText';

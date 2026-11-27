@@ -1,4 +1,4 @@
-//! A chat's extension choices for Claude Code (docs/design/extensions.md "Per-chat choices"):
+//! A chat's extension choices for Claude Code:
 //! how the vendor-neutral [`ExtensionChoices`] become keys of the chat's generated
 //! `--settings` file (the CLI's flag layer) and the map a running chat takes live.
 //!
@@ -10,7 +10,7 @@
 //!   `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`: a managed value still wins (hard
 //!   constraint 8).
 //! - **The bridge entry** (`monolith-bridge@inline: true`) stays exactly while the chat's
-//!   launch passes `--plugin-dir` (W3-07's ADR 0016, roadmap L20): the caller says so.
+//!   launch passes `--plugin-dir`: the caller says so.
 
 use monolith_core::ExtensionChoices;
 use monolith_core::extensions::{is_plugin_id, is_server_name, is_skill_name};

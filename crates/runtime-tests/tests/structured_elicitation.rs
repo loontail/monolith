@@ -1,5 +1,5 @@
-//! W3-07 end to end against fake-claude: MCP elicitations on the chat's own channel (ADR
-//! "Elicitation route"). An `elicitation` control request becomes a card answered only on a
+//! End to end against fake-claude: MCP elicitations on the chat's own channel.
+//! An `elicitation` control request becomes a card answered only on a
 //! click, counted on the fake's stdin; Decline and Cancel; one nothing answers but the user; a
 //! URL-mode card
 //! opens nothing by itself and closes on `elicitation_complete`; without the plugin's hook

@@ -1,4 +1,4 @@
-// Whether a file's Diff has something to show (files-editor.md 2.9, chat.md 2.6): a file a turn changed
+// Whether a file's Diff has something to show: a file a turn changed
 // opens in Diff then, against the last commit, else in Edit at the first line it changed. It only reads.
 
 import type { RootInfo } from '$lib/ipc/bindings';

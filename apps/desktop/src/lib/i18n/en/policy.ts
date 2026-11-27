@@ -1,6 +1,5 @@
-// English UI strings for managed policy (docs/design/policy.md): the organization's rules at an
-// account, where each was found, and the options they turn off. Nothing here offers another account
-// (C5).
+// English UI strings for managed policy: the organization's rules at an account, where each was found,
+// and the options they turn off. Nothing here offers another account (hard constraint 5).
 
 import { area } from './area';
 

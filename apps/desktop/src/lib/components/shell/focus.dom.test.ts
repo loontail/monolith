@@ -1,4 +1,4 @@
-// Where the keys go when a tab comes on screen (docs/design/redesign/shell.md 2.9): into what takes
+// Where the keys go when a tab comes on screen: into what takes
 // them in its view, and nowhere while they are somewhere else.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

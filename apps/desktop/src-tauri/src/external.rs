@@ -1,5 +1,5 @@
-//! Handing a workspace file to another program, only on the user's click (ide §5.6, I9,
-//! I14; roadmap W3-06a `open_external`), and the save dialog of an unsaved new file.
+//! Handing a workspace file to another program, only on the user's click (`open_external`),
+//! and the save dialog of an unsaved new file.
 //!
 //! - **Editors** (VS Code, Cursor, Zed) through their URL handlers
 //!   (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW`, never `code.cmd` or
@@ -10,7 +10,7 @@
 //! - **FreeCAD**, the user's own, for STEP, IGES and BREP only ([`freecad`]): the program found
 //!   in the standard folders, started with the file as its one quoted argument.
 //! - **The default app** for documents and media only: executable and script types (the
-//!   ide §5.6 list, script interpreters, and whatever `AssocIsDangerous` names) are refused
+//!   `BLOCKED_EXTENSIONS` list and whatever `AssocIsDangerous` names) are refused
 //!   with `executable`, and the UI offers Show in Explorer instead. Folders go to Explorer.
 //!
 //! The path comes from the workspace guard (inside the chat's roots, not protected); the
@@ -32,7 +32,7 @@ pub enum ExternalTarget {
     Zed,
     Explorer,
     Default,
-    /// The user's FreeCAD, for CAD files (W5-04).
+    /// The user's FreeCAD, for CAD files.
     Freecad,
 }
 
@@ -78,7 +78,7 @@ fn handler_registered(scheme: &str) -> Result<bool, ExternalError> {
     })
 }
 
-/// Never opened with the default app (ide §5.6, plus script interpreters): a cloned
+/// Never opened with the default app (executable types, plus script interpreters): a cloned
 /// repository's files carry no Mark of the Web.
 pub const BLOCKED_EXTENSIONS: &[&str] = &[
     "exe",

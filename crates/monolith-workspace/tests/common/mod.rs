@@ -1,4 +1,4 @@
-//! A hostile corpus in a temp folder (ide §5.2 "Tests"): a data root, a user home with a
+//! A hostile corpus in a temp folder: a data root, a user home with a
 //! config folder and a vendor `%APPDATA%` folder, a project with credential files, links of
 //! every kind the machine allows, and a folder outside every root.
 

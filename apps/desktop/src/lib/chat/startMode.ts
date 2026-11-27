@@ -1,4 +1,4 @@
-// The mode a new chat starts in (docs/design/redesign/chat.md 2.1, accounts-settings.md A21): the
+// The mode a new chat starts in: the
 // draft's own pick, else the one of Settings, General. Where Auto is not to be had, by the account's
 // policy or by the model, the chat asks first.
 

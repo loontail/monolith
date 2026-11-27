@@ -1,4 +1,4 @@
-//! The app ACL (W3-00; ADR 0003 T16, T17).
+//! The app ACL.
 //!
 //! Tauri 2.12.7 checks an app command against the capabilities only when the app has an ACL
 //! manifest or the request comes from a remote origin (`Webview::on_message`). Without a
@@ -13,8 +13,8 @@
 //!   for local pages only (no `remote` URLs).
 //!
 //! What stays open: a frame inside the main webview carries the label `main`, and a frame
-//! served by a Tauri-registered protocol counts as local, so it passes this ACL (spike-ide
-//! 2.1, 2.2). Viewer frames must come from a host Tauri does not register (W4-01), which
+//! served by a Tauri-registered protocol counts as local, so it passes this ACL.
+//! Viewer frames must come from a host Tauri does not register, which
 //! Tauri classifies as remote; the last test pins that behaviour.
 //!
 //! The tests build the app with its real config and capabilities on Tauri's mock runtime and
@@ -148,7 +148,7 @@ fn the_manifest_refuses_a_command_it_does_not_list() {
 
 #[test]
 fn a_child_webview_in_the_main_window_gets_nothing() {
-    // `Window::add_child` needs Tauri's `unstable` feature (brief 7: only behind `browser-pane`),
+    // `Window::add_child` needs Tauri's `unstable` feature (only behind `browser-pane`),
     // so this asks the authority `on_message` consults, for the labels such a webview would have.
     let mut context = crate::context::<MockRuntime>();
     let authority = context.runtime_authority_mut();
@@ -185,7 +185,7 @@ fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
 
 #[test]
 fn viewer_frames_get_nothing_even_with_the_invoke_key() {
-    // W4-01 (ADR 0003 T17): a viewer frame carries the label `main` and, on Windows, the
+    // A viewer frame carries the label `main` and, on Windows, the
     // invoke key. Its pages come from `http://monolith-view.localhost`, which no Tauri protocol
     // serves, so its IPC is remote and refused for every app and core command, with the real
     // key. The control: a host Tauri does serve (`monolith-fs`) is local and would pass, so
@@ -212,7 +212,7 @@ fn viewer_frames_get_nothing_even_with_the_invoke_key() {
 
 #[test]
 fn pages_from_hosts_tauri_does_not_serve_get_nothing_even_in_main() {
-    // Viewer frames rely on this (spike-ide 2.2, W4-01): a host Tauri does not register is
+    // Viewer frames rely on this: a host Tauri does not register is
     // remote, and no capability lists remote URLs. Re-run on every Tauri upgrade.
     let app = app();
     let main = webview(&app, "main");

@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only scripted language server for the editor's LSP client (W4-10): diagnostics, hover, completion, definition, rename, formatting and code actions over stdio, plus test hooks"
+description = "Dev-only scripted language server for the editor's LSP client: diagnostics, hover, completion, definition, rename, formatting and code actions over stdio, plus test hooks"
 
 [[bin]]
 name = "fake-lsp"

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The address (docs/design/redesign/browser.md 2.2). At rest: the mark of the site, which opens what
+  // The address. At rest: the mark of the site, which opens what
   // is known of it, then the address with its site standing out, and at the right a file's Offline or
   // Web chip, or what was blocked. Editing: the whole address, selected, and a list under it of the
   // projects' servers on a blank tab, or of the engines words can go to. Nothing is sent before the
@@ -151,7 +151,7 @@
       const what = addressKey({ key: e.key, open: listOpen, ask });
       if (!what) return;
       e.preventDefault();
-      // Every Esc of the browser view is its own (browser.md 2.12).
+      // Every Esc of the browser view is its own.
       e.stopPropagation();
       if (what === 'go') go(text);
       else if (what === 'first') {

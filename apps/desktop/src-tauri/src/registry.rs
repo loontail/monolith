@@ -1,4 +1,4 @@
-//! MCP registries (W4-07; docs/design/extensions.md "MCP servers and registries"; D5, C12).
+//! MCP registries (hard constraint 12).
 //!
 //! - **Opt-in.** Every registry is off until the user turns it on: the MCP Registry, the GitHub
 //!   MCP Registry, and any v0.1 registry the user adds by its URL. Turning one on contacts
@@ -538,7 +538,7 @@ mod tests {
         r.search(&click(), reg, query, None, false, now, Timestamp(7))
     }
 
-    /// Accept: no registry request before opt-in and a click.
+    /// No registry request before opt-in and a click.
     #[test]
     fn nothing_is_asked_before_the_opt_in_and_the_click() {
         let server = Server::start();
@@ -678,7 +678,7 @@ mod tests {
         assert!(search(&r, &reg, "", now).unwrap().entries.is_empty());
     }
 
-    /// C12: https, or http to this computer; never an Anthropic or OpenAI host.
+    /// Hard constraint 12: https, or http to this computer; never an Anthropic or OpenAI host.
     #[test]
     fn registry_addresses_are_checked() {
         for (input, want) in [

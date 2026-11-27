@@ -20,7 +20,7 @@ function text(nodes: Inline[]): string {
     .join('');
 }
 
-describe('markdown for plan cards (brief 9.2)', () => {
+describe('markdown for plan cards', () => {
   it('keeps raw HTML as visible text', () => {
     const blocks = parseMarkdown('<script>alert(1)</script>\n\nA <b>bold</b> word');
     expect(blocks[0]).toEqual({ t: 'raw', text: '<script>alert(1)</script>' });
@@ -40,7 +40,7 @@ describe('markdown for plan cards (brief 9.2)', () => {
 
   it('shows images as text and loads nothing', () => {
     const [p] = parseMarkdown('![diagram](https://example.com/d.png)');
-    // An image node: the view loads only a local file inside the roots (W3-06b).
+    // An image node: the view loads only a local file inside the roots.
     expect((p as Extract<Block, { t: 'p' }>).children).toEqual([
       { t: 'image', href: 'https://example.com/d.png', alt: 'diagram' },
     ]);
@@ -67,8 +67,8 @@ describe('markdown for plan cards (brief 9.2)', () => {
   });
 });
 
-// CU-18 (bugs-chatui appendix MD, inverted): code spans show their source; text decodes
-// every HTML5 named reference; nothing goes through innerHTML or DOMParser (brief 9.2).
+// Code spans show their source; text decodes every HTML5 named reference; nothing goes
+// through innerHTML or DOMParser.
 const codeSpans = (blocks: Block[]): string[] =>
   blocks.flatMap((b) => (b.t === 'p' ? b.children.filter((n) => n.t === 'code').map((n) => n.text) : []));
 const plain = (md: string): string => {
@@ -76,7 +76,7 @@ const plain = (md: string): string => {
   return p && p.t === 'p' ? text(p.children) : '';
 };
 
-describe('character references (CU-18)', () => {
+describe('character references', () => {
   it('keeps code spans raw, as CommonMark does', () => {
     expect(codeSpans(parseMarkdown('write `&amp;` and `&lt;`'))).toEqual(['&amp;', '&lt;']);
     expect(codeSpans(parseMarkdown('`&copy; &#8212;`'))).toEqual(['&copy; &#8212;']);

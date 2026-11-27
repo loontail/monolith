@@ -31,7 +31,7 @@ export const commands = {
 	 *  the full URL and the user confirmed; the link is checked again here.
 	 */
 	openExternalUrl: (url: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_external_url", { url }, options)),
-	/**  Projects known to Monolith (docs/design/ui-v2.md 2.3), ordered by folder. */
+	/**  Projects known to Monolith, ordered by folder. */
 	projectsList: (options?: InvokeOptions) => typedError<ProjectItem[], IpcError>(__TAURI_INVOKE("projects_list", undefined, options)),
 	/**
 	 *  Adds a folder as a project, or returns the project that already has it. The path is
@@ -65,7 +65,7 @@ export const commands = {
 	/**
 	 *  Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 	 *  dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
-	 *  removed (`chatsRunning`). Its drafts of unsaved text go with it (files-editor.md 6.2).
+	 *  removed (`chatsRunning`). Its drafts of unsaved text go with it.
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
 	/**
@@ -129,8 +129,8 @@ export const commands = {
 	 */
 	profilesList: (options?: InvokeOptions) => typedError<ProfileView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("profiles_list", undefined, options)),
 	/**
-	 *  Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
-	 *  docs/design/chat-structured.md §6), with the account's environment in a Monolith-owned
+	 *  Starts the CLI's own sign-in for `profile_id` on the user's click,
+	 *  with the account's environment in a Monolith-owned
 	 *  folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
 	 *  cancels it, `terminal_attach` re-attaches after a UI reload). With `stopChats` the account's
 	 *  running chats end first, once nothing else refuses the sign-in; without it they refuse it
@@ -164,7 +164,7 @@ export const commands = {
 	 */
 	profileLogout: (profileId: ProfileId, stopChats: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_logout", { profileId, stopChats }, options)),
 	/**
-	 *  Removes an account (brief §5.4): signed out first, then Monolith's folders for it and what is
+	 *  Removes an account: signed out first, then Monolith's folders for it and what is
 	 *  kept of it. The history stays readable when it has chats; the login of the user's own terminal
 	 *  is only forgotten (never signed out, its folder never deleted). `stopChats` as for a sign-out.
 	 */
@@ -203,20 +203,20 @@ export const commands = {
 	terminalsList: (options?: InvokeOptions) => typedError<TerminalInfo[], CommandError_Serialize>(__TAURI_INVOKE("terminals_list", undefined, options)),
 	/**
 	 *  Starts a new chat of `profile_id` in `project_id`, in the Monolith worktree
-	 *  `worktree_id` when given (W2-11: the chat's cwd is its place in the worktree): refused
+	 *  `worktree_id` when given (the chat's cwd is its place in the worktree): refused
 	 *  with `trustRequired` when the folder (the worktree's own, for a worktree chat) is not
 	 *  trusted (or what it runs changed), with `worktreeRemoved` / `worktreeMissing` /
 	 *  `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
 	 *  when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
 	 *  each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
-	 *  with (accounts-settings.md 6.7; its own project and worktree, under the organization gate
+	 *  with (its own project and worktree, under the organization gate
 	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
 	 *  `handedOff` divider.
 	 */
 	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, onEvents }, _options)),
 	/**
-	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
+	 *  One composer message: text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
 	 *  conversation) when no process runs; while a turn runs or a card is open the CLI queues
 	 *  it (`queued`).
@@ -229,7 +229,7 @@ export const commands = {
 	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
 	 *  True while the chat's process runs.
 	 * 
-	 *  Two phases (BT-03): the bulk of the history is read and sent without holding up the
+	 *  Two phases: the bulk of the history is read and sent without holding up the
 	 *  chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
 	 *  meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
 	 *  during the catch-up waits for the lock and follows the replay instead of overtaking it;
@@ -254,7 +254,7 @@ export const commands = {
 	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
 	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
-	 *  `bypassPermissions` for a chat the user opted in, ADR 0011): a control request while its
+	 *  `bypassPermissions` for a chat the user opted in): a control request while its
 	 *  process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
 	 *  the running CLI does not take it (`auto` on a model without it, bypass under a policy
 	 *  Monolith cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
@@ -262,7 +262,7 @@ export const commands = {
 	 */
 	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
 	/**
-	 *  The effort level and the Ultracode switch, always both (spec §4): an
+	 *  The effort level and the Ultracode switch, always both: an
 	 *  `apply_flag_settings` control request while the chat's process runs (then
 	 *  `get_settings` for what the CLI applies), otherwise from the next start (`--effort`).
 	 *  Refused (`settingsRefused`) when the running CLI does not take it.
@@ -280,13 +280,13 @@ export const commands = {
 	 */
 	profileModels: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models", { profileId }, options)),
 	/**
-	 *  The chat's stored options (CU-15): the chips show them when the chat opens, before its
+	 *  The chat's stored options: the chips show them when the chat opens, before its
 	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
 	 */
 	sessionOptions: (sessionId: SessionId, options?: InvokeOptions) => typedError<ChatOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_options", { sessionId }, options)),
 	/**
 	 *  Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
-	 *  stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+	 *  stored title changes, and a `chatRenamed {title, source, cli}` event carries it:
 	 *  an open chat publishes it through its pipeline after its running CLI got the title as
 	 *  its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
 	 *  this run gets it in its event log (and on a view's waiting channel).
@@ -295,22 +295,22 @@ export const commands = {
 	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
 	interactionsOpen: (sessionId: SessionId | null, options?: InvokeOptions) => typedError<InteractionRequest_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("interactions_open", { sessionId }, options)),
 	/**
-	 *  The user's answer on a full card (spec §3). `optionId: null` denies, with `message`
+	 *  The user's answer on a full card. `optionId: null` denies, with `message`
 	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
 	/**
 	 *  The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
-	 *  refusal shows them, all checked). Never chats of another account (C5).
+	 *  refusal shows them, all checked). Never chats of another account (hard constraint 5).
 	 */
 	profileIdleChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<IdleChat[], CommandError_Serialize>(__TAURI_INVOKE("profile_idle_chats", { profileId }, options)),
 	/**
-	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+	 *  "Stop idle chats of <account>" on the cap refusal (the user's click): closes
 	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
 	 *  (an end of input; nothing is written), all at once, and waits for them to end (the job
-	 *  ends what outlives the grace, F19). The UI then retries its launch once, on the same
+	 *  ends what outlives the grace). The UI then retries its launch once, on the same
 	 *  click. Approvals given in those chats are asked again when they resume (the dialog says
-	 *  so, L21).
+	 *  so).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**
@@ -327,7 +327,7 @@ export const commands = {
 	sessionBackground: (sessionId: SessionId, toolUseId: string | null, options?: InvokeOptions) => typedError<BackgroundResult, CommandError_Serialize>(__TAURI_INVOKE("session_background", { sessionId, toolUseId }, options)),
 	/**
 	 *  A shell's or monitor's latest output: on the user's click (`visible: false`), or as the
-	 *  refresh of the output expander the user opened while it shows (`visible: true`, D1 (a)).
+	 *  refresh of the output expander the user opened while it shows (`visible: true`).
 	 *  The CLI's output file is tailed where it can be (no stdin write); otherwise
 	 *  `get_task_output`, at most every 2 s per task (sooner, the last read comes back
 	 *  `cached`). Refused with `unknownTask`, `notAvailable` (an agent, or the CLI does not
@@ -400,8 +400,8 @@ export const commands = {
 	 */
 	sessionContinuePreview: (sessionId: SessionId, target: ProfileId, options?: InvokeOptions) => typedError<ContinuePreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_continue_preview", { sessionId, target }, options)),
 	/**
-	 *  "Continue" in the dialog (6.6.3): the chat goes on in `target`, in place. Nothing is launched
-	 *  and nothing reaches a CLI; the user's next message does. Refusals: 6.6.6.
+	 *  "Continue" in the dialog: the chat goes on in `target`, in place. Nothing is launched
+	 *  and nothing reaches a CLI; the user's next message does.
 	 */
 	sessionContinue: (sessionId: SessionId, target: ProfileId, token: string, options?: InvokeOptions) => typedError<ContinueResult, CommandError_Serialize>(__TAURI_INVOKE("session_continue", { sessionId, target, token }, options)),
 	/**
@@ -462,7 +462,7 @@ export const commands = {
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
 	/**
-	 *  The reads of an open Usage view (the Context panel; D1): called when it opens, and at
+	 *  The reads of an open Usage view (the Context panel): called when it opens, and at
 	 *  most once after each finished turn while it stays open and visible; `again` is its Try
 	 *  again after a read Claude Code did not answer, which may read that kind once more. The
 	 *  runtime sends `get_context_usage {detail:"summary"}` and `get_settings` only within its
@@ -506,7 +506,7 @@ export const commands = {
 	 */
 	sessionWake: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_wake", { sessionId }, options)),
 	/**
-	 *  The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
+	 *  The read of a Context panel that the user opened and that is on screen: `opened` when it
 	 *  opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
 	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer
 	 *  arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
@@ -529,7 +529,7 @@ export const commands = {
 	/**
 	 *  "Turn on" for a server that Claude Code itself keeps off for the project (`mcp_toggle`), the
 	 *  user's click; then one `mcp_status`. The CLI remembers it for the project, so on the adopted
-	 *  default login it asks once more (`ownSetupConfirm`; D5). Refused: `notRunning`,
+	 *  default login it asks once more (`ownSetupConfirm`). Refused: `notRunning`,
 	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`.
 	 */
 	sessionMcpEnable: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_enable", { sessionId, server, ownSetupConfirmed }, options)),
@@ -551,7 +551,7 @@ export const commands = {
 	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 	 *  `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
-	 *  "This changes your own Claude Code setup outside Monolith"; D5). Returns the terminal id
+	 *  "This changes your own Claude Code setup outside Monolith"). Returns the terminal id
 	 *  (`terminal_close` cancels it).
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, ownSetupConfirmed, mode, cols, rows, onOutput, onEvents }, options)),
@@ -614,7 +614,7 @@ export const commands = {
 	 *  offer and the marketplaces, on the user's click. Refused: `trustRequired`.
 	 */
 	libraryLists: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<LibraryLists_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_lists", { profileId, projectId }, options)),
-	/**  Exactly what a click on `action` will run, and where (no process; D5). */
+	/**  Exactly what a click on `action` will run, and where (no process). */
 	libraryPreview: (profileId: ProfileId, projectId: ProjectId | null, action: LibraryAction_Deserialize, options?: InvokeOptions) => typedError<LibraryPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_preview", { profileId, projectId, action }, options)),
 	/**
 	 *  One change, the user's click after the preview: exactly one CLI command. `share`: the
@@ -726,7 +726,7 @@ export const commands = {
 	 *  show the branch).
 	 */
 	worktreeList: (projectId: ProjectId | null, options?: InvokeOptions) => typedError<Worktree_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("worktree_list", { projectId }, options)),
-	/**  The BG-56 checks before "Remove worktree…" (reads only). */
+	/**  The removal checks before "Remove worktree…" (reads only). */
 	worktreeRemovalCheck: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<RemovalCheck_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_removal_check", { worktreeId }, options)),
 	/**
 	 *  Removes the worktree on the user's click: the checks run again; refused with
@@ -772,7 +772,7 @@ export const commands = {
 	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
 	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
 	/**
-	 *  A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+	 *  A text file for the editor in one raw body: a little-endian `u32` length, that
 	 *  many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
 	 *  goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
 	 *  JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
@@ -836,7 +836,7 @@ export const commands = {
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
 	/**
-	 *  Saves an unsaved new file (files-editor.md 2.13): the system's save dialog, modal to the
+	 *  Saves an unsaved new file: the system's save dialog, modal to the
 	 *  window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
 	 *  before it replaces a file. The place must lie in a writable folder of the project
 	 *  (`outside` otherwise; nothing is written and the text stays in its tab); then the normal
@@ -982,7 +982,7 @@ export const commands = {
 	 */
 	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
 	/**
-	 *  The user's Start in the Review of a program inside the folder (a click, L16), for exactly the
+	 *  The user's Start in the Review of a program inside the folder (a click), for exactly the
 	 *  launch the dialog showed. Refused with `launchChanged` when the launch changed since, with
 	 *  `trustRequired` while the folder is not trusted, and with `notNeeded` for a launch from
 	 *  outside the folder, which needs no confirmation.
@@ -1092,8 +1092,8 @@ export const commands = {
 	/**  Who commits in each repository of a project. */
 	gitProjectIdentities: (project: ProjectId, options?: InvokeOptions) => typedError<ProjectRepo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_project_identities", { project }, options)),
 	/**
-	 *  The profile a clone of `url` into the project gets unless the user picks another (git-profiles.md
-	 *  6.6): Clone's profile button shows it while the address is typed. None without a profile.
+	 *  The profile a clone of `url` into the project gets unless the user picks another:
+	 *  Clone's profile button shows it while the address is typed. None without a profile.
 	 */
 	gitCloneProfile: (project: ProjectId, url: string, options?: InvokeOptions) => typedError<GitProfileId | null, CommandError_Serialize>(__TAURI_INVOKE("git_clone_profile", { project, url }, options)),
 	/**  What removing a profile would change. */
@@ -1282,13 +1282,13 @@ export type AccountChanged = {
 };
 
 /**
- *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  "Continue in <account>": the chat goes on in another
  *  account in place, the same row; its first launch there continues the conversation it had.
  */
 export type AccountMove = AccountMove_Serialize | AccountMove_Deserialize;
 
 /**
- *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  "Continue in <account>": the chat goes on in another
  *  account in place, the same row; its first launch there continues the conversation it had.
  */
 export type AccountMove_Deserialize = {
@@ -1315,7 +1315,7 @@ export type AccountMove_Deserialize = {
 };
 
 /**
- *  "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+ *  "Continue in <account>": the chat goes on in another
  *  account in place, the same row; its first launch there continues the conversation it had.
  */
 export type AccountMove_Serialize = {
@@ -1493,7 +1493,7 @@ export type ApplyResult_Deserialize = {
 	applied: string,
 	/**
 	 *  The chat's stored options after the call ([`keep_change`]): what the chips show
-	 *  for the next start (CU-15).
+	 *  for the next start.
 	 */
 	options: ChatOptions_Deserialize,
 };
@@ -1504,7 +1504,7 @@ export type ApplyResult_Serialize = {
 	applied: string,
 	/**
 	 *  The chat's stored options after the call ([`keep_change`]): what the chips show
-	 *  for the next start (CU-15).
+	 *  for the next start.
 	 */
 	options: ChatOptions_Serialize,
 };
@@ -1815,7 +1815,7 @@ export type BrowserSettings = BrowserSettings_Serialize | BrowserSettings_Deseri
 
 /**  Settings › Browser. */
 export type BrowserSettings_Deserialize = {
-	/**  SmartScreen in the pane (D4: off by default). */
+	/**  SmartScreen in the pane (off by default). */
 	smartScreen?: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
@@ -1828,7 +1828,7 @@ export type BrowserSettings_Deserialize = {
 
 /**  Settings › Browser. */
 export type BrowserSettings_Serialize = {
-	/**  SmartScreen in the pane (D4: off by default). */
+	/**  SmartScreen in the pane (off by default). */
 	smartScreen: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
@@ -1945,17 +1945,17 @@ export type BypassResult = {
 	permissionMode: string,
 };
 
-/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
 export type CadStatus = CadStatus_Serialize | CadStatus_Deserialize;
 
-/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
 export type CadStatus_Deserialize = {
 	installed: boolean,
 	/**  From its folder's name (`1.0`). */
 	version?: string | null,
 };
 
-/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
 export type CadStatus_Serialize = {
 	installed: boolean,
 	/**  From its folder's name (`1.0`). */
@@ -2076,10 +2076,10 @@ export type ChatHit_Serialize = {
 	parts: HitPart[],
 };
 
-/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+/**  The chat's launch options; `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
-/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+/**  The chat's launch options; `None` leaves the CLI's default. */
 export type ChatOptions_Deserialize = {
 	model?: string | null,
 	/**  `default`, `acceptEdits`, `plan` or `auto`. */
@@ -2095,14 +2095,14 @@ export type ChatOptions_Deserialize = {
 	 */
 	addDirs?: string[] | null,
 	/**
-	 *  The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+	 *  The chat's extension choices, written
 	 *  into every launch's generated settings; changed only through
 	 *  `session_extensions_choose` (`None`: none).
 	 */
 	extensions?: ExtensionChoices_Deserialize | null,
 };
 
-/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+/**  The chat's launch options; `None` leaves the CLI's default. */
 export type ChatOptions_Serialize = {
 	model: string | null,
 	/**  `default`, `acceptEdits`, `plan` or `auto`. */
@@ -2118,24 +2118,24 @@ export type ChatOptions_Serialize = {
 	 */
 	addDirs: string[] | null,
 	/**
-	 *  The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+	 *  The chat's extension choices, written
 	 *  into every launch's generated settings; changed only through
 	 *  `session_extensions_choose` (`None`: none).
 	 */
 	extensions: ExtensionChoices_Serialize | null,
 };
 
-/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+/**  The effort settings of a chat, always both (`session_apply_settings`). */
 export type ChatSettings = ChatSettings_Serialize | ChatSettings_Deserialize;
 
-/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+/**  The effort settings of a chat, always both (`session_apply_settings`). */
 export type ChatSettings_Deserialize = {
 	/**  `low` … `max`; `None` is the model's default. */
 	effort?: string | null,
 	ultracode: boolean,
 };
 
-/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+/**  The effort settings of a chat, always both (`session_apply_settings`). */
 export type ChatSettings_Serialize = {
 	/**  `low` … `max`; `None` is the model's default. */
 	effort: string | null,
@@ -2200,8 +2200,8 @@ export type CliInfo_Deserialize = {
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
 	/**
-	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`.
+	 *  While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2227,8 +2227,8 @@ export type CliInfo_Serialize = {
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
 	/**
-	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`.
+	 *  While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2549,7 +2549,7 @@ export type ContextLine = {
 	text: string,
 };
 
-/**  Why it cannot happen now, with the refusal's code (6.6.6). */
+/**  Why it cannot happen now, with the refusal's code. */
 export type ContinueBlock = {
 	code: string,
 	message: string,
@@ -2607,7 +2607,7 @@ export type ContinueResult = {
 	modelDropped: boolean,
 };
 
-/**  The lines of the dialog that apply (2.11). */
+/**  The lines of the dialog that apply. */
 export type ContinueWarning = 
 /**  "The whole conversation is sent again." */
 "resent" | 
@@ -2969,7 +2969,7 @@ export type DraftOf_Deserialize = {
 	base?: string | null,
 	path?: string | null,
 	/**
-	 *  The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+	 *  The text typed into the file's conflict view and not marked resolved yet: it
 	 *  opens no tab, and comes back when that view opens again over the same version.
 	 */
 	merge: boolean,
@@ -2991,21 +2991,21 @@ export type DraftOf_Serialize = {
 	base: string | null,
 	path: string | null,
 	/**
-	 *  The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+	 *  The text typed into the file's conflict view and not marked resolved yet: it
 	 *  opens no tab, and comes back when that view opens again over the same version.
 	 */
 	merge: boolean,
 };
 
 /**
- *  Text a save does not hold yet, kept on this computer until it is saved or discarded
- *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded:
+ *  what `draft_put` writes.
  */
 export type DraftPut = DraftPut_Serialize | DraftPut_Deserialize;
 
 /**
- *  Text a save does not hold yet, kept on this computer until it is saved or discarded
- *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded:
+ *  what `draft_put` writes.
  */
 export type DraftPut_Deserialize = {
 	/**  The draft this one replaces; none: a new one. */
@@ -3022,8 +3022,8 @@ export type DraftPut_Deserialize = {
 };
 
 /**
- *  Text a save does not hold yet, kept on this computer until it is saved or discarded
- *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded:
+ *  what `draft_put` writes.
  */
 export type DraftPut_Serialize = {
 	/**  The draft this one replaces; none: a new one. */
@@ -3065,7 +3065,7 @@ export type EffectiveView_Deserialize = {
 	effort?: string | null,
 	/**  Ultracode is on (asked for and available). */
 	ultracode?: boolean | null,
-	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off. */
 	ultracodeAvailable?: boolean | null,
 };
 
@@ -3074,7 +3074,7 @@ export type EffectiveView_Serialize = {
 	effort: string | null,
 	/**  Ultracode is on (asked for and available). */
 	ultracode: boolean | null,
-	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off. */
 	ultracodeAvailable: boolean | null,
 };
 
@@ -3091,7 +3091,7 @@ export type EncodingSource =
 
 /**
  *  What an engine can do. A feature whose flag is off is not offered; the flags an agent tool
- *  needs are on only once the engine implements them (W5-01).
+ *  needs are on only once the engine implements them.
  */
 export type EngineCapabilities = {
 	/**  Tabs placed inside the main window. */
@@ -3129,7 +3129,7 @@ export type EngineCapabilities = {
 	/**  The servers on this machine can be listed ([`crate::listeners`]). */
 	localServers: boolean,
 	/**
-	 *  Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
+	 *  Agents: trusted input, the accessibility tree, the network log, response bodies
 	 *  on session-local sites, an isolated script world.
 	 */
 	trustedInput: boolean,
@@ -3270,58 +3270,55 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  (*transient*: live channel only).
  */
 { type: "outputProgress" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | 
-/**  A background task started (`system/task_started`; W2-10, docs/design/activity.md). */
+/**  A background task started (`system/task_started`). */
 { type: "taskStarted" } | 
-/**  A background task changed (`system/task_updated`; W2-10). */
+/**  A background task changed (`system/task_updated`). */
 { type: "taskUpdated" } | 
-/**
- *  A background task ended (`system/task_notification`; emitted since W2-13,
- *  docs/design/activity.md; W2-10 extends it).
- */
+/**  A background task ended (`system/task_notification`). */
 { type: "taskEnded" } | 
-/**  Progress of a background task (`system/task_progress`; W2-10) (*transient*). */
+/**  Progress of a background task (`system/task_progress`) (*transient*). */
 { type: "taskProgress" } | 
-/**  A tool heartbeat (`tool_progress`; W2-10) (*transient*). */
+/**  A tool heartbeat (`tool_progress`) (*transient*). */
 { type: "toolProgress" } | 
-/**  The input of a tool call while it streams (W2-04, E3) (*transient*). */
+/**  The input of a tool call while it streams (*transient*). */
 { type: "toolInputProgress" } | 
-/**  The CLI's session state (`system/session_state_changed`; W2-10). */
+/**  The CLI's session state (`system/session_state_changed`). */
 { type: "sessionStateChanged" } | 
-/**  The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md). */
+/**  The MCP servers' status (`mcp_status`). */
 { type: "mcpStatusChanged" } | 
 /**
  *  The context window's use and where it goes, the latest kept (`get_context_usage
- *  {detail:"summary"}` of an open Usage view; W3-05, docs/design/chat-structured.md §14).
+ *  {detail:"summary"}` of an open Usage view).
  */
 { type: "contextUsageReported" } | 
-/**  What the chat loaded: agents, output styles, skills (`initialize`; W3-02a). */
+/**  What the chat loaded: agents, output styles, skills (`initialize`). */
 { type: "sessionCatalogChanged" } | 
-/**  Scheduled work: wakeups and crons (W2-10, docs/design/activity.md). */
+/**  Scheduled work: wakeups and crons. */
 { type: "scheduleChanged" } | 
-/**  A tool call the CLI denied (today `other` `permissionDenied`; W2-05). */
+/**  A tool call the CLI denied (today `other` `permissionDenied`). */
 { type: "permissionDenied" } | 
-/**  The managed policy that applies to a chat (W2-12, docs/design/policy.md). */
+/**  The managed policy that applies to a chat. */
 { type: "policyViewChanged" } | 
-/**  The CLI's version changed between launches (W3-11). */
+/**  The CLI's version changed between launches. */
 { type: "cliVersionChanged" } | 
 /**
  *  A `system/init` identical to the process's previous one: the same payload as
  *  `VendorSessionStarted`, which is stored only for a process's first init and when an
- *  init changes (E11 = protocol.md P8) (*transient*).
+ *  init changes (*transient*).
  */
 { type: "sessionInfo" } | 
 /**
  *  The CLI sent an API request and waits for its answer (`system/status`
- *  `requesting`; P26) (*transient*).
+ *  `requesting`) (*transient*).
  */
 { type: "requesting" } | 
 /**
  *  A hook of the user's setup ran: what it is and how it ended, never its output
- *  (`system/hook_response`; CT-2, docs/design/chat-structured.md §2).
+ *  (`system/hook_response`).
  */
 { type: "hookRun" } | 
 /**
- *  Why a hook run failed or blocked a call: one line of its own output, masked (CT-2)
+ *  Why a hook run failed or blocked a call: one line of its own output, masked
  *  (*transient*: live channel only, never logged).
  */
 { type: "hookProblem" } | { type: "other"; value: string };
@@ -3406,10 +3403,10 @@ export type ExternalApp = {
 
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 
-/**  The user's FreeCAD, for CAD files (W5-04). */
+/**  The user's FreeCAD, for CAD files. */
 "freecad";
 
-/**  Whether the editor may save a file (W3-14), as the write path would decide it. */
+/**  Whether the editor may save a file, as the write path would decide it. */
 export type FileAccess = 
 /**  Saves go through. */
 "writable" | 
@@ -3425,7 +3422,7 @@ export type FileAccess =
 /**
  *  Agents read the file as they start (`.mcp.json`, `.claude/settings.json`,
  *  `.claude/settings.local.json`): only the user's own save writes it, never autosave,
- *  replace in files, a language server or a file operation (files-editor.md 2.13).
+ *  replace in files, a language server or a file operation.
  */
 "guarded" | 
 /**
@@ -3473,7 +3470,7 @@ export type FileDiff_Serialize = {
 };
 
 /**
- *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
+ *  What a file looks like to the viewers. Decided from the name; `fs_stat` sniffs
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
@@ -3516,10 +3513,10 @@ export type FileProblem_Serialize = {
 	line: number | null,
 };
 
-/**  The version of a file a read saw; a later write compares it (W4-02). */
+/**  The version of a file a read saw; a later write compares it. */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
 
-/**  The version of a file a read saw; a later write compares it (W4-02). */
+/**  The version of a file a read saw; a later write compares it. */
 export type FileVersion_Deserialize = {
 	size: number,
 	/**  Last write, ms since 1970 (for display; `tag` is exact). */
@@ -3530,7 +3527,7 @@ export type FileVersion_Deserialize = {
 	sha256?: string | null,
 };
 
-/**  The version of a file a read saw; a later write compares it (W4-02). */
+/**  The version of a file a read saw; a later write compares it. */
 export type FileVersion_Serialize = {
 	size: number,
 	/**  Last write, ms since 1970 (for display; `tag` is exact). */
@@ -3664,16 +3661,16 @@ export type ForeignWorktree_Serialize = {
 
 /**  How a chat came from another one. */
 export type ForkKind = 
-/**  "Branch chat": a new chat of the same account (W3-12). */
+/**  "Branch chat": a new chat of the same account. */
 "branch" | 
 /**
- *  A new chat started with a summary of another one (accounts-settings.md 6.7): nothing of
+ *  A new chat started with a summary of another one: nothing of
  *  the parent's conversation is forked and none of its events are shown.
  */
 "handOff";
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
  *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
@@ -3682,7 +3679,7 @@ export type ForkKind =
 export type ForkOrigin = ForkOrigin_Serialize | ForkOrigin_Deserialize;
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
  *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
@@ -3707,7 +3704,7 @@ export type ForkOrigin_Deserialize = {
 };
 
 /**
- *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+ *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
  *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
  *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
@@ -3744,7 +3741,7 @@ export type FsChange = {
 	kind: FsChangeKind,
 };
 
-/**  What changed in a watched root, sent at most every 100 ms (ide §4.4; spike-ide 21-25). */
+/**  What changed in a watched root, sent at most every 100 ms. */
 export type FsChangeBatch = {
 	root: RootId,
 	changes: FsChange[],
@@ -3799,14 +3796,14 @@ export type FsEntry_Serialize = {
 	hidden: boolean,
 };
 
-/**  Why a file operation failed; the UI words the message from it (ide §9). */
+/**  Why a file operation failed; the UI words the message from it. */
 export type FsErrorCode = 
 /**
- *  Outside the roots, protected (brief §3.2, Monolith's own data) or not a valid path.
+ *  Outside the roots, protected (the files of hard constraint 2, Monolith's own data) or not a valid path.
  *  The UI does not say which.
  */
 "denied" | "notFound" | 
-/**  The file changed since the version the caller holds (W3-14's version-checked write). */
+/**  The file changed since the version the caller holds (the version-checked write). */
 "conflict" | "tooLarge" | 
 /**  Not text. */
 "binary" | 
@@ -3818,7 +3815,7 @@ export type FsErrorCode =
 "lossy" | 
 /**  The target of a create, rename or copy exists already. */
 "exists" | 
-/**  A preview (W5-05) found the file broken, cut off or not what its name says. */
+/**  A preview found the file broken, cut off or not what its name says. */
 "damaged" | 
 /**  The file needs a password (an encrypted document or archive entry). */
 "encrypted" | 
@@ -3934,7 +3931,7 @@ export type GitFailure = GitFailure_Serialize | GitFailure_Deserialize;
 
 /**  A failed operation. */
 export type GitFailure_Deserialize = {
-	/**  `authNeeded`, `behind`, `hookFailed`, … (docs/design/redesign/git.md 2.12). */
+	/**  `authNeeded`, `behind`, `hookFailed`, … */
 	code: string,
 	/**  What the sentence names. */
 	subject?: string | null,
@@ -3948,7 +3945,7 @@ export type GitFailure_Deserialize = {
 
 /**  A failed operation. */
 export type GitFailure_Serialize = {
-	/**  `authNeeded`, `behind`, `hookFailed`, … (docs/design/redesign/git.md 2.12). */
+	/**  `authNeeded`, `behind`, `hookFailed`, … */
 	code: string,
 	/**  What the sentence names. */
 	subject: string | null,
@@ -3997,7 +3994,7 @@ export type GitHostView_Deserialize = {
 	/**  What it is called. */
 	name: string,
 	/**
-	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  The addresses commits to it may carry besides the profile's: the host's own
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
@@ -4008,7 +4005,7 @@ export type GitHostView_Serialize = {
 	/**  What it is called. */
 	name: string,
 	/**
-	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  The addresses commits to it may carry besides the profile's: the host's own
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
@@ -4473,7 +4470,7 @@ export type HostOptions_Serialize = {
 	keysUrl: string | null,
 };
 
-/**  What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1). */
+/**  What disconnecting a host does to its sign-in (the Disconnect question's words). */
 export type HostSignOut = 
 /**  The profile's own sign-in ends on this computer. */
 "signOut" | 
@@ -4558,10 +4555,10 @@ export type IdentityDrift =
 /**  The profile could not be written yet. */
 "notWritten";
 
-/**  What a profile's login looked like when it was added (brief 5.3). */
+/**  What a profile's login looked like when it was added. */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
 
-/**  What a profile's login looked like when it was added (brief 5.3). */
+/**  What a profile's login looked like when it was added. */
 export type IdentityPin_Deserialize = {
 	authMethod: string,
 	configDirectory: string,
@@ -4571,7 +4568,7 @@ export type IdentityPin_Deserialize = {
 	pinnedAt: Timestamp,
 };
 
-/**  What a profile's login looked like when it was added (brief 5.3). */
+/**  What a profile's login looked like when it was added. */
 export type IdentityPin_Serialize = {
 	authMethod: string,
 	configDirectory: string,
@@ -4641,10 +4638,10 @@ export type InputCounts = {
 	resize: number,
 };
 
-/**  One vendor CLI install found on the machine (brief A.12). */
+/**  One vendor CLI install found on the machine. */
 export type InstallCandidate = InstallCandidate_Serialize | InstallCandidate_Deserialize;
 
-/**  One vendor CLI install found on the machine (brief A.12). */
+/**  One vendor CLI install found on the machine. */
 export type InstallCandidate_Deserialize = {
 	path: string,
 	version?: string | null,
@@ -4652,7 +4649,7 @@ export type InstallCandidate_Deserialize = {
 	meetsGate: boolean,
 };
 
-/**  One vendor CLI install found on the machine (brief A.12). */
+/**  One vendor CLI install found on the machine. */
 export type InstallCandidate_Serialize = {
 	path: string,
 	version: string | null,
@@ -4715,8 +4712,8 @@ export type InteractionOption_Deserialize = {
 	/**
 	 *  The scopes the user may pick for this "always" option instead of `scope` (the
 	 *  first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
-	 *  the other rule destinations here on the user's request (docs/design/chat-structured.md
-	 *  §3); nothing is ever saved to a scope the user did not pick.
+	 *  the other rule destinations here on the user's request; nothing is ever saved to a scope
+	 *  the user did not pick.
 	 */
 	scopes?: string[],
 };
@@ -4734,8 +4731,8 @@ export type InteractionOption_Serialize = {
 	/**
 	 *  The scopes the user may pick for this "always" option instead of `scope` (the
 	 *  first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
-	 *  the other rule destinations here on the user's request (docs/design/chat-structured.md
-	 *  §3); nothing is ever saved to a scope the user did not pick.
+	 *  the other rule destinations here on the user's request; nothing is ever saved to a scope
+	 *  the user did not pick.
 	 */
 	scopes: string[],
 };
@@ -4869,7 +4866,7 @@ export type LaunchPreview_Deserialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
+	 *  (hard constraint 10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
 	/**
@@ -4891,7 +4888,7 @@ export type LaunchPreview_Serialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
+	 *  (hard constraint 10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
 	/**
@@ -5151,10 +5148,10 @@ export type LibraryPlugin_Serialize = {
 	mcpServers: string[],
 };
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type LibraryPreview = LibraryPreview_Serialize | LibraryPreview_Deserialize;
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type LibraryPreview_Deserialize = {
 	/**  `claude`, then the arguments, exactly as they are passed (no shell). */
 	program: string,
@@ -5179,7 +5176,7 @@ export type LibraryPreview_Deserialize = {
 	network: boolean,
 };
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type LibraryPreview_Serialize = {
 	/**  `claude`, then the arguments, exactly as they are passed (no shell). */
 	program: string,
@@ -5395,7 +5392,7 @@ export type LoginMode =
 "console";
 
 /**
- *  The managed keys the pane mirrors (C8; docs/design/policy.md). Read by the adapter's
+ *  The managed keys the pane mirrors (hard constraint 8). Read by the adapter's
  *  policy reader; only names cross this boundary.
  */
 export type ManagedBrowser = {
@@ -5529,7 +5526,7 @@ export type McpOutcome_Serialize = {
 	at: Timestamp,
 };
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type McpPlan = McpPlan_Serialize | McpPlan_Deserialize;
 
 /**  One command of a plan: `claude`, then the arguments, exactly as they are passed. */
@@ -5548,7 +5545,7 @@ export type McpPlanField = {
 	reference: boolean,
 };
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type McpPlan_Deserialize = {
 	/**  In order; a later one runs only when the earlier ones worked. */
 	commands: McpPlanCommand[],
@@ -5575,7 +5572,7 @@ export type McpPlan_Deserialize = {
 	ownSetup: boolean,
 };
 
-/**  Exactly what a click will run, shown before it does (D5). */
+/**  Exactly what a click will run, shown before it does. */
 export type McpPlan_Serialize = {
 	/**  In order; a later one runs only when the earlier ones worked. */
 	commands: McpPlanCommand[],
@@ -5604,14 +5601,14 @@ export type McpPlan_Serialize = {
 
 /**  What the MCP probe found. */
 export type McpProbeView = {
-	/**  `McpServerView` rows (docs/design/extensions.md), never a server's `config`. */
+	/**  `McpServerView` rows, never a server's `config`. */
 	servers: Value[],
 	/**  Some servers were still connecting when the probe ended. */
 	pending: boolean,
 	asOf: Timestamp,
 };
 
-/**  One registry the library knows. Off until the user turns it on (D5). */
+/**  One registry the library knows. Off until the user turns it on. */
 export type McpRegistry = {
 	/**  `official`, `github`, or `custom-<n>`. */
 	id: string,
@@ -5797,7 +5794,7 @@ export type ModelInfo_Serialize = {
 	supportsAutoMode: boolean,
 };
 
-/**  Where a move to another account stands (accounts-settings.md 6.6). */
+/**  Where a move to another account stands. */
 export type MoveState = 
 /**  Nothing ran in the new account yet: the first launch continues the conversation there. */
 "pending" | 
@@ -5939,7 +5936,7 @@ export type Offer_Deserialize = {
 	version: string,
 	/**  SPDX. */
 	licence: string,
-	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	/**  Licences of it that Monolith itself does not ship under. */
 	offList: string[],
 	/**  Where it comes from (`the npm registry (basedpyright)`). */
 	source: string,
@@ -5956,7 +5953,7 @@ export type Offer_Serialize = {
 	version: string,
 	/**  SPDX. */
 	licence: string,
-	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	/**  Licences of it that Monolith itself does not ship under. */
 	offList: string[],
 	/**  Where it comes from (`the npm registry (basedpyright)`). */
 	source: string,
@@ -5984,7 +5981,7 @@ export type OpEvent = OpEvent_Serialize | OpEvent_Deserialize;
 
 export type OpEvent_Deserialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase?: string | null; percent?: number | null; line?: string | null } | 
 /**
- *  SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+ *  SSH asks the user something for this operation (the Prompt dialog); the answer
  *  is `git_prompt_answer(id, …)`.
  */
 { kind: "prompt"; id: number; prompt: PromptKind_Deserialize } | 
@@ -5993,7 +5990,7 @@ export type OpEvent_Deserialize = { kind: "started"; id: number; cancellable: bo
 
 export type OpEvent_Serialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase: string | null; percent: number | null; line: string | null } | 
 /**
- *  SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+ *  SSH asks the user something for this operation (the Prompt dialog); the answer
  *  is `git_prompt_answer(id, …)`.
  */
 { kind: "prompt"; id: number; prompt: PromptKind_Serialize } | 
@@ -6335,7 +6332,7 @@ export type PolicyChanged_Serialize = {
 	view: PolicyView_Serialize,
 };
 
-/**  What a key turns off in Monolith (the key table in docs/design/policy.md). */
+/**  What a key turns off in Monolith. */
 export type PolicyEffect = 
 /**  `permissions.disableBypassPermissionsMode` (any scope): bypass is unavailable. */
 "bypassUnavailable" | 
@@ -6426,8 +6423,8 @@ export type PolicySource = {
 };
 
 /**
- *  Where a key was read, highest rank first for the managed tiers (amendments §A.10:
- *  remote, HKLM, files, HKCU; the remote tier is never readable and is not listed).
+ *  Where a key was read, highest rank first for the managed tiers (remote, HKLM, files, HKCU;
+ *  the remote tier is never readable and is not listed).
  */
 export type PolicySourceKind = 
 /**  `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source). */
@@ -6452,16 +6449,14 @@ export type PolicySourceKind =
 "localSettings";
 
 /**
- *  The policy that applies to a profile, and to a project folder when `project_id` is set
- *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
- *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set.
+ *  Names, sources and effects only, never values.
  */
 export type PolicyView = PolicyView_Serialize | PolicyView_Deserialize;
 
 /**
- *  The policy that applies to a profile, and to a project folder when `project_id` is set
- *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
- *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set.
+ *  Names, sources and effects only, never values.
  */
 export type PolicyView_Deserialize = {
 	profileId: ProfileId,
@@ -6479,9 +6474,8 @@ export type PolicyView_Deserialize = {
 };
 
 /**
- *  The policy that applies to a profile, and to a project folder when `project_id` is set
- *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
- *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set.
+ *  Names, sources and effects only, never values.
  */
 export type PolicyView_Serialize = {
 	profileId: ProfileId,
@@ -6586,11 +6580,11 @@ export type PreviewNoteCode =
 /**  Comments left out. */
 "commentsNotShown";
 
-/**  One signed-in vendor identity with its own config folder (brief 5.1). */
+/**  One signed-in vendor identity with its own config folder. */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
 /**
- *  A Monolith profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
+ *  A Monolith profile: 8 lowercase alphanumerics, or "default" for the
  *  adopted default login.
  */
 export type ProfileId = string;
@@ -6621,13 +6615,10 @@ export type ProfileView_Deserialize = {
 	message?: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**
-	 *  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
-	 *  B2 CLN-13).
-	 */
+	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
 	loginExpiresAt?: Timestamp | null,
 	checkedAt?: Timestamp | null,
-	/**  Other profiles signed in to the same account (brief §5.3 warning). */
+	/**  Other profiles signed in to the same account (shown as a warning). */
 	sameAccountAs: ProfileId[],
 	/**  Removed: its history stays readable, it cannot start sessions. */
 	removed: boolean,
@@ -6643,8 +6634,8 @@ export type ProfileView_Deserialize = {
 	/**  The plan the CLI last named (accounts.rs). */
 	plan?: AccountPlan | null,
 	/**
-	 *  An organization's account: the accounts its chats may continue in (the user's switches,
-	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 *  An organization's account: the accounts its chats may continue in (the user's switches);
+	 *  empty for any other account, whose chats continue anywhere.
 	 */
 	continueTo: ProfileId[],
 };
@@ -6657,13 +6648,10 @@ export type ProfileView_Serialize = {
 	message: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**
-	 *  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
-	 *  B2 CLN-13).
-	 */
+	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
 	loginExpiresAt: Timestamp | null,
 	checkedAt: Timestamp | null,
-	/**  Other profiles signed in to the same account (brief §5.3 warning). */
+	/**  Other profiles signed in to the same account (shown as a warning). */
 	sameAccountAs: ProfileId[],
 	/**  Removed: its history stays readable, it cannot start sessions. */
 	removed: boolean,
@@ -6679,13 +6667,13 @@ export type ProfileView_Serialize = {
 	/**  The plan the CLI last named (accounts.rs). */
 	plan: AccountPlan | null,
 	/**
-	 *  An organization's account: the accounts its chats may continue in (the user's switches,
-	 *  accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+	 *  An organization's account: the accounts its chats may continue in (the user's switches);
+	 *  empty for any other account, whose chats continue anywhere.
 	 */
 	continueTo: ProfileId[],
 };
 
-/**  One signed-in vendor identity with its own config folder (brief 5.1). */
+/**  One signed-in vendor identity with its own config folder. */
 export type Profile_Deserialize = {
 	id: ProfileId,
 	providerId: ProviderId,
@@ -6694,14 +6682,14 @@ export type Profile_Deserialize = {
 	color: string,
 	/**
 	 *  The vendor config folder (CLAUDE_CONFIG_DIR); `None` for the adopted default login,
-	 *  which spawns with the variable unset (brief 5.1).
+	 *  which spawns with the variable unset.
 	 */
 	homeDir?: string | null,
 	identityPin?: IdentityPin_Deserialize | null,
 	createdAt: Timestamp,
 };
 
-/**  One signed-in vendor identity with its own config folder (brief 5.1). */
+/**  One signed-in vendor identity with its own config folder. */
 export type Profile_Serialize = {
 	id: ProfileId,
 	providerId: ProviderId,
@@ -6710,7 +6698,7 @@ export type Profile_Serialize = {
 	color: string,
 	/**
 	 *  The vendor config folder (CLAUDE_CONFIG_DIR); `None` for the adopted default login,
-	 *  which spawns with the variable unset (brief 5.1).
+	 *  which spawns with the variable unset.
 	 */
 	homeDir: string | null,
 	identityPin: IdentityPin_Serialize | null,
@@ -7308,10 +7296,10 @@ export type RemovalDone = {
 	linksRemoved: number,
 };
 
-/**  One BG-56 check. */
+/**  One removal check. */
 export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
 
-/**  One BG-56 check. */
+/**  One removal check. */
 export type RemovalItem_Deserialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unnamedCommits`, `unpushed`,
@@ -7326,7 +7314,7 @@ export type RemovalItem_Deserialize = {
 	detail?: string | null,
 };
 
-/**  One BG-56 check. */
+/**  One removal check. */
 export type RemovalItem_Serialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unnamedCommits`, `unpushed`,
@@ -7756,7 +7744,7 @@ export type RootInfo = {
 	thumbBase: string,
 };
 
-/**  Where a root comes from (ide §4.1). */
+/**  Where a root comes from. */
 export type RootKind = 
 /**  A stored project's folder. */
 "project" | 
@@ -7965,7 +7953,7 @@ export type RuntimeWarning_Serialize = {
 };
 
 /**
- *  How a save encodes the text (W3-14): the encoding and BOM a read reported in its
+ *  How a save encodes the text: the encoding and BOM a read reported in its
  *  [`TextMeta`]. Line breaks are not part of it: a save writes them exactly as the text
  *  carries them.
  */
@@ -8008,7 +7996,7 @@ export type SavedAs_Serialize = {
  *  IPC call names one.
  */
 export type SearchEngine = 
-/**  Nowhere before the user picked one (L14). */
+/**  Nowhere before the user picked one. */
 "ask" | "duckduckgo" | "google" | "bing";
 
 /**
@@ -8231,16 +8219,16 @@ export type SendAttachment = {
 
 export type SendKind = "sent" | "queued" | "held";
 
-/**  One composer message (spec §4 `session_send`). */
+/**  One composer message (`session_send`). */
 export type SendMessage = SendMessage_Serialize | SendMessage_Deserialize;
 
-/**  One composer message (spec §4 `session_send`). */
+/**  One composer message (`session_send`). */
 export type SendMessage_Deserialize = {
 	text: string,
 	attachments?: SendAttachment[],
 };
 
-/**  One composer message (spec §4 `session_send`). */
+/**  One composer message (`session_send`). */
 export type SendMessage_Serialize = {
 	text: string,
 	attachments: SendAttachment[],
@@ -8260,7 +8248,7 @@ export type SendResult_Deserialize = {
 	reason?: string | null,
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
-	 *  by it (W2-07a). `None` when nothing was written (`held`).
+	 *  by it. `None` when nothing was written (`held`).
 	 */
 	itemId?: string | null,
 };
@@ -8276,7 +8264,7 @@ export type SendResult_Serialize = {
 	reason: string | null,
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
-	 *  by it (W2-07a). `None` when nothing was written (`held`).
+	 *  by it. `None` when nothing was written (`held`).
 	 */
 	itemId: string | null,
 };
@@ -8336,10 +8324,10 @@ export type ServerKind =
 /**  A connector of the account on its website. */
 "connector";
 
-/**  What the host starts (W4-10's contract). */
+/**  What the host starts. */
 export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
 
-/**  What the host starts (W4-10's contract). */
+/**  What the host starts. */
 export type ServerLaunch_Deserialize = {
 	/**  The catalog id. */
 	server: string,
@@ -8353,7 +8341,7 @@ export type ServerLaunch_Deserialize = {
 	source: LaunchSource,
 };
 
-/**  What the host starts (W4-10's contract). */
+/**  What the host starts. */
 export type ServerLaunch_Serialize = {
 	/**  The catalog id. */
 	server: string,
@@ -8369,7 +8357,7 @@ export type ServerLaunch_Serialize = {
 
 export type Session = Session_Serialize | Session_Deserialize;
 
-/**  A Monolith session. Stable across the vendor conversations it hosts (A.9). */
+/**  A Monolith session. Stable across the vendor conversations it hosts. */
 export type SessionId = string;
 
 /**  One sidebar row (mirrors `monolith_store::SessionRow`, which has no specta derive). */
@@ -8387,7 +8375,7 @@ export type SessionListItem_Deserialize = {
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
 	/**
-	 *  A bypass chat (W3-03, W3-03b): a chat with the bypass opt-in whose last pick is
+	 *  A bypass chat: a chat with the bypass opt-in whose last pick is
 	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
@@ -8405,7 +8393,7 @@ export type SessionListItem_Serialize = {
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
 	/**
-	 *  A bypass chat (W3-03, W3-03b): a chat with the bypass opt-in whose last pick is
+	 *  A bypass chat: a chat with the bypass opt-in whose last pick is
 	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
@@ -8459,18 +8447,18 @@ export type Session_Deserialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  another fingerprint is refused (`chatIdentityChanged`). `None` when
 	 *  the profile had no pin.
 	 */
 	startedIdentity?: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  Where this chat continues another one from ("Branch chat"), or the chat a summary
 	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
 	 *  parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
 	/**
-	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  The accounts the chat went on in, oldest first; the row's
 	 *  `profile_id` is the last one's `to`.
 	 */
 	moves?: AccountMove_Deserialize[],
@@ -8491,18 +8479,18 @@ export type Session_Serialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  another fingerprint is refused (`chatIdentityChanged`). `None` when
 	 *  the profile had no pin.
 	 */
 	startedIdentity: string | null,
 	/**
-	 *  Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+	 *  Where this chat continues another one from ("Branch chat"), or the chat a summary
 	 *  was handed off from. `None` for every other chat. `parent_session_id` names the same
 	 *  parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
 	/**
-	 *  The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+	 *  The accounts the chat went on in, oldest first; the row's
 	 *  `profile_id` is the last one's `to`.
 	 */
 	moves: AccountMove_Serialize[],
@@ -8541,7 +8529,7 @@ export type SettingKey =
  */
 "chat.checklist" | 
 /**
- *  The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+ *  The model and effort the last new chat picked: a new chat
  *  starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
  */
 "chat.defaults.claude" | 
@@ -8553,7 +8541,7 @@ export type SettingKey =
 /**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
 "git.backgroundFetch" | 
 /**
- *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+ *  The shell a new terminal starts: "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
 "terminal.defaultShell" | 
@@ -8582,7 +8570,7 @@ export type SettingKey =
  */
 "notifications.limitResets" | 
 /**
- *  "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
+ *  "Keep working in the tray": `true` (the default; off in a development instance on
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
  *  on; Quit is in the tray menu and among Search's commands.
  */
@@ -9173,13 +9161,13 @@ export type TerminalEvent_Deserialize =
  */
 { type: "linkEnded"; code: LinkEnd; message?: string | null } | 
 /**
- *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  An MCP sign-in ended with 0 and the chat reconnected the server: its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
  *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
 { type: "mcpReconnected"; status?: string | null; nextInMs?: number | null } | 
 /**
- *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+ *  An MCP sign-in of the library ended with 0: how many of the account's running
  *  chats that know the server reconnected it.
  */
 { type: "mcpChatsReconnected"; reconnected: number; failed: number };
@@ -9200,13 +9188,13 @@ export type TerminalEvent_Serialize =
  */
 { type: "linkEnded"; code: LinkEnd; message: string | null } | 
 /**
- *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  An MCP sign-in ended with 0 and the chat reconnected the server: its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
  *  open Context view may read again (a server is pending), as the reconnect's answer says.
  */
 { type: "mcpReconnected"; status: string | null; nextInMs: number | null } | 
 /**
- *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+ *  An MCP sign-in of the library ended with 0: how many of the account's running
  *  chats that know the server reconnected it.
  */
 { type: "mcpChatsReconnected"; reconnected: number; failed: number };
@@ -9219,9 +9207,9 @@ export type TerminalInfo = {
 };
 
 export type TerminalKind = { type: "login"; profileId: ProfileId; mode: LoginMode } | 
-/**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
+/**  `claude mcp login <server>` for a chat's MCP server, in either mode. */
 { type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode } | 
-/**  `claude mcp login <server>` from the account's library (W4-07), in either mode. */
+/**  `claude mcp login <server>` from the account's library, in either mode. */
 { type: "mcpLibrarySignIn"; profileId: ProfileId; server: string; mode: LoginMode };
 
 /**  A text file, decoded. */
@@ -9251,7 +9239,7 @@ export type TextLines = {
 	total: number,
 };
 
-/**  How a text file is encoded (ide §4.5); W4-02 saves it back the same way. */
+/**  How a text file is encoded; a save writes it back the same way. */
 export type TextMeta = {
 	/**  The WHATWG name ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
 	encoding: string,
@@ -9659,13 +9647,13 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
+ *  and to another account.
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
+ *  and to another account.
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
@@ -9680,7 +9668,7 @@ export type VendorSessionRef_Deserialize = {
 
 /**
  *  One vendor conversation of a Monolith session; a chat can move on to another one
- *  (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
+ *  and to another account.
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,
@@ -9745,7 +9733,7 @@ export type WarningCode =
 "loggingDegraded";
 
 /**
- *  A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  A git worktree Monolith created for chats.
  *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
  */
 export type Worktree = Worktree_Serialize | Worktree_Deserialize;
@@ -9807,7 +9795,7 @@ export type WorktreeFacts_Serialize = {
 export type WorktreeId = string;
 
 export type WorktreeOrigin = 
-/**  Made by Monolith for chats (W2-11). */
+/**  Made by Monolith for chats. */
 "monolith" | 
 /**  Made by the CLI (`.claude\worktrees\*`). */
 "cli" | 
@@ -9948,7 +9936,7 @@ export type WorktreeRef_Serialize = {
 };
 
 /**
- *  A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  A git worktree Monolith created for chats.
  *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
  */
 export type Worktree_Deserialize = {
@@ -9964,7 +9952,7 @@ export type Worktree_Deserialize = {
 	baseCommit?: string | null,
 	/**
 	 *  The checkout the project lives in (its git top level). Chats in the worktree may
-	 *  not edit it (deny rules, BG-57).
+	 *  not edit it (deny rules).
 	 */
 	mainCheckout: string,
 	/**
@@ -9972,7 +9960,7 @@ export type Worktree_Deserialize = {
 	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
 	 */
 	subdir: string,
-	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
+	/**  The worktree's own port range, passed to its chats as `PORT`. */
 	ports?: PortRange | null,
 	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
@@ -9980,7 +9968,7 @@ export type Worktree_Deserialize = {
 };
 
 /**
- *  A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  A git worktree Monolith created for chats.
  *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
  */
 export type Worktree_Serialize = {
@@ -9996,7 +9984,7 @@ export type Worktree_Serialize = {
 	baseCommit: string | null,
 	/**
 	 *  The checkout the project lives in (its git top level). Chats in the worktree may
-	 *  not edit it (deny rules, BG-57).
+	 *  not edit it (deny rules).
 	 */
 	mainCheckout: string,
 	/**
@@ -10004,7 +9992,7 @@ export type Worktree_Serialize = {
 	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
 	 */
 	subdir: string,
-	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
+	/**  The worktree's own port range, passed to its chats as `PORT`. */
 	ports: PortRange | null,
 	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */

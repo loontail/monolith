@@ -1,5 +1,5 @@
-// The chat menu (docs/design/redesign/chat.md 2.3; plan R29), what archiving would stop (2.15), the
-// path menu (2.8) and the web links of a chat, which all go through the link dialog.
+// The chat menu, what archiving would stop, the
+// path menu and the web links of a chat, which all go through the link dialog.
 
 import { describe, expect, it } from 'vitest';
 import type { SessionEvent } from '$lib/runtime/types';
@@ -36,7 +36,7 @@ function ev(kind: string, payload: Record<string, unknown> = {}): SessionEvent {
 const apply = (t: ChatTimeline, ...list: SessionEvent[]) =>
   t.apply(list.map(chatEvent).filter((e): e is ChatEvent => e !== null));
 
-describe('the chat menu (chat.md 2.3)', () => {
+describe('the chat menu', () => {
   it('has four items, an archived chat four too, and nothing of a terminal', () => {
     expect(ids(facts())).toEqual(['rename', 'branch', 'export', 'archive']);
     expect(ids(facts({ archived: true }))).toEqual(['rename', 'export', 'unarchive', 'delete']);
@@ -169,7 +169,7 @@ const CHAT_UI = {
   ),
 } as Record<string, string>;
 
-describe('what a chat opens (chat.md 2.8)', () => {
+describe('what a chat opens', () => {
   it('opens every web address through the link dialog, nothing by itself', () => {
     expect(Object.keys(CHAT_UI).length).toBeGreaterThan(40);
     for (const [file, text] of Object.entries(CHAT_UI))
@@ -217,7 +217,7 @@ describe('only the user archives a chat (plan R29)', () => {
   });
 });
 
-describe('an archived chat takes no message (2.15)', () => {
+describe('an archived chat takes no message', () => {
   it('offers Add to message only in a chat that is not archived; its composer is the Archived bar', () => {
     const writers = Object.entries(SOURCES)
       .filter(([file, text]) => /sessions\.editDraft\(/u.test(text) && !file.endsWith('/ChatComposer.svelte'))

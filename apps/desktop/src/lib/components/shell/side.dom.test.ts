@@ -1,4 +1,4 @@
-// The side bar under the keyboard (docs/design/redesign/shell.md 2.5): the arrows go along the rows
+// The side bar under the keyboard: the arrows go along the rows
 // that are drawn, in every state of the lists, and the row the keyboard took stays in view.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

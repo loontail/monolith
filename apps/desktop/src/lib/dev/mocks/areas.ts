@@ -1,4 +1,4 @@
-// DEV ONLY. The areas of the dev mocks (registry.ts, W2-00b): a new area is one import and
+// DEV ONLY. The areas of the dev mocks (registry.ts): a new area is one import and
 // one line in MOCK_AREAS. Order matters where areas answer the same question: the first
 // refusal of a start or send wins (session before trust).
 
@@ -75,32 +75,32 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // After chat: it adds m1's extension lists, MCP servers and hook runs; with `ref`, after
   // reference, the Context panel's parts of its pictures.
   context,
-  // W3-08: archived chats, a goal, a queued message; Send now, Edit and Remove.
+  // Archived chats, a goal, a queued message; Send now, Edit and Remove.
   lifecycle,
   // What was written in the chats, for Search.
   search,
   // Settings, Permissions: the rules of the settings files.
   rules,
-  // W3-13 phase B: the projects' folders for Files, file tabs and path links.
+  // The projects' folders for Files, file tabs and path links.
   workspace,
   // Git of the picture's first project (its own port, $lib/git/api).
   git,
   // The Git profiles of the pictures (their own port, $lib/git-profiles/port); after git: a pick
   // changes its repositories.
   gitProfiles: gitProfilesMocks,
-  // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
+  // Rich tool cards and links; after chat (it adds to m1's seeded history).
   previews,
-  // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
+  // Branch chat and the lineage view; after the areas that seed m1's history.
   branch,
   // The languages and their servers (their own port, $lib/lsp/port).
   lsp,
   // Settings, Tools: an account's servers, skills, plugins and hooks (its own port, $lib/tools/port).
   tools,
-  // W4-08b: the browser pane (its own port, $lib/browser/port).
+  // The browser pane (its own port, $lib/browser/port).
   browser: browserMocks,
-  // W3-01b: background work in a chat of the second project (its Stop goes through activity).
+  // Background work in a chat of the second project (its Stop goes through activity).
   running,
-  // W3-11: notifications and the taskbar count (no Windows here).
+  // Notifications and the taskbar count (no Windows here).
   attention,
   lifetime,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.

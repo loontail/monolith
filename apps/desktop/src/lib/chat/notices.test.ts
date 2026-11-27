@@ -1,4 +1,4 @@
-// W2-04 in the timeline: what the CLI tells the chat besides the conversation (refusals, the
+// In the timeline: what the CLI tells the chat besides the conversation (refusals, the
 // restarts that ask approvals again; other notices are the Context Log's), a refused start, an
 // interrupted partial and its mark, a queued message that keeps the turn open, and the messages
 // Stop cancelled.
@@ -71,7 +71,7 @@ function shown(t: ChatTimeline): string[] {
   });
 }
 
-describe('a refused start (F14)', () => {
+describe('a refused start', () => {
   const line = (payload: Parameters<typeof ev>[1]) => {
     const { t } = timeline();
     t.apply(events(ev('turnFailed', payload)));
@@ -170,7 +170,7 @@ describe('an interrupted partial (STATUS "partial text lost after a reload")', (
   });
 });
 
-describe('queued messages (BT-09)', () => {
+describe('queued messages', () => {
   it('keeps the turn open while messages wait for turns of their own', () => {
     const { t } = timeline();
     t.apply(events(prompt('first', 'u1'), prompt('second', 'u2', true)));

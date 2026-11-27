@@ -1,5 +1,4 @@
-//! A minimal blocking HTTP/1.1 client for HTTP hooks (adapted from
-//! `spikes/bridge-probe/src/http1.rs`). Plain `http://` only, one POST per connection
+//! A minimal blocking HTTP/1.1 client for HTTP hooks. Plain `http://` only, one POST per connection
 //! (`Connection: close`), with an overall timeout and a cancel flag that is polled while
 //! waiting for the response (a PermissionRequest answered in the terminal cancels the
 //! pending hook request).

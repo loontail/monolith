@@ -1,4 +1,4 @@
-// The address field's rules (browser.md 2.2): what its list offers, and Enter and Esc where no row
+// The address field's rules: what its list offers, and Enter and Esc where no row
 // took them. Nothing is sent before an engine is picked.
 
 import { describe, expect, it } from 'vitest';

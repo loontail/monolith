@@ -1,5 +1,4 @@
-//! The extension files a folder loads, for the trust gate (W2-08; BT-08, extensions G1 and
-//! §4.6 rule 9).
+//! The extension files a folder loads, for the trust gate.
 //!
 //! Claude Code loads project skills, commands, agents, output styles, rules and saved
 //! workflows from the cwd **and every parent up to the repository root**, and nested
@@ -15,9 +14,9 @@
 //!   root outside the home);
 //! - folders below the cwd down to [`NESTED_DEPTH`] for `.claude\skills`, never entering
 //!   `.git`, `node_modules`, `target` or a link;
-//! - on a structured resume, the conversation's mods folder ([`session_mods`], SDK-30).
+//! - on a structured resume, the conversation's mods folder ([`session_mods`]).
 //!
-//! Entries with a protected name (brief §3.2: `.credentials.json`, `.claude.json`,
+//! Entries with a protected name (hard constraint 2: `.credentials.json`, `.claude.json`,
 //! `backups`, ...) are listed by name and never opened. Every walk is bounded (entries per
 //! folder, depth, folders visited); a cut walk is listed, never trusted silently.
 
@@ -73,7 +72,7 @@ impl Place {
     }
 }
 
-/// True for a name brief §3.2 protects: never opened, listed by name only.
+/// True for a name hard constraint 2 protects: never opened, listed by name only.
 pub(super) fn protected(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     crate::profiles::SKIP_PREFIXES.iter().any(|p| {
@@ -648,7 +647,7 @@ pub(super) fn nested(cwd: &Path, items: &mut Vec<TrustItem>) -> Value {
 }
 
 /// The mods a structured resume of a conversation loads from its own mods folder without
-/// asking (`<config>\dev-mods\<conversation id>\<mod>\`, SDK-30), the model can write them.
+/// asking (`<config>\dev-mods\<conversation id>\<mod>\`), the model can write them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionMods {
     pub items: Vec<TrustItem>,
@@ -657,7 +656,7 @@ pub struct SessionMods {
 }
 
 /// Lists the mods of `conversation_id` (a UUID; anything else has none) in the profile's
-/// config folder `config_dir`. Only `dev-mods\<id>\` is read, never the §3.2 files.
+/// config folder `config_dir`. Only `dev-mods\<id>\` is read, never the credential files.
 pub fn session_mods(config_dir: &Path, conversation_id: &str) -> SessionMods {
     let Some(id) = crate::vendor::session_id(conversation_id) else { return SessionMods::default() };
     let dir = config_dir.join("dev-mods").join(&id);

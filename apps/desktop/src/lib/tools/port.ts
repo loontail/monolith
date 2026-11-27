@@ -1,4 +1,4 @@
-// Settings, Tools as the UI sees the core (docs/design/redesign/context-tools.md 2.7, 2.8, 6.11): the
+// Settings, Tools as the UI sees the core: the
 // rows and their changes, and the CLI's own commands behind them (plugin lists, plans and runs,
 // options, "Check", MCP plans, registries, sign-in). The desktop IPC implements it;
 // `notConnectedTools` answers everything with `unavailable` (tests, a page outside the app); debug

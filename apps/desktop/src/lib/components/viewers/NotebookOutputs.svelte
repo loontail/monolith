@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A notebook cell's outputs (W5-05; ide-program §2.7): streams and errors with ANSI colours,
+  // A notebook cell's outputs: streams and errors with ANSI colours,
   // pictures as data URLs, SVG through <img>, Markdown and formulas through the chat's safe
   // renderer. HTML opens in a frame without scripts, on a click. JavaScript and widgets are
   // named and never run.

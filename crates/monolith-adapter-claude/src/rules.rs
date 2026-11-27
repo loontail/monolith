@@ -1,5 +1,5 @@
-//! The permission rules of an account, read from the settings files (docs/adr/0032;
-//! docs/design/permissions.md): the organization's ([`policy::managed_rules`]), the account's own
+//! The permission rules of an account, read from the settings files: the organization's
+//! ([`policy::managed_rules`]), the account's own
 //! file and every project's two. No process is started and no chat is needed. A file that cannot be
 //! read is a [`FileProblem`], read the way the writer reads it ([`crate::settings_edit`]), so what is
 //! listed can be removed. A project's folder that does not answer within [`PROJECTS_WAIT`] (a share

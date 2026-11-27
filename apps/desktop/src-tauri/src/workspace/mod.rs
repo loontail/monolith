@@ -1,4 +1,4 @@
-//! The workspace commands (roadmap W3-06a; ide §9): roots built here from the store, never
+//! The workspace commands: roots built here from the store, never
 //! from a path the webview names, and every read through `monolith-workspace`'s guard.
 //!
 //! - **Roots.** `ws_roots({kind:"chat", id})` gives the chat's project root (or, for a
@@ -17,14 +17,14 @@
 //!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`);
 //!   `external_apps` says which of the editors this computer has, `default_app_allowed` which
 //!   names the default app may open.
-//! - **Writes** (`ops.rs`, W3-14): the editor's save, the save of an unsaved new file into a
+//! - **Writes** (`ops.rs`): the editor's save, the save of an unsaved new file into a
 //!   folder of its project, and the Files view's New, Rename and move, Duplicate and Delete to
 //!   the Recycle Bin, through the crate's write path.
-//! - **Drafts** (`drafts.rs`, FE-3): text no save holds yet, in the protected data folder
+//! - **Drafts** (`drafts.rs`): text no save holds yet, in the protected data folder
 //!   `drafts`, which no `fs_*` read reaches.
-//! - **Previews** (`preview.rs`, W5-05): tables, documents, notebooks, archives and fonts as
+//! - **Previews** (`preview.rs`): tables, documents, notebooks, archives and fonts as
 //!   plain models; `monolith-preview` parses, the crate's guard opens.
-//! - **Quick open and find in files** (`search.rs`, W4-05): the file index, the streamed
+//! - **Quick open and find in files** (`search.rs`): the file index, the streamed
 //!   search with cancel, and replace on the user's click.
 //!
 //! Errors carry a code (`denied`, `notFound`, `tooLarge`, `binary`, `inUse`, …) and a plain
@@ -73,7 +73,7 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
         user_home,
         names_anywhere: monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
         config_entry_protected: Arc::new(monolith_adapter_claude::profiles::is_protected_entry),
-        // The machine's managed settings are read (policy.rs) and never written (W3-14).
+        // The machine's managed settings are read (policy.rs) and never written.
         view_only_trees: vec![PathBuf::from(monolith_adapter_claude::policy::MANAGED_DIR)],
     }
 }

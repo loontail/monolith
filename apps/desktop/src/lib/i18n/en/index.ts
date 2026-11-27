@@ -1,8 +1,7 @@
-// English UI strings: the reference dictionary and, for now, the only one (docs/design/ui-v2.md
-// R12). A future locale must have exactly these keys and the same {placeholders} (checked by
-// i18n.test.ts and by the type).
+// English UI strings: the reference dictionary and, for now, the only one. A future locale must have
+// exactly these keys and the same {placeholders} (checked by i18n.test.ts and by the type).
 //
-// One file per area (W2-00b), each owning its key prefixes (area.ts). A new area is one
+// One file per area, each owning its key prefixes (area.ts). A new area is one
 // import and one line in EN_AREAS; `en` and MessageKey follow from it.
 
 import { accounts } from './accounts';

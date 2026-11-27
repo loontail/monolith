@@ -7,7 +7,7 @@
 //! - Every agent makes five responses with a tool call each, one per
 //!   `FAKE_CLAUDE_AGENT_STEP_MS`, and then answers. A response's frames carry
 //!   `parent_tool_use_id`, `agent_id`, `subagent_type`, `task_description` and, as the real
-//!   ones (V1, b3-background:39), the model and the `message_start` usage, whose output count
+//!   ones (b3-background:39), the model and the `message_start` usage, whose output count
 //!   is a placeholder; a response with several blocks is several frames with one message id.
 //!   `system/task_progress` follows each step with the CLI's `total_tokens` (the last context
 //!   and the output so far).
@@ -207,7 +207,7 @@ impl Chat {
     }
 
     /// An agent of `plan` started by `call` (inside the agent `parent`, its task id and call):
-    /// the set with it, its start and the call's result, in the order of V1
+    /// the set with it, its start and the call's result, in the order of 2.1.331
     /// (b3-background:31-33).
     fn launch_agent(&mut self, plan: &'static Plan, call: String, parent: Option<(&str, &str)>) {
         let task = format!("a{}", self.s.rng.hex(16));

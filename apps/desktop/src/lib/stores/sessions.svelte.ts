@@ -1,10 +1,10 @@
-// Chats on the structured transport (docs/design/chat-structured.md 3-5): their live
+// Chats on the structured transport: their live
 // state, the conversation built from their events, the interaction cards, the composer
 // draft and the trust gate. Every call that reaches a CLI process is a method the UI calls
 // from a user action (Enter, a click): nothing here sends, retries, resumes or answers on
 // its own (hard constraint 4). Events only update what the UI shows (constraint 11).
 //
-// Sub-stores (W2-00b): cards, options, home, activity, extensions and bypass each live in
+// Sub-stores: cards, options, home, activity, extensions and bypass each live in
 // their own file with their part of a chat's state (`session.parts`) and their events; this store
 // keeps the lifecycle (open, send, controls, the trust gate) and the public API, which
 // forwards to them. A new sub-store is a SessionPart plus one line in `#parts`.
@@ -70,7 +70,7 @@ export type { InitInfo, SessionAction } from './sessionParts';
 export class LiveSession {
   readonly id: SessionId;
   readonly timeline: ChatTimeline;
-  /** Each sub-store's state of this chat (W2-00b). */
+  /** Each sub-store's state of this chat. */
   readonly parts = {
     cards: new SessionCards(),
     options: new SessionOptions(),
@@ -101,7 +101,7 @@ export class LiveSession {
   pending = $state<SessionAction | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
-  /** Why the chat's events could not be read (CU-20): the view offers to try again. */
+  /** Why the chat's events could not be read: the view offers to try again. */
   attachError = $state.raw<CommandError | null>(null);
   /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
   replaying = false;
@@ -111,7 +111,7 @@ export class LiveSession {
   lastSeq = 0;
   /**
    * Every stored `seq` applied so far: a replay and the live pipeline may both deliver an
-   * event, in either order, and it is applied once (BT-03; a high-water mark would drop a
+   * event, in either order, and it is applied once (a high-water mark would drop a
    * whole replay that came after one newer live event).
    */
   // A plain set, not state: nothing reads it reactively.
@@ -119,7 +119,7 @@ export class LiveSession {
   readonly seen = new Set<number>();
   /**
    * Transient frames (`seq` 0, such as streamed deltas) that came before `replayDone`:
-   * applied right after it, so a streaming block lands below the history (CU-03).
+   * applied right after it, so a streaming block lands below the history.
    */
   held: SessionEvent[] = [];
 
@@ -185,7 +185,7 @@ export class LiveSession {
   }
 }
 
-/** What a chat's `/` list offers (chat.md 2.11). */
+/** What a chat's `/` list offers. */
 export interface ChatCommands {
   items: readonly SlashCommand[];
   /** Those that need a terminal: never listed. */
@@ -211,10 +211,10 @@ export function stopTarget(session: LiveSession): 'turn' | 'agents' | null {
   return session.parts.activity.stoppable.some((task) => isAgentWork(task.kind)) ? 'agents' : null;
 }
 
-/** The trust gate in front of a start, send or retry (chat-structured.md 1). */
+/** The trust gate in front of a start, send or retry. */
 export interface TrustPrompt {
   projectId: ProjectId;
-  /** The chat a send or retry continues: its resume may load session mods (SDK-30). */
+  /** The chat a send or retry continues: its resume may load session mods. */
   sessionId: SessionId | null;
   /** A new chat in this Monolith worktree: the gate looks at the worktree's own folder. */
   worktreeId: WorktreeId | null;
@@ -224,7 +224,7 @@ export interface TrustPrompt {
   /**
    * What the user was doing; it continues after "Trust" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
-   * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
+   * `branch`: Branch chat: the new chat starts, then its first message if typed.
    * `lsp`: a file's language server (its popover's Trust this folder): the server starts after.
    * `settings`: "Review" in Settings, Projects: nothing starts, and a trusted folder can be left.
    * `tools`: a change of Settings, Tools that runs Claude Code's command in the project.
@@ -267,7 +267,7 @@ export interface SessionHooks {
     profileId: ProfileId | null,
     call: (confirmed: boolean) => Promise<Result<T>>,
   ): Promise<Result<T> | null>;
-  /** The first chat of a worktree started, and the worktree's setup is due (git-profiles.md 6.16). */
+  /** The first chat of a worktree started, and the worktree's setup is due. */
   setupDue?(worktreeId: WorktreeId, projectId: ProjectId): void;
 }
 
@@ -294,18 +294,18 @@ export class SessionsStore {
   readonly live = new SvelteMap<SessionId, LiveSession>();
   trust = $state.raw<TrustPrompt | null>(null);
 
-  /** The sub-stores (W2-00b). */
+  /** The sub-stores. */
   readonly home: HomeStore;
   readonly cards: CardsStore;
   readonly options: OptionsStore;
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
-  /** The Context panel's part (context-tools.md 5). */
+  /** The Context panel's part. */
   readonly context: ContextStore;
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
-  /** Branch chat (W3-12). */
+  /** Branch chat. */
   readonly branches: BranchStore;
 
   readonly #rt: () => Runtime;
@@ -313,7 +313,7 @@ export class SessionsStore {
   readonly #schedule: Schedule | undefined;
   /** The sub-stores that read chat events, in this order, after this store's own. */
   readonly #parts: readonly SessionPart[];
-  /** Readers from outside the session store (`observe`; W3-11's attention), after the parts. */
+  /** Readers from outside the session store (`observe`: the attention store), after the parts. */
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
@@ -368,7 +368,7 @@ export class SessionsStore {
     return this.#rt().available;
   }
 
-  /** Another reader of every chat's events, after the sub-stores (W3-11's attention). */
+  /** Another reader of every chat's events, after the sub-stores (the attention store). */
   observe(part: SessionPart): void {
     if (!this.#observers.includes(part)) this.#observers.push(part);
   }
@@ -387,7 +387,7 @@ export class SessionsStore {
   }
 
   // -------------------------------------------------------------------------------------
-  // The sub-stores' API, as before (W2-00b)
+  // The sub-stores' API, as before
 
   /** A home-composer start in flight. */
   get starting(): boolean {
@@ -433,7 +433,7 @@ export class SessionsStore {
   }
 
   /**
-   * The chat went on in another account, or back (accounts-settings.md 6.6): what its view knew of
+   * The chat went on in another account, or back: what its view knew of
    * the account it left goes (the model catalog, the process's extensions and commands), its stored
    * options come again, and the chat list follows. The bypass opt-in follows the move's own events
    * (none in the other account, the one it had after an undo: the bypass sub-store).
@@ -458,7 +458,7 @@ export class SessionsStore {
     this.home.dismissStartError();
   }
 
-  /** Branch chat on the dialog's button (W3-12; stores/branch.svelte.ts). */
+  /** Branch chat on the dialog's button (stores/branch.svelte.ts). */
   branch(request: BranchRequest): Promise<Result<SessionId> | null> {
     return this.branches.branch(request);
   }
@@ -480,7 +480,7 @@ export class SessionsStore {
   }
 
   /**
-   * The mode an approved plan goes on in, on the same click (chat.md 2.18). One that could not be
+   * The mode an approved plan goes on in, on the same click. One that could not be
    * set is the composer's notice: the CLI's reason, else `notSet` (another pick was on its way).
    */
   async setModeAfterPlan(id: SessionId, mode: ChatMode, notSet: string): Promise<boolean> {
@@ -540,10 +540,10 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
-    // The chips show the stored options at once, before a long replay ends (CU-15).
+    // The chips show the stored options at once, before a long replay ends.
     void this.options.loadStored(session);
     // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
-    // there (CU-04: large batches can arrive after the call resolved).
+    // there (large batches can arrive after the call resolved).
     const marker = this.#rt().replayMarker === true;
     session.replaying = marker;
     const result = await call(() =>
@@ -567,7 +567,7 @@ export class SessionsStore {
   /**
    * The chats that still run after a webview reload (their stored status is a live one):
    * each is attached as the chat view would attach it, so their cards, background counts
-   * and finished turns are known without opening them (W3-01b follow-up, W3-11). One at a
+   * and finished turns are known without opening them. One at a
    * time, the chat on screen first. Reads only: nothing is written to any CLI.
    */
   async attachRunning(
@@ -589,7 +589,7 @@ export class SessionsStore {
   }
 
   /**
-   * Reload on a chat whose events could not be read (CU-20): the same read again, on the
+   * Reload on a chat whose events could not be read: the same read again, on the
    * user's click. Nothing reaches the CLI.
    */
   async reload(id: SessionId): Promise<void> {
@@ -627,8 +627,7 @@ export class SessionsStore {
    * Sends one message: the composer's draft (`send`), the user's last message again (`retry`,
    * which never touches the draft), or a text the user typed elsewhere (`kept`: a plan card's
    * feedback, which has no other place; one that cannot go is kept in the draft). A refusal that
-   * needs the folder's trust opens the trust gate, which continues exactly this send on "Trust"
-   * (CU-13).
+   * needs the folder's trust opens the trust gate, which continues exactly this send on "Trust".
    */
   async #send(
     session: LiveSession,
@@ -649,7 +648,7 @@ export class SessionsStore {
     const local: UserItem = session.timeline.addLocal(
       text,
       attachments.map((a) => {
-        // Only an image has a picture; a PDF or a text file is a chip with its name (N1).
+        // Only an image has a picture; a PDF or a text file is a chip with its name.
         const image = a.mediaType.startsWith('image/');
         return {
           kind: image ? 'image' : 'file',
@@ -708,7 +707,7 @@ export class SessionsStore {
         session.refusal = { kind: 'refused', code: result.data.reason, message: result.data.reason ?? '' };
         return false;
       }
-      // The bubble is confirmed by its `userPrompt`'s id from now on (W2-07a).
+      // The bubble is confirmed by its `userPrompt`'s id from now on.
       if (result.data.itemId) session.timeline.bindLocal(local, result.data.itemId);
       // A send to a chat without a process started it again (`--resume`) first.
       if (!session.running) {
@@ -722,10 +721,10 @@ export class SessionsStore {
   }
 
   /**
-   * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
+   * A session command from the chat menu (Compact now, Recap, the goal chip's
    * Clear), sent on that click as the user's visible message. The draft stays as it is; a
    * refusal shows like a send's, and the trust gate continues this same text. `keep`: the user
-   * typed it elsewhere (a plan card's feedback, chat.md 2.18) and it has no other place: what
+   * typed it elsewhere (a plan card's feedback) and it has no other place: what
    * cannot go now (another send on its way, a refusal, Cancel in the trust gate) is kept in the
    * draft, after what is there.
    */
@@ -772,9 +771,9 @@ export class SessionsStore {
   }
 
   // -------------------------------------------------------------------------------------
-  // The profile cap (BT-10): its refusal lists the same account's idle chats
+  // The profile cap: its refusal lists the same account's idle chats
 
-  /** The account of a chat (its cap refusal names only that account, C5). */
+  /** The account of a chat (its cap refusal names only that account, hard constraint 5). */
   profileOf(id: SessionId): ProfileId | null {
     return this.#hooks.profileOf?.(id) ?? null;
   }
@@ -790,7 +789,7 @@ export class SessionsStore {
   /**
    * "Stop idle chats of <account>" on a refused send (the user's click): the checked
    * chats' input closes, then this chat's message goes out again, once, as part of the
-   * same click. Nothing closes or retries otherwise (C4).
+   * same click. Nothing closes or retries otherwise (hard constraint 4).
    */
   async stopIdleAndSend(id: SessionId, profileId: ProfileId, chats: SessionId[]): Promise<boolean> {
     const session = this.live.get(id);
@@ -917,9 +916,9 @@ export class SessionsStore {
   }
 
   /**
-   * The control-protocol interrupt. With `perTaskStopAffordance` (W3-01a, L4) it spares the
+   * The control-protocol interrupt. With `perTaskStopAffordance` it spares the
    * background tasks. A process without it ends them, so the question that lists what ends
-   * opens instead and nothing is written until "Stop all" (W2-10).
+   * opens instead and nothing is written until "Stop all".
    */
   async interrupt(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
@@ -940,7 +939,7 @@ export class SessionsStore {
   }
 
   /**
-   * Stop on the "finishing background work" refusal (BT-14): its sentence says what ends; the
+   * Stop on the "finishing background work" refusal: its sentence says what ends; the
    * process ends through its job (its input is closed already).
    */
   async endBackgroundWork(id: SessionId): Promise<boolean> {
@@ -997,7 +996,7 @@ export class SessionsStore {
     this.revealing = { id, target: what };
   }
 
-  /** The pending wakeup or cron a call scheduled (W3-01c: its row says when it fires next). */
+  /** The pending wakeup or cron a call scheduled (its row says when it fires next). */
   jobForTool(toolUseId: string): ScheduledJob | null {
     for (const session of this.live.values()) {
       const job = session.parts.activity.schedule.find((j) => j.toolUseId === toolUseId);
@@ -1106,7 +1105,7 @@ export class SessionsStore {
 
   /**
    * Opens the trust gate from a user action outside a start or send (the worktree dialog's
-   * "Review folder…", W2-11); `resume` runs only on "Trust".
+   * "Review folder…"); `resume` runs only on "Trust".
    */
   askTrust(
     projectId: ProjectId,
@@ -1249,7 +1248,7 @@ export class SessionsStore {
 
   /**
    * The chat's state. The sidebar row follows live states only (a replay must not move or
-   * re-colour it, CU-07), with the event's own time as its last activity.
+   * re-colour it), with the event's own time as its last activity.
    */
   #setState(session: LiveSession, state: ChatState, reason: string | null, ts?: number): void {
     session.state = state;
@@ -1272,7 +1271,7 @@ export class SessionsStore {
         session.seen.add(raw.seq);
         if (raw.seq > session.lastSeq) session.lastSeq = raw.seq;
       } else if (session.replaying && kindName(raw) !== 'replayDone') {
-        // Live frames before the replay's end wait for it (CU-03).
+        // Live frames before the replay's end wait for it.
         session.held.push(raw);
         continue;
       }
@@ -1303,8 +1302,8 @@ export class SessionsStore {
   }
 
   /**
-   * A chat without a title takes the first line of its first prompt (chat-structured.md
-   * 4, as the runtime stores it), shown at once instead of after the next list reload.
+   * A chat without a title takes the first line of its first prompt
+   * (as the runtime stores it), shown at once instead of after the next list reload.
    */
   #untitled(session: LiveSession, text: string): void {
     if (session.title || (this.#hooks.titleOf?.(session.id) ?? 'x') !== '') return;
@@ -1344,7 +1343,7 @@ export class SessionsStore {
           mcpServers: event.mcpServers,
           effort: EFFORTS.includes(event.effort as Effort) ? (event.effort as Effort) : null,
         };
-        // A replayed init says the process ran then, not that it runs now (CU-04).
+        // A replayed init says the process ran then, not that it runs now.
         if (!session.replaying) session.running = true;
         if (session.state === 'starting' || session.state === null)
           this.#setState(session, 'idle', null, event.ts);
@@ -1375,12 +1374,12 @@ export class SessionsStore {
         this.cards.closeOpen(session, 'sessionEnded');
         const failed =
           !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
-        // Monolith's refusal ended it: the chat shows that error, never "exited" (BT-12).
+        // Monolith's refusal ended it: the chat shows that error, never "exited".
         if (event.refused !== null) {
           this.#setState(session, 'error', session.stateReason ?? event.refused, event.ts);
           break;
         }
-        // An error status that came first (a refused start, a failed turn) stays (BT-12).
+        // An error status that came first (a refused start, a failed turn) stays.
         if (!failed && session.state === 'error') break;
         this.#setState(
           session,

@@ -1,4 +1,4 @@
-//! `.gitignore` awareness for listings (ide §4.3): the `.gitignore` of every folder from the
+//! `.gitignore` awareness for listings: the `.gitignore` of every folder from the
 //! root down to the listed one, plus the root's `.git/info/exclude`, each read through the
 //! guard and matched with the `ignore` crate. The deepest file that decides wins. Global
 //! excludes (`core.excludesFile`) are not read: they live in the user's git config.
@@ -11,7 +11,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 /// A `.gitignore` larger than this is skipped.
 pub const FILE_CAP: u64 = 256 * 1024;
 
-/// The matchers for one folder, deepest last. Cheap to clone: a walk (W4-05) gives each
+/// The matchers for one folder, deepest last. Cheap to clone: a walk gives each
 /// folder its parent's chain plus its own `.gitignore`.
 #[derive(Clone, Default)]
 pub struct Chain {

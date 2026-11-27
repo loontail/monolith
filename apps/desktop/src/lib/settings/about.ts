@@ -1,4 +1,4 @@
-// The programs Settings, About lists (docs/design/redesign/accounts-settings.md 2.9), in its order:
+// The programs Settings, About lists, in its order:
 // the page and Search's index read the same list.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';

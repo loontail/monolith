@@ -1,4 +1,4 @@
-// A file's Preview (files-editor.md 2.11): a visible preview follows a changed file without being
+// A file's Preview: a visible preview follows a changed file without being
 // made anew (its place stays), the same version is not read again, and what the viewer knows of the
 // file reaches the popover's facts. A text over the editor's limit, read line by line in Edit,
 // follows its file the same way.

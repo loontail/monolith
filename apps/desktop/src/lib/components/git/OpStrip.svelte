@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a checkout has to say (docs/design/redesign/git.md 2.9, 2.12): one sentence with what can be done
+  // What a checkout has to say: one sentence with what can be done
   // about it, as a strip under the toolbar or as a notice in the panel.
   import { Button, Notice, Strip, type IconComponent, type Tone } from '$lib/components/ui';
   import { Ban, Branch, Info, TriangleAlert } from '$lib/components/ui/icons';

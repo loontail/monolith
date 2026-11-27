@@ -1,6 +1,6 @@
-// AI-1: what the app knows about an agent (docs/design/redesign/agents-inbox.md 6.1): what it
+// What the app knows about an agent: what it
 // was asked, its model, its answer, why it failed, whether it waits out an API error, and its
-// tokens, which a reload keeps; and when a background command stops on its own (B9).
+// tokens, which a reload keeps; and when a background command stops on its own.
 
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';

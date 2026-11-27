@@ -1,4 +1,4 @@
-// DEV ONLY. Attention (W3-11, AI-4): the notifications, the taskbar count and the tray answer as the
+// DEV ONLY. Attention: the notifications, the taskbar count and the tray answer as the
 // core would, without Windows: a notification is "shown" only while the page has no focus, and
 // every call is kept on `window.__monolithDevAttention` for scripts/ui-snapshot.mjs to read. What
 // Windows and the core would send can be simulated there too, through the same handlers as the real

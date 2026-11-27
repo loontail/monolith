@@ -1,4 +1,4 @@
-//! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0012).
+//! The user's own shell terminals in the bottom panel.
 //!
 //! A shell is PowerShell, Command Prompt, Git Bash or WSL ([`detect`]) in a pseudo console
 //! from `monolith-pty`: an absolute program, the complete environment block of
@@ -8,8 +8,8 @@
 //! inbox one as the fallback; the output is never parsed: a shell is not a chat.
 //!
 //! - **Not a chat.** Nothing here knows about chats, profiles or sign-in, and no session
-//!   module knows about shells (a source check in the tests). Chats keep no terminal
-//!   (ADR 0008); a `claude` the user types in a shell runs under their own default sign-in.
+//!   module knows about shells (a source check in the tests). Chats keep no terminal;
+//!   a `claude` the user types in a shell runs under their own default sign-in.
 //! - **Input.** Only `shell_write`, `shell_resize` and `shell_close` reach a shell, each from
 //!   a user event in the focused terminal: a key, a paste or a pointer event, or the
 //!   emulator's fixed reply to a query the program printed ([`input`]). Monolith never
@@ -24,7 +24,7 @@
 //!   once a second only (lib/terminal/batch.ts). A view that says nothing, such as a page that
 //!   hangs, slows the program down and never stops it.
 //! - **CDP.** While a debug build's webview accepts CDP without the fake CLI override, no
-//!   shell starts (the rule of review finding 19 for sessions and sign-in terminals).
+//!   shell starts (the same rule as for sessions and sign-in terminals).
 
 mod detect;
 mod env;
@@ -65,7 +65,7 @@ const UNREAD_WAIT: Duration = Duration::from_secs(1);
 pub type BaseEnv = Box<dyn Fn() -> Result<Vec<(String, String)>, String> + Send + Sync>;
 
 /// What the folder a shell starts in adds to its block: where the command lines of Git hosts keep
-/// what they know (docs/design/redesign/git-profiles.md 6.14). Two names at most, no secret.
+/// what they know. Two names at most, no secret.
 pub type FolderEnv = Box<dyn Fn(&Path) -> Vec<(String, String)> + Send + Sync>;
 
 pub struct ShellHostConfig {

@@ -1,5 +1,5 @@
 //! The programs that sign in, connect and sign beside git: Git Credential Manager, the GitHub
-//! and GitLab command lines, SSH and GPG (docs/design/redesign/git-profiles.md 6.9, 6.12). Each
+//! and GitLab command lines, SSH and GPG. Each
 //! is found like git itself: in git's own folder, in an absolute `PATH` entry of the user's
 //! block, or where its installer puts it. A repository's folder is never searched.
 
@@ -35,7 +35,7 @@ pub struct Tools {
     pub sh: Option<PathBuf>,
     pub gpg: Option<PathBuf>,
     /// Monolith's own prompt for SSH's questions (`monolith-relay`), when it is installed: SSH
-    /// asks an operation the user started through it, in Monolith's window (plan R7a).
+    /// asks an operation the user started through it, in Monolith's window.
     pub prompt: Option<PathBuf>,
 }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A chat (docs/design/redesign/chat.md 2.0): the conversation in a centred column and its dock. The
+  // A chat: the conversation in a centred column and its dock. The
   // header is the tab's (chat/header/ChatHeader.svelte). Every action here is a click or a key of the
   // user; nothing is sent, resumed or answered on its own.
   import { untrack } from 'svelte';
@@ -22,7 +22,7 @@
 
   let id = $derived(chat.session.id);
   let session = $derived(sessions.get(id));
-  // The steps' sources read this chat's servers and breakdown (W3-02c).
+  // The steps' sources read this chat's servers and breakdown.
   provideRowSources(() => session);
   const pathMenu = provideChatPaths(untrack(() => chat.session.id));
   let cwd = $derived(session?.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null);
@@ -63,7 +63,7 @@
     void sessions.stopWork(id);
   }
 
-  // What the screen reader is told: a live finished turn or a new card, never a replay (CU-22).
+  // What the screen reader is told: a live finished turn or a new card, never a replay.
   let announcement = $derived(session?.parts.activity.announcement ?? null);
 </script>
 
@@ -133,7 +133,7 @@
   </div>
 </section>
 {#if pathMenu.used}
-  <!-- The path menu loads the first time it opens (W3-06b). -->
+  <!-- The path menu loads the first time it opens. -->
   {#await import('./chat/PathMenu.svelte') then m}
     <m.default menu={pathMenu} sessionId={id} {cwd} />
   {/await}

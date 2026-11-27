@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Save your changes?" (files-editor.md 2.13): a file's tab with edits that could not save by
+  // "Save your changes?": a file's tab with edits that could not save by
   // themselves (a conflict, an agent writes it, a read-only file, a failed save) is closing. Nothing
   // is written without the click.
   import { Button, Dialog } from '$lib/components/ui';

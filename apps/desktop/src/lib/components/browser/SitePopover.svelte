@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What is known of the site (docs/design/redesign/browser.md 2.3): how it is connected, what this
+  // What is known of the site: how it is connected, what this
   // profile allowed it and blocked for it, what the page was refused, and for a file of the project
   // what it loads from the web or wants to. It opens from the site's mark, the blocked mark and a
   // file's chip, under the field's left edge. Allowing the web for a file and going offline are the

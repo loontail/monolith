@@ -1,8 +1,8 @@
-//! The environment of a shell (W3-15, hard constraint 3): the user's default environment
+//! The environment of a shell (hard constraint 3): the user's default environment
 //! block (`CreateEnvironmentBlock` with `bInherit = FALSE`: what a fresh Explorer-started
 //! program gets, never Monolith's own environment) plus `TERM_PROGRAM=Monolith`, and where the
 //! command lines of Git hosts keep what they know for the folder (`GH_CONFIG_DIR`,
-//! `GLAB_CONFIG_DIR`; docs/design/redesign/git-profiles.md 6.14). Nothing else is added: no
+//! `GLAB_CONFIG_DIR`). Nothing else is added: no
 //! `MONOLITH_*`, account, bridge or telemetry variable, no `TERM`; and nothing of the user's
 //! block is taken away.
 //!

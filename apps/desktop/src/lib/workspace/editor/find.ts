@@ -1,4 +1,4 @@
-// Find and replace in the editor (files-editor.md 2.8), over `@codemirror/search`'s query. The bar is
+// Find and replace in the editor, over `@codemirror/search`'s query. The bar is
 // Svelte's (components/file/FindBar.svelte) and floats over the text; this is what it drives: the state
 // (open, the query, the selection it is kept in), the highlighted matches, the moves and the
 // replacements. The words are shared by the window's editors (findWords.svelte.ts).

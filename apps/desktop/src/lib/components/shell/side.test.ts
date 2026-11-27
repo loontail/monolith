@@ -1,4 +1,4 @@
-// The side bar (docs/design/redesign/shell.md 2.5): which chats it lists, what their marks and names
+// The side bar: which chats it lists, what their marks and names
 // say, and its states. Rendered on the server: what the markup holds.
 
 import { render } from 'svelte/server';
@@ -157,7 +157,7 @@ describe('the side bar', () => {
   });
 
   it('shows the keys of Search as they are bound', async () => {
-    // A core that keeps the keys: what it does not keep goes back (accounts-settings.md 5.1).
+    // A core that keeps the keys: what it does not keep goes back.
     const kept = vi.spyOn(commands, 'settingsSet').mockResolvedValue({ status: 'ok', data: null });
     vi.spyOn(commands, 'settingsGetAll').mockResolvedValue({ status: 'ok', data: {} });
     expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');

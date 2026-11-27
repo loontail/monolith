@@ -1,4 +1,4 @@
-// A file a turn changed (chat.md 2.6, files-editor.md 2.9): it opens in Diff where git shows a change of it
+// A file a turn changed: it opens in Diff where git shows a change of it
 // against the last commit, else in Edit; and its Diff is against the last commit, whichever side a row of
 // the Changes panel asked for before.
 

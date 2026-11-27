@@ -1,6 +1,6 @@
-// DEV ONLY. The chat lifecycle in the dev mocks (chat.md 2.3, 2.11, 2.15): Archive (asking first while
+// DEV ONLY. The chat lifecycle in the dev mocks: Archive (asking first while
 // work runs) and Unarchive, Delete, Export as Markdown with "Show in Explorer", and a queued
-// message's Edit and Remove (W2-10's cancel) and Send now. The flags seed what the screenshots show:
+// message's Edit and Remove and Send now. The flags seed what the screenshots show:
 // archived chats, a goal set, a message queued behind a running turn.
 
 import type { Value } from '$lib/ipc/client';
@@ -100,7 +100,7 @@ export const lifecycle: MockArea = {
       },
       exportShow: async (path) =>
         path.endsWith('.md') ? ok(null) : fail('notExported', 'only a file an export wrote can be shown'),
-      // Edit and Remove take it back (W2-10's cancel): the row goes after the receipt.
+      // Edit and Remove take it back: the row goes after the receipt.
       cancelQueued: async (sessionId, itemId) => {
         const s = world.sessions.get(sessionId);
         if (!s?.running || !queuedPrompt(s, itemId))

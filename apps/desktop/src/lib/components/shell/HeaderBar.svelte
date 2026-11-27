@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The header of a tab (shell.md 2.6, 5.6): what the tab puts there, and at its right end the four
+  // The header of a tab: what the tab puts there, and at its right end the four
   // panel buttons, unless a panel is open and has them or the tab stands beside a page.
   import type { Snippet } from 'svelte';
   import { Bar } from '$lib/components/ui';

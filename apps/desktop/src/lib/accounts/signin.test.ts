@@ -16,7 +16,7 @@ const view = (over: Partial<ProfileView> = {}) =>
     ...over,
   }) as ProfileView;
 
-describe('the sign-in of an account (accounts-settings.md 2.5)', () => {
+describe('the sign-in of an account', () => {
   it('lasts until the earlier of the two dates the CLI means', () => {
     expect(EARLY_MS).toBe(3 * DAY);
     expect(signedInUntil(view())).toBe(EXPIRES - 3 * DAY);

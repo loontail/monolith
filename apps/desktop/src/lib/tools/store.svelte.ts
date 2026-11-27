@@ -1,4 +1,4 @@
-// Settings, Tools as state (docs/design/redesign/context-tools.md 2.7, 6.10): the rows of one account,
+// Settings, Tools as state: the rows of one account,
 // their switches and menus, and one dialog at a time for a removal, a plugin's options or update, or a
 // server's sign-in. Add is add.svelte.ts.
 //
@@ -265,7 +265,7 @@ export class ToolsStore {
     if (['settingsChanged', 'unknownRow', 'notFound'].includes(result.error.code ?? '')) await this.read();
   }
 
-  /** A project's command refused because its folder's trust does not match (2.7): the trust dialog
+  /** A project's command refused because its folder's trust does not match: the trust dialog
    * opens, and `resume` runs after "Trust this folder". Whether it was that refusal. */
   #trust(project: ProjectId | null, error: CommandError, resume: () => Promise<unknown>): boolean {
     if (!untrusted(error, project)) return false;

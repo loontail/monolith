@@ -1,4 +1,4 @@
-//! Chats (ADR 0008; docs/design/chat-structured.md §4): start, send, interrupt, stop, the
+//! Chats: start, send, interrupt, stop, the
 //! model, permission mode, effort and Ultracode, the event pipeline into the store and the
 //! timeline channel, interaction cards, renames, and each profile's model catalog.
 //!
@@ -7,7 +7,7 @@
 //! reads the chat's events, appends the stored ones to the event log (which assigns
 //! `seq`), updates the projections (status, title, vendor sessions, interactions, rate
 //! limits, search text) and forwards batches to the UI's timeline channel at least 16 ms
-//! apart (brief §6.2). Transient events (streamed deltas) go to the channel only, with
+//! apart. Transient events (streamed deltas) go to the channel only, with
 //! `seq` 0. Every stdin write here comes from a user command.
 
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ pub(crate) mod usage;
 use lifecycle::{open_or_reopen, title_from};
 use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
 
-/// Timeline batches are at least this far apart (brief §6.2).
+/// Timeline batches are at least this far apart.
 const FRAME: Duration = Duration::from_millis(16);
 /// Longest title kept.
 const MAX_TITLE: usize = 200;
@@ -109,7 +109,7 @@ impl LiveSession {
 pub struct SessionRegistry {
     live: Mutex<HashMap<SessionId, Arc<LiveSession>>>,
     /// Timeline channels attached to chats that are not open in this run yet (a chat
-    /// opened after an app restart): the chat takes its channel when it opens (BT-01).
+    /// opened after an app restart): the chat takes its channel when it opens.
     waiting: Mutex<HashMap<SessionId, Channel<Vec<Event>>>>,
 }
 
@@ -135,7 +135,7 @@ impl SessionRegistry {
     }
 
     /// Opens a chat in this run; a view that attached while it was not open (its channel
-    /// waits) gets its live events from now on (BT-01). Under the waiting lock, so an
+    /// waits) gets its live events from now on. Under the waiting lock, so an
     /// attach either finds the chat open or leaves its channel for it.
     fn insert(&self, s: Arc<LiveSession>) {
         let mut waiting = lock(&self.waiting);
@@ -199,7 +199,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         save_options(rt, &live.id, &o);
     }
     if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
-        // The profile's plan limits (W3-05): they inform only, nothing picks an account.
+        // The profile's plan limits: they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
     }
     if e.kind == EventKind::McpStatusChanged {
@@ -208,11 +208,11 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)
         && let Some(at) = e.payload["credentialExpiresAt"].as_i64().filter(|t| *t > 0)
     {
-        // The login's latest expected end, from the result (W3-11, B2 CLN-13).
+        // The login's latest expected end, from the result.
         crate::profiles::note_credential_expiry(rt, live.chat.profile_id(), Timestamp(at));
     }
     if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
-        // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
+        // A launch could not use Bypass: the chat runs in Manual, and so do its
         // later launches until the user picks Bypass again.
         let mut o = load_options(rt, &live.id);
         if o.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
@@ -241,7 +241,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
                     && let Some(mut s) = db.get_session(&live.id)?
                 {
-                    // Every transcript path is kept and the latest wins (A.11, BG-02); the
+                    // Every transcript path is kept and the latest wins; the
                     // adapter checked it against the profile's own `projects\` folder.
                     let path = e.payload["transcriptPath"].as_str().map(std::path::PathBuf::from);
                     if s.record_vendor_session(&vid, path, e.ts, live.chat.profile_id()) {
@@ -286,8 +286,8 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                     db.index_text(&live.id, e.seq, text)?;
                 }
             }
-            // W3-12: a branch's fork launch takes its fork point now; a fork the CLI did
-            // not make is never tried again. A move the CLI refused is marked (6.6.5).
+            // A branch's fork launch takes its fork point now; a fork the CLI did
+            // not make is never tried again. A move the CLI refused is marked.
             EventKind::ProcessStarted | EventKind::TurnFailed => {
                 branch::note_fork_event(db, &live.id, &e)?;
                 continue_in::note_move_event(rt, db, &live.id, &e)?;
@@ -295,7 +295,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             EventKind::HookRun => live.hook_runs.stored(db, &live.id)?,
             _ => {}
         }
-        // The images the event references (W2-09): indexed, then the chat's cap.
+        // The images the event references: indexed, then the chat's cap.
         crate::attachments::index_event(&rt.adapter.config().paths, db, live.chat.profile_id(), &e)?;
         Ok(())
     })();
@@ -323,7 +323,7 @@ async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream)
             Vec::new()
         });
         live.send_timeline(&stored);
-        // A move the CLI refused at its first launch is taken back (6.6.5, plan R11).
+        // A move the CLI refused at its first launch is taken back.
         if stored.iter().any(|e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed") {
             continue_in::undo_refused(&rt, &live.id);
         }
@@ -354,7 +354,7 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
 }
 
 /// Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
-/// stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+/// stored title changes, and a `chatRenamed {title, source, cli}` event carries it:
 /// an open chat publishes it through its pipeline after its running CLI got the title as
 /// its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
 /// this run gets it in its event log (and on a view's waiting channel).
@@ -397,7 +397,7 @@ pub async fn chat_rename(
 }
 
 /// An app event of a chat that is not open in this run: stored in its log, and sent to a
-/// view whose channel waits for the chat (BT-01).
+/// view whose channel waits for the chat.
 fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::Value) -> Result<(), CommandError> {
     let mut e = Event::new(id.clone(), now(), EventKind::Other(kind.into()), monolith_core::EventSource::App, payload);
     rt.db()?.append_event(&mut e)?;
@@ -454,22 +454,22 @@ mod tests {
             ".chat.choose(",
             ".chat.reload_plugins(",
             ".chat.wake(",
-            // W4-06: every library call that runs the CLI.
+            // Every library call that runs the CLI.
             ".adapter.ext_change(",
             ".adapter.ext_save_options(",
             ".adapter.ext_options(",
             ".adapter.ext_lists(",
             ".adapter.ext_probe(",
-            // AS-2: an account's limits on the click, and its chats ended by a sign-out.
+            // An account's limits on the click, and its chats ended by a sign-out.
             ".adapter.usage_probe(",
             "stop_for_account(&rt, &by",
-            // W4-07: every MCP change, and every request to a registry.
+            // Every MCP change, and every request to a registry.
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",
             "registries.search(",
-            // CT-3: every edit of a settings file.
+            // Every edit of a settings file.
             "settings_files::edit(",
-            // CT-4: a hook kept out of its file, and a skill made, copied or removed.
+            // A hook kept out of its file, and a skill made, copied or removed.
             ".park_hook(",
             "skills_admin::create(",
             "skills_admin::import(",

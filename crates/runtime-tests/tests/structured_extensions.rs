@@ -1,5 +1,5 @@
-//! End to end against fake-claude (docs/design/extensions.md): what a chat loaded (init lists,
-//! the `initialize` catalog), the MCP status of a launch and of an open Context view (ADR 0009)
+//! End to end against fake-claude: what a chat loaded (init lists,
+//! the `initialize` catalog), the MCP status of a launch and of an open Context view
 //! counted on the fake's stdin, the MCP clicks (Reconnect, Turn on), the server of a plugin's
 //! tool, the stripped server config, and the CLI's own `claude mcp login`. Its own test binary:
 //! one test installs a global log subscriber.
@@ -68,7 +68,7 @@ fn status_of(servers: &[Value], name: &str) -> Option<String> {
     servers.iter().find(|s| s["name"] == name).and_then(|s| s["status"].as_str()).map(str::to_string)
 }
 
-/// F12 (V1): three `commands_changed` while the account's skills load are one event with the
+/// Three `commands_changed` while the account's skills load are one event with the
 /// last list, after `initialize`'s; a list that stayed the same is none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn commands_that_change_while_skills_load_reach_the_chat_once() {
@@ -354,7 +354,7 @@ async fn init_lists_plugin_errors_the_catalog_and_the_bridge() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// W3-02c: what the `/` menu and the timeline's source chips read. A plugin's skill and a
+/// What the `/` menu and the timeline's source chips read. A plugin's skill and a
 /// plugin's agent reach the events with their `<plugin>:` names (the rows split them); init
 /// names the terminal-only commands the menu hides; every command of the list has an origin
 /// (the menu's groups).
@@ -503,7 +503,7 @@ async fn the_clis_mcp_login_signs_in_and_a_reconnect_connects() {
     open_view(&chat, &mut rec).await;
     assert_eq!(status_of(&latest_servers(&rec), "docs").as_deref(), Some("needs-auth"));
 
-    // A project server's sign-in needs the project's trust (C10).
+    // A project server's sign-in needs the project's trust (hard constraint 10).
     let project = McpLoginFolder::Project { folder: h.project.path.clone(), trusted_fingerprint: None };
     assert!(matches!(h.adapter.mcp_login_command(&profile, "docs", &project), Err(AdapterError::TrustRequired)));
     let changed = McpLoginFolder::Project { folder: h.project.path.clone(), trusted_fingerprint: Some("other".into()) };
@@ -587,7 +587,7 @@ impl Write for Capture {
     }
 }
 
-/// C2: a server's `config` (env, header, URL and argument values) and a value inside its
+/// Hard constraint 2: a server's `config` (env, header, URL and argument values) and a value inside its
 /// error text reach no event, no file Monolith wrote and no log line, at trace level.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn server_config_values_never_reach_events_files_or_logs() {

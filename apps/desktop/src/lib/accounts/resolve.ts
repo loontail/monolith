@@ -1,4 +1,4 @@
-// The account a new chat starts under (docs/design/redesign/accounts-settings.md A9). Pure: the user's
+// The account a new chat starts under. Pure: the user's
 // pick, what the project was used with, the latest chats. No limit, usage, error or running chat is an
 // input (hard constraint 5), so none of them changes the answer, and a signed-out account stays chosen.
 

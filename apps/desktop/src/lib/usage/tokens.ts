@@ -1,4 +1,4 @@
-// Tokens as Monolith counts and writes them (docs/design/redesign/agents-inbox.md 2.0). A
+// Tokens as Monolith counts and writes them. A
 // token counts once: what a response read as input, what it wrote to the cache and what it
 // answered; a cache read repeats what was written before. An agent shows the CLI's own
 // `total_tokens`, the same sum plus what its first request read from a warm cache. Pure

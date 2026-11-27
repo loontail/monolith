@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An AI account: its letter on its colour, in a square (design-system.md 2.10; C5, C7). The
+  // An AI account: its letter on its colour, in a square. The
   // colour is data and the same in both themes; only #rrggbb reaches the style, a little darker
   // where no letter would read on it (a stored teal of the rings). The letter is drawn, not text, so
   // a menu's type-ahead finds a row by its name.

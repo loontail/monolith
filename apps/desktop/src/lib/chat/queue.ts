@@ -1,4 +1,4 @@
-// The queue of a chat's dock (docs/design/redesign/chat.md 2.11): messages sent while a turn runs,
+// The queue of a chat's dock: messages sent while a turn runs,
 // in the order the CLI takes them. Edit takes one back into the composer; nothing typed is lost.
 
 import type { DraftAttachment } from './composer';

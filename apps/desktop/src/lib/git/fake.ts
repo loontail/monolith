@@ -1,4 +1,4 @@
-// A stand-in for the core's git (docs/design/redesign/git.md 6.15): every command of the contract
+// A stand-in for the core's git: every command of the contract
 // with a small, valid answer, for `useGitApi` in tests and dev mocks. One repository, `r1`, on
 // `main` with one commit and no changes. An operation and a clone are done and change nothing; what
 // else they do is the caller's to say.

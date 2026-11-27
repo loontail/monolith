@@ -1,8 +1,8 @@
-// The HTML5 named character references (CU-18): 2125 names that end in ";", the only
+// The HTML5 named character references: 2125 names that end in ";", the only
 // form CommonMark recognises in text. Generated from the WHATWG HTML standard's list
 // (html.spec.whatwg.org/entities.json, as Python 3's html.entities.html5 carries it: the
 // names ending in ";", sorted); each entry is `name:codepoint[,codepoint]` in hex. Decoding
-// needs no DOM (brief 9.2: no innerHTML or DOMParser).
+// needs no DOM (no innerHTML or DOMParser).
 // prettier-ignore
 const TABLE =
   'AElig:c6;AMP:26;Aacute:c1;Abreve:102;Acirc:c2;Acy:410;Afr:1d504;Agrave:c0;Alpha:391;Amacr:100;' +

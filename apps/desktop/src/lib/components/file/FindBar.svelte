@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  // Find and replace in the file (files-editor.md 2.8): it floats at the top right of the text and
+  // Find and replace in the file: it floats at the top right of the text and
   // moves nothing. What is looked for is shared by the window's editors; what is replaced is one
   // undoable edit.
   import { untrack } from 'svelte';

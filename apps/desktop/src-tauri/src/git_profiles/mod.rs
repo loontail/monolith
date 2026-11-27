@@ -1,5 +1,4 @@
-//! Git profiles: who the user commits and pushes as (docs/design/redesign/git-profiles.md;
-//! ADR 0029).
+//! Git profiles: who the user commits and pushes as.
 //!
 //! - [`GitIdentities`]: what is known of profiles, hosts and repositories; who commits in a
 //!   repository; what git acts as there ([`ProcessIdentities`]); what a chat's and a terminal's
@@ -120,7 +119,7 @@ pub struct GitIdentities {
     flows: signin::Flows,
     /// The main window, which Git Credential Manager's windows belong to.
     window: Mutex<Option<isize>>,
-    /// Monolith's own prompt for SSH's questions, when it is installed (plan R7a).
+    /// Monolith's own prompt for SSH's questions, when it is installed.
     prompt: Mutex<Option<PathBuf>>,
 }
 

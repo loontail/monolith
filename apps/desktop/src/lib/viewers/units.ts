@@ -1,4 +1,4 @@
-// A model's lengths as the 3D viewer's footer shows them (W5-04). Some formats name their unit
+// A model's lengths as the 3D viewer's footer shows them. Some formats name their unit
 // (glTF metres, 3MF and FBX their own); those lengths convert to the unit the user picks.
 // The others (STL, OBJ, PLY) are bare numbers: picking a unit there only says what they are.
 

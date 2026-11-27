@@ -1,4 +1,4 @@
-// English UI strings for the marks (docs/design/redesign/agents-inbox.md 2.0): their names, in
+// English UI strings for the marks: their names, in
 // tooltips and for the screen reader.
 
 import { area } from './area';

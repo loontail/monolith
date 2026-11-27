@@ -1,4 +1,4 @@
-// Background work (docs/design/activity.md): the notes about chats held open and closed to make
+// Background work: the notes about chats held open and closed to make
 // room, and what a task without a title is called in the chat's Stop question. The Agents panel's
 // words are its own (agents.ts).
 

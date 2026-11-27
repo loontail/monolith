@@ -1,6 +1,6 @@
-//! Structured tool results (W2-09): the `tool_use_result` each scenario's tool result
-//! carries, in the documented shape per tool (Agent SDK reference, Tool Output Types;
-//! protocol.md P18), and `screenshot`: an MCP browser screenshot whose result carries a
+//! Structured tool results: the `tool_use_result` each scenario's tool result
+//! carries, in the documented shape per tool (Agent SDK reference, Tool Output Types),
+//! and `screenshot`: an MCP browser screenshot whose result carries a
 //! PNG image block and a `resourceLinks` entry.
 //!
 //! Knobs: `FAKE_CLAUDE_TOOL_USE_RESULT` picks the documented shapes (`full`), none (the

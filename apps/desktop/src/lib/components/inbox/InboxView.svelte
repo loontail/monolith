@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The Inbox (docs/design/redesign/agents-inbox.md 2.3): what needs the user and what works, over
+  // The Inbox: what needs the user and what works, over
   // every chat. "Needs you": one row per chat that waits, the longest wait first, saying what it
-  // asks; a click opens the chat at its card (nothing is answered here, brief 8.4). "Running": one
+  // asks; a click opens the chat at its card (nothing is answered here). "Running": one
   // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both

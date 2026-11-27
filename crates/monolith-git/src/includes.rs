@@ -1,11 +1,11 @@
-//! `.worktreeinclude` (amendments §6.7, BG-54): a file at the project's checkout root in
+//! `.worktreeinclude`: a file at the project's checkout root in
 //! .gitignore syntax. A new worktree gets a copy of each file that both matches one of
 //! its patterns and is ignored by the repository (`.env`, local config), since git does
 //! not check those out. Tracked files are already there; untracked files that are not
 //! ignored are not copied.
 //!
 //! Copies are plain files only: a link (or a file reached through a linked folder) is
-//! skipped, as is every path the caller protects (the brief §3.2 names), anything that
+//! skipped, as is every path the caller protects (the names of hard constraint 2), anything that
 //! would leave the worktree, a file the worktree already has, and anything past the caps.
 
 use std::path::{Component, Path, PathBuf};
@@ -24,7 +24,7 @@ const MAX_INCLUDE_BYTES: u64 = 64 << 10;
 /// Why a matching file was not copied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Skip {
-    /// A brief §3.2 name (credentials, account files).
+    /// A name of hard constraint 2 (credentials, account files).
     Protected,
     /// A link, or reached through a linked folder.
     Link,
@@ -96,7 +96,7 @@ fn plain_parts(rel: &str) -> Option<Vec<String>> {
 }
 
 /// Copies `files` (from [`candidates`]) from `checkout` into `worktree`. `protected` gets
-/// each relative path (forward slashes) and refuses §3.2 names.
+/// each relative path (forward slashes) and refuses the names of hard constraint 2.
 pub fn copy(checkout: &Path, worktree: &Path, files: &[String], protected: &dyn Fn(&str) -> bool) -> CopyReport {
     let mut report = CopyReport::default();
     for rel in files {

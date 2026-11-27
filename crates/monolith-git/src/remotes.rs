@@ -1,4 +1,4 @@
-//! The remotes a repository's settings name (docs/design/redesign/git.md 6.4): added, renamed,
+//! The remotes a repository's settings name: added, renamed,
 //! removed, another address. On the user's click; none of it reaches one.
 
 use std::path::Path;

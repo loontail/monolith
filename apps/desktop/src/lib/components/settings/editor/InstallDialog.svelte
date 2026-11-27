@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Install basedpyright for Python" (accounts-settings.md 2.8): what it brings and where from, before
+  // "Install basedpyright for Python": what it brings and where from, before
   // anything is requested. A click on Install is the consent to run it too.
   import { Button, CardList, Dialog, KeyValueRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

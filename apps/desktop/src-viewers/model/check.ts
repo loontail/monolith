@@ -1,4 +1,4 @@
-// The check on a parsed model (W5-04), before it reaches the graphics card. Loaders trust
+// The check on a parsed model, before it reaches the graphics card. Loaders trust
 // their files: an index past the last vertex, a position that is no number, an attribute
 // shorter than the positions, a transform of infinities. Here those are left out and counted,
 // the bounds come from what is left, and the drawn counts are held against the caps with the

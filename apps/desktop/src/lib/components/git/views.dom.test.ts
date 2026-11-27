@@ -1,4 +1,4 @@
-// The views of one file (docs/design/redesign/git.md 2.4, 2.7, 2.10): a diff's rows, folds, picked lines
+// The views of one file: a diff's rows, folds, picked lines
 // and their keys, its windowing; Blame's runs; a conflict's cards, what they take, and Mark resolved.
 
 import type { Component } from 'svelte';

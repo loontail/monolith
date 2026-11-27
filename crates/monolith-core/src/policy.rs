@@ -1,4 +1,4 @@
-//! Managed policy as Monolith sees it (brief §A.10, hard constraint 8; docs/design/policy.md).
+//! Managed policy as Monolith sees it (hard constraint 8).
 //!
 //! A [`PolicyView`] says which settings keys turn a Monolith feature off for one profile
 //! (and optionally one project folder), where each key was found and what it turns off.
@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ProfileId, ProjectId};
 
-/// Where a key was read, highest rank first for the managed tiers (amendments §A.10:
-/// remote, HKLM, files, HKCU; the remote tier is never readable and is not listed).
+/// Where a key was read, highest rank first for the managed tiers (remote, HKLM, files, HKCU;
+/// the remote tier is never readable and is not listed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -72,7 +72,7 @@ pub struct PolicySource {
     pub location: String,
 }
 
-/// What a key turns off in Monolith (the key table in docs/design/policy.md).
+/// What a key turns off in Monolith.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -169,9 +169,8 @@ pub struct PolicyNote {
     pub problem: PolicyProblem,
 }
 
-/// The policy that applies to a profile, and to a project folder when `project_id` is set
-/// (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
-/// mayApplyUnknown}`). Names, sources and effects only, never values.
+/// The policy that applies to a profile, and to a project folder when `project_id` is set.
+/// Names, sources and effects only, never values.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

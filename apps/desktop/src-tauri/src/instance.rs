@@ -274,7 +274,7 @@ pub fn ask_to_show(root: &Path, pid: Option<u32>) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Not ported yet (ADR 0019).
+/// Not ported yet.
 #[cfg(not(windows))]
 #[derive(Debug)]
 pub struct ShowEvent(());

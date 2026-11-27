@@ -1,4 +1,4 @@
-// KHR_texture_basisu (W5-04): Basis Universal KTX2 textures, transcoded in the model's own
+// KHR_texture_basisu: Basis Universal KTX2 textures, transcoded in the model's own
 // worker by the bundled wasm (three's examples/jsm/libs/basis, Apache-2.0) into what the
 // graphics card reads (BC7, else BC1 or BC3, else plain pixels). three's KTX2Loader would
 // make workers from blobs, which the page's policy forbids.

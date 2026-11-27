@@ -1,5 +1,5 @@
-// Scenes of the composer, its menus and lists, the dock, and New chat (docs/design/redesign/chat.md
-// 2.1, 2.7, 2.9 to 2.12, 2.14): the reference's New chat and the composer of its chats, each picker
+// Scenes of the composer, its menus and lists, the dock, and New chat:
+// the reference's New chat and the composer of its chats, each picker
 // and its states, the `/` and `@` lists with and without matches, files, the queue, the checklist,
 // the context figure, Stop and "Stop now", the notices and the bars, narrow places.
 
@@ -19,7 +19,7 @@ import {
 } from './lib.mjs';
 import { checkComposer } from './sizes.mjs';
 
-// ---- The reference (chat.md 2.0, 2.1, 2.9) ----
+// ---- The reference ----
 
 const SEND = { send: { w: 32, h: 32, radius: 8 } };
 /** New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page too). */
@@ -51,7 +51,7 @@ export const scenes = {
   ...ref('work', { sizes: WORKING }),
   ...ref('limit', { sizes: CHAT }),
 
-  // The pickers (chat.md 2.10): upwards in a chat, downwards in New chat.
+  // The pickers: upwards in a chat, downwards in New chat.
   'composer-model-menu': mock(done(), (page) => openChip(page, 'Model')),
   'composer-mode-menu': mock(done(), (page) => openChip(page, 'Permission mode')),
   'composer-effort-menu': mock(done(), (page) => openChip(page, 'Effort')),
@@ -87,7 +87,7 @@ export const scenes = {
     await pause(page, 400);
   }),
 
-  // Bypass: only in a chat, behind its dialog (H17).
+  // Bypass: only in a chat, behind its dialog.
   'composer-bypass-dialog': mock('demo,open:m1', async (page) => {
     await openModeMenu(page);
     await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
@@ -96,7 +96,7 @@ export const scenes = {
   'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
 
-  // The `/` and `@` lists (chat.md 2.11): matches, none, Esc closes and nothing stops.
+  // The `/` and `@` lists: matches, none, Esc closes and nothing stops.
   'composer-slash': mock('demo,ext,open:m1', async (page) => {
     await pause(page, 700);
     await chatBox(page).click();
@@ -131,7 +131,7 @@ export const scenes = {
     await page.keyboard.type('Look at @src');
     await pause(page, 900);
   }),
-  // With a worktree picked, `@` lists the folder its chat will run in (chat.md 2.1).
+  // With a worktree picked, `@` lists the folder its chat will run in.
   'new-worktree-mention': mock('worktree', async (page) => {
     await openChip(page, 'Project');
     await page.getByRole('option', { name: /cedar-3f2/u }).click();
@@ -149,7 +149,7 @@ export const scenes = {
     await pause(page, 400);
   }),
 
-  // Files (chat.md 2.9): a picture and a refused file.
+  // Files: a picture and a refused file.
   'composer-files': mock(done(), async (page) => {
     await pause(page, 600);
     await attachImage(page);
@@ -175,7 +175,7 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // The dock (chat.md 2.11, 2.12): the queue, Edit, the checklist, the context figure.
+  // The dock: the queue, Edit, the checklist, the context figure.
   'dock-queue': mock(working('chat-queue'), (page) => pause(page, 900)),
   'dock-queue-edit': mock(working('chat-queue'), async (page) => {
     await pause(page, 900);
@@ -193,7 +193,7 @@ export const scenes = {
   'dock-context-low': mock(working('chat-context-low'), (page) => pause(page, 900)),
   'dock-goal': mock('demo,goal,open:m1', (page) => pause(page, 900)),
 
-  // Stop and Send together; Stop that nothing ends becomes "Stop now" (chat.md 2.9).
+  // Stop and Send together; Stop that nothing ends becomes "Stop now".
   'composer-queues': mock(working(), async (page) => {
     await pause(page, 700);
     await typeInComposer(page, 'Also check the bridge.');
@@ -207,7 +207,7 @@ export const scenes = {
     await pause(page, 600);
   }),
   // Stop goes with the turn it stopped, clicked or pressed with Enter: the keys go to the box, never
-  // to the page (chat.md 2.22). The webview fires a blur on a control it takes away.
+  // to the page. The webview fires a blur on a control it takes away.
   ...Object.fromEntries(
     [
       ['composer-stop-focus', (stop) => stop.click()],
@@ -229,7 +229,7 @@ export const scenes = {
     ]),
   ),
 
-  // Bars in the composer's place (chat.md 2.14).
+  // Bars in the composer's place.
   'dock-archived': mock('demo,archived,open:m3', (page) => pause(page, 900)),
   'dock-worktree-removed': mock('worktree,worktree-removed,open:mw1', (page) => pause(page, 900)),
   'dock-cannot-continue': mock('ref,chat-failed:start,open:limit', (page) => pause(page, 900)),
@@ -261,7 +261,7 @@ export const scenes = {
     await pause(page, 1200);
   }),
 
-  // Narrow (chat.md 2.9, 2.21): the chips give way to their icons; Send and Stop stay.
+  // Narrow: the chips give way to their icons; Send and Stop stay.
   'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
   'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
     pause(page, 1200),

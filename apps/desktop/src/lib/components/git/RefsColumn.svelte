@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The refs of a checkout (docs/design/redesign/git.md 2.5): a filter over tiles of branches, pull requests,
+  // The refs of a checkout: a filter over tiles of branches, pull requests,
   // worktrees, stashes and tags. A click selects and the graph goes there; a double click or Enter does
   // what the row is for.
   import { tick } from 'svelte';
@@ -80,8 +80,8 @@
   }
 
   /**
-   * Connect a host for the repository's profile, at the remote the requests come from (git-profiles.md
-   * 2.2); a sign-in that may not list them starts on an access token.
+   * Connect a host for the repository's profile, at the remote the requests come from; a sign-in
+   * that may not list them starts on an access token.
    */
   function signIn(scope: boolean) {
     const remotes = repo.detail?.remotes ?? [];
@@ -124,7 +124,7 @@
   }
 
   function remove(row: Row) {
-    // The core asks before a branch goes (2.9 Delete branch).
+    // The core asks before a branch goes.
     if (row.kind === 'local' && !row.branch.current)
       void repo.act({ op: 'branchDelete', name: row.branch.name });
     else if (row.kind === 'remote')

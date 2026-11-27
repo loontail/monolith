@@ -1,6 +1,6 @@
 // English UI strings for usage: the context ring, the Usage tab (context, where it goes,
 // effort, tokens, cost, plan limits), the `/context` and `/usage` tables and the cost
-// setting. Limits only inform: no string offers another account (C5).
+// setting. Limits only inform: no string offers another account (hard constraint 5).
 
 import { area } from './area';
 

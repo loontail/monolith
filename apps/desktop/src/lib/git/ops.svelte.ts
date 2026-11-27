@@ -1,4 +1,4 @@
-// Every operation in a repository (docs/design/redesign/git.md 5.1, 6.4): started by the user's click or
+// Every operation in a repository: started by the user's click or
 // key, one call of `git_op`, its progress, its cancel, and its questions. A question is data: it waits in
 // one queue, a dialog shows the first, and the user's answer sends the same operation again. Nothing here
 // starts by itself, answers by itself or tries again.
@@ -216,7 +216,7 @@ export class GitOps {
 
   /**
    * Clones into a project's folder as a Git profile (null: the one the core gives a clone of the
-   * address, git-profiles.md 6.6); its failure is the dialog's to say.
+   * address); its failure is the dialog's to say.
    */
   async clone(
     projectId: string,

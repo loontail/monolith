@@ -1,5 +1,5 @@
 // The mocks' long chats, which the perf scenes of scripts/ui/chat.mjs open: they have the sizes the
-// budgets name (chat.md 2.22: 5,000 items; brief 11: 10,000 items).
+// budgets name (5,000 and 10,000 items).
 
 import { describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';

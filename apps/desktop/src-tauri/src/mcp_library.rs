@@ -1,4 +1,4 @@
-//! MCP servers of Settings, Tools (W4-07; docs/design/redesign/context-tools.md 2.7, 2.8; D5): add,
+//! MCP servers of Settings, Tools: add,
 //! sign in to and remove a server, each through the CLI's own command, on a click, after showing
 //! what will run. What was added or removed is kept with the account's known servers
 //! (`sessions/servers.rs`), and a project's trust follows a change of its `.mcp.json`.
@@ -11,7 +11,7 @@
 //!   the entry and hands over the values typed for it, never a package, version or URL.
 //! - Values the user typed live in the call only. They reach the CLI on stdin (a client secret
 //!   in one child's environment), and are never logged, stored or returned.
-//! - `library_mcp_sign_in` is the CLI's own `claude mcp login <name>` (as in a chat, W3-02a):
+//! - `library_mcp_sign_in` is the CLI's own `claude mcp login <name>` (as in a chat):
 //!   its output is dropped, and Monolith never sees a token.
 
 use std::sync::Arc;
@@ -329,7 +329,7 @@ mod tests {
         assert!(std::fs::read_to_string(window).unwrap().contains(".general_autofill_enabled(false)"));
     }
 
-    /// Accept: no secret in logs. The calls that carry values never name them in a log line,
+    /// No secret in logs. The calls that carry values never name them in a log line,
     /// and the request's `Debug` shows none (core tests); nothing here stores anything.
     #[test]
     fn the_commands_log_and_store_no_value() {

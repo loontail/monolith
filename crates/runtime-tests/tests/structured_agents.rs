@@ -1,6 +1,6 @@
-//! AI-1 end to end against fake-claude's `agents` (docs/design/redesign/agents-inbox.md 6.1,
-//! 6.7): the model and usage of every response of an agent, once; its prompt, its answer and
-//! the reason it failed; and a parent's Stop, which ends what it started.
+//! Agents end to end against fake-claude's `agents`: the model and usage of every response of
+//! an agent, once; its prompt, its answer and the reason it failed; and a parent's Stop, which
+//! ends what it started.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

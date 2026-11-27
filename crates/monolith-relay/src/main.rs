@@ -1,5 +1,5 @@
 //! `monolith-relay <question>`: SSH's `SSH_ASKPASS` for an operation the user started in
-//! Monolith (docs/design/redesign/plan.md R7a). It hands the question to the prompt service named
+//! Monolith. It hands the question to the prompt service named
 //! by `MONOLITH_PROMPT`, prints the user's answer and exits 0; without an answer it prints
 //! nothing and exits 1, which SSH takes as "no".
 //!

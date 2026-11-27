@@ -1,4 +1,4 @@
-//! The hosts of a profile (docs/design/redesign/git-profiles.md 2.1, 6.9, 6.11, 6.17): what a
+//! The hosts of a profile: what a
 //! host offers on this computer, a host row's changes, a look at its sign-in, disconnecting it,
 //! the client of the hosts' interfaces, and the one way to them for pull requests. Each change is
 //! the user's click.
@@ -62,7 +62,7 @@ pub struct GitHostPatch {
     pub account: Option<String>,
 }
 
-/// What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1).
+/// What disconnecting a host does to its sign-in (the Disconnect question's words).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum HostSignOut {
@@ -209,7 +209,7 @@ struct FakeHostLine {
     ca: String,
 }
 
-/// What a way to a host's interface hands its caller (GT-3: pull requests, a new repository).
+/// What a way to a host's interface hands its caller (pull requests, a new repository).
 pub enum HostApi<'a> {
     /// The interface over HTTPS, with the sign-in for this one call.
     Https { client: &'a Client, auth: Auth<'a> },

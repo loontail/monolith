@@ -1,6 +1,6 @@
-//! Browser identities (docs/design/browser.md "Identities"): whose sign-ins a tab uses. One per
+//! Browser identities: whose sign-ins a tab uses. One per
 //! browser profile, Private, and those of local pages. Each has its own data folder
-//! `<MONOLITH_HOME>\browser\<folder>\` (brief §9.6), its own WebView2 environment and so its
+//! `<MONOLITH_HOME>\browser\<folder>\`, its own WebView2 environment and so its
 //! own browser processes: no page, cookie or DevTools target is shared between two of them.
 //!
 //! This module is the data model only; which browser profiles there are, whether one stays signed

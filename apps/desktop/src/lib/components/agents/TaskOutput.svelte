@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A command's output in its view (docs/design/redesign/agents-inbox.md 2.2): read first for the
+  // A command's output in its view: read first for the
   // click that opened the view (`visible: false`, the passive tail where it can be), then every 2 s
-  // while the view shows, the window is seen and the command runs (`visible: true`, ADR 0009's
+  // while the view shows, the window is seen and the command runs (`visible: true`, the
   // view-open grant; the runtime keeps its rates), and once more after its end. Closed, nothing is
   // read. The text is the program's: plain text, its links as the chat's.
   import { onMount } from 'svelte';

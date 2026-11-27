@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One language of Settings, Editor and terminal (accounts-settings.md 2.8): installed or found it has its
+  // One language of Settings, Editor and terminal: installed or found it has its
   // switch, else what there is to do about it. Every click and key hands its event on: the store
   // refuses one that is not the user's.
   import { Button, ProgressBar, SettingRow, Switch } from '$lib/components/ui';

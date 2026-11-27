@@ -21,14 +21,14 @@ pub(super) enum Decision {
 }
 
 /// What the CLI tells the permission host about one ask, beside the call itself
-/// (`can_use_tool`, protocol.md §1.7; DTS:5287-5348; PY `ToolPermissionContext`).
+/// (`can_use_tool`; DTS:5287-5348; PY `ToolPermissionContext`).
 #[derive(Clone, Debug, Default)]
 pub(super) struct Ask {
     /// Why it asks (`decision_reason`); the fake's earlier text when `None`.
     pub decision_reason: Option<String>,
     /// `rule`, `mode`, `workingDir`, `other`, ... (TS:2316).
     pub decision_reason_type: Option<&'static str>,
-    /// A subtitle: what the call says it does, or the path it names (V1).
+    /// A subtitle: what the call says it does, or the path it names.
     pub description: Option<String>,
     /// The path that triggered the ask, when one did.
     pub blocked_path: Option<String>,
@@ -42,13 +42,13 @@ pub(super) struct Ask {
 
 impl Ask {
     /// An ask that no mode answers for the user (ask rules and interaction tools reach
-    /// the host even in bypass and auto, protocol.md §1.11).
+    /// the host even in bypass and auto).
     fn forced(&self) -> bool {
         self.matched_ask_rule.is_some() || self.requires_user_interaction
     }
 }
 
-/// The `can_use_tool` control request, as 2.1.331 sends it (V1, b1-main:63-236, b2-resume:21,
+/// The `can_use_tool` control request, as 2.1.331 sends it (b1-main:63-236, b2-resume:21,
 /// b3-background:20): `display_name` is the tool's name, there is no `title`, and a reason or
 /// suggestions appear only when there are any. `legacy` (`FAKE_CLAUDE_LEGACY=permission`) sends
 /// only `decision_reason` beside the call, as the fake did before.
@@ -116,7 +116,7 @@ pub(super) fn ask_rule(rules: Option<&Value>, tool: &str, content: &str) -> Opti
             }
         };
         if hit {
-            // shape: protocol.md §1.7 `matched_ask_rule {source, tool_name, rule_content}`;
+            // shape: `matched_ask_rule {source, tool_name, rule_content}`;
             // rules from `--settings` have the source `flagSettings`.
             let mut m = json!({ "source": "flagSettings", "tool_name": tool });
             if let Some(rc) = rule_content {
@@ -142,12 +142,12 @@ fn knob_value(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Auto mode needs a model that supports it (V1: every one but Haiku 4.5).
+/// Auto mode needs a model that supports it (every one but Haiku 4.5).
 pub(super) fn supports_auto(model: &str) -> bool {
     !model.to_ascii_lowercase().contains("haiku-4")
 }
 
-/// Effort levels and Ultracode need a model that has them (V1: every one but Haiku 4.5).
+/// Effort levels and Ultracode need a model that has them (every one but Haiku 4.5).
 pub(super) fn supports_ultracode(model: &str) -> bool {
     !model.to_ascii_lowercase().contains("haiku-4")
 }
@@ -225,7 +225,7 @@ impl Chat {
                 }
             }
             Some("stop_task") => {
-                // V1 (b3-background.ndjson): `{}` also for an unknown or ended task.
+                // 2.1.331 (b3-background.ndjson): `{}` also for an unknown or ended task.
                 let task = req.get("task_id").and_then(Value::as_str).unwrap_or("").to_string();
                 let stopped = self.stop_background(&task, "stop_task") || self.stop_live_task(&task);
                 log("stop_task", json!({ "task_id": task, "stopped": stopped }));
@@ -234,7 +234,7 @@ impl Chat {
             Some("background_tasks") => {
                 // shape: sdk.d.ts:4185-4194 `{tool_use_id?}` -> `{backgrounded}` (Ctrl+B). The
                 // fake moves nothing; it names the running main-thread call. With nothing in
-                // the foreground the answer is `{}` (V1, a1-control.ndjson).
+                // the foreground the answer is `{}` (a1-control.ndjson).
                 let asked = req.get("tool_use_id").and_then(Value::as_str).map(str::to_string);
                 let running = self.running.as_ref().map(|r| r.tool_use_id.clone());
                 log("background_tasks", json!({ "tool_use_id": asked, "running": running.is_some() }));
@@ -287,7 +287,7 @@ impl Chat {
                     // shape: the text of a policy's refusal, without a recorded code.
                     refusal["error"] = json!(crate::session::BYPASS_DISABLED_SET);
                 } else {
-                    // V1 (a1-control:35).
+                    // 2.1.331 (a1-control:35).
                     refusal["error"] = json!(crate::session::BYPASS_NOT_LAUNCHED);
                     refusal["error_code"] = json!("bypass_not_launched");
                 }
@@ -297,7 +297,7 @@ impl Chat {
                 if req.get("mode").and_then(Value::as_str) == Some("auto") && !supports_auto(&self.s.model) =>
             {
                 log("set_permission_mode_refused", json!({ "mode": "auto" }));
-                // V1 (a2-haiku45-modes:4-6): the code, then the mode it falls back to.
+                // 2.1.331 (a2-haiku45-modes:4-6): the code, then the mode it falls back to.
                 emit(
                     &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model", "error_code": "auto_mode_model" } }),
                 );
@@ -327,15 +327,15 @@ impl Chat {
                 if let Some(u) = settings.get("ultracode") {
                     self.ultracode = u.as_bool() == Some(true);
                 }
-                // W3-02b: the flag layer's `enabledPlugins` (loaded at the next
+                // The flag layer's `enabledPlugins` (loaded at the next
                 // `reload_plugins`), `skillOverrides` and `outputStyle` (the next init).
                 self.ext.apply_flags(&settings);
-                // V1 (a1-control:6): a success without a `response`.
+                // 2.1.331 (a1-control:6): a success without a `response`.
                 emit(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id } }));
             }
             Some("get_settings") => {
                 log("get_settings", json!({}));
-                // V1 (a1-control:4, a2-haiku45-modes:9): a model without effort levels has none
+                // 2.1.331 (a1-control:4, a2-haiku45-modes:9): a model without effort levels has none
                 // applied, and Ultracode asked for where it is not available stays off.
                 let available = supports_ultracode(&self.s.model);
                 let effort = available.then(|| super::scenarios::capped(self.effective_effort()));
@@ -370,7 +370,7 @@ impl Chat {
                 let reply = self.usage_reply(&req);
                 ok(reply);
             }
-            // shape: protocol.md §1.6 (TS:5275-5309; PY `mcp_status`, `mcp_toggle
+            // shape: the SDKs (TS:5275-5309; PY `mcp_status`, `mcp_toggle
             // {serverName, enabled}`, `mcp_reconnect {serverName}`; the last two answer `{}`).
             Some("mcp_status") => answer(self.mcp.status_request()),
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
@@ -391,7 +391,7 @@ impl Chat {
                 );
             }
             Some("rename_session") => {
-                // shape: protocol.md §1.8 `{title, source: "host", session_id?}` answered `{}`; the
+                // shape: `{title, source: "host", session_id?}` answered `{}`; the
                 // CLI appends a custom-title entry to the transcript (TS `renameSession()`).
                 let title = req.get("title").and_then(Value::as_str).unwrap_or("").to_string();
                 let source = req.get("source").cloned().unwrap_or(Value::Null);
@@ -423,12 +423,12 @@ impl Chat {
         }
     }
 
-    /// `cancel_async_message {message_uuid}` (protocol.md §1.8): a queued message with that
+    /// `cancel_async_message {message_uuid}`: a queued message with that
     /// uuid leaves the queue, gets a `cancelled` `command_lifecycle` frame and the receipt
     /// `{cancelled: true}`; one that is not queued (it runs, or ran) `{cancelled: false}`.
     /// `FAKE_CLAUDE_CANCEL_ASYNC=missed` answers `false` always (the CLI read it first),
     /// `error` with an error response (`None`).
-    // shape: the receipt `{cancelled}` is protocol.md §1.8's; V2 checks it on the real CLI.
+    // shape: the receipt `{cancelled}` is not checked on the real CLI.
     fn cancel_async_message(&mut self, req: &Value) -> Option<Value> {
         let uuid = req.get("message_uuid").and_then(Value::as_str).unwrap_or("").to_string();
         let mode = knob_value("FAKE_CLAUDE_CANCEL_ASYNC").unwrap_or("receipt");
@@ -536,8 +536,8 @@ impl Chat {
         answer
     }
 
-    /// What an interrupt leaves in the conversation for a call whose card was open (V1,
-    /// b1-main.ndjson): the call's rejection, then the interruption note.
+    /// What an interrupt leaves in the conversation for a call whose card was open
+    /// (b1-main.ndjson): the call's rejection, then the interruption note.
     fn reject_interrupted(&mut self, tool_use_id: &str) {
         let text = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
         self.tool_result(tool_use_id, json!(text), true, None, Value::Null);
@@ -568,7 +568,7 @@ impl Chat {
                     .filter(|p| p.get("type").and_then(Value::as_str) == Some("addDirectories"))
                     .flat_map(|p| p.get("directories").and_then(Value::as_array).cloned().unwrap_or_default())
                     .collect();
-                // `interrupt: true` on a deny also ends the turn (protocol.md §1.7).
+                // `interrupt: true` on a deny also ends the turn.
                 let interrupt = behavior == "deny" && resp.get("interrupt").and_then(Value::as_bool) == Some(true);
                 log(
                     "permission_answer",
@@ -584,7 +584,7 @@ impl Chat {
                         "interrupt": interrupt,
                         "rules": perms.iter().map(|p| p.get("rules").cloned().unwrap_or(Value::Null)).collect::<Vec<_>>(),
                         "answers": resp.get("updatedInput").and_then(|u| u.get("answers")).cloned(),
-                        // P24: the TS SDK names the call and how the user decided.
+                        // The TS SDK names the call and how the user decided.
                         "names_call": resp.get("toolUseID").and_then(Value::as_str) == Some(id_of_call.as_str()),
                         "classification": resp.get("decisionClassification"),
                     }),
@@ -610,7 +610,7 @@ impl Chat {
                 return Err(Stop::Interrupted);
             }
             if self.eof {
-                // V1 (b1-main:325): the host is gone, so the call fails and the turn runs on.
+                // 2.1.331 (b1-main:325): the host is gone, so the call fails and the turn runs on.
                 log("permission_cancelled", json!({ "tool": tool }));
                 return Ok(Decision::Deny("Tool permission request failed: AbortError: Stream closed".into()));
             }
@@ -631,7 +631,7 @@ mod tests {
 
     use super::{Ask, ask_rule, can_use_tool};
 
-    /// F6: every field of the permission display, the reason and its type, the path, the
+    /// Every field of the permission display, the reason and its type, the path, the
     /// subagent, the ask rule and the interaction flag.
     #[test]
     fn f6_can_use_tool_carries_the_cli_display_and_reason_fields() {
@@ -663,7 +663,7 @@ mod tests {
         assert_eq!(r["matched_ask_rule"], json!({ "source": "flagSettings", "tool_name": "Read" }));
         assert_eq!(r["requires_user_interaction"], true);
 
-        // Absent fields stay absent (V1's Bash card of a file change had no reason).
+        // Absent fields stay absent (2.1.331's Bash card of a file change had no reason).
         let bare = can_use_tool("perm-2", "Bash", &json!({}), &json!([]), "toolu_2", &Ask::default(), false);
         let mut keys: Vec<&String> = bare["request"].as_object().unwrap().keys().collect();
         keys.sort();

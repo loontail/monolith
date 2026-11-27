@@ -1,4 +1,4 @@
-//! The Win32 calls the guard and the reads need (ide §5.2): open with full sharing and no
+//! The Win32 calls the guard and the reads need: open with full sharing and no
 //! data access, the normalized final path of a handle, file information, re-opening the
 //! same file object for reading, listing a folder from its handle, and a file's hard-link
 //! names. Errors are plain `io::Error`s with the OS code; callers map them to codes and
@@ -25,7 +25,7 @@ pub const TAG_MOUNT_POINT: u32 = 0xA000_0003;
 /// `IO_REPARSE_TAG_SYMLINK`.
 pub const TAG_SYMLINK: u32 = 0xA000_000C;
 
-/// Rust's Windows default, so Monolith never blocks Claude, git or the user (ide §5.2 step 3).
+/// Rust's Windows default, so Monolith never blocks Claude, git or the user.
 pub(crate) const SHARE_ALL: FILE_SHARE_MODE =
     FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0);
 
@@ -225,7 +225,7 @@ pub fn link_target(h: &Handle) -> io::Result<Option<LinkTarget>> {
 }
 
 /// The same file object, re-opened for reading its data, so nothing is opened by path
-/// again between the checks and the read (ide §5.2 step 9). Files only: `ReOpenFile`
+/// again between the checks and the read. Files only: `ReOpenFile`
 /// refuses folders ([`open_dir`]).
 pub fn reopen_read(h: &Handle) -> io::Result<File> {
     // SAFETY: `h` is a valid open handle; the new handle is owned below.
@@ -264,7 +264,7 @@ pub fn open_dir(checked: &Handle, final_path: &str) -> io::Result<File> {
     Ok(File::from(unsafe { OwnedHandle::from_raw_handle(raw.0) }))
 }
 
-/// A folder a walk found in a checked folder's listing (W4-05), opened for listing by its
+/// A folder a walk found in a checked folder's listing, opened for listing by its
 /// path without following it: refused (access denied) when it is a symbolic link, a mount
 /// point or another name surrogate after all (swapped for one since the listing) or no
 /// longer a folder. Other reparse points (cloud placeholders) are ordinary folders here.

@@ -1,4 +1,4 @@
-// "Replace in 2 files?" with a regular expression (files-editor.md 2.2): each file's first new line is
+// "Replace in 2 files?" with a regular expression: each file's first new line is
 // the core's replace of the whole line as the file has it (not of its cut result text), shown from
 // where the result's text starts.
 

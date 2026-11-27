@@ -1,4 +1,4 @@
-// The one line a turn that ended badly ends with (docs/design/redesign/chat.md 2.7): every cause
+// The one line a turn that ended badly ends with: every cause
 // has its words and at most one thing to do; a limit has its time and nothing to do; the CLI's
 // sentence stands under the line; a process that ended in a turn is a line too, an app exit and a
 // stop are "Stopped".
@@ -102,7 +102,7 @@ describe('the line of a failed turn', () => {
       action: null,
     });
     expect(lineOf(failure('start', { subtype: 'forkFailed' }), ctx).action).toBe('newChat');
-    // The move was taken back (plan R11): the line names the account it went to, from its own
+    // The move was taken back: the line names the account it went to, from its own
     // event, and offers that account the summary.
     const refused = failure('start', {
       subtype: 'continueFailed',

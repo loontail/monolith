@@ -1,4 +1,4 @@
-// Scenes of one file in Git (docs/design/redesign/git.md 2.4, 2.7, 2.10, 5.5): the diff with its line strip,
+// Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
 // Blame and its card, a file's history, the conflict view in the Git tab and in a file's tab, and how a
 // 20 000-line diff scrolls.
@@ -192,7 +192,7 @@ export const scenes = {
   }),
 
   // A merge with two files in conflict, resolved with clicks and keys only, then committed.
-  // A merge with five files in conflict, resolved with clicks and keys only, then committed (GT-4).
+  // A merge with five files in conflict, resolved with clicks and keys only, then committed.
   'git-conflict-resolve': tab('git-conflict', async (page, { shot }) => {
     const blocks = () => page.locator('[data-git-conflict-block]').count();
     const resolve = async (name) => {
@@ -251,7 +251,7 @@ export const scenes = {
     same('chip', await page.getByRole('tab', { name: 'Merge' }).count(), 1);
     await pause(page, 300);
   }),
-  // What is typed into a conflict and not marked resolved waits in a draft (FE-3): it is there again
+  // What is typed into a conflict and not marked resolved waits in a draft: it is there again
   // when the file's tab shows Merge after Edit.
   'git-conflict-kept': panel('git-conflict', async (page) => {
     const blocks = () => page.locator('[data-git-conflict-block]').count();

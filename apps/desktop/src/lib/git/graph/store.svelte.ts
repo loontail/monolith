@@ -1,4 +1,4 @@
-// A checkout's commits as the graph shows them (docs/design/redesign/git.md 2.5, 5.1): streamed while
+// A checkout's commits as the graph shows them: streamed while
 // git prints, laid out as they come, 20 000 at a time. A read that starts over replaces the rows once
 // it has as many as are on screen, so the view stays where it is; one that is not needed any more is
 // not heard.

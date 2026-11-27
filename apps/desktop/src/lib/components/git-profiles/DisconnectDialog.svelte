@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Disconnect {host}?" (docs/design/redesign/git-profiles.md 2.1): what goes, as the core worked it
+  // "Disconnect {host}?": what goes, as the core worked it
   // out for the sign-in. A sign-in the profile keeps on its own is signed out; the user's own, one
   // another profile shares, and a key are forgotten.
   import { ConfirmDialog } from '$lib/components/ui';

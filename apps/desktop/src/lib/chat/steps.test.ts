@@ -1,8 +1,8 @@
-// The steps of opened work (docs/design/redesign/chat.md 2.5) over the timeline: calls that wait
-// for approval (E8), provisional calls of a streaming input (E3), the words of every kind (E10),
-// children of a non-Task call (G19), denials without a card, withdrawn replies (P13), exact
-// thinking times (CU-09), groups of reads and searches and of edits (P1-7), web calls (D6),
-// web-fetch agents (G18), marks, answers, facts and the file a step opens.
+// The steps of opened work over the timeline: calls that wait
+// for approval, provisional calls of a streaming input, the words of every kind,
+// children of a non-Task call, denials without a card, withdrawn replies, exact
+// thinking times, groups of reads and searches and of edits, web calls,
+// web-fetch agents, marks, answers, facts and the file a step opens.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -124,7 +124,7 @@ const view = (name: string, kind: string, input: Record<string, Value>, extra: P
     null,
   );
 
-describe('a call a card asks about (E8)', () => {
+describe('a call a card asks about', () => {
   it('waits for you while the card is open, then runs', () => {
     const t = timeline();
     t.apply(
@@ -171,7 +171,7 @@ describe('a call a card asks about (E8)', () => {
   });
 });
 
-describe('a call whose input still streams (E3)', () => {
+describe('a call whose input still streams', () => {
   const input = (extra: Record<string, Value>) => ev('toolInputProgress', extra, { seq: 0 });
 
   it('shows a provisional step while its input streams, upgraded by its call', () => {
@@ -227,7 +227,7 @@ describe('a call whose input still streams (E3)', () => {
   });
 });
 
-describe('the 2.1.330 tools have rows of their own (E10 = P25)', () => {
+describe('the 2.1.330 tools have rows of their own', () => {
   it('reads every kind the adapter sends', () => {
     for (const kind of [
       'workflow',
@@ -326,7 +326,7 @@ describe('the 2.1.330 tools have rows of their own (E10 = P25)', () => {
   });
 });
 
-describe('children of a call that is not a subagent (G19)', () => {
+describe('children of a call that is not a subagent', () => {
   it('attach to the Skill row without replacing it, and the row finishes', () => {
     const t = timeline();
     t.apply(
@@ -355,7 +355,7 @@ describe('children of a call that is not a subagent (G19)', () => {
   });
 });
 
-describe('denials without a card (W2-05)', () => {
+describe('denials without a card', () => {
   const denied = (id: string | null, reasonType: string, reason: string, kind = 'permissionDenied') =>
     ev(kind, {
       toolUseId: id,
@@ -401,7 +401,7 @@ describe('denials without a card (W2-05)', () => {
   });
 });
 
-describe('a reply the CLI withdrew (P13)', () => {
+describe('a reply the CLI withdrew', () => {
   it('is marked, and Copy leaves it out', () => {
     const t = timeline();
     t.apply(
@@ -423,7 +423,7 @@ describe('a reply the CLI withdrew (P13)', () => {
   });
 });
 
-describe('thinking times (CU-09)', () => {
+describe('thinking times', () => {
   it('uses the block’s own start and length, also in a replay without deltas', () => {
     const t = timeline();
     t.apply(

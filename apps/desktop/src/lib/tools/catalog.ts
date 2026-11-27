@@ -1,4 +1,4 @@
-// Add, Plugin as plain functions (docs/design/redesign/context-tools.md 2.8): what the marketplaces
+// Add, Plugin as plain functions: what the marketplaces
 // offer that a search finds, the publisher's word, a command as it reads, and the option values a form
 // sends. Nothing here calls anything.
 
@@ -8,7 +8,7 @@ import type { CatalogEntry, LibraryMarketplace, LibraryPreview, MarketplaceTier 
 /** The official marketplace: what "Add the official one" adds. */
 export const OFFICIAL_SOURCE = 'anthropics/claude-plugins-official';
 
-/** The publisher's tier as a word (constraint 6: neutral words, the names stay data). */
+/** The publisher's tier as a word (hard constraint 6: neutral words, the names stay data). */
 export const TIER_KEY: Readonly<Record<MarketplaceTier, MessageKey>> = {
   official: 'tools.tier.official',
   community: 'tools.tier.community',

@@ -1,4 +1,4 @@
-//! The file index of a root, for quick open and the composer's `@` picker (W4-05; ide §4.3).
+//! The file index of a root, for quick open and the composer's `@` picker.
 //!
 //! - **Built on first use** by a parallel walk (`walk.rs`: no links followed, protected and
 //!   denied paths never listed, `.gitignore` and generated folders left out). The first walk
@@ -8,7 +8,7 @@
 //!   goes with everything under it; a created one is checked by the guard (a folder is walked);
 //!   a changed `.gitignore`, a rescan or a collapsed batch rebuilds it. Changes are applied at
 //!   most once per [`SETTLE_MAX`], after [`QUIET`] without news.
-//! - **Ranked by frizbee** (MIT; L9, not nucleo-matcher's MPL-2.0) over the relative paths,
+//! - **Ranked by frizbee** (MIT, not nucleo-matcher's MPL-2.0) over the relative paths,
 //!   then again over the file names, so `main.rs` puts `src/main.rs` before
 //!   `docs/maintenance/rs.md`. Every answer is checked against the deny rules once more.
 //! - **Bounded:** [`INDEX_CAP`] entries per root, [`INDEXES`] roots (the least recently used

@@ -5,7 +5,7 @@
 //! CLI. What the hooks "printed" holds [`OUTPUT`], so a test can look for it where it must not
 //! be.
 // shape: `hook_id`, `hook_name`, `hook_event`, `stdout`, `stderr`, `output`, `exit_code` and
-// `outcome` (agent-sdk__typescript.md); the order of parallel frames is spike S1's.
+// `outcome` (agent-sdk__typescript.md); the order of parallel frames is unverified.
 
 use std::time::{Duration, Instant};
 

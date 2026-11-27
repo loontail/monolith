@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file's Diff (files-editor.md 2.9): the Git area's diff of the file, against the last commit unless a
+  // A file's Diff: the Git area's diff of the file, against the last commit unless a
   // row of the Changes panel asked for its side; a file in conflict shows the conflict view (its chip reads
   // Merge), and what is typed there waits in a draft of the tab's project until it is marked resolved.
   // Lines are picked on their numbers and staged, unstaged or discarded from the bar over them; a double

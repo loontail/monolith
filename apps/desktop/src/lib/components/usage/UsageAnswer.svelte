@@ -1,7 +1,7 @@
 <script lang="ts">
   // The answer to a typed `/context` or `/usage`, as tables from its structured copy
-  // (`context_usage`, `usage_report`; cli-features D13) instead of the CLI's text. The
-  // `/usage` rows are the server's, in its order. Data to show only (C5).
+  // (`context_usage`, `usage_report`) instead of the CLI's text. The
+  // `/usage` rows are the server's, in its order. Data to show only (hard constraint 5).
   import type { AnswerReport, UsageLimitRow } from '$lib/chat/events';
   import { formatCost, formatTokens } from '$lib/chat/format';
   import { formatWhen } from '$lib/chat/usage';

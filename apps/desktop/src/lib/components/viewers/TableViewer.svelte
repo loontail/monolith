@@ -1,5 +1,5 @@
 <script lang="ts">
-  // CSV and TSV as a grid (W3-06b; files-editor.md 2.11): the core sniffs the delimiter and the
+  // CSV and TSV as a grid: the core sniffs the delimiter and the
   // header and pages the rows (`fs_table_page`, 1000 rows a read); only the rows in view are in the
   // page, so a file of millions of rows scrolls like a small one. Cells are text. Rows, columns,
   // delimiter and encoding go to the file popover; cells cut at the core's caps are a note. A new

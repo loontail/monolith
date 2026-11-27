@@ -1,6 +1,6 @@
 // One xterm.js terminal bound to a TerminalSource: the sign-in console of the add-account
-// dialog (docs/design/chat-structured.md 6) and the user's shells in the terminal panel
-// (W3-15). It uses the DOM renderer. Output is batched per frame, and parsed also while the
+// dialog and the user's shells in the terminal panel.
+// It uses the DOM renderer. Output is batched per frame, and parsed also while the
 // window is not shown (./batch.ts); input is only what the user typed or pasted into the
 // focused terminal. A shell terminal adds the input gate (every write names its user event,
 // ./input.ts), the web-links addon and OSC 52.

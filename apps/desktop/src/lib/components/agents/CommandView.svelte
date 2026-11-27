@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One background command or watcher (docs/design/redesign/agents-inbox.md 2.2, D1): how it stands;
+  // One background command or watcher: how it stands;
   // its card (time, when it stops on its own, who started it); its whole command line when the title
   // does not hold it; its output, read while the view shows; and Stop while it runs. Esc goes back
   // to the list and never reaches the chat.

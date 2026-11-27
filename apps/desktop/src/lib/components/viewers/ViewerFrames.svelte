@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The viewer frames (W4-01; ADR 0022), all in one host over the centre, each placed over its
+  // The viewer frames, all in one host over the centre, each placed over its
   // tab's slot (ViewerFrame.svelte) and hidden, not moved, while its tab is: an iframe that
   // moves in the DOM reloads. Mounted once by CenterArea.
   //
   const TITLE = { pdf: 'PDF', html: 'HTML', model: '3D' } as const;
 
   // Every frame: `sandbox="allow-scripts allow-same-origin"` (an opaque origin could not start
-  // pdf.js's worker, S-IDE-1 2.4), a page of the viewer origin only (the main CSP's one
+  // pdf.js's worker), a page of the viewer origin only (the main CSP's one
   // `frame-src`), no referrer, no permissions delegated. Messages are routed by source window
   // and origin, then parsed with the schema's caps (frames.svelte.ts).
   import { untrack } from 'svelte';
@@ -21,7 +21,7 @@
     return () => window.removeEventListener('message', onMessage);
   });
 
-  // A closed tab gives its frame back, and what its preview kept (W5-05).
+  // A closed tab gives its frame back, and what its preview kept.
   $effect(() => {
     const open = new Set(layout.tabs.map((tab) => tab.id));
     frames.sweep(open);

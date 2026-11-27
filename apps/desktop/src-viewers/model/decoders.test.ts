@@ -1,4 +1,4 @@
-// The bundled wasm decoders (W5-04): Draco and Basis Universal, run as the page runs them, with
+// The bundled wasm decoders: Draco and Basis Universal, run as the page runs them, with
 // `Function` unusable (the page's policy has no 'unsafe-eval'), on good and on hostile data.
 
 import { readFileSync } from 'node:fs';

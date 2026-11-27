@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The account a new chat starts under (docs/design/redesign/accounts-settings.md 2.14). A pick here is
+  // The account a new chat starts under. A pick here is
   // this draft's, in this project; nothing else changes the account by itself. In a composer under
-  // 640 px only its mark shows (chat.md 2.9); the name stays in its name and tooltip.
+  // 640 px only its mark shows; the name stays in its name and tooltip.
   import { untrack } from 'svelte';
   import { shortName } from '$lib/accounts/names';
   import { conditionOf } from '$lib/accounts/state.svelte';

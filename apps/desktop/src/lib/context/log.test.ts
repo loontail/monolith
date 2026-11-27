@@ -1,5 +1,5 @@
-// The Context panel's Log (context-tools.md 2.6) on event fixtures: one line per thing that
-// happened, with the words, kinds and tones of the table; never what a tool, a hook or a server
+// The Context panel's Log on event fixtures: one line per thing that
+// happened, with their words, kinds and tones; never what a tool, a hook or a server
 // printed; capped at 2,000 lines; the same for a reopened chat as for the live one.
 
 import { describe, expect, it } from 'vitest';

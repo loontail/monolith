@@ -28,7 +28,7 @@
 </script>
 
 <script lang="ts">
-  // What stands where there is nothing to show yet (design-system.md 2.10): the title says what is
+  // What stands where there is nothing to show yet: the title says what is
   // the case, the text why, and a button does the one thing. The three states share it.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';

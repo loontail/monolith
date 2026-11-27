@@ -1,7 +1,6 @@
-//! Brief 9.3 request checks against the real server (port of the spike selftest's HTTP
-//! checks). Every case runs on its own bridge, so the rejection rate limit never hides a
-//! reason, and checks the status, the empty body, the absence of CORS headers and the
-//! `Rejected` reason.
+//! The bridge's request checks against the real server. Every case runs on its own bridge, so the
+//! rejection rate limit never hides a reason, and checks the status, the empty body, the absence
+//! of CORS headers and the `Rejected` reason.
 
 use std::time::Duration;
 

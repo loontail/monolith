@@ -1,4 +1,4 @@
-//! What happens around a hosted server (W4-10 Accept): its stderr stays in memory and never
+//! What happens around a hosted server: its stderr stays in memory and never
 //! reaches the logs, and ending the app ends the server (the kill-on-close job).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

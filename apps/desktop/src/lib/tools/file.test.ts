@@ -1,4 +1,4 @@
-// A settings file in words (docs/design/redesign/context-tools.md 5).
+// A settings file in words.
 
 import { expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';

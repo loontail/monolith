@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What an opened step shows (docs/design/redesign/chat.md 2.5): how it was answered or denied, then
+  // What an opened step shows: how it was answered or denied, then
   // by its kind an excerpt, the change, a command with its output, links, pictures, its input. The
   // parts of a kind load with the first step that shows them.
   import { tick, type Snippet } from 'svelte';

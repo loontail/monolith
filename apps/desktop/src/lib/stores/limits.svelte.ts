@@ -1,4 +1,4 @@
-// The plan limits of every account (docs/design/redesign/accounts-settings.md 2.5, 2.10, 6.5): one
+// The plan limits of every account: one
 // record per account, read once and again whenever the core says it changed, so Settings, the chip,
 // the menus and New chat show the same figures. They only inform (hard constraint 5): nothing here
 // picks, sorts or suggests an account.

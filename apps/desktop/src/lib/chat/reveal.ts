@@ -1,4 +1,4 @@
-// Opens a chat at what was written in it (docs/design/redesign/shell.md 6.1): Search found a prompt or
+// Opens a chat at what was written in it: Search found a prompt or
 // an answer by its stored event. First the row it is in, then the words in that row's text.
 
 import type { ChatItem } from '$lib/chat/timeline.svelte';

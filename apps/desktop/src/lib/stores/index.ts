@@ -50,7 +50,7 @@ export const links = new LinkPrompt(api);
 export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
 export const win = new WindowStore();
-/** The window's tabs, its panels and their sizes (ADR 0030). */
+/** The window's tabs, its panels and their sizes. */
 export const layout: LayoutStore = new LayoutStore({
   chatProject: (id) => app.chat(id)?.session.projectId ?? null,
   worktreeProject: (id) => worktrees.get(id)?.projectId ?? null,
@@ -132,11 +132,11 @@ export const problems = new ProblemsStore(() => ({
   settingsOpen: ui.settings.open,
   debugBuild: app.info?.debug === true,
 }));
-/** "Open when Windows starts", and whether Windows shows notifications (ADR 0027). */
+/** "Open when Windows starts", and whether Windows shows notifications. */
 export const windowOptions = new WindowOptionsStore(runtime);
 /**
- * Notifications, the taskbar count, the tray icon and what a notification click opens (W3-11,
- * AI-4): it reads every chat's live events after the session store's own readers. A click only
+ * Notifications, the taskbar count, the tray icon and what a notification click opens:
+ * it reads every chat's live events after the session store's own readers. A click only
  * opens.
  */
 export const attention = new AttentionStore({
@@ -165,9 +165,9 @@ export const attention = new AttentionStore({
   cliChanged: () => void cli.load(),
 });
 sessions.observe(attention);
-/** The lineage view of open branches (W3-12). */
+/** The lineage view of open branches. */
 export const lineage = new LineageStore(runtime);
-/** Continue in another account, its Undo, and the hand-off (accounts-settings.md 6.6, 6.7). */
+/** Continue in another account, its Undo, and the hand-off. */
 /** The account a continue of the chat starts from ($lib/accounts/moves). */
 function continueFrom(id: string): ProfileId | null {
   const row = app.chat(id)?.session;
@@ -225,7 +225,7 @@ export const rules = new RulesStore({
   ownSetup: (id) => ownSetup.allows(id),
   openFile: ({ root, path }, id) => {
     void import('$lib/workspace/open').then(({ openFile }) => {
-      // The settings file's text (files-editor.md 2.13: it opens in Edit).
+      // The settings file's text (it opens in Edit).
       openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit', keep: true });
       ui.closeSettings();
     });
@@ -233,7 +233,7 @@ export const rules = new RulesStore({
 });
 /** The languages of Settings, Editor and terminal, and their servers. */
 export const lsp = new LspStore(lspPort);
-/** The browser pane (W4-08b): its pages, questions, downloads and settings. */
+/** The browser pane: its pages, questions, downloads and settings. */
 export const browser = new BrowserStore({
   layout,
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
@@ -306,7 +306,7 @@ export const worktrees = new WorktreesStore(runtime, {
   t: i18n.t,
 });
 
-/** The chat menu's and the sidebar rows' lifecycle actions (W3-08). */
+/** The chat menu's and the sidebar rows' lifecycle actions. */
 export const chatActions = new ChatActionsStore({
   rt: runtime,
   chat: (id) => app.chat(id),

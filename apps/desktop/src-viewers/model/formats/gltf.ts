@@ -1,4 +1,4 @@
-// glTF 2.0 and GLB (W5-04): three's GLTFLoader behind a check of the whole JSON. The check
+// glTF 2.0 and GLB: three's GLTFLoader behind a check of the whole JSON. The check
 // runs before anything is allocated: every index, every byte range and every count is the
 // file's own claim, and a few hundred bytes can claim terabytes (accessors without data, a
 // view repeated over one buffer, instances of instances).

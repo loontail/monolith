@@ -1,4 +1,4 @@
-// "Open with" for a root's file (W3-06b; W3-06a's `open_external`): VS Code, Cursor or Zed
+// "Open with" for a root's file (`open_external`): VS Code, Cursor or Zed
 // through their URL handlers, Explorer, the user's FreeCAD (CAD files), or the default app,
 // each on the user's click only.
 // The core refuses executables and scripts for the default app; the user is told why and

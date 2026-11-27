@@ -1,4 +1,4 @@
-// English UI strings of Git profiles (docs/design/redesign/git-profiles.md 2.1-2.4, 2.9, 6.19):
+// English UI strings of Git profiles:
 // Settings › Git profiles, its dialogs, Connect a host, and the profile of a commit.
 
 import { area } from './area';
@@ -110,7 +110,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.method.sshKey': 'SSH key',
   'gitProfiles.method.token': 'Access token',
 
-  // The profile of a commit (2.3, 2.4).
+  // The profile of a commit.
   'gitProfiles.picker.label': 'Commit and push as {label}',
   'gitProfiles.picker.head': 'Commit and push as',
   'gitProfiles.picker.choose': 'Choose a Git profile',
@@ -124,7 +124,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.command.add': 'Add a Git profile',
   'gitProfiles.command.open': '{label}, Git profile',
 
-  // The core's codes (6.19).
+  // The core's codes.
   'gitProfiles.error.labelEmpty': 'Enter a name',
   'gitProfiles.error.labelTooLong': 'At most {max} characters',
   'gitProfiles.error.labelTaken': 'There is already a profile with this name',

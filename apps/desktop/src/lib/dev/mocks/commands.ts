@@ -1,6 +1,6 @@
-// DEV ONLY (and the `/` menu's tests, W3-02c). A chat's command list as the runtime sends it
-// in `commandsChanged` ({name, description, argumentHint?, aliases?, builtin, origin};
-// docs/design/extensions.md), shaped like the real chat of the extensions research (96
+// DEV ONLY (and the `/` menu's tests). A chat's command list as the runtime sends it
+// in `commandsChanged` ({name, description, argumentHint?, aliases?, builtin, origin}),
+// shaped like a real chat (96
 // commands from built-ins, the user's and the project's skills, plugins, the account's
 // synced skills and MCP prompts), plus the four terminal-only built-ins that init's
 // `terminalSlashCommands` names and the menu hides. Names and descriptions are the fixture's

@@ -5,7 +5,7 @@
 import type { McpServer, McpServerView } from '$lib/chat/events';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 
-/** The account's connector settings: a link-out after the full URL is shown (C12). */
+/** The account's connector settings: a link-out after the full URL is shown (hard constraint 12). */
 export const CONNECTOR_SETTINGS_URL = 'https://claude.ai/customize/connectors';
 
 const SOURCE: Readonly<Record<string, MessageKey>> = {
@@ -20,7 +20,7 @@ const SOURCE: Readonly<Record<string, MessageKey>> = {
   agent: 'extensions.source.agent',
 };
 
-/** A server's source chip (neutral words, C6); null for an unknown source. */
+/** A server's source chip (neutral words, hard constraint 6); null for an unknown source. */
 export function sourceKey(source: string | null): MessageKey | null {
   return source ? (SOURCE[source] ?? null) : null;
 }

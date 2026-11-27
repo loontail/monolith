@@ -1,5 +1,5 @@
-// How the app looks: the theme (Black or Fog), the text size and the code font
-// (docs/design/redesign/design-system.md 5.4). The settings store holds what the user chose;
+// How the app looks: the theme (Black or Fog), the text size and the code font.
+// The settings store holds what the user chose;
 // `applyLook` puts it on <html>, where styles/tokens.css reads it, and into `look`, which is
 // what is applied now: xterm.js, CodeMirror and the viewer frames follow it.
 

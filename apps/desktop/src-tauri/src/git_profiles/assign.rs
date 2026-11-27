@@ -1,4 +1,4 @@
-//! A profile in a repository's own settings (docs/design/redesign/git-profiles.md 6.4, 6.6):
+//! A profile in a repository's own settings:
 //! written on the user's pick, on the user's change of the profile, on "Try again", or as the
 //! first step of the user's commit, push, pull or fetch, and never else; taken out with "Git's own
 //! settings" and with the profile.
@@ -527,7 +527,7 @@ impl GitIdentities {
     }
 
     /// The profile a clone of `url` into a project gets unless the user picks another: that of a
-    /// new repository there, by the address's host (6.6). What Clone's profile button shows.
+    /// new repository there, by the address's host. What Clone's profile button shows.
     pub fn for_clone_of(&self, project: &ProjectId, url: &str) -> Option<ActAs> {
         let host = RemoteHost::of(&RemoteUrl::parse(url.trim()), &|_| None);
         self.for_new_repo(project, host.as_ref())

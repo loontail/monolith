@@ -1,5 +1,5 @@
 // The clock of a view that shows how long something runs: it ticks every second while the caller
-// says it runs and the window is seen (a hidden window does not need the time, ADR 0009).
+// says it runs and the window is seen (a hidden window does not need the time).
 
 /** The time now, ticking while `on()` holds. Called while a component is set up. */
 export function ticking(on: () => boolean): { readonly now: number } {

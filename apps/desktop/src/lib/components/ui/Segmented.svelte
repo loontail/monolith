@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // One of two or three short words, in one control (design-system.md 2.10).
+  // One of two or three short words, in one control.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';

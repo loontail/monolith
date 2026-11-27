@@ -1,4 +1,4 @@
-//! How the window looks before its page runs (docs/design/redesign/shell.md 2.17, 6.3): the theme, the
+//! How the window looks before its page runs: the theme, the
 //! text size and the code font the user chose, read before the window is built, so that it opens
 //! without a flash of the other theme.
 //!

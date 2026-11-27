@@ -1,16 +1,16 @@
-//! Monolith's trust gate for chats (ADR 0008; docs/design/chat-structured.md §1, §4):
+//! Monolith's trust gate for chats:
 //! `project_trust_status` shows what a project folder will run under `claude -p`, and
 //! `project_trust_accept` records the user's "Trust this folder" for exactly that
 //! fingerprint. Chats refuse to start (`trustRequired`) until it is recorded, and again
 //! when what the folder runs changes. The CLI's own trust is never accepted for the user.
 //!
 //! Given a chat, both also cover the mods that chat's resume loads from its own mods
-//! folder (SDK-30): they are listed with the folder's items, and the user's trust is
+//! folder: they are listed with the folder's items, and the user's trust is
 //! recorded for exactly those mods, per chat.
 //!
-//! A Monolith worktree (W2-11) is its own folder: chats in it run in the worktree, so the
+//! A Monolith worktree is its own folder: chats in it run in the worktree, so the
 //! worktree has its own trust, recorded per worktree. It inherits the project's only while it
-//! runs exactly what the user trusted there (docs/design/redesign/chat.md 6.7, plan R25): the
+//! runs exactly what the user trusted there: the
 //! portable fingerprint (the same form without the folder's path) equal to the one recorded with
 //! the project's trust. The worktree's own record is then written with its own fingerprint; any
 //! difference, or a project that is not trusted, asks. No record comes without the user's click
@@ -131,7 +131,7 @@ fn mods_place(rt: &Runtime, session: &Session) -> Option<(PathBuf, String)> {
 
 /// [`mods_place`], and whether it is the parent's: a branch whose fork is still to be made
 /// (its own conversation has no transcript yet) resumes its parent's conversation, so the
-/// parent's session mods load (W3-12).
+/// parent's session mods load.
 fn mods_place_of(rt: &Runtime, session: &Session) -> Option<(PathBuf, String, bool)> {
     let profile = crate::profiles::get_profile(rt, &session.profile_id).ok()?;
     let dir = rt.adapter.account_config_dir(&profile)?;
@@ -169,7 +169,7 @@ fn mods_record(rt: &Runtime, session: &SessionId) -> Option<ModsRecord> {
     rt.store.setting_get(&mods_key(session)).ok().flatten().and_then(|v| serde_json::from_value(v).ok())
 }
 
-/// A worktree that runs exactly what the user trusted in its project (6.7): the project's record
+/// A worktree that runs exactly what the user trusted in its project: the project's record
 /// carries the worktree's portable fingerprint.
 fn inherits(rt: &Runtime, project: &Project, worktree: Option<&Worktree>, report: &TrustReport) -> bool {
     worktree.is_some()
@@ -238,7 +238,7 @@ pub(crate) fn trusted_for(rt: &Runtime, project: &Project, session: &Session) ->
     let place = mods_place_of(rt, session);
     let mods = place.as_ref().and_then(|(dir, id, _)| trust::session_mods(dir, id).fingerprint);
     // A branch whose fork is still to be made loads its parent's mods: trusted as the parent's
-    // chat trusted them, unless the branch has a record of its own (W3-12).
+    // chat trusted them, unless the branch has a record of its own.
     let record = mods_record(rt, &session.id).or_else(|| match (&place, session.pending_fork()) {
         (Some((_, _, true)), Some(fork)) => mods_record(rt, &fork.parent),
         _ => None,
@@ -572,7 +572,7 @@ mod tests {
         assert_eq!(require_trusted(&rt, &project).unwrap_err().code.as_deref(), Some("projectApiKeyHelper"));
     }
 
-    /// 6.7, R25: a new worktree that runs exactly what its trusted project runs is trusted as the
+    /// A new worktree that runs exactly what its trusted project runs is trusted as the
     /// project was; one hook more, one setting changed or a project that is not trusted asks.
     #[test]
     fn a_worktree_inherits_the_trust_only_on_an_equal_fingerprint() {
@@ -640,7 +640,7 @@ mod tests {
         assert!(stored_fingerprint(&rt, &project, Some(&changed)).is_none());
     }
 
-    /// SDK-30: the mods a chat's resume loads are listed and trusted per chat; the folder's
+    /// The mods a chat's resume loads are listed and trusted per chat; the folder's
     /// own trust is not enough for them, and other chats are not affected.
     #[test]
     fn session_mods_are_listed_and_trusted_for_their_chat_only() {

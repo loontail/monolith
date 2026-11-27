@@ -11,7 +11,7 @@ const entry = (path: string, letter: string, over: Partial<MarkedFile> = {}): Ma
 });
 const untracked = (path: string) => entry(path, 'A', { untracked: true });
 
-describe('git’s marks in the tree (files-editor.md 2.1)', () => {
+describe('git’s marks in the tree', () => {
   it('reads git’s letters as the Changes panel shows them', () => {
     const cases: [Pick<MarkedFile, 'letter' | 'untracked'>, ReturnType<typeof letterOf>][] = [
       [{ letter: 'A', untracked: true }, 'A'],

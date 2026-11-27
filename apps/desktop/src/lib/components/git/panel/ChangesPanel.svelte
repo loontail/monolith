@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Changes panel (docs/design/redesign/git.md 2.1): the real state of the project's repository, whatever
+  // The Changes panel: the real state of the project's repository, whatever
   // chat is open; of a chat in a worktree that worktree. The repository and the branch are chosen over
   // it, and Pull and Push stand beside them.
   import { Button, EmptyState, Spinner, Tip } from '$lib/components/ui';

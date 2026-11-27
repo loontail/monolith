@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // The `browser` tab kind's view (W4-08b, one line in shell/registry.ts).
+  // The `browser` tab kind's view (one line in shell/registry.ts).
   import type { TabViewProps } from '../shell/registry';
 
   let props: TabViewProps = $props();

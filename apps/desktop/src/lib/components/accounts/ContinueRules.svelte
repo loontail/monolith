@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Chats may continue in" (docs/design/redesign/accounts-settings.md 2.5, A5): for an organization's
+  // "Chats may continue in": for an organization's
   // account, the other accounts its chats may go on in, each off until the user switches it on. The
   // core keeps and enforces the switches, for moves and hand-offs alike.
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';

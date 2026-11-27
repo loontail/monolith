@@ -1,4 +1,4 @@
-// What a preview tab keeps while it is hidden (W5-05): a tab's view is made again each time it
+// What a preview tab keeps while it is hidden: a tab's view is made again each time it
 // shows, so the sheet or chapter it was on, and what has to be given back when the tab closes
 // (the core's copy of a workbook, a converted PDF), live here by tab id. Not state: nothing
 // renders from it.

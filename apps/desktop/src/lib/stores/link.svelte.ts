@@ -1,4 +1,4 @@
-// A sign-in of the CLI on screen (docs/design/redesign/accounts-settings.md 2.5, 2.6): a new account
+// A sign-in of the CLI on screen: a new account
 // that is linked, or an account that signs in again. The CLI does it, in the browser or in its own
 // console; nothing here reads, pastes or relays codes or tokens (constraint 2), types into the console
 // or answers the CLI's screens (constraints 4, 10). A new account exists once the core stored it; until

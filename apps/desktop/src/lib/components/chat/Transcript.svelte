@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The conversation (docs/design/redesign/chat.md 2.0, 2.4): its turns as rows in a centred column,
+  // The conversation: its turns as rows in a centred column,
   // windowed, above them the history a branch continues. At the end the view follows; away from it
   // nothing that is read moves, and a turn that ends meanwhile folds when the view is at the end again.
   import { onDestroy, tick, untrack } from 'svelte';
@@ -154,7 +154,7 @@
     if (sent !== null) void tick().then(() => list?.scrollToBottom());
   });
 
-  /** "To the end", which goes once the end shows: the keys stay in the conversation (chat.md 2.22). */
+  /** "To the end", which goes once the end shows: the keys stay in the conversation. */
   export function toEnd(): void {
     list?.focus();
     list?.scrollToBottom();
@@ -176,7 +176,7 @@
     untrack(() => void show(asked.key));
   });
 
-  // Search found words in this chat (shell.md 6.1): the row of their stored event comes into view the
+  // Search found words in this chat: the row of their stored event comes into view the
   // same way, then the words in it are lit. It waits until the chat has that row.
   $effect(() => {
     const asked = sessions.revealing;
@@ -286,7 +286,7 @@
         ui.newChat(chat.session.projectId);
         break;
       case 'handOff': {
-        // A move the CLI refused was taken back: its summary goes to that account (plan R11). A
+        // A move the CLI refused was taken back: its summary goes to that account. A
         // conversation the CLI no longer has goes on as a summary in the chat's own account.
         const failed = items.findLast((i) => i.kind === 'failed');
         if (failed?.kind !== 'failed') break;

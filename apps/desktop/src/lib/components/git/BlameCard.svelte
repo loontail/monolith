@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A commit of Blame (docs/design/redesign/git.md 2.7): its subject, who and when, its hash, and the way to
+  // A commit of Blame: its subject, who and when, its hash, and the way to
   // it in the Git tab. It hangs at the line's "who" cell, 320 wide.
   import { Button, Popover } from '$lib/components/ui';
   import { fullTime } from '$lib/age';

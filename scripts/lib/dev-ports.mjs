@@ -1,4 +1,4 @@
-// Dev-loop ports (docs/research/discovery-2026-11-22/roadmap.md 2.1). The user's daily app
+// Dev-loop ports. The user's daily app
 // is a debug build on the default ports: Vite on 1420 and CDP on 9222. An agent that runs a
 // second app beside it picks its own ports with MONOLITH_DEV_PORT (Vite, HMR on the next
 // port, the Tauri devUrl) and MONOLITH_DEV_CDP_PORT (the webview's CDP, debug builds only).

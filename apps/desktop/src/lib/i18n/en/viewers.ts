@@ -1,11 +1,11 @@
-// English UI strings for the viewer frames (W4-01): the PDF viewer's toolbar, the static HTML
-// view and the 3D view (W5-04). The frames themselves show no text of their own, but for the
-// 3D page's list of textures it did not use.
+// English UI strings for the viewer frames: the PDF viewer's toolbar, the static HTML view and the 3D
+// view. The frames themselves show no text of their own, but for the 3D page's list of textures it did
+// not use.
 
 import { area } from './area';
 
 export const viewers = area(['frame.', 'model3d.', 'viewer.'], {
-  // The floating bar of every viewer and the facts the file popover lists (files-editor.md 2.11).
+  // The floating bar of every viewer and the facts the file popover lists.
   'viewer.bar.image': 'Image',
   'viewer.bar.zoom': 'Zoom',
   'viewer.bar.tree': 'Tree',

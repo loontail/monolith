@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // One of a few, as tiles side by side (design-system.md 2.10): a mark and a name, or a picture
+  // One of a few, as tiles side by side: a mark and a name, or a picture
   // over its name (Settings, Appearance).
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';

@@ -1,4 +1,4 @@
-// How menus look (design-system.md 2.10, "Menus and popovers"), for every menu the app has: the
+// How menus look, for every menu the app has: the
 // panel, its rows, the row at the end that adds something, the words over a group.
 
 import { tv } from '../tv';

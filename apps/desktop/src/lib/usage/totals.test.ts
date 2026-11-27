@@ -1,4 +1,4 @@
-// AI-1: what a report of the CLI has. Random conversations against a CLI that keeps its totals in
+// What a report of the CLI has. Random conversations against a CLI that keeps its totals in
 // each way that may be (what it keeps after a hard end is not recorded): agents whose responses
 // are under way when turns and processes end, stopped agents, cut turns. The chat's tokens are
 // exactly what the CLI's processes counted, what was under way included.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card "Hosts" of a Git profile (docs/design/redesign/git-profiles.md 2.1): one row per host,
+  // The card "Hosts" of a Git profile: one row per host,
   // one open at a time, and the row that connects another.
   import { AddRow, CardList } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';

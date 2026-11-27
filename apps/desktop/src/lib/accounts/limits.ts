@@ -1,5 +1,5 @@
-// An account's plan limits as the UI shows them (docs/design/redesign/accounts-settings.md 2.5,
-// 2.10): one state for the chip, the menus and New chat, and the rows of Settings. Pure. Limits only
+// An account's plan limits as the UI shows them:
+// one state for the chip, the menus and New chat, and the rows of Settings. Pure. Limits only
 // inform: nothing here picks, sorts, hides or suggests an account (hard constraint 5). The core's
 // limit watch (limits.rs, `blocked_until`) has the same table of cases.
 

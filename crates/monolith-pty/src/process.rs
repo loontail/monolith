@@ -1,17 +1,16 @@
 //! A child process on anonymous pipes (stdin, stdout, stderr), for hosts that speak a
 //! line protocol instead of a terminal: the structured transport's `claude -p
-//! --input-format stream-json --output-format stream-json` (ADR 0008,
-//! docs/design/chat-structured.md §1) and the no-console sign-in.
+//! --input-format stream-json --output-format stream-json` and the no-console sign-in.
 //!
-//! The same rules as the pseudo-console host (brief §6.5, Appendix B; ADR 0002):
+//! The same rules as the pseudo-console host (docs/constraints.md Appendix B):
 //!
 //! - the program is started by absolute path through `lpApplicationName` (no PATH or
-//!   current-directory search, no `.cmd`/`.ps1` shim, B2 SDK-83);
+//!   current-directory search, no `.cmd`/`.ps1` shim);
 //! - the environment is the complete, explicit block of [`PipeConfig::env`]: nothing is
 //!   inherited from this process;
 //! - the child joins a kill-on-close Job Object atomically at creation
 //!   (`PROC_THREAD_ATTRIBUTE_JOB_LIST`), so every CreateProcess descendant is in the job
-//!   (unless [`PipeConfig::silent_breakaway`], the sign-in's browser, BT-11);
+//!   (unless [`PipeConfig::silent_breakaway`], the sign-in's browser);
 //! - only the three pipe ends are inherited (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), and the
 //!   spawn holds [`crate::spawn_lock`] like every other spawn of the app;
 //! - `CREATE_NO_WINDOW`: no console window ever appears.
@@ -42,7 +41,7 @@ pub struct PipeConfig {
     pub breakaway_ok: bool,
     /// Children of the child are created outside the job (`SILENT_BREAKAWAY_OK`; off by
     /// default). Only for the no-console sign-in: the browser `claude auth login` starts
-    /// must outlive it, also on Cancel (BT-11). Ending the job then ends the child only.
+    /// must outlive it, also on Cancel. Ending the job then ends the child only.
     pub silent_breakaway: bool,
     /// Below-normal priority (off by default): work nobody waits for.
     pub below_normal: bool,

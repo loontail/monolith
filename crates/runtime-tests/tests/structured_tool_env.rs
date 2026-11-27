@@ -1,6 +1,6 @@
-//! What a folder's Git profile changes in a chat's environment (docs/design/redesign/
-//! git-profiles.md 6.14): exactly the two variables and the four removals, asked at every start,
-//! and a process whose folder's profile changed ends like an idle one.
+//! What a folder's Git profile changes in a chat's environment: exactly the two variables and
+//! the four removals, asked at every start, and a process whose folder's profile changed ends
+//! like an idle one.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

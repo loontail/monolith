@@ -1,5 +1,5 @@
-//! Managed policy for the UI (roadmap W2-12; docs/design/policy.md; brief §A.10, hard
-//! constraint 8). `policy_view` reads the policy of a profile, and of a project folder when
+//! Managed policy for the UI (hard constraint 8).
+//! `policy_view` reads the policy of a profile, and of a project folder when
 //! given, through the adapter's read-only reader (`monolith_adapter_claude::policy`): key
 //! names, sources and effects, never values. The views the UI asked for are watched: every
 //! few seconds their files are read again, and a view that changed (a settings file edited,

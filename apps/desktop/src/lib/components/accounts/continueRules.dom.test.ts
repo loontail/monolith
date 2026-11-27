@@ -1,4 +1,4 @@
-// "Chats may continue in" in Settings, AI accounts (docs/design/redesign/accounts-settings.md 2.5, A5):
+// "Chats may continue in" in Settings, AI accounts:
 // each switch is its own while its change is on its way, and says why when it was not made, until
 // its own next change.
 

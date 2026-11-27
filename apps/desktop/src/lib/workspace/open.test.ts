@@ -1,4 +1,4 @@
-// Opening a file (files-editor.md 5.1): one tab per file, what it shows, where its text goes to, the
+// Opening a file: one tab per file, what it shows, where its text goes to, the
 // browser for a page; and that a tab which leaves lets go of everything its file held.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

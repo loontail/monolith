@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The lines of one row of a tree (design-system.md 2.10): for every level above it that goes on
+  // The lines of one row of a tree: for every level above it that goes on
   // below, a bar; for its own the corner that leads to its mark and, unless it is the last, the bar.
   // Row under row they are one unbroken line from the parent's mark to the last child.
   import type { TreeLinesProps } from './types';

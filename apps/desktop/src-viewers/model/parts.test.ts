@@ -1,4 +1,4 @@
-// The model page's own parts (W5-04): what an image's header says, how a reference is read,
+// The model page's own parts: what an image's header says, how a reference is read,
 // the ZIP reader and its caps, the XML walk, the camera's orbit, the grid, and how large the
 // next frame may be.
 

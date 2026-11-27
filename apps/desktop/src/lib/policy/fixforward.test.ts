@@ -1,6 +1,6 @@
-// The W1 fix-forward under managed policy (roadmap W2-12, docs/design/policy.md): Auto is
-// disabled with its reason under `disableAutoMode`, cards leave out the options that save
-// rules under `allowManagedPermissionRulesOnly`, and a version block is its own refusal.
+// Managed policy: Auto is disabled with its reason under `disableAutoMode`, cards leave out the
+// options that save rules under `allowManagedPermissionRulesOnly`, and a version block is its own
+// refusal.
 
 import { describe, expect, it } from 'vitest';
 import { optionGroups, savesRules } from '$lib/cards/model';

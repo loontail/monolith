@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The tree of the Files panel (files-editor.md 2.1): a folder of the project as a lazy, windowed
+  // The tree of the Files panel: a folder of the project as a lazy, windowed
   // tree with Git's marks. Folders fold, a click opens a file as a preview tab and leaves the focus
   // here, a double click or Enter keeps it and goes to its text. The file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;

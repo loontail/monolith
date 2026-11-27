@@ -1,5 +1,4 @@
-//! The YAML frontmatter of skill, command and agent files, for the trust gate (W2-08;
-//! extensions §4.6 rule 9).
+//! The YAML frontmatter of skill, command and agent files, for the trust gate.
 //!
 //! A file's header is the text between a first line `---` and the next line `---` (or
 //! `...`). It is read only up to [`MAX_FRONTMATTER_BYTES`]; a longer one is

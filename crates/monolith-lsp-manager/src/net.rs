@@ -1,4 +1,4 @@
-//! The manager's only network client (C12; ADR 0014). The MCP registry client (W4-07) shares
+//! The manager's only network client (hard constraint 12). The MCP registry client shares
 //! it ([`Fetcher::for_registries`]): the same checks, plus plain `http://` to this computer.
 //!
 //! - HTTPS only, over the OS TLS stack (SChannel through native-tls) with the system roots;
@@ -10,7 +10,7 @@
 //! - Size caps (the catalog's exact size, or a cap for metadata) and a time cap per fetch.
 //! - Every call takes a [`Grant`]: a click or the opt-in scheduled check (grant.rs).
 //!
-//! Nothing here logs a URL: GitHub's asset redirects carry signed query strings (brief §9.5).
+//! Nothing here logs a URL: GitHub's asset redirects carry signed query strings.
 //! Logs name the host and the grant only.
 
 use std::io::{Read, Write};
@@ -195,7 +195,7 @@ impl Fetcher {
         Fetcher::build(version, RootCerts::Specific(Arc::new(vec![root])), false)
     }
 
-    /// The MCP registry client (W4-07): as [`Fetcher::new`], and plain `http://` to this
+    /// The MCP registry client: as [`Fetcher::new`], and plain `http://` to this
     /// computer for a registry the user runs on it. Nothing else differs.
     pub fn for_registries(version: &str) -> Fetcher {
         let mut f = Fetcher::new(version);
@@ -395,7 +395,7 @@ mod tests {
         );
         assert_eq!(check_url("https://user@github.com/a", &gh), Err(NetError::NotHttps));
         assert_eq!(check_url("https://github.com/a b", &gh), Err(NetError::BadRedirect));
-        // C12: banned whatever the list says.
+        // Hard constraint 12: banned whatever the list says.
         let bad = hosts(&["api.anthropic.com", "claude.ai", "api.openai.com"]);
         for url in
             ["https://api.anthropic.com/v1", "https://claude.ai/x", "https://api.openai.com/v1", "https://chatgpt.com/"]

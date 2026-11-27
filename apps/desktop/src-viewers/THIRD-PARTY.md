@@ -1,6 +1,6 @@
 # Bundled third-party files of the viewer pages
 
-Reviewed by hand (brief 12.4, W4-01, W5-04, ADR 0022). `scripts/assets.mjs` is the list the build
+Reviewed by hand. `scripts/assets.mjs` is the list the build
 follows, `scripts/build.mjs` refuses any other pdf.js, three or fflate version, and `verifyDist` fails the build
 on anything outside this table. Every licence is on the allow list of `deny.toml`.
 
@@ -29,11 +29,11 @@ of `fflate` is not shipped: `scripts/vendor.mjs` maps it to `model/inflate.ts`.
 
 Left out on purpose:
 
-| Files                                                       | Why                                                                                                  |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `standard_fonts/LiberationSans-*.ttf`, `LICENSE_LIBERATION` | GPL-2.0 with a font exception (L12). pdf.js falls back to the system's fonts for Helvetica and Arial |
-| `wasm/quickjs-eval.*`, `build/pdf.sandbox*`                 | PDF scripting, which never runs here                                                                 |
-| `build/*.map`, `legacy/`, `image_decoders/`, `types/`       | not needed at run time                                                                               |
-| `@napi-rs/canvas` (pdfjs-dist's optional dependency)        | a native Node module; ignored in `pnpm-workspace.yaml`                                               |
-| `DRACOLoader`, `KTX2Loader`, `3MFLoader` (three)            | they make workers from blobs or need a DOM; `model/draco.ts`, `ktx2.ts`, `formats/threemf.ts` do     |
-| OCCT (STEP, IGES, BREP)                                     | LGPL-2.1 (U5): the user's own FreeCAD, only detected                                                 |
+| Files                                                       | Why                                                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `standard_fonts/LiberationSans-*.ttf`, `LICENSE_LIBERATION` | GPL-2.0 with a font exception. pdf.js falls back to the system's fonts for Helvetica and Arial   |
+| `wasm/quickjs-eval.*`, `build/pdf.sandbox*`                 | PDF scripting, which never runs here                                                             |
+| `build/*.map`, `legacy/`, `image_decoders/`, `types/`       | not needed at run time                                                                           |
+| `@napi-rs/canvas` (pdfjs-dist's optional dependency)        | a native Node module; ignored in `pnpm-workspace.yaml`                                           |
+| `DRACOLoader`, `KTX2Loader`, `3MFLoader` (three)            | they make workers from blobs or need a DOM; `model/draco.ts`, `ktx2.ts`, `formats/threemf.ts` do |
+| OCCT (STEP, IGES, BREP)                                     | LGPL-2.1: the user's own FreeCAD, only detected                                                  |

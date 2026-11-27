@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A server's sign-in from Settings, Tools (context-tools.md 2.7, 4): Claude Code's own
+  // A server's sign-in from Settings, Tools: Claude Code's own
   // `claude mcp login`. The CLI opens the browser and keeps what it gets; Monolith never sees it.
   // "In a console" runs the same sign-in in a console the user drives.
   import { Button, Dialog, Spinner } from '$lib/components/ui';

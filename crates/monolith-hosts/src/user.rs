@@ -1,4 +1,4 @@
-//! Who a sign-in is, by the host's own answer (docs/design/redesign/git-profiles.md 6.11).
+//! Who a sign-in is, by the host's own answer.
 
 use monolith_core::git_profile::clean_name;
 use monolith_core::{ApiAccess, HostKind, HostUser};

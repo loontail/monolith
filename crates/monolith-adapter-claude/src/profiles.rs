@@ -1,12 +1,11 @@
-//! Profile folders, the retention pin, the login flow and the credential skip list
-//! (brief §5.1-§5.2, §3.2, §9.4; B2 ENV-08, SET-64, CLM-18, CLN-31, POL-19, BG-49).
+//! Profile folders, the retention pin, the login flow and the credential skip list.
 //!
 //! Monolith creates `profiles\<id>\claude\` (the profile's `CLAUDE_CONFIG_DIR`) and
 //! `profiles\<id>\tmp\` (its `CLAUDE_CODE_TMPDIR`) under a `profiles\` folder with the
 //! protected DACL, and writes only the profile's `settings.json`, only when it is
 //! absent. It never creates, opens or seeds `.claude.json` or `.credentials.json`: the
 //! user signs in with the CLI's own flow in an embedded terminal, and Monolith offers no
-//! login method picker of its own (B2 POL-19).
+//! login method picker of its own.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,8 +14,8 @@ use monolith_core::{CommandSpec, Paths, Profile, ProfileId};
 
 use crate::env::{self, ChildEnvSpec};
 
-/// The profile settings Monolith writes once (brief 5.2 step 2): keep transcripts, since
-/// the CLI's own startup sweep would delete older ones (brief 5.6).
+/// The profile settings Monolith writes once: keep transcripts, since
+/// the CLI's own startup sweep would delete older ones.
 pub const PROFILE_SETTINGS_JSON: &str = "{\n  \"cleanupPeriodDays\": 3650\n}\n";
 /// The per-profile folder the login terminal runs in (under the protected profile root).
 pub const LOGIN_FOLDER: &str = "login";
@@ -24,7 +23,7 @@ pub const LOGIN_FOLDER: &str = "login";
 /// Entries every Monolith file operation on a profile directory skips (sweeps, watchers,
 /// indexers, Files pane, backup/export, delete), matched as prefixes of the path relative
 /// to the config folder, case-insensitively, with `/` separators. The only exception is
-/// deleting a whole profile after `claude auth logout` (brief §3.2, §5.4).
+/// deleting a whole profile after `claude auth logout`.
 pub const SKIP_PREFIXES: &[&str] = &[
     ".credentials.json",
     ".claude.json",
@@ -38,12 +37,12 @@ pub const SKIP_PREFIXES: &[&str] = &[
 /// Account and credential file names skipped wherever they appear in a tree.
 const SKIP_NAMES_ANYWHERE: &[&str] = &[".credentials.json", ".claude.json", ".config.json", ".oauth_refresh.lock"];
 
-/// The names the workspace guard denies in any folder, not only in config folders (ide
-/// §5.2 step 6): `.config.json` is left out, so ordinary project files keep the name
-/// (roadmap L9); it stays denied inside config folders and at the home root.
+/// The names the workspace guard denies in any folder, not only in config folders:
+/// `.config.json` is left out, so ordinary project files keep the name; it stays denied
+/// inside config folders and at the home root.
 pub const CREDENTIAL_NAMES: &[&str] = &[".credentials.json", ".claude.json", ".oauth_refresh.lock"];
 
-/// CLI-owned state that sweeps, cleanups and deletes leave alone (B2 BG-49): background
+/// CLI-owned state that sweeps, cleanups and deletes leave alone: background
 /// jobs, the supervisor and its lock and log.
 pub const CLI_STATE_PREFIXES: &[&str] = &["jobs/", "daemon/", "daemon.lock", "daemon.log"];
 
@@ -73,7 +72,7 @@ pub fn is_protected_entry(relative: &Path) -> bool {
     if SKIP_PREFIXES.iter().any(|p| prefix_match(&path, p)) {
         return true;
     }
-    // ide/<port>.lock holds an IDE auth token (B2 ENV-08).
+    // ide/<port>.lock holds an IDE auth token.
     if let Some(rest) = path.strip_prefix("ide/")
         && rest.ends_with(".lock")
     {
@@ -93,7 +92,7 @@ pub fn is_protected_path(config_root: &Path, path: &Path) -> bool {
     }
 }
 
-/// True for CLI-owned background state that cleanups leave alone (B2 BG-49).
+/// True for CLI-owned background state that cleanups leave alone.
 pub fn is_cli_state_entry(relative: &Path) -> bool {
     let path = normalize_relative(relative);
     CLI_STATE_PREFIXES.iter().any(|p| prefix_match(&path, p))
@@ -143,7 +142,7 @@ pub fn profile_dirs(paths: &Paths, id: &ProfileId) -> Result<ProfileDirs, Profil
     })
 }
 
-/// Brief 5.2 steps 1-2: creates the profile's folders under a protected `profiles\`
+/// Creates the profile's folders under a protected `profiles\`
 /// folder and writes `settings.json` with the retention pin when it is absent. When a
 /// managed `cleanupPeriodDays` applies (`managed_cleanup_days`), no pin is written and the
 /// managed value is shown instead.
@@ -178,8 +177,8 @@ pub fn write_settings_if_absent(config_dir: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// The sign-in command of `profile` (brief 5.2 step 3): the user's real `claude` with the
-/// profile's exact environment (Appendix B; no bridge) in the per-profile `login\` folder
+/// The sign-in command of `profile`: the user's real `claude` with the
+/// profile's exact environment (docs/constraints.md Appendix B; no bridge) in the per-profile `login\` folder
 /// under the protected profile root. The CLI shows its own sign-in chooser on first run (and
 /// `/login` later); the terminal is never recorded or parsed.
 pub fn login_spec(

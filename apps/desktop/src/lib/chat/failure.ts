@@ -1,4 +1,4 @@
-// The one line a turn that ended badly ends with (docs/design/redesign/chat.md 2.7): what happened in
+// The one line a turn that ended badly ends with: what happened in
 // our words, the CLI's own sentence under it, and at most one thing to do. A limit has its time and
 // nothing to do: no other account is ever offered.
 
@@ -68,9 +68,9 @@ export function lineOf(failure: Failure, ctx: LineContext): TurnLine {
     case 'limit':
       return { icon: 'clock', text: limitText(failure, ctx), says: '', details: '', action: null };
     case 'start':
-      // What the CLI no longer has goes on as a summary, in the chat's own account (chat.md 2.7).
+      // What the CLI no longer has goes on as a summary, in the chat's own account.
       if (failure.reason === 'conversationNotFound') return line(t('line.start.gone', { agent }), 'handOff');
-      // A move the CLI refused was taken back (plan R11): what is left is a summary to that account.
+      // A move the CLI refused was taken back: what is left is a summary to that account.
       if (failure.subtype === 'continueFailed')
         return line(
           t('line.start.notContinued', {

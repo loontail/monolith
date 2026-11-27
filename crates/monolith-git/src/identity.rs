@@ -1,6 +1,5 @@
-//! Who git acts as, for the processes the app itself starts (docs/design/redesign/git.md 6.3,
-//! git-profiles.md 6.7). [`Git::invocation`](crate::Git::invocation) takes a
-//! [`ProcessIdentity`]; reads take [`ProcessIdentity::none`], writes and network runs ask a
+//! Who git acts as, for the processes the app itself starts. [`Git::invocation`](crate::Git::invocation)
+//! takes a [`ProcessIdentity`]; reads take [`ProcessIdentity::none`], writes and network runs ask a
 //! [`ProcessIdentities`].
 //!
 //! A run acts as its profile whatever the repository's settings say by then: author and

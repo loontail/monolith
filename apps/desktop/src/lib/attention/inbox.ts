@@ -1,4 +1,4 @@
-// The Inbox's two lists (docs/design/redesign/agents-inbox.md 2.3, 2.8). Which chats wait for the
+// The Inbox's two lists. Which chats wait for the
 // user, and in which order: its rows, its number in the side bar and on the taskbar, and Ctrl+J
 // count and order the same list. Which chats work: one row each in the side bar's order, with the
 // agents that work for it, and what "Stop all" ends of them. Chats, not cards, and archived ones

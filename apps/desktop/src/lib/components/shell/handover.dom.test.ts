@@ -1,4 +1,4 @@
-// The keys in the window's own parts (docs/design/redesign/shell.md 2.3, 2.8): a chat picked in the side
+// The keys in the window's own parts: a chat picked in the side
 // bar while another chat shows takes them in its new column, never in the one on its way out; a chat
 // switched while its composer or its title field has them reads nothing of that view as it goes, and
 // a title edit saved then is that chat's; and the terminal hidden hands them into the tab on screen

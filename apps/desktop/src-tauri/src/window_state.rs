@@ -1,5 +1,5 @@
-//! Where the main window is and how large it is, kept between runs (docs/design/redesign/shell.md 2.17,
-//! 6.3): `window.bounds`, a setting of the core's own that the UI neither reads nor writes.
+//! Where the main window is and how large it is, kept between runs:
+//! `window.bounds`, a setting of the core's own that the UI neither reads nor writes.
 //!
 //! - It is stored half a second after the last move or resize, and when the window closes. A hidden
 //!   or minimized window has no place, so it stores none.

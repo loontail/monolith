@@ -1,6 +1,5 @@
-//! What listens on this machine, for the list of local servers (docs/design/browser.md "Local
-//! servers"). It says who listens; which of them are a project's is the host's to say. Nothing here
-//! connects to anything. Other platforms refuse.
+//! What listens on this machine, for the list of local servers. It says who listens; which of them
+//! are a project's is the host's to say. Nothing here connects to anything. Other platforms refuse.
 
 use std::path::PathBuf;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Allowed to sites" (docs/design/redesign/browser.md 2.11): one row for each answer a site was given
+  // "Allowed to sites": one row for each answer a site was given
   // and that is remembered, over all profiles, with Forget. The profile's mark stands before the
   // feature only where more than one profile has answers.
   import { untrack } from 'svelte';

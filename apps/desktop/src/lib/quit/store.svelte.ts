@@ -1,4 +1,4 @@
-// Quitting (ADR 0027, docs/design/session-runtime.md "Exit"). The core sends every quit here with
+// Quitting. The core sends every quit here with
 // the chats that would lose work. What saves itself is saved first; with nothing left to ask, the
 // answer goes back at once and the app ends. Otherwise the dialog asks, and from then on nothing is
 // stopped, written or lost without the user's click in it: no file saves itself while it is open.

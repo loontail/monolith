@@ -1,4 +1,4 @@
-// Strips 12 to 14 and the Review (files-editor.md 2.7, 2.15): what a file's language server waits
+// The language server's strips and the Review: what a file's language server waits
 // for shows in Edit, with one action each; the Review shows exactly what would run and where, and
 // only a single click of the user's, once it was on screen for 700 ms, starts it.
 

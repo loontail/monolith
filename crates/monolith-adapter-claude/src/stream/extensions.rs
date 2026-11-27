@@ -1,4 +1,4 @@
-//! What a chat loaded (W3-02a; docs/design/extensions.md): the extension lists of
+//! What a chat loaded: the extension lists of
 //! `system/init`, the `initialize` catalog (agents, output styles), the `mcp_status`
 //! answer as [`McpServerView`](mcp_status) rows, and the MCP server a tool call belongs to.
 //!
@@ -132,7 +132,7 @@ pub fn plugin_errors(v: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-/// Where a slash command comes from (W3-02c groups the `/` menu by it): `builtin` (the
+/// Where a slash command comes from (the `/` menu is grouped by it): `builtin` (the
 /// CLI's own, `SlashCommand.builtin`), `mcpPrompt` (`mcp__…`), `account` (synced from the
 /// account, `anthropic-skills:…`), `plugin` (`<plugin>:<name>`), else `custom` (a skill or
 /// command file of the user or the project).
@@ -151,7 +151,7 @@ pub fn command_origin(name: &str, builtin: bool) -> &'static str {
 }
 
 /// How long a `system/commands_changed` waits for the next one: 2.1.331 sends up to three in
-/// the first two seconds, as the account's skills load (V1, spike-v1.md F12; each holds the
+/// the first two seconds, as the account's skills load (each holds the
 /// whole list, and the event is stored).
 pub const COMMANDS_FOLD_MS: i64 = 2000;
 
@@ -236,8 +236,8 @@ pub fn catalog(r: &Value) -> Value {
 
 /// A server name as it appears in its tools' names: every character outside
 /// `[A-Za-z0-9_-]` becomes `_` (`plugin:issue-kit:tracker` → `plugin_issue-kit_tracker`).
-// shape: Claude Code's MCP name normalization (extensions.md §1.1, `pages/mcp.md`
-// §Plugin-provided MCP servers); V2 checks it for account connectors.
+// shape: Claude Code's MCP name normalization (`pages/mcp.md`
+// §Plugin-provided MCP servers); not yet checked for account connectors.
 pub fn normalized(name: &str) -> String {
     name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect()
 }
@@ -480,7 +480,7 @@ fn command_view(program: &str, args: &[&str]) -> Value {
     o
 }
 
-/// One `McpServerStatus` as a `McpServerView` (docs/design/extensions.md): `config` reduced
+/// One `McpServerStatus` as a `McpServerView`: `config` reduced
 /// to names, the origin and the command's safe parts, the error scrubbed.
 fn server_view(m: &Value) -> Option<Value> {
     let name = text(m.get("name"), 200)?;
@@ -532,8 +532,8 @@ fn server_view(m: &Value) -> Option<Value> {
 
 /// The `mcp_status` answer (`{mcpServers: McpServerStatus[]}`) as `McpServerView` rows, at
 /// most [`MAX_SERVERS`]. `config` never leaves this function.
-// shape: sdk.d.ts `McpServerStatus` and the Python SDK's `mcp_status`; V2 checks it for raw
-// clients (extensions.md §8 item 1).
+// shape: sdk.d.ts `McpServerStatus` and the Python SDK's `mcp_status`; not yet checked for raw
+// clients.
 pub fn mcp_status(reply: &Value) -> Vec<Value> {
     reply
         .get("mcpServers")
@@ -553,7 +553,7 @@ pub fn any_pending(servers: &[Value]) -> bool {
 
 /// Which MCP server a tool belongs to: the tool lists of the latest `mcp_status`, then the
 /// longest `mcp__<normalized name>__` prefix among the known server names, then the first
-/// segment of the name (W3-02a G10: plugin servers are `plugin:<p>:<s>` while their tools
+/// segment of the name (plugin servers are `plugin:<p>:<s>` while their tools
 /// are `mcp__plugin_<p>_<s>__<tool>`).
 #[derive(Debug, Default)]
 pub struct McpTools {
@@ -636,7 +636,7 @@ mod tests {
 
     use super::*;
 
-    /// F12 (spike-v1.md, a1-control:60-62): three lists in two seconds are one event; a list
+    /// Three lists in two seconds are one event (a1-control:60-62); a list
     /// like the published one is none.
     #[test]
     fn commands_that_change_while_skills_load_are_one_event() {
@@ -682,7 +682,7 @@ mod tests {
         assert!(fold.due().is_none());
     }
 
-    /// V1's whole `/` list (a1-control:2): 57 commands, each with its origin.
+    /// The whole real `/` list (a1-control:2): 57 commands, each with its origin.
     #[test]
     fn the_real_command_list_maps_to_its_origins() {
         let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");

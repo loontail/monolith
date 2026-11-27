@@ -1,4 +1,4 @@
-// What a key does while a terminal has focus (docs/design/redesign/shell.md 2.14, brief 8.7).
+// What a key does while a terminal has focus.
 // Every key belongs to the PTY except:
 //   - Ctrl+C with a selection, Ctrl+Shift+C: copy (Ctrl+C without a selection sends ^C);
 //   - Ctrl+V, Ctrl+Shift+V, Shift+Insert: paste (the browser's paste event, which xterm.js

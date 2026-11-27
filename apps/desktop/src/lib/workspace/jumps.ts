@@ -1,4 +1,4 @@
-// Back and forward through the places the user jumped between (files-editor.md 2.5): a definition, a
+// Back and forward through the places the user jumped between: a definition, a
 // search result, a problem, a symbol, a line. Alt+Left and Alt+Right, without buttons. It lasts for
 // this run. Pure over the two functions that know the window (open.ts hands them in).
 

@@ -1,5 +1,5 @@
-// The words of the worktree UI that depend on a code from the core (W2-11): why a worktree
-// cannot be made here, and what each removal check found (BG-56).
+// The words of the worktree UI that depend on a code from the core: why a worktree
+// cannot be made here, and what each removal check found.
 
 import { en, type MessageKey } from '$lib/i18n/en';
 import type { Params } from '$lib/i18n/index.svelte';

@@ -1,12 +1,12 @@
-// The UI's way to the workspace commands (W3-06a's roots, listings, path resolution and
-// text; W3-14's writes and file operations): the generated bindings behind a swappable
+// The UI's way to the workspace commands (roots, listings, path resolution and
+// text; writes and file operations): the generated bindings behind a swappable
 // target, like `api` in $lib/ipc/client, so the dev mocks and tests can stand in. Every
 // call goes through the core's guard; nothing here builds a path the core did not hand out.
 //
-// W3-06b: the previews' reads (ranges, line indexes, table pages, watching), the picked
+// The previews' reads (ranges, line indexes, table pages, watching), the picked
 // file, `open_external`, and the `monolith-fs` address of a root's file.
 //
-// W4-05, FE-2: quick open over the root's file index, find in files streamed over a channel
+// Quick open over the root's file index, find in files streamed over a channel
 // (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
 // click with its undo, in files or in a text the editor holds.
 
@@ -45,7 +45,7 @@ export type WorkspaceApi = Pick<
   | 'fsOpenText'
   | 'fsAccess'
   | 'fsWriteText'
-  // FE-3: an unsaved new file into a folder of its project, and the drafts of unsaved text.
+  // An unsaved new file into a folder of its project, and the drafts of unsaved text.
   | 'wsSaveAs'
   | 'draftPut'
   | 'draftList'
@@ -60,13 +60,13 @@ export type WorkspaceApi = Pick<
   | 'wsReplace'
   | 'wsReplaceUndo'
   | 'wsReplaceText'
-  // W4-01: capability URLs for viewer frames, and whether those frames can show.
+  // Capability URLs for viewer frames, and whether those frames can show.
   | 'fsCapabilityUrl'
   | 'fsCapabilityRevoke'
   | 'viewerStatus'
-  // W5-04: whether the user has FreeCAD (STEP, IGES, BREP).
+  // Whether the user has FreeCAD (STEP, IGES, BREP).
   | 'cadStatus'
-  // W5-05: previews of spreadsheets, databases, documents, books, notebooks, archives and
+  // Previews of spreadsheets, databases, documents, books, notebooks, archives and
   // fonts, and the user's LibreOffice (on a click).
   | 'previewTables'
   | 'previewTablePage'
@@ -120,7 +120,7 @@ async function searchRoot(
     : { error: r.error.code ?? r.error.kind, reason: r.error.message };
 }
 
-/** What `fs_open_text` returns: the editor's file in one raw body (W3-14). */
+/** What `fs_open_text` returns: the editor's file in one raw body. */
 export interface OpenedText {
   text: string;
   meta: TextMeta;
@@ -205,7 +205,7 @@ export function fileUrl(root: FileRoot, path: string): string | null {
 
 /**
  * A picture the webview does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD), drawn by
- * the core as PNG, no side above 4096 (W5-05).
+ * the core as PNG, no side above 4096.
  */
 export function pictureUrl(root: FileRoot, path: string): string | null {
   return urls(root, path, 4096);

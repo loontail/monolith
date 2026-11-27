@@ -1,4 +1,4 @@
-// Hard constraint 5 (accounts are identities, not capacity), W3-11 Accept: no limit, notification
+// Hard constraint 5 (accounts are identities, not capacity): no limit, notification
 // or quit element offers an account action, and none names another account for a limit. Renders the
 // rows of Settings and the Inbox, and scans the attention sources and strings.
 
@@ -43,7 +43,7 @@ beforeAll(() => {
   ];
 });
 
-describe('C5: notifications, the Inbox and their settings offer no account (W3-11)', () => {
+describe('hard constraint 5: notifications, the Inbox and their settings offer no account', () => {
   it('the rows of Settings offer nothing of the kind', () => {
     for (const markup of [show(NotifyRows), show(WindowRows)]) {
       expect(textOf(markup)).not.toBe('');
@@ -73,7 +73,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     }
   });
 
-  it('a chat that works names its project and its tokens, and offers only "Stop all" (AI-3)', () => {
+  it('a chat that works names its project and its tokens, and offers only "Stop all"', () => {
     app.sessions = [
       chat('r1', 'p1', { title: 'Nightly audit', status: { state: 'working' } }, 0, { profileLabel: 'Work' }),
     ];
@@ -99,7 +99,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     for (const [key, text] of strings) expect(text, key).not.toMatch(ACCOUNT_ACTIONS);
   });
 
-  it("a limit's notice names its own account and the limit, nothing else (AI-4)", () => {
+  it("a limit's notice names its own account and the limit, nothing else", () => {
     notices.items = [];
     const work = { profileId: 'mockwork', label: 'Work', sessionId: null };
     attention.onLimitReset({ ...work, window: null, notice: true });

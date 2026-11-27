@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The window's one tab strip (shell.md 2.3): the chat that is open on the left, then the tabs the
+  // The window's one tab strip: the chat that is open on the left, then the tabs the
   // user opened, then New chat or Inbox while it shows, and the + menu after them. Tabs shrink, then
   // the strip scrolls, an edge with tabs beyond it fades, and "All tabs" lists them. A drag moves a tab, a middle click closes it, a
   // right click opens its menu; one tab stop, the arrows move along the strip.

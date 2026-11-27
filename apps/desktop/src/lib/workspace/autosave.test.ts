@@ -32,7 +32,7 @@ function chat(phase: 'running' | 'done' | null, card = false, working = true): C
   };
 }
 
-describe('agents writing a file (W3-14, L11)', () => {
+describe('agents writing a file', () => {
   it('sees an Edit started and not finished, in any case and slash form', () => {
     expect(writesInFlight([chat('running')]).has(normPath(FILE))).toBe(true);
     expect(writesInFlight([chat('done')]).has(normPath(FILE))).toBe(false);
@@ -87,7 +87,7 @@ function harness() {
   return { target, autosave };
 }
 
-describe('autosave (W3-14, L11)', () => {
+describe('autosave', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

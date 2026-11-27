@@ -1,7 +1,6 @@
 // Every string of the accounts', Settings', the Files panel's and the browser's dictionaries is shown
-// somewhere (accounts-settings.md 5.5), and so is every string of the chat's menu and dialogs
-// (chat.md 2.3, 2.15), of the path menu and the viewers (chat.md 2.8), and of Tools, Permissions
-// and the source words of what a chat loaded (context-tools.md 5): a string nothing uses is a
+// somewhere, and so is every string of the chat's menu and dialogs, of the path menu and the viewers,
+// and of Tools, Permissions and the source words of what a chat loaded: a string nothing uses is a
 // feature that went, or one that never came.
 import { describe, expect, it } from 'vitest';
 import { accounts } from './en/accounts';

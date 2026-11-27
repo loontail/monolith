@@ -1,5 +1,5 @@
-// Line ranges as composer drafts (files-editor.md 2.8): "Add to message" on an editor's selection
-// becomes `@<path>#<a>-<b>`. Monolith only writes the text into the draft (C4): what the box shows
+// Line ranges as composer drafts: "Add to message" on an editor's selection becomes `@<path>#<a>-<b>`.
+// Monolith only writes the text into the draft (hard constraint 4): what the box shows
 // is what is sent, and only with Send.
 
 import type { EditorState } from '@codemirror/state';

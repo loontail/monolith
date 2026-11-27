@@ -1,5 +1,5 @@
-// Bypass permissions in a chat, in any folder (ADR 0011, W3-03, W3-03b; brief 3.7), a sub-store of the
-// session store (W2-00b): each chat's opt-in as the runtime reports it, the opt-in dialog,
+// Bypass permissions in a chat, in any folder (hard constraint 7), a sub-store of the
+// session store: each chat's opt-in as the runtime reports it, the opt-in dialog,
 // and the two clicks that change it. The dialog opens each time the user turns the opt-in
 // on; only its "Turn on" click reaches the runtime, and "Turn off" in the mode menu. Events
 // only update what the UI shows (constraint 11); nothing here turns bypass on by itself.
@@ -133,7 +133,7 @@ export class BypassStore implements SessionPart {
       case 'processExited':
         if (!session.replaying) part.restartPending = false;
         break;
-      // In another account the chat starts without the opt-in (ADR 0011); its undo puts back the
+      // In another account the chat starts without the opt-in; its undo puts back the
       // one it had. A replay's end says the opt-in now in any case.
       case 'accountMoved':
         part.known = true;

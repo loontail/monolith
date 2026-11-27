@@ -32,7 +32,7 @@ const READ_AGAIN: Duration = Duration::from_millis(40);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BrowserSettings {
-    /// SmartScreen in the pane (D4: off by default).
+    /// SmartScreen in the pane (off by default).
     pub smart_screen: bool,
     /// The runtime's own downloads: certificate, tracking and DRM components. On by default
     /// (the lead's default; the user may turn them off).

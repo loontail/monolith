@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Monolith's prompt for SSH: the program SSH asks a passphrase or an unknown host key through, which hands the question to the window that started the operation (docs/design/redesign/plan.md R7a)"
+description = "Monolith's prompt for SSH: the program SSH asks a passphrase or an unknown host key through, which hands the question to the window that started the operation"
 
 [lib]
 path = "src/lib.rs"

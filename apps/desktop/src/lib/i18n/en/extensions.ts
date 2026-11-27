@@ -1,6 +1,6 @@
-// English UI strings for where a chat's servers, skills and agents come from (W3-02a, W3-02c;
-// docs/design/extensions.md): the source words of the timeline's rows and of the `/` menu.
-// Neutral words for sources (C6); nothing offers another account (C5).
+// English UI strings for where a chat's servers, skills and agents come from: the source words of the
+// timeline's rows and of the `/` menu.
+// Neutral words for sources (hard constraint 6); nothing offers another account (hard constraint 5).
 
 import { area } from './area';
 
@@ -14,7 +14,7 @@ export const extensions = area(['extensions.'], {
   'extensions.source.organization': 'Organization',
   'extensions.source.chat': 'This chat',
   'extensions.source.agent': 'Agent',
-  // W3-02c: the `/` menu's groups and the timeline's source chips.
+  // The `/` menu's groups and the timeline's source chips.
   'extensions.chip.plugin': 'Plugin {name}',
   'extensions.chip.builtin': 'Built-in',
   'extensions.chip.project': 'This project',

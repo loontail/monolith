@@ -1,4 +1,4 @@
-//! Isolated worktree chats (brief §6.7; roadmap W2-11; docs/design/worktrees.md): the
+//! Isolated worktree chats: the
 //! worktree registry's IPC.
 //!
 //! - `worktree_plan` shows what "New chat in a worktree" would do: the branch, the folder
@@ -11,7 +11,7 @@
 //!   The new worktree then asks for its own trust when its first chat starts (trust.rs).
 //! - Both take a repository of the project, for a project with several; without one it is the
 //!   repository the project folder is in.
-//! - `worktree_removal_check` runs the BG-56 checks; `worktree_remove` runs them again and
+//! - `worktree_removal_check` runs the removal checks; `worktree_remove` runs them again and
 //!   removes the worktree only when nothing blocks and the user confirmed every check that
 //!   could not run. Links inside are removed as links first (`monolith_git::links`): git
 //!   2.51 for Windows follows a junction under `worktree remove --force`. `git_worktree_check`
@@ -108,7 +108,7 @@ pub(crate) fn usable(rt: &Runtime, project: &Project, id: &WorktreeId) -> Result
     Ok(w)
 }
 
-/// True for a `.worktreeinclude` path with a brief §3.2 name in it (never copied).
+/// True for a `.worktreeinclude` path with a name from hard constraint 2 in it (never copied).
 pub(crate) fn protected_include(rel: &str) -> bool {
     rel.split(['/', '\\']).any(|part| {
         let n = part.to_ascii_lowercase();
@@ -319,7 +319,7 @@ pub enum CheckState {
     Unknown,
 }
 
-/// One BG-56 check.
+/// One removal check.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemovalItem {
@@ -428,7 +428,7 @@ pub(crate) fn plan_blocking(
     Ok(plan)
 }
 
-/// The CLI's own worktrees of a checkout (`<checkout>\.claude\worktrees\*`, BG-52, BG-62).
+/// The CLI's own worktrees of a checkout (`<checkout>\.claude\worktrees\*`).
 fn cli_worktrees(git: &Git, top: &Path) -> Vec<ForeignWorktree> {
     cli_worktrees_under(git, top, &[top])
 }
@@ -700,13 +700,13 @@ fn lock_check(git: &Git, main: &Path, path: &Path) -> RemovalItem {
     }
 }
 
-/// Approvals saved in the worktree go with it (BG-53).
+/// Approvals saved in the worktree go with it.
 fn approvals_check(folder: &Path) -> Option<RemovalItem> {
     let local = folder.join(".claude").join("settings.local.json");
     local.is_file().then(|| RemovalItem { count: 1, ..item("savedApprovals", CheckState::Warns) })
 }
 
-/// The BG-56 checks of a worktree (reads only).
+/// The removal checks of a worktree (reads only).
 fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, CommandError> {
     let works = works_in(git, &w.path);
     let mut out = file_checks(git, &w.path, &works);
@@ -733,7 +733,7 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
     // A CLI worktree inside this one would go with the folder, its uncommitted work too.
     let inside = cli_worktrees_near(git, w).into_iter().filter(|c| path_within(Path::new(&c.path), &w.path));
     out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
-    // Terminals and the CLI's agent view are not visible from here (BG-56: say so).
+    // Terminals and the CLI's agent view are not visible from here (say so).
     out.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     out.push(lock_check(git, &w.main_checkout, &w.path));
     out.extend(approvals_check(&w.chat_dir()));
@@ -988,7 +988,7 @@ pub async fn worktree_list(
     blocking(&rt, move |rt| Ok(rt.db()?.list_worktrees(project_id.as_ref(), true)?)).await
 }
 
-/// The BG-56 checks before "Remove worktree…" (reads only).
+/// The removal checks before "Remove worktree…" (reads only).
 #[tauri::command]
 #[specta::specta]
 pub async fn worktree_removal_check(
@@ -1175,7 +1175,7 @@ mod tests {
         let Some(f) = fixture() else { return };
         trust_project(&f);
         let w = create(&f).worktree;
-        // It runs what the trusted project runs: trusted as the project was (chat.md 6.7, R25).
+        // It runs what the trusted project runs: trusted as the project was.
         assert!(crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).is_ok());
         // A hook of its own: it asks, for its own folder.
         let settings = w.chat_dir().join(".claude").join("settings.local.json");
@@ -1261,7 +1261,7 @@ mod tests {
         assert!(inside.join("notes.md").is_file());
     }
 
-    /// F18 (V1, c4-enterworktree:41): EnterWorktree leaves `.claude\worktrees\<name>` on the
+    /// EnterWorktree (c4-enterworktree:41) leaves `.claude\worktrees\<name>` on the
     /// branch `worktree-<name>`, locked. The dialog names it; one inside the worktree blocks.
     #[test]
     fn removal_names_the_clis_worktrees_as_locked_and_keeps_one_inside() {
@@ -1641,7 +1641,7 @@ mod tests {
         assert!(!protected_include(".env"));
     }
 
-    /// Run is for worktrees made from then on: one made before it never runs it (git-profiles.md 2.5).
+    /// Run is for worktrees made from then on: one made before it never runs it.
     #[test]
     fn a_new_worktree_of_a_project_with_a_command_has_its_setup_due() {
         let Some(f) = fixture() else { return };

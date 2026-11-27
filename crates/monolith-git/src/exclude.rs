@@ -1,6 +1,6 @@
 //! Keeping a file of this user alone out of Git's lists: `info/exclude` of the repository, which is
 //! never committed. Claude Code does the same for the `settings.local.json` it makes itself; the
-//! settings writer does it for the one Monolith makes (docs/adr/0032).
+//! settings writer does it for the one Monolith makes.
 
 use std::io::Write;
 use std::path::Path;

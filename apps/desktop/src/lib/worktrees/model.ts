@@ -1,4 +1,4 @@
-// Pure helpers of the worktree-chat UI (W2-11; docs/design/worktrees.md): which base a new
+// Pure helpers of the worktree-chat UI: which base a new
 // worktree starts from and where it goes, when Remove may be clicked, and the order the removal
 // checks show in. No IO; the store and the dialogs use them.
 
@@ -47,7 +47,7 @@ export function keptChoice(
 }
 
 /**
- * Remove may be clicked (BG-56): the checks ran, none blocks, and the user ticked every
+ * Remove may be clicked: the checks ran, none blocks, and the user ticked every
  * check that could not run.
  */
 export function canRemove(check: RemovalCheck | null, confirmed: readonly string[], busy = false): boolean {

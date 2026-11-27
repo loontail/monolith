@@ -1,6 +1,6 @@
 // No source holds a raw character that hides or turns the reading direction around (Trojan
 // Source): such a character in a pattern or a string is written as an escape. Tests may hold
-// them as data; fixtures and spikes are not sources. Run: node --test scripts/
+// them as data; fixtures are not sources. Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const RANGES = [
 const hidden = (cp) => RANGES.some(([a, b]) => cp >= a && cp <= b);
 
 const SOURCE = /\.(rs|ts|svelte|js|mjs|cjs)$/u;
-const LEFT_OUT = /(^|\/)(fixtures|spikes|node_modules)\/|test/u;
+const LEFT_OUT = /(^|\/)(fixtures|node_modules)\/|test/u;
 
 /** Every line of `text` with such a character, as `line:column U+XXXX`. */
 function found(text) {

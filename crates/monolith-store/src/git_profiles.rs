@@ -1,5 +1,5 @@
 //! Git profiles, their hosts, and the profile of each repository
-//! (docs/design/redesign/git-profiles.md 6.3; `0006_git_profiles.sql`). No password and no token
+//! (`0006_git_profiles.sql`). No password and no token
 //! is stored.
 
 use monolith_core::{AssignmentState, GitAssignment, GitHost, GitHostId, GitProfile, GitProfileId, Timestamp};

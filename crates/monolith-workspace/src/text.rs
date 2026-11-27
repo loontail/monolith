@@ -1,4 +1,4 @@
-//! Text decoding (ide §4.5): a byte order mark first (UTF-8, UTF-16LE, UTF-16BE), then
+//! Text decoding: a byte order mark first (UTF-8, UTF-16LE, UTF-16BE), then
 //! valid UTF-8, then a guess by chardetng (with the user's locale as a hint), decoded with
 //! encoding_rs. The result keeps what a save needs to write the bytes back: the encoding,
 //! the BOM, the majority line ending and the final newline. Text with NUL bytes and no
@@ -82,7 +82,7 @@ pub fn decode(
 }
 
 /// A decoded text that borrows the bytes where it can (valid UTF-8, ASCII in a legacy
-/// encoding): what find in files searches (W4-05). [`decode`] gives the same text.
+/// encoding): what find in files searches. [`decode`] gives the same text.
 pub struct Decoded<'a> {
     pub text: std::borrow::Cow<'a, str>,
     pub encoding: &'static Encoding,
@@ -138,7 +138,7 @@ impl Decoder {
     }
 }
 
-/// Encodes a whole file for a save (W3-14): `encoding` (a WHATWG name or label) with its BOM
+/// Encodes a whole file for a save: `encoding` (a WHATWG name or label) with its BOM
 /// when `bom`, UTF-16 by hand (the Encoding Standard has no UTF-16 encoder). Line breaks are
 /// written as the text carries them. A character the encoding cannot store is `Lossy`, and
 /// nothing is written: encoding_rs would put an HTML character reference there instead.

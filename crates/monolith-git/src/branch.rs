@@ -1,4 +1,4 @@
-//! Branches, tags and the refs behind them (docs/design/redesign/git.md 6.4), on the user's click.
+//! Branches, tags and the refs behind them, on the user's click.
 //! None of it reaches a remote.
 
 use std::path::Path;

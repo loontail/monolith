@@ -1,9 +1,9 @@
 <script lang="ts">
-  // What is left of the context (docs/design/redesign/chat.md 2.12): left of Stop and Send, only when
+  // What is left of the context: left of Stop and Send, only when
   // a fifth or less is left of where the CLI compacts on its own (else of the window), and not while
   // it compacts. A click opens the Context panel's Usage. Nothing else in the chat shows the figure.
   // In a narrow composer it is the percentage only, the sentence in its tooltip: Send and Stop never
-  // leave the box (2.9).
+  // leave the box.
   import { Button, Tip } from '$lib/components/ui';
   import { contextUse } from '$lib/context/usage';
   import { i18n } from '$lib/i18n/index.svelte';

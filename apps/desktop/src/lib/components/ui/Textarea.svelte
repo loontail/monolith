@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Several lines of text to type (design-system.md 2.10): in a box on `ground`, or `bare` inside a
+  // Several lines of text to type: in a box on `ground`, or `bare` inside a
   // card of its own (a commit message, the composer). It grows with what is in it.
   import { cn } from '$lib/utils';
   import { notInButton } from './around';

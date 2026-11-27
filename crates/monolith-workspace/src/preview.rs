@@ -1,4 +1,4 @@
-//! File previews (W5-05): opens a file through the guard, reads it from the checked handle
+//! File previews: opens a file through the guard, reads it from the checked handle
 //! under its format's cap, and hands the bytes to `monolith-preview`. What a preview pages
 //! through (a workbook, a sheet, a database, a book) is kept for the tab, a few at a time, keyed
 //! by the file's exact version, and dropped when the tab closes or its scope goes away.

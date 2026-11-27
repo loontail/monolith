@@ -1,4 +1,4 @@
-// Elicitations from the chat's own channel (docs/design/redesign/chat.md 2.18): the server's copy,
+// Elicitations from the chat's own channel: the server's copy,
 // the form in the server's order, and its confirmation of an opened page in the transcript.
 
 import { render } from 'svelte/server';
@@ -15,7 +15,7 @@ import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { sessions } from '$lib/stores';
 import { LiveSession, type CardEntry } from '$lib/stores/sessions.svelte';
 
-describe('a server’s form (chat.md 2.18)', () => {
+describe('a server’s form', () => {
   const NOW = 1_800_000_000_000;
   const entry = (request: InteractionRequest, extra: Partial<CardEntry> = {}): CardEntry => ({
     request,

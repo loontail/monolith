@@ -1,4 +1,4 @@
-//! The Git contract's types as the webview sees them (docs/design/redesign/git.md 6.15):
+//! The Git contract's types as the webview sees them:
 //! repositories, their detail, refs, history, diffs, operations and events. The shapes only;
 //! what fills them is next to it.
 
@@ -89,7 +89,7 @@ pub enum RepoProblem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum WorktreeOrigin {
-    /// Made by Monolith for chats (W2-11).
+    /// Made by Monolith for chats.
     Monolith,
     /// Made by the CLI (`.claude\worktrees\*`).
     Cli,
@@ -1070,7 +1070,7 @@ pub enum OpEvent {
         percent: Option<u8>,
         line: Option<String>,
     },
-    /// SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+    /// SSH asks the user something for this operation (the Prompt dialog); the answer
     /// is `git_prompt_answer(id, …)`.
     Prompt {
         id: u64,
@@ -1207,7 +1207,7 @@ pub enum OpNote {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GitFailure {
-    /// `authNeeded`, `behind`, `hookFailed`, … (docs/design/redesign/git.md 2.12).
+    /// `authNeeded`, `behind`, `hookFailed`, …
     pub code: String,
     /// What the sentence names.
     pub subject: Option<String>,

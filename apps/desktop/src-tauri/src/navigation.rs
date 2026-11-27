@@ -1,4 +1,4 @@
-//! The main webview may only show the app itself (brief 9.2): the bundled assets, and in
+//! The main webview may only show the app itself: the bundled assets, and in
 //! development builds (`cfg(dev)`, i.e. `tauri dev`) the Vite dev server. Everything
 //! else, including links the UI forgot to route through the confirm dialog, is refused.
 

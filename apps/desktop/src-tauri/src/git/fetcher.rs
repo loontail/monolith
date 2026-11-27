@@ -1,4 +1,4 @@
-//! "Fetch in the background" (docs/design/redesign/git.md 6.14): off unless the user turned it on
+//! "Fetch in the background": off unless the user turned it on
 //! (`git.backgroundFetch`). Then, while the window has the focus, the checkouts a Git view watches
 //! are fetched every five minutes, one at a time and at most a minute each.
 //!

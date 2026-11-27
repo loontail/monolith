@@ -1,17 +1,16 @@
 //! The stream-json protocol of `claude -p --input-format stream-json --output-format
-//! stream-json --verbose --include-partial-messages --include-hook-events` (ADR 0008; message
-//! shapes from the Agent SDK reference, code.claude.com/docs/en/agent-sdk/typescript, and B2
-//! headless.md SDK-43..SDK-81; docs/design/chat-structured.md §2).
+//! stream-json --verbose --include-partial-messages --include-hook-events` (message
+//! shapes from the Agent SDK reference, code.claude.com/docs/en/agent-sdk/typescript).
 //!
 //! - Outgoing lines ([`user_message`], [`control_request`], [`control_success`],
-//!   [`control_error`]) are single-line JSON ending in LF, never blank lines (B2 SDK-74).
+//!   [`control_error`]) are single-line JSON ending in LF, never blank lines.
 //! - [`StreamMapper`] turns each parsed stdout line into core [`Event`]s, session
 //!   [`Signal`]s and at most one [`ControlIn`] (a control request, response or cancel
-//!   for the session to handle). Parsing is tolerant (brief §12.3): unknown fields are
+//!   for the session to handle). Parsing is tolerant: unknown fields are
 //!   ignored, unknown message types become one `warning` per type, nothing panics.
 //! - Strings shown to the user are cleaned after parsing ([`clean_text`]): C0 controls
 //!   except tab and line breaks, DEL, C1 and bidirectional overrides are removed, since
-//!   the stream escapes them but the parsed strings contain them again (B2 SDK-73).
+//!   the stream escapes them but the parsed strings contain them again.
 //!   Tool inputs are kept as sent; [`has_hidden`] flags hidden and zero-width characters
 //!   in them ([`hidden`], a wider set than the one removed from text) so a card can show
 //!   them and say so.
@@ -51,9 +50,9 @@ pub use user::result_payload;
 
 use tools::is_subagent_tool;
 
-/// The longest stdout line read; a longer one is dropped with a warning (spec §1).
+/// The longest stdout line read; a longer one is dropped with a warning.
 pub const MAX_LINE_BYTES: usize = 16 << 20;
-/// Tool result text kept for storage (spec §2).
+/// Tool result text kept for storage.
 pub const MAX_RESULT_BYTES: usize = 64 << 10;
 /// Assistant text or thinking kept per block.
 pub const MAX_TEXT_BYTES: usize = 1 << 20;
@@ -66,20 +65,20 @@ pub const MAX_INPUT_BYTES: usize = 256 << 10;
 
 /// One user message (SDKUserMessage): `content` blocks (text first, then images and
 /// documents), `parent_tool_use_id: null`, the Monolith message id as `uuid`,
-/// `origin: {kind: "human"}` because the user typed it (B2 SDK-68, CLN-23), and `priority`
+/// `origin: {kind: "human"}` because the user typed it, and `priority`
 /// stated explicitly: `next`, the CLI's default, reads a message sent during a turn into
-/// that turn after its current tool calls (TS:1809-1813; BT-09, P10).
+/// that turn after its current tool calls (TS:1809-1813).
 pub fn user_message(uuid: &str, content: Vec<Value>) -> Value {
     user_message_with(uuid, content, Priority::Next)
 }
 
-/// When a user message sent during a running turn reaches Claude (`priority`,
-/// protocol.md §1.3; TS:1809-1813).
+/// When a user message sent during a running turn reaches Claude (`priority`;
+/// TS:1809-1813).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Priority {
     /// The CLI's default: read in the running turn after its current tool calls.
     Next,
-    /// "Send now" (W3-08): with `origin: human`, the work that can move goes to the
+    /// "Send now": with `origin: human`, the work that can move goes to the
     /// background and Claude reads the message in the same turn; otherwise the turn is
     /// interrupted and Claude reads it next (2.1.286+, `interrupt_send_now_v1`).
     Now,
@@ -106,12 +105,12 @@ pub fn user_message_with(uuid: &str, content: Vec<Value>, priority: Priority) ->
     })
 }
 
-/// `{type: "control_request", request_id, request}` (B2 SDK-57).
+/// `{type: "control_request", request_id, request}`.
 pub fn control_request(request_id: &str, request: Value) -> Value {
     json!({ "type": "control_request", "request_id": request_id, "request": request })
 }
 
-/// The success `control_response` echoing `request_id` (B2 SDK-57).
+/// The success `control_response` echoing `request_id`.
 pub fn control_success(request_id: &str, response: Value) -> Value {
     json!({ "type": "control_response", "response": { "subtype": "success", "request_id": request_id, "response": response } })
 }
@@ -147,7 +146,7 @@ fn removed(c: char) -> bool {
         || u == 0x061c
 }
 
-/// Hidden and zero-width characters (BT-06): what a card shows as a visible `⟨U+XXXX⟩`
+/// Hidden and zero-width characters: what a card shows as a visible `⟨U+XXXX⟩`
 /// token and what sets `hiddenCharacters` on a tool input. The same set as the UI's
 /// `lib/cards/visibleText.ts`; both are tested against `fixtures/unicode/hidden-chars.json`.
 /// Tab, LF and CR are not in it; U+FE0E and U+FE0F (text and emoji presentation selectors)
@@ -253,7 +252,7 @@ pub enum ControlIn {
 }
 
 /// The CLI's error reply to a control request: its text, and the code 2.1.331 sends beside
-/// some (`error_code`: `auto_mode_model`, `bypass_not_launched`; V1, spike-v1.md F15).
+/// some (`error_code`: `auto_mode_model`, `bypass_not_launched`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub message: String,
@@ -279,32 +278,31 @@ pub enum Signal {
     /// The main conversation produced model output (a turn is running).
     Activity,
     /// `command_lifecycle started` for a message (its uuid): Claude reads it now, in a turn of
-    /// its own or folded into the running one (E5).
+    /// its own or folded into the running one.
     MessageStarted(String),
     /// A `result`: the turn ended. `queued` is its `queued_turn_count`: messages that wait
-    /// for turns of their own, so the chat keeps working (BT-09). `answered` are the uuids
+    /// for turns of their own, so the chat keeps working. `answered` are the uuids
     /// of the messages it answered (`user_message_uuid(s)`).
     TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64, answered: Vec<String> },
-    /// A result that is no turn (F6): what it says about the queue and the running cost.
+    /// A result that is no turn: what it says about the queue and the running cost.
     EmptyResult { total_cost_usd: Option<f64>, queued: u64 },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
     /// The live background-task set (`system/background_tasks_changed`): its size with
     /// ambient tasks, and how many of them are ambient.
     BackgroundTasks { all: usize, ambient: usize },
-    /// Backgrounded tasks of the registry still running (task started, not ended; W2-10).
+    /// Backgrounded tasks of the registry still running (task started, not ended).
     RunningTasks(usize),
-    /// The pending wakeups and crons changed: their expiry times (W2-10, BT-14).
+    /// The pending wakeups and crons changed: their expiry times.
     Schedule(Vec<Timestamp>),
     /// A scheduling result Monolith cannot read: a job may be pending until the process ends.
     ScheduleUnknown,
-    /// `system/session_state_changed`: `idle`, `running` or `requiresAction` (P15).
+    /// `system/session_state_changed`: `idle`, `running` or `requiresAction`.
     SessionState(&'static str),
     /// `system/informational` with `tag: "settings_not_in_effect"`: its cleaned text. The
-    /// session stops the chat when the text names Monolith's own `--settings` file
-    /// (extensions.md G13).
+    /// session stops the chat when the text names Monolith's own `--settings` file.
     SettingsNotInEffect(String),
-    /// `system/elicitation_complete` (W3-07): an MCP server confirmed a URL-mode
+    /// `system/elicitation_complete`: an MCP server confirmed a URL-mode
     /// elicitation; an open card for it closes.
     ElicitationComplete { server: String, elicitation_id: String },
 }
@@ -334,7 +332,7 @@ struct CallInfo {
     input: Option<Value>,
 }
 
-/// A main-conversation `tool_use` block whose input streams now (E3).
+/// A main-conversation `tool_use` block whose input streams now.
 #[derive(Clone, Debug)]
 struct OpenToolInput {
     index: u64,
@@ -347,7 +345,7 @@ struct OpenToolInput {
 
 /// A `toolInputProgress` event goes out every this many input bytes.
 pub const TOOL_INPUT_STEP: usize = 1 << 10;
-/// Assistant message uuids remembered for retractions (P13), oldest dropped first.
+/// Assistant message uuids remembered for retractions, oldest dropped first.
 const MAX_REMEMBERED_UUIDS: usize = 512;
 
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
@@ -389,13 +387,13 @@ pub struct StreamMapper {
     agent_usage_order: VecDeque<(String, String)>,
     context_tokens: Option<u64>,
     /// The model of the main conversation's latest API response (its `usageUpdated`): the
-    /// `modelUsage` row whose window the turn's `contextWindow` names (W3-05).
+    /// `modelUsage` row whose window the turn's `contextWindow` names.
     context_model: Option<String>,
     /// Agent calls launched in the background (`async_launched`, `remote_launched`) whose
     /// task has not ended: task id (the agent id) to the call's tool use id. Kept across
     /// processes, so a notification without `tool_use_id` still finds its call.
     background: HashMap<String, String>,
-    /// The payload of this process's latest `system/init` (E11: an identical one is a
+    /// The payload of this process's latest `system/init` (an identical one is a
     /// transient `sessionInfo`).
     last_init: Option<Value>,
     /// The permission mode the CLI reported last (init or `system/status`); a status with
@@ -403,16 +401,16 @@ pub struct StreamMapper {
     reported_mode: Option<String>,
     /// The content block of the main conversation's streamed message that is open now
     /// (between its `content_block_start` and `content_block_stop`): the block index of
-    /// the `assistant` message that arrives for it (P14).
+    /// the `assistant` message that arrives for it.
     open_block: Option<u64>,
-    /// When the open thinking block began (its index and time; CU-09).
+    /// When the open thinking block began (its index and time).
     thinking_started: Option<(u64, Timestamp)>,
     /// The `message_start` usage and model of the streamed message: the input and cache
-    /// counts of its `usageUpdated`, whose output comes from `message_delta` (P9).
+    /// counts of its `usageUpdated`, whose output comes from `message_delta`.
     stream_usage: Option<Value>,
     stream_model: Option<String>,
     open_tool: Option<OpenToolInput>,
-    /// Item ids per `assistant` message uuid (retractions, P13), and their order.
+    /// Item ids per `assistant` message uuid (retractions), and their order.
     by_uuid: HashMap<String, Vec<String>>,
     uuid_order: VecDeque<String>,
     /// The latest text per `system/notification` key (a repeat is not stored again).
@@ -432,7 +430,7 @@ pub struct StreamMapper {
     /// Claude's checklist from the task tools (`checklist.rs`).
     checklist: Vec<ChecklistItem>,
     /// Which MCP server each tool belongs to (init's server names, `mcp_status`'s tool
-    /// lists; W3-02a G10). Kept across processes: a resumed conversation names the same.
+    /// lists). Kept across processes: a resumed conversation names the same.
     mcp: extensions::McpTools,
     /// The running process's hook runs (`hooks.rs`).
     hooks: hooks::HookTracker,
@@ -632,7 +630,7 @@ impl StreamMapper {
     }
 
     /// An approved tool call's duration counts from the user's answer, not from its
-    /// `tool_use` (P28): the time the user took is not the tool's.
+    /// `tool_use`: the time the user took is not the tool's.
     pub fn restart_tool_clock(&mut self, tool_use_id: &str, ts: Timestamp) {
         if let Some(call) = self.tools.get_mut(tool_use_id) {
             call.started = ts;
@@ -672,7 +670,7 @@ impl StreamMapper {
         out
     }
 
-    /// `messagesRetracted { itemIds, reason }` when any item was retracted (P13).
+    /// `messagesRetracted { itemIds, reason }` when any item was retracted.
     fn retracted_event(&self, ts: Timestamp, items: Vec<String>, reason: &str, out: &mut Mapped) {
         if !items.is_empty() {
             out.events.push(self.event(
@@ -708,7 +706,7 @@ mod tests {
         assert_eq!(v["priority"], "next", "stated, not left to the default");
         assert_eq!(v["parent_tool_use_id"], Value::Null);
         assert_eq!(v["message"]["content"][0]["text"], "a\nb");
-        // W3-08: "Send now" states `now`; everything else is the same line.
+        // "Send now" states `now`; everything else is the same line.
         let now = user_message_with("u1", vec![json!({ "type": "text", "text": "a\nb" })], Priority::Now);
         assert_eq!(now["priority"], "now");
         assert_eq!(now["origin"], json!({ "kind": "human" }), "send now needs the human origin");
@@ -735,7 +733,7 @@ mod tests {
         assert_eq!(clean_text("👩\u{200d}💻 \u{200c}"), "👩\u{200d}💻 \u{200c}");
     }
 
-    /// `hidden` is exactly the shared set the UI tests too (BT-06).
+    /// `hidden` is exactly the shared set the UI tests too.
     #[test]
     fn the_hidden_set_matches_the_shared_fixture() {
         let doc: Value = serde_json::from_str(include_str!("../../../../fixtures/unicode/hidden-chars.json")).unwrap();
@@ -757,7 +755,7 @@ mod tests {
         }
     }
 
-    /// F7 (spike-v1.md, c6-suggestions): the CLI's `file_suggestions` answers with absolute
+    /// c6-suggestions: the CLI's `file_suggestions` answers with absolute
     /// paths of the account's synced skills, whose folder names are the organization's and the
     /// account's ids. Monolith does not ask for them (no such request exists), and such an
     /// answer would reach no event and no signal.

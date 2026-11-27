@@ -1,4 +1,4 @@
-// What floats over the app in a page (design-system.md 2.8, 5.7): who hears Esc, where the focus
+// What floats over the app in a page: who hears Esc, where the focus
 // goes, and that the registry knows everything that floats.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

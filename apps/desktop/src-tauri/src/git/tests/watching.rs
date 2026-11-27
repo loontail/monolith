@@ -1,4 +1,4 @@
-//! What a watch tells its views (docs/design/redesign/git.md 5.3, 6.6).
+//! What a watch tells its views.
 
 use std::path::Path;
 use std::sync::Mutex;

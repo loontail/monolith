@@ -1,4 +1,4 @@
-// A question card (docs/design/redesign/chat.md 2.18): the questions of a request one at a time, the
+// A question card: the questions of a request one at a time, the
 // choices the CLI offered and the user's own words, which go with Answer like any choice. A question
 // left without an answer is skipped: the CLI gets only the answered ones, and when none is answered
 // the card is declined. Pure: QuestionCard draws it; the answer leaves only on the user's click.

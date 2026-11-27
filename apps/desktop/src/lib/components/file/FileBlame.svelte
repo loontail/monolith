@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file's Blame (files-editor.md 2.10): the Git area's view of who wrote each line of the saved file
+  // A file's Blame: the Git area's view of who wrote each line of the saved file
   // last, with the card of each commit. A double click opens Edit at the line.
   import { untrack } from 'svelte';
   import { LocatedFile } from '$lib/git/located.svelte';

@@ -1,6 +1,6 @@
-// Services that follow an open file's buffer (W4-10): told when a buffer is ready and when it
+// Services that follow an open file's buffer: told when a buffer is ready and when it
 // goes, and asked before a save that formats (Ctrl+S, Save All, the focus leaving the file; never
-// the autosave of a pause). A later work package adds one line here, as EDITOR_EXTENSIONS does for
+// the autosave of a pause). A new service adds one line here, as EDITOR_EXTENSIONS does for
 // extensions.
 
 import { lspClients } from '../lsp/clients.svelte';
@@ -19,7 +19,7 @@ export interface BufferService {
 }
 
 export const BUFFER_SERVICES: readonly BufferService[] = [
-  // W4-10: language servers (L16, the client), format on save.
+  // Language servers (the client), format on save.
   {
     id: 'lsp',
     attach: (b) => void lspClients.attach(b),

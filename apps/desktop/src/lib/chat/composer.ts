@@ -1,4 +1,4 @@
-// The composer (docs/design/redesign/chat.md 2.9 to 2.11): what a key does in the box, the `/`
+// The composer: what a key does in the box, the `/`
 // list, attachments, and the words of the model, permission and effort choices. Nothing here sends
 // on its own: every send is the user's key or click.
 
@@ -26,7 +26,7 @@ export interface KeyContext {
 /**
  * Send and New line are the keymap's (`chat.send`, `chat.newLine`); Up in an empty box edits the
  * last queued message. An open IME composition owns its keys (AltGr never reaches the keymap as a
- * chord). Esc does nothing here: it closes an open list, and never stops a turn (chat.md H10).
+ * chord). Esc does nothing here: it closes an open list, and never stops a turn.
  */
 export function composerKey(e: ComposerKeyLike, ctx: KeyContext): ComposerKey {
   if (e.isComposing || e.keyCode === 229) return null;
@@ -52,13 +52,13 @@ export function slashQuery(draft: string, caret: number): string | null {
 }
 
 /**
- * The most rows the `/` menu shows; the rest are counted in its last row (CU-10). This also
- * bounds the menu's DOM, so a profile with many skills needs no virtual list (W3-02c).
+ * The most rows the `/` menu shows; the rest are counted in its last row. This also
+ * bounds the menu's DOM, so a profile with many skills needs no virtual list.
  */
 export const SLASH_LIMIT = 200;
 
 /**
- * Where a command comes from (`commandsChanged.origin`, docs/design/extensions.md): Claude
+ * Where a command comes from (`commandsChanged.origin`): Claude
  * Code's own (`builtin`), a skill or command file of the user or the project (`custom`), a
  * plugin's (`<plugin>:<name>`), the account's synced skills (`account`), an MCP server's
  * prompt (`mcpPrompt`), or a bare name of init's list that none of these explains (`other`).
@@ -68,7 +68,7 @@ export type CommandOrigin = 'custom' | 'plugin' | 'account' | 'mcpPrompt' | 'bui
 /** A group of the `/` menu: the recently used commands, then one per origin. */
 export type SlashGroup = 'recent' | CommandOrigin;
 
-/** The groups in the menu's order (W3-02c): recents first, the user's own next, built-ins last. */
+/** The groups in the menu's order: recents first, the user's own next, built-ins last. */
 export const SLASH_GROUPS: readonly SlashGroup[] = [
   'recent',
   'custom',
@@ -141,7 +141,7 @@ export interface SlashMenuView {
   sections: SlashSection[];
   /** The rows in the order shown: what the arrows move through and Enter picks. */
   matches: SlashItem[];
-  /** Matches beyond the limit ("N more, keep typing", never cut silently, CU-10). */
+  /** Matches beyond the limit ("N more, keep typing", never cut silently). */
   more: number;
 }
 
@@ -236,7 +236,7 @@ function scoreOf(c: Pick<SlashItem, 'name' | 'aliases' | 'description' | 'prefix
 const byName = (a: SlashItem, b: SlashItem): number => a.name.localeCompare(b.name);
 
 /**
- * The `/` menu for the typed word (W3-02c on W2-07a's combobox): the chat's commands minus
+ * The `/` menu for the typed word: the chat's commands minus
  * the terminal-only ones, grouped by where they come from, recently used ones first. With
  * no query each group is in name order; with one, the fuzzy match on name, aliases and
  * description ranks the rows, a group's best row places the group, and recently used
@@ -313,7 +313,7 @@ export function slashMatches(
 
 /**
  * The command a message starts with, by its name or an alias, when the chat offers it: what
- * the recently used list records when the user sends it (W3-02c). Null for anything else.
+ * the recently used list records when the user sends it. Null for anything else.
  */
 export function sentCommand(text: string, commands: readonly SlashCommand[]): string | null {
   const word = /^\/(\S+)/u.exec(text)?.[1];
@@ -415,7 +415,7 @@ export async function readAttachment(
   };
 }
 
-/** What a paste in the composer does (CU-17). */
+/** What a paste in the composer does. */
 export type PasteAction = 'text' | 'attach';
 
 /**
@@ -471,7 +471,7 @@ export function modeOf(mode: string | null | undefined): PermissionMode {
 
 /**
  * A mode's name: one a chat offers by its label, `manual` as Manual, any other mode the
- * CLI reports as it reported it (bugs-reported E6), never as "Manual".
+ * CLI reports as it reported it, never as "Manual".
  */
 export function modeName(mode: string | null | undefined, t: (key: MessageKey) => string): string {
   if (!mode || mode === 'manual') return t('mode.default');

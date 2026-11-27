@@ -1,4 +1,4 @@
-// Who wrote each line of a file last (docs/design/redesign/git.md 2.7): the saved text beside git's
+// Who wrote each line of a file last: the saved text beside git's
 // blame, the author's first word and the age on the first line of each run, nothing on lines that are not
 // committed. Pure.
 

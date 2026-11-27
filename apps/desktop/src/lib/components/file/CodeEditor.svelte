@@ -7,7 +7,7 @@
   // It takes the focus only when the user went to the text (editorFocus): a result or a row of the
   // tree that opens a file keeps its own.
   //
-  // CSP (spike-ide rec 19): CodeMirror's styles must apply under Tauri's CSP. The setup passes the
+  // CSP: CodeMirror's styles must apply under Tauri's CSP. The setup passes the
   // page's style nonce when Tauri set one; this view also checks that its scroller computes
   // `overflow-x: auto` and marks itself when it does not (`data-csp-styles="broken"`, which
   // ui-snapshot reports).
@@ -48,7 +48,7 @@
     onattach?.();
     return () => {
       editor.contentDOM.removeEventListener('blur', blur);
-      // The tab hides: that is a focus change too (L11).
+      // The tab hides: that is a focus change too.
       blur();
       buffer.detach();
       editor.destroy();

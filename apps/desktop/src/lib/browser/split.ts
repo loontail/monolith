@@ -1,4 +1,4 @@
-// The page beside the chat (docs/design/redesign/browser.md 2.9, 5.3): when both columns show
+// The page beside the chat: when both columns show
 // and how wide the chat's is. Pure; the layout store and the centre read the same numbers.
 
 import type { TabKind } from '$lib/layout/strip';

@@ -1,4 +1,4 @@
-// How the editor looks (files-editor.md 2.8): one theme for both of the app's, every colour a token.
+// How the editor looks: one theme for both of the app's, every colour a token.
 // The syntax colours are the chat's `syn-*` classes (styles/prose.css).
 
 import { HighlightStyle, syntaxTree } from '@codemirror/language';

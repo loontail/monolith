@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Remove worktree" (docs/design/redesign/git.md 2.9; ADR 0010, BG-56): the checks run when the dialog
+  // "Remove worktree": the checks run when the dialog
   // opens and again on the click. What would lose work refuses, with the files; what could not be checked
   // needs the user's tick; the branch stays.
   import { Button, CardList, Checkbox, Dialog, ErrorState, LoadingState } from '$lib/components/ui';

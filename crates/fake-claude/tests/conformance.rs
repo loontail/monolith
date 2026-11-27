@@ -1,4 +1,4 @@
-//! W2-02: the real CLI's frames (fixtures/claude/2.1.331/stream, captured in spike V1) and
+//! The real CLI's frames (the captures in fixtures/claude/2.1.331/stream) and
 //! fake-claude's equivalents go through Monolith's own mapper
 //! (`monolith_adapter_claude::stream::StreamMapper`). Both must give the same event kinds
 //! per frame key, except where [`EXPECTED_DIFFERENCES`] says otherwise; a frame only the
@@ -10,7 +10,7 @@
 //! events, so they are left out there. `CONFORMANCE_PRINT=1` prints both tables, `=events`
 //! every mapped event too.
 //!
-//! Kinds and field names miss differences in values. [`shapes`] (W2-02f) compares those the
+//! Kinds and field names miss differences in values. [`shapes`] compares those the
 //! product depends on: the fields and suggestions of each tool's card, what `initialize`,
 //! `get_settings` and refused modes answer, the capabilities, the origins and errors of
 //! results, the sources of scheduled turns, the plan's form and its windows. Both must give
@@ -437,7 +437,7 @@ impl Drop for Fake {
     }
 }
 
-/// fake-claude's equivalents of what V1 captured.
+/// fake-claude's equivalents of what the fixtures captured.
 fn fake() -> Seen {
     let mut out = Seen::default();
 
@@ -576,8 +576,7 @@ const SHAPE_DIFFERENCES: &[(&str, &[&str], &[&str], &str)] = &[
 ];
 
 /// Top-level fields (and fields of `request` and `rate_limit_info`) the real CLI sends and
-/// the fake does not. Monolith reads none of them today unless spike-v1.md's fix-forward
-/// list says so; a new real field, or one the fake gained, fails the test.
+/// the fake does not; a new real field, or one the fake gained, fails the test.
 const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
     // Every result of a turn has it; the fake sends it only with the `loginsoon` scenario (the
     // sign-in expiry tests decide when).
@@ -680,7 +679,7 @@ fn real_and_fake_frames_give_the_same_event_kinds() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// CH-1: the turns the API refuses, as the mapper reads them.
+/// The turns the API refuses, as the mapper reads them.
 #[test]
 fn a_refused_turn_says_why_and_its_sentence_is_marked() {
     let mut c = Fake::start(&[], &[]);

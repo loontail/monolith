@@ -1,5 +1,5 @@
 <script lang="ts">
-  // How much of something is used up (design-system.md 2.10): amber from 80 %. The figure stands
+  // How much of something is used up: amber from 80 %. The figure stands
   // beside it.
   import { cn } from '$lib/utils';
   import type { ProgressBarProps } from './types';

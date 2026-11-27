@@ -21,7 +21,7 @@ pub(super) const KNOBS: &[Knob] = &[
 const INPUT_PRICE: f64 = 3.0 / 1_000_000.0;
 const OUTPUT_PRICE: f64 = 15.0 / 1_000_000.0;
 /// What every model call reads from the prompt cache before the conversation: the system
-/// prompt, the tools, MCP, memory files, skills and agents (W3-05: the categories
+/// prompt, the tools, MCP, memory files, skills and agents (the categories
 /// `get_context_usage` reports). The conversation's own tokens add to it turn by turn.
 pub(super) const CACHE_START: u64 = 16_842;
 /// `ModelUsage.contextWindow` and `maxOutputTokens` of the fake's models.
@@ -54,7 +54,7 @@ pub(super) fn api_usage(context: u64, cached: u64, output: u64) -> Value {
 }
 
 /// What a subagent's frames carry of a response's usage: the output count is the placeholder
-/// (V1, b3-background:39; the CLI streams no `message_delta` of a subagent).
+/// (b3-background:39; the CLI streams no `message_delta` of a subagent).
 pub(super) fn framed(usage: &Value) -> Value {
     let mut u = usage.clone();
     u["output_tokens"] = json!(placeholder(usage["output_tokens"].as_u64().unwrap_or(0)));
@@ -82,7 +82,7 @@ pub(super) fn heartbeat_frame(
 }
 
 /// The `rate_limit_event` of a claude.ai sign-in: allowed, the weekly window, `resetsAt` in
-/// Unix seconds; the use is only in `unifiedWindows` (V1, b1-main:21).
+/// Unix seconds; the use is only in `unifiedWindows` (b1-main:21).
 pub(super) fn rate_limit_frame(now_secs: i64, uuid: &str, session: &str) -> Value {
     limit_window("allowed", "seven_day", 0.12, now_secs + 5 * 86_400, uuid, session)
 }
@@ -112,7 +112,7 @@ impl Chat {
             self.stream_message = id.to_string();
         }
         let mut v = json!({ "type": "stream_event", "event": event, "parent_tool_use_id": null, "uuid": self.s.uuid(), "session_id": self.s.session_id });
-        // 2.1.331 (V1, b1-main:9-19).
+        // 2.1.331 (b1-main:9-19).
         if !ping {
             v["api_message_id"] = json!(self.stream_message);
         }
@@ -151,7 +151,7 @@ impl Chat {
     /// A main-thread `assistant` message (the turn's first one echoes the message uuid).
     fn assistant(&mut self, message: Value, aborted: bool) {
         let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid(), "timestamp": crate::time::now_iso() });
-        // 2.1.331 (V1, b1-main:22): the API request, and a thinking block's display and time.
+        // 2.1.331 (b1-main:22): the API request, and a thinking block's display and time.
         v["request_id"] = json!(format!("req_{}", self.stream_message));
         let block = v["message"]["content"][0].clone();
         if block["type"] == "thinking" {
@@ -361,7 +361,7 @@ impl Chat {
         acc.calls += 1;
         let legacy = self.legacy.assistant;
         if !self.legacy.requesting {
-            // V1 (b1-main:8): without `permissionMode`, with the messages the turn answers.
+            // 2.1.331 (b1-main:8): without `permissionMode`, with the messages the turn answers.
             let mut frame = json!({ "type": "system", "subtype": "status", "status": "requesting", "uuid": self.s.uuid(), "session_id": self.s.session_id });
             if let Some(uuid) = &self.answering {
                 frame["user_message_uuids"] = json!([uuid]);
@@ -389,7 +389,7 @@ impl Chat {
             start["usage"] = start_usage.clone();
         }
         // What every `assistant` message of the call carries: one block, `stop_reason:
-        // null`, the start usage (DTS:3903; protocol.md §1.4).
+        // null`, the start usage (DTS:3903).
         let mut each = message.clone();
         if !legacy {
             each["stop_reason"] = Value::Null;
@@ -422,7 +422,7 @@ impl Chat {
         }
         let call_output = output_tokens + (acc.thinking - thinking_before);
         self.last_context = input_tokens + cache_read + call_output;
-        // shape: the API's `message_delta.usage` (protocol.md §1.5): the real output count of
+        // shape: the API's `message_delta.usage`: the real output count of
         // the call, with the input and cache counts beside it.
         let delta_usage = if legacy {
             json!({ "output_tokens": call_output })
@@ -517,7 +517,7 @@ impl Chat {
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "result_index": self.turns_run,
-            // 2.1.331's timings and counts (V1, b1-main:44); the numbers are the fake's.
+            // 2.1.331's timings and counts (b1-main:44); the numbers are the fake's.
             "api_error_status": null,
             "begun_message_ids": [],
             "first_content_frame_ms": 1,
@@ -537,14 +537,14 @@ impl Chat {
             r["errors"] = json!(errors);
         }
         if let Some(ms) = acc.credential_expires_ms {
-            // shape: the real format is unrecorded (V1); `auth status` uses ISO 8601.
+            // shape: the real format is unrecorded; `auth status` uses ISO 8601.
             r["credential_expires_at"] = json!(crate::time::iso_from_unix_ms(ms));
         }
         if !self.legacy.result {
             r["terminal_reason"] = json!(terminal_reason);
             r["queued_turn_count"] = json!(self.queued_human());
             self.echo(&mut r);
-            // V1 (b1-main:44): a turn of the user's names its origin.
+            // 2.1.331 (b1-main:44): a turn of the user's names its origin.
             if let Some(kind) = self.answering_origin.as_ref().filter(|_| self.answering.is_some()) {
                 r["origin"] = json!({ "kind": kind });
             }
@@ -654,7 +654,7 @@ impl Chat {
     }
 
     /// What 2.1.331 sends before the first turn of a conversation resumed after background
-    /// work (V1, b4-fork:7-8): an init and a result without a model call, whose count says the
+    /// work (b4-fork:7-8): an init and a result without a model call, whose count says the
     /// user's message still waits.
     fn emit_empty_result(&mut self) {
         self.emit_init();
@@ -669,10 +669,10 @@ impl Chat {
     }
 
     /// `/clear` sent as a message: a `conversation_reset` with a new conversation id, then
-    /// the command's result (no model call). Later messages carry another id, as on 2.1.331
-    /// (V1), or that one with `FAKE_CLAUDE_CLEAR_ID=same`; its transcript appears with the
+    /// the command's result (no model call). Later messages carry another id, as on 2.1.331,
+    /// or that one with `FAKE_CLAUDE_CLEAR_ID=same`; its transcript appears with the
     /// next message.
-    // shape: protocol.md §1.10 (`new_conversation_id`, `trigger`, `user_message_uuid`,
+    // shape: the CLI's fields (`new_conversation_id`, `trigger`, `user_message_uuid`,
     // `timestamp`); PY:1843-1859 says later messages may carry another id.
     fn clear_conversation(&mut self, acc: &Acc, started: Instant) {
         let reset_id = self.s.rng.uuid();
@@ -693,12 +693,12 @@ impl Chat {
         log("conversation_reset", json!({ "new_conversation_id": reset_id, "next_session_id": next }));
         self.s.reset_with(next);
         self.conversation = CACHE_START;
-        // V1 (b1-main:170): the totals start over with the conversation.
+        // 2.1.331 (b1-main:170): the totals start over with the conversation.
         self.model_usage.clear();
         self.cost_total = 0.0;
         self.in_turn = false;
         let mut r = self.result(acc, "success", false, "", vec![], started, "completed");
-        // V1: the local command's result names it.
+        // 2.1.331: the local command's result names it.
         r["local_command"] = json!("clear");
         emit(&r);
         self.end_lifecycle("completed");
@@ -760,7 +760,7 @@ impl Chat {
     }
 }
 
-/// The internal text an interrupted turn's `errors` holds (V1, b1-main:158); a host must not
+/// The internal text an interrupted turn's `errors` holds (b1-main:158); a host must not
 /// show it.
 pub(super) fn interrupted_error(terminal_reason: &str) -> String {
     let stop = if terminal_reason == "aborted_tools" { "tool_use" } else { "null" };
@@ -825,7 +825,7 @@ mod tests {
 
     use super::{api_usage, framed, heartbeat_frame, placeholder, rate_limit_frame};
 
-    /// F9: a heartbeat names the main-thread tool and the elapsed seconds.
+    /// A heartbeat names the main-thread tool and the elapsed seconds.
     #[test]
     fn f9_tool_progress_heartbeat_frame() {
         let v = heartbeat_frame("toolu_1", "Bash", Duration::from_millis(30_250), "u", "s");
@@ -838,7 +838,7 @@ mod tests {
         assert_eq!((v["uuid"].as_str(), v["session_id"].as_str()), (Some("u"), Some("s")));
     }
 
-    /// F9: the rate-limit frame of a subscription while allowed (resets in seconds).
+    /// The rate-limit frame of a subscription while allowed (resets in seconds).
     #[test]
     fn f9_rate_limit_event_frame() {
         let v = rate_limit_frame(1_795_000_000, "u", "s");

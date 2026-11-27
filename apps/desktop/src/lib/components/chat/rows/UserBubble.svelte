@@ -65,7 +65,7 @@
     <div class="flex max-w-[78%] flex-wrap justify-end gap-2">
       {#each item.attachments as a, i (i)}
         {#if a.kind === 'image' && (a.url || a.image)}
-          <!-- A new message's local preview, else the thumbnail the runtime kept (W2-09). -->
+          <!-- A new message's local preview, else the thumbnail the runtime kept. -->
           <AttachmentImage
             image={a.image}
             url={a.url}

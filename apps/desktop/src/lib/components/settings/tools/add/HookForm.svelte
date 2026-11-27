@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Add, Hook (context-tools.md 2.8): the event, what of it (for the events that have a matcher), the
+  // Add, Hook: the event, what of it (for the events that have a matcher), the
   // command, and where it goes (a project's goes to its settings.local.json). Edit of a command hook is
   // the same form.
   import { CardList, Input, Select, SettingRow } from '$lib/components/ui';

@@ -1,4 +1,4 @@
-//! Bypass permissions per chat, in any folder (roadmap W3-03, W3-03b; ADR 0011 as amended by
+//! Bypass permissions per chat, in any folder (as decided by
 //! the user on 2026-11-24) with fake-claude on the structured transport: no launch path of a
 //! chat without the opt-in passes a bypass flag, in its project folder or a worktree; every
 //! launch of an opted-in chat passes `--allow-dangerously-skip-permissions`, in the project's

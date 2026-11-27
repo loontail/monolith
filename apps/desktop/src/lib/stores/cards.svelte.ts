@@ -1,7 +1,7 @@
-// Interaction cards of every chat (docs/design/chat-structured.md 3), a sub-store of the
-// session store (W2-00b): each chat's cards, the Inbox, the answer path, and what the user
-// typed into a card before answering it (its draft, CU-08). An answer is sent only from the
-// user's click on a full card (brief 8.4, C4); events only update what the card shows (C11).
+// Interaction cards of every chat, a sub-store of the
+// session store: each chat's cards, the Inbox, the answer path, and what the user
+// typed into a card before answering it (its draft). An answer is sent only from the
+// user's click on a full card (hard constraint 4); events only update what the card shows (constraint 11).
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { CardStatus, PlanMode } from '$lib/cards/model';
@@ -25,7 +25,7 @@ export interface CardEntry {
   error: CommandError | null;
   /**
    * The answer came back `notOpen` before the event that closed the card: its status is a
-   * placeholder that the close event replaces (BT-16).
+   * placeholder that the close event replaces.
    */
   closedByAnswer?: boolean;
 }
@@ -33,7 +33,7 @@ export interface CardEntry {
 /**
  * What the user typed or chose on an open card and has not sent: the card binds to it, so it
  * survives a chat switch, another card shown in its place and the card going while the user
- * types (chat.md 2.18: answers stay). It goes once the card is answered.
+ * types (answers stay). It goes once the card is answered.
  */
 export interface CardDraft {
   /** An elicitation's form. */
@@ -60,7 +60,7 @@ export function cardToolUseId(request: InteractionRequest): string | null {
 /** One chat's cards (`session.parts.cards`). */
 export class SessionCards {
   cards = $state.raw<CardEntry[]>([]);
-  /** Cards by the tool call they ask about (a tool row shows its answered card, P0-4). */
+  /** Cards by the tool call they ask about (a tool row shows its answered card). */
   readonly byTool: Readonly<Record<string, CardEntry>> = $derived.by(() => {
     const out: Record<string, CardEntry> = {};
     for (const card of this.cards) {
@@ -73,7 +73,7 @@ export class SessionCards {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   readonly drafts = new Map<string, CardDraft>();
 
-  /** URL-mode elicitations their MCP server confirmed (`elicitationCompleted`, W3-07). */
+  /** URL-mode elicitations their MCP server confirmed (`elicitationCompleted`). */
   readonly completed = new SvelteSet<string>();
 
   /** The card the user paged to, or the Inbox asked for; the oldest open one without it. */
@@ -140,7 +140,7 @@ export class CardsStore implements SessionPart {
 
   /**
    * The draft of a card, created on its first view from the form's initial values; the
-   * card binds its text, form and reason box to it (CU-08).
+   * card binds its text, form and reason box to it.
    */
   draft(request: InteractionRequest, initial: () => FormValues): CardDraft {
     const drafts = this.#ctx.live.get(request.sessionId)?.parts.cards.drafts;
@@ -158,7 +158,7 @@ export class CardsStore implements SessionPart {
     return draft;
   }
 
-  /** The user's click on a full card (brief 8.4). */
+  /** The user's click on a full card. */
   async answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {
     const entry = this.card(requestId);
     if (!entry || entry.status !== 'open') return false;
@@ -166,7 +166,7 @@ export class CardsStore implements SessionPart {
     this.set(sessionId, requestId, { status: 'sending', error: null });
     const result = await call(() => this.#ctx.rt().interactions.answer(requestId, answer));
     if (result.status === 'error') {
-      // An event that came first (the card closed, the chat ended) keeps its status (BT-16).
+      // An event that came first (the card closed, the chat ended) keeps its status.
       if (this.card(requestId)?.status !== 'sending') return false;
       // A request that is not open any more is read-only now, until its close event says
       // why; anything else can be tried again by the user.

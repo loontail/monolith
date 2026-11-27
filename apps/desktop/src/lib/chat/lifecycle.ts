@@ -1,7 +1,7 @@
-// The chat lifecycle's pure parts (W3-08; docs/design/chat-structured.md 15): the session
+// The chat lifecycle's pure parts: the session
 // commands sent as the user's visible message (`/compact [focus]` of Context's dialog, the goal's
 // `/goal clear`) and the goal's state from what the user typed. Nothing here sends; the store sends
-// on the click (C4).
+// on the click (hard constraint 4).
 
 /** The aliases of `/goal clear` (Claude Code's goal docs). */
 export const GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'] as const;

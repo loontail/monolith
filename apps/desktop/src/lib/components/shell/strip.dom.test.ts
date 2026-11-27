@@ -1,4 +1,4 @@
-// The tab strip (docs/design/redesign/shell.md 2.3): its tabs, the keys along it, closing, and its
+// The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

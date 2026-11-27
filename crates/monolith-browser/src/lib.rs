@@ -1,9 +1,7 @@
-//! monolith-browser: the browser pane's engine (roadmap W4-08a; brief §9.6; ADR "Browser
-//! embedding and the in-band MCP route"; docs/design/browser.md).
+//! monolith-browser: the browser pane's engine.
 //!
 //! The pane shows untrusted pages next to the privileged UI. It is built from the platform's own
-//! engine, never from a Tauri webview, so no page gets Tauri's scripts, protocols or IPC
-//! (ADR 0003 T19).
+//! engine, never from a Tauri webview, so no page gets Tauri's scripts, protocols or IPC.
 //!
 //! | Module | What |
 //! |---|---|

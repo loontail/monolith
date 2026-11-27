@@ -1,4 +1,4 @@
-//! What Claude Code denies without asking, and the notice auto mode shows (W2-05):
+//! What Claude Code denies without asking, and the notice auto mode shows:
 //!
 //! - `autodeny`: auto mode's classifier denies a Bash call (`decision_reason_type:
 //!   "classifier"`);

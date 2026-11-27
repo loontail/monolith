@@ -1,4 +1,4 @@
-// AI-4 Accept (ADR 0027): a quiet quit asks nothing; the dialog lists only chats that would lose work
+// A quiet quit asks nothing; the dialog lists only chats that would lose work
 // and the files that no save holds; nothing is stopped or written before the click, and nothing
 // after "Don't save"; a file that cannot be saved keeps the app open, and one that hangs does not
 // hold the dialog; only the listed chats end; Cancel keeps everything.
@@ -265,7 +265,7 @@ function flow(
 const busy = (id: string, ...reasons: Busy[]): BusySession => ({ sessionId: id, title: id, busy: reasons });
 const settle = () => new Promise((r) => setTimeout(r));
 
-describe('a quit (ADR 0027)', () => {
+describe('a quit', () => {
   it('asks nothing when nothing would be lost', async () => {
     const f = flow();
     f.store.listen();

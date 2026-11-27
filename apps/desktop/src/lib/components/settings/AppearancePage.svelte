@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Appearance (docs/design/redesign/accounts-settings.md 2.3): the theme, the text size and
+  // Settings, Appearance: the theme, the text size and
   // the code font. All apply at once, everywhere (theme.svelte.ts). The code fonts are the ones this
   // computer has, each in its own face; a chosen one that is gone stays listed and says what is used.
   import { CardList, ChoiceTiles } from '$lib/components/ui';

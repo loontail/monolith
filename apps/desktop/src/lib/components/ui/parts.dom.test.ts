@@ -1,5 +1,4 @@
-// Tabs, folding cards, edges, questions, notices and diffs with keys and clicks (design-system.md
-// 2.10, 5.12).
+// Tabs, folding cards, edges, questions, notices and diffs with keys and clicks.
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -1,9 +1,9 @@
-//! The settings writer (docs/adr/0032): the one place that changes a settings file of Claude Code,
+//! The settings writer: the one place that changes a settings file of Claude Code,
 //! one entry per click of the user.
 //!
 //! - **Which files.** The account's `settings.json`, a project's `.claude\settings.json` and its
 //!   `.claude\settings.local.json` ([`SettingsFile`]; nothing else can be named). Never a managed
-//!   file, `.mcp.json`, `.claude.json` or a name of brief §3.2.
+//!   file, `.mcp.json`, `.claude.json` or a credential file name (hard constraint 2).
 //! - **Which changes.** [`SettingsOp`]: a permission rule, a skill or server switched off, a hook.
 //!   The page never sends JSON.
 //! - **How.** The folder chain is held without following links ([`monolith_workspace::held`]); the

@@ -200,7 +200,7 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
 };
 
-describe('find in files, one folder (files-editor.md 2.2)', () => {
+describe('find in files, one folder', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

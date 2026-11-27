@@ -1,27 +1,27 @@
-//! The `monolith-fs` protocol (ide §5.3; ADR 0003 T18; roadmap W3-06a), served on Windows
+//! The `monolith-fs` protocol, served on Windows
 //! as `http://monolith-fs.localhost`:
 //!
 //! - `/r/<rootToken>/<percent-encoded path>`: a file of a root;
 //! - `/t/<rootToken>/<path>?w=<16..1024>`: its PNG thumbnail (images and SVG), and up to 4096
 //!   for the pictures the webview does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR,
-//!   PSD; W5-05);
+//!   PSD);
 //! - `/c/<capability>`: one file minted over IPC (`fs_capability_url`), for viewer frames.
 //!
 //! Requests: GET, HEAD and OPTIONS, from the `main` webview only (the browser pane or any
-//! other webview gets 404 for everything). A frame inside `main` carries its label too
-//! (S-IDE-1 1.4), so tokens and capabilities carry that load. Every path goes through the
+//! other webview gets 404 for everything). A frame inside `main` carries its label too,
+//! so tokens and capabilities carry that load. Every path goes through the
 //! workspace guard; anything refused is a 404 with no reason, and nothing is logged with a
 //! path or token.
 //!
 //! Every response carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy:
 //! same-site`, `Cache-Control: no-cache` and the sandbox CSP (no scripts, nothing loaded),
 //! which matters for HTML, SVG, XML and PDF and costs nothing elsewhere: a Tauri-registered
-//! host is a local IPC origin, so no document served from it may run a script (T18). Files
+//! host is a local IPC origin, so no document served from it may run a script. Files
 //! get an `ETag` from size and last-write time and `Accept-Ranges: bytes`; ranges are cut to
-//! 1 MiB parts, whole bodies over 32 MiB get 413 (spike-ide 11). CORS: the app origin (and
+//! 1 MiB parts, whole bodies over 32 MiB get 413. CORS: the app origin (and
 //! the dev server in `tauri dev`) by origin, with `Vary: Origin`; `/c/` also the viewer
-//! origin. OPTIONS allows the `Range` header (suffix and multi-part ranges are preflighted,
-//! spike-ide 12). `Sec-Fetch-*` is not used: WebView2 does not pass it (13).
+//! origin. OPTIONS allows the `Range` header (suffix and multi-part ranges are preflighted).
+//! `Sec-Fetch-*` is not used: WebView2 does not pass it.
 
 use std::io::{Seek, SeekFrom};
 use std::sync::Arc;
@@ -32,13 +32,13 @@ use tauri::http::{Request, Response, StatusCode, header};
 
 /// The scheme (`http://monolith-fs.localhost` on Windows).
 pub const SCHEME: &str = "monolith-fs";
-/// Range parts and whole bodies (spike-ide 11).
+/// Range parts and whole bodies.
 pub const PART_MAX: u64 = 1 << 20;
 pub const WHOLE_MAX: u64 = 32 << 20;
 /// No script, no style sheet, no frame, no connection; inline styles and data images for
 /// SVG; `sandbox` makes the document an opaque origin without scripts.
 pub const SANDBOX_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
-/// The viewer frames' origin (W4-01), allowed for `/c/` only.
+/// The viewer frames' origin, allowed for `/c/` only.
 pub const VIEW_ORIGIN: &str = "http://monolith-view.localhost";
 /// The app origin on Windows (`tauri://localhost` elsewhere).
 pub const APP_ORIGINS: [&str; 2] = ["http://tauri.localhost", "tauri://localhost"];

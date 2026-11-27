@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Moving a branch to a commit (docs/design/redesign/git.md 2.9): what becomes of the changes. Discarding
+  // Moving a branch to a commit: what becomes of the changes. Discarding
   // them lists the files that lose theirs.
   import { Button, Dialog, Segmented } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';

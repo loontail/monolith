@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A card of changed files (docs/design/redesign/git.md 2.1, 2.6): the groups of a pane, the files of a
+  // A card of changed files: the groups of a pane, the files of a
   // commit or a stash. A long one draws the rows that are seen. The arrows go from row to row, also
-  // into the next list of the pane. A grid (2.13; a list box's option cannot hold buttons): each row
+  // into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';

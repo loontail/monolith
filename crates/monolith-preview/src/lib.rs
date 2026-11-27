@@ -1,8 +1,8 @@
-//! monolith-preview: bounded readers for file previews (roadmap W5-05; ide-program §2.3-§2.10).
+//! monolith-preview: bounded readers for file previews.
 //! Bytes in, the plain models of `monolith_core::preview` out. No file system, no network, no
 //! process: `monolith-workspace` opens files through its guard and hands the bytes over.
 //!
-//! Every input is hostile (brief §9.2):
+//! Every input is hostile:
 //!
 //! - **Sizes.** Each reader has a cap on the input, on what it unpacks (the sum over a whole
 //!   package, so a bomb made of many or overlapping entries stops too), on counts (entries,
@@ -55,7 +55,7 @@ thread_local! {
 }
 
 /// This thread is inside a reader: a panic's message may quote the file, so the panic hook
-/// logs its place only (brief §9.5).
+/// logs its place only.
 pub fn reading() -> bool {
     READING.try_with(|r| r.get() > 0).unwrap_or(false)
 }

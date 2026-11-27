@@ -1,5 +1,5 @@
-// DEV ONLY. Context usage (W3-05) and the accounts' plan limits (AS-2): an open Context panel's
-// reads (D1) answer with the context breakdown and the applied effort, once per finished turn of the
+// DEV ONLY. Context usage and the accounts' plan limits: an open Context panel's
+// reads answer with the context breakdown and the applied effort, once per finished turn of the
 // chat, as the runtime bounds them; "Check" answers with fresh plan windows. Nothing here is real
 // data; paths use placeholders.
 
@@ -124,7 +124,7 @@ function record(world: MockWorld, id: ProfileId): AccountLimits | null {
   return { usingExtra: false, windows: own };
 }
 
-/** Per chat, the finished turns at the last view read (the runtime's bound, D1). */
+/** Per chat, the finished turns at the last view read (the runtime's bound). */
 const lastRead = new Map<string, number>();
 /** Chats whose last breakdown read was refused: Try again may read it once more. */
 const refused = new Set<string>();
@@ -232,7 +232,7 @@ export const usage: MockArea = {
     const failed = () => fail('storage', 'the database is locked', 'storage');
     return {
       usage: {
-        // D1: one breakdown and one settings read on open and per finished turn, as the
+        // One breakdown and one settings read on open and per finished turn, as the
         // runtime bounds them; nothing while the chat does not run.
         view: async (sessionId, again) => {
           const s = world.sessions.get(sessionId);

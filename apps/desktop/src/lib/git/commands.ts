@@ -1,4 +1,4 @@
-// Git's commands in Search (docs/design/redesign/git.md 5.1): each for the project in view and listed
+// Git's commands in Search: each for the project in view and listed
 // only while it applies there; each does what its control in the Git views does.
 
 import { tick } from 'svelte';

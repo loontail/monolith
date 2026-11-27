@@ -1,4 +1,4 @@
-// How the model page's build (and its tests) take three's bundled libraries (W5-04).
+// How the model page's build (and its tests) take three's bundled libraries.
 //
 // - The Emscripten modules are scripts that set a global or a CommonJS export; as modules of
 //   the bundle they get a default export instead, and lose their Node branches.

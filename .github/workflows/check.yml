@@ -1,6 +1,6 @@
-# The quality gate (docs/brief.md 12.7): installs the toolchain, then runs scripts/check.ps1,
+# The quality gate: installs the toolchain, then runs scripts/check.ps1,
 # the same script developers run locally. Untested until the repository has a remote.
-# Actions are pinned by commit SHA (brief 12.5); the tag each SHA was resolved from is in
+# Actions are pinned by commit SHA; the tag each SHA was resolved from is in
 # the comment next to it. Tool downloads are pinned by version and SHA-256.
 name: check
 

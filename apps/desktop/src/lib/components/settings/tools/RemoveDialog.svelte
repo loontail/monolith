@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Remove of a row (context-tools.md 2.7): one question, Cancel first. A plugin may keep its data; a
+  // Remove of a row: one question, Cancel first. A plugin may keep its data; a
   // skill goes to the Recycle Bin; a hook only loses its entry; Claude Code removes a server or a
   // plugin with its own command. What Claude Code refused is said in the question.
   import { Checkbox, ConfirmDialog } from '$lib/components/ui';

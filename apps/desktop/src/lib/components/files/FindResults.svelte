@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The results of find in files (files-editor.md 2.2), in place of the tree while the field has text:
+  // The results of find in files, in place of the tree while the field has text:
   // names first, then the text results by path, one windowed list of fixed row heights. A batch that
   // arrives never moves what is under the pointer or the focus: that row stays where it is, else the
   // first row in view once the list is scrolled. A click opens a result as a preview tab and leaves

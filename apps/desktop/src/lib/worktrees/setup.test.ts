@@ -1,4 +1,4 @@
-// What a project gives its new worktrees (docs/design/redesign/git-profiles.md 2.5, 6.16): the
+// What a project gives its new worktrees: the
 // patterns and the command as the window checks them, the store over the core's two commands, and the
 // source checks that the command is set by Run's Save alone and reaches a shell only from the core.
 

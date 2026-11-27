@@ -1,5 +1,5 @@
 //! `agent`: an Explore subagent (with `FAKE_CLAUDE_EXTENSIONS=rich` the plugin's
-//! `issue-kit:triager`, W3-02c, while the chat lists it) that reads the README; its messages carry
+//! `issue-kit:triager` while the chat lists it) that reads the README; its messages carry
 //! `parent_tool_use_id` (its text only with `--forward-subagent-text`). The call is
 //! `Agent` in `tool_use` (init lists the tool as `Task`). An ask rule of `--settings` for
 //! Read makes the subagent's Read ask, with its `agent_id`. Its two responses, the Read and the

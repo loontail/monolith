@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike } from './layout';
 import { columnWidth, nodeX, pitchFor, piecePath, ROW } from './paths';
 
-/** Rows 1-17 of the reference (docs/design/redesign/git.md 5.4). */
+/** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
   ['1', '2'],
   ['2', '5'],

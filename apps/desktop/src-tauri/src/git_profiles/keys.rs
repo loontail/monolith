@@ -1,5 +1,5 @@
-//! A profile's signing and the SSH keys of this computer (docs/design/redesign/git-profiles.md
-//! 2.1, 6.12, 6.13, 6.17): the keys to sign with, the switch and the key (proved once before it
+//! A profile's signing and the SSH keys of this computer:
+//! the keys to sign with, the switch and the key (proved once before it
 //! is kept), the SSH keys with a new one, and a key's public half to copy. A private key is never
 //! opened; a passphrase is asked by the SSH and GPG agents themselves.
 

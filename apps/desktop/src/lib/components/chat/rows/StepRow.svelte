@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One step of opened work (docs/design/redesign/chat.md 2.5): when, what, what it acted on, what
+  // One step of opened work: when, what, what it acted on, what
   // came of it. The whole row opens it; a file it names is a link of its own. The Agents panel's Steps
   // are the same row.
   import { fullText, StateMark, Tip } from '$lib/components/ui';

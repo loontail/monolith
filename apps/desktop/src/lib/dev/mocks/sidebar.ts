@@ -29,11 +29,11 @@ export interface MockChat {
   interrupted?: boolean;
   /** A chat in a Monolith worktree (mocks/worktrees.ts). */
   worktreeId?: string;
-  /** A bypass chat: opted in, its last pick Bypass permissions (mocks/bypass.ts, W3-03). */
+  /** A bypass chat: opted in, its last pick Bypass permissions (mocks/bypass.ts). */
   bypass?: boolean;
-  /** In the sidebar's Archived section (mocks/lifecycle.ts, W3-08). */
+  /** In the sidebar's Archived section (mocks/lifecycle.ts). */
   archived?: boolean;
-  /** A branch: the chat it continues (mocks/branch.ts, W3-12). */
+  /** A branch: the chat it continues (mocks/branch.ts). */
   fork?: ForkOrigin_Serialize;
   /** Its moves to other accounts, the last one pending until a message follows (mocks/continue.ts). */
   moves?: AccountMove_Serialize[];
@@ -105,7 +105,7 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: chat.worktreeId ?? null,
-      // A Claude Code session id to copy (W3-08); a placeholder, not a real one.
+      // A Claude Code session id to copy; a placeholder, not a real one.
       vendorSessions: [
         {
           vendorSessionId: `00000000-0000-4000-8000-${chat.id.padStart(12, '0').slice(-12)}`,

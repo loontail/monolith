@@ -1,4 +1,4 @@
-// Settings, Permissions in a DOM (docs/design/redesign/context-tools.md 2.9, 2.11): the groups and their
+// Settings, Permissions in a DOM: the groups and their
 // states, X and Undo with the focus in the row (the user's own clicks alone), what the organization set,
 // and files that cannot be read.
 

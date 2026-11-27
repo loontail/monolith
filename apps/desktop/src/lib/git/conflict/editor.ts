@@ -1,4 +1,4 @@
-// The conflict view's editor (docs/design/redesign/git.md 2.10): each block of conflict markers in the text
+// The conflict view's editor: each block of conflict markers in the text
 // shows as a card with its sides; a side, the other or both take its place in the text, and Edit shows
 // the markers as text again. Every change is one of the editor's, so Ctrl+Z takes it back.
 

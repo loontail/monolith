@@ -184,7 +184,7 @@ fn open(c: &Ctx, url: &Url) {
 mod tests {
     use super::*;
 
-    /// What a page may offer, word for word (browser.md 2.15): everything else the engine has, or
+    /// What a page may offer, word for word: everything else the engine has, or
     /// gets with its next version, is removed.
     #[test]
     fn the_list_of_what_is_kept() {

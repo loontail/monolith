@@ -1,5 +1,5 @@
-//! What a chat loaded (docs/design/extensions.md): the MCP servers' status for an open Context
-//! view (decision D1 (a), ADR 0009) and the MCP actions of a click.
+//! What a chat loaded: the MCP servers' status for an open Context
+//! view and the MCP actions of a click.
 //!
 //! - A Context view reads `mcp_status` when it opens, when its window comes back and after each
 //!   finished turn, and every 5 s while it stays open and a server is pending, for 60 s at most
@@ -30,7 +30,7 @@ fn ms(d: Duration) -> i64 {
     i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
 }
 
-/// One process's `mcp_status` schedule for an open Context view (D1).
+/// One process's `mcp_status` schedule for an open Context view.
 #[derive(Debug, Default)]
 pub(super) struct McpWatch {
     /// When the view opened (or the last MCP click), if it did.
@@ -211,7 +211,7 @@ impl ChatShared {
     }
 
     /// A server the chat's CLI reported and that Monolith may act on: `unknownServer` for
-    /// any other name, `policyLocked` where the managed policy owns it (C8): with
+    /// any other name, `policyLocked` where the managed policy owns it (hard constraint 8): with
     /// `mcpRestricted`, servers of the `managed` or `enterprise` source; with
     /// `extensionsReadOnly`, plugin servers.
     fn actionable_server(&self, server: &str) -> Result<(), CoreError> {
@@ -236,7 +236,7 @@ impl ChatShared {
 }
 
 impl ChatSession {
-    /// The read of a Context view the user opened and that is on screen (D1 (a)): `opened` when
+    /// The read of a Context view the user opened and that is on screen: `opened` when
     /// it opens, its window comes back, a turn ended or the user's Try again (one `mcp_status`),
     /// else a follow-up the answer's `next_in_ms` asked for. Anything else writes nothing. Nothing
     /// goes out while no process is ready. An error: Claude Code did not answer the request it
@@ -341,7 +341,7 @@ mod tests {
 
     const S: i64 = 1_000;
 
-    /// D1: on open, then every 5 s while a server is pending, never after 60 s.
+    /// On open, then every 5 s while a server is pending, never after 60 s.
     #[test]
     fn an_open_view_follows_the_schedule_while_a_server_is_pending() {
         let mut w = McpWatch::default();

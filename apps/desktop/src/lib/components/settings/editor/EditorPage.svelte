@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Editor and terminal (docs/design/redesign/accounts-settings.md 2.8): how files are saved, the
+  // Settings, Editor and terminal: how files are saved, the
   // languages with their servers, and the shell of new terminals. Opening it makes no request.
   import { onMount } from 'svelte';
   import { CardList, Skeleton } from '$lib/components/ui';

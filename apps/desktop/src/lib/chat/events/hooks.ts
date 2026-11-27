@@ -1,4 +1,4 @@
-// Hook runs (chat-structured.md 2; CT-2): what of the user's setup ran, how it ended and how long it
+// Hook runs: what of the user's setup ran, how it ended and how long it
 // took, never what it printed. `hookProblem` is live only: one masked line of a run that failed or
 // blocked a call. Data to show only.
 

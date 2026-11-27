@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card that stands in place of the composer (docs/design/redesign/chat.md 2.13, 2.18): one at a
+  // The card that stands in place of the composer: one at a
   // time, the oldest first, the others a page away. Nothing answers it in its first SETTLE_MS on
   // screen: a click waits for the gate, a key too, and a held key never answers. The keys are the
   // keymap's: `card.allow` presses the primary button where no guard forbids it, `card.deny` refuses

@@ -1,5 +1,5 @@
-//! Edits of a JSON text that change the bytes of one entry and its separator and nothing else
-//! (docs/adr/0032). `serde_json` keeps no order and no layout, so a settings file is never
+//! Edits of a JSON text that change the bytes of one entry and its separator and nothing else.
+//! `serde_json` keeps no order and no layout, so a settings file is never
 //! written back from a parsed value: [`parse`] finds where every entry stands, and an edit is one
 //! [`Splice`].
 //!

@@ -1,4 +1,4 @@
-// When the Context panel asks the chat's CLI for anything (context-tools.md 2.4; D1, ADR 0009): one
+// When the Context panel asks the chat's CLI for anything: one
 // schedule for Loaded and Usage, nothing on the Log tab, nothing while the panel is closed or the
 // window hidden, and only the panel's reads and its buttons call the runtime.
 

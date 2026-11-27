@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  // What a Read showed (W3-06b): the excerpt with the file's own line numbers and syntax colours. The
+  // What a Read showed: the excerpt with the file's own line numbers and syntax colours. The
   // file's name opens it at the first line shown.
   import { tick } from 'svelte';
   import { focusInstead, Pressable, scrollStop } from '$lib/components/ui';

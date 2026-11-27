@@ -1,4 +1,4 @@
-// The file outline as quick open shows it (W4-05); the editor chunk builds it
+// The file outline as quick open shows it; the editor chunk builds it
 // (`editor/outline.ts`), so this stays in the main chunk without CodeMirror.
 
 export interface OutlineItem {

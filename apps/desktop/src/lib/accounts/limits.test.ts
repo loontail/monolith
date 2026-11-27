@@ -1,4 +1,4 @@
-// The limits of an account as the UI says them (accounts-settings.md 2.5, 2.10): one state for every
+// The limits of an account as the UI says them: one state for every
 // place, the core's limit watch has the same table of cases (limits.rs `blocked_until`).
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';

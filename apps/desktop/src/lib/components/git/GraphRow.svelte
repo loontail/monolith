@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One row of the graph (docs/design/redesign/git.md 2.5): the name at the commit, its lanes, its message,
+  // One row of the graph: the name at the commit, its lanes, its message,
   // who and when. Without `commit` it is the uncommitted changes.
   import { fullText, RefPill, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';

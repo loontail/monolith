@@ -6,13 +6,13 @@ use serde_json::{Value, json};
 
 use super::{MAX_INPUT_BYTES, Mapped, StreamMapper, ToolCall, clean_text, has_hidden, s};
 
-/// The tool kind the chat shows (spec §2) and, for MCP tools, the server name.
+/// The tool kind the chat shows and, for MCP tools, the server name.
 ///
-/// The 2.1.330 tools have kinds of their own (E10 = protocol.md P25): `workflow`
+/// The 2.1.330 tools have kinds of their own: `workflow`
 /// (Workflow), `skill` (Skill), `message` (SendMessage, SendToProject*), `schedule`
 /// (ScheduleWakeup, Cron*, RemoteTrigger), `worktree` (EnterWorktree, ExitWorktree),
 /// `agents` (ListAgents), `notify` (PushNotification), `findings` (ReportFindings) and
-/// `checklist` (TaskCreate, TaskUpdate, TaskList, TaskGet; P25 calls it `task`, which has
+/// `checklist` (TaskCreate, TaskUpdate, TaskList, TaskGet; not `task`, which has
 /// meant the subagent tool since the first version of the contract).
 pub fn tool_kind(name: &str) -> (&'static str, Option<String>) {
     if let Some(rest) = name.strip_prefix("mcp__") {
@@ -110,7 +110,7 @@ impl StreamMapper {
             }
             out.events.push(self.event(ts, EventKind::TaskListChanged, p));
         }
-        // W2-10: the call's parent and the task tools' input (tasks.rs, checklist.rs).
+        // The call's parent and the task tools' input (tasks.rs, checklist.rs).
         self.note_tool_use(&id, &name, &input, parent);
         if !id.is_empty() {
             self.tools.insert(id, call);
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(tool_kind("Whatever").0, "other");
     }
 
-    /// E10 = P25: the 2.1.330 tools that read "Used a tool" before (bugs-reported.md E10).
+    /// The 2.1.330 tools that read "Used a tool" before.
     #[test]
     fn tools_of_2_1_330_have_kinds_of_their_own() {
         for (name, kind) in [
@@ -168,7 +168,7 @@ mod tests {
         ] {
             assert_eq!(tool_kind(name), (kind, None), "{name}");
         }
-        // The provisional row of a streaming input carries the same kind (E3).
+        // The provisional row of a streaming input carries the same kind.
         let mut m = mapper();
         m.map(&json!({ "type": "stream_event", "event": { "type": "message_start", "message": { "id": "m1", "usage": {} } } }), Timestamp(1));
         let start = m.map(&json!({ "type": "stream_event", "event": { "type": "content_block_start", "index": 0, "content_block": { "type": "tool_use", "id": "s1", "name": "Skill", "input": {} } } }), Timestamp(2));

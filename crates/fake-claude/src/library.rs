@@ -1,4 +1,4 @@
-//! The extension library's CLI commands (W4-06; docs/design/extensions.md "Library"):
+//! The extension library's CLI commands:
 //! `plugin install|uninstall|enable|disable|configure`, `plugin marketplace
 //! add|list|remove|update`, the installs and `--available` part of `plugin list`
 //! (`commands.rs` prints it) and `mcp list`.
@@ -97,7 +97,7 @@ impl Command {
     }
 
     /// `<sub> --help`.
-    // shape: abridged from 2.1.330's helps (extensions-cli-help.md).
+    // shape: abridged from 2.1.330's helps.
     pub fn usage(self) -> &'static str {
         match self {
             Command::Install => {
@@ -672,7 +672,7 @@ impl Library {
             let (name, market) = i.id.rsplit_once('@').unwrap_or((i.id.as_str(), ""));
             let path = self.config.join("plugins").join("cache").join(market).join(name).join(&i.version);
             // shape: the documented `plugin list --json` fields (plugins__cli-reference.md
-            // "JSON output"); 2.1.330's own output is unrecorded (V2).
+            // "JSON output"); 2.1.330's own output is unrecorded.
             let mut row = json!({
                 "id": i.id,
                 "version": i.version,
@@ -722,7 +722,7 @@ impl Library {
                     row["installCount"] = json!(n);
                 }
                 // shape: `deprecated` is the fake's own field; the documented
-                // `--available` rows have none (V2).
+                // `--available` rows have none.
                 if e.deprecated {
                     row["deprecated"] = json!(true);
                 }
@@ -1294,7 +1294,7 @@ fn configure_view(lib: &Library, id: &str, entry: Option<&Entry>) -> Value {
     let (mut configured, mut unconfigured) = (Vec::new(), Vec::new());
     for o in entry.map(|e| e.options).unwrap_or_default() {
         // shape: the option schema follows the manifest reference's userConfig fields;
-        // 2.1.330's `configure --json` output is unrecorded (V2).
+        // 2.1.330's `configure --json` output is unrecorded.
         let mut s = json!({ "type": "string", "title": o.title, "sensitive": o.sensitive, "required": o.required });
         if let Some(d) = o.description {
             s["description"] = json!(d);

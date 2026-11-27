@@ -1,4 +1,4 @@
-// The lineage view's data (W3-12; lib/chat/lineage.ts): for an open branch, the parents it
+// The lineage view's data (lib/chat/lineage.ts): for an open branch, the parents it
 // continues (`session_lineage`) and each one's stored events up to its fork point
 // (`session_lineage_events`, a page at a time), built into a read-only timeline per parent.
 // Reads only: nothing here reaches a CLI or the parent's own view.

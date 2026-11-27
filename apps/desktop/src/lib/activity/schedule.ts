@@ -1,4 +1,4 @@
-// Scheduled work (W3-01c; docs/design/redesign/agents-inbox.md 2.2): the CLI's own words for
+// Scheduled work: the CLI's own words for
 // how often a pending wakeup or cron fires, what it will ask Claude (the call's own prompt,
 // clipped), and the message "Cancel this schedule" sends. No control request cancels a cron or
 // a wakeup (CronDelete and ScheduleWakeup `stop` are Claude's tools), so the only way is a

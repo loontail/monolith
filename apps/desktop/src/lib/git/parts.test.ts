@@ -1,4 +1,4 @@
-// The pure parts of the Git views (docs/design/redesign/git.md 2.0, 2.1, 2.9, 5.1, 5.6).
+// The pure parts of the Git views.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';

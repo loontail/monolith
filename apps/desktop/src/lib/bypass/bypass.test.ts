@@ -1,4 +1,4 @@
-// W3-03, W3-03b: Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row,
+// Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row,
 // the opt-in dialog's text, the events, the sub-store (the opt-in changes only on
 // its clicks).
 
@@ -57,7 +57,7 @@ const policyView = (effect: PolicyView['keys'][number]['effect']): PolicyView =>
   mayApplyUnknown: false,
 });
 
-describe('the Bypass row (W3-03)', () => {
+describe('the Bypass row', () => {
   const facts = { removed: false, views: [] };
 
   it('is offered in any folder, but not for a removed worktree or under policy', () => {
@@ -111,7 +111,7 @@ describe('the Bypass row (W3-03)', () => {
   });
 });
 
-describe('the opt-in dialog (chat.md 2.16)', () => {
+describe('the opt-in dialog', () => {
   it('says what changes in four short lines', () => {
     expect(DIALOG_POINTS.map((k) => en[k])).toEqual([
       'Commands run and files change without asking.',
@@ -134,7 +134,7 @@ describe('the opt-in dialog (chat.md 2.16)', () => {
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
   });
 
-  it('New chat never offers Bypass: a new chat has no opt-in (chat.md H17)', () => {
+  it('New chat never offers Bypass: a new chat has no opt-in', () => {
     const home = homeSource;
     const block = home.slice(
       home.indexOf('<PermissionMenu'),
@@ -149,7 +149,7 @@ describe('the opt-in dialog (chat.md 2.16)', () => {
   });
 });
 
-describe('bypass events (W3-03)', () => {
+describe('bypass events', () => {
   it('reads the opt-in change, the replay marker and the launch', () => {
     expect(chatEvent(ev(1, 'bypassChanged', { optIn: true, restartAtNextMessage: true }))).toMatchObject({
       type: 'bypassChanged',
@@ -216,7 +216,7 @@ function setup(
   return { store, setBypassOptIn, setPermissionMode, emit: (...batch: SessionEvent[]) => handler(batch) };
 }
 
-describe('the bypass sub-store (W3-03)', () => {
+describe('the bypass sub-store', () => {
   it('opens the dialog without reaching the runtime; Cancel changes nothing', () => {
     const { store, setBypassOptIn, setPermissionMode } = setup();
     store.bypass.ask('s1');

@@ -1,4 +1,4 @@
-//! The preview commands (W5-05): plain models of spreadsheets, databases, documents, books,
+//! The preview commands: plain models of spreadsheets, databases, documents, books,
 //! notebooks, archives and fonts. Each takes a root id and a relative path; the workspace
 //! guard opens the file, `monolith-preview` parses it under its caps. Nothing here takes SQL,
 //! writes a file or opens another one.

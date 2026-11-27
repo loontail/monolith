@@ -1,4 +1,4 @@
-// What a model says about its other files (W5-04): its buffers, materials and textures. A
+// What a model says about its other files: its buffers, materials and textures. A
 // reference never becomes a request here: it is data inside the file, a path beside the
 // model that the parent reads through the guard, or it is refused and listed (remote
 // addresses, and everything the parent does not find).
@@ -37,7 +37,7 @@ export function baseName(path: string): string {
 /**
  * A reference as a model wrote it. `encoded`: a URI (glTF), so `%20` is a space; the other
  * formats write plain file names. An absolute path is the authoring machine's: only its file
- * name is tried, beside the model (ide §7.2). `folders` are further folders that name is
+ * name is tried, beside the model. `folders` are further folders that name is
  * tried in.
  */
 export function reference(raw: string, encoded: boolean, folders: readonly string[] = []): Reference {

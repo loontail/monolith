@@ -1,5 +1,5 @@
-// "Sign in" from the Git area opens GP's Connect dialog for the repository's profile and the host it
-// is about (docs/design/redesign/git.md 2.9, 2.12): from a failed push, from the pull requests' row, and
+// "Sign in" from the Git area opens the Git profiles' Connect dialog for the repository's profile and the
+// host it is about: from a failed push, from the pull requests' row, and
 // "Connect a host" of Publish. It never opens anything else and starts nothing by itself.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

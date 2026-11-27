@@ -1,7 +1,7 @@
 <script lang="ts">
   // The button every other control that is pressed is made of, without a look of its own: the focus
-  // ring, `why`, `busy`, one press for a key that is held, and how a disabled control is
-  // (design-system.md 2.10). Areas build shapes of their own from it (a window tab, a graph row, a Git
+  // ring, `why`, `busy`, one press for a key that is held, and how a disabled control is. Areas
+  // build shapes of their own from it (a window tab, a graph row, a Git
   // tool); nothing else renders a <button>.
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { cn } from '$lib/utils';

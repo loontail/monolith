@@ -1,4 +1,4 @@
-// DEV ONLY. The app's lifetime in the dev mocks (ADR 0027): "Open when Windows starts" as a value in
+// DEV ONLY. The app's lifetime in the dev mocks: "Open when Windows starts" as a value in
 // memory, and quits, which end nothing here. `window.__monolithDevLifetime.quit(sessions)` sends
 // what the core sends for a quit; the answers are kept there for scripts/ui-snapshot.mjs.
 

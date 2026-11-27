@@ -1,5 +1,5 @@
-//! MCP servers of the extension library end to end against fake-claude (W4-07; roadmap
-//! "Accept"): the configuration on stdin, no secret on a command line, in a log or in a file,
+//! MCP servers of the extension library end to end against fake-claude: the configuration on
+//! stdin, no secret on a command line, in a log or in a file,
 //! project scope without literal secrets, reserved names, the managed policy, the plan that
 //! was shown, sign-out before a removal, and the added server in a chat.
 
@@ -108,7 +108,7 @@ fn files_with(h: &Harness, needle: &str) -> Vec<String> {
         .collect()
 }
 
-/// Accept: no secret on a command line, in a log or in a file. What ran is what was shown.
+/// No secret on a command line, in a log or in a file. What ran is what was shown.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_secret_travels_on_stdin_only_and_stays_in_no_file_or_log() {
     let logs = log_capture();
@@ -202,7 +202,7 @@ async fn only_the_plan_that_was_shown_runs() {
     assert_eq!(mcp_argvs(&h).len(), 1);
 }
 
-/// Accept: project scope refuses literal secrets; a `${VAR}` reference is written as it is.
+/// Project scope refuses literal secrets; a `${VAR}` reference is written as it is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_shared_project_server_takes_references_only() {
     let h = Harness::new(Options::default()).await;
@@ -247,7 +247,7 @@ async fn a_shared_project_server_takes_references_only() {
     assert!(done.ok, "{done:?}");
 }
 
-/// Accept: reserved names refused, before anything runs.
+/// Reserved names refused, before anything runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reserved_names_are_refused_before_anything_runs() {
     let h = Harness::new(Options::default()).await;
@@ -261,7 +261,7 @@ async fn reserved_names_are_refused_before_anything_runs() {
     assert!(mcp_argvs(&h).is_empty());
 }
 
-/// Accept: a server blocked by a policy fixture cannot be added, confirmed or not.
+/// A server blocked by a policy fixture cannot be added, confirmed or not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_the_policy_blocks_cannot_be_added() {
     let h = Harness::new(Options::default()).await;
@@ -346,7 +346,7 @@ async fn the_default_login_and_the_project_guard_every_change() {
     assert_eq!(run["scope"], "local");
 }
 
-/// Accept ("removal runs logout first"): sign out, then remove; a failed sign-out stops.
+/// Removal runs logout first: sign out, then remove; a failed sign-out stops.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_removal_signs_out_first_and_a_failed_sign_out_stops_it() {
     let h = Harness::new(Options::default()).await;

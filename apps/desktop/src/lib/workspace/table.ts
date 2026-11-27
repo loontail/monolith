@@ -1,4 +1,4 @@
-// The CSV grid's layout (W3-06b): column widths from the header and the first page, capped,
+// The CSV grid's layout: column widths from the header and the first page, capped,
 // so a wide cell never makes a column the width of the screen.
 
 export const ROW_HEIGHT = 26;

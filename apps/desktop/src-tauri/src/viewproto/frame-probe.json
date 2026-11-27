@@ -1,5 +1,5 @@
 {
-  "note": "Written by scripts/frame-probe.mjs (W4-01); viewproto/tests.rs checks it against Cargo.lock.",
+  "note": "Written by scripts/frame-probe.mjs; viewproto/tests.rs checks it against Cargo.lock.",
   "app": "embedded assets, the shipped CSP",
   "ranAt": "2026-11-24",
   "stack": {

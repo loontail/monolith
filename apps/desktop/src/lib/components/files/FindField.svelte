@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The field of the Files panel (files-editor.md 2.2): at rest exactly the drawn "Find in files"; with
+  // The field of the Files panel: at rest exactly the drawn "Find in files"; with
   // the focus or text it has Match case, Whole word and Regular expression, and a row of chips under
   // it (Replace, Filter, Context) with the running search's Stop or the results' Collapse all. Replace
   // adds its field and Replace all; Filter its two globs and two switches. What cannot run says why

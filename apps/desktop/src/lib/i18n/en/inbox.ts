@@ -1,4 +1,4 @@
-// English UI strings of the Inbox (docs/design/redesign/agents-inbox.md 2.3): its groups, their
+// English UI strings of the Inbox: its groups, their
 // states, what a waiting chat asks in one line, and the question of "Stop all".
 
 import { area } from './area';

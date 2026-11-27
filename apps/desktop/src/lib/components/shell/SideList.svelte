@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The projects and their chats in the side bar (shell.md 2.5). Rows have one height and only those
+  // The projects and their chats in the side bar. Rows have one height and only those
   // in view are drawn, with the tab stop, so a list of any length costs the same. The side bar moves
   // the focus through it.
   import { tick } from 'svelte';

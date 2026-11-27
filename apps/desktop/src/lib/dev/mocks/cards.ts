@@ -208,7 +208,7 @@ export function questionCard(sessionId: string, now: number): InteractionRequest
       ],
     },
   ];
-  // The form of a question on the stdio host: a label or the user's own words (V1).
+  // The form of a question on the stdio host: a label or the user's own words.
   const ownWords = { type: 'string', minLength: 1, maxLength: 4000 };
   return request(
     'mr-question',
@@ -341,7 +341,7 @@ export function elicitationCard(sessionId: string, now: number): InteractionRequ
 }
 
 /**
- * An elicitation on the chat's own channel (W3-07, the `elicitation` control request): a
+ * An elicitation on the chat's own channel (the `elicitation` control request): a
  * URL-mode one with the server's permission display copy.
  */
 export function elicitationUrlCard(sessionId: string, now: number, id = 'mr-elicit-url'): InteractionRequest {
@@ -379,7 +379,7 @@ export function elicitationUrlCard(sessionId: string, now: number, id = 'mr-elic
   );
 }
 
-/** A form elicitation on the chat's own channel, its fields in the server's order (W3-07). */
+/** A form elicitation on the chat's own channel, its fields in the server's order. */
 export function elicitationFormCard(
   sessionId: string,
   now: number,
@@ -417,7 +417,7 @@ export function elicitationFormCard(
   );
 }
 
-/** A Bash call an ask rule of the project's shared settings stops (P23: the rule is named). */
+/** A Bash call an ask rule of the project's shared settings stops (the rule is named). */
 export function ruleCard(sessionId: string, now: number): InteractionRequest {
   return request(
     'mr-rule',
@@ -478,7 +478,7 @@ export function interactionCard(sessionId: string, now: number): InteractionRequ
   );
 }
 
-/** A command with a right-to-left override and an isolate (Trojan Source, BT-06). */
+/** A command with a right-to-left override and an isolate (Trojan Source). */
 export function hiddenCard(sessionId: string, now: number): InteractionRequest {
   return request(
     'mr-hidden',
@@ -518,7 +518,7 @@ export function hiddenCard(sessionId: string, now: number): InteractionRequest {
   );
 }
 
-/** A Write of a generated 5000-line file (CU-21). */
+/** A Write of a generated 5000-line file. */
 export function bigWriteCard(sessionId: string, now: number): InteractionRequest {
   const content = Array.from(
     { length: 5000 },
@@ -546,7 +546,7 @@ export function bigWriteCard(sessionId: string, now: number): InteractionRequest
   );
 }
 
-/** An Edit that replaces 5000 lines with 5000 others (CU-21: 25M line pairs, never compared). */
+/** An Edit that replaces 5000 lines with 5000 others (25M line pairs, never compared). */
 export function hugeEditCard(sessionId: string, now: number): InteractionRequest {
   const lines = (tag: string) =>
     Array.from(
@@ -578,7 +578,7 @@ export function hugeEditCard(sessionId: string, now: number): InteractionRequest
   );
 }
 
-/** A Read outside the working folders: the CLI also suggests adding the folder (B10). */
+/** A Read outside the working folders: the CLI also suggests adding the folder. */
 export function folderCard(sessionId: string, now: number): InteractionRequest {
   const dir = 'C:\\src\\shared-fixtures';
   const file = `${dir}\\README.md`;
@@ -619,7 +619,7 @@ export function folderCard(sessionId: string, now: number): InteractionRequest {
   );
 }
 
-/** A Read from an Explore subagent (G12: the card names the agent). */
+/** A Read from an Explore subagent (the card names the agent). */
 export function subagentCard(sessionId: string, now: number): InteractionRequest {
   return request(
     'mr-sub',
@@ -724,8 +724,8 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
 }
 
 /**
- * What the runtime stores with an answer (crates/monolith-adapter-claude mapper `answer_record`,
- * chat.md 6.1): how it was answered, never what was typed into a server's form.
+ * What the runtime stores with an answer (crates/monolith-adapter-claude mapper `answer_record`):
+ * how it was answered, never what was typed into a server's form.
  */
 export function mockRecord(asked: InteractionRequest, answer: InteractionAnswer): Value {
   const option = asked.options.find((o) => o.id === answer.optionId) ?? null;
@@ -924,7 +924,7 @@ export const cards: MockArea = {
           );
         const added = option ? folderSuggestion(option) : null;
         if (added) {
-          // As the runtime does once the answer was written (W2-06): the whole list.
+          // As the runtime does once the answer was written: the whole list.
           const folders = [...new Set([...(s.options.addDirs ?? []), ...added])];
           s.options = { ...s.options, addDirs: folders };
           s.emit('foldersChanged', { folders });

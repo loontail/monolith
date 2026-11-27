@@ -1,4 +1,4 @@
-// DEV ONLY. W3-01a's Activity view in the dev mocks, used by the `activity` area
+// DEV ONLY. The Activity view in the dev mocks, used by the `activity` area
 // (mocks/activity.ts), which owns the flags and the runtime methods: m1 with a background
 // Explore agent and the agent it started, a background dev server whose output grows, a
 // scheduled wakeup and a finished agent (`act`); a live turn that runs `cargo test` in the
@@ -76,7 +76,7 @@ function started(s: Script, row: Row, call: string, depth: number): void {
   );
 }
 
-/** A task another scene started joins the live set, so its Stop ends it (W3-01c's `wf`). */
+/** A task another scene started joins the live set, so its Stop ends it (`wf`). */
 export function track(world: MockWorld, row: Row): void {
   const l = state(world);
   l.rows = [...l.rows.filter((r) => r.taskId !== row.taskId), row];

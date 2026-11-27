@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Context panel (context-tools.md 2.0): Loaded, Usage and Log of the chat of the first tab. The
+  // The Context panel: Loaded, Usage and Log of the chat of the first tab. The
   // tab and the open groups stay with the window (`layout.context`); `ui.openContext(tab, item)`
   // opens a tab, the item's group and the item. While it shows, `ContextReads` is the one thing that
   // asks the chat's CLI for anything.

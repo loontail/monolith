@@ -1,4 +1,4 @@
-//! The Win32 calls of the write path (W3-14): chain folders held without delete sharing,
+//! The Win32 calls of the write path: chain folders held without delete sharing,
 //! new files, `ReplaceFileW`, moves without replacing, folders, attributes, the folder
 //! scan's listing handle and the Recycle Bin (`IFileOperation`). Errors are plain
 //! `io::Error`s with the OS code; callers map them to codes and never log them with a path.

@@ -1,4 +1,4 @@
-// English UI strings for Git (docs/design/redesign/git.md 2): the Changes panel, the Git tab, its
+// English UI strings for Git: the Changes panel, the Git tab, its
 // menus, dialogs and strips, and what the core's codes mean in words.
 
 import { area } from './area';

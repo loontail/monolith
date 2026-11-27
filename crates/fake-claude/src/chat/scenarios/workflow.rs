@@ -1,12 +1,12 @@
-//! `workflow`: a Workflow call with an inline script whose `meta` names `audit-routes`
-//! (orchestration.md §2.5; cli-features.md D11). In `-p` the call goes through the normal
+//! `workflow`: a Workflow call with an inline script whose `meta` names `audit-routes`.
+//! In `-p` the call goes through the normal
 //! permission evaluation, and the fake always asks (`can_use_tool` with an `addRules`
 //! suggestion for `Workflow(audit-routes)`, local and session); bypass and auto approve it as
 //! for any other ask.
 //!
 //! - Allowed: the `WorkflowOutput` (`async_launched`, `taskId`, `runId` `wf_…`, ...) at once,
 //!   then `system/task_started` (`local_workflow`, `workflow_name`, `is_backgrounded`) and
-//!   the live set with it (the order of orchestration.md §5). It then runs as a background
+//!   the live set with it. It then runs as a background
 //!   agent does (`background.rs`): `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS`; after
 //!   `FAKE_CLAUDE_BACKGROUND_MS` of idle time `task_updated`, `task_notification`
 //!   (`FAKE_CLAUDE_BACKGROUND_STATUS`), the smaller set and a task-notification turn; a
@@ -56,7 +56,7 @@ impl Chat {
             "tool_use",
             2,
         )?;
-        // V1 (o2-ultracode:43): the script's description, no reason and no suggestions.
+        // 2.1.331 (o2-ultracode:43): the script's description, no reason and no suggestions.
         let ask = Ask { description: Some(DESCRIPTION.into()), ..Ask::default() };
         let suggestions = if self.legacy.permission {
             let rules = json!([{ "toolName": "Workflow", "ruleContent": NAME }]);
@@ -82,7 +82,7 @@ impl Chat {
     /// The approved run: its result at once, then its task in the background.
     fn launch_workflow(&mut self, call: &str, notes: &mut Vec<String>) {
         // shape: task ids of workflows are undocumented; `w` + 16 hex is the fake's (agents
-        // have `a` + 16 hex). The run id is `wf_…` (orchestration.md §5).
+        // have `a` + 16 hex). The run id is `wf_…`.
         let task_id = format!("w{}", self.s.rng.hex(16));
         let run_id = format!("wf_{}", self.s.rng.hex(12));
         // The session folder beside the transcript (`<session>.jsonl` -> `<session>\`); the

@@ -1,7 +1,7 @@
 // What Tailwind builds from the app's stylesheet (src/app.css): `known(token)` says whether a class
-// has CSS. With the colours cleared to the tokens (`--color-*: initial`, design-system.md 5.3), a
+// has CSS. With the colours cleared to the tokens (`--color-*: initial`), a
 // colour class of another name builds nothing and would vanish without a word; `monolith/ui-tokens`
-// asks here (R4 of 9.3).
+// asks here.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

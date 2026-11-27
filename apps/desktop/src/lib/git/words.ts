@@ -1,4 +1,4 @@
-// What the core's codes are in words (docs/design/redesign/git.md 2.9, 2.12, 5.1): failures with their
+// What the core's codes are in words: failures with their
 // one action, what runs, what Undo takes back, what a tool will do and why it cannot.
 
 import type { FileStatus } from '$lib/components/ui';
@@ -129,7 +129,7 @@ function branchOf(op: GitOp | null): string | null {
   return null;
 }
 
-/** Refusals of the core's own (6.15) that a line operation meets, in words of their own. */
+/** Refusals of the core's own that a line operation meets, in words of their own. */
 const REFUSALS: Readonly<Record<string, MessageKey>> = {
   stale: 'git.fail.stale',
   filtered: 'git.fail.filtered',

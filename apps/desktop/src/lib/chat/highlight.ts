@@ -1,4 +1,4 @@
-// Syntax colours for code blocks in chat messages (docs/design/chat-structured.md 5).
+// Syntax colours for code blocks in chat messages.
 // lowlight (MIT) runs highlight.js grammars (BSD-3-Clause) and returns a syntax tree,
 // which is flattened here into runs of text with one token class each. The view renders
 // them as <span> elements with text: no HTML string, no inline style, nothing evaluated

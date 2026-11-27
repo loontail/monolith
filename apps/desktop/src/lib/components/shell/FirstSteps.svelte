@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What New chat cannot start without (shell.md 2.11): a row with one action for each thing that is
+  // What New chat cannot start without: a row with one action for each thing that is
   // missing. A thing that came turns into a check and its name; with the last one the card goes and
   // the focus is in the composer. The program is looked for again whenever the window gets the focus.
   import { tick, untrack } from 'svelte';

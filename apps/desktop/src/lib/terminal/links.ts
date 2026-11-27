@@ -1,6 +1,6 @@
 // Web addresses in terminal text. The terminal never opens a link itself: activating one
 // hands it to the link prompt (LinkDialog), which shows the full address and opens it in the
-// system browser only after the user confirms (brief 3.2, 9.2).
+// system browser only after the user confirms (hard constraint 2).
 
 export interface LinkMatch {
   /** 0-based index of the first character in the line text. */

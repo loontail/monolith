@@ -1,7 +1,7 @@
-// Which viewer shows a file (docs/design/ide-program.md §2), or that it is text only: decided from
+// Which viewer shows a file, or that it is text only: decided from
 // the name, with the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
-// PDF, static HTML and 3D models open in viewer frames (a second origin without IPC; W4-01,
-// W5-04); office files, books, notebooks, archives, data and fonts are parsed in Rust (W5-05)
+// PDF, static HTML and 3D models open in viewer frames (a second origin without IPC);
+// office files, books, notebooks, archives, data and fonts are parsed in Rust
 // and shown as plain text, tables and pictures; the rest opens with its own app on a click.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
@@ -17,11 +17,11 @@ export type ViewerKind =
   /** The large-text and log viewer (line index, ANSI colours, tail). */
   | 'lines'
   | 'hex'
-  /** pdf.js in a viewer frame (W4-01). */
+  /** pdf.js in a viewer frame. */
   | 'pdf'
-  /** A static HTML page in a viewer frame, without scripts or network (W4-01). */
+  /** A static HTML page in a viewer frame, without scripts or network. */
   | 'html'
-  /** Spreadsheets, SQLite and Parquet: tables parsed in Rust (W5-05). */
+  /** Spreadsheets, SQLite and Parquet: tables parsed in Rust. */
   | 'data'
   | 'archive'
   /** DOCX, PPTX, ODT and ODP as an outline. */
@@ -35,9 +35,9 @@ export type ViewerKind =
   | 'picture'
   /** YAML, TOML and XML as a tree (asked for; they open as text). */
   | 'tree'
-  /** A 3D model in a viewer frame (W5-04). */
+  /** A 3D model in a viewer frame. */
   | 'model'
-  /** STEP, IGES, BREP: the user's FreeCAD on a click, when installed (W5-04). */
+  /** STEP, IGES, BREP: the user's FreeCAD on a click, when installed. */
   | 'cad'
   /** Known but not shown here (other images and archives): facts and Open with. */
   | 'external';
@@ -59,7 +59,7 @@ const IMAGES = new Set([
   // Chromium's own decoder; an older WebView2 says it cannot show it.
   'jxl',
 ]);
-/** Pictures the core draws as PNG (W5-05; `monolith-preview`'s picture.rs). */
+/** Pictures the core draws as PNG (`monolith-preview`'s picture.rs). */
 const PICTURES = new Set([
   'tif',
   'tiff',
@@ -150,7 +150,7 @@ const TREES = new Set([
   'nuspec',
 ]);
 export const TREE_MAX = 8 * 1024 * 1024;
-/** Video and audio the webview plays (H.264 MP4 and MOV, WebM, Ogg; ide-program §2.5). */
+/** Video and audio the webview plays (H.264 MP4 and MOV, WebM, Ogg). */
 const VIDEO = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv']);
 const AUDIO = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus']);
 /** Containers and codecs that may not play: tried, with "Open with" beside the player. */
@@ -166,7 +166,7 @@ const MODEL = new Set(['glb', 'gltf', 'vrm', 'obj', 'stl', 'ply', 'fbx', '3mf'])
 /** Those that are text whatever they hold (the others may be). */
 const MODEL_TEXT = new Set(['gltf', 'obj']);
 const CAD = new Set(['step', 'stp', 'iges', 'igs', 'brep', 'brp']);
-/** Executables and installers: bytes only, never their app (ide §5.6, W3-06a's block list). */
+/** Executables and installers: bytes only, never their app (the core's `BLOCKED_EXTENSIONS`). */
 const EXECUTABLE = new Set([
   'exe',
   'dll',
@@ -284,7 +284,7 @@ function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
   }
 }
 
-/** A page the browser pane can run (W4-08b). */
+/** A page the browser pane can run. */
 export function isPage(name: string): boolean {
   return HTML.has(extensionOf(name));
 }

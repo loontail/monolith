@@ -1,4 +1,4 @@
-// The settings (docs/design/redesign/accounts-settings.md 5.1): read once at the app's start (again
+// The settings: read once at the app's start (again
 // once the core answers, where that read failed), saved one by one as the user changes them, and never
 // before they were read. The core checks keys and values; this store reads tolerantly,
 // so a value that is missing or unreadable is the default. A change shows at once and goes back when
@@ -20,7 +20,7 @@ import {
   type ThemeSetting,
 } from '$lib/theme.svelte';
 
-/** The shell a new terminal starts (W3-15): 'auto' or a shell kind. */
+/** The shell a new terminal starts: 'auto' or a shell kind. */
 export type ShellSetting = 'auto' | ShellKind;
 export const SHELL_SETTINGS: readonly ShellSetting[] = [
   'auto',
@@ -35,7 +35,7 @@ export const START_MODES = ['default', 'acceptEdits', 'plan', 'auto'] as const s
 export type StartMode = (typeof START_MODES)[number];
 export const PULLS = ['merge', 'rebase'] as const;
 export type Pull = (typeof PULLS)[number];
-/** The model and effort a new chat starts with: what the last one picked (chat.md 2.1). */
+/** The model and effort a new chat starts with: what the last one picked. */
 export interface ChatDefaults {
   model: string | null;
   effort: Effort | null;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An MCP call's resource links (W3-06b), each with its type and size. A `file:` link on a local
+  // An MCP call's resource links, each with its type and size. A `file:` link on a local
   // drive is a path link (it opens only when it is in the chat's roots), a web link goes through the
   // confirm dialog, anything else stays text.
   import { Pressable, Tip } from '$lib/components/ui';

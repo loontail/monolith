@@ -1,4 +1,4 @@
-// DEV ONLY. W2-05's rows in the dev mocks: a call waiting for approval, a long Write whose
+// DEV ONLY. Chat rows in the dev mocks: a call waiting for approval, a long Write whose
 // input streams, the named rows of the 2.1.330 tools (Workflow, Skill with a forked child,
 // schedules, worktrees, messages, findings, the checklist, a web search with links, a
 // web-fetch agent), denials without a card, the classifier-charges notice, warning notes,
@@ -14,7 +14,7 @@ import type { MockSession } from './world';
 const CLASSIFIER =
   "We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible.";
 
-/** A call that waits on its card (E8): the card's payload names the call. */
+/** A call that waits on its card: the card's payload names the call. */
 function waiting(now: number): Script {
   const s = new Script('m1-wait');
   s.status('idle', 0);
@@ -37,13 +37,13 @@ function waiting(now: number): Script {
   return s;
 }
 
-/** The 2.1.330 tools, each with its own row (E10), and a page fetched by web-fetch (G18). */
+/** The 2.1.330 tools, each with its own row, and a page fetched by web-fetch. */
 function named(): Script {
   const s = new Script('m1-named');
   s.status('idle', 0);
   s.user('Audit the routes with a workflow, review the bridge, and check again in ten minutes.');
   s.status('working');
-  // A forked skill: its own text and calls run inside the Skill row (G19).
+  // A forked skill: its own text and calls run inside the Skill row.
   s.add('toolCallStarted', {
     toolUseId: 'm1-named-skill',
     name: 'Skill',
@@ -197,7 +197,7 @@ function classifier(): Script {
   return s;
 }
 
-/** Warning notes: one per code and process, a repeat counted (BT-05). */
+/** Warning notes: one per code and process, a repeat counted. */
 function warnings(): Script {
   const s = new Script('m1-warnings');
   s.status('idle', 0);
@@ -229,7 +229,7 @@ const SESSION_NEW = [
   'let size = COORD { X: cols as i16, Y: rows as i16 };',
 ].join('\n');
 
-/** Consecutive edits folded into "Edited 3 files +n −m" (ux-audit P1-7). */
+/** Consecutive edits folded into "Edited 3 files +n −m". */
 function edits(): Script {
   const s = new Script('m1-edits');
   s.status('idle', 0);
@@ -269,7 +269,7 @@ function edits(): Script {
   return s;
 }
 
-/** A long Write whose input streams for a while (E3), live. */
+/** A long Write whose input streams for a while, live. */
 function writing(s: MockSession): void {
   const live = new Script('m1-writing');
   live.status('working', 20);

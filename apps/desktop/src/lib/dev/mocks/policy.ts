@@ -1,4 +1,4 @@
-// DEV ONLY. Managed policy in the dev mocks (docs/design/policy.md): the views
+// DEV ONLY. Managed policy in the dev mocks: the views
 // `policy_view` returns for a fixture. Machine-wide managed keys apply to every account;
 // the account's own settings to that account. Paths use placeholders.
 
@@ -58,7 +58,7 @@ function fixture(
         'bypassUnavailable',
       ),
     );
-  // W3-02a (mocks/extensions.ts `ext-policy`): managed MCP servers and plugin-only customization.
+  // `ext-policy` (mocks/context.ts): managed MCP servers and plugin-only customization.
   if (world.flags.has('ext-policy'))
     keys.push(
       key('managedMcpServers', 'managedFile', `${MANAGED}\\managed-settings.json`, 'mcpRestricted'),

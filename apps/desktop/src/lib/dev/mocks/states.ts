@@ -1,4 +1,4 @@
-// DEV ONLY. The sidebar's states at a glance (W2-07b), for scripts/ui-snapshot.mjs: a row in
+// DEV ONLY. The sidebar's states at a glance, for scripts/ui-snapshot.mjs: a row in
 // every state (working, needs you, failed, interrupted by an app exit, a result not yet seen
 // with `unseen:m3`, idle) and project counts of each kind. The statuses are set after the
 // other areas recorded their histories (this area is listed last). Nothing here is real

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file in the viewer its kind wants (files-editor.md 2.11): pictures and SVG (as <img>, never
+  // A file in the viewer its kind wants: pictures and SVG (as <img>, never
   // inline), video and audio, Markdown, trees, tables, documents, books, archives, fonts and bytes
   // parsed in Rust, and PDF, static HTML and 3D models in viewer frames. The file is asked for each
   // time the tab comes on screen and whenever it changes on disk while it is there; a new version

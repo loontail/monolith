@@ -10,7 +10,7 @@ import { woff2Only } from '../../scripts/lib/woff2-only.mjs';
 
 const host = process.env.TAURI_DEV_HOST;
 // MONOLITH_DEV_PORT moves Vite (and HMR to the next port) for a second app beside the
-// user's (scripts/dev.mjs, roadmap 2.1). Unset, nothing changes: 1420, with HMR on the same
+// user's (scripts/dev.mjs). Unset, nothing changes: 1420, with HMR on the same
 // port (on 1421 only with TAURI_DEV_HOST).
 const ports = devServerPorts(process.env.MONOLITH_DEV_PORT);
 const { port, hmrPort, isolated } = ports;
@@ -47,7 +47,7 @@ export default defineConfig(() => ({
       ignored: ['**/src-tauri/**'],
     },
     // The browser pane's chunks are read at the start: their first use would otherwise find new
-    // dependencies, and the reload after it would close the page the user just opened (W4-08b).
+    // dependencies, and the reload after it would close the page the user just opened.
     warmup: {
       clientFiles: [
         './src/lib/components/browser/BrowserTabView.svelte',
@@ -59,7 +59,7 @@ export default defineConfig(() => ({
 
   build: {
     // A font is always a file: the CSP's `font-src` has no `data:`, and Vite would inline
-    // KaTeX's smallest font (SEC-01, checked by scripts/dev-csp.test.mjs).
+    // KaTeX's smallest font (checked by scripts/dev-csp.test.mjs).
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
   },
 

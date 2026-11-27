@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Settings, General, "Notify when" (AI-4, docs/design/attention.md): a switch per kind of Windows
+  // Settings, General, "Notify when": a switch per kind of Windows
   // notification. They show only while Monolith is not the active window, name only the chat and
-  // the tool (or the account and its limit), and a click only opens, never answers (brief 8.4, 8.8).
+  // the tool (or the account and its limit), and a click only opens, never answers.
   // "A chat needs you" also drives the count on the taskbar button. Where Windows shows none of them,
   // a line under the label says so; the switches keep their values.
   import { Button, CardList } from '$lib/components/ui';

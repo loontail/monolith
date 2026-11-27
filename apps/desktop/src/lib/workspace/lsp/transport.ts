@@ -1,5 +1,4 @@
-// The `Transport` `@codemirror/lsp-client` talks through (W4-10; ide-program "How the
-// CodeMirror client talks to a server Monolith hosts"): `send` is `lsp_send`, and the host's
+// The `Transport` `@codemirror/lsp-client` talks through: `send` is `lsp_send`, and the host's
 // channel delivers one LSP body per `ArrayBuffer`. No socket, no port, no MCP.
 //
 // - Order: each `lsp_send` waits for the one before it, so a large `didOpen` cannot be

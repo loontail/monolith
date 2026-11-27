@@ -1,5 +1,4 @@
-//! Integration tests against the real bridge server on 127.0.0.1 (port of the
-//! spikes/bridge-probe selftest checks).
+//! Integration tests against the real bridge server on 127.0.0.1.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

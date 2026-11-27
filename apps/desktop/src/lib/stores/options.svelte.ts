@@ -1,14 +1,14 @@
 // A chat's options (model, permission mode, effort and Ultracode) and the model catalogs, a
-// sub-store of the session store (W2-00b). The chips change them only on the user's pick
-// (C4); what the CLI reports (model and mode changes, its catalog, the effort it applies)
+// sub-store of the session store. The chips change them only on the user's pick
+// (hard constraint 4); what the CLI reports (model and mode changes, its catalog, the effort it applies)
 // updates what the chips show.
 //
-// Honest chips (W2-07a, ux-audit P1-4, BT-04): a running chat's chips show what its CLI
+// Honest chips: a running chat's chips show what its CLI
 // reports; a pick on its way shows with a spinner and nothing else changes until the CLI
 // took it (`applied: now`); a refused pick rolls back; a pick for the next start says so
 // ("Applies when the chat resumes"). The stored options (what the next start uses) come
-// from the runtime: on open (`session_options`, CU-15) and with every change's answer. A
-// stopped chat takes a pick at once. The first Fable pick of a chat asks first (L18).
+// from the runtime: on open (`session_options`) and with every change's answer. A
+// stopped chat takes a pick at once. The first Fable pick of a chat asks first.
 
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -64,7 +64,7 @@ export class SessionOptions {
   pending = $state.raw<{ kind: OptionKind; options: ChatOptions } | null>(null);
   /** Picks that apply when the chat resumes (cleared when a process starts). */
   nextStart = $state.raw<NextStart>({});
-  /** A Fable pick that waits for the user's confirmation (L18): its model value. */
+  /** A Fable pick that waits for the user's confirmation: its model value. */
   fableAsk = $state.raw<{ model: string | null } | null>(null);
   /** Picks made in this run: a stored read that started before one does not undo it. */
   picks = 0;
@@ -81,7 +81,7 @@ export interface ChipView {
   effort: Effort | null;
   /** The Ultracode switch. */
   ultracode: boolean;
-  /** Ultracode is picked, and the running model does not have it: it stays off (V1 F8). */
+  /** Ultracode is picked, and the running model does not have it: it stays off. */
   ultracodeOff: boolean;
   /** The chip whose pick is on its way. */
   pending: OptionKind | null;
@@ -156,7 +156,7 @@ function saveIds(ids: Iterable<string>): void {
 export class OptionsStore implements SessionPart {
   /** Each account's model catalog as its CLI last reported it (the home composer's list). */
   readonly profileModels = new SvelteMap<ProfileId, ModelInfo[]>();
-  /** Chats where the user confirmed Fable once (L18): it is not asked again there. */
+  /** Chats where the user confirmed Fable once: it is not asked again there. */
   readonly fableConfirmed = new SvelteSet<SessionId>(loadIds());
   /** An account's catalog being read, or why it could not be. */
   readonly #catalogs = new SvelteMap<ProfileId, 'loading' | CommandError>();
@@ -201,7 +201,7 @@ export class OptionsStore implements SessionPart {
   }
 
   /**
-   * The chat's stored options (`session_options`, CU-15) when the view opens it: the chips
+   * The chat's stored options (`session_options`) when the view opens it: the chips
    * show what the next start uses before the replay ends. A read; nothing reaches the CLI.
    */
   async loadStored(session: LiveSession): Promise<void> {
@@ -212,10 +212,10 @@ export class OptionsStore implements SessionPart {
   }
 
   // -------------------------------------------------------------------------------------
-  // Picks (each one the user's, C4)
+  // Picks (each one the user's, hard constraint 4)
 
   /**
-   * The model menu's pick. The first Fable pick of a chat asks first (L18): nothing is
+   * The model menu's pick. The first Fable pick of a chat asks first: nothing is
    * sent until the user confirms. Returns whether it asked.
    */
   pickModel(id: SessionId, model: string | null, catalog: readonly ModelInfo[]): boolean {
@@ -358,7 +358,7 @@ export class OptionsStore implements SessionPart {
         break;
       }
       case 'replayDone':
-        // The stored options are what the next start uses (CU-15), unless the user picked
+        // The stored options are what the next start uses, unless the user picked
         // since the view opened.
         if (event.options && part.picks === 0 && part.pending === null) part.options = event.options;
         break;
@@ -386,7 +386,7 @@ export class OptionsStore implements SessionPart {
         session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
         // The CLI changed the mode on its own (e.g. "Approve and accept edits"): the next
         // resume uses it too (the runtime keeps it), and the chip shows it. Bypass only while
-        // the chat is opted in (W3-03); a launch that could not use it reports Manual, which
+        // the chat is opted in; a launch that could not use it reports Manual, which
         // replaces the pick.
         if (
           !event.requested &&

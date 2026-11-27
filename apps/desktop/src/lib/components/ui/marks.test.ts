@@ -1,5 +1,5 @@
 // What marks, badges and text say and to whom: names, roles, values, and nothing from outside but
-// #rrggbb in a style (design-system.md 2.10, 5.12).
+// #rrggbb in a style.
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';

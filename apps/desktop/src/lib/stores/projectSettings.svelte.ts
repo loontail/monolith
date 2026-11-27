@@ -1,5 +1,5 @@
-// What Settings, Projects knows of each project besides its name and folder (docs/design/redesign/
-// accounts-settings.md 2.7, 5.2): the folders its chats get, its trust as it is now, and the moves
+// What Settings, Projects knows of each project besides its name and folder:
+// the folders its chats get, its trust as it is now, and the moves
 // that change them. Read when the page shows a project and after each change; what could not be done
 // is said in the place it was asked for.
 

@@ -1,4 +1,4 @@
-// What a click in the Git views opens (docs/design/redesign/git.md 5.1): a diff, a commit, a worktree, a
+// What a click in the Git views opens: a diff, a commit, a worktree, a
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import type { ProjectId } from '$lib/ipc/bindings';
@@ -81,7 +81,7 @@ export function openConflict(
   else openCentre(projectId, repo, { kind: 'conflict', path });
 }
 
-/** The diff a file's tab asks for of `path` (files-editor.md 2.9), before the checkout's state. */
+/** The diff a file's tab asks for of `path`, before the checkout's state. */
 export function tabDiff(path: string, asked: TabSource): DiffSource {
   switch (asked.kind) {
     case 'unstaged':
@@ -127,7 +127,7 @@ export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
 }
 
 /**
- * A pull request's page (git.md 6.13): in Monolith's browser, as the project's pages open, when it is an
+ * A pull request's page: in Monolith's browser, as the project's pages open, when it is an
  * https page of its remote's host; else through the link dialog.
  */
 export function openPr(

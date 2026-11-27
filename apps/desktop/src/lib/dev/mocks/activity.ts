@@ -1,11 +1,11 @@
-// DEV ONLY. Background work in the dev mocks (docs/design/activity.md): a subagent launched
+// DEV ONLY. Background work in the dev mocks: a subagent launched
 // in the background (`toolCallFinished.background`, `taskStarted`, the live set) that runs on
 // after its turn ended, then ends with its task (`taskEnded`) and the CLI's
-// task-notification turn (W2-13, CU-05); W2-10's controls (Stop on its block, the Esc and
+// task-notification turn; its controls (Stop on its block, the Esc and
 // Stop confirm, the "finishing background work" refusal) and notes (a chat held open past
-// its idle time, a chat closed to make room). W3-01a: the Activity view's scenarios
-// (`act`, `act-turn`, `act-perf`, built in ./activityView.ts) and their controls. W3-01c:
-// workflows, schedules and the checklist (`wf`, `wf-card`, built in ./workflowsView.ts).
+// its idle time, a chat closed to make room). The Activity view's scenarios
+// (`act`, `act-turn`, `act-perf`, built in ./activityView.ts) and their controls.
+// Workflows, schedules and the checklist (`wf`, `wf-card`, built in ./workflowsView.ts).
 // Paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
@@ -183,7 +183,7 @@ export const activity: MockArea = {
   },
   afterAttach: (world, s) => {
     if (world.flags.has('bg-evicted') && s.chat.id === 'm2' && s.handlers.length === 1) {
-      // Another chat of the account needed the room: this idle one was closed (BT-10).
+      // Another chat of the account needed the room: this idle one was closed.
       const e = new Script('m2-evicted');
       e.add(
         'chatEvicted',
@@ -220,7 +220,7 @@ export const activity: MockArea = {
     }
     if (!world.flags.has('bg-agent') || s.chat.id !== 'm1' || s.handlers.length !== 1) return;
     if (world.flags.has('bg-turn')) {
-      // A new turn while the agent runs: Esc now asks first (W2-10).
+      // A new turn while the agent runs: Esc now asks first.
       const turn = new Script('m1-bg-turn');
       turn.user('Also check whether the reconnect test is flaky.', [], 300);
       turn.status('working', 20);
@@ -278,7 +278,7 @@ export const activity: MockArea = {
       stopTask: async (sessionId, taskId) => {
         const s = world.sessions.get(sessionId);
         if (s?.running && stopActivityTask(world, s, taskId)) return ok(null);
-        // W3-01b: mr1's tasks (mocks/running.ts).
+        // mr1's tasks (mocks/running.ts).
         if (s?.running && stopRunTask(world, s, taskId)) return ok(null);
         // The world of the picture (mocks/reference.ts).
         if (s?.running && stopRefTask(world, s, taskId)) return ok(null);

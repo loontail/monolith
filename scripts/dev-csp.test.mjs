@@ -1,4 +1,4 @@
-// Tests for the dev page's CSP (SEC-01, scripts/lib/dev-csp.mjs): the policy, the middleware,
+// Tests for the dev page's CSP (scripts/lib/dev-csp.mjs): the policy, the middleware,
 // and the real dev server of apps/desktop on a free port, which fails when the header is
 // missing or weaker than the shipped policy. And for what the shipped policy asks of a build:
 // no font as `data:`. Run: node --test scripts/

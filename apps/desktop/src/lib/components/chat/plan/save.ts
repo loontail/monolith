@@ -1,4 +1,4 @@
-// The plan document's "Save as Markdown" (docs/design/redesign/chat.md 2.18): the plan as a Markdown
+// The plan document's "Save as Markdown": the plan as a Markdown
 // file where the user picks it in the save dialog. Nothing is written anywhere else, and nothing
 // reaches the CLI.
 

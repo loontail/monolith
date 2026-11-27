@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a page asks, one question at a time, the oldest first (docs/design/redesign/browser.md 2.6): a
+  // What a page asks, one question at a time, the oldest first: a
   // feature of the computer, the page's own dialog, a download. It stands between the bar and the page,
   // never over it. Nothing answers by itself: Esc and Enter outside its buttons do nothing, and a "yes"
   // counts once the strip was on screen for 500 ms and is a single click of the user's (the strip's

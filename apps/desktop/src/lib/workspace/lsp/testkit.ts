@@ -1,4 +1,4 @@
-// Test helpers for the LSP client (W4-10; tests only, never imported by the app): fake-lsp
+// Test helpers for the LSP client (tests only, never imported by the app): fake-lsp
 // (crates/fake-lsp) as a process behind the `LspHostPort`, with the Content-Length framing
 // the Rust host does in production, and one ArrayBuffer per message on the "channel".
 //

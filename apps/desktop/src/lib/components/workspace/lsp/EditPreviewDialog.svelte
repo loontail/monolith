@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The preview of a language server's edit (W4-10: rename, code actions, a solicited applyEdit):
+  // The preview of a language server's edit (rename, code actions, a solicited applyEdit):
   // every file and changed line, before and after. Only Apply (the user's click) writes; Cancel, Esc
   // and closing write nothing.
   import { Button, Dialog, DiffRows, type DiffLine } from '$lib/components/ui';

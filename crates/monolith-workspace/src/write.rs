@@ -1,4 +1,4 @@
-//! The write path (W3-14; ide §4.5; ADR 0012 "Writes"): saving text, and the checks every
+//! The write path: saving text, and the checks every
 //! write shares with the file operations in `ops.rs`.
 //!
 //! - **The chain.** Writes never follow a link. Before anything is written, the root's own
@@ -175,7 +175,7 @@ pub(crate) fn hold_below(folder: &str, parts: &[&str]) -> Result<Chain, ChainErr
     Ok(Chain { _held: held, dir: cur })
 }
 
-/// A path agents read as they start (files-editor.md 2.13): `.mcp.json` anywhere,
+/// A path agents read as they start: `.mcp.json` anywhere,
 /// `.claude/settings.json` and `.claude/settings.local.json` anywhere. Only the user's own
 /// save writes it.
 pub fn is_guarded(parts: &[&str]) -> bool {
@@ -350,7 +350,7 @@ impl Workspace {
         Ok(if found.info.is_read_only() { FileAccess::ReadOnlyAttribute } else { FileAccess::Writable })
     }
 
-    /// Saves `text` to `rel` (W3-14). `expected` is the version the text was edited from
+    /// Saves `text` to `rel`. `expected` is the version the text was edited from
     /// (`None`: the file must not exist yet); a different file on disk is `Conflict` and
     /// nothing is written. A read-only file is `ReadOnly` until the user agrees
     /// (`overwrite_read_only`). A guarded file is `Denied`. Returns the version now on disk.
@@ -488,7 +488,7 @@ impl Workspace {
         })
     }
 
-    /// Save as (files-editor.md 2.13, 6.2): `place`, an absolute path the user chose in the
+    /// Save as: `place`, an absolute path the user chose in the
     /// system's save dialog, must lie in a writable folder root of `scope` (the deepest one
     /// that holds it), else `Outside`. Then the normal write path: a file that is there is
     /// replaced over the version found now (the dialog asked first), a new one is created; a

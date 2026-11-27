@@ -1,5 +1,5 @@
-// The servers of the user's projects that run on this computer (docs/design/redesign/browser.md 2.2,
-// 6.5), for a blank tab's address list. The core reads them from the system's table of listeners and
+// The servers of the user's projects that run on this computer,
+// for a blank tab's address list. The core reads them from the system's table of listeners and
 // contacts none of them; here they are read once at the start and every 2 s after, only while a blank
 // tab is on screen in a visible window. Nothing polls otherwise.
 

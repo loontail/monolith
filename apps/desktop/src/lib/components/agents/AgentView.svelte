@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One agent, or one workflow (docs/design/redesign/agents-inbox.md 2.2): how it stands; its card
+  // One agent, or one workflow: how it stands; its card
   // (tokens, time, model, who started it); what it was asked; a workflow's planned phases; its steps,
   // newest first ("No steps yet" only while an agent works, before its first call); its report once
   // it ended; and Stop while the CLI knows it running. Esc goes back to the list and never reaches

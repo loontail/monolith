@@ -1,11 +1,11 @@
-//! Request handling (brief 9.3), ported from spikes/bridge-probe/src/server.rs.
+//! Request handling.
 //!
 //! Every request goes through one dispatcher, in this order:
 //!
 //! 1. origin-form target without a query string, method POST;
 //! 2. exactly one `Host`, equal to `127.0.0.1:<port>` or `localhost:<port>`;
 //! 3. no `Origin` header at all, not even `null` (the IDE bridge had CVE-2025-52882 for
-//!    missing Origin checks, brief 9.7), and no `Upgrade`;
+//!    missing Origin checks), and no `Upgrade`;
 //! 4. the route of a registered decision hook (`/hooks/{event}`);
 //! 5. `Authorization: Bearer <token>` matched in constant time against every registered
 //!    session's token. The matching token names the session; ids in the body are never used
@@ -19,7 +19,7 @@
 //! whole body within `body_timeout`, else 503 or 408; a body that is not JSON gets 400. A
 //! session unregistered while its request was in flight gets 404.
 //!
-//! Same-user rule (brief 3.11): what arrives is passed on as a `BridgeMessage` and decides
+//! Same-user rule (hard constraint 11): what arrives is passed on as a `BridgeMessage` and decides
 //! nothing. The only answer with content is the body `Bridge::answer` hands to an open
 //! decision hook.
 //!
@@ -58,7 +58,7 @@ fn hook_event<'a>(config: &BridgeConfig, path: &'a str) -> Option<&'a str> {
 }
 
 /// Exact media type check: JSON, which may carry `charset=utf-8` (whether the CLI appends a
-/// charset is undocumented, B2 HOOK-51).
+/// charset is undocumented).
 fn content_type_ok(value: &str) -> bool {
     let mut parts = value.split(';');
     let media = parts.next().unwrap_or_default().trim();
@@ -87,7 +87,7 @@ fn single_header<'a>(headers: &'a HeaderMap, name: &HeaderName) -> std::result::
 
 /// The presented bearer credential. Err carries the rejection reason. An empty bearer is
 /// reported on its own: it is what the CLI sends when the token variable is not
-/// interpolated (hooks.md:509; B2 HOOK-50).
+/// interpolated (hooks.md:509).
 fn bearer(headers: &HeaderMap) -> std::result::Result<&[u8], &'static str> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let Some(v) = values.next() else {
@@ -209,7 +209,7 @@ enum Hold {
 }
 
 /// The `answer` body check: an object whose `hookSpecificOutput.hookEventName` is the
-/// held request's event (brief A.2; `monolith_adapter_claude::mapper::answer_body`).
+/// held request's event (`monolith_adapter_claude::mapper::answer_body`).
 fn check_answer(body: &Value, event: &str) -> std::result::Result<(), &'static str> {
     let out = body
         .as_object()
@@ -341,7 +341,7 @@ impl Shared {
     /// authentication (while it is current), the shared one otherwise. Only the reason
     /// and the session id are reported or logged. Rejections of authenticated requests
     /// (anything but 404) are logged as warnings: the CLI shows them as hook errors and
-    /// drops the event (B2 HOOK-53, HOOK-54).
+    /// drops the event.
     fn reject(&self, r: &Reject, auth: Option<&Auth>) {
         self.rejected.fetch_add(1, Ordering::Relaxed);
         let now = Instant::now();

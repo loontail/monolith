@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { tv } from './tv';
 
-  // Every button with words (design-system.md 2.10). The 1 px border is always there, clear where a
+  // Every button with words. The 1 px border is always there, clear where a
   // look has none, so every button has an edge under forced colours. A running one keeps its width:
   // its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
@@ -23,7 +23,7 @@
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
         outline:
           'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected',
-        // The button of a select: a field among fields, so it has a field's edge (C9), and its
+        // The button of a select: a field among fields, so it has a field's edge, and its
         // choice is written in 400.
         select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         danger:

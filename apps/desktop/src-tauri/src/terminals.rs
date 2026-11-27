@@ -1,12 +1,12 @@
-//! Sign-in terminals (brief §5.2, §6.2; ADR 0008). Chats have no terminal: the only
+//! Sign-in terminals. Chats have no terminal: the only
 //! consoles left are the CLI's own sign-ins, either as an embedded console (the fallback)
-//! or as a no-console `claude auth login` (or `claude mcp login`, W3-02a) whose state the
-//! dialog shows (docs/design/chat-structured.md §6, docs/design/extensions.md).
+//! or as a no-console `claude auth login` (or `claude mcp login`) whose state the
+//! dialog shows.
 //!
 //! Console output reaches the UI over one `tauri::ipc::Channel` per terminal as raw bytes
 //! (`InvokeResponseBody::Raw`, an ArrayBuffer in JS; never JSON number arrays, never
 //! `emit`). Nothing is kept for a replay and nothing is parsed or logged: the sign-in is
-//! never recorded (brief §3.2). The no-console sign-in has no output at all.
+//! never recorded (hard constraint 2). The no-console sign-in has no output at all.
 //!
 //! Every write here is the user's own typing in the sign-in console ([`terminal_write`]).
 
@@ -59,12 +59,12 @@ pub enum TerminalEvent {
     /// (`failed`; `message` says why).
     #[serde(rename_all = "camelCase")]
     LinkEnded { code: LinkEnd, message: Option<String> },
-    /// An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+    /// An MCP sign-in ended with 0 and the chat reconnected the server: its status
     /// after the reconnect (`None` when the reconnect failed or the chat stopped), and when an
     /// open Context view may read again (a server is pending), as the reconnect's answer says.
     #[serde(rename_all = "camelCase")]
     McpReconnected { status: Option<String>, next_in_ms: Option<u32> },
-    /// An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+    /// An MCP sign-in of the library ended with 0: how many of the account's running
     /// chats that know the server reconnected it.
     #[serde(rename_all = "camelCase")]
     McpChatsReconnected { reconnected: u32, failed: u32 },
@@ -75,10 +75,10 @@ pub enum TerminalEvent {
 pub enum TerminalKind {
     #[serde(rename_all = "camelCase")]
     Login { profile_id: ProfileId, mode: LoginMode },
-    /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.
+    /// `claude mcp login <server>` for a chat's MCP server, in either mode.
     #[serde(rename_all = "camelCase")]
     McpSignIn { session_id: SessionId, profile_id: ProfileId, server: String, mode: LoginMode },
-    /// `claude mcp login <server>` from the account's library (W4-07), in either mode.
+    /// `claude mcp login <server>` from the account's library, in either mode.
     #[serde(rename_all = "camelCase")]
     McpLibrarySignIn { profile_id: ProfileId, server: String, mode: LoginMode },
 }
@@ -251,7 +251,7 @@ impl TerminalRegistry {
         self.add("lt", TerminalKind::Login { profile_id: profile.clone(), mode }, mode)
     }
 
-    /// An MCP sign-in of a chat's server (W3-02a; its process is set once it runs).
+    /// An MCP sign-in of a chat's server (its process is set once it runs).
     pub fn add_mcp_sign_in(
         &self,
         session: &SessionId,
@@ -268,7 +268,7 @@ impl TerminalRegistry {
         self.add("mt", kind, mode)
     }
 
-    /// An MCP sign-in from the account's library (W4-07; its process is set once it runs).
+    /// An MCP sign-in from the account's library (its process is set once it runs).
     pub fn add_mcp_library_sign_in(&self, profile: &ProfileId, server: &str, mode: LoginMode) -> Arc<Terminal> {
         let kind = TerminalKind::McpLibrarySignIn { profile_id: profile.clone(), server: server.to_string(), mode };
         self.add("mt", kind, mode)
@@ -411,7 +411,7 @@ mod tests {
             }),
             None,
         );
-        assert!(got.lock().unwrap().is_empty(), "no replay of the sign-in (brief §3.2)");
+        assert!(got.lock().unwrap().is_empty(), "no replay of the sign-in");
         l.push_output(b"live");
         assert_eq!(&*got.lock().unwrap(), b"live");
         assert!(reg.login_of(&ProfileId::new("ab12cd34")).is_some());

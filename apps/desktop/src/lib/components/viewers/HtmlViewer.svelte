@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Static HTML (W4-01; files-editor.md 2.11, 2.12): where the browser pane is not available, an
+  // Static HTML: where the browser pane is not available, an
   // HTML file's Preview shows here, in a viewer frame, inside a nested frame sandboxed without
-  // scripts, forms, popups or navigation (ADR 0022). Scripts, event handlers, frames, plugins,
+  // scripts, forms, popups or navigation. Scripts, event handlers, frames, plugins,
   // refreshes and remote addresses are removed first, and the policy blocks every connection, so the
   // page runs nothing and loads nothing from the network. Its relative images, style sheets and fonts
   // come from the same root: the frame names them, and this side reads them through the guard. What

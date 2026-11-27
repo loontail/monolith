@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A field that finds (design-system.md 2.10): panels (30 px), popovers (34 px) and the first row of
+  // A field that finds: panels (30 px), popovers (34 px) and the first row of
   // Search (48 px, with a line under it and no border). The clear button stands there while there is
   // something to clear and it may be; `FieldToggle`s after it.
   import { i18n } from '$lib/i18n/index.svelte';

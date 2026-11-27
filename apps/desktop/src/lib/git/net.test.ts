@@ -1,4 +1,4 @@
-// What reaches a remote, as the views see it (docs/design/redesign/git.md 2.5, 2.9, 6.13; plan R7a): what SSH
+// What reaches a remote, as the views see it: what SSH
 // asks waits in its own queue and goes to the core only on the user's answer, a name the host has asks the
 // Publish dialog again with what was chosen, and the pull requests' group says how they could not be listed.
 

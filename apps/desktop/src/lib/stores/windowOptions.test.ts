@@ -1,4 +1,4 @@
-// ADR 0027: the switches of "Window" show what the system has. A refused change leaves the switch
+// The switches of "Window" show what the system has. A refused change leaves the switch
 // where it was, with the reason; a system without such an entry has no switch.
 
 import { describe, expect, it, vi } from 'vitest';

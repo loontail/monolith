@@ -21,9 +21,9 @@
 </script>
 
 <script lang="ts">
-  // A label and a bordered list under it (design-system.md 2.10): what panels, pages and settings
+  // A label and a bordered list under it: what panels, pages and settings
   // are made of. The rows are split by a line; what belongs to the row above it is not. A card that
-  // holds a bare text area is that field: its border is a field's edge (C9) and shows the focus.
+  // holds a bare text area is that field: its border is a field's edge and shows the focus.
   import { cn } from '$lib/utils';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';

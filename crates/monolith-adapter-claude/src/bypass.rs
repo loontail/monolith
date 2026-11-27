@@ -1,5 +1,5 @@
 //! Bypass permissions in a chat (hard constraint 7 as amended by the user on 2026-11-24:
-//! in any folder; roadmap W3-03, W3-03b; ADR 0011). The adapter, not the UI, decides whether
+//! in any folder). The adapter, not the UI, decides whether
 //! a launch may make the mode selectable:
 //!
 //! - **where:** any chat's folder, the project's own checkout and a Monolith worktree alike;
@@ -8,9 +8,9 @@
 //!   (`session_set_bypass_opt_in`); it lasts for that chat across transparent restarts
 //!   until turned off and is never a default for a project, a new chat or all chats;
 //! - **policy:** never where `permissions.disableBypassPermissionsMode` is `"disable"` in
-//!   any scope Monolith can read ([`policy_block`], W2-12's PolicyView). What Monolith
+//!   any scope Monolith can read ([`policy_block`], `PolicyView`). What Monolith
 //!   cannot read (server-managed settings, `--restricted`) is the CLI's to refuse, and its
-//!   refusal is shown as it is (C8: never worked around).
+//!   refusal is shown as it is (hard constraint 8: never worked around).
 //!
 //! What a launch passes ([`BypassLaunch`]): `--allow-dangerously-skip-permissions` on every
 //! launch of an opted-in chat where the policy allows it, and `--permission-mode
@@ -23,7 +23,7 @@
 use monolith_core::{PolicyEffect, PolicyView, StartSession};
 
 /// Makes bypass selectable in the launched process (`set_permission_mode bypassPermissions`
-/// then switches to it; protocol.md §1.11).
+/// then switches to it).
 pub const ALLOW_FLAG: &str = "--allow-dangerously-skip-permissions";
 /// The CLI's mode name for bypass.
 pub const BYPASS_MODE: &str = "bypassPermissions";
@@ -59,7 +59,7 @@ impl Block {
 
 /// Whether `start`'s chat may use bypass by its place (the policy apart): any folder may,
 /// since the user's decision of 2026-11-24; only a chat of a removed Monolith worktree may
-/// not (it can only be read, W2-11). Reads nothing.
+/// not (it can only be read). Reads nothing.
 pub fn place_block(start: &StartSession) -> Option<Block> {
     start.worktree.as_ref().is_some_and(monolith_core::Worktree::is_removed).then_some(Block::WorktreeRemoved)
 }

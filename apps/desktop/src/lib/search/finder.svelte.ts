@@ -1,4 +1,4 @@
-// Finds a file of a project for the + menu and Search (docs/design/redesign/shell.md 2.4): the rows
+// Finds a file of a project for the + menu and Search: the rows
 // for what is typed, from the core's index (`ws_quick_open`: protected files are never in it,
 // `.gitignore` counts, frizbee ranks), and why there are none. It only reads.
 

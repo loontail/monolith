@@ -1,4 +1,4 @@
-// The preview of a language server's edit (files-editor.md 2.8): what it says of how much changes.
+// The preview of a language server's edit: what it says of how much changes.
 
 import { Text } from '@codemirror/state';
 import { afterEach, describe, expect, it } from 'vitest';

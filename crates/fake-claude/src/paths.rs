@@ -1,4 +1,4 @@
-//! Config directory and transcript locations (brief A.11).
+//! Config directory and transcript locations.
 
 use std::path::{Path, PathBuf};
 

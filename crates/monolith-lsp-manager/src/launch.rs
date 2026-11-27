@@ -1,8 +1,8 @@
-//! How a server starts: the [`ServerLaunch`] contract W4-10 builds on (docs/design/lsp.md),
+//! How a server starts: the [`ServerLaunch`] contract,
 //! and the environment every server gets.
 //!
 //! The environment ([`server_env`]) is the user's default environment block (what Explorer
-//! gives a new process, never Monolith's own environment), with the brief Appendix B families
+//! gives a new process, never Monolith's own environment), with the docs/constraints.md Appendix B families
 //! removed: no variables of an agent's CLI or its service, no OTEL, IDE-terminal or tracing
 //! markers, no `TERM_PROGRAM`, and none of Monolith's own `MONOLITH_*` variables. A launch
 //! may add variables of its own (`env_additions`); it never sets a removed name. The desktop's
@@ -56,7 +56,7 @@ pub enum LaunchSource {
     Found,
 }
 
-/// What the host starts (W4-10's contract).
+/// What the host starts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -75,7 +75,7 @@ pub struct ServerLaunch {
 }
 
 impl ServerLaunch {
-    /// What a first-start confirmation (L16) is recorded for: the program, its arguments, the
+    /// What a first-start confirmation is recorded for: the program, its arguments, the
     /// version and the source. A changed command line asks again.
     pub fn fingerprint(&self) -> String {
         let mut h = Sha256::new();

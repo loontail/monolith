@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A `browser` tab (docs/design/redesign/browser.md 2.1): the bar, then what takes its own height
+  // A `browser` tab: the bar, then what takes its own height
   // under it (Find, one question or note, downloads), then the slot the engine's window is put over.
-  // The page is never part of this document: it has its own window and its own processes (ADR 0023).
+  // The page is never part of this document: it has its own window and its own processes.
   // While the app shows a dialog over the slot, a picture of the page stands in; menus and popovers are
   // seen through holes in the page (lib/browser/pane.svelte.ts).
   import { tick, untrack } from 'svelte';
@@ -47,7 +47,7 @@
     const fromPage = browser.pageKeys.has(event);
     // A dialog over the page, and the terminal under it, keep their keys.
     if (!fromPage && (modalOpen() || ui.terminalFocused)) return;
-    // Beside a chat the keys belong to the column that has the focus (browser.md 2.12).
+    // Beside a chat the keys belong to the column that has the focus.
     if (!paneHasKeys(layout.beside, fromPage)) return;
     if (event.key === 'Escape') {
       // Esc in the view stops a page that loads; it is never the chat's, nor a control's elsewhere.

@@ -1,4 +1,4 @@
-//! The shipped catalog (W4-12 acceptance): official hosts only, never an Anthropic or OpenAI
+//! The shipped catalog: official hosts only, never an Anthropic or OpenAI
 //! host, a licence on every entry with the off-list ones flagged, reviewed npm lockfiles, and
 //! a server for every language on Windows x64.
 

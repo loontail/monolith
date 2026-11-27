@@ -1,5 +1,5 @@
 //! The Windows engine: own WebView2 controllers, one per tab, each in its own child window of
-//! the main window, one environment and data folder per identity (spike-s8 option C).
+//! the main window, one environment and data folder per identity.
 //!
 //! Every COM object lives on the UI thread, in [`UI`]. Other threads post closures to it and
 //! get plain values back through a channel with a deadline; completion handlers run on the UI
@@ -61,7 +61,7 @@ use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 use self::com::{HostWindow, Shape};
 use self::process::Running;
 
-/// The agent flags turn on with their implementation (W5-01).
+/// The agent flags turn on with their implementation.
 pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     tabs: true,
     identities: true,
@@ -77,7 +77,7 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     runtime_services: true,
     find: true,
     zoom: true,
-    // Measured: spike-s8 5.14.
+    // Measured on the real runtime.
     cutouts: true,
     context_menu: true,
     local_servers: true,
@@ -88,7 +88,7 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     isolated_world: false,
 };
 
-/// An identity's first start can take several seconds (spike-s8 2.4).
+/// An identity's first start can take several seconds.
 const OPEN_DEADLINE: Duration = Duration::from_secs(60);
 const CALL_DEADLINE: Duration = Duration::from_secs(10);
 const CAPTURE_DEADLINE: Duration = Duration::from_secs(5);
@@ -423,7 +423,7 @@ fn environment_options(arguments: String, language: String) -> ICoreWebView2Envi
         options.set_language(language);
         options.set_allow_single_sign_on_using_os_primary_account(false);
         options.set_exclusive_user_data_folder_access(true);
-        // C12: the engine uploads crash dumps by default. With this they stay in the data
+        // Hard constraint 12: the engine uploads crash dumps by default. With this they stay in the data
         // folder (`data::prune_crash_reports` bounds them) and nothing is sent.
         options.set_is_custom_crash_reporting_enabled(true);
         options.set_enable_tracking_prevention(true);
@@ -637,7 +637,7 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
                 let mut pending = Some((request, host));
                 CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, controller| {
                     let Some((request, host)) = pending.take() else { return Ok(()) };
-                    // An identity's first one starts its browser process (spike-s8 2.4).
+                    // An identity's first one starts its browser process.
                     tracing::debug!(ms = asked.elapsed().as_millis() as u64, "browser: controller ready");
                     let controller = hr
                         .map_err(|e| com::creation_error(&e))
@@ -723,7 +723,7 @@ fn adopt(
         set_scheme(&core, &request.identity, *lock(&shared.scheme));
         tab::arm(shared, id, env, controller, &core, local.as_ref()).map_err(|e| tab::too_old(&e))?;
         // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
-        // window's (spike-s8 5.3).
+        // window's.
         unsafe {
             let (width, height) = ui(|u| u.rect).map_or(DEFAULT_SIZE, |r| (r.width, r.height));
             let _ = controller.SetBounds(RECT { left: 0, top: 0, right: width, bottom: height });

@@ -1,4 +1,4 @@
-// The formats three reads into one geometry or one plain group (W5-04): STL, PLY and OBJ with
+// The formats three reads into one geometry or one plain group: STL, PLY and OBJ with
 // its MTL. Each is checked by its own counts first: what a header claims is compared with
 // what the file can hold, before the loader allocates or loops for it.
 
@@ -185,7 +185,7 @@ export function loadPly(bytes: Uint8Array): Object3D {
   const vertex = header.elements.find((e) => e.name === 'vertex');
   const splat = ['f_dc_0', 'f_dc_1', 'f_dc_2'].every((p) => vertex?.properties.includes(p));
   const loader = new PLYLoader();
-  // Splats show as points in their base colour (ide-program §2.8: experimental).
+  // Splats show as points in their base colour (experimental).
   if (splat) loader.setCustomPropertyNameMapping({ dc: ['f_dc_0', 'f_dc_1', 'f_dc_2'] });
   const buffer =
     bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength

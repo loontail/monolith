@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Remove atlas?" (docs/design/redesign/accounts-settings.md 2.7): the folder stays, its chats go
+  // "Remove atlas?": the folder stays, its chats go
   // from Monolith when the dialog says so. While one of them runs there is nothing to remove: what
   // runs is the core's notion (a turn, a card, a background task, a watcher, a schedule), read when
   // the dialog opens and again when a removal is refused for it.

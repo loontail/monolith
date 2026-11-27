@@ -1,5 +1,5 @@
-//! The CLI's usage reports as bounded projections (W3-05; docs/design/chat-structured.md
-//! §14): the context breakdown (`get_context_usage {detail:"summary"}` and the
+//! The CLI's usage reports as bounded projections: the context breakdown
+//! (`get_context_usage {detail:"summary"}` and the
 //! `context_usage` of a `/context` answer), the `/usage` answer's `usage_report`, and the
 //! plan usage of `get_usage`.
 //!
@@ -209,7 +209,7 @@ pub fn usage_report(v: &Value) -> Value {
     json!({ "session": s, "limits": limits })
 }
 
-/// The windows `get_usage` names in `rate_limits` (protocol.md §1.8).
+/// The windows `get_usage` names in `rate_limits`.
 const PLAN_WINDOWS: &[&str] = &["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_oauth_apps"];
 
 /// The plan usage of a `get_usage` reply (`planUsageReported`): `{available,
@@ -365,7 +365,7 @@ mod tests {
         assert!(usage_report(&json!({ "session": {}, "rate_limits": null }))["limits"].is_null());
     }
 
-    /// protocol.md §1.8: `get_usage` windows (utilization 0-100), the scoped ones by label.
+    /// `get_usage` windows (utilization 0-100), the scoped ones by label.
     #[test]
     fn plan_usage_keeps_the_windows_only() {
         let reply = json!({

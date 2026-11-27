@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Old office formats (DOC, PPT, RTF; W5-05; files-editor.md 2.11): not parsed here. The user's
+  // Old office formats (DOC, PPT, RTF): not parsed here. The user's
   // LibreOffice shows their pages on the click of Show pages, or their own app opens them.
   import { onDestroy } from 'svelte';
   import { EmptyState } from '$lib/components/ui';

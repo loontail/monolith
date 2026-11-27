@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The side bar (shell.md 2.5): New chat, Search and Inbox, the projects with their chats, and
+  // The side bar: New chat, Search and Inbox, the projects with their chats, and
   // Settings. The arrows move along all its rows; the list of projects is one tab stop.
   import { ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
   import { Inbox, Plus, Search, Sliders } from '$lib/components/ui/icons';

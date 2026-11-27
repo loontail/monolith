@@ -1,4 +1,4 @@
-//! Who last touched each line of a file (docs/design/redesign/git.md 6.5).
+//! Who last touched each line of a file.
 //!
 //! `blame.ignoreRevsFile` counts as git does. Git refuses to blame at all when that file is
 //! missing, and no command line takes the setting back (the list keeps every value); such a

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A plan card (docs/design/redesign/chat.md 2.18): the plan's first lines, which open the whole plan
+  // A plan card: the plan's first lines, which open the whole plan
   // as a document of the chat, and Approve with the mode the work goes on in, or Keep planning. What
   // is typed is never lost: Keep planning sends it as the feedback, Approve sends it as the next
   // message on the same click (only once the answer went; one that cannot go waits in the draft). A

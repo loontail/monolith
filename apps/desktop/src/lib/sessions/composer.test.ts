@@ -1,4 +1,4 @@
-// The composer, its chips and the credits question (docs/design/redesign/chat.md 2.9, 2.10; W2-07a).
+// The composer, its chips and the credits question.
 // Store-level tests with a stub runtime, and server renders of the components (what the markup
 // holds, without a browser).
 import { render } from 'svelte/server';
@@ -141,10 +141,10 @@ const text = (markup: string) =>
     .trim();
 const buttons = (markup: string): string[] =>
   [...markup.matchAll(/<(button|a)\b(?:"[^"]*"|[^>"])*>([\s\S]*?)<\/\1>/gu)].map((m) => text(m[2] ?? ''));
-/** An action that would buy or turn on usage credits (amendments 3.4). */
+/** An action that would buy or turn on usage credits. */
 const CREDITS_ACTION =
   /\b(buy|purchase|turn on|enable|top up|get more|add|upgrade|manage)\b[^.]*\bcredits?\b/iu;
-/** Words that would offer another account or an account action (C5). */
+/** Words that would offer another account or an account action (hard constraint 5). */
 const ACCOUNT_ACTIONS =
   /another account|switch account|move to|continue in|use account|sign in|add an account/iu;
 
@@ -221,7 +221,7 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     expect(s.options.permissionMode).toBe('default');
   });
 
-  it('after an app restart the chips show the stored options at once (CU-15)', async () => {
+  it('after an app restart the chips show the stored options at once', async () => {
     const stored: ChatOptions = { model: 'fable', permissionMode: 'plan', effort: 'high', ultracode: false };
     // The replay has not ended yet: the stored read alone fills the chips.
     const { rt } = runtime({}, { running: false, stored, marker: false });
@@ -234,7 +234,7 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
   });
 });
 
-describe('Ultracode where the running model does not have it (F8)', () => {
+describe('Ultracode where the running model does not have it', () => {
   it('is never shown as on: the chip says what the CLI applies, and why', async () => {
     const { rt, emit } = runtime({
       applySettings: vi.fn(async () =>
@@ -285,7 +285,7 @@ describe('Ultracode where the running model does not have it (F8)', () => {
   });
 });
 
-describe('the effort chip says what the CLI applies (chat.md 2.10)', () => {
+describe('the effort chip says what the CLI applies', () => {
   it('names the applied level, and the capped pick in its tooltip', () => {
     const levels = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] });
     const markup = show(EffortMenu, {
@@ -313,7 +313,7 @@ describe('the effort chip says what the CLI applies (chat.md 2.10)', () => {
   });
 });
 
-describe('the permission chip of New chat (chat.md 2.1)', () => {
+describe('the permission chip of New chat', () => {
   it('reads Ask first where Auto was wanted, with the reason as its tooltip', () => {
     const markup = show(PermissionMenu, {
       mode: 'default',
@@ -389,7 +389,7 @@ describe('the sent bubble matches its userPrompt by id', () => {
   });
 });
 
-describe('the Fable confirmation (L18)', () => {
+describe('the Fable confirmation', () => {
   it('the first Fable pick in a chat asks and sends nothing; the second does not ask', async () => {
     const { rt } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
@@ -543,7 +543,7 @@ describe('the BT-05 banner', () => {
   });
 });
 
-describe('Send and Stop (chat.md 2.9)', () => {
+describe('Send and Stop', () => {
   it('stand together while a turn runs: Send queues; without a turn or agents there is no Stop', () => {
     const s = new LiveSession('s1');
     s.running = true;
@@ -566,7 +566,7 @@ describe('Send and Stop (chat.md 2.9)', () => {
   });
 });
 
-describe("a chat's `/` list (chat.md 2.11)", () => {
+describe("a chat's `/` list", () => {
   it('offers what its CLI said, without what needs a terminal, with its skills (New chat too)', () => {
     const s = new LiveSession('s1');
     s.init = { commands: [{ name: 'review', description: 'Review', argumentHint: null }] } as never;
@@ -581,7 +581,7 @@ describe("a chat's `/` list (chat.md 2.11)", () => {
   });
 });
 
-describe('a pressed Stop (chat.md 2.9)', () => {
+describe('a pressed Stop', () => {
   /** The Stop button's opening tag. */
   const stopTag = (markup: string) => /<button[^>]*data-stop[^>]*>/u.exec(markup)?.[0] ?? '';
 
@@ -601,8 +601,8 @@ describe('a pressed Stop (chat.md 2.9)', () => {
   });
 });
 
-describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
-  it('lists up to 200 commands and counts the rest (CU-10)', () => {
+describe('the composer box', () => {
+  it('lists up to 200 commands and counts the rest', () => {
     const names = Array.from({ length: 250 }, (_, i) => `cmd-${String(i).padStart(3, '0')}`);
     const all = slashMenu(names, '');
     expect(all.matches).toHaveLength(200);
@@ -611,7 +611,7 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(en['composer.slash.more']).toBe('Type to find more');
   });
 
-  it("draws the drawn box: files, text, Attach, the caller's chips and end (chat.md 2.0)", () => {
+  it("draws the drawn box: files, text, Attach, the caller's chips and end", () => {
     const props = {
       value: 'Map the session runtime',
       files: [],
@@ -633,7 +633,7 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(show(PromptBox, { ...props, tall: true })).toContain('min-height: 54px');
   });
 
-  it('Esc cancels a title edit and the blur after it saves nothing (CU-12)', () => {
+  it('Esc cancels a title edit and the blur after it saves nothing', () => {
     const edit = new TitleEdit();
     edit.begin('Old title');
     edit.draft = 'A title I decided not to keep';
@@ -645,7 +645,7 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(edit.commit('Old title')).toBeNull();
   });
 
-  it('an Office paste with text keeps the text; Ctrl+Shift+V pastes the picture (CU-17)', () => {
+  it('an Office paste with text keeps the text; Ctrl+Shift+V pastes the picture', () => {
     const office = { files: 1, text: 'A\tB\n1\t2', asImage: false };
     expect(pasteAction(office)).toBe('text');
     expect(pasteAction({ ...office, asImage: true })).toBe('attach');
@@ -654,7 +654,7 @@ describe('the composer box (CU-10, CU-12, CU-16, CU-17, CU-22)', () => {
     expect(pasteAction({ files: 0, text: 'hi', asImage: true })).toBe('text');
   });
 
-  it('the New chat draft survives opening a chat and coming back (CU-16)', () => {
+  it('the New chat draft survives opening a chat and coming back', () => {
     const home = appSessions.home;
     home.editDraft('A long first prompt about the parser');
     home.setOptions({ permissionMode: 'plan' });

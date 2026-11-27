@@ -1,5 +1,5 @@
 // The rows "Window" in a DOM: the switch of "Open when Windows starts" keeps its focus while a change
-// is on its way, shows what the system has, and says why a change was refused (ADR 0027).
+// is on its way, shows what the system has, and says why a change was refused.
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

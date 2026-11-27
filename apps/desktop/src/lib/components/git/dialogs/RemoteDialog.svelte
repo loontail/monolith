@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Add a remote" (docs/design/redesign/git.md 2.9), and the address of one that is there.
+  // "Add a remote", and the address of one that is there.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { addressProblem, validName } from '$lib/git/names';

@@ -1,7 +1,6 @@
-// English UI strings of the Settings window and its own pages (docs/design/redesign/
-// accounts-settings.md 2.1-2.4, 2.7-2.9): General, Appearance, Keyboard, Projects, Editor and terminal,
-// About. What the window's rows, the tray and the quit dialog say is lifetime.ts; the names of the
-// keys' actions are shell.ts.
+// English UI strings of the Settings window and its own pages: General, Appearance, Keyboard, Projects,
+// Editor and terminal, About. What the window's rows, the tray and the quit dialog say is lifetime.ts;
+// the names of the keys' actions are shell.ts.
 
 import { area } from './area';
 
@@ -136,7 +135,7 @@ export const settings = area(['settings.'], {
   'settings.projects.remove.chatsOne': 'Its chat is removed from Monolith.',
   'settings.projects.remove.running': '{count} chats are running',
   'settings.projects.remove.runningOne': 'A chat is running',
-  // Its cards of other areas (git-profiles.md 2.5, browser.md 0.1).
+  // Its cards of other areas.
   'settings.projects.git': 'Git profile',
   'settings.projects.git.commits': 'Commits',
   'settings.projects.git.looking': 'Looking for repositories',

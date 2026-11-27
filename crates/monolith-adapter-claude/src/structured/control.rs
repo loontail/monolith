@@ -1,6 +1,5 @@
 //! Host-to-CLI control requests (`control_request`) and their responses, and the
-//! refusal of CLI requests Monolith does not serve (docs/design/chat-structured.md §4; ADR
-//! "Control requests: classes and when they are sent").
+//! refusal of CLI requests Monolith does not serve.
 //!
 //! Every request Monolith writes goes through one [`ControlClient`], and every subtype has
 //! a [`ControlClass`] that says when it may be sent (hard constraints 4 and 11):
@@ -10,9 +9,9 @@
 //! - [`ControlClass::ReadOnly`]: reads, changes nothing, starts no model turn; built only as
 //!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, the launch's
 //!   budget per process ([`super::launch_reads`]), or a view the user opened while it is visible
-//!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
+//!   ([`ViewOpen`]), bounded by the subtype's rate
 //!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
-//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); a Context
+//!   each kind on open and one after each finished turn ([`VIEW_READS`]); a Context
 //!   view's `mcp_status` by its schedule (`McpWatch`); an account's limits (`get_usage`) at most
 //!   once a minute, for the account menu or the account's page the user opened.
 //!
@@ -26,7 +25,7 @@
 //! `cancel_queued` (`interrupt_cancel_queued_v1`).
 //!
 //! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
-//! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
+//! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …)
 //! have no [`ControlSubtype`] variant, so they cannot be built at all.
 
 use std::collections::HashSet;
@@ -44,7 +43,7 @@ pub enum ControlClass {
     ReadOnly,
 }
 
-/// Every host-to-CLI control subtype Monolith can name (protocol.md §1.8, public typings
+/// Every host-to-CLI control subtype Monolith can name (public typings
 /// only). A subtype gets a variant, a wire name and a class here before anything sends it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ControlSubtype {
@@ -73,7 +72,7 @@ pub enum ControlSubtype {
 }
 
 impl ControlSubtype {
-    /// Every subtype, in the order of protocol.md §1.8.
+    /// Every subtype.
     pub const ALL: &'static [ControlSubtype] = &[
         ControlSubtype::Initialize,
         ControlSubtype::Interrupt,
@@ -127,7 +126,7 @@ impl ControlSubtype {
         }
     }
 
-    /// The class of every subtype, one row each (the ADR's table). `get_usage` only reads, but
+    /// The class of every subtype, one row each. `get_usage` only reads, but
     /// the CLI calls the plan-usage endpoint for it: a view gets it at most once a minute
     /// ([`ControlSubtype::min_interval`]); `get_context_usage` is read-only in its `summary`
     /// detail (`full` makes token-count API calls and is never built as a [`ReadRequest`]).
@@ -160,7 +159,7 @@ impl ControlSubtype {
     }
 
     /// What the running CLI must offer for the subtype, one row each: a capability its
-    /// init lists (protocol.md §1.9) and a minimum version. `None` rows go to every CLI the
+    /// init lists and a minimum version. `None` rows go to every CLI the
     /// version gate admits. A field that needs a capability of its own (for example
     /// `interrupt`'s `cancel_queued`, `interrupt_cancel_queued_v1`) gets its own check where
     /// the field is built.
@@ -170,9 +169,9 @@ impl ControlSubtype {
             ControlSubtype::McpReadResource => {
                 Requirement { capability: Some("mcp_read_resource_v1"), min_version: None }
             }
-            // W3-08: both are in the public typings of 2.1.330 (protocol.md §1.8; `rename_session`
+            // Both are in the public typings of 2.1.330 (`rename_session`
             // at sdk.d.ts:5506), the oldest CLI the gate admits, and no init capability names
-            // them (§1.9): every gated CLI offers them. V2 checks the receipts.
+            // them: every gated CLI offers them. The receipts are not yet checked.
             ControlSubtype::RenameSession => NONE,
             ControlSubtype::CancelAsyncMessage => NONE,
             ControlSubtype::Initialize
@@ -232,7 +231,7 @@ impl UserAction {
     }
 }
 
-/// Proof that a view the user opened shows now (decision D1 (a), ADR 0009): a panel, tab,
+/// Proof that a view the user opened shows now: a panel, tab,
 /// popover or expander the user opened and that is still visible, refreshing what it shows.
 /// It is created only in the desktop's `#[tauri::command]` handler that such a view calls
 /// (`user_actions_come_only_from_click_handlers` checks it) and is never stored. The reads it
@@ -257,12 +256,12 @@ impl ViewOpen {
 
 /// The read-only kinds a Usage view (the panel's Usage tab, the context ring's popover)
 /// asks for, each at most once per process before its first finished turn and once after
-/// each finished turn (D1's rate for them: "on open and at most once per turn"; W3-05),
+/// each finished turn ("on open and at most once per turn"),
 /// on top of their [`ControlSubtype::min_interval`] floor.
 pub const VIEW_READS: &[ControlSubtype] = &[ControlSubtype::GetContextUsage, ControlSubtype::GetSettings];
 
 /// Why a read-only request may be sent now (module docs): the user's action, the launch's
-/// budget, or a visible view the user opened (D1 (a)).
+/// budget, or a visible view the user opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadGrant(ReadOrigin);
 
@@ -293,7 +292,7 @@ impl ReadGrant {
     }
 }
 
-/// The turn rate of a Usage view's reads for one process (D1; W3-05): per kind of
+/// The turn rate of a Usage view's reads for one process: per kind of
 /// [`VIEW_READS`], the count of finished turns at its last read.
 #[derive(Debug, Default)]
 pub(super) struct ViewLedger {
@@ -352,7 +351,7 @@ pub struct ViewReads {
     pub failed: Vec<(ControlSubtype, CoreError)>,
 }
 
-/// The keys `apply_flag_settings` may carry (cli-features.md §3.2). `permissions`, `env`,
+/// The keys `apply_flag_settings` may carry. `permissions`, `env`,
 /// `hooks` and every other key would replace the generated `--settings` file's own and
 /// are refused.
 pub const FLAG_SETTINGS_KEYS: &[&str] = &["effortLevel", "ultracode", "fastMode", "skillOverrides", "agent"];
@@ -398,18 +397,18 @@ impl FlagSettings {
 /// The capability `reload_plugins`' `refuse_if_busy` needs (2.1.330's init lists it).
 pub const RELOAD_REFUSE_IF_BUSY_CAPABILITY: &str = "reload_plugins_refuse_if_busy_v1";
 
-/// The capability Stop's `cancel_queued` needs (protocol.md §1.8).
+/// The capability Stop's `cancel_queued` needs.
 pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
 
-/// `initialize.forwardSubagentText` (orchestration G10, lead decision L5): subagents' text
+/// `initialize.forwardSubagentText`: subagents' text
 /// and thinking come with their `parent_tool_use_id` and are folded into their blocks.
 pub const FORWARD_SUBAGENT_TEXT: bool = true;
 
-/// `initialize.perTaskStopAffordance` (L4): with it an interrupt spares background agents
-/// and workflows. On since W3-01a ships the visible per-task Stop (the Activity tab, each
+/// `initialize.perTaskStopAffordance`: with it an interrupt spares background agents
+/// and workflows. On since the UI has the visible per-task Stop (the Activity tab, each
 /// row's Stop, Stop all): Esc then interrupts the turn only, and the UI says what keeps
 /// running. Without it the CLI "fails closed" and an interrupt ends background agents too
-/// (sdk.d.ts:4982-4984), which W2-10's Esc confirm warned about.
+/// (sdk.d.ts:4982-4984), which an earlier Esc confirm warned about.
 pub const PER_TASK_STOP_AFFORDANCE: bool = true;
 
 /// The task id and message uuid shapes the task controls accept (what the CLI reports:
@@ -426,7 +425,7 @@ pub enum UserRequest {
     Interrupt {
         cancel_queued: bool,
     },
-    /// `None` is "Default": the request carries no `model`, which resets it (E4 = P21).
+    /// `None` is "Default": the request carries no `model`, which resets it.
     SetModel {
         model: Option<String>,
     },
@@ -435,20 +434,20 @@ pub enum UserRequest {
     },
     ApplyFlagSettings(FlagSettings),
     /// The CLI's own title of the conversation (`/resume`, `claude --resume <name>`), from
-    /// the user's rename (W3-08; protocol.md §1.8).
+    /// the user's rename.
     RenameSession {
         title: String,
     },
-    /// Stops one task (shell, monitor, subagent, workflow, MCP task; W2-10).
+    /// Stops one task (shell, monitor, subagent, workflow, MCP task).
     StopTask {
         task_id: String,
     },
     /// Moves the foreground Bash and Agent calls (or the one named) to the background
-    /// (Ctrl+B; W2-10).
+    /// (Ctrl+B).
     BackgroundTasks {
         tool_use_id: Option<String>,
     },
-    /// Drops a queued user message (W2-10's cancel; W3-08's Take back and Send now go
+    /// Drops a queued user message (cancel; Take back and Send now go
     /// through the same one).
     CancelAsyncMessage {
         message_uuid: String,
@@ -511,13 +510,13 @@ impl UserRequest {
             UserRequest::CancelAsyncMessage { message_uuid } => {
                 json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
-            // shape: the Python SDK's `mcp_toggle` / `mcp_reconnect` (extensions.md §1.5).
+            // shape: the Python SDK's `mcp_toggle` / `mcp_reconnect`.
             UserRequest::McpEnable { server } => {
                 json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": true })
             }
             UserRequest::McpReconnect { server } => json!({ "subtype": "mcp_reconnect", "serverName": server }),
-            // shape: sdk.d.ts `reload_plugins` (extensions research 1.5;
-            // `pages/agent-sdk__typescript.md` SDKControlReloadPluginsResponse). Without the hold
+            // shape: sdk.d.ts `reload_plugins` (`pages/agent-sdk__typescript.md`
+            // SDKControlReloadPluginsResponse). Without the hold
             // on cache impact the reload applies.
             UserRequest::ReloadPlugins { refuse_if_busy: true } => {
                 json!({ "subtype": "reload_plugins", "refuse_if_busy": true })
@@ -533,7 +532,7 @@ pub enum ReadRequest {
     GetSettings,
     /// `get_context_usage` with `detail: "summary"`, always: the answer comes from the last
     /// response's usage and local estimates. `full` makes token-count API calls; it has no
-    /// variant, so it cannot be built (ADR 0009).
+    /// variant, so it cannot be built.
     GetContextUsage,
     /// The account's plan windows ([`ChatSession::plan_usage`]).
     GetUsage,
@@ -542,7 +541,7 @@ pub enum ReadRequest {
         server: String,
         uri: String,
     },
-    /// The last 8 KiB of a shell or monitor task's output (W2-10; D1: only where no output
+    /// The last 8 KiB of a shell or monitor task's output (only where no output
     /// file can be tailed).
     GetTaskOutput {
         task_id: String,
@@ -564,7 +563,7 @@ impl ReadRequest {
         }
     }
 
-    /// What the subtype's rate is counted per (D1: `get_task_output` per task).
+    /// What the subtype's rate is counted per (`get_task_output` per task).
     fn rate_key(&self) -> String {
         match self {
             ReadRequest::GetTaskOutput { task_id } => format!("get_task_output:{task_id}"),
@@ -592,7 +591,7 @@ impl ReadRequest {
 
 impl ControlSubtype {
     /// The shortest time between two read-only requests of a subtype (and key) that a
-    /// view's grant allows (D1 (a), ADR 0009); `None` for no rate of its own. The user's
+    /// view's grant allows; `None` for no rate of its own. The user's
     /// click is bounded by the same rate for `get_task_output`.
     pub fn min_interval(self) -> Option<Duration> {
         match self {
@@ -606,8 +605,8 @@ impl ControlSubtype {
 }
 
 /// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]):
-/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and
-/// `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`], W3-01a, L4).
+/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`]) and
+/// `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`]).
 pub fn initialize_body() -> Value {
     let mut body = json!({ "subtype": "initialize" });
     if FORWARD_SUBAGENT_TEXT {
@@ -633,7 +632,7 @@ pub enum ControlError {
     /// The running CLI does not offer the subtype (the missing requirement); nothing was
     /// written.
     NotOffered(String),
-    /// A read-only request came sooner than its rate allows (D1); nothing was written.
+    /// A read-only request came sooner than its rate allows; nothing was written.
     TooSoon,
 }
 
@@ -651,7 +650,7 @@ impl std::fmt::Display for ControlError {
 }
 
 /// A mode the running CLI refuses, as the caller's error: by the CLI's code where it sends
-/// one (V1 F15: the text is the CLI's to change), else `modeRefused` with its text.
+/// one (the text is the CLI's to change), else `modeRefused` with its text.
 fn mode_refusal(e: &ControlError) -> CoreError {
     let code = match e {
         ControlError::Refused(r) => r.code.as_deref(),
@@ -713,7 +712,7 @@ impl ControlClient<'_> {
     }
 
     /// A read-only request, with its grant. A view's grant, and any `get_task_output`, is
-    /// bounded by the subtype's rate (D1): a request sooner than that is refused without a
+    /// bounded by the subtype's rate: a request sooner than that is refused without a
     /// write.
     pub(super) async fn read(
         &self,
@@ -877,7 +876,7 @@ impl ChatShared {
                 if subtype == "can_use_tool" {
                     self.on_permission(proc, &request_id, &request).await;
                 } else if subtype == "elicitation" {
-                    // W3-07: an MCP elicitation on the chat's own channel (ADR "Elicitation route").
+                    // An MCP elicitation on the chat's own channel.
                     self.on_elicitation(proc, &request_id, &request).await;
                 } else {
                     let msg = format!("Monolith does not serve {subtype:?} requests");
@@ -898,7 +897,7 @@ impl ChatShared {
         r.ok().map(|response| effective_settings(&response))
     }
 
-    /// The process a model, mode or effort change goes to (BT-04): after a launch that
+    /// The process a model, mode or effort change goes to: after a launch that
     /// runs now, and once the process is ready (at most `chat_ready_wait`); `None` when no
     /// process runs, it ended or it was refused (the change applies at the next start).
     pub(super) async fn settled(&self) -> Option<Arc<Proc>> {
@@ -930,7 +929,7 @@ impl ChatShared {
     }
 
     /// The interrupt, on the user's action; with `cancel_queued` (Stop) the messages that
-    /// wait for turns of their own are dropped too, where the CLI offers it (BT-09). The
+    /// wait for turns of their own are dropped too, where the CLI offers it. The
     /// receipt's `cancelled` uuids (the `userPrompt` item ids) become `messagesCancelled`.
     pub(super) async fn interrupt(
         &self,
@@ -971,8 +970,8 @@ impl Drop for ModePending<'_> {
 
 impl ChatSession {
     /// The model for this chat (`None`: "Default"): a control request while a process runs,
-    /// also for "Default" (no `model`, E4); otherwise (or when the CLI refuses it) from the
-    /// next launch on. During a launch it waits for the process to be ready (BT-04).
+    /// also for "Default" (no `model`); otherwise (or when the CLI refuses it) from the
+    /// next launch on. During a launch it waits for the process to be ready.
     pub async fn set_model(&self, model: Option<String>) -> Result<Applied, CoreError> {
         let by = UserAction::clicked("session_set_model");
         {
@@ -998,7 +997,7 @@ impl ChatSession {
             EventKind::Other("modelChanged".into()),
             json!({ "model": model, "applied": applied.as_str() }),
         )];
-        // Ultracode depends on the model (V1 F8): with it picked, what the CLI applies now is
+        // Ultracode depends on the model: with it picked, what the CLI applies now is
         // read back as part of the same click (read-only).
         if applied == Applied::Now
             && lock(&self.shared.state).ultracode
@@ -1012,7 +1011,7 @@ impl ChatSession {
     }
 
     /// The permission mode (`default`, `acceptEdits`, `plan`, `auto`, or `bypassPermissions`
-    /// for a chat the user opted in, in any folder, where policy allows; ADR 0011): a control
+    /// for a chat the user opted in, in any folder, where policy allows): a control
     /// request while a process runs, otherwise from the next launch on. A mode the running
     /// CLI refuses (`auto` on a model without it, bypass under a policy Monolith cannot
     /// read) is not kept: the error carries the CLI's text. Bypass before the opt-in is
@@ -1033,7 +1032,7 @@ impl ChatSession {
     /// opt-in's switch off, which leaves Bypass for Manual on the same click).
     pub(super) async fn change_mode(&self, by: &UserAction, mode: &str) -> Result<Applied, CoreError> {
         // The requested mode, kept apart from what the CLI reports until this call is done:
-        // a launch that runs now passes it, and an init meanwhile does not undo it (BT-04).
+        // a launch that runs now passes it, and an init meanwhile does not undo it.
         let before = {
             let mut st = lock(&self.shared.state);
             st.mode_pending += 1;
@@ -1097,7 +1096,7 @@ impl ChatSession {
         let applied = match self.shared.settled().await {
             Some(p) => {
                 // Only these two keys (`FlagSettings` refuses `permissions`, `env`, `hooks`,
-                // which would replace the generated settings' own; cli-features.md §3.2).
+                // which would replace the generated settings' own).
                 let settings = FlagSettings::effort(effort.as_deref(), ultracode);
                 let request = UserRequest::ApplyFlagSettings(settings);
                 let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
@@ -1174,8 +1173,8 @@ impl ChatSession {
         }
     }
 
-    /// The reads of a Usage view the user opened and that is on screen (decision D1 (a),
-    /// W3-05): the context breakdown (`get_context_usage {detail:"summary"}`, published as
+    /// The reads of a Usage view the user opened and that is on screen:
+    /// the context breakdown (`get_context_usage {detail:"summary"}`, published as
     /// `contextUsageReported`) and the effort the CLI applies (`get_settings`, `applied`
     /// only, published as `settingsReported`). Each kind goes out with the view's grant
     /// (`ReadGrant::from(&ViewOpen)`, its [`ControlSubtype::min_interval`] floor) and only
@@ -1268,7 +1267,7 @@ impl ChatSession {
         Ok(usage)
     }
 
-    /// The control-protocol interrupt, only while a turn runs, once per turn (spec §4).
+    /// The control-protocol interrupt, only while a turn runs, once per turn.
     pub(super) async fn interrupt_turn(&self) -> monolith_core::Result<()> {
         let by = UserAction::clicked("session_interrupt");
         let proc = self.shared.current().ok_or_else(|| policy("notRunning", "no process runs"))?;
@@ -1301,7 +1300,7 @@ mod tests {
 
     use super::*;
 
-    /// F15 (spike-v1.md, a1-control:35, a2-haiku45-modes:4): the CLI's code decides, not its
+    /// a1-control:35, a2-haiku45-modes:4: the CLI's code decides, not its
     /// text; a refusal without one keeps its text.
     #[test]
     fn a_refused_mode_is_mapped_by_the_clis_code() {
@@ -1404,7 +1403,7 @@ mod tests {
             assert_eq!(r.body()["subtype"], r.subtype().wire());
         }
         assert_eq!(initialize_body()["subtype"], ControlSubtype::Initialize.wire());
-        // protocol.md §1.8: in the SDK bundle, not in its public typings (constraints 2, 10, 12).
+        // In the SDK bundle, not in its public typings (hard constraints 2, 10, 12).
         let internal = [
             "claude_authenticate",
             "claude_oauth_callback",
@@ -1456,7 +1455,7 @@ mod tests {
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
         }
         assert_eq!(ControlSubtype::McpReadResource.requirement().capability, Some("mcp_read_resource_v1"));
-        // W3-08: their own rows, offered by every CLI the gate admits (2.1.330's typings).
+        // Their own rows, offered by every CLI the gate admits (2.1.330's typings).
         for s in [ControlSubtype::RenameSession, ControlSubtype::CancelAsyncMessage] {
             assert_eq!(s.class(), ControlClass::UserAction, "{s:?}");
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
@@ -1538,8 +1537,8 @@ mod tests {
             assert_eq!(wire("r1", new), bytes);
             assert_eq!(wire("r1", old), bytes);
         }
-        // W2-10 changes `initialize` on purpose: subagent text is forwarded (G10, L5);
-        // W3-01a adds `perTaskStopAffordance` with its visible Stop (L4).
+        // `initialize` is changed on purpose: subagent text is forwarded;
+        // `perTaskStopAffordance` comes with its visible Stop.
         const { assert!(PER_TASK_STOP_AFFORDANCE) };
         assert_eq!(
             wire("r1", initialize_body()),
@@ -1562,7 +1561,7 @@ mod tests {
             wire("r1", ReadRequest::GetTaskOutput { task_id: "bash_1".into() }.body()),
             "{\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"bash_1\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W3-05: the context breakdown in its `summary` detail, and the plan usage.
+        // The context breakdown in its `summary` detail, and the plan usage.
         assert_eq!(
             wire("r1", ReadRequest::GetContextUsage.body()),
             "{\"request\":{\"detail\":\"summary\",\"subtype\":\"get_context_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1584,7 +1583,7 @@ mod tests {
             wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
             "{\"request\":{\"serverName\":\"plugin:issue-kit:tracker\",\"subtype\":\"mcp_reconnect\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W2-04: "Default" while running resets the model; Stop drops the queued messages.
+        // "Default" while running resets the model; Stop drops the queued messages.
         assert_eq!(
             wire("r1", UserRequest::SetModel { model: None }.body()),
             "{\"request\":{\"subtype\":\"set_model\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1593,7 +1592,7 @@ mod tests {
             wire("r1", UserRequest::Interrupt { cancel_queued: true }.body()),
             "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
-        // W3-08: a rename names the host as its source.
+        // A rename names the host as its source.
         assert_eq!(
             wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
             "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1615,8 +1614,8 @@ mod tests {
         );
     }
 
-    /// W3-02b: `permissions` is never sent live (it would replace the generated deny rules,
-    /// cli-features.md 3.2): every `apply_flag_settings` the code can build carries only
+    /// `permissions` is never sent live (it would replace the generated deny rules): every
+    /// `apply_flag_settings` the code can build carries only
     /// [`FLAG_SETTINGS_KEYS`], the choices' builders only their one key, and production code
     /// builds the request only through those builders.
     #[test]
@@ -1639,7 +1638,7 @@ mod tests {
         }
     }
 
-    /// The thinking display has no control request (ADR 0009: D1 part (b) is declined; the
+    /// The thinking display has no control request (the
     /// launch flag only): `set_max_thinking_tokens` is a user-action subtype that no
     /// read-only and no typed request builds, so nothing can write it at all, let alone
     /// without a [`UserAction`]; no production code names it but its wire row here.
@@ -1720,7 +1719,7 @@ mod tests {
             ("ReadGrant::launch(", &["launch_reads", "launch_usage", "launch_watch"]),
             ("stream::control_request(", &["send_initialize", "send"]),
             // The view grant: only the desktop's click handlers create the proof; the adapter
-            // only converts it (D1 (a)).
+            // only converts it.
             ("ReadGrant::from(*view)", &["grant"]),
             // Answers to the CLI's own requests (hard constraint 4: never on a timer): the
             // user's click, a refusal of a request that cannot be shown, and the refusal of every
@@ -1758,7 +1757,7 @@ mod tests {
         }
     }
 
-    /// D1 (ADR 0009): an open view reads each kind once on open and once per finished turn,
+    /// An open view reads each kind once on open and once per finished turn,
     /// whatever it asks for and however often; only `get_context_usage` and `get_settings`.
     #[test]
     fn an_open_view_reads_each_kind_once_per_turn() {
@@ -1777,7 +1776,7 @@ mod tests {
         ledger.turn_ended();
         assert!(ledger.take(ControlSubtype::GetSettings));
         assert!(!ledger.take(ControlSubtype::GetSettings));
-        // Every other kind: never from a view (D1's other rates come with their views).
+        // Every other kind: never from a view (other rates come with their views).
         for s in ControlSubtype::ALL.iter().filter(|s| !VIEW_READS.contains(s)) {
             assert!(!ledger.take(*s), "{s:?}");
         }
@@ -1789,7 +1788,7 @@ mod tests {
         ledger.release(ControlSubtype::GetContextUsage);
         assert!(ledger.take(ControlSubtype::GetContextUsage));
         assert!(!ledger.take(ControlSubtype::GetContextUsage));
-        // Their floor (ADR 0009) applies too.
+        // Their floor applies too.
         assert!(VIEW_READS.iter().all(|s| s.min_interval().is_some()));
     }
 

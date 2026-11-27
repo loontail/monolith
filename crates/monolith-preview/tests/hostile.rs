@@ -1,4 +1,4 @@
-//! A seeded fuzz run over every reader through the public functions (W5-05): real small files,
+//! A seeded fuzz run over every reader through the public functions: real small files,
 //! bytes flipped, spans copied, cut and repeated, lengths set to their extremes. Nothing may
 //! panic out, hang, or take more than its caps. The seed is fixed, so a failure repeats;
 //! `MONOLITH_FUZZ_ROUNDS` runs more.

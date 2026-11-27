@@ -1,4 +1,4 @@
-// The chat's options as the CLI reports them (chat-structured.md 2): model and mode
+// The chat's options as the CLI reports them: model and mode
 // changes, the model catalog, and effort and Ultracode.
 
 import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
@@ -20,7 +20,7 @@ export type OptionsEvent =
   | { type: 'models'; models: ModelInfo[] }
   /** `sources`: the layers the CLI reads settings from (`account`, `project`, `local`, …). */
   | { type: 'settingsReported'; effective: EffectiveSettings; sources: string[] }
-  /** The chat's Folders changed (the whole list; W2-06). */
+  /** The chat's Folders changed (the whole list). */
   | { type: 'folders'; folders: string[] }
   | {
       type: 'effortChanged';

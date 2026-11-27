@@ -1,4 +1,4 @@
-// Hidden and zero-width characters made visible (BT-06, brief 8.4: a card shows the complete
+// Hidden and zero-width characters made visible (a card shows the complete
 // request). A tool input keeps every character as the CLI sent it; what a card, a diff or the
 // JSON view shows replaces each hidden one with a token such as ⟨U+202E⟩, so a bidi override
 // cannot reorder a command and a zero-width character cannot hide in a path. The set is the

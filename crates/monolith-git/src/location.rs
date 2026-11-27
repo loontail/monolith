@@ -1,11 +1,11 @@
-//! Where Monolith worktrees go, and their names (roadmap L6; brief §6.7).
+//! Where Monolith worktrees go, and their names.
 //!
 //! Two locations, chosen in one place ([`LOCATION`], [`worktree_dir`]):
 //!
-//! - [`Location::MonolithHome`], the default until V1 part C (S3) runs:
+//! - [`Location::MonolithHome`], the default until a check of the CLI runs:
 //!   `<MONOLITH_HOME>\worktrees\<repo-hash>\<name>`, outside the repository, so it cannot
 //!   be mistaken for a nested repository and needs no ignore line.
-//! - [`Location::InRepo`], the brief's default if S3 confirms that the CLI's folder trust
+//! - [`Location::InRepo`], the intended default if that check confirms that the CLI's folder trust
 //!   carries over and the worktree is not treated as nested:
 //!   `<repo>\.monolith\worktrees\<name>`, excluded through `.git\info\exclude`
 //!   ([`ensure_excluded`]; the exclude file of the repository's common folder).
@@ -25,11 +25,11 @@ pub enum Location {
     InRepo,
 }
 
-/// The location new worktrees use. After S3 confirms trust carry-over and no nested-repo
-/// problem (L6), switch this to [`Location::InRepo`]; nothing else changes.
+/// The location new worktrees use. After a check of the CLI confirms trust carry-over and no nested-repo
+/// problem, switch this to [`Location::InRepo`]; nothing else changes.
 pub const LOCATION: Location = Location::MonolithHome;
 
-/// The branch prefix of every Monolith worktree (L6).
+/// The branch prefix of every Monolith worktree.
 pub const BRANCH_PREFIX: &str = "monolith/";
 
 /// The `.git\info\exclude` line of the in-repository location.
@@ -162,7 +162,7 @@ pub fn ensure_excluded(git: &Git, checkout: &Path) -> Result<bool, GitError> {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str("# Monolith worktrees (brief 6.7)\n");
+    text.push_str("# Monolith worktrees\n");
     text.push_str(EXCLUDE_LINE);
     text.push('\n');
     std::fs::write(&file, text)?;

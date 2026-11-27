@@ -1,4 +1,4 @@
-// What may reach a shell's input (W3-15, hard constraint 4; ADR 0012). xterm.js turns the
+// What may reach a shell's input (hard constraint 4). xterm.js turns the
 // user's keys, pastes and pointer events into `onData`, and it also answers queries that
 // the program printed (device attributes, cursor and status reports, focus reports...)
 // through the same `onData`. The gate tells them apart:

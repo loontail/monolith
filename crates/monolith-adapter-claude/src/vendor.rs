@@ -1,4 +1,4 @@
-//! Vendor conversation ids and transcripts (brief A.9, A.11).
+//! Vendor conversation ids and transcripts.
 //!
 //! - a conversation id must be a UUID (stored in its canonical lowercase form);
 //! - Resume runs only the id Monolith assigned with `--session-id` or an id whose

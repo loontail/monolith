@@ -1,4 +1,4 @@
-// A server's sign-in "In a console" in a DOM (context-tools.md 2.2, 2.11): the dialog has a way out
+// A server's sign-in "In a console" in a DOM: the dialog has a way out
 // for the keyboard (its Cancel, Esc) while the CLI runs, and once the CLI ended the focus leaves the
 // console for Close.
 

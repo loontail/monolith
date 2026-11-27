@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A chat's plan as a document (docs/design/redesign/chat.md 2.18), a `doc` tab of the chat: the
+  // A chat's plan as a document, a `doc` tab of the chat: the
   // latest plan the agent asked to approve, or the one a record or a card opened while no newer plan
   // came; Copy and Save as Markdown. While the plan's card is open, the same card stands at the
   // bottom, so it can be answered here. The text comes from the chat's events: a restored tab reads

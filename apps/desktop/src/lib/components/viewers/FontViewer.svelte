@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Fonts (W5-05; files-editor.md 2.11): the facts come from Rust (names, licence, axes, character
+  // Fonts: the facts come from Rust (names, licence, axes, character
   // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes come
   // through `monolith-fs`. The font is used inside this view only. The bar: the sample text, its size
   // and the characters. Family, style, version and glyphs go to the file popover. A new version on

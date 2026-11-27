@@ -1,6 +1,6 @@
 // A small typed i18n layer: plain dictionaries, {name} placeholders filled by string
-// replacement (no eval, no HTML). The UI ships in English only for now (docs/design/ui-v2.md
-// R12); the plumbing stays so another language is one more dictionary with the same keys.
+// replacement (no eval, no HTML). The UI ships in English only for now; the plumbing stays so
+// another language is one more dictionary with the same keys.
 // `i18n.t` is reactive: reading it in a template or $derived re-runs when the locale changes.
 
 import { en, type Dictionary, type MessageKey } from './en';

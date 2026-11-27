@@ -1,28 +1,27 @@
 # Shared helpers for Monolith development scripts (Windows PowerShell 5.1 and PowerShell 7).
 #
-# Implements docs/brief.md Appendix B (spawn environment) and the real-CLI run protocol
-# of brief 10.1 for every real `claude` (and the dev app) started during development.
+# Implements docs/constraints.md Appendix B (spawn environment) and the real-CLI run protocol
+# for every real `claude` (and the dev app) started during development.
 # Children are started with an explicit environment block and an explicitly quoted
 # command line; this process's own environment and location are never changed.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
 
 Set-StrictMode -Version 3.0
 
-# Brief A.12: hard version gate for every claude.exe Monolith launches. Raised from
-# 2.1.327 to 2.1.330 after B2 (CLN-14, CLN-102, CLN-103, CLN-121, CLN-44: known defects
-# fixed in 2.1.328-2.1.330 that the chats depend on).
+# Hard version gate for every claude.exe Monolith launches. Raised from 2.1.327 to 2.1.330
+# (known defects fixed in 2.1.328-2.1.330 that the chats depend on).
 $script:GateVersion = [version]'2.1.330'
 
 # Appendix B.2: removed from the base environment (names compared case-insensitively).
 $script:RemovePrefixes = @('CLAUDE_', 'ANTHROPIC_', 'OTEL_', 'VSCODE_', 'TERM_PROGRAM', 'CCR_')
 $script:RemoveNames = @(
     'CLAUDECODE', 'AI_AGENT', 'ENABLE_IDE_INTEGRATION', 'TERMINAL_EMULATOR', 'WT_SESSION', 'WT_PROFILE_ID',
-    # B2 (OTEL-24, ENV-86): beta tracing and trace-context variables that export or link
+    # Beta tracing and trace-context variables that export or link
     # telemetry outside Monolith's control; CCR_* hosting variables (above) carry identity.
     'ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'ENABLE_ENHANCED_TELEMETRY_BETA', 'TRACEPARENT', 'TRACESTATE'
 )
 # Kept from the user's own environment (the app's env.rs KEEP_FROM_BASE): the choice to keep no
-# transcripts (B2 SET-20), where Git Bash is, and a corporate proxy's mTLS files (B2 ENV-59, ENV-86).
+# transcripts, where Git Bash is, and a corporate proxy's mTLS files.
 $script:KeepFromBase = @(
     'CLAUDE_CODE_SKIP_PROMPT_HISTORY', 'CLAUDE_CODE_GIT_BASH_PATH',
     'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE'
@@ -30,7 +29,7 @@ $script:KeepFromBase = @(
 
 # Appendix B.4: must never be present in a child environment. DISABLE_AUTOUPDATER is
 # the only one B.2's prefixes do not already strip, so it is stripped explicitly
-# (brief A.12: never set it) instead of aborting the run.
+# instead of aborting the run.
 $script:NeverSet = @(
     'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_AGENT_SDK_VERSION', 'ANTHROPIC_CUSTOM_HEADERS',
     'CLAUDE_CODE_ATTRIBUTION_HEADER', 'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
@@ -64,9 +63,9 @@ $script:AssignAllowNames = @(
     'OTEL_METRIC_EXPORT_INTERVAL', 'OTEL_LOGS_EXPORT_INTERVAL', 'OTEL_METRICS_INCLUDE_ENTRYPOINT',
     'OTEL_LOG_MANAGED_SETTINGS', 'RUST_LOG', 'RUST_BACKTRACE', 'MONOLITH_HOME', 'MONOLITH_DEV_CDP',
     'MONOLITH_DEV_CAPTURE',
-    # Dev-loop ports for a second app beside the user's (scripts/dev.mjs, roadmap 2.1).
+    # Dev-loop ports for a second app beside the user's (scripts/dev.mjs).
     'MONOLITH_DEV_PORT', 'MONOLITH_DEV_CDP_PORT',
-    # W3-07: debug builds launch chats without the Elicitation hook (ADR 0016) when it is 0.
+    # Debug builds launch chats without the Elicitation hook when it is 0.
     'MONOLITH_DEV_ELICITATION_HOOK'
 )
 
@@ -74,7 +73,7 @@ $script:AssignAllowNames = @(
 $script:ProviderGuardNames = @(
     'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
     'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
-    # B2 (ENV-60..64, CLO-30): provider switches and header injection the brief's list missed.
+    # Provider switches and header injection beyond the Appendix B.5 list.
     'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_MANTLE'
 )
 
@@ -86,16 +85,16 @@ $script:ClaudeSubcommands = @(
 )
 
 # Settings keys that run commands for credentials or force a login method; a caller's
-# --settings must not bring them into a dev session (brief 3.2, 3.3, 5.3).
+# --settings must not bring them into a dev session (hard constraints 2 and 3).
 $script:ForbiddenSettingsKeys = @(
     'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper',
     'forceLoginMethod', 'forceLoginOrgUUID',
-    # B2 (SET-13, CLI-25): keys that auto-answer, skip or expire CLI dialogs or override
-    # the user's usage-limit choice (brief 3.4).
+    # Keys that auto-answer, skip or expire CLI dialogs or override
+    # the user's usage-limit choice (hard constraint 4).
     'skipDangerousModePermissionPrompt', 'skipAutoPermissionPrompt', 'askUserQuestionTimeout',
     'dialogExpiry', 'autoContinueAtUsageLimit'
 )
-# Keys under "permissions" that a caller's --settings may not set (SET-13, CLM-17).
+# Keys under "permissions" that a caller's --settings may not set.
 $script:ForbiddenPermissionKeys = @('denyInsteadOfPrompting', 'allowDangerouslySkipPermissions')
 
 # A real claude.exe is a large native binary; launchers and shims (bun, scoop,
@@ -115,7 +114,7 @@ function Get-MonolithRepoRoot {
 }
 
 function Get-MonolithDevRoot {
-    # Brief 0.3: all dev and test data lives under %LOCALAPPDATA%\Monolith-dev.
+    # All dev and test data lives under %LOCALAPPDATA%\Monolith-dev.
     $base = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
     if (-not $base) { throw 'The LocalApplicationData folder could not be resolved.' }
     return (Join-Path $base 'Monolith-dev')
@@ -246,7 +245,7 @@ function Test-ProtectedDirectoryAcl([string]$Path) {
 }
 
 function Initialize-ProtectedDirectory([string]$Path) {
-    # Brief 9.4: the current user SID and SYSTEM with full control, inheritance off.
+    # The current user SID and SYSTEM with full control, inheritance off.
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
     }
@@ -271,7 +270,7 @@ function Initialize-ProtectedDirectory([string]$Path) {
 
 function Initialize-DevProfile([string]$Id) {
     # Creates %LOCALAPPDATA%\Monolith-dev\profiles\<id>\{claude,tmp} under a protected
-    # profiles\ folder and the profile's settings.json (brief 5.2 steps 1-2). Never
+    # profiles\ folder and the profile's settings.json. Never
     # writes .claude.json or anything credential-related.
     $paths = Get-DevProfilePaths $Id
     Initialize-ProtectedDirectory (Split-Path -Parent $paths.Root)
@@ -282,7 +281,7 @@ function Initialize-DevProfile([string]$Id) {
     }
     $settings = Join-Path $paths.ConfigDir 'settings.json'
     if (-not (Test-Path -LiteralPath $settings)) {
-        # Keep transcripts: the CLI's own startup sweep would delete old ones (brief 5.6).
+        # Keep transcripts: the CLI's own startup sweep would delete old ones.
         $json = "{`n  `"cleanupPeriodDays`": 3650`n}`n"
         [IO.File]::WriteAllText($settings, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
@@ -340,15 +339,15 @@ function Split-FakeClaudeKnobs {
 
 function Assert-MonolithChildEnvironment($Vars) {
     foreach ($name in ($script:NeverSet + $script:ParentMarkers)) {
-        if ($Vars.ContainsKey($name)) { throw "The child environment must not contain $name (brief Appendix B)." }
+        if ($Vars.ContainsKey($name)) { throw "The child environment must not contain $name." }
     }
     foreach ($name in @($Vars.Keys)) {
         if ($name -match '^(ANTHROPIC_|VSCODE_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_|CLAUDE_AGENT_SDK_)') {
-            throw "The child environment must not contain $name (brief Appendix B)."
+            throw "The child environment must not contain $name."
         }
     }
     if ((Get-MapValue $Vars 'TERM_PROGRAM') -cne 'Monolith') {
-        throw 'TERM_PROGRAM must be Monolith (brief 3.3).'
+        throw 'TERM_PROGRAM must be Monolith.'
     }
 }
 
@@ -401,7 +400,7 @@ function Write-ProviderVariableNotice([string[]]$Removed) {
 
 function Test-ClaudeLauncher([string]$Exe) {
     # True when $Exe is not the real native claude.exe: not an .exe, an app execution
-    # alias (reparse point, WindowsApps), a small launcher, or a scoop/bun shim (brief 6.5, A.12).
+    # alias (reparse point, WindowsApps), a small launcher, or a scoop/bun shim.
     if ([IO.Path]::GetExtension($Exe) -ine '.exe') { return $true }
     $item = Get-Item -LiteralPath $Exe -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $true }
@@ -476,7 +475,7 @@ function Resolve-DevFakeClaudeExe {
     # named fake-claude.exe directly in <repo>\target\debug or \release (or the same under
     # CARGO_TARGET_DIR), reached without symbolic links or junctions, hard-linked only
     # inside that target folder (cargo links it to deps\), and smaller than any real
-    # claude.exe. A real claude install or a launcher never passes (brief 10.1).
+    # claude.exe. A real claude install or a launcher never passes.
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Path,
         [Parameter(Mandatory = $true)][string]$BaseDirectory
@@ -725,13 +724,13 @@ function Test-PathInside([string]$Child, [string]$Parent) {
 }
 
 function Assert-ScratchWorkingDirectory([string]$Path) {
-    # Brief 10.1: real claude runs only in throwaway folders under
+    # Real claude runs only in throwaway folders under
     # %LOCALAPPDATA%\Monolith-dev\scratch, reached without junctions or symlinks.
     $devRoot = Get-MonolithDevRoot
     $scratch = Join-Path $devRoot 'scratch'
     $full = [IO.Path]::GetFullPath($Path)
     if (-not (Test-PathInside $full $scratch)) {
-        throw "Refusing to run claude in '$full': use a throwaway folder under $scratch (brief 10.1)."
+        throw "Refusing to run claude in '$full': use a throwaway folder under $scratch."
     }
     $dir = $full
     while ($dir) {
@@ -749,7 +748,7 @@ function Assert-ScratchWorkingDirectory([string]$Path) {
 }
 
 function Get-ClaudeInstallCandidates($Environment) {
-    # Brief A.12 detection: PATH order (real claude.exe files; npm claude.cmd shims are
+    # Detection: PATH order (real claude.exe files; npm claude.cmd shims are
     # mapped to the package's claude.exe), then the native install. Never returns shims.
     $result = New-Object 'System.Collections.Generic.List[string]'
     $seen = @{}
@@ -800,10 +799,10 @@ function Select-ClaudeExecutable {
     foreach ($exe in $candidates) {
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "File not found: $exe" }
         if ([IO.Path]::GetExtension($exe) -ine '.exe') {
-            throw "Refusing to launch '$exe': start the real claude.exe, not a shim (brief 6.5)."
+            throw "Refusing to launch '$exe': start the real claude.exe, not a shim."
         }
         if (Test-ClaudeLauncher $exe) {
-            if ($explicit) { throw "Refusing to launch '$exe': it is a launcher shim, not the real claude.exe (brief 6.5)." }
+            if ($explicit) { throw "Refusing to launch '$exe': it is a launcher shim, not the real claude.exe." }
             $report.Add(('{0} (launcher shim, skipped)' -f $exe))
             continue
         }
@@ -820,14 +819,14 @@ function Select-ClaudeExecutable {
         $below.Add($entry)
     }
     if ($AllowBelowGate -and $below.Count -gt 0) { return $below[0] }
-    throw ('No claude.exe at or above {0}. Found: {1}. Update Claude Code first (brief A.12).' -f $script:GateVersion, ($report -join '; '))
+    throw ('No claude.exe at or above {0}. Found: {1}. Update Claude Code first.' -f $script:GateVersion, ($report -join '; '))
 }
 
 function Get-ClaudeInvocationKind([string[]]$Arguments) {
     # 'info' (--version, or [subcommand ...] --help), 'subcommand' (an allowlisted
     # read-only or dev-profile maintenance subcommand), 'refused' (sign-in, install,
     # update, session-hosting or cloud subcommands: those run only by the user or through
-    # a harness, brief 0.3/0.4), or 'session'.
+    # a harness), or 'session'.
     $a = @($Arguments)
     if ($a.Count -eq 1 -and @('--version', '-v') -ccontains $a[0]) { return 'info' }
     if ($a.Count -ge 1 -and @('--help', '-h') -ccontains $a[$a.Count - 1]) {
@@ -932,7 +931,7 @@ function Split-SettingsArgument([string[]]$Arguments, [string]$BaseDirectory) {
 }
 
 function New-DevSettingsGuardJson([string]$UserSettingsJson) {
-    # Appendix B.5 and A.1 for dev sessions: inline --settings JSON that pins retention
+    # Appendix B.5 for dev sessions: inline --settings JSON that pins retention
     # and blanks provider variables, merged over any --settings the caller passed. Inline
     # (not a file) because background sessions re-read --settings when the supervisor
     # restarts them. The caller's env block passes the same allowlist as NAME=VALUE
@@ -941,7 +940,7 @@ function New-DevSettingsGuardJson([string]$UserSettingsJson) {
     $settings = if ($UserSettingsJson) { ConvertFrom-JsonToDictionary $UserSettingsJson } else { @{} }
     foreach ($key in @($settings.Keys)) {
         foreach ($forbidden in $script:ForbiddenSettingsKeys) {
-            if ([string]$key -ieq $forbidden) { throw "Refusing --settings with '$key' (credential, login or dialog-answering key; brief 3.2, 3.4, 5.3)." }
+            if ([string]$key -ieq $forbidden) { throw "Refusing --settings with '$key' (credential, login or dialog-answering key)." }
         }
     }
     $permKey = @($settings.Keys | Where-Object { [string]$_ -ieq 'permissions' })
@@ -949,8 +948,8 @@ function New-DevSettingsGuardJson([string]$UserSettingsJson) {
         $perms = $settings[$pk]
         if ($perms -is [System.Collections.IDictionary]) {
             foreach ($key in @($perms.Keys)) {
-                if ($script:ForbiddenPermissionKeys -contains [string]$key) { throw "Refusing --settings with permissions.$key (brief 3.4, 3.7)." }
-                if ([string]$key -ieq 'defaultMode' -and [string]$perms[$key] -ieq 'bypassPermissions') { throw 'Refusing --settings with permissions.defaultMode bypassPermissions (brief 3.7).' }
+                if ($script:ForbiddenPermissionKeys -contains [string]$key) { throw "Refusing --settings with permissions.$key." }
+                if ([string]$key -ieq 'defaultMode' -and [string]$perms[$key] -ieq 'bypassPermissions') { throw 'Refusing --settings with permissions.defaultMode bypassPermissions.' }
             }
         }
     }
@@ -979,7 +978,7 @@ function New-DevSettingsGuardJson([string]$UserSettingsJson) {
 
 function Assert-NoProjectSettings([string]$WorkingDirectory) {
     # Scratch folders must not carry their own Claude Code settings: they could switch
-    # billing or endpoints around the guard (brief 4.4, Appendix B.5).
+    # billing or endpoints around the guard (Appendix B.5).
     foreach ($name in @('settings.json', 'settings.local.json')) {
         if (Test-Path -LiteralPath (Join-Path (Join-Path $WorkingDirectory '.claude') $name)) {
             throw "Refusing to run claude in '$WorkingDirectory': it contains .claude\$name."
@@ -995,7 +994,7 @@ function Test-BareFlag([string[]]$Arguments) {
 }
 
 function Assert-DevProfileSignedIn {
-    # Brief 5.3 / Appendix B.6 for dev sessions: `claude auth status` with the exact
+    # Appendix B.6 for dev sessions: `claude auth status` with the exact
     # child environment must report a claude.ai login in this profile's config folder.
     # Only authMethod and configDirectory are read; nothing from the output is printed.
     param([string]$Exe, $Environment, $Paths, [string]$WorkingDirectory)
@@ -1007,13 +1006,13 @@ function Assert-DevProfileSignedIn {
     $method = [string](Get-JsonProperty $status 'authMethod')
     $configDir = [string](Get-JsonProperty $status 'configDirectory')
     if ($method -cne 'claude.ai') {
-        throw ("Dev profile '{0}' uses authMethod '{1}', not claude.ai; refusing to start (brief 5.3)." -f $Paths.Id, $method)
+        throw ("Dev profile '{0}' uses authMethod '{1}', not claude.ai; refusing to start." -f $Paths.Id, $method)
     }
     $separators = [char[]]@('\', '/')
     $want = [IO.Path]::GetFullPath($Paths.ConfigDir).TrimEnd($separators)
     $got = if ($configDir) { [IO.Path]::GetFullPath($configDir).TrimEnd($separators) } else { '' }
     if ($got -ine $want) {
-        throw ("claude auth status reports configDirectory '{0}', expected '{1}'; refusing to start (brief 5.3)." -f $got, $want)
+        throw ("claude auth status reports configDirectory '{0}', expected '{1}'; refusing to start." -f $got, $want)
     }
 }
 

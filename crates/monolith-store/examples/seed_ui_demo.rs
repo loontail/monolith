@@ -1,6 +1,6 @@
 //! Development only: fills a throwaway Monolith data root with demo rows so the UI can be
 //! looked at with projects, chats in every state and an open interaction before the
-//! session runtime exists (docs/design/ui-v2.md; scripts/ui-snapshot.mjs). Nothing here is
+//! session runtime exists (scripts/ui-snapshot.mjs). Nothing here is
 //! part of the app: examples are never built into a release.
 //!
 //!   cargo run -p monolith-store --example seed_ui_demo -- <data root> <project folder root>

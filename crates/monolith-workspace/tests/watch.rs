@@ -1,4 +1,4 @@
-//! One watcher per root (spike-ide 21-25): changes arrive at once, later ones at most every
+//! One watcher per root: changes arrive at once, later ones at most every
 //! 100 ms, noise folders and protected names never, git metadata as a flag, large bursts
 //! as folders.
 

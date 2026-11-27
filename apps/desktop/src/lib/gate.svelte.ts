@@ -1,4 +1,4 @@
-// A click that was meant (D5, C4). Dialogs that run something, or ask once more before they do,
+// A click that was meant (hard constraint 4). Dialogs that run something, or ask once more before they do,
 // replace one button by the next in the same place: the second half of a double-click would land
 // on a question nobody read. So such a button takes a click only when it is the user's own
 // (`isTrusted`), a single one, and the button was there for `READ_MS` (a strip over a web page

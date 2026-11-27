@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Monolith's own question before a chat's Bypass (docs/design/redesign/chat.md 2.16; ADR 0011): what
+  // Monolith's own question before a chat's Bypass: what
   // changes, in four lines, each time the opt-in is turned on; Cancel has the focus. "Turn on" is the
   // user's click, after the dialog was on screen for its settle time: the chat's opt-in, then its pick
   // of Bypass. A new chat never has it; any folder may (the user's decision of 2026-11-24).

@@ -1,6 +1,6 @@
-// The problems of the app on screen (docs/design/redesign/shell.md 2.16): what needs the user now in
+// The problems of the app on screen: what needs the user now in
 // the strip over the content, everything else in Settings › About, each with its words and action. A
-// setting that was not saved has its strip only while Settings is closed (accounts-settings.md 5.1).
+// setting that was not saved has its strip only while Settings is closed.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

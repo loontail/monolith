@@ -1,8 +1,8 @@
-// The confirm step in front of every external link (docs/design/redesign/browser.md 2.10): request()
+// The confirm step in front of every external link: request()
 // checks the link and shows the dialog; only confirm() or confirmPane() (a click in that dialog) opens
 // it, in the system browser or in Monolith's own. Whether Monolith's own may show it is asked of the
 // core when the dialog opens (`browser_check`); until it answered, "Open here" waits. What opening it
-// goes on to do (a server's request answered, chat.md 2.18) runs only once it opened; Cancel drops it.
+// goes on to do (a server's request answered) runs only once it opened; Cancel drops it.
 
 import { checkExternalUrl, type LinkRefusal } from '$lib/links';
 import type { Api } from '$lib/ipc/client';

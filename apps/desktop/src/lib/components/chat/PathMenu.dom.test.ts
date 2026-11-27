@@ -1,5 +1,5 @@
-// The path menu of a chat (docs/design/redesign/chat.md 2.8) in a DOM: Add to message puts an `@path`
-// in the chat's draft and sends nothing; an archived chat takes no message (2.15), so its menu does
+// The path menu of a chat in a DOM: Add to message puts an `@path`
+// in the chat's draft and sends nothing; an archived chat takes no message, so its menu does
 // not offer it.
 
 import { afterEach, describe, expect, it } from 'vitest';

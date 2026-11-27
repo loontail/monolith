@@ -1,4 +1,4 @@
-// A chat that goes on in another account (docs/design/redesign/accounts-settings.md 6.6): the move,
+// A chat that goes on in another account: the move,
 // its undo, and the hand-off of a summary to a new chat. The conversation shows each where it
 // happened.
 

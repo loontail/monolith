@@ -1,4 +1,4 @@
-//! W3-01c's Accept lines that need the runtime (docs/design/activity.md): a Workflow run
+//! Workflows, the schedule and the checklist end to end: a Workflow run
 //! appears and its approval card answers only on a click, it runs in the background and
 //! ends (or stops on its own Stop); a session cron appears in the schedule; Claude's
 //! checklist fills from the task tools while the setting "Checklist" is on (the `--settings`

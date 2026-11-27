@@ -1,4 +1,4 @@
-//! Hand-off (docs/design/redesign/accounts-settings.md 2.11, 6.7; ADR 0033): a new chat in another
+//! Hand-off: a new chat in another
 //! account whose first message is a summary of this one, which the user reads, edits and sends.
 //! Nothing of the source's conversation goes to the other account but what the user sends; the
 //! source stays as it is and can go on.
@@ -7,7 +7,7 @@
 //!   events (and its branch history) without any model call: the goal, what is done, what is next,
 //!   and the branch. No tool output, thinking, attachment or path outside the project is in it.
 //! - `session_start(…, handoffFrom)`: the new chat in the same project and worktree, under the
-//!   organization gate (A5); the source gets the `handedOff` divider, which opens the new chat, and
+//!   organization gate; the source gets the `handedOff` divider, which opens the new chat, and
 //!   the new chat's lineage names the source without any of its events.
 
 use std::path::{Component, Path};
@@ -187,7 +187,7 @@ impl Facts {
         facts
     }
 
-    /// The summary (6.7): one paragraph "Goal: … Done: … Next: …" of at most 1,800 characters,
+    /// The summary: one paragraph "Goal: … Done: … Next: …" of at most 1,800 characters,
     /// then the branch. `title`: the chat's title when the user named it.
     pub(crate) fn summary(&self, title: Option<&str>, branch: Option<&str>) -> String {
         let mut parts: Vec<String> = Vec::new();
@@ -258,7 +258,7 @@ fn renamed(events: &[Event]) -> bool {
     events.iter().any(|e| e.kind == EventKind::Other("chatRenamed".into()) && e.payload["source"] == "user")
 }
 
-/// The hand-off's checks before its dialog opens and when it starts (6.7): the organization gate,
+/// The hand-off's checks before its dialog opens and when it starts: the organization gate,
 /// the target's sign-in and program, the folder's trust. Blocking.
 pub(crate) fn check_handoff(rt: &Runtime, source: &Session, target: &Profile) -> Result<(), CommandError> {
     let from = get_profile(rt, &source.profile_id)?;

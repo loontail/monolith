@@ -1,4 +1,4 @@
-// Scenes of the language servers in the editor (docs/design/redesign/files-editor.md 2.7, 2.15, FE-4),
+// Scenes of the language servers in the editor,
 // in Black and in Fog (`-light`), over the dev mocks' world `ref`, where a host in memory runs Rust's
 // server for session.rs: a trusted folder starts it without a question; a server that stops, a folder
 // without trust and a program inside the folder each have their strip; problems and references fill
@@ -61,7 +61,7 @@ export const scenes = {
   ...both("lsp-untrusted-trust", "proj-untrusted", async (page) => {
     await strip("untrusted")(page);
     await page.locator('[data-strip-do="trust"]').click();
-    // The trust dialog says that the servers run the folder's code (files-editor.md 2.15).
+    // The trust dialog says that the servers run the folder's code.
     await page
       .locator("[data-trust-dialog] [data-trust-servers]")
       .waitFor({ timeout: 5000 });

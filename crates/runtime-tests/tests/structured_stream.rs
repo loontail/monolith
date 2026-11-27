@@ -12,8 +12,8 @@ use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tools_subagents_and_todos_are_mapped_and_nested() {
-    // TodoWrite: 2.1.330 offers no todo tools on Opus 5.5 by default (its Task* tools come
-    // with W2-10), so the fake's earlier tool list keeps the TodoWrite mapping covered.
+    // TodoWrite: 2.1.330 offers no todo tools on Opus 5.5 by default (it has Task* tools
+    // instead), so the fake's earlier tool list keeps the TodoWrite mapping covered.
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LEGACY", "tools")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
@@ -85,7 +85,7 @@ async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking()
 }
 
 // ---------------------------------------------------------------------------------------
-// W2-04: what the stream maps to (E11, P9, P12, P13, STATUS "partial text", G13, §8.2)
+// What the stream maps to
 // ---------------------------------------------------------------------------------------
 
 fn of_kind<'a>(rec: &'a Recorder, from: usize, kind: &EventKind) -> Vec<&'a monolith_core::Event> {
@@ -296,7 +296,7 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// F1: a user still on 2.1.330 (the gate admits it) gets no notice without a record, and
+/// A user still on 2.1.330 (the gate admits it) gets no notice without a record, and
 /// their update to the verified 2.1.331 moves the record without one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_older_admitted_cli_and_its_update_to_the_verified_one_give_no_notice() {
@@ -327,9 +327,9 @@ async fn an_older_admitted_cli_and_its_update_to_the_verified_one_give_no_notice
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// W2-05: what Claude Code denies without asking reaches the chat as its own stored event
+/// What Claude Code denies without asking reaches the chat as its own stored event
 /// (auto mode's classifier, a deny rule), the call's row fails, the classifier-charges
-/// notice carries its code, and the 2.1.330 tools have kinds of their own (E10).
+/// notice carries its code, and the 2.1.330 tools have kinds of their own.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn denials_without_a_card_the_classifier_notice_and_named_tools() {
     let h = Harness::new(Options::default()).await;

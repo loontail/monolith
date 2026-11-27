@@ -1,5 +1,5 @@
-// Settings › Browser and Settings › Browser profiles in a DOM (docs/design/redesign/browser.md 0.1,
-// 2.11): what each row says, what a click changes and what it does not, what could not be done said
+// Settings › Browser and Settings › Browser profiles in a DOM:
+// what each row says, what a click changes and what it does not, what could not be done said
 // under its row, and every state of a card.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

@@ -21,7 +21,7 @@ impl Chat {
                 "tool_use",
                 1,
             )?;
-            // V1 (b1-main:217): no suggestions; the host changes the mode itself.
+            // 2.1.331 (b1-main:217): no suggestions; the host changes the mode itself.
             let suggestions = if self.legacy.permission {
                 json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }])
             } else {

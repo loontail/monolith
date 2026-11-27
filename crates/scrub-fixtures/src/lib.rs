@@ -1,5 +1,5 @@
 //! Sanitizes recorded payloads (hook bodies, stream-json lines, OTLP dumps, ANSI
-//! captures) before they are committed as fixtures (docs/brief.md 12.5).
+//! captures) before they are committed as fixtures.
 //!
 //! Order of work: secrets first, then the recording machine's own user and host names in
 //! every spelling Claude Code produces (raw, sanitized project-folder form, percent- and

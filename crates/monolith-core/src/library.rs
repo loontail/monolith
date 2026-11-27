@@ -1,4 +1,4 @@
-//! The extension library of an account (W4-06; docs/design/extensions.md "Library"): what
+//! The extension library of an account: what
 //! the account has (its plugins, marketplaces and extension files, each with its source)
 //! and the changes the user asks for, which run the CLI's own commands on a click.
 //!
@@ -129,8 +129,7 @@ pub enum MarketplaceTier {
     ThirdParty,
 }
 
-/// The vendor's GitHub organization the official and community names are accepted from
-/// (extensions research §1.3).
+/// The vendor's GitHub organization the official and community names are accepted from.
 pub const VENDOR_ORG: &str = "anthropics";
 /// The official marketplace's source, offered once per account (it is auto-added only by
 /// an interactive terminal session, so Monolith accounts lack it).
@@ -352,7 +351,7 @@ pub struct LibraryOutcome {
     pub at: Timestamp,
 }
 
-/// Exactly what a click will run, shown before it does (D5).
+/// Exactly what a click will run, shown before it does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fail when tracked or staged files contain personal data (docs/brief.md 12.5).
+    Fail when tracked or staged files contain personal data.
 
 .DESCRIPTION
     Without -Staged: checks the working-tree content of every tracked file.

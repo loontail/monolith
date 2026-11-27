@@ -1,5 +1,5 @@
 //! Hosting a language server: a pipe child in a kill-on-close job, two threads that move
-//! framed messages, and stderr kept in memory (ADR 0014; docs/design/lsp.md).
+//! framed messages, and stderr kept in memory.
 //!
 //! - The child starts through `monolith_pty::process::PipeConfig`: an absolute program, a
 //!   complete explicit environment ([`crate::launch::server_env`]), its own job (the server and
@@ -30,7 +30,7 @@ use serde::Serialize;
 
 use crate::launch::ServerLaunch;
 
-/// A message's cap in either direction (16 MiB; to calibrate in W4-10).
+/// A message's cap in either direction (16 MiB; to calibrate).
 pub const MAX_MESSAGE: usize = 16 << 20;
 /// Messages waiting for the writer.
 pub const QUEUE: usize = 256;

@@ -1,4 +1,4 @@
-// What an account's sign-in is, as Settings says it (docs/design/redesign/accounts-settings.md 2.5).
+// What an account's sign-in is, as Settings says it.
 // Pure; from the core's view of the account alone.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -6,7 +6,7 @@ import type { ProfileView } from '$lib/runtime/types';
 import { date } from './when';
 
 const DAY = 24 * 60 * 60 * 1000;
-/** A login can end up to this long before the date the CLI reports (B2 CLN-13). */
+/** A login can end up to this long before the date the CLI reports. */
 export const EARLY_MS = 3 * DAY;
 /** The date is pointed out this long before it. */
 export const WARN_MS = 10 * DAY;

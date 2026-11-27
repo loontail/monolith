@@ -1,4 +1,4 @@
-// Hard constraint 5 (accounts are identities, not capacity; accounts-settings.md 5.6 R1-R5): the
+// Hard constraint 5 (accounts are identities, not capacity): the
 // limit line, refusals, notices, toasts and the Inbox name no account but their own and offer no
 // account action (R1); nothing outside the account menu and Settings acts on an account (R2); the
 // menu's order and what it offers do not follow limits (R3); only a chat that started writes the
@@ -73,7 +73,7 @@ describe('R1: refusals and limit notices offer no account', () => {
         });
         expect(markup, code).not.toMatch(ACCOUNT_ACTIONS);
         expect(markup, code).not.toMatch(OTHER_ACCOUNTS);
-        // One line, at most one action (chat.md 2.7).
+        // One line, at most one action.
         expect(buttons(markup).length, code).toBeLessThanOrEqual(1);
         for (const b of buttons(markup))
           expect(
@@ -84,7 +84,7 @@ describe('R1: refusals and limit notices offer no account', () => {
               'How to update',
               // The cap stops idle chats of the same account only.
               'Stop idle chats',
-              // W2-10: a chat held by its background work stops itself, nothing else.
+              // A chat held by its background work stops itself, nothing else.
               'Stop it',
               'New chat',
             ],
@@ -114,7 +114,7 @@ describe('R1: refusals and limit notices offer no account', () => {
     expect(usage).toContain('Tokens by model');
     expect(usage).not.toMatch(ACCOUNT_ACTIONS);
     expect(usage).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
-    // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
+    // Plan limits live at the account; the panel's one button compacts this chat.
     expect(usage.split('<button').length - 1).toBe(1);
     expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
     const failure = {
@@ -221,7 +221,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
     ]);
     expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/NewChat.svelte']);
-    // The chat's menu names no account and continues nowhere else (chat.md 2.3).
+    // The chat's menu names no account and continues nowhere else.
     expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
     expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);
     // Signing in again is that account's own, from where it says so.
@@ -235,7 +235,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
     ]);
     // A move and a hand-off happen only in their dialogs, on their buttons; the account menu opens
     // the move's, and the summary is offered where the CLI no longer has the conversation (a removed
-    // account's chat, the dialog's refusal, the chat's line) or did not take the move (plan R11).
+    // account's chat, the dialog's refusal, the chat's line) or did not take the move.
     // Undo is the divider's.
     expect(uses(/continuing\.confirm\(/u)).toEqual(['components/accounts/ContinueDialog.svelte']);
     expect(uses(/continuing\.startHandOff\(/u)).toEqual(['components/accounts/HandOffDialog.svelte']);

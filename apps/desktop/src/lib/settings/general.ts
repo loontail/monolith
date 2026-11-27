@@ -1,6 +1,6 @@
-// The rows of General that are settings and nothing else (docs/design/redesign/accounts-settings.md
-// 2.2): the groups "Notify when", "Chats" and "Git", in their order. A row is here once its effect
-// is: Pull is what the Git area's Pull does (git.md 6.4), Fetch in the background its fetcher (6.14).
+// The rows of General that are settings and nothing else: the groups "Notify when", "Chats" and
+// "Git", in their order. A row is here once its effect is: Pull is what the Git area's Pull does,
+// Fetch in the background its fetcher.
 
 import type { SettingKey } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';

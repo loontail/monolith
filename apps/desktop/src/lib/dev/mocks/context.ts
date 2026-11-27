@@ -1,4 +1,4 @@
-// DEV ONLY. What a chat loaded and what the Context panel asks for (context-tools.md): m1's init
+// DEV ONLY. What a chat loaded and what the Context panel asks for: m1's init
 // lists (plugins, one with a load error, skills, agents), the `initialize` catalog, MCP servers in
 // several states, the settings files' hooks, hook runs; with `ref`, the chat "Clamp terminal
 // resize" as the approved pictures show it. An open panel's reads answer with `mcpStatusChanged`;
@@ -706,7 +706,7 @@ export const context: MockArea = {
       ...REF_PLUGINS,
       mcpServers: refServers(st).map((r) => ({ name: r.name, status: r.status, source: r.source })),
     });
-    // The launch's reads (6.2) and its SessionStart hook, right after init.
+    // The launch's reads and its SessionStart hook, right after init.
     insertAfter(done, 'vendorSessionStarted', [
       ['hookRun', hook('SessionStart', 'SessionStart:startup', 'success', 0, 120)],
       ['contextUsageReported', refBreakdown()],
@@ -715,7 +715,7 @@ export const context: MockArea = {
   },
   runtime: (world) => ({
     extensions: {
-      // D1: one read on open, focus, a turn's end; follow-ups every 5 s while a server is pending.
+      // One read on open, focus, a turn's end; follow-ups every 5 s while a server is pending.
       view: async (sessionId, opened) => {
         const s = world.sessions.get(sessionId);
         if (!s?.running || !enabled(world)) return ok({ asked: false, nextInMs: null });
@@ -808,7 +808,7 @@ export const context: MockArea = {
       signIn: async (sessionId, server, ownSetupConfirmed, onEvent) => {
         const s = world.sessions.get(sessionId);
         if (!s?.running) return fail('notRunning', 'no process runs');
-        // As in the core: the adopted default login asks once more (D5).
+        // As in the core: the adopted default login asks once more.
         if (world.flags.has('ext-own-setup') && !ownSetupConfirmed)
           return fail('ownSetupConfirm', 'this changes your own Claude Code setup; confirm it first');
         let live = true;

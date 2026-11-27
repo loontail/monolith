@@ -1,5 +1,5 @@
 // Through the session store: the chat's plan document keeps every plan after its answer and
-// after a reload, each by its card and its call (chat.md 2.18), and the chat's Folders follow the
+// after a reload, each by its card and its call, and the chat's Folders follow the
 // runtime's `foldersChanged` and the user's removal.
 import { describe, expect, it, vi } from 'vitest';
 import { recordOf } from '$lib/chat/records';
@@ -76,7 +76,7 @@ const hooks = () => ({
   projectOf: vi.fn(() => 'p1'),
 });
 
-describe('the plan document (chat.md 2.18)', () => {
+describe('the plan document', () => {
   const events = [
     ev(
       'toolCallStarted',
@@ -166,7 +166,7 @@ describe('the plan document (chat.md 2.18)', () => {
   });
 });
 
-describe('what was answered (chat.md 2.19, 6.1)', () => {
+describe('what was answered', () => {
   it('stands in the transcript after a restart, the user’s own words as typed', async () => {
     const question = questionCard('s1', 1);
     const answer = {
@@ -230,7 +230,7 @@ describe('what was answered (chat.md 2.19, 6.1)', () => {
   });
 });
 
-describe('the chat’s Folders (B10)', () => {
+describe('the chat’s Folders', () => {
   it('follow foldersChanged and the user’s removal', async () => {
     const { rt, emit, removeFolder } = runtime([]);
     const store = new SessionsStore(

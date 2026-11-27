@@ -1,4 +1,4 @@
-// Scenes of the AI accounts (docs/design/redesign/accounts-settings.md 2.5, 2.6, 2.10, 2.14): their
+// Scenes of the AI accounts: their
 // page in Settings, linking one, signing in again, the questions before signing out and removing, the
 // chip of a chat and of New chat with its menu, as the reference draws them, and every state of them.
 

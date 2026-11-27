@@ -1,4 +1,4 @@
-// What stands left of the text (files-editor.md 2.8): the numbers, and in the gap before the text the
+// What stands left of the text: the numbers, and in the gap before the text the
 // fold arrows, which show while the pointer is over the gutter and stay on folded lines. Lint marks
 // come with a language server (lsp/features.ts) and stand left of the numbers.
 

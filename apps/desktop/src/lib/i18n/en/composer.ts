@@ -1,5 +1,4 @@
-// English UI strings for the composer (docs/design/redesign/chat.md 2.9 to 2.12) and its model,
-// permission and effort menus.
+// English UI strings for the composer and its model, permission and effort menus.
 
 import { area } from './area';
 

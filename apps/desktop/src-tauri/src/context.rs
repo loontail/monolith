@@ -1,4 +1,4 @@
-//! The files behind a chat's Context panel (docs/design/redesign/context-tools.md 6.5, 6.6): what
+//! The files behind a chat's Context panel: what
 //! they say about its hooks, skills, servers and plugins (`session_context_files`, reads only), and
 //! opening one that Claude Code reported as loaded (`context_open_file`).
 

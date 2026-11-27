@@ -1,5 +1,5 @@
 // The projects' servers are read at once and every 2 s while a blank tab is on screen, and never after
-// it is stopped (browser.md 2.2, 6.5).
+// it is stopped.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

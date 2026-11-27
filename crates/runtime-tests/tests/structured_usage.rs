@@ -1,7 +1,7 @@
-//! W3-05 end to end against fake-claude: the context's figures come from the turns
-//! (no request); an open view's reads (decision D1 (a), ADR 0009) are bounded, counted on
+//! End to end against fake-claude: the context's figures come from the turns
+//! (no request); an open view's reads are bounded, counted on
 //! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out on the user's
-//! click, and for an account view at most once a minute (AS-2); the plan's rate limits; the
+//! click, and for an account view at most once a minute; the plan's rate limits; the
 //! `/context` and `/usage` reports.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -244,7 +244,7 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
     let weekly = limits.iter().find(|l| l["rateLimitType"] == "seven_day" && l["status"] == "allowed_warning").unwrap();
     assert_eq!(weekly["utilization"], 0.91);
     assert!(weekly["resetsAt"].as_i64().unwrap() > 1_700_000_000_000, "milliseconds");
-    // F4: the five-hour window's use comes in `unifiedWindows`, in every event.
+    // The five-hour window's use comes in `unifiedWindows`, in every event.
     assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"] == 0.34));
     let windows: Vec<&str> =
         weekly["windows"].as_array().unwrap().iter().map(|w| w["window"].as_str().unwrap()).collect();
@@ -344,7 +344,7 @@ async fn a_refused_context_read_is_reported_and_only_try_again_asks_once_more() 
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// "Check" at an account none of whose chats runs (accounts-settings.md 6.5): a process of its own
+/// "Check" at an account none of whose chats runs: a process of its own
 /// in the account's folder asks `get_usage` once and ends; no message is written and nothing of a
 /// project runs. Signed out, it is refused before anything starts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

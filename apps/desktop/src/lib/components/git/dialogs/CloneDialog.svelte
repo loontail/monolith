@@ -1,7 +1,7 @@
 <script lang="ts">
-  // "Clone into this folder" (docs/design/redesign/git.md 2.9, 6.12): the folder itself while it is empty,
+  // "Clone into this folder": the folder itself while it is empty,
   // else a new one in it, called as the repository. Its button shows the Git profile the core gives a
-  // clone of the address typed (git-profiles.md 6.6) until another is picked.
+  // clone of the address typed until another is picked.
   import { Button, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';

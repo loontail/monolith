@@ -1,4 +1,4 @@
-// DEV ONLY. What was written in the chats, for Search (docs/design/redesign/shell.md 2.9): the prompts
+// DEV ONLY. What was written in the chats, for Search: the prompts
 // and the answers of the mock histories, found by the starts of their words, as the core's index does.
 
 import type { ChatHit } from '$lib/ipc/client';

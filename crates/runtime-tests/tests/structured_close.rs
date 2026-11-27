@@ -1,8 +1,8 @@
-//! The shared close predicate `may_close` and what closes a chat's process with it (W2-03,
-//! docs/design/chat-structured.md §1): "Stop idle chats of <account>" when the profile cap
-//! refuses a launch (BT-10, the click part), the chats that are never closable (an open
-//! card, a pending control request, background work, an ambient watcher, a wakeup), and
-//! app exit (BT-15). fake-claude in `-p` stream-json mode on pipes, the real locks.
+//! The shared close predicate `may_close` and what closes a chat's process with it: "Stop idle
+//! chats of <account>" when the profile cap refuses a launch (the click part), the chats that
+//! are never closable (an open card, a pending control request, background work, an ambient
+//! watcher, a wakeup), and app exit. fake-claude in `-p` stream-json mode on pipes, the real
+//! locks.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -123,7 +123,7 @@ async fn busy_chats_are_never_closable_and_not_idle_closed() {
                 let set = rec.seen[from..].iter().rfind(|e| e.kind == EventKind::BackgroundTasksChanged).unwrap();
                 assert_eq!(set.payload["tasks"].as_array().unwrap().len(), 0, "the event lists no ambient task");
             }
-            _ => assert_eq!((facts.scheduled, facts.schedule_unknown), (1, false), "the wakeup is pending (W2-10)"),
+            _ => assert_eq!((facts.scheduled, facts.schedule_unknown), (1, false), "the wakeup is pending"),
         }
         assert!(!chat.close_idle(&by).await, "{what}: never closed");
         assert!(chat.is_running(), "{what}: not idle-closed past the idle ceiling");
@@ -199,9 +199,9 @@ async fn app_exit_ends_three_live_chats_within_3_s_without_a_job_kill() {
     assert_eq!(h.log_events("stdin").len(), stdin, "nothing written");
 }
 
-/// F19 (V1 Part D): a process whose input closed may live on for as long as a background
+/// A process whose input closed may live on for as long as a background
 /// shell runs. The idle ceiling, "Stop idle chats" and eviction end it through the job after
-/// the grace, and the exit counts as theirs. Closing the input writes nothing (C4).
+/// the grace, and the exit counts as theirs. Closing the input writes nothing (hard constraint 4).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_process_that_outlives_its_closed_input_ends_through_the_job() {
     let options = Options {
@@ -242,8 +242,8 @@ async fn a_process_that_outlives_its_closed_input_ends_through_the_job() {
     assert_eq!(h.log_events("stdin").len(), stdin);
 }
 
-/// F19: Stop and quit with a running background shell. The CLI stays up, silent, after its
-/// input ends (V1, d2-stdin-closed); the job ends it and every chat's wait is one grace.
+/// Stop and quit with a running background shell. The CLI stays up, silent, after its
+/// input ends; the job ends it and every chat's wait is one grace.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stop_and_quit_never_wait_for_a_background_shell() {
     let h = Harness::new(Options { stop_grace: Some(Duration::from_millis(1500)), ..Options::default() }).await;

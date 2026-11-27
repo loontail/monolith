@@ -1,4 +1,4 @@
-//! No paths or file contents in logs (brief §9.2, §9.4, §9.5; ide I15): every operation of
+//! No paths or file contents in logs: every operation of
 //! the service runs, allowed and denied, with a capturing subscriber at TRACE for every
 //! target, and the capture may not hold a path, a file name, a byte of content or a token.
 //! Its own test binary, so the global subscriber sees the watcher threads too.
@@ -89,7 +89,7 @@ fn no_path_name_content_or_token_is_logged() {
         scope: "x".into(),
         read_only: false,
     });
-    // W3-14's writes, allowed and refused (nothing here reaches the Recycle Bin).
+    // Writes, allowed and refused (nothing here reaches the Recycle Bin).
     let read = c.ws.read_text(r, &file, None).unwrap();
     let enc = SaveEncoding { encoding: read.meta.encoding.clone(), bom: read.meta.bom };
     let _ = c.ws.access(r, &file);
@@ -117,7 +117,7 @@ fn no_path_name_content_or_token_is_logged() {
     let _ = c.ws.copy(r, &file, ".claude.json");
     let _ = c.ws.trash(r, &[".mcp.json".into(), format!("{name}-out/secret.txt")], 0);
     let _ = c.ws.trash(r, &["sub".into()], 0);
-    // W4-05's quick open, search and replace, allowed and refused.
+    // Quick open, search and replace, allowed and refused.
     let _ = c.ws.quick_open(r, name, 10, true);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let opts = SearchOptions { pattern: SECRET.into(), include_ignored: true, ..Default::default() };
@@ -168,7 +168,7 @@ fn no_path_name_content_or_token_is_logged() {
     let _ = c.ws.replace_undo(u64::MAX);
     let _ = monolith_workspace::search::replace_in_text(&opts, &with, true, &format!("{SECRET}\n"), &[1]);
     let _ = monolith_workspace::search::replace_in_text(&opts, &with, false, "nothing\n", &[1]);
-    // W5-05's previews, readable and broken.
+    // Previews, readable and broken.
     for (ext, body) in [
         ("ipynb", format!(r#"{{"cells":[{{"cell_type":"code","source":"{SECRET}"}}]}}"#)),
         ("yaml", format!("{SECRET}: 1\n")),

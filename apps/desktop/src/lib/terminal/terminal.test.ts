@@ -31,7 +31,7 @@ const keymap = new KeymapStore({ read: async () => null, write: async () => true
 const bound = (e: TerminalKeyLike) => keymap.match(e, { terminal: true, modal: false, chat: false }) !== null;
 const action = (e: TerminalKeyLike, selection = false) => terminalKeyAction(e, selection, bound);
 
-describe('terminal keys (brief 8.7)', () => {
+describe('terminal keys', () => {
   it('Ctrl+C copies a selection and otherwise sends ^C', () => {
     expect(action(key({ key: 'c', code: 'KeyC', ctrlKey: true }), true)).toBe('copy');
     expect(action(key({ key: 'c', code: 'KeyC', ctrlKey: true }))).toBe('pty');

@@ -1,8 +1,8 @@
-//! Office files shown as PDF through the user's own LibreOffice (W5-05; ide-program §2.6):
+//! Office files shown as PDF through the user's own LibreOffice:
 //! old formats the previews do not read (DOC, PPT, RTF), and the real page layout of the
 //! others. Nothing is bundled.
 //!
-//! - **Only on a click.** `office_convert` is called by a button and by nothing else (C4);
+//! - **Only on a click.** `office_convert` is called by a button and by nothing else (hard constraint 4);
 //!   `office_status` looks for the program's file and starts nothing.
 //! - **A copy.** The guard reads the file; LibreOffice gets a copy named `document.<ext>` in a
 //!   folder of its own under the temp folder, so no text of the file's name or path reaches a
@@ -13,7 +13,7 @@
 //!   picture.
 //! - **Bounded.** One conversion at a time, 90 seconds, in a kill-on-close job, with the user's
 //!   default environment minus Claude's and Monolith's names.
-//! - The PDF becomes a read-only root of its own for the PDF viewer frame (ADR 0022) and is
+//! - The PDF becomes a read-only root of its own for the PDF viewer frame and is
 //!   deleted when the tab closes.
 
 use std::collections::HashMap;

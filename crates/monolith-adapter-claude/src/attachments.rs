@@ -1,4 +1,4 @@
-//! The attachment store (roadmap W2-09; brief §6.4, §9.2, §9.4; ide.md §8.1): the images a
+//! The attachment store: the images a
 //! chat carried (the user's image attachments and the image blocks of tool results), kept
 //! by content hash so history shows them after a restart.
 //!
@@ -6,9 +6,9 @@
 //!   original (exactly one file per hash, at most [`MAX_ORIGINAL_BYTES`]) and
 //!   `...\<session>\thumbs\<sha256>` a thumbnail of at most [`THUMB_MAX_PX`] on its longer
 //!   side (PNG when the image has alpha, else JPEG; a small web image is copied as it is).
-//!   The `attachments` root has the protected DACL (brief §9.4); folders below inherit it.
+//!   The `attachments` root has the protected DACL; folders below inherit it.
 //! - **From bytes only.** Everything stored comes from bytes in the stream or in the
-//!   user's message: never a path, never a URL (brief §9.2). The bytes must sniff as PNG,
+//!   user's message: never a path, never a URL. The bytes must sniff as PNG,
 //!   JPEG, GIF or WebP; anything else is refused. Decoding runs with [`image::Limits`].
 //! - **Hashes.** Lowercase hex SHA-256 of the original bytes; [`is_hash`] refuses
 //!   anything else (path characters included) before a path is built.
@@ -16,7 +16,7 @@
 //!   each new attachment with [`eviction_plan`]: tool-result originals first, then the
 //!   user's originals, then thumbnails, oldest first in each group.
 //! - **Lifetime.** A chat's folder goes with the chat ([`remove_session`]); a profile's
-//!   with the profile ([`remove_profile`]). Nothing purges by age (brief §5.6 as amended).
+//!   with the profile ([`remove_profile`]). Nothing purges by age.
 //!
 //! The stream mapper only hashes ([`NewAttachment`]); the chat stores a batch with [`keep`]
 //! before it publishes the events that reference it, and [`annotate`]s their references.

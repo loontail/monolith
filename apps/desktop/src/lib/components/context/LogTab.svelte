@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Context, Log (context-tools.md 2.6): what happened to what the chat loaded, newest at the
+  // Context, Log: what happened to what the chat loaded, newest at the
   // bottom. It opens at the bottom and follows while it is near it; "Problems" keeps the lines that
   // need a look; Copy writes the shown lines. Long logs draw only the chunks on screen.
   import { Button, CardList, Chips, copied, EmptyState, LogRow } from '$lib/components/ui';

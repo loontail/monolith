@@ -1,4 +1,4 @@
-// Git's marks for the Files tree from the Git area's checkouts (git.md 5.1): the changed files of each
+// Git's marks for the Files tree from the Git area's checkouts: the changed files of each
 // checkout that meets the tree's folder, read and kept fresh while the tree shows them, as the tree's
 // letters, folder dots and ghosts (treeMarks.ts).
 

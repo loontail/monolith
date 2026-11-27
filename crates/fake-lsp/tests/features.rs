@@ -1,6 +1,6 @@
 //! fake-lsp driven through the real host (pipes, job, Content-Length framing, the sink the
 //! desktop's IPC channel implements): every feature the editor's client uses, message order
-//! under a 10 MB `didOpen`, and the lifecycle (W4-10 Accept).
+//! under a 10 MB `didOpen`, and the lifecycle.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

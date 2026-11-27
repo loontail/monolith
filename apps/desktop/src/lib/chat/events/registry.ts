@@ -1,4 +1,4 @@
-// The parser registry of the event contract (W2-00b). Each area file maps the core event
+// The parser registry of the event contract. Each area file maps the core event
 // kinds it reads to a parser; `parserRegistry` joins the areas and refuses a kind that two
 // areas claim. A new kind is one entry in its area's parser map (and its variant in that
 // area's event union).

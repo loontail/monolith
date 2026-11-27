@@ -1,5 +1,5 @@
-// Settings, Projects and Editor and terminal in a DOM (docs/design/redesign/accounts-settings.md 2.7,
-// 2.8): what a page asks of the core, and that nothing changes, is installed or is removed without
+// Settings, Projects and Editor and terminal in a DOM:
+// what a page asks of the core, and that nothing changes, is installed or is removed without
 // the user's click on the control that says so.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';

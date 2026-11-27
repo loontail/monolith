@@ -1,6 +1,6 @@
-// The editor's language (W3-14): from the file name (extension or whole name, as
+// The editor's language: from the file name (extension or whole name, as
 // `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
-// its own chunk. Files with no match open as plain text with indentation (ide-program §2.1).
+// its own chunk. Files with no match open as plain text with indentation.
 
 import { LanguageDescription, LanguageSupport } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';

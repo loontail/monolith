@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { FailedItem } from '$lib/chat/timeline.svelte';
 
-  /** Why a chat takes no message, in the composer's place (docs/design/redesign/chat.md 2.14). */
+  /** Why a chat takes no message, in the composer's place. */
   export type BarKind = 'archived' | 'worktreeRemoved' | 'folderMissing' | 'cannotContinue';
 
   /** What the CLI cannot go on with: its conversation is gone, or a branch was never made of it. */

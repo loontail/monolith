@@ -1,5 +1,5 @@
-//! "Check for updates" (Settings, About; docs/design/redesign/accounts-settings.md 2.9, 6.10; plan
-//! R13). Only a build with a feed address compiled in (`MONOLITH_UPDATE_FEED`) can ask, only on the
+//! "Check for updates" (Settings, About).
+//! Only a build with a feed address compiled in (`MONOLITH_UPDATE_FEED`) can ask, only on the
 //! user's click, and only for the version and the page to download it from: nothing is downloaded
 //! and nothing asks on its own (hard constraint 12).
 //!

@@ -1,4 +1,4 @@
-//! The normalized event envelope (brief 6.3). Every session has an append-only event
+//! The normalized event envelope. Every session has an append-only event
 //! log; UI projections are derived from it, and vendor files are never the app schema.
 
 use serde::{Deserialize, Serialize};
@@ -59,51 +59,46 @@ pub enum EventKind {
     TurnFailed,
     ProcessExited,
     Warning,
-    // -- Reserved for waves 2-3 (roadmap §2.2, W2-00a). Nothing emits these yet but
-    // `TaskEnded` (W2-13); the owning work package documents the payload in its area's
-    // design doc (docs/design/<area>.md) and starts emitting it.
-    /// A background task started (`system/task_started`; W2-10, docs/design/activity.md).
+    /// A background task started (`system/task_started`).
     TaskStarted,
-    /// A background task changed (`system/task_updated`; W2-10).
+    /// A background task changed (`system/task_updated`).
     TaskUpdated,
-    /// A background task ended (`system/task_notification`; emitted since W2-13,
-    /// docs/design/activity.md; W2-10 extends it).
+    /// A background task ended (`system/task_notification`).
     TaskEnded,
-    /// Progress of a background task (`system/task_progress`; W2-10) (*transient*).
+    /// Progress of a background task (`system/task_progress`) (*transient*).
     TaskProgress,
-    /// A tool heartbeat (`tool_progress`; W2-10) (*transient*).
+    /// A tool heartbeat (`tool_progress`) (*transient*).
     ToolProgress,
-    /// The input of a tool call while it streams (W2-04, E3) (*transient*).
+    /// The input of a tool call while it streams (*transient*).
     ToolInputProgress,
-    /// The CLI's session state (`system/session_state_changed`; W2-10).
+    /// The CLI's session state (`system/session_state_changed`).
     SessionStateChanged,
-    /// The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md).
+    /// The MCP servers' status (`mcp_status`).
     McpStatusChanged,
     /// The context window's use and where it goes, the latest kept (`get_context_usage
-    /// {detail:"summary"}` of an open Usage view; W3-05, docs/design/chat-structured.md §14).
+    /// {detail:"summary"}` of an open Usage view).
     ContextUsageReported,
-    /// What the chat loaded: agents, output styles, skills (`initialize`; W3-02a).
+    /// What the chat loaded: agents, output styles, skills (`initialize`).
     SessionCatalogChanged,
-    /// Scheduled work: wakeups and crons (W2-10, docs/design/activity.md).
+    /// Scheduled work: wakeups and crons.
     ScheduleChanged,
-    /// A tool call the CLI denied (today `other` `permissionDenied`; W2-05).
+    /// A tool call the CLI denied (today `other` `permissionDenied`).
     PermissionDenied,
-    /// The managed policy that applies to a chat (W2-12, docs/design/policy.md).
+    /// The managed policy that applies to a chat.
     PolicyViewChanged,
-    /// The CLI's version changed between launches (W3-11).
+    /// The CLI's version changed between launches.
     CliVersionChanged,
-    // -- Added by W2-04 (not reserved by W2-00a).
     /// A `system/init` identical to the process's previous one: the same payload as
     /// `VendorSessionStarted`, which is stored only for a process's first init and when an
-    /// init changes (E11 = protocol.md P8) (*transient*).
+    /// init changes (*transient*).
     SessionInfo,
     /// The CLI sent an API request and waits for its answer (`system/status`
-    /// `requesting`; P26) (*transient*).
+    /// `requesting`) (*transient*).
     Requesting,
     /// A hook of the user's setup ran: what it is and how it ended, never its output
-    /// (`system/hook_response`; CT-2, docs/design/chat-structured.md §2).
+    /// (`system/hook_response`).
     HookRun,
-    /// Why a hook run failed or blocked a call: one line of its own output, masked (CT-2)
+    /// Why a hook run failed or blocked a call: one line of its own output, masked
     /// (*transient*: live channel only, never logged).
     HookProblem,
     Other(String),
@@ -119,8 +114,7 @@ pub enum Persistence {
 }
 
 impl EventKind {
-    /// The persistence of every kind, one row each (docs/design/chat-structured.md §2 and
-    /// the per-area design docs). Transient kinds are the streamed deltas, whose final text
+    /// The persistence of every kind, one row each. Transient kinds are the streamed deltas, whose final text
     /// arrives as `AgentText` / `AgentThinking`, and the live counters and progress frames,
     /// whose totals or outcomes arrive in stored events. A new kind picks its row here.
     pub fn persistence(&self) -> Persistence {

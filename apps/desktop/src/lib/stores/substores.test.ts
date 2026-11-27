@@ -64,7 +64,7 @@ function setup() {
   return { store, hooks, emit: (...batch: SessionEvent[]) => handler(batch) };
 }
 
-describe('session sub-stores (W2-00b)', () => {
+describe('session sub-stores', () => {
   it('composes the five sub-stores behind the old API', () => {
     const { store } = setup();
     expect(store.home).toBeInstanceOf(HomeStore);
@@ -116,7 +116,7 @@ describe('session sub-stores (W2-00b)', () => {
   });
 });
 
-describe('the draft’s account (accounts-settings.md 2.14)', () => {
+describe('the draft’s account', () => {
   it('is picked for its project only, and ends with it or with the chat’s start', () => {
     const { store } = setup();
     const home = store.home;
@@ -137,7 +137,7 @@ describe('the draft’s account (accounts-settings.md 2.14)', () => {
   });
 });
 
-describe('New chat’s draft (chat.md 2.1)', () => {
+describe('New chat’s draft', () => {
   const file = {
     id: 'att-1',
     name: 'frame.png',

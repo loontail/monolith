@@ -1,4 +1,4 @@
-// What the parent reads for a viewer frame (W4-01): whole files in 4 MiB parts, and an HTML
+// What the parent reads for a viewer frame: whole files in 4 MiB parts, and an HTML
 // document's resources inside its own root.
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -86,7 +86,7 @@ describe('reading for the frames', () => {
     expect(reads.map(([p]) => p)).toEqual(['site/img/a.png']);
   });
 
-  it('reads a model’s buffers, materials and textures, and nothing else (W5-04)', async () => {
+  it('reads a model’s buffers, materials and textures, and nothing else', async () => {
     for (const [name, mime] of [
       ['a.bin', 'application/octet-stream'],
       ['scene.MTL', 'text/plain'],

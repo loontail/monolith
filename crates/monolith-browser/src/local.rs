@@ -1,7 +1,7 @@
-//! Local pages (spike-s8 §6; ADR 0003 T41): "Open in browser" for an HTML file of a project.
+//! Local pages: "Open in browser" for an HTML file of a project.
 //!
 //! A local page is served by the engine's own request handler from a [`LocalFiles`] source
-//! (the desktop's is the workspace guard, ADR 0012), never through a folder mapping and never
+//! (the desktop's is the workspace guard), never through a folder mapping and never
 //! as `file:`. It runs scripts, and it is offline:
 //!
 //! - its own random `https://<32 hex>.monolith.test` host per opened folder and run, so nothing
@@ -70,7 +70,7 @@ pub const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), 
     screen-wake-lock=(), local-fonts=()";
 
 /// Runs in every document of the tab before its own scripts, frames included. WebRTC sends
-/// packets past the CSP, the request filter and the resolver (spike-s8 §6).
+/// packets past the CSP, the request filter and the resolver.
 pub const START_SCRIPT: &str = "(() => { for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection', \
     'RTCDataChannel', 'RTCIceTransport', 'WebTransport', 'RTCIceGatherer', 'RTCQuicTransport']) { \
     try { delete globalThis[n]; } catch {} \

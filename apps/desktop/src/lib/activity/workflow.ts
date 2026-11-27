@@ -1,10 +1,9 @@
-// What a Workflow call plans (W3-01c, docs/design/activity.md "Workflows, schedules and the
-// checklist"): its name, its description and its planned phases, read from the call's own
+// What a Workflow call plans: its name, its description and its planned phases, read from the call's own
 // input. A Workflow script must begin with a literal `export const meta = { name,
 // description, phases? }` (Agent SDK `WorkflowInput`; workflows.md "What the saved script
 // looks like"), so the plan is read from that literal only: nothing runs, nothing is
 // guessed. A call by `name` or `scriptPath` carries no script, so its phases are unknown
-// (the card says so). Actual phase progress lives in the CLI's internal run file (W6-03).
+// (the card says so). Actual phase progress lives in the CLI's internal run file.
 
 import type { Value } from '$lib/ipc/client';
 

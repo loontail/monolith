@@ -1,4 +1,4 @@
-//! The user's own FreeCAD for STEP, IGES and BREP (W5-04; roadmap L12, U5). Monolith has no
+//! The user's own FreeCAD for STEP, IGES and BREP. Monolith has no
 //! CAD kernel (OCCT is LGPL), bundles none and converts nothing: it looks for an installed
 //! FreeCAD, read-only, and on the user's click starts it with the file.
 //!

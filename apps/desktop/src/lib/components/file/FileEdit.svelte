@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file's text (files-editor.md 2.8), in the lazily loaded editor chunk: the editor with its find
+  // A file's text, in the lazily loaded editor chunk: the editor with its find
   // bar and its menu, or the two sides of Compare, or a long text line by line. The buffer lives in
   // the open-files store, so hiding the tab keeps the text, the undo history and the scroll position.
   import { untrack } from 'svelte';

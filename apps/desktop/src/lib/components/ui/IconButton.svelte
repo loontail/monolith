@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { tv } from './tv';
 
-  // A button that is an icon (design-system.md 2.10). The 20 px one, a tab's close mark, is pressed
+  // A button that is an icon. The 20 px one, a tab's close mark, is pressed
   // within 24 px.
   export const iconButton = tv({
     base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors disabled:opacity-[0.38] data-why:opacity-[0.38]',

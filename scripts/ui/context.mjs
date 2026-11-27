@@ -2,7 +2,7 @@
 
 import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
-/** What the panel must measure (context-tools.md 2.0): its frame, the tabs, a group's label, a row. */
+/** What the panel must measure: its frame, the tabs, a group's label, a row. */
 const FRAME = {
   panel: { w: 392, h: 856 },
   'panel-header': { h: 46 },
@@ -46,7 +46,7 @@ const filesRead = async (page) => {
 };
 
 export const scenes = {
-  // CT-1, CT-2: the Context panel (context-tools.md 2.0 to 2.6) against the approved pictures, in
+  // The Context panel against the approved pictures, in
   // both themes, and the states the pictures do not show.
   ...ref('ctx', { run: filesRead, sizes: PANEL }),
   ...ref('ctxm', {

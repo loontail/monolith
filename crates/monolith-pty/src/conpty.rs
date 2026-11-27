@@ -1,14 +1,14 @@
-//! Win32 ConPTY host (ported from spikes/pty-probe/src/conpty.rs; ADR 0002).
+//! Win32 ConPTY host.
 //!
 //! - `conpty.dll` is loaded by absolute path with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
 //!   LOAD_LIBRARY_SEARCH_SYSTEM32`, so neither it nor its imports come from the DLL search
-//!   order (ADR 0003 T13). The inbox ConPTY comes from System32's kernel32.dll.
+//!   order. The inbox ConPTY comes from System32's kernel32.dll.
 //! - With the bundled ConPTY, `OpenConsole.exe` must exist next to `conpty.dll` or in its
 //!   `<native arch>\` folder (the two places conpty.dll looks, by `IsWow64Process2`);
 //!   otherwise spawning fails instead of conpty.dll silently falling back to conhost.exe.
 //! - The program is started by absolute path through `lpApplicationName` (no PATH or
 //!   current-directory search) with an explicit, sorted UTF-16 environment block: nothing is
-//!   inherited from this process (brief Appendix B, hard constraint 3).
+//!   inherited from this process (docs/constraints.md Appendix B, hard constraint 3).
 //! - `CreatePseudoConsole` gets no flags: only `PSEUDOCONSOLE_INHERIT_CURSOR` (0x1) means
 //!   the same in both sources, and it makes ConPTY wait for a cursor report at startup.
 //! - The child joins a kill-on-close Job Object atomically at creation

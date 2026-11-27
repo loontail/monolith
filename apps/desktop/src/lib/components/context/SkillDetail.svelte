@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A skill's detail (context-tools.md 2.1, Skills): its state, its file and what its list entry
+  // A skill's detail: its state, its file and what its list entry
   // costs; "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat
   // turned off. A skill goes to the running process at once. The button keeps the focus while the
   // click runs, and the focus goes to the one that takes its place.

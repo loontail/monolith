@@ -1,4 +1,4 @@
-// Dialogs (design-system.md 2.10): the parent closes them, and an action that settles takes one
+// Dialogs: the parent closes them, and an action that settles takes one
 // click of the user.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

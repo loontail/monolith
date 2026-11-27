@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "New chat with a summary" (docs/design/redesign/accounts-settings.md 2.11, 6.7): the summary the
+  // "New chat with a summary": the summary the
   // core built from the chat's stored events, which the user reads and edits; the user's "Start in
   // …" starts a new chat under that account and sends the text as its first message. The source chat
   // stays as it is. Nothing is sent without the click, and a start that failed keeps the text.
@@ -19,7 +19,7 @@
   let block = $derived(continuing.handOffBlock);
   let empty = $derived(continuing.draft.trim() === '');
 
-  /** The amber line of the plans (A6: an unknown plan counts as an organization's here). */
+  /** The amber line of the plans (an unknown plan counts as an organization's here). */
   let planLine = $derived.by(() => {
     if (!from || !to) return null;
     const fromOrg = planKind(from) !== 'personal';

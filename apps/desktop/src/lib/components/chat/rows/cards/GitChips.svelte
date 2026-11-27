@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The git operations a command made (W3-06b, `gitOperation`): a commit with its short hash, a push,
+  // The git operations a command made (`gitOperation`): a commit with its short hash, a push,
   // a branch created or switched, a pull request (its page through the link dialog). Display only: no
   // chip runs anything.
   import { Pressable, Tip } from '$lib/components/ui';

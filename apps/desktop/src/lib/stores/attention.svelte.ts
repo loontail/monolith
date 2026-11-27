@@ -1,4 +1,4 @@
-// Attention (W3-11, AI-4; docs/design/attention.md): when a chat needs the user or finished, a
+// Attention: when a chat needs the user or finished, a
 // Windows notification while the user is elsewhere; what the taskbar count, the tray icon and a
 // quit are told; what a notification click and the tray's Inbox open; a limit that has reset. It
 // reads every chat's live events after the session store's sub-stores (`sessions.observe`); a
@@ -6,8 +6,8 @@
 //
 // - Needs you: a card opened (once per card).
 // - Finished: a turn completed, the chat is not working any more (a queued message keeps it
-//   working), no card waits and no agent, workflow, MCP task or cloud session of it runs
-//   (amendments CLM-52); while one runs it waits for the last one to end. A background command
+//   working), no card waits and no agent, workflow, MCP task or cloud session of it runs;
+//   while one runs it waits for the last one to end. A background command
 //   or a watcher does not hold it back: a chat that started a dev server is finished while the
 //   server runs. It also waits while the CLI says its session is `running`
 //   (`session_state_changed`): after a background agent ends, the CLI runs a turn of its own to
@@ -19,7 +19,7 @@
 // - A limit's reset comes from the core, which says with it whether the UI tells it: a notice with
 //   the same words, exactly when Windows did not.
 // - A click (`activate`) only opens the chat and shows the card, or the Inbox: nothing here can
-//   answer a card or write to a CLI (brief 8.4, C4). Nothing here names or offers an account (C5);
+//   answer a card or write to a CLI (hard constraint 4). Nothing here names or offers an account;
 //   a limit's notice names its own.
 
 import type { ToastTarget } from '$lib/attention/model';

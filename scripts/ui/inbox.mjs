@@ -1,4 +1,4 @@
-// Scenes of the Inbox (docs/design/redesign/agents-inbox.md 2.3, 2.4, 2.8; shell.md 2.7): the page as
+// Scenes of the Inbox: the page as
 // the reference draws it (`inbox`), its states (empty, loading, error), "Stop all" and what it ends,
 // the keys, a row of an agent, and the mark of a chat whose agents work after its turn. The walks fail
 // the run when the Inbox does not do what it must.
@@ -120,8 +120,8 @@ export const scenes = {
       fail('Stop all stands over nothing');
   }),
 
-  // The chats are read again after they did not load (while the window itself loads there is no tab:
-  // shell.md 2.17): both groups say "Loading…" until they come, nothing else spins, and the focus of
+  // The chats are read again after they did not load (while the window itself loads there is no tab):
+  // both groups say "Loading…" until they come, nothing else spins, and the focus of
   // Try again stays in the Inbox, on what the first group says.
   ...both('inbox-loading', 'lists-locked,reread-slow', async (page) => {
     await openInbox(page);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Git tab's right column (docs/design/redesign/git.md 2.5): the uncommitted changes, a commit or a
+  // The Git tab's right column: the uncommitted changes, a commit or a
   // stash, as the graph and the refs select it.
   import type { RepoState } from '$lib/git/repo.svelte';
   import CommitDetails from './CommitDetails.svelte';

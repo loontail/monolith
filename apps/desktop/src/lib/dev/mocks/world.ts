@@ -42,7 +42,7 @@ const VARIANTS = new Set([
   'turnFailed',
   'processExited',
   'warning',
-  // Reserved by W2-00a, emitted since W2-13 and W2-10 (docs/design/activity.md).
+  // The activity's events.
   'backgroundTasksChanged',
   'taskStarted',
   'taskUpdated',
@@ -53,7 +53,7 @@ const VARIANTS = new Set([
   'scheduleChanged',
   'permissionDenied',
   'toolInputProgress',
-  // Reserved by W2-00a, emitted since W3-02a (docs/design/extensions.md).
+  // The extensions' events.
   'mcpStatusChanged',
   'sessionCatalogChanged',
 ]);
@@ -169,7 +169,7 @@ export class MockSession {
     this.emit('processStarted', {
       pid: 4242,
       bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag },
-      // As the runtime declares it since W3-01a (L4).
+      // As the runtime declares it.
       perTaskStopAffordance: true,
     });
     this.emit('statusChanged', { state: 'starting' });
@@ -268,7 +268,7 @@ export class MockWorld {
     return this.flags.has('core-down') ? lateApi(api) : api;
   }
 
-  /** The workspace commands: the areas' fakes over the bindings (W3-13 phase B). */
+  /** The workspace commands: the areas' fakes over the bindings. */
   workspace(): WorkspaceApi {
     return Object.assign({ ...workspaceBindings }, ...this.areas.map((a) => a.workspace?.(this) ?? {}));
   }

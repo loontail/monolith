@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card "Author" of a Git profile (docs/design/redesign/git-profiles.md 2.1): the name and the
+  // The card "Author" of a Git profile: the name and the
   // e-mail its commits carry, and whether they are signed. A change is written into every repository
   // of the profile; what could not be written is said under the card.
   import { CardList } from '$lib/components/ui';

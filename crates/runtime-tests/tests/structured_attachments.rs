@@ -1,4 +1,4 @@
-//! Structured tool results and the attachment store end to end (W2-09): a sent image and
+//! Structured tool results and the attachment store end to end: a sent image and
 //! a tool-result screenshot are stored by hash before their events go out, the events
 //! carry references (never the data), and after a restart the history's references still
 //! resolve to thumbnails.

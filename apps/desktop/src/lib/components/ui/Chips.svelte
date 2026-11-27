@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // Small pills in a row (design-system.md 2.10): what of a thing is shown (`tabs`: Edit, Diff,
+  // Small pills in a row: what of a thing is shown (`tabs`: Edit, Diff,
   // Blame), or how (`radio`: Unified, Split). Arrows, Home and End move and choose. Where the row
   // has no room (`one`), the chosen pill stands alone with `down` and opens a pick menu of them.
   import { mergeProps, RadioGroup } from 'bits-ui';

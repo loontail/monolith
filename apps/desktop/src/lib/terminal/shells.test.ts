@@ -1,4 +1,4 @@
-// The terminal panel (ADR 0013; shell.md 2.8): the write counter (writes only from key, paste and
+// The terminal panel: the write counter (writes only from key, paste and
 // pointer events, plus terminal replies; resizes counted), the panel hidden at start and lazy, its
 // tabs and their names, OSC 52 write-only, and the source checks that no chat code reaches a shell.
 
@@ -59,7 +59,7 @@ const NOT_REPLIES = [
   '\x1b[5I',
 ];
 
-describe('terminal replies (ADR 0003 T7)', () => {
+describe('terminal replies', () => {
   it('accepts what xterm.js answers and nothing a user or app would type', () => {
     for (const r of XTERM_REPLIES) expect(isProtocolReply(r), JSON.stringify(r)).toBe(true);
     expect(isProtocolReply('\x1b[?1;2c\x1b[0n')).toBe(true);

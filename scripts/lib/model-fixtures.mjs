@@ -1,4 +1,4 @@
-// Generated 3D models for the model page's tests and live checks (W5-04): one of each format,
+// Generated 3D models for the model page's tests and live checks: one of each format,
 // large ones, and hostile ones. Everything is made here from formulas; nothing is downloaded
 // or copied from another model.
 //

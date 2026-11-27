@@ -1,7 +1,7 @@
-// Files the composer attaches (W3-06b; cli-features D2): images as image blocks (W2-07a),
+// Files the composer attaches: images as image blocks,
 // and now PDFs and UTF-8 text files (JSON, Markdown, code, logs) as document blocks, which
 // the runtime already builds (`structured::message_parts`). The chip says exactly what goes
-// out: the name, the size and how it is sent. Nothing is sent before the user's Send (C4).
+// out: the name, the size and how it is sent. Nothing is sent before the user's Send (hard constraint 4).
 
 import {
   IMAGE_TYPES,

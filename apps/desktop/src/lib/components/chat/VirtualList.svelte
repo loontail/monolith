@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends { key: string }">
-  // A windowed list for long chats (docs/design/chat-structured.md 5): only the rows near the
+  // A windowed list for long chats: only the rows near the
   // viewport are in the page. Rows are measured as they render (ResizeObserver). Whatever changes,
   // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
   // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
@@ -245,7 +245,7 @@
 </script>
 
 <!-- A scroll container: wheel and keys only tell it that the user scrolls up. It takes focus
-     (Tab), so PageUp/PageDown and the arrows scroll it from the keyboard (CU-22). -->
+     (Tab), so PageUp/PageDown and the arrows scroll it from the keyboard. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <div
   bind:this={scroller}

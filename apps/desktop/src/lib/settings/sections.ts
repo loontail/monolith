@@ -1,4 +1,4 @@
-// The sections of the Settings window (docs/design/redesign/accounts-settings.md A14, 2.1), in the
+// The sections of the Settings window, in the
 // order of its menu, by the ids links, Search and the remembered section use. What each shows is in
 // components/settings/sections.ts; the components stay out of the stores, which they import.
 

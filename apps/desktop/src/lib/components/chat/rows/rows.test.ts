@@ -1,7 +1,7 @@
-// The transcript's rows as markup (rendered on the server, no browser): the live line has no clock
-// (E7 is gone with it), a step that waits (E8), a provisional "Writing" step (E3), a denied step
-// with its reason and hidden characters, an edit group (P1-7), the lines that ask approvals again,
-// a withdrawn answer, the foot, and a fresh view per chat (CU-11).
+// The transcript's rows as markup (rendered on the server, no browser): the live line has no clock,
+// a step that waits, a provisional "Writing" step, a denied step
+// with its reason and hidden characters, an edit group, the lines that ask approvals again,
+// a withdrawn answer, the foot, and a fresh view per chat.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -313,7 +313,7 @@ describe('lines and the foot', () => {
     expect(html).toContain('data-copy-answer');
     expect(html).toContain('aria-label="Copy answer"');
     expect(html).not.toContain('data-changed-files');
-    // It stands there, not only under the pointer (H19).
+    // It stands there, not only under the pointer.
     expect(html).not.toMatch(/opacity-0|group-hover/u);
   });
 

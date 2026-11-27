@@ -1,13 +1,13 @@
 //! What each profile's CLI last reported about itself in `system/init`: its version and its
-//! `capabilities` (W2-04).
+//! `capabilities`.
 //!
 //! - **Gating before the first init.** 2.1.330 sends `system/init` only after the first
-//!   user message (protocol.md §0 item 1), so a new process has no capabilities of its own
+//!   user message, so a new process has no capabilities of its own
 //!   until then. Until its first init, the control client gates on the profile's record,
 //!   but only when the record's version is the running CLI's; without a record, or with
 //!   another version, a gated request is refused as `notOffered`, as before
 //!   (`structured::control`).
-//! - **The CLI-version notice** (brief §8.2): when an init reports a version other than the
+//! - **The CLI-version notice**: when an init reports a version other than the
 //!   one the profile reported last (or, without a record, one newer than
 //!   [`VERIFIED_CLI_VERSION`]), the chat gets a `cliVersionChanged` event, and one notice
 //!   while that version is newer than the verified one ([`newer_than_verified`]): an older
@@ -26,8 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::detect::Version;
 
-/// The Claude Code version Monolith was verified with (the notice names it; V1,
-/// docs/research/discovery-2026-11-22/spike-v1.md).
+/// The Claude Code version Monolith was verified with (the notice names it).
 pub const VERIFIED_CLI_VERSION: &str = "2.1.331";
 
 /// Most capabilities a record keeps (2.1.330 reports 22).
@@ -142,7 +141,7 @@ mod tests {
         assert_eq!(version_notice("2.1.400"), "Claude Code updated to 2.1.400; Monolith was verified with 2.1.331");
     }
 
-    /// V1 moved the verified version to 2.1.331 while the gate stays at 2.1.330: a user who is
+    /// The verified version moved to 2.1.331 while the gate stays at 2.1.330: a user who is
     /// still on 2.1.330 hears nothing (nothing updated), and their update to 2.1.331 is a
     /// change without a notice.
     #[test]

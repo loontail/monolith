@@ -1,4 +1,4 @@
-// The centre when the chats and projects come late (docs/design/redesign/shell.md 2.17): a window whose
+// The centre when the chats and projects come late: a window whose
 // lists did not load has its tabs; when "Try again" brings them, the tabs come back as they were left
 // in the same update, so the view on screen stays the same one, with its focus.
 

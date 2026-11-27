@@ -1,5 +1,5 @@
 //! One file outside the registered roots, held for one replacement: the settings files the
-//! adapter edits on the user's click (docs/adr/0032).
+//! adapter edits on the user's click.
 //!
 //! The folder is the caller's (an account's settings folder, a project): its own place may be
 //! reached through links, as a root's may, so the chain starts at its final path. Below it

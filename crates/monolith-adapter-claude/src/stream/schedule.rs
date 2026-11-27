@@ -1,5 +1,5 @@
-//! Scheduled work (W2-10, BT-14; docs/design/activity.md): the wakeups and session crons a
-//! process holds, from the main thread's ScheduleWakeup and Cron* results (W2-09's
+//! Scheduled work: the wakeups and session crons a
+//! process holds, from the main thread's ScheduleWakeup and Cron* results (their
 //! projections), as `scheduleChanged` (the whole list, replace semantics).
 //!
 //! Jobs fire only while the process runs and is idle (scheduled-tasks.md), so a pending one
@@ -7,8 +7,8 @@
 //! expires. A wakeup expires [`WAKEUP_GRACE_MS`] after the time it was due (it may fire late,
 //! after a busy turn, or never); a recurring cron after its `maxAgeMs` (30 days in 2.1.330),
 //! a one-shot cron like a wakeup. A turn the CLI starts for a job is named only by its
-//! `command_lifecycle {state: "started", wakeup_source, scheduled_for?}` frame (V1, spike-v1.md
-//! F2: `loop_wakeup` for ScheduleWakeup, `schedule_wakeup` for a cron; its result has no
+//! `command_lifecycle {state: "started", wakeup_source, scheduled_for?}` frame
+//! (`loop_wakeup` for ScheduleWakeup, `schedule_wakeup` for a cron; its result has no
 //! `origin`): the job due then has fired, and the turn's events carry `origin` `wakeup` or
 //! `cron`. A result whose `origin` names a scheduled trigger itself still takes the due job.
 //! A scheduling result Monolith cannot read, or one from inside a subagent, leaves the process
@@ -27,7 +27,7 @@ pub const CRON_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60_000;
 const EARLY_MS: i64 = 90_000;
 /// Jobs kept at most.
 const MAX_JOBS: usize = 100;
-/// `result.origin.kind` values that are not a scheduled fire (orchestration.md §2.10).
+/// `result.origin.kind` values that are not a scheduled fire.
 const NOT_SCHEDULED: &[&str] = &["human", "task-notification", "peer", "channel", "auto-continuation"];
 
 /// The turn a job started, as its `command_lifecycle` frame named it.
@@ -115,7 +115,7 @@ impl StreamMapper {
         out.signals.push(Signal::Schedule(self.schedule_expiries()));
     }
 
-    /// A finished ScheduleWakeup or Cron* call (its W2-09 projection, if the shape was known).
+    /// A finished ScheduleWakeup or Cron* call (its projection, if the shape was known).
     pub(super) fn schedule_result(
         &mut self,
         tool: &str,
@@ -213,8 +213,8 @@ impl StreamMapper {
     }
 
     /// A top-level `command_lifecycle {command_uuid, state, wakeup_source?, scheduled_for?}`
-    /// (V1, b1-main:5-45, d1-wallclock:86-123). `started` with a `wakeup_source` names the turn
-    /// of a scheduled job, which has fired; without one, Claude reads that message now (E5).
+    /// (b1-main:5-45, d1-wallclock:86-123). `started` with a `wakeup_source` names the turn
+    /// of a scheduled job, which has fired; without one, Claude reads that message now.
     /// `completed` and `cancelled` end the turn; `queued` says nothing new.
     pub(super) fn command_lifecycle(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let Some(uuid) = s(v, "command_uuid").filter(|u| !u.is_empty() && u.len() <= 64).map(clean_text) else {
@@ -383,7 +383,7 @@ mod tests {
         assert_eq!(expiries(&d), Some(vec![]));
     }
 
-    /// F2 (spike-v1.md, d1-wallclock.ndjson): a wakeup's and a one-shot cron's turn have no
+    /// d1-wallclock.ndjson: a wakeup's and a one-shot cron's turn have no
     /// `origin`; only their `command_lifecycle` frame names them. Both jobs fire from it, and
     /// nothing is left to hold the chat open.
     #[test]
@@ -420,7 +420,7 @@ mod tests {
         assert!(m.schedule_expiries().is_empty(), "nothing holds the chat open");
     }
 
-    /// F2: what the lifecycle frame names, against what else is pending.
+    /// What the lifecycle frame names, against what else is pending.
     #[test]
     fn a_lifecycle_frame_fires_the_job_it_names() {
         let started = |uuid: &str, source: Value, at: Value| json!({ "type": "command_lifecycle", "command_uuid": uuid, "state": "started", "wakeup_source": source, "scheduled_for": at });
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(h.events[0].payload["origin"], json!({ "kind": "human" }));
     }
 
-    /// E5 (b1-main.ndjson:13-23): a message sent mid-turn is `queued` at once and `started`
+    /// b1-main.ndjson:13-23: a message sent mid-turn is `queued` at once and `started`
     /// when Claude reads it, inside the running turn.
     #[test]
     fn a_started_message_is_signalled_by_its_uuid() {

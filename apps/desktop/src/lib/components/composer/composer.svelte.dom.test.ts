@@ -1,4 +1,4 @@
-// The message box (docs/design/redesign/chat.md 2.9, 2.11): the keymap's Send and New line, an IME
+// The message box: the keymap's Send and New line, an IME
 // that keeps its keys, the `/` list that owns Esc whether it matches or not and closes when the box
 // is left, Up that edits the last queued message, a focus request that is taken once, and files that
 // cannot be attached.

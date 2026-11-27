@@ -1,6 +1,6 @@
-// A worktree Monolith did not make, removed through Git (docs/design/redesign/git.md 2.9 "Remove
-// worktree"): the core asks with its checks before it removes anything, and the click of Remove answers
-// them only when they are those the dialog showed, ticked as the user ticked them.
+// A worktree Monolith did not make, removed through Git: the core asks with its checks before it removes
+// anything, and the click of Remove answers them only when they are those the dialog showed, ticked as the
+// user ticked them.
 
 import type { Result } from '$lib/runtime/types';
 import { canRemove, sameRemoval } from '$lib/worktrees/model';

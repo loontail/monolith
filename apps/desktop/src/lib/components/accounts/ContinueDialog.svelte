@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Continue in <account>" (docs/design/redesign/accounts-settings.md 2.11): from which account to
+  // "Continue in <account>": from which account to
   // which, what the move means for the conversation, then the user's Continue. Nothing is launched or
   // sent: the chat changes its account in place and the user's next message goes on there. A refusal
   // stays here with its reason and the one thing to do about it. A chat that has said nothing moves
@@ -65,7 +65,7 @@
     }
   }
 
-  /** The refusal's sentence and its one action (6.6.6). */
+  /** The refusal's sentence and its one action. */
   let why = $derived.by(() => {
     if (!block) return null;
     const account = to?.profile.label ?? '';
@@ -156,7 +156,7 @@
     again: 'continue.do.tryAgain',
   } as const;
 
-  // The focus where 2.11 puts it once the lines are there: Cancel (or the refusal's safe button)
+  // The focus once the lines are there: Cancel (or the refusal's safe button)
   // when an amber line or a refusal is there, else Continue. The dialog's own first focus covers a
   // preview that was in when it opened; this covers one that came later, a refusal after a click,
   // and a read again.

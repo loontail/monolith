@@ -1,6 +1,6 @@
-// W2-13: lost work (bugs-chatui.md CU-08 and CU-13, appendix test M, inverted). Text typed
-// into a card survives a chat switch and a scroll-out; a retry through the trust gate sends
-// the retried message and leaves the composer's draft alone, only on the user's click (C4).
+// Lost work: text typed into a card survives a chat switch and a scroll-out; a retry through the
+// trust gate sends the retried message and leaves the composer's draft alone, only on the user's
+// click (hard constraint 4).
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';

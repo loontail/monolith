@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Settings window (docs/design/redesign/accounts-settings.md 2.1): its menu and the page of the
+  // The Settings window: its menu and the page of the
   // open section. It opens where it was left, or at what a link asked for: a row is scrolled to, has
   // the focus and is lit for a moment; what else is asked for is the page's. Values apply at once,
   // so closing it never asks. X, Esc and a click outside close it, after whatever lies over it.

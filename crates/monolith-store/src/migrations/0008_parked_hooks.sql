@@ -1,5 +1,4 @@
--- 0008 (ct-4; the lead renumbers at merge): hooks taken out of their settings file by their switch
--- in Settings, Tools (docs/design/redesign/context-tools.md 6.10, 6.12).
+-- 0008: hooks taken out of their settings file by their switch in Settings, Tools.
 --
 -- Claude Code cannot turn one hook off, so "off" takes the handler out of its file and keeps it here
 -- until "on" puts it back. `entry` is the settings writer's put-back operation (the handler's text as

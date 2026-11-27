@@ -1,4 +1,4 @@
-// A viewer page's side of the message schema (W4-01; ../../src/lib/viewers/protocol.ts).
+// A viewer page's side of the message schema (../../src/lib/viewers/protocol.ts).
 //
 // The page talks to its parent only: messages go to the parent's origin, and only messages
 // from the parent window with that origin are read, then parsed with the schema's caps. The

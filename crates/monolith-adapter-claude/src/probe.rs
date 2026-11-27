@@ -1,10 +1,10 @@
 //! Probes: a chat launch without a message, on the user's click, that asks the CLI one thing and
 //! ends ([`crate::extprobe`] asks for MCP servers; here, for the account's plan usage). The same
-//! [`ClaudeAdapter::open_chat`] path runs, so the trust gate, the managed policy, the Appendix B
-//! environment, the generated settings, the identity check, the locks and the profile cap all
-//! apply unchanged. Nothing is stored, and no user message is ever written.
+//! [`ClaudeAdapter::open_chat`] path runs, so the trust gate, the managed policy, the environment
+//! (docs/constraints.md Appendix B), the generated settings, the identity check, the locks and the
+//! profile cap all apply unchanged. Nothing is stored, and no user message is ever written.
 //!
-//! **Plan usage** (docs/design/redesign/accounts-settings.md 6.5): "Check" at an account none of
+//! **Plan usage**: "Check" at an account none of
 //! whose chats runs. The process runs in the account's own folder (no project), asks `get_usage`
 //! and ends, whatever was answered, at most [`USAGE_WINDOW`] after it started.
 

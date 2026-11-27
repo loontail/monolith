@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The registries a search may ask (context-tools.md 2.8): a small menu beside the field. Each is off
+  // The registries a search may ask: a small menu beside the field. Each is off
   // until the user turns it on; the user's own can be added and removed. Turning one on contacts
   // nothing: a registry is asked only by a search.
   import { Button, IconButton, Input, Popover, Switch } from '$lib/components/ui';

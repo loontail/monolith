@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // One of several, under each other (design-system.md 2.10): question cards, dialogs. Either
+  // One of several, under each other: question cards, dialogs. Either
   // `items`, or `Radio`s as children.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';

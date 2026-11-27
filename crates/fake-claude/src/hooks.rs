@@ -1,5 +1,4 @@
-//! Hook configuration and execution (brief A.1-A.3; hooks.md of the docs cache and
-//! verification-2026-11-22/hooks.md).
+//! Hook configuration and execution (hooks.md of the docs cache).
 //!
 //! - Settings-style hook objects (`event -> [{matcher, hooks: [handler, ...]}]`) from every
 //!   `--plugin-dir`'s `hooks/hooks.json` and from `--settings` `"hooks"`.
@@ -487,7 +486,7 @@ fn find_git_bash(env: &HookEnv) -> Option<PathBuf> {
 }
 
 /// A shell-form command: Git Bash, or PowerShell when Git Bash is missing or `shell` is
-/// `powershell` (hooks.md "Exec form and shell form"; TERM-17 for the PowerShell flags).
+/// `powershell` (hooks.md "Exec form and shell form").
 pub fn shell_command(cmd: &str, shell: Option<&str>, env: &HookEnv) -> Command {
     #[cfg(windows)]
     {
@@ -578,8 +577,7 @@ pub fn spawn_and_wait(
 }
 
 /// The environment of a hook process: the effective environment minus the `OTEL_*`
-/// exporter variables, plus the variables the CLI sets (hooks.md "Common input fields";
-/// verification HOOK-65).
+/// exporter variables, plus the variables the CLI sets (hooks.md "Common input fields").
 fn hook_process_env(env: &HookEnv, h: &Handler, extra: &[(String, String)]) -> Vec<(String, String)> {
     let mut vars: Vec<(String, String)> = env
         .vars

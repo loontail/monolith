@@ -1,4 +1,4 @@
-// Scenes of Settings, Tools (docs/design/redesign/context-tools.md 2.7, 2.8): as the reference draws
+// Scenes of Settings, Tools: as the reference draws
 // it, every state of the page and of a row, Remove, the question before the user's own setup, and Add
 // with each of its kinds.
 

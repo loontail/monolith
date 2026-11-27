@@ -1,4 +1,4 @@
-// Prepares a static HTML document for the view (W4-01; ADR 0022; ide I8). The document shows
+// Prepares a static HTML document for the view. The document shows
 // in a nested frame sandboxed without scripts (`sandbox=""`), under this page's CSP
 // (no connections, images, fonts and media only as data: and blob:), so nothing it holds can
 // run or reach the network. This pass is the second line, and it makes the page look right:
@@ -364,7 +364,7 @@ export async function prepare(doc: Document, resolve: Resolve): Promise<Prepared
   meta.setAttribute('http-equiv', 'Content-Security-Policy');
   meta.setAttribute('content', DOC_CSP);
   head.insertBefore(meta, head.firstChild);
-  // Room after the end for the host's floating bar (files-editor.md 2.11), after the document's
+  // Room after the end for the host's floating bar, after the document's
   // own styles so it is not taken back.
   const room = doc.createElement('style');
   room.textContent = `html::after { content: ''; display: block; height: ${BAR_ROOM}px; }`;

@@ -1,4 +1,4 @@
-// What Settings was opened at (docs/design/redesign/accounts-settings.md 2.1): a row of a page that
+// What Settings was opened at: a row of a page that
 // may not be there yet.
 
 /** How long a row stays lit, ms. */

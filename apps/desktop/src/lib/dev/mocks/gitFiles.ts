@@ -1,4 +1,4 @@
-// DEV ONLY. What the Git mocks know of single files (docs/design/redesign/git.md 2.4, 2.7, 2.10, 6.8): a
+// DEV ONLY. What the Git mocks know of single files: a
 // file's change as one sequence of unchanged, removed and added lines, each changed line unstaged, staged
 // or discarded, so the diffs of the work tree, the index and HEAD, and staging, unstaging and discarding
 // lines, behave as git's do. Also who wrote the lines, a file's history, conflict texts and the bytes of

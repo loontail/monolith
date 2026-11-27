@@ -1,4 +1,4 @@
-// External links (brief 3.2, 9.2): the UI checks a link, shows its full address and
+// External links (hard constraint 2): the UI checks a link, shows its full address and
 // site, and only after the user confirms asks the core to open it in the system
 // browser. The core repeats the same checks (src-tauri/src/links.rs).
 

@@ -45,14 +45,14 @@ id_type!(
     ProviderId
 );
 id_type!(
-    /// A Monolith profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
+    /// A Monolith profile: 8 lowercase alphanumerics, or "default" for the
     /// adopted default login.
     ProfileId
 );
 id_type!(ProjectId);
 id_type!(WorktreeId);
 id_type!(
-    /// A Monolith session. Stable across the vendor conversations it hosts (A.9).
+    /// A Monolith session. Stable across the vendor conversations it hosts.
     SessionId
 );
 id_type!(TurnId);
@@ -101,7 +101,7 @@ fn short_id(bytes: [u8; 5]) -> String {
 }
 
 impl ProfileId {
-    /// The id of the adopted default login (brief 5.1): spawns with CLAUDE_CONFIG_DIR unset.
+    /// The id of the adopted default login: spawns with CLAUDE_CONFIG_DIR unset.
     pub const DEFAULT: &'static str = "default";
 
     /// A new random profile id from 5 random bytes (40 bits -> 8 base32 characters).

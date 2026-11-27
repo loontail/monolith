@@ -1,4 +1,4 @@
-// The pane under what floats over the app (browser.md 2.0, design-system.md 5.7): a menu, a popover and
+// The pane under what floats over the app: a menu, a popover and
 // a notice are holes in a live page, a dialog and the settings window freeze it, a tooltip is nothing.
 // Without holes every menu and popover freezes it too, and a notice takes its rows. Nothing but the
 // registry is read: a chat that streams beside the page costs the pane nothing.
@@ -113,7 +113,7 @@ describe('the pane over a live page', () => {
     expect(pane.frozenSize).toEqual({ width: SLOT.width, height: SLOT.height });
     expect(captures).toBe(1);
     expect(last()).toEqual({ rect: null, active: null, holes: [] });
-    // Hidden, but on screen for the user: never suspended (§9 row 1).
+    // Hidden, but on screen for the user: never suspended.
     expect(shown.at(-1)).toBe(7);
     expect(document.documentElement.hasAttribute('data-pane-live')).toBe(false);
     await press('Escape');

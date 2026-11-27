@@ -1,14 +1,14 @@
 //! The UI's event channel for a chat: the stored events after a `seq`, then
-//! `replayDone`, then live events (docs/design/chat-structured.md §4).
+//! `replayDone`, then live events.
 
 use super::*;
 
 /// The largest replay one attach sends (per phase).
 const REPLAY_LIMIT: u32 = 100_000;
 
-/// The end of a replay on the timeline channel (spec §4 `session_attach_events`): what
+/// The end of a replay on the timeline channel (`session_attach_events`): what
 /// the view applies only once the stored events are in, with the chat's bypass opt-in
-/// (W3-03; never part of the options). Never stored.
+/// (never part of the options). Never stored.
 pub(super) fn replay_done(
     id: &SessionId,
     last_seq: u64,
@@ -39,7 +39,7 @@ fn send_stored(on_events: &Channel<Vec<Event>>, events: &[Event], after: u64) ->
 /// and closed chats; a chat opened later in this run (its first send) takes this channel.
 /// True while the chat's process runs.
 ///
-/// Two phases (BT-03): the bulk of the history is read and sent without holding up the
+/// Two phases: the bulk of the history is read and sent without holding up the
 /// chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
 /// meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
 /// during the catch-up waits for the lock and follows the replay instead of overtaking it;
@@ -76,7 +76,7 @@ pub async fn session_attach_events(
             return catch_up(&live);
         }
         // Not open in this run: the channel waits for the chat to open (its first send,
-        // or a model, mode or effort change; BT-01). Checked again under the registry's
+        // or a model, mode or effort change). Checked again under the registry's
         // lock, so a chat that opened meanwhile is attached here instead.
         let mut waiting = lock(&rt.sessions.waiting);
         if let Some(live) = rt.sessions.find(&id) {

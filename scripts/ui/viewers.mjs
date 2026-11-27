@@ -1,4 +1,4 @@
-// Scenes of a file's Preview (docs/design/redesign/files-editor.md 2.11, FE-4): one per row of the
+// Scenes of a file's Preview: one per row of the
 // viewers' table, in Black and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
 // the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames

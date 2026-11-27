@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The queue (docs/design/redesign/chat.md 2.11): messages sent while a turn runs, in the order the
+  // The queue: messages sent while a turn runs, in the order the
   // CLI takes them; one goes into the transcript when the CLI reads it. Until then: Send now (it
   // interrupts the turn and goes next), Edit (back into the composer, before what it holds) and
   // Remove (gone, with Undo). Each waits for the CLI's receipt.

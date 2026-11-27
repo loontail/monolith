@@ -1,7 +1,7 @@
 // DEV ONLY. The terminal panel without a desktop core: a pretend shell that echoes what the user
 // types and answers `dir`, `ls`, `git status`, `cls`, `title <text>` and `exit [code]`. There is no
 // process; the mock only answers the user's own keys. With `terminal` the panel opens at load, as
-// Ctrl+` would open it. A new worktree's setup (git-profiles.md 6.16) is played as the core would
+// Ctrl+` would open it. A new worktree's setup is played as the core would
 // start it: the project's command, once, in the worktree's folder.
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';

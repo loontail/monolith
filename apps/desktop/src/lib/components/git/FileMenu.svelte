@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of a changed file (docs/design/redesign/git.md 2.11). Items that do not apply are left out;
+  // The menu of a changed file. Items that do not apply are left out;
   // it acts on every selected file where that makes sense.
   import { ContextMenu } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';

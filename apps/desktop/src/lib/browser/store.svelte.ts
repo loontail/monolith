@@ -1,4 +1,4 @@
-// The browser pane's state (W4-08b; docs/design/browser.md "UI"): one page per `browser` tab of
+// The browser pane's state: one page per `browser` tab of
 // the strip, what its engine tab reports, what pages ask, downloads and settings.
 //
 // - Nothing starts before the user opens a tab; the engine's events are read from then on.
@@ -8,7 +8,7 @@
 //   layout's storage (lib/layout/strip.ts `storable`): where the user browsed stays in the
 //   identity's own folder.
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
-//   answers by itself (C4), and no error offers another identity or account (C5).
+//   answers by itself, and no error offers another identity or account.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
@@ -208,7 +208,7 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
-  /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
+  /** Key events that came from a page: never the chat's keys. */
   readonly pageKeys = new WeakSet<Event>();
   /** The engine tab whose page has the keyboard focus. */
   focusedTab = $state<number | null>(null);
@@ -1006,7 +1006,7 @@ export class BrowserStore {
 
   /**
    * The pages of the profiles that were listed `before` and are not now close: the profile was
-   * removed, here or in another window, and its sign-ins went with it (browser.md 0.1).
+   * removed, here or in another window, and its sign-ins went with it.
    */
   #closeRemoved(before: readonly BrowserProfile[] | null | undefined): void {
     const now = this.status?.profiles;

@@ -1,4 +1,4 @@
-// The CLI's sign-in in a console (docs/design/redesign/accounts-settings.md 2.6) in a DOM: the console
+// The CLI's sign-in in a console in a DOM: the console
 // has the focus and every key but Esc is the CLI's; Esc is the dialog's, which it cancels as Cancel
 // does, so the keyboard is never caught in it. Linking leaves no account then.
 

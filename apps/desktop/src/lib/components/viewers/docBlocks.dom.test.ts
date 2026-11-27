@@ -1,4 +1,4 @@
-// A document's blocks in the page (W5-05): a run of list items is one list, so a screen reader hears
+// A document's blocks in the page: a run of list items is one list, so a screen reader hears
 // a list and not items without one.
 
 import { afterEach, describe, expect, it } from 'vitest';

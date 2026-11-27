@@ -1,5 +1,5 @@
 //! Hooks taken out of their settings file by their switch in Settings, Tools
-//! (docs/design/redesign/context-tools.md 6.10; `0008_parked_hooks.sql`). A row holds the settings
+//! (`0008_parked_hooks.sql`). A row holds the settings
 //! writer's put-back operation as JSON; it may hold the command the user wrote, so it is never logged.
 //!
 //! A hook of the account's own file is the account's and goes with it. One of a project's files is the

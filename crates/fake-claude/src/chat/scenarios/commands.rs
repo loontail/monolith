@@ -1,4 +1,4 @@
-//! Built-in commands typed as a message (W3-08; the chat menu sends them as the user's
+//! Built-in commands typed as a message (the chat menu sends them as the user's
 //! visible message): `/compact [focus]` (compaction without a model call), `/recap` (a
 //! one-line summary of the session) and `/goal [condition | clear]` (a session goal that
 //! stays until `/goal clear`, an alias, or `/clear`; the fake runs no evaluator). Each is
@@ -34,8 +34,8 @@ impl Chat {
     /// `/compact [focus]`: `system/status compacting`, then the `compact_boundary` (trigger
     /// `manual`, the tokens before), `status: null`, and the command's result (no model
     /// call). `FAKE_CLAUDE_COMPACT=failed`: `status: null` with `compact_result: "failed"`.
-    // shape: protocol.md §1.4 (`system/status`, `system/compact_boundary {compact_metadata:
-    // {trigger, pre_tokens}}`, P26's `compact_result` / `compact_error`); the timing is the fake's.
+    // shape: the frames (`system/status`, `system/compact_boundary {compact_metadata:
+    // {trigger, pre_tokens}}`, `compact_result` / `compact_error`); the timing is the fake's.
     pub(in crate::chat) fn compact(&mut self, focus: &str, acc: &Acc, started: Instant) {
         log("slash_command", json!({ "command": "compact", "args": focus }));
         let failed = std::env::var("FAKE_CLAUDE_COMPACT").is_ok_and(|v| v.trim() == "failed");
@@ -52,7 +52,7 @@ impl Chat {
             }));
         } else {
             let pre_tokens: u64 = self.input_total().max(self.conversation).max(1);
-            // The summary replaces the conversation (W3-05's context report reads it).
+            // The summary replaces the conversation (the context report reads it).
             self.conversation /= 10;
             emit(&json!({
                 "type": "system", "subtype": "compact_boundary",

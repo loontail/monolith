@@ -1,14 +1,14 @@
 <script lang="ts">
-  // New chat (docs/design/redesign/chat.md 2.1; shell.md 2.10, 2.11): the heading, what is missing
+  // New chat: the heading, what is missing
   // before a chat can start, a notice when the last Send did not start one, and the composer with the
   // project, the account, model, permission and effort. Send starts the chat and sends its first
-  // message, text, files or both, as the result of that one click (C4). The draft lives in its store
-  // and is there again when the tab comes back.
+  // message, text, files or both, as the result of that one click (hard constraint 4). The draft
+  // lives in its store and is there again when the tab comes back.
   //
-  // The account (accounts-settings.md A9, 2.14): the draft's pick in this project, else what the
+  // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
   // shows its own account. A signed-out account stays chosen and Sign in stands in Send's place (never
-  // a fall-over to another account, C5).
+  // a fall-over to another account, hard constraint 5).
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
   import { composerProject, lastActivity } from '$lib/chats';
@@ -206,7 +206,7 @@
     (home.refused && accounts.view(home.refused.profileId)?.profile.label) ?? profile?.label ?? '',
   );
 
-  /** A refused start's Sign in: the account that start was for, never another (C5). */
+  /** A refused start's Sign in: the account that start was for, never another (hard constraint 5). */
   function signInRefused(): void {
     const id = home.refused?.profileId ?? null;
     sessions.dismissStartError();

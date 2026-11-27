@@ -1,4 +1,4 @@
-// How a chat is looked at (docs/design/redesign/chat.md 5.3), a part of its session: what is opened in
+// How a chat is looked at, a part of its session: what is opened in
 // its transcript, where the view was, what it is asked to show. It outlives the view: the chat is
 // where it was when it is shown again.
 

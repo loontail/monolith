@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { eolExtension, eolMapOf, serialize } from './eol';
 import { planReload, RELOAD_EVENT } from './reload';
 
-/** A 50k-line, about 5 MB JavaScript-like file (S-IDE-2's document). */
+/** A 50k-line, about 5 MB JavaScript-like file. */
 function bigFile(eol = '\n'): string[] {
   const lines: string[] = [];
   for (let i = 1; i <= 50_000; i++) {
@@ -29,7 +29,7 @@ const lc = (state: EditorState, p: number) => {
   return `${line.number}:${p - line.from}`;
 };
 
-describe('reload by diff (W3-14; spike-ide rec 18)', () => {
+describe('reload by diff', () => {
   it('keeps the cursor and the selection in the spike’s 50k-line scenario', () => {
     const lines = bigFile();
     const text = lines.join('');

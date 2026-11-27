@@ -44,7 +44,7 @@ export default defineConfig(
   },
   {
     rules: {
-      // Brief 9.2: the UI renders hostile content; never inject HTML.
+      // The UI renders hostile content; never inject HTML.
       'svelte/no-at-html-tags': 'error',
       'no-eval': 'error',
       'no-implied-eval': 'error',
@@ -55,7 +55,7 @@ export default defineConfig(
     },
   },
   {
-    // The design system (docs/design/redesign/design-system.md 5.8): tokens only, no exceptions
+    // The design system: tokens only, no exceptions
     // but the dev mocks and the generated bindings.
     files: ['src/**/*.{svelte,ts}'],
     ignores: ['src/lib/dev/mocks/**', 'src/lib/ipc/bindings.ts'],

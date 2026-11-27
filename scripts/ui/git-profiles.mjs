@@ -1,4 +1,4 @@
-// Scenes of Git profiles (docs/design/redesign/git-profiles.md 2.1-2.5, 5.3): Settings › Git profiles,
+// Scenes of Git profiles: Settings › Git profiles,
 // Connect a host, the profile of a commit and the cards of Settings › Projects as the reference draws
 // them, every state of their tables, and walks with the keys.
 
@@ -144,7 +144,7 @@ const settled = async (p) => {
     .waitFor({ timeout: 10_000 });
   await pause(p, 300);
 };
-/** The Git tab with the reference's message, as GT-2 draws it. */
+/** The Git tab with the reference's message. */
 const drafted = async (p) => {
   await settled(p);
   const box = p.locator('[data-git-pane="tab"] textarea[data-git-message]');
@@ -407,7 +407,7 @@ export const scenes = {
       () => document.activeElement?.tagName === "INPUT" || "no field",
     );
     await press(p, "Escape");
-    // Esc in the page hands the focus to the window's menu (AS-1); back into the list.
+    // Esc in the page hands the focus to the window's menu; back into the list.
     await p
       .locator('[data-measure="master-row"][aria-selected="true"]')
       .focus();

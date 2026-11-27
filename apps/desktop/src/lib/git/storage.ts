@@ -1,4 +1,4 @@
-// What the Git views keep in the webview's storage (docs/design/redesign/git.md 5.1): the repository
+// What the Git views keep in the webview's storage: the repository
 // picked in each project, the commit messages that were not used yet, and whether diffs show split.
 // One record, written 300 ms after the last change; the entries that were used last are kept.
 

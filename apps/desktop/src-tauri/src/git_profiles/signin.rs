@@ -1,4 +1,4 @@
-//! The Connect dialog's sign-ins (docs/design/redesign/git-profiles.md 2.2, 6.10, 6.17): one at
+//! The Connect dialog's sign-ins: one at
 //! a time, ten minutes at most, started by the user's click and answered by the user's clicks.
 //! What the dialog shows arrives as [`SignInEvent`]s on its channel; a token typed in the dialog
 //! crosses IPC once, inside the request, and becomes a [`Secret`] at once. Nothing here is

@@ -1,4 +1,4 @@
-// The one strip under a file's header (files-editor.md 2.7): the first of the table that applies, and
+// The one strip under a file's header: the first of the table that applies, and
 // what can be done about it. Pure; components/file/FileStrip.svelte draws it and acts.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';

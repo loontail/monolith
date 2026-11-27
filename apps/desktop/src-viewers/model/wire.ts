@@ -1,4 +1,4 @@
-// The messages between the model page (main.ts) and its worker (worker.ts), W5-04. Both are
+// The messages between the model page (main.ts) and its worker (worker.ts). Both are
 // ours and of one build, so these are plain types; what crosses the frame's border is the
 // schema of protocol.ts.
 

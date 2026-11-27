@@ -1,4 +1,4 @@
-// The pages LibreOffice made of an office file (files-editor.md 2.11): they are of one version. A
+// The pages LibreOffice made of an office file: they are of one version. A
 // new version on disk goes back to the outline and gives the converted copy back; converting the
 // new one is the user's next click, never the app's.
 

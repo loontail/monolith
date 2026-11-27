@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The dialogs of Git, mounted once over the window (docs/design/redesign/git.md 2.9): what SSH asks for a
+  // The dialogs of Git, mounted once over the window: what SSH asks for a
   // running operation stands over everything, then the core's question, then the dialog a click asked for.
   // One that closes stays for the end of its motion.
   import { ConfirmDialog } from '$lib/components/ui';

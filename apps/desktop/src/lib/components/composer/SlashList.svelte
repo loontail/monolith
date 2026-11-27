@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The `/` list (docs/design/redesign/chat.md 2.11): the commands this chat knows, grouped by
+  // The `/` list: the commands this chat knows, grouped by
   // where they come from, recently used ones first; the typed word's letters in bold. A pick only
-  // writes the command into the box (C4). The box keeps the focus and hands the list its keys.
+  // writes the command into the box (hard constraint 4). The box keeps the focus and hands the list its keys.
   import { PickList, type PickControl } from '$lib/components/ui';
   import { matchRanges, type SlashGroup, type SlashItem, type SlashMenuView } from '$lib/chat/composer';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';

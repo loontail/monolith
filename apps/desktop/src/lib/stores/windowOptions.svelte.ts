@@ -1,4 +1,4 @@
-// How the app lives beside the window (ADR 0027): "Open when Windows starts" as the system has it,
+// How the app lives beside the window: "Open when Windows starts" as the system has it,
 // and whether Windows shows the app's notifications at all. The switch shows what the system says: a
 // refused change leaves it where it was, with the reason.
 

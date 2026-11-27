@@ -1,4 +1,4 @@
-// The Context panel as it renders (context-tools.md 2.0 to 2.6): every group's loading, empty and
+// The Context panel as it renders: every group's loading, empty and
 // error states in place, the process line with Start, a server's detail with its safe arguments,
 // the Usage tab, the Log; and the words it uses.
 

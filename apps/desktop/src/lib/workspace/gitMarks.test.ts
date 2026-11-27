@@ -55,7 +55,7 @@ function projectsWith(reads: string[]): GitProjects {
   });
 }
 
-describe('the tree’s marks from the Git area’s checkouts (files-editor.md 2.1)', () => {
+describe('the tree’s marks from the Git area’s checkouts', () => {
   it('come from the checkouts that meet the tree’s folder', async () => {
     const git = projectsWith([]);
     await git.ensure('p1');

@@ -1,4 +1,4 @@
-//! The plugin installs the fake reports (W3-02b): `claude plugin list --json` prints them
+//! The plugin installs the fake reports: `claude plugin list --json` prints them
 //! (`commands.rs`) and a structured chat loads them as its `enabledPlugins` say
 //! (`chat/extensions.rs`). Without `FAKE_CLAUDE_EXTENSIONS=rich` there are none; with it,
 //! four under `<config>\plugins\cache\<market>\<name>\<version>`: `issue-kit` (with an MCP
@@ -64,9 +64,9 @@ impl Install {
     }
 
     /// One row of `plugin list --json`.
-    // shape: the keys follow the task's contract for W3-02b (`id`, `version`, `scope`,
+    // shape: the keys follow the task's contract (`id`, `version`, `scope`,
     // `enabled`, `installPath`, `projectPath` for project installs, `mcpServers`, `errors`);
-    // 2.1.330's own output is unrecorded (V2).
+    // 2.1.330's own output is unrecorded.
     fn json(&self, config: &Path, cwd: &Path) -> Value {
         let mut row = json!({
             "id": self.id,

@@ -1,3 +1,3 @@
-# Workspace lints warn on unwrap/expect (brief 12.1); tests may use them.
+# Workspace lints warn on unwrap/expect; tests may use them.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

@@ -1,5 +1,4 @@
-//! monolith-workspace: the one service that touches project files for previews and the IDE
-//! (ide §4.1, §4.4, §5.1-§5.3, §9; roadmap W3-06a, L9).
+//! monolith-workspace: the one service that touches project files for previews and the IDE.
 //!
 //! - **Roots** are built only here, from paths the shell takes from its store or a native
 //!   dialog ([`Workspace::add_root`]); each has a `RootId` and a random URL token per run.
@@ -12,18 +11,18 @@
 //!   file kinds, CSV pages, a line index for large text, capability URLs and the files the
 //!   `monolith-fs` protocol serves, thumbnails.
 //! - **Watching**: one watcher per root, filtered and throttled (`watch.rs`).
-//! - **Writes** (W3-14): saving text with its encoding and a version check (`write.rs`), and
+//! - **Writes**: saving text with its encoding and a version check (`write.rs`), and
 //!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`). Writes never
 //!   follow a link, the root's own folders included.
 //! - **Held files** (`held.rs`): the same held folders for one file outside the roots, for the
 //!   settings writer of the adapter.
-//! - **Quick open and find in files** (W4-05): a file index per folder kept current by the
+//! - **Quick open and find in files**: a file index per folder kept current by the
 //!   watcher and ranked by frizbee (`index.rs`), and search and replace with ripgrep's crates
 //!   over the same parallel walk (`walk.rs`, `search.rs`).
-//! - **Previews** (W5-05): spreadsheets, databases, documents, notebooks, archives and fonts,
+//! - **Previews**: spreadsheets, databases, documents, notebooks, archives and fonts,
 //!   read from the checked handle and parsed by `monolith-preview` (`preview.rs`).
 //!
-//! Nothing here logs a path or file contents (brief §9.5): errors are [`FsErrorCode`]s, and
+//! Nothing here logs a path or file contents: errors are [`FsErrorCode`]s, and
 //! the few log lines carry root ids and counts.
 //!
 //! Windows only for now: the file operations exist only in Windows builds.
@@ -78,8 +77,8 @@ use crate::roots::Root;
 /// Log filter directives the shell adds after its own (and after `RUST_LOG`): the
 /// libraries under this crate log event paths and patterns at debug and trace level
 /// (notify logs every event path), and usvg logs `<image href>` values at warn level,
-/// which brief §9.5 keeps out of logs.
-/// grep-regex logs the search pattern at debug and trace level (W4-05).
+/// which stay out of logs.
+/// grep-regex logs the search pattern at debug and trace level.
 pub const LOG_DIRECTIVES: &[&str] = &[
     "notify=info",
     "ignore=info",
@@ -89,14 +88,14 @@ pub const LOG_DIRECTIVES: &[&str] = &[
     "grep_matcher=info",
     "usvg=off",
     "resvg=off",
-    // The preview readers (W5-05): calamine logs cell styles and formulas at debug level.
+    // The preview readers: calamine logs cell styles and formulas at debug level.
     "calamine=off",
     "exr=off",
     "tiff=off",
     "image=off",
 ];
 
-/// This thread is inside a preview reader (W5-05): a panic's message may quote the file.
+/// This thread is inside a preview reader: a panic's message may quote the file.
 pub fn reading_a_preview() -> bool {
     monolith_preview::reading()
 }
@@ -186,13 +185,13 @@ pub struct Workspace {
     /// The subscriptions callers asked for with [`Workspace::watch`] (the indexes' own are not
     /// among them), which [`Workspace::unwatch_all`] ends.
     asked: Mutex<HashSet<WatchId>>,
-    /// What open previews page through (W5-05).
+    /// What open previews page through.
     #[cfg(windows)]
     previews: preview::Previews,
-    /// The file indexes for quick open (W4-05).
+    /// The file indexes for quick open.
     #[cfg(windows)]
     indexes: index::Indexes,
-    /// Running searches' cancel flags (W4-05).
+    /// Running searches' cancel flags.
     searches: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     /// The undo entries of replaces in files (in memory only).
     undos: Mutex<search::Undos>,
@@ -392,7 +391,7 @@ impl Workspace {
         walk::read_small(&self.rules(), root, siblings, rel, cap)
     }
 
-    /// Quick open (W4-05): the best `limit` paths of the root's index for `query` (folders
+    /// Quick open: the best `limit` paths of the root's index for `query` (folders
     /// too when `dirs`, for the composer's `@` picker). The first call starts the index; until
     /// its first walk is done the answer covers what it found so far (`complete: false`).
     pub fn quick_open(
@@ -746,7 +745,7 @@ impl Workspace {
         Self::served(&r)
     }
 
-    /// A file of a root, by the root's id (a local page's files; W4-08a).
+    /// A file of a root, by the root's id (a local page's files).
     pub fn open_root(&self, id: &RootId, rel: &str) -> FsResult<Served> {
         let r = self.resolve(id, rel)?;
         Self::served(&r)

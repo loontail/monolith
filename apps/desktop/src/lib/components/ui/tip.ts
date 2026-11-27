@@ -1,4 +1,4 @@
-// Tooltips (design-system.md 2.10, `Tip`). An element says what its tooltip is in attributes; one
+// Tooltips (`Tip`). An element says what its tooltip is in attributes; one
 // `TipLayer` for the whole page watches the pointer and the focus and shows it. So a mark in each
 // of two thousand rows costs an attribute, and no closing menu or dialog waits for a tooltip.
 

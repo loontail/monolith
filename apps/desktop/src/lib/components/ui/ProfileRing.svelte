@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Git profile, or an author: initials in a ring of its colour (design-system.md 2.10). Drawn,
+  // A Git profile, or an author: initials in a ring of its colour. Drawn,
   // not text, as in `AccountAvatar`. Two wide letters are narrowed to the ring.
   import { safeColor } from '$lib/identity';
   import { cn } from '$lib/utils';

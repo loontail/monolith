@@ -1,4 +1,4 @@
-// What the primitives take (docs/design/redesign/design-system.md 2.10). Every component also
+// What the primitives take. Every component also
 // takes `class` (layout only: margins, flex, width); other attributes go to its root element, or
 // to the control inside a field.
 //
@@ -21,7 +21,7 @@ export type IconComponent = Component<{ size?: number; class?: string }>;
 export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 export type Align = 'start' | 'center' | 'end';
-/** A mark means one thing (2.1 rule 6). */
+/** A mark means one thing. */
 export type MarkState =
   'working' | 'needsYou' | 'result' | 'done' | 'failed' | 'stopped' | 'available' | 'off' | 'none';
 

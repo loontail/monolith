@@ -1,12 +1,12 @@
 //! Model output: `assistant` messages (text, thinking, tool calls, usage) and the
 //! streamed `stream_event` deltas and counters of the main conversation.
 //!
-//! - **Block index (P14).** The CLI sends one `assistant` message per non-empty content
-//!   block, before that block's `content_block_stop` (protocol.md §1.5). With partial
+//! - **Block index.** The CLI sends one `assistant` message per non-empty content
+//!   block, before that block's `content_block_stop`. With partial
 //!   messages on, the index is the open `content_block_start`'s, so a skipped (empty)
 //!   block does not shift the final text away from its deltas; without them, the count of
 //!   earlier blocks of the same message id.
-//! - **Usage (P9).** The `assistant` messages carry the `message_start` usage, whose
+//! - **Usage.** The `assistant` messages carry the `message_start` usage, whose
 //!   `output_tokens` is a placeholder. A streamed message's `usageUpdated` comes with its
 //!   `message_delta` (the real output count, the input and cache counts from the delta or
 //!   else from `message_start`); a message without partial events keeps its own usage. The
@@ -15,23 +15,23 @@
 //! - **Agent usage.** A message inside a call (a subagent, a forked skill, a workflow's agent)
 //!   gives `agentUsage { toolUseId, agentId, messageId, model, usage }`, once per call and
 //!   response (again only when its figures change). Its output count is the placeholder: the
-//!   CLI streams no `message_delta` of a subagent (V1, b3-background:39 says 7 output tokens,
+//!   CLI streams no `message_delta` of a subagent (b3-background:39 says 7 output tokens,
 //!   the result's totals 8).
 //! - **Interrupted partials.** A block an interrupt cut arrives as an `assistant` message
 //!   with `aborted: true` and the text so far: it is the block's final text, marked
 //!   `interrupted`.
-//! - **Thinking time (CU-09).** A thinking block's final event carries `startedAt` and
+//! - **Thinking time.** A thinking block's final event carries `startedAt` and
 //!   `durationMs` from its `content_block_start`.
-//! - **Tool input (E3).** While a `tool_use` block's input streams, transient
+//! - **Tool input.** While a `tool_use` block's input streams, transient
 //!   `toolInputProgress { toolUseId, name, kind, messageId, blockIndex, bytes, started? }`
 //!   events count the bytes (one at the start, then every [`TOOL_INPUT_STEP`] bytes).
-//! - **Supersedes (P13).** An `assistant` message whose `supersedes` names earlier message
+//! - **Supersedes.** An `assistant` message whose `supersedes` names earlier message
 //!   uuids retracts their items (`messagesRetracted`, reason `superseded`).
 //! - **Errors.** A message the CLI flags with an `error` is its own sentence about it, not an
 //!   answer: its `agentText` carries the code as `apiError`, and the main conversation's is what
 //!   the turn's end says it failed of (`failure.rs`). The `assistantError` warning says `folded`:
 //!   a row of the log only.
-//! - **Reports (W3-05).** The answer to a typed `/context` or `/usage` carries a structured
+//! - **Reports.** The answer to a typed `/context` or `/usage` carries a structured
 //!   copy (`context_usage`, `usage_report`); its text block's `agentText` carries the
 //!   bounded projection as `contextReport` or `usageReport` ([`super::usage`]).
 
@@ -173,12 +173,12 @@ impl StreamMapper {
         self.retracted_event(ts, superseded, "superseded", out);
         let aborted = v.get("aborted").and_then(Value::as_bool) == Some(true);
         let base = *self.blocks.get(&message_id).unwrap_or(&0);
-        // One block per message, streamed: the open block's index (P14).
+        // One block per message, streamed: the open block's index.
         let open = if streamed && blocks.len() == 1 { self.open_block } else { None };
         let mut next = base;
         let mut items: Vec<String> = Vec::new();
         // The `/context` and `/usage` answers (main conversation only): their structured
-        // copy rides on the message's text block, which shows it as a table (W3-05).
+        // copy rides on the message's text block, which shows it as a table.
         let mut report = if parent.is_none() { report(v) } else { None };
         for (i, block) in blocks.iter().enumerate() {
             let index = open.map_or(base + i, |o| usize::try_from(o).unwrap_or(base + i));
@@ -289,7 +289,7 @@ impl StreamMapper {
                     }
                     Some("tool_use" | "server_tool_use" | "mcp_tool_use") => {
                         // The call's input streams now (minutes for a long Write): a
-                        // provisional row with the bytes so far (E3).
+                        // provisional row with the bytes so far.
                         let id = s(block, "id").unwrap_or("").to_string();
                         let name = s(block, "name").unwrap_or("");
                         let (kind, _) = tool_kind(name);
@@ -331,7 +331,7 @@ impl StreamMapper {
                         json!({ "messageId": message_id, "outputTokens": tokens }),
                     ));
                     // The stored usage of the response: input and cache from the delta, else
-                    // from its start; the output from the delta (P9).
+                    // from its start; the output from the delta.
                     let start = self.stream_usage.clone().unwrap_or(Value::Null);
                     let pick = |key: &str| {
                         delta_usage
@@ -375,7 +375,7 @@ impl StreamMapper {
     }
 
     /// More input of the streaming tool call: a progress event every [`TOOL_INPUT_STEP`]
-    /// bytes (E3).
+    /// bytes.
     fn tool_input_delta(&mut self, index: u64, partial: &str, ts: Timestamp, out: &mut Mapped) {
         let Some(tool) = self.open_tool.as_mut().filter(|t| t.index == index) else { return };
         tool.bytes += partial.len();
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(d.events[0].payload, json!({ "messageId": "msg_1", "blockIndex": 1, "delta": "Hel" }));
         // One assistant message per block, same message id.
         let a = m.map(&json!({ "type": "assistant", "message": { "id": "msg_1", "content": [{ "type": "thinking", "thinking": "hm" }], "usage": { "input_tokens": 10, "output_tokens": 2 } }, "parent_tool_use_id": null }), Timestamp(4));
-        // Streamed: its usage is the start placeholder, stored with `message_delta` (P9).
+        // Streamed: its usage is the start placeholder, stored with `message_delta`.
         assert_eq!(kinds(&a), vec![EventKind::AgentThinking]);
         assert_eq!(a.events[0].payload["blockIndex"], 0);
         let b = m.map(&json!({ "type": "assistant", "message": { "id": "msg_1", "content": [{ "type": "text", "text": "Hello" }], "usage": { "input_tokens": 10, "output_tokens": 2 } }, "parent_tool_use_id": null }), Timestamp(5));
@@ -453,7 +453,7 @@ mod tests {
         json!({ "type": "stream_event", "event": event, "parent_tool_use_id": null })
     }
 
-    /// P9: the `assistant` usage is the `message_start` placeholder (CT:300-304; REAL 8
+    /// The `assistant` usage is the `message_start` placeholder (CT:300-304; REAL 8
     /// against 1131); the stored count comes with `message_delta`.
     #[test]
     fn output_tokens_come_from_message_delta_not_the_placeholder() {
@@ -590,7 +590,7 @@ mod tests {
         assert_eq!(agent_usage(&m.map(&frame(0), Timestamp(2))).len(), 1, "forgotten: reported again");
     }
 
-    /// V1 (b3-background:39): the only real subagent frame, with its model and its usage (the
+    /// b3-background:39: the only real subagent frame, with its model and its usage (the
     /// output count is the placeholder: the totals say 8).
     #[test]
     fn the_real_agent_reports_its_model_and_usage() {
@@ -610,7 +610,7 @@ mod tests {
         );
     }
 
-    /// P14 (Q16): one `assistant` per non-empty block, before its `content_block_stop`
+    /// One `assistant` per non-empty block, before its `content_block_stop`
     /// (SO:99-120); an empty block sends none, so counting messages would shift the index.
     #[test]
     fn the_block_index_is_the_open_content_block_start() {
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(b.events[0].payload["blockIndex"], 1);
     }
 
-    /// STATUS "partial text lost after a reload" (F7): the cut block arrives as an
+    /// Partial text is not lost after a reload: the cut block arrives as an
     /// `assistant` with `aborted: true` and the text so far (TS:1751).
     #[test]
     fn an_aborted_partial_is_the_final_text_marked_interrupted() {
@@ -667,7 +667,7 @@ mod tests {
         assert!(!a.events[0].kind.is_transient(), "stored: it survives a reload");
     }
 
-    /// CU-09: a thinking block's time runs from its `content_block_start`.
+    /// A thinking block's time runs from its `content_block_start`.
     #[test]
     fn a_thinking_block_carries_its_start_and_duration() {
         let mut m = mapper();
@@ -681,7 +681,7 @@ mod tests {
         assert!(b.events[0].payload.get("durationMs").is_none());
     }
 
-    /// E3: `content_block_start` (tool_use) and `input_json_delta` (protocol.md §1.5).
+    /// `content_block_start` (tool_use) and `input_json_delta`.
     #[test]
     fn a_streaming_tool_input_counts_its_bytes() {
         let mut m = mapper();
@@ -704,7 +704,7 @@ mod tests {
         assert!(late.events.is_empty(), "the call's own row took over");
     }
 
-    /// P13: `assistant.supersedes` (protocol.md §1.4) names earlier message uuids.
+    /// `assistant.supersedes` names earlier message uuids.
     #[test]
     fn a_superseding_message_retracts_the_earlier_items() {
         let mut m = mapper();
@@ -718,7 +718,7 @@ mod tests {
         );
         assert!(again.events.is_empty(), "retracted once");
     }
-    /// W3-05: a typed `/context` or `/usage` answer carries its structured copy on the text
+    /// A typed `/context` or `/usage` answer carries its structured copy on the text
     /// block (TS:1763-1771); a subagent's message does not, nor does an ordinary one.
     #[test]
     fn context_and_usage_answers_carry_their_reports() {

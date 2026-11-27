@@ -1,4 +1,4 @@
-// The editor's language servers (W4-10; files-editor.md 2.15, 5.5): which server serves an open
+// The editor's language servers: which server serves an open
 // file, and the servers' lifecycle.
 //
 // When a buffer's language is known (editor/buffer.ts, BUFFER_SERVICES) and the language is on
@@ -8,7 +8,7 @@
 //   2. `lsp_launch_preview` says what would start and whether the folder is trusted. Untrusted:
 //      nothing starts, and the file's strip offers Trust this folder. A program that lies in the
 //      folder itself is repository code: it waits for the user's Review of exactly its command
-//      line (strip 14, `lsp_confirm_start`). Anything else starts at once (one server per launch
+//      line (`lsp_confirm_start`). Anything else starts at once (one server per launch
 //      and folder, shared by its languages);
 //   3. the buffer gets the server's extensions (features.ts) and opens on the server.
 // A language that is switched off ends the servers no other language uses; one whose server was
@@ -49,9 +49,9 @@ export type FolderState =
   | { kind: 'notConfigured'; message: string }
   /** Its language is switched off (Settings). */
   | { kind: 'off' }
-  /** The folder has no Monolith trust: no server starts (C10; strip 13). */
+  /** The folder has no Monolith trust: no server starts (hard constraint 10). */
   | { kind: 'untrusted'; preview: LaunchPreview }
-  /** Its program lies in the folder: it waits for the user's Review (strip 14). */
+  /** Its program lies in the folder: it waits for the user's Review. */
   | { kind: 'needsReview'; preview: LaunchPreview }
   /** It could not be looked at, or its Start failed: it never ran. */
   | { kind: 'error'; code: string; message: string }
@@ -117,7 +117,7 @@ function editBuffer(b: Buffer): EditBuffer {
     get text() {
       return b.state.doc;
     },
-    // A language server never edits a file agents read as they start (files-editor.md 2.13).
+    // A language server never edits a file agents read as they start.
     get writable() {
       return b.doc.writable && !b.doc.guarded;
     },

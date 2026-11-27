@@ -1,4 +1,4 @@
-//! The language-server manager's IPC (ADR 0014; docs/design/lsp.md): the languages of Settings ›
+//! The language-server manager's IPC: the languages of Settings ›
 //! Editor and terminal, and the stdio host the editor's client uses.
 //!
 //! What may reach the network: `lsp_install`, on a click (a `UserClick` made here and nowhere
@@ -6,9 +6,9 @@
 //! downloads run in Rust; the webview never fetches and never supplies a hash or a path.
 //!
 //! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate). The language's
-//! switch or its Install in Settings is the consent to run its server (ADR 0020 as amended by
-//! FE-4): a server starts in a trusted folder without a further question. Only a launch whose
-//! program (or a path argument) lies inside the folder itself is repository code (C10): it needs
+//! switch or its Install in Settings is the consent to run its server:
+//! a server starts in a trusted folder without a further question. Only a launch whose
+//! program (or a path argument) lies inside the folder itself is repository code (hard constraint 10): it needs
 //! the user's confirmation of exactly that command line in that folder, recorded by the
 //! click-only `lsp_confirm_start` (the editor's Review). Messages reach the webview on a raw
 //! channel (one LSP body per `ArrayBuffer`), lifecycle events on a second one.
@@ -209,7 +209,7 @@ pub async fn lsp_remove(lsp: State<'_, Arc<LspState>>, language: String) -> Resu
     .await
 }
 
-// ---- Hosting (W4-10's transport) ----
+// ---- Hosting ----
 
 /// One LSP message body, as an `ArrayBuffer` (never a JSON number array).
 pub struct LspBytes(pub Vec<u8>);
@@ -290,7 +290,7 @@ pub struct LaunchPreview {
     /// The user confirmed this exact launch in this folder.
     pub confirmed: bool,
     /// The program, or a path among its arguments, lies inside the folder: repository code
-    /// (C10). Only such a launch is confirmed, each fingerprint on its own.
+    /// (hard constraint 10). Only such a launch is confirmed, each fingerprint on its own.
     pub project_local: bool,
     /// It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
     /// it is project-local and not confirmed yet.
@@ -369,7 +369,7 @@ pub async fn lsp_launch_preview(
     blocking(move || preview(&rt, &state, &language, &project_id, worktree_id.as_ref()).map(|p| p.0)).await
 }
 
-/// The user's Start in the Review of a program inside the folder (a click, L16), for exactly the
+/// The user's Start in the Review of a program inside the folder (a click), for exactly the
 /// launch the dialog showed. Refused with `launchChanged` when the launch changed since, with
 /// `trustRequired` while the folder is not trusted, and with `notNeeded` for a launch from
 /// outside the folder, which needs no confirmation.
@@ -517,7 +517,7 @@ mod tests {
 
     use super::*;
 
-    /// A click is created only in a `#[tauri::command]` handler (C12: nothing downloads,
+    /// A click is created only in a `#[tauri::command]` handler (hard constraint 12: nothing downloads,
     /// checks or changes a choice without the user's click in the window).
     #[test]
     fn clicks_come_only_from_command_handlers() {
@@ -566,7 +566,7 @@ mod tests {
         out
     }
 
-    /// The servers' environment removes at least what Appendix B removes from a chat's.
+    /// The servers' environment removes at least what docs/constraints.md Appendix B removes from a chat's.
     #[test]
     fn servers_lose_every_name_a_chat_loses() {
         use monolith_adapter_claude::env as chat;
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(env, [("Path".to_string(), r"C:\Windows".to_string())]);
     }
 
-    // ---- The start gates (FE-4 Accept, files-editor.md 6.3: a trusted folder starts its server
+    // ---- The start gates (a trusted folder starts its server
     // without a question; a program inside the folder asks for exactly its command line; an
     // untrusted folder and a language that is off start nothing) ----
 

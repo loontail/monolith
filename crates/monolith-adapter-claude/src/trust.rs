@@ -1,6 +1,4 @@
-//! Monolith's own trust gate for structured sessions (ADR 0008; brief §4.4 corrected by
-//! B2 headless.md SDK-15..SDK-30, SDK-71 and amendments §4.4; W2-08;
-//! docs/design/chat-structured.md §1).
+//! Monolith's own trust gate for structured sessions.
 //!
 //! `claude -p` shows no workspace trust dialog, yet runs a project's settings hooks,
 //! applies its `env` block, connects its `.mcp.json` servers and applies its skills' hooks
@@ -12,9 +10,9 @@
 //! [`inspect`] reads only these project files, each at most [`MAX_FILE_BYTES`]:
 //!
 //! - `<cwd>\.claude\settings.json` and `<cwd>\.claude\settings.local.json`: hooks
-//!   (SessionStart flagged: it can choose the first prompt, B2 SDK-29), `env` keys
+//!   (SessionStart flagged: it can choose the first prompt), `env` keys
 //!   (provider variables flagged), credential and helper commands (`apiKeyHelper` blocks
-//!   the launch for subscription profiles, B2 SDK-71), the status line and file suggestion
+//!   the launch for subscription profiles), the status line and file suggestion
 //!   commands, plugins, marketplaces and MCP switches;
 //! - in the cwd and each parent up to the repository root ([`scan`]): `.mcp.json` (servers
 //!   and their `headersHelper`), the presence of `CLAUDE.md`, `.claude\CLAUDE.md` and
@@ -22,10 +20,10 @@
 //!   with their files' contents hashed and their frontmatter read ([`frontmatter`]);
 //! - nested `.claude\skills` below the cwd, down to [`scan::NESTED_DEPTH`] levels.
 //!
-//! Never user, managed or credential files, and never a §3.2 name (listed by name only).
+//! Never user, managed or credential files, and never a name hard constraint 2 protects (listed by name only).
 //! [`session_mods`] adds what a resume of one conversation loads from its mods folder.
 //!
-//! Each item says when it applies ([`TrustItem::applies`], amendments §4.4): `now` under
+//! Each item says when it applies ([`TrustItem::applies`]): `now` under
 //! `-p` without any trust, or `cliTrust` only once Claude Code itself trusts the folder.
 //!
 //! The fingerprint is a SHA-256 over a canonical form of what can run: [`SCHEME`], the
@@ -37,7 +35,7 @@
 //!
 //! [`TrustReport::portable`] is the same canonical form without the folder's own path: every other
 //! part names its files relative to the folder. Two folders with the same portable fingerprint run
-//! the same things (a new worktree of a trusted project, docs/design/redesign/chat.md 6.7).
+//! the same things (a new worktree of a trusted project).
 
 pub(crate) mod frontmatter;
 pub mod scan;
@@ -52,7 +50,7 @@ use sha2::{Digest, Sha256};
 pub use scan::{SessionMods, session_mods};
 
 /// The canonical form's version. Bumped when the gate covers more: every folder is asked
-/// once again (W2-08 made it 2).
+/// once again.
 pub const SCHEME: u32 = 2;
 
 /// [`TrustItem::applies`]: under `-p` now, without any trust.
@@ -63,20 +61,20 @@ pub const APPLIES_CLI_TRUST: &str = "cliTrust";
 /// Project files larger than this are not parsed (and show as unreadable).
 pub const MAX_FILE_BYTES: u64 = 2 << 20;
 
-/// Settings keys that run a command or pick credentials (B2 SDK-19).
+/// Settings keys that run a command or pick credentials.
 pub const HELPER_KEYS: &[&str] =
     &["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper"];
 
-/// Settings keys with a command that runs only in a folder the CLI trusts (amendments
-/// §4.4: the status line and file suggestions).
+/// Settings keys with a command that runs only in a folder the CLI trusts (the
+/// status line and file suggestions).
 const TRUSTED_COMMAND_KEYS: &[&str] = &["statusLine", "fileSuggestion"];
 
 /// Settings keys that switch project MCP servers or plugins on.
 const MCP_SWITCH_KEYS: &[&str] = &["enableAllProjectMcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers"];
 
 /// Env names whose project value would change the provider, endpoint or credentials. The
-/// generated `--settings` blanks the provider guard names, which outrank project settings
-/// (B2 SDK-71); the item is flagged so the user knows the repository tries it.
+/// generated `--settings` blanks the provider guard names, which outrank project settings;
+/// the item is flagged so the user knows the repository tries it.
 fn is_provider_env(name: &str) -> bool {
     let up = name.to_ascii_uppercase();
     up.starts_with("ANTHROPIC_")
@@ -110,7 +108,7 @@ pub struct TrustItem {
     /// `providerOverride` (an env key for the provider or credentials), `credentials`.
     pub warning: Option<String>,
     /// The structured launch is refused while this is present (a project `apiKeyHelper`
-    /// outranks the subscription login, B2 SDK-71).
+    /// outranks the subscription login).
     pub blocking: bool,
     /// [`APPLIES_NOW`] or [`APPLIES_CLI_TRUST`].
     pub applies: String,
@@ -118,7 +116,7 @@ pub struct TrustItem {
     /// a subfolder), `symlink` (a linked folder or file, resolved), `hooks`,
     /// `allowedTools`, `injected`, `contextFork`, `mcpServers`, `permissionMode`, `agent`,
     /// `headersHelper`, `off` (a plugin switched off), `tooLarge` (not inspected),
-    /// `badHeader` (frontmatter not readable), `unreadable`, `protected` (a §3.2 name,
+    /// `badHeader` (frontmatter not readable), `unreadable`, `protected` (a name hard constraint 2 protects,
     /// never opened), `truncated` (a walk stopped at its cap).
     pub flags: Vec<String>,
 }
@@ -200,7 +198,7 @@ impl TrustReport {
         self.items.iter().find(|i| i.blocking)
     }
 
-    /// The report with the mods a resume loads (SDK-30); [`Self::launch_fingerprint`] then
+    /// The report with the mods a resume loads; [`Self::launch_fingerprint`] then
     /// covers them.
     #[must_use]
     pub fn with_session_mods(mut self, mods: SessionMods) -> Self {
@@ -287,7 +285,7 @@ pub(crate) fn read_settings(path: &Path) -> Result<Option<Value>, ()> {
     read_json(path)
 }
 
-/// A brief §3.2 name: listed nowhere and never opened by the extension inventory.
+/// A name hard constraint 2 protects: listed nowhere and never opened by the extension inventory.
 pub(crate) fn is_protected_name(name: &str) -> bool {
     scan::protected(name)
 }
@@ -400,7 +398,7 @@ fn settings_items(v: &Value, source: &str, items: &mut Vec<TrustItem>) -> Value 
         canon.insert("enabledPlugins".into(), plugins.clone());
         for (name, on) in plugins.as_object().into_iter().flatten() {
             // A project-enabled plugin loads only once the CLI trusts the folder; switching
-            // one off (the bridge's `@inline` included) applies at once (amendments §4.4).
+            // one off (the bridge's `@inline` included) applies at once.
             let it = item("plugin", source, name, None);
             items.push(if on.as_bool() == Some(false) { it.flag("off") } else { it.applies_after_cli_trust() });
         }
@@ -686,7 +684,7 @@ mod tests {
         assert!(r.items.iter().all(|i| i.detail.as_deref().is_none_or(|d| !d.contains("secret-value"))));
         assert_eq!(r.blocking().map(|i| i.name.as_str()), Some("apiKeyHelper"));
         assert_eq!(find(&r, "mcpServer", "db").unwrap().detail.as_deref(), Some("npx db-mcp"));
-        // The amendments' two groups.
+        // Two groups: now, and once the CLI trusts the folder.
         assert_eq!(find(&r, "plugin", "a@m").unwrap().applies, APPLIES_CLI_TRUST, "a project-enabled plugin");
         let off = find(&r, "plugin", "b@m").unwrap();
         assert!(off.applies == APPLIES_NOW && has(off, "off"), "switching a plugin off applies at once");
@@ -993,7 +991,7 @@ mod tests {
         assert_eq!(fingerprint(&canon), fingerprint(&json!({ "a": null, "b": [1, { "c": 2, "d": 1 }] })));
     }
 
-    /// W2-08 acceptance: a scan of this repository takes under 100 ms (measured in a
+    /// A scan of this repository takes under 100 ms (measured in a
     /// release build: `cargo test -p monolith-adapter-claude --release scanning_this_repository`).
     #[test]
     fn scanning_this_repository_is_fast() {

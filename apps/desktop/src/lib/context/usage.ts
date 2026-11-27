@@ -1,4 +1,4 @@
-// What the Context panel's Usage tab shows (context-tools.md 2.5): how full the context is, where
+// What the Context panel's Usage tab shows: how full the context is, where
 // it goes and the tokens by model. Pure; the words come from the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
@@ -16,7 +16,7 @@ export interface ContextUse {
   autoCompactAt: number | null;
   /** What is left of it, 0 to 1 (`contextLeft`); null without a window. */
   left: number | null;
-  /** The chat shows what is left (CH 2.12): the bar takes the attention tone. */
+  /** The chat shows what is left: the bar takes the attention tone. */
   low: boolean;
 }
 

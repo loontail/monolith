@@ -1,11 +1,11 @@
-// English UI strings for code intelligence in the editor (files-editor.md 2.15, 5.5): the Review of
+// English UI strings for code intelligence in the editor: the Review of
 // a server program inside the folder, the edit preview, code actions, the Output dialog, what the
 // language servers' features say, and the problems' severities.
 
 import { area } from './area';
 
 export const intel = area(['intel.', 'lsp.', 'problems.'], {
-  // Strip 14's Review: a program that lies in the folder itself.
+  // The strip's Review: a program that lies in the folder itself.
   'intel.confirm.title': 'Start {name}?',
   'intel.confirm.local':
     'This program lies in the folder itself, so it is part of the repository. Start it only if you trust the repository.',

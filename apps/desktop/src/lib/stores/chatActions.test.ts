@@ -1,7 +1,7 @@
-// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
+// What a chat does on the user's click: Branch at
 // once, Archive with Undo (asking first while work runs; only the user archives a chat), Unarchive,
-// Export with Show in Explorer, Delete after its dialog; Compact and the goal's Clear (C4), and the
-// queue's Edit, Remove and Send now (2.11).
+// Export with Show in Explorer, Delete after its dialog; Compact and the goal's Clear, and the
+// queue's Edit, Remove and Send now.
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftAttachment } from '$lib/chat/composer';
@@ -110,7 +110,7 @@ function working(live: LiveSession): void {
   live.state = 'working';
 }
 
-describe('Branch (chat.md 2.3)', () => {
+describe('Branch', () => {
   it('runs on the click, without a message, and opens the new chat', async () => {
     const { store, deps, opened } = setup();
     expect(await store.branch('s1')).toBe(true);
@@ -155,7 +155,7 @@ describe('Branch (chat.md 2.3)', () => {
   });
 });
 
-describe('Archive (chat.md 2.15)', () => {
+describe('Archive', () => {
   it('runs at once, the chat leaves the window, and Undo opens it again', async () => {
     const { store, sessions, chats, left, notices, opened } = setup();
     expect(await store.archive('s1')).toBe(true);
@@ -316,7 +316,7 @@ describe('Export and Delete', () => {
   });
 });
 
-describe('Compact, the goal and the queue (C4)', () => {
+describe('Compact, the goal and the queue', () => {
   it('Compact sends exactly the dialog’s text; Clear sends its; Cancel sends nothing', async () => {
     const { store, sent } = setup();
     store.askCompact('s1');
@@ -351,7 +351,7 @@ describe('Compact, the goal and the queue (C4)', () => {
     live.attachments = [file('mine')];
     expect(await store.editQueued('s1', queued)).toBe(true);
     expect(deps.cancelQueued).toHaveBeenCalledWith('s1', 'u2');
-    // Nothing typed is lost (bug N3): the message first, a blank line, then the draft.
+    // Nothing typed is lost: the message first, a blank line, then the draft.
     expect(live.draft).toBe('and then this\n\nmy next thought');
     expect(live.attachments.map((a) => a.id)).toEqual(['shot', 'mine']);
     expect(live.parts.view.focus).toEqual({ caret: 'and then this'.length, n: 1 });

@@ -1,5 +1,5 @@
-//! The keys a profile can sign its commits with, and a proof that one works
-//! (docs/design/redesign/git-profiles.md 6.13): SSH keys, the GPG keys with a secret half, and
+//! The keys a profile can sign its commits with, and a proof that one works:
+//! SSH keys, the GPG keys with a secret half, and
 //! the key the user's own settings name. Choosing a key signs a throwaway text once, so that a
 //! wrong or locked key is found before the first commit. A passphrase is asked by the agents
 //! (gpg-agent's window, `SSH_ASKPASS`), never here.

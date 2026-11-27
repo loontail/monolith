@@ -1,4 +1,4 @@
-//! Writes to the index and to files it knows (docs/design/redesign/git.md 6.4): stage, unstage,
+//! Writes to the index and to files it knows: stage, unstage,
 //! restore, and entries as they were.
 //!
 //! Paths go to git on stdin, as literal pathspecs; a folder's name would take everything in it

@@ -1,6 +1,6 @@
 // KaTeX's style sheet lists each of its fonts three times: woff2, woff and ttf. The webview takes
 // the first one it supports, woff2 (WebView2, WebKit), so the other two were 816 KB of the build
-// that nothing loads (design-system.md 8, DS-4: the bundle). Only the woff2 stay. Imported by
+// that nothing loads. Only the woff2 stay. Imported by
 // apps/desktop/vite.config.js; no Node APIs here.
 
 /** KaTeX's style sheet, by its path in the package. */

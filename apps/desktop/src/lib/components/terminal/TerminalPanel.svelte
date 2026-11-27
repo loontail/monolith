@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The terminal panel (shell.md 2.8; ADR 0013): the user's own shells, one per tab. It is hidden at
+  // The terminal panel: the user's own shells, one per tab. It is hidden at
   // start and lazy: the first opening starts the default shell in the open chat's folder, or attaches
   // the shells a UI reload left running. Starting and ending one are the user's clicks and keys; the
-  // panel never types into a shell. It is never a chat view: chats keep no terminal (ADR 0008).
+  // panel never types into a shell. It is never a chat view: chats keep no terminal.
   import { tick, untrack } from 'svelte';
   import { EmptyState, IconButton } from '$lib/components/ui';
   import { Plus, X } from '$lib/components/ui/icons';

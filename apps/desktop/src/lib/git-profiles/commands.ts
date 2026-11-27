@@ -1,4 +1,4 @@
-// What Search finds of Git profiles (docs/design/redesign/git-profiles.md 2.8): "Add a Git
+// What Search finds of Git profiles: "Add a Git
 // profile", and each profile by its label, which opens Settings at it. "Git profiles" itself is a
 // section of Settings.
 

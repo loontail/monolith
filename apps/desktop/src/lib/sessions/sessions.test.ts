@@ -45,7 +45,7 @@ const key = (init: Partial<KeyboardEvent>) =>
     ...init,
   }) as KeyboardEvent;
 
-describe('composer (chat.md 2.9)', () => {
+describe('composer', () => {
   it('sends and breaks lines by the keymap, and never stops a turn', () => {
     const ctx = { action: null, empty: false, queued: false };
     expect(composerKey(key({ key: 'Enter' }), { ...ctx, action: 'chat.send' })).toBe('send');
@@ -116,7 +116,7 @@ describe('composer (chat.md 2.9)', () => {
   });
 });
 
-describe('refusals (chat.md 2.7)', () => {
+describe('refusals', () => {
   it('words each refusal from its code and keeps the exact reason', () => {
     const r = (code: string) => refusalOf({ kind: 'refused', code, message: `detail ${code}` });
     expect(r('noInstallation')).toMatchObject({ kind: 'cliMissing', action: 'install' });
@@ -153,7 +153,7 @@ describe('IPC shapes, read tolerantly', () => {
       reason: 'internalError',
       itemId: null,
     });
-    // A runtime without item ids (before W2-07a): the bubble is matched by text.
+    // A runtime without item ids: the bubble is matched by text.
     expect(sendResultOf({ outcome: 'sent', reason: null }).itemId).toBeNull();
     expect(appliedOf({ applied: 'now' })).toBe('now');
     expect(appliedOf({ applied: 'whatever' })).toBe('nextStart');
@@ -532,7 +532,7 @@ describe('SessionsStore', () => {
     expect(live?.draft).toBe('');
     expect(live?.attachments).toEqual([]);
     expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
-    // Its bubble shows the image's preview and the PDF's name (N1).
+    // Its bubble shows the image's preview and the PDF's name.
     const bubble = live?.timeline.items.at(-1) as UserItem;
     expect(bubble.attachments.map((a) => [a.kind, a.url])).toEqual([
       ['image', attachment.url],

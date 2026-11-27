@@ -1,10 +1,9 @@
-//! The extension library through the CLI's own commands (W4-06; docs/design/extensions.md
-//! "Library"; extensions research §3.2-§4.5; roadmap D5).
+//! The extension library through the CLI's own commands.
 //!
 //! - **One typed command per click** ([`ExtCommand`]): `plugin list --json [--available]`,
 //!   `plugin marketplace list --json`, `plugin install|update|uninstall|enable|disable …
 //!   --json`, `plugin configure <id> --json [--values-stdin]`, `plugin marketplace
-//!   add|remove|update … --json`, and (W4-07, [`crate::extmcp`]) `mcp add-json <name> -`, `mcp
+//!   add|remove|update … --json`, and ([`crate::extmcp`]) `mcp add-json <name> -`, `mcp
 //!   remove` and `mcp logout`. Arguments are built here only, checked against
 //!   [`FORBIDDEN_ARGS`]: never `-y`, `--yes`, `--prune`, `--all`, `--config` or
 //!   `--marketplace` (a marketplace-declared command is accepted only with
@@ -30,17 +29,18 @@
 //!   repeats a value has it replaced before it is returned ([`scrub`]).
 //! - **Guards before anything runs** ([`check_change`]): every change on the adopted default
 //!   login needs the user's extra confirmation ("This changes your own Claude Code setup
-//!   outside Monolith", D5; `ownSetupConfirm`), and every change is refused under the
-//!   organization's `extensionsReadOnly` (C8; `policyLocked`). Project and local scopes run
-//!   in the project folder only while Monolith's trust for it matches (C10; `trustRequired`);
-//!   everything else runs in the account's own empty `extensions` folder.
+//!   outside Monolith"; `ownSetupConfirm`), and every change is refused under the
+//!   organization's `extensionsReadOnly` (hard constraint 8; `policyLocked`). Project and
+//!   local scopes run in the project folder only while Monolith's trust for it matches (hard
+//!   constraint 10; `trustRequired`); everything else runs in the account's own empty
+//!   `extensions` folder.
 //! - **One CLI subcommand per account at a time**, under the profile's CLI lock, never
 //!   killed early: a command that outlives its wait keeps the lock until it exits (short
 //!   commands that ended mid token refresh signed users out, cl-2.1.300-330).
 //!
 //! Network: Monolith itself fetches nothing. Marketplace clones and plugin downloads are the
-//! CLI's own traffic, after a click (C12). The lists (`plugin list --available`, `marketplace
-//! list`) are read when the user opens Add, Plugin (context-tools.md 2.8): a click.
+//! CLI's own traffic, after a click (hard constraint 12). The lists (`plugin list
+//! --available`, `marketplace list`) are read when the user opens Add, Plugin: a click.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -109,11 +109,11 @@ pub enum ExtCommand {
     /// `plugin configure <id> --values-stdin --json` (the values on stdin).
     SaveOptions { id: String },
     /// `mcp add-json <name> - --scope <s> [--client-secret]`: the configuration on stdin, the
-    /// client secret in the child's environment (W4-07).
+    /// client secret in the child's environment.
     McpAdd { name: String, scope: LibraryScope, client_secret: bool },
-    /// `mcp remove <name> --scope <s>` (W4-07).
+    /// `mcp remove <name> --scope <s>`.
     McpRemove { name: String, scope: LibraryScope },
-    /// `mcp logout <name>` (W4-07): it revokes tokens where the server supports it.
+    /// `mcp logout <name>`: it revokes tokens where the server supports it.
     McpLogout { name: String },
 }
 
@@ -264,7 +264,7 @@ pub fn check_args(args: &[String]) -> Result<(), AdapterError> {
 }
 
 /// The adopted default login (the user's own `~/.claude`, also used by their terminal and
-/// IDE): a change there reaches their setup outside Monolith (D5).
+/// IDE): a change there reaches their setup outside Monolith.
 pub fn is_own_setup(profile: &Profile) -> bool {
     profile.id.is_default() || profile.home_dir.is_none()
 }
@@ -512,7 +512,7 @@ fn plugin_row(v: &Value) -> Option<LibraryPlugin> {
         project_enabled: m.get("projectEnabled").and_then(Value::as_bool),
         installed_at: text(m, "installedAt", 40),
         last_updated: text(m, "lastUpdated", 40),
-        // Names only: the definitions can hold env and header values (C2).
+        // Names only: the definitions can hold env and header values (hard constraint 2).
         mcp_servers: m
             .get("mcpServers")
             .and_then(Value::as_object)
@@ -830,8 +830,8 @@ impl ClaudeAdapter {
         self.ext_run_env(profile, folder, command, stdin, &[]).await
     }
 
-    /// [`Self::ext_run`] with variables only this one child gets (an MCP client secret,
-    /// W4-07). Their values are never logged (`RunRequest` shows names only).
+    /// [`Self::ext_run`] with variables only this one child gets (an MCP client secret).
+    /// Their values are never logged (`RunRequest` shows names only).
     pub(crate) async fn ext_run_env(
         self: &Arc<Self>,
         profile: &Profile,
@@ -887,7 +887,7 @@ impl ClaudeAdapter {
         self.policy_view_blocking(profile, project.as_deref().map(|p| (&id, p)), None)
     }
 
-    /// Exactly what a click on `action` will run (no process; D5).
+    /// Exactly what a click on `action` will run (no process).
     pub fn ext_preview(
         self: &Arc<Self>,
         profile: &Profile,
@@ -912,7 +912,7 @@ impl ClaudeAdapter {
         })
     }
 
-    /// A change the user clicked (D5): the guards ([`check_change`]; a project or local
+    /// A change the user clicked: the guards ([`check_change`]; a project or local
     /// scope needs the project folder), then exactly one CLI command.
     pub async fn ext_change(
         self: &Arc<Self>,

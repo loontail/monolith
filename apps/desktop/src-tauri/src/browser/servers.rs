@@ -1,5 +1,5 @@
-//! The servers on this machine that belong to the user's projects (docs/design/browser.md "Local
-//! servers"): what listens, joined with what Monolith's chats and shells started, then with the
+//! The servers on this machine that belong to the user's projects:
+//! what listens, joined with what Monolith's chats and shells started, then with the
 //! programs of the same user that name a project's folder.
 //!
 //! Nothing is connected to: a server may be one that answers its first visitor only (a sign-in's

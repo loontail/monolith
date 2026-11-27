@@ -1,8 +1,8 @@
-//! W3-14's write path and file operations against the hostile corpus: byte-exact round
+//! The write path and file operations against the hostile corpus: byte-exact round
 //! trips in every encoding the reads detect, line breaks as the text carries them, lossy
 //! encodes refused, version conflicts, the read-only attribute, view-only files, protected
 //! names, links (out of the root, inside it, into a sibling root), the root or its parent
-//! replaced by a link to a share after registration (ADR 0012's open gap), and Delete to
+//! replaced by a link to a share after registration (the gap reads leave open), and Delete to
 //! the Recycle Bin.
 
 #![cfg(windows)]

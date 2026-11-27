@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Who a commit is made as (docs/design/redesign/git-profiles.md 2.3, 2.4): a chip in the foot of
+  // Who a commit is made as: a chip in the foot of
   // the commit card with the profile of the repository in view, and a menu over it to pick another.
   // A pick is written into the repository's own settings by the core; it shows at once and goes
-  // back when it could not be written. Without a repository (`value`: Clone, git.md 2.9) it only
+  // back when it could not be written. Without a repository (`value`: Clone) it only
   // picks a profile for what is made, and a profile made from its menu is picked.
   import { Button, Menu } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
@@ -18,7 +18,7 @@
         value?: undefined;
         onpick?: undefined;
         disabled?: boolean;
-        /** The card the menu's right edge stands on (2.3); without it the chip's left edge. */
+        /** The card the menu's right edge stands on; without it the chip's left edge. */
         anchor?: HTMLElement | null;
       }
     | {
@@ -32,7 +32,7 @@
 
   let { repo, value, onpick, disabled = false, anchor = null }: Props = $props();
   const t = i18n.t;
-  /** The menu's width, px (2.3). */
+  /** The menu's width, px. */
   const WIDTH = 322;
 
   void gitProfiles.ensure();

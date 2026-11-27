@@ -1,8 +1,8 @@
 <script lang="ts" module>
   import { tv } from './tv';
 
-  // A line of text to type (design-system.md 2.10). `--field` is the ground: `card`, in popovers
-  // `ground`. Its edge has 3:1 on every surface (C9). The focus is the border, without an outline.
+  // A line of text to type. `--field` is the ground: `card`, in popovers
+  // `ground`. Its edge has 3:1 on every surface. The focus is the border, without an outline.
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. `size="page"` with `bare="line"`: a page's title
   // edited in place, at its size and height.

@@ -1,4 +1,4 @@
-// Problems and References (files-editor.md 2.3): what a language server says and the lines it points
+// Problems and References: what a language server says and the lines it points
 // at are data. A message, a symbol or a code line that holds a bidi override or a zero-width
 // character shows it as a token, so the list never reads as other code than the file holds.
 

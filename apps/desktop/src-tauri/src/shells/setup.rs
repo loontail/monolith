@@ -1,5 +1,5 @@
-//! A shell that runs one command first and then stays open for the user: a new worktree's setup
-//! (docs/design/redesign/git-profiles.md 6.16, ADR 0013 as amended). The command is the start's
+//! A shell that runs one command first and then stays open for the user: a new worktree's setup.
+//! The command is the start's
 //! argument, never bytes typed into the shell, so the input rule holds: nothing is written to the
 //! shell, and it does not wait for the command to finish before the user may type.
 //!

@@ -1,7 +1,7 @@
-// The Context panel's part of a chat (context-tools.md 5), a sub-store of the session store: what
+// The Context panel's part of a chat, a sub-store of the session store: what
 // the settings files say (`session_context_files`), the hook runs and the Log, both read from the
 // chat's events (replayed and live alike), the facts of its process starts, and what the panel has
-// open. Nothing here runs on its own (C4): `readFiles` is called by `ContextReads` and by a "Try
+// open. Nothing here runs on its own: `readFiles` is called by `ContextReads` and by a "Try
 // again" click; `wake` and `openFile` only from their buttons.
 
 import { SvelteMap } from 'svelte/reactivity';

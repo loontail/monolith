@@ -1,4 +1,4 @@
-//! CT-2 end to end against fake-claude: hook runs arrive as `hookRun` events with their outcome
+//! End to end against fake-claude: hook runs arrive as `hookRun` events with their outcome
 //! and no output; a failed or blocking one says why in one masked, transient line; nothing of
 //! what a hook printed reaches the event log or Monolith's own logs; a flood is bounded and
 //! counted while failures are all kept; Monolith's own bridge hook leaves no trace. Its own

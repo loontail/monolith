@@ -1,4 +1,4 @@
-//! Settings, Permissions (docs/design/permissions.md; ADR 0032): the permission rules of an account,
+//! Settings, Permissions: the permission rules of an account,
 //! read from the settings files, and the removal of one.
 //!
 //! - `permission_rules_list` reads files only: it needs no chat, no CLI and no sign-in.

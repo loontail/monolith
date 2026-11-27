@@ -1,4 +1,4 @@
-// Where the notices stand (docs/design/redesign/shell.md 2.15) while the side bar is hidden or a
+// Where the notices stand while the side bar is hidden or a
 // dialog is open: at the window's foot on the left, over the terminal panel and clear of what must
 // never be covered: the composer, a commit's message and button (`keepsClear`), and over a dialog
 // the dialog. Their stack never grows past the window; what does not fit scrolls. Where not even a

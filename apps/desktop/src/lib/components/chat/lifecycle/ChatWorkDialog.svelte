@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Before Archive stops work (docs/design/redesign/chat.md 2.15): "Stop and archive?" lists what would
+  // Before Archive stops work: "Stop and archive?" lists what would
   // stop (the turn, the agents and commands in the background, the watchers, the pending wakeups and
   // crons); nothing stops before the button.
   import { CardList, ConfirmDialog, ItemRow } from '$lib/components/ui';

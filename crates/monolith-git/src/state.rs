@@ -1,5 +1,4 @@
-//! What a checkout is in the middle of, and the small facts around HEAD
-//! (docs/design/redesign/git.md 6.5).
+//! What a checkout is in the middle of, and the small facts around HEAD.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::ControlFlow;

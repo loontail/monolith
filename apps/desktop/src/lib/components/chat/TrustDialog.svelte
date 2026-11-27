@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The trust gate (docs/design/redesign/chat.md 2.16; constraint 10): before the agent runs in a
+  // The trust gate (hard constraint 10): before the agent runs in a
   // folder for the first time, or after what the folder runs changed, the user sees what it will run
   // and decides. Only "Trust" records a trust, for exactly the fingerprint shown, after the dialog was
   // on screen for its settle time; Cancel starts nothing. It never opens by itself: a start, a send, a
@@ -180,7 +180,7 @@
       {/each}
     {/if}
     {#if status && !blocking && !leave}
-      <!-- A trust also starts the language servers that are on (files-editor.md 2.15, ADR 0020). -->
+      <!-- A trust also starts the language servers that are on. -->
       <p class="text-label text-muted" data-trust-servers>{t('trust.languageServers')}</p>
     {/if}
     {#if prompt.error && status}

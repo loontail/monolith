@@ -1,5 +1,5 @@
-// The rows of Settings, Editor and terminal, Languages (docs/design/redesign/accounts-settings.md
-// 2.8): what a row shows of its language, from what the manager reports, an install that runs, what
+// The rows of Settings, Editor and terminal, Languages:
+// what a row shows of its language, from what the manager reports, an install that runs, what
 // failed last and how the running servers are. Pure; rows.test.ts has every state.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';

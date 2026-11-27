@@ -1,5 +1,5 @@
-//! A project's folder: making it a repository, and trusting one of another Windows user
-//! (docs/design/redesign/git.md 6.12). Each change is the user's click.
+//! A project's folder: making it a repository, and trusting one of another Windows user.
+//! Each change is the user's click.
 //!
 //! Trust is Monolith's own: git's suggestion for `safe.directory` goes onto the command line of
 //! Monolith's git for that folder. The user's global settings are never written, and the git of

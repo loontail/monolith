@@ -1,5 +1,4 @@
-//! Browser profiles and the profile of each project (docs/design/redesign/browser.md 0.1;
-//! `0007_browser_profiles.sql`).
+//! Browser profiles and the profile of each project (`0007_browser_profiles.sql`).
 
 use monolith_core::browser_profile::same_label;
 use monolith_core::{BrowserProfile, BrowserProfileId, ProjectId, Timestamp};

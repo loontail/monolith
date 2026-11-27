@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The name of a new file or folder, or a new name, in place of the row (files-editor.md 2.1). Enter
+  // The name of a new file or folder, or a new name, in place of the row. Enter
   // commits, Esc cancels; leaving the field commits a valid name and cancels an invalid one. What is
   // wrong shows under it.
   import { Input } from '$lib/components/ui';

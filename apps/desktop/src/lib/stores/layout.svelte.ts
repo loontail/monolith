@@ -1,7 +1,7 @@
-// The window's layout (docs/design/redesign/shell.md 5.2; ADR 0030): the one tab strip, the side
+// The window's layout: the one tab strip, the side
 // bar, the right panel, the terminal's height and the page beside the chat. A per-window
 // convenience kept in the webview's storage as one record, never a setting and never sent
-// anywhere. Opening a tab never writes to a chat (C4).
+// anywhere. Opening a tab never writes to a chat (hard constraint 4).
 //
 // Nothing loads before its tab shows: a restored strip is only names until a tab is activated.
 
@@ -62,7 +62,7 @@ export interface PanelFocus {
 }
 
 export type ContextTab = 'loaded' | 'usage' | 'log';
-/** The Context panel's remembered tab and open groups (context-tools.md 2.0). */
+/** The Context panel's remembered tab and open groups. */
 export interface ContextLayout {
   tab: ContextTab;
   open: readonly string[];
@@ -219,7 +219,7 @@ export class LayoutStore {
   }
 
   /**
-   * The project in view: the active tab's, else the last one that had one (2.12). Finding a
+   * The project in view: the active tab's, else the last one that had one. Finding a
    * file, Git, the + menu, the Changes and Files panels and new terminals work in it.
    */
   get projectId(): ProjectId | null {
@@ -394,7 +394,7 @@ export class LayoutStore {
     else if (!inBrowser) open();
   }
 
-  /** An unsaved new file of the project (files-editor.md 2.13): its tab, as it is opened. */
+  /** An unsaved new file of the project: its tab, as it is opened. */
   openUntitled(projectId: ProjectId, name = '', o: { background?: boolean } = {}): TabRef {
     const numbers = [...this.#strip.open, ...this.#strip.closed].map((t) => t.untitled ?? 0);
     const n = Math.max(0, ...numbers) + 1;

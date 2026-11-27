@@ -1,5 +1,4 @@
--- 0007 (bp-1; the lead renumbers at merge): browser profiles
--- (docs/design/redesign/browser.md 0.1).
+-- 0007: browser profiles.
 --
 -- A name, a colour and a browser data folder (browser\profile-<id>). No cookie, address or answer
 -- of a page is in the database. The profile of a project is the settings row

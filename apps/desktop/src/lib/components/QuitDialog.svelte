@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Quit Monolith?" (ADR 0027, docs/design/session-runtime.md "Exit"): what a quit would lose, the
+  // "Quit Monolith?": what a quit would lose, the
   // chats with their reason and the files with edits that no save holds. It opens only when there
   // is something to lose; a chat that merely waits for the next message is not listed. Nothing is
   // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also

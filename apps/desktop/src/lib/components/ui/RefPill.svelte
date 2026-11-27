@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-  // A branch or a tag at its commit (design-system.md 2.10): the branch that is checked out, a local
+  // A branch or a tag at its commit: the branch that is checked out, a local
   // one, one checked out in another worktree, a remote one, a tag. A long name is cut.
   import { cn } from '$lib/utils';
   import { Branch, Check, Cloud, Folder, Tag } from './icons';

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // What the slot shows without a page (docs/design/redesign/browser.md 2.8): the browser starting, and
+  // What the slot shows without a page: the browser starting, and
   // every way a page can be gone or kept out. The engine's own error page is off, so these are
-  // Monolith's words. No state offers another profile or account (C5): the actions are reload, open
-  // again, try again and the system browser, each the user's click. A blank tab shows nothing.
+  // Monolith's words. No state offers another profile or account (hard constraint 5): the actions are reload,
+  // open again, try again and the system browser, each the user's click. A blank tab shows nothing.
   import { errorKey, hostOf, LOAD_ERROR } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';

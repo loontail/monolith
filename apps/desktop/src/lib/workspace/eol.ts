@@ -1,4 +1,4 @@
-// The EOL map (W3-14, docs/design/ide-program.md "Line endings: preserved per line"):
+// The EOL map (line endings preserved per line):
 // CodeMirror keeps lines without their breaks, so this state field holds each line's own
 // break (CRLF, LF or CR), built from the file's text at load and mapped through every
 // change. Unchanged lines keep their own break; a break the user types or pastes gets the

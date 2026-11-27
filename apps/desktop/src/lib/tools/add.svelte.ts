@@ -1,8 +1,8 @@
-// The Add dialog of Settings, Tools as state (docs/design/redesign/context-tools.md 2.8): one kind at a
+// The Add dialog of Settings, Tools as state: one kind at a
 // time (an MCP server, a skill, a plugin, a hook), each with its form, what it would run, and the run.
 // Edit of a server or a hook is the same dialog with what is known of it.
 //
-// The rules it keeps (D5, C4, C12):
+// The rules it keeps (hard constraints 4 and 12):
 // - Opening asks nothing. A registry is asked only on a click, and only once the user allowed it; the
 //   plugin lists are read when Plugin is chosen (a click).
 // - What runs is the plan on screen: a changed form is planned again, the core refuses anything else,
@@ -90,7 +90,7 @@ const refusal = (code: string | null, message: string): Result<never> => ({
   error: { kind: 'refused', code, message },
 });
 
-/** A project's command refused because its folder is not trusted as it is now (context-tools.md 2.7):
+/** A project's command refused because its folder is not trusted as it is now:
  * the trust dialog opens, and the step runs again after "Trust this folder". */
 export function untrusted(error: CommandError, project: ProjectId | null): project is ProjectId {
   return error.code === 'trustRequired' && project !== null;

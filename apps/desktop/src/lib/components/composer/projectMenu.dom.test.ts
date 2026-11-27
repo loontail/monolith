@@ -1,4 +1,4 @@
-// New chat's project menu (docs/design/redesign/chat.md 2.10): a search that finds no project says so
+// New chat's project menu: a search that finds no project says so
 // and offers nothing else to Enter; New worktree and Add project stand under one line, New worktree
 // disabled with the reason where the folder has no repository; the worktrees' read shows its loading
 // and its failure with Try again.

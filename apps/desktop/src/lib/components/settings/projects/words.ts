@@ -1,5 +1,5 @@
-// How the cards of a project's page say why the core refused (docs/design/redesign/git-profiles.md
-// 6.19): the words of its code where it has them, else the first line of its own message. One page
+// How the cards of a project's page say why the core refused:
+// the words of its code where it has them, else the first line of its own message. One page
 // words one failure one way.
 
 import { visibleText } from '$lib/cards/visibleText';

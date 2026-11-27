@@ -1,5 +1,5 @@
 // The repositories of each project with who commits in them (Settings › Projects, the card "Git
-// profile"; docs/design/redesign/git-profiles.md 2.5, 6.16). Read when a project's page shows it, and
+// profile"). Read when a project's page shows it, and
 // again when the core says that the profiles or one of the project's repositories changed. A pick goes
 // through the Git profiles store, so it is the same state as a pick at the commit button.
 

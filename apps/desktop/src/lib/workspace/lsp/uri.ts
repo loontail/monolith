@@ -1,4 +1,4 @@
-// `file:` URIs for Windows paths (W4-10). Monolith sends `file:///C:/dir/a%20b.rs`; servers
+// `file:` URIs for Windows paths. Monolith sends `file:///C:/dir/a%20b.rs`; servers
 // answer in their own spelling (`file:///c%3A/dir/a%20b.rs` from VS Code-style servers, other
 // cases, `\\server\share` as `file://server/share`). Every comparison goes through `uriKey`:
 // the decoded path, with `\`, lowercased (Windows paths are case-insensitive). Which root a

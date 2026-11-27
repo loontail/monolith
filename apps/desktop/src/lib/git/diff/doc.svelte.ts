@@ -1,4 +1,4 @@
-// One file's diff as a view keeps it (docs/design/redesign/git.md 2.4, 2.7, 6.8): read with the whole
+// One file's diff as a view keeps it: read with the whole
 // file around the changes while it is small, read again whenever its checkout's state was, and kept as
 // it is (scroll, picked lines, the current run of changes) while the same lines are changed. The lines a
 // view acts on carry the `rev` they were read with: a diff that changed meanwhile is refused, read

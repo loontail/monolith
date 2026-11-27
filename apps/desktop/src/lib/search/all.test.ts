@@ -1,4 +1,4 @@
-// The rows of Search (docs/design/redesign/shell.md 2.9): which match, in which order, and where.
+// The rows of Search: which match, in which order, and where.
 
 import { describe, expect, it } from 'vitest';
 import type { ChatHit, SessionListItem } from '$lib/ipc/client';

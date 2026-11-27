@@ -1,4 +1,4 @@
-//! A chat's extension choices (docs/design/extensions.md "Per-chat choices"): what the user
+//! A chat's extension choices: what the user
 //! turned off for this chat, kept in the chat and written into the generated `--settings` file
 //! at every launch ([`crate::choices`]).
 //!
@@ -6,7 +6,7 @@
 //!   restarts at the user's next message ([`super::restart`]).
 //! - **Skills** also go to the running process as part of the click (`apply_flag_settings
 //!   {skillOverrides: <full map>}`, from its next turn).
-//! - **Policy (C8):** plugins and skills have no choices under `extensionsReadOnly`, the
+//! - **Policy (hard constraint 8):** plugins and skills have no choices under `extensionsReadOnly`, the
 //!   organization's MCP servers none under `mcpRestricted`. Refused without a write.
 //!
 //! Every change publishes `extensionChoicesChanged` with the chat's choices after it.
@@ -29,7 +29,7 @@ pub struct ChoiceResult {
 }
 
 impl ChatShared {
-    /// Refuses a change the managed policy of the chat's latest launch owns (C8).
+    /// Refuses a change the managed policy of the chat's latest launch owns (hard constraint 8).
     fn check_choice_policy(&self, change: &ExtensionChange) -> Result<(), CoreError> {
         let view = lock(&self.policy).clone();
         let has = |e: PolicyEffect| view.as_ref().is_some_and(|v| v.has(e));
@@ -101,7 +101,7 @@ impl ChatSession {
     }
 
     /// One change of the chat's choices, on the user's click (module docs). Refused without a
-    /// write: `invalid` (a name), `policyLocked` (C8); a skill the running CLI refuses is
+    /// write: `invalid` (a name), `policyLocked` (hard constraint 8); a skill the running CLI refuses is
     /// `controlRequestRefused` (the choice is not kept).
     pub async fn choose(&self, by: &UserAction, change: ExtensionChange) -> Result<ChoiceResult, CoreError> {
         check_change(&change)?;

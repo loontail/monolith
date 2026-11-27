@@ -1,5 +1,5 @@
 //! What a read needs of Git LFS, which never runs for one: it takes programs and folders from the
-//! repository's own settings and writes into the git folder (ADR 0028).
+//! repository's own settings and writes into the git folder.
 //!
 //! Git keeps a small pointer file (the content's hash and size) and the work tree the content, so
 //! with the filter off every such file would count as changed. Here a file that still has the

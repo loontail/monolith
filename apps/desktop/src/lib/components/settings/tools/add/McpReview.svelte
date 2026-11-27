@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Exactly what adding a server runs (context-tools.md 2.8; D5): the commands, what Claude Code reads
+  // Exactly what adding a server runs: the commands, what Claude Code reads
   // on its standard input (secrets masked), what it then starts or connects to, the values' names and
   // its warnings. The core built all of it; no value it was given leaves it unmasked.
   import { CodeBlock } from '$lib/components/ui';

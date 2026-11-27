@@ -1,5 +1,5 @@
 //! `elicit`: an MCP server asks the user (form mode; with `link` in the prompt, URL mode).
-//! As in Claude Code (protocol.md §1.5, P22; sdk.d.ts:4217-4243): an Elicitation hook
+//! As in Claude Code (sdk.d.ts:4217-4243): an Elicitation hook
 //! answers first; when no hook settles it and a stdio host is present, the CLI sends an
 //! `elicitation` control request and waits for `{action, content?}`; without either it
 //! declines. A URL-mode request the host accepted is confirmed later by
@@ -11,7 +11,7 @@
 //! waiting for the host: the request is settled by the server.
 // shape: whether the real CLI settles an open request itself on `elicitation_complete`
 // (the TS SDK lets a handler send no response at all, sdk.mjs `suppressControlResponse`)
-// is a V2 question (W3-09, Q17).
+// is unverified.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A question of the core about an operation (docs/design/redesign/git.md 2.9): nothing has changed yet,
+  // A question of the core about an operation: nothing has changed yet,
   // and the user's answer sends the same operation again.
   import { Button, CardList, ConfirmDialog, Dialog, ItemRow, MonoText, RadioGroup } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';

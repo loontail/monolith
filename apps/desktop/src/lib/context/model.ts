@@ -1,4 +1,4 @@
-// What the Context panel's Loaded tab shows (context-tools.md 2.1 to 2.3): pure functions over
+// What the Context panel's Loaded tab shows: pure functions over
 // what the chat's CLI reported (init, `mcp_status`, the context report, hook runs), what the
 // settings files say (`ContextFiles`) and what the chat turned off. Nothing here acts or reaches the
 // runtime; the words come from the caller's `t`.
@@ -43,7 +43,7 @@ export interface KeyValue {
 
 // ---- Sources ----
 
-/** Where a thing comes from, as a word (2.1, Source words); an unknown source as written. */
+/** Where a thing comes from, as a word; an unknown source as written. */
 export function sourceWord(
   source: string | null | undefined,
   t: Translate,
@@ -108,7 +108,7 @@ function pluginServer(name: string): { name: string; plugin: string } | null {
   return m ? { plugin: m[1] as string, name: m[2] as string } : null;
 }
 
-// ---- MCP servers (2.1, 2.2, 2.3) ----
+// ---- MCP servers ----
 
 export type ServerState =
   | 'connected'
@@ -214,7 +214,7 @@ export function serverItems(input: ServerInput, t: Translate): ServerItem[] {
   return [...rows.filter((r) => !serverIsOff(r.state)), ...rows.filter((r) => serverIsOff(r.state))];
 }
 
-/** What a server's detail offers (2.2): the left button and the right one. */
+/** What a server's detail offers: the left button and the right one. */
 export interface ServerButtons {
   left: 'reconnect' | 'signIn' | 'restart' | 'turnOnHere' | 'turnOn' | null;
   right: 'turnOffHere' | null;
@@ -258,7 +258,7 @@ const SERVER_STATE: Readonly<Record<Exclude<ServerState, 'failed' | 'other'>, Pa
   offProject: 'ctx.server.offProject',
 };
 
-/** What a local server runs (2.2, Command): the whole line when every argument is safe. */
+/** What a local server runs: the whole line when every argument is safe. */
 export function commandText(view: McpServerView, t: Translate): string | null {
   if (!view.program) return null;
   if (view.args) return [view.program, ...view.args].join(' ');
@@ -268,7 +268,7 @@ export function commandText(view: McpServerView, t: Translate): string | null {
   return count === 1 ? t('ctx.command.arg', { program }) : t('ctx.command.args', { program, count });
 }
 
-/** The key/value lines of a server's detail (2.2, 2.3). */
+/** The key/value lines of a server's detail. */
 export function serverDetail(item: ServerItem, t: Translate): KeyValue[] {
   const program = t('ctx.program');
   const view = item.view;
@@ -368,7 +368,7 @@ export function toolLines(
   });
 }
 
-// ---- Skills (2.1) ----
+// ---- Skills ----
 
 export type SkillState = 'loaded' | 'available' | 'offHere' | 'offSettings';
 
@@ -502,7 +502,7 @@ export function skillDetail(item: SkillItem, t: Translate): KeyValue[] {
   return out;
 }
 
-// ---- Instructions (2.1) ----
+// ---- Instructions ----
 
 export interface FileItem extends Row {
   path: string;
@@ -539,7 +539,7 @@ export function instructionItems(report: ContextReport | null, t: Translate): Fi
   });
 }
 
-// ---- Hooks (2.1; CT-2) ----
+// ---- Hooks ----
 
 /** One run of a hook, as the chat's events said (never what it printed). */
 export interface HookRun {
@@ -606,7 +606,7 @@ export function matches(matcher: string | null | undefined, value: string): bool
 const BURST_MS = 1000;
 
 /**
- * Which configured hook each run was (6.1, Attribution): the hooks of its event whose matcher
+ * Which configured hook each run was: the hooks of its event whose matcher
  * matches; one is exact, with several the k-th run of a burst is the k-th configured.
  */
 export function attribute(
@@ -781,7 +781,7 @@ export function hookDetail(item: HookItem, why: string | null, t: Translate): Ke
   return out;
 }
 
-// ---- Agents (2.1) ----
+// ---- Agents ----
 
 export interface AgentItem extends Row {
   agent: string;
@@ -820,7 +820,7 @@ export function agentItems(
     });
 }
 
-// ---- Plugins (2.1) ----
+// ---- Plugins ----
 
 export type PluginState = 'loaded' | 'failed' | 'offHere' | 'offNext' | 'onNext';
 
@@ -969,7 +969,7 @@ export function cliSessionId(chat: SessionListItem): string | null {
 }
 
 /**
- * The Context button's mark (2.0): `needsYou` when a server needs a sign-in; else `failed` when a
+ * The Context button's mark: `needsYou` when a server needs a sign-in; else `failed` when a
  * server or a plugin failed, or a hook's last run failed. It follows the state, never the opening.
  */
 export function contextMark(c: Pick<PanelContext, 'session'>): PanelMark {

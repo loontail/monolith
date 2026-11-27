@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The shell of new terminals (accounts-settings.md 2.8): the ones found on this PC, by name. One that
+  // The shell of new terminals: the ones found on this PC, by name. One that
   // was chosen and is gone is said so; a terminal then starts the default one.
   import { onMount } from 'svelte';
   import { Select, Spinner } from '$lib/components/ui';

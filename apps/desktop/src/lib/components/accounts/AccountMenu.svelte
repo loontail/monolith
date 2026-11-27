@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of an account chip (docs/design/redesign/accounts-settings.md 2.10). In a chat: its
+  // The menu of an account chip. In a chat: its
   // account, then "Continue in" with every other account; in New chat every account. All in the order
   // they were linked: none is sorted, marked, hidden or disabled by its limits (hard constraint 5).
   // Opening it asks for fresh figures through a chat of the account that runs; the rows follow in
@@ -88,7 +88,7 @@
       : current,
   );
 
-  /** An organization's chats go only where its switch is on (A5); back to the source is no move. */
+  /** An organization's chats go only where its switch is on; back to the source is no move. */
   const switchedOff = (to: ProfileView): boolean =>
     to.profile.id !== source.profile.id &&
     source.plan?.kind === 'organization' &&
@@ -98,7 +98,7 @@
     if (condition.kind === 'program') return 'about';
     if (condition.kind === 'signedOut' || condition.kind === 'signingIn') return 'signIn';
     if (other && switchedOff(view)) return 'switch';
-    // Its folder went with it (profileRemoved is not offered, 6.6 table).
+    // Its folder went with it (profileRemoved is not offered).
     if (other && source.removed) return 'handOff';
     return other ? 'continue' : 'none';
   }

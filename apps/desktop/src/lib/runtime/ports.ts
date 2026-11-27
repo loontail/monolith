@@ -1,7 +1,6 @@
-// The interfaces the UI is built against. Chats run on the structured transport
-// (docs/design/chat-structured.md, ADR 0008); the desktop IPC ($lib/runtime/ipc)
-// implements them; `notConnected` answers everything with `unavailable`; debug builds can
-// swap in the dev mocks ($lib/dev). Components never call the core for these directly.
+// The interfaces the UI is built against. Chats run on the structured transport; the desktop
+// IPC ($lib/runtime/ipc) implements them; `notConnected` answers everything with `unavailable`;
+// debug builds can swap in the dev mocks ($lib/dev). Components never call the core for these directly.
 //
 // Every method that reaches a CLI process (SessionPort.send, interrupt, stop, setModel,
 // setPermissionMode, setBypassOptIn, applySettings, InteractionPort.answer,
@@ -237,12 +236,12 @@ export interface SessionPort {
   setPermissionMode(sessionId: SessionId, mode: ChatMode): Promise<Result<ApplyOutcome>>;
   /**
    * -> `session_options(sessionId)`: the chat's stored options, what its next start or resume
-   * uses (CU-15). A read; nothing reaches a CLI.
+   * uses. A read; nothing reaches a CLI.
    */
   options(sessionId: SessionId): Promise<Result<ChatOptions>>;
   /**
    * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
-   * which shows each time, or "Turn off" (W3-03). Refused with `bypassUnavailable` outside a
+   * which shows each time, or "Turn off". Refused with `bypassUnavailable` outside a
    * Monolith worktree or under policy. A running process restarts at the next message.
    */
   setBypassOptIn(sessionId: SessionId, on: boolean): Promise<Result<BypassResult>>;
@@ -277,7 +276,7 @@ export interface SessionPort {
   /**
    * -> `session_stop_task(sessionId, taskId)`: the user's Stop on one background task (a
    * background agent's block, "Stop all"). Refused with `unknownTask` (it does not run),
-   * `notAvailable` (the CLI does not take it); nothing is written then (W2-10).
+   * `notAvailable` (the CLI does not take it); nothing is written then.
    */
   stopTask(sessionId: SessionId, taskId: string): Promise<Result<null>>;
   /**
@@ -288,7 +287,7 @@ export interface SessionPort {
   /**
    * -> `session_task_output(sessionId, taskId, visible)`: a shell's or monitor's output, on
    * the click (`visible` false) or as the refresh of the output expander the user opened
-   * while it shows (D1 (a): at most every 2 s; sooner, the last read comes back `cached`).
+   * while it shows (at most every 2 s; sooner, the last read comes back `cached`).
    * Never from a chip, a hidden chat or a timer of its own.
    */
   taskOutput(sessionId: SessionId, taskId: string, visible: boolean): Promise<Result<TaskOutputView>>;
@@ -299,27 +298,27 @@ export interface SessionPort {
    */
   cancelQueued(sessionId: SessionId, itemId: string): Promise<Result<null>>;
   /**
-   * -> `session_send_now(sessionId, itemId)`: Send now on a queued message (W3-08, one
+   * -> `session_send_now(sessionId, itemId)`: Send now on a queued message (one
    * click): taken back as above, then the same message with `priority: "now"`; the result
    * names the new message. `notQueued` when it no longer waits (nothing is sent again).
    */
   sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
   /**
    * -> `session_archive(sessionId, archived, stop)`: the chat leaves the side bar and the strip,
-   * or comes back (chat.md 2.15; only the user archives a chat). An idle process ends quietly; work
+   * or comes back (only the user archives a chat). An idle process ends quietly; work
    * that runs (a turn, an open card, background tasks, a schedule) is refused with `chatWorking`
    * unless `stop`, the answer of "Stop and archive?".
    */
   archive(sessionId: SessionId, archived: boolean, stop: boolean): Promise<Result<null>>;
   /**
-   * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
+   * -> `session_delete(sessionId)`: Delete… after the user confirmed it: a running
    * process is stopped first; the chat, its history and attachments leave Monolith. The
    * CLI's own transcript follows its retention.
    */
   remove(sessionId: SessionId): Promise<Result<null>>;
   /**
    * -> `session_export_markdown(sessionId)`: the system save dialog picks the file; the
-   * path written, or null when the user cancelled (W3-08). Nothing reaches a CLI.
+   * path written, or null when the user cancelled. Nothing reaches a CLI.
    */
   exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
@@ -329,12 +328,12 @@ export interface SessionPort {
   exportShow(path: string): Promise<Result<null>>;
   /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
-   * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
+   * (a sent image, a tool-result screenshot), as raw bytes. A read only.
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
   /**
    * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
-   * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat
+   * the latest user message (`fromItem`, its item id), on the user's click. A new chat
    * of the same account continues this one's conversation; the original stays as it is. It
    * launches on the same click (only the handshake reaches the CLI); the caller sends the
    * first message only when the user typed one. Refused with `sourceBusy`, `noTranscript`,
@@ -354,7 +353,7 @@ export interface SessionPort {
   /**
    * -> `session_continue(sessionId, target, token)`: only from the Continue dialog. The chat goes
    * on in `target` in place; nothing is launched and nothing reaches a CLI until the user's next
-   * message. Refused with the codes of accounts-settings.md 6.6.6 (`continueStale` when the token
+   * message. Refused with the dialog's codes (`continueStale` when the token
    * is old).
    */
   continueIn(sessionId: SessionId, target: ProfileId, token: string): Promise<Result<ContinueResult>>;
@@ -401,9 +400,8 @@ export interface TrustPort {
 }
 
 /**
- * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
- * `create` and `remove` run only on the user's click (C4). Monolith never fetches, commits or
- * pushes here.
+ * Monolith worktrees. `plan`, `list` and `removalCheck` read; `create` and `remove` run only on
+ * the user's click (hard constraint 4). Monolith never fetches, commits or pushes here.
  */
 export interface WorktreePort {
   /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
@@ -425,7 +423,7 @@ export interface WorktreePort {
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
   list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;
-  /** -> `worktree_removal_check(worktreeId)`: the BG-56 checks. */
+  /** -> `worktree_removal_check(worktreeId)`: the checks before a removal. */
   removalCheck(worktreeId: WorktreeId): Promise<Result<RemovalCheck>>;
   /**
    * -> `worktree_remove(worktreeId, confirmed)`: the checks run again; refused with
@@ -449,8 +447,8 @@ export interface CliPort {
 }
 
 /**
- * The managed policy (docs/design/policy.md): read-only. Nothing here writes a setting or
- * offers another account (C5, C8).
+ * The managed policy: read-only. Nothing here writes a setting or offers another account
+ * (hard constraints 5 and 8).
  */
 export interface PolicyPort {
   /**
@@ -472,11 +470,11 @@ export interface UsageViewRead {
 }
 
 /**
- * Context usage of a chat and the plan limits of accounts (W3-05; ADR 0009 D1). `view` is the
+ * Context usage of a chat and the plan limits of accounts. `view` is the
  * call of a Usage view the user opened and that is on screen (the Context panel's Usage and Loaded
  * tabs, and their Try again): when it opens and at most once after each finished turn while it
  * stays open; never from an always-visible chip, a hidden chat or a timer. The runtime bounds it
- * anyway. Limits only inform (C5).
+ * anyway. Limits only inform (hard constraint 5).
  */
 export interface UsagePort {
   /**
@@ -499,7 +497,7 @@ export interface UsagePort {
   onChanged(handler: (profileId: ProfileId) => void): () => void;
 }
 
-/** A Context panel's read, or an MCP click's answer (ADR 0009 D1). */
+/** A Context panel's read, or an MCP click's answer. */
 export interface McpRead {
   /** `mcp_status` was written now. */
   asked: boolean;
@@ -531,7 +529,7 @@ export type McpSignInEvent =
   | { type: 'reconnected'; status: string | null; nextInMs: number | null };
 
 /**
- * What a chat loaded, and MCP sign-in (docs/design/extensions.md). `view` is the call of a Context
+ * What a chat loaded, and MCP sign-in. `view` is the call of a Context
  * panel the user opened and that is on screen: `opened` when it opens, its window comes back or a
  * turn ended, then the follow-ups `nextInMs` asks for; never from a hidden chat or another timer.
  * `files` and `openFile` only read; `wake` and the others are clicks.
@@ -548,7 +546,7 @@ export interface ExtensionsPort {
   /**
    * -> `session_mcp_enable(sessionId, server, ownSetupConfirmed)`: turns on a server that the CLI
    * keeps off for the project. Refused with `ownSetupConfirm` on the adopted default login until
-   * confirmed (D5).
+   * confirmed.
    */
   enable(sessionId: SessionId, server: string, ownSetupConfirmed: boolean): Promise<Result<McpRead>>;
   /** -> `session_mcp_reconnect(sessionId, server)`. */
@@ -556,7 +554,7 @@ export interface ExtensionsPort {
   /**
    * -> `session_mcp_sign_in(…, 'browser', …)`: `claude mcp login <server>`; the CLI opens the
    * browser. Nothing reads or relays codes or tokens. On the adopted default login it is refused
-   * (`ownSetupConfirm`) until the user confirmed that it changes their own setup (D5).
+   * (`ownSetupConfirm`) until the user confirmed that it changes their own setup.
    */
   signIn(
     sessionId: SessionId,
@@ -578,7 +576,7 @@ export interface ExtensionsPort {
 }
 
 /**
- * Settings, Permissions (docs/design/permissions.md; ADR 0032): the rules of an account's settings
+ * Settings, Permissions: the rules of an account's settings
  * files, and one of them taken out or put back, on a click. There is no call that adds a rule.
  */
 export interface PermissionsPort {
@@ -599,12 +597,12 @@ export interface PermissionsPort {
 }
 
 /**
- * Attention (W3-11, AI-4; docs/design/attention.md): Windows notifications, the taskbar count and
+ * Attention: Windows notifications, the taskbar count and
  * the tray icon. The UI says when a chat has something to say; the core builds the text from the
  * store (the chat's name and the tool, never a command, path or prompt) and shows it only while the
  * window is not in front and with its switch on (it alone decides that). A click reaches the UI as
  * `onActivated` with the chat and the card, which only opens them: nothing here answers a card
- * (brief 8.4, C4).
+ * (hard constraint 4).
  */
 export interface AttentionPort {
   /** -> `attention_notify(kind, sessionId, requestId)`: what it did. */
@@ -635,7 +633,7 @@ export interface AttentionPort {
 }
 
 /**
- * The app's own lifetime (ADR 0027): start with Windows and the quit flow. Every quit asks the UI
+ * The app's own lifetime: start with Windows and the quit flow. Every quit asks the UI
  * (`onQuitRequested`), which answers at once when nothing would be lost, else says that it asks, and
  * answers with the user's click. Only that ends a chat with work, and only one that was listed.
  */

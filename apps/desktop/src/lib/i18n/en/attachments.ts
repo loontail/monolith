@@ -1,4 +1,4 @@
-// English UI strings for stored images (W2-09): thumbnails in user messages and tool rows.
+// English UI strings for stored images: thumbnails in user messages and tool rows.
 
 import { area } from './area';
 

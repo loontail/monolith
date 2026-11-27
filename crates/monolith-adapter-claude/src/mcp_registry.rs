@@ -1,5 +1,4 @@
-//! MCP registry entries as servers Claude Code can start (W4-07; docs/design/extensions.md
-//! "MCP servers and registries"; extensions research §3.3). No IO: the desktop fetches a page
+//! MCP registry entries as servers Claude Code can start. No IO: the desktop fetches a page
 //! on the user's click and hands the JSON here.
 //!
 //! - **The shape** is the registry API v0.1 (`GET /v0.1/servers`): `servers[{server, _meta}]`
@@ -952,7 +951,7 @@ mod tests {
         }
     }
 
-    /// Accept: pinned versions.
+    /// Pinned versions.
     #[test]
     fn packages_become_pinned_commands() {
         let p = fixture();
@@ -1153,7 +1152,7 @@ mod tests {
         assert!(!format!("{} {:?}", d.masked_config(), d.runs()).contains(SECRET));
     }
 
-    /// Accept: entries are hostile text, no remote icons.
+    /// Entries are hostile text, no remote icons.
     #[test]
     fn hostile_entries_are_cleaned_left_out_or_not_installable() {
         let p = fixture();

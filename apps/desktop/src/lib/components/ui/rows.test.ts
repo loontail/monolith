@@ -1,4 +1,4 @@
-// What rows, cards and bars are and say (design-system.md 2.10, 5.12): a row is a button when it
+// What rows, cards and bars are and say: a row is a button when it
 // does something and plain when not, and nothing is said by colour alone.
 
 import { createRawSnippet, type Component } from 'svelte';

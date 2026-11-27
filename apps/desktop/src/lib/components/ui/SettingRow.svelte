@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A label and its control (design-system.md 2.10). The label names the control; a second line
+  // A label and its control. The label names the control; a second line
   // stands only where the control is unclear without it, or to say why it was not saved.
   import { cn } from '$lib/utils';
   import { setRowLabel } from './around';

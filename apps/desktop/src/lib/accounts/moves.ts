@@ -1,4 +1,4 @@
-// Where a continue of a chat starts (docs/design/redesign/accounts-settings.md 6.6.3 step 5): from
+// Where a continue of a chat starts: from
 // the account its pending move came from, which the continue takes back first, while no message
 // followed that move and the account is still there; else from the chat's own account. The core
 // decides the same (`start_of`, and its preview's `from`); the menu and the dialog name that

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, General (docs/design/redesign/accounts-settings.md 2.2).
+  // Settings, General.
   import { CardList } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { CHAT_ROWS, GIT_ROWS, type GeneralRow } from '$lib/settings/general';

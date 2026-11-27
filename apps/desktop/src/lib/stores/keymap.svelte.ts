@@ -1,4 +1,4 @@
-// The keys (docs/design/redesign/shell.md 2.14, 5.4): the user's own chords over the defaults of
+// The keys: the user's own chords over the defaults of
 // keys/actions.ts, what a key press does, and the caps that tooltips, Search and the side bar
 // show. Chosen chords are the setting `ui.keymap` (action id to chord, null: none). Physical
 // keys, so every layout works; AltGr types and never counts as Ctrl+Alt.
@@ -37,7 +37,7 @@ export interface KeymapDeps {
   hand(chords: EngineChord[]): void;
   /** The names of the keys in the user's layout, when the system says. */
   labels?(): Promise<ReadonlyMap<string, string> | null>;
-  /** The key came from a page of the browser pane: never one of the chat's (browser.md 2.12). */
+  /** The key came from a page of the browser pane: never one of the chat's. */
   fromPage?(e: KeyLike): boolean;
 }
 
@@ -247,7 +247,7 @@ export class KeymapStore {
 
   /**
    * The chords a page hands to the app: those of the actions that act everywhere, the fixed
-   * ones and the aliases. Never the chat's, whatever they are bound to (browser.md 6.4).
+   * ones and the aliases. Never the chat's, whatever they are bound to.
    */
   engineChords(): EngineChord[] {
     const keys = [

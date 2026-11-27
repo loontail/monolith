@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A refused address or call while the page stays (docs/design/redesign/browser.md 2.6): the sentence
+  // A refused address or call while the page stays: the sentence
   // of its code, and for an AI vendor's site the way to the system browser, through the link dialog.
   import { errorKey } from '$lib/browser/model';
   import type { Page, PageError } from '$lib/browser/store.svelte';

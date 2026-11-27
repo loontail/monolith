@@ -1,5 +1,5 @@
-// The dock shows one notice at a time, the newest of those that hold (docs/design/redesign/chat.md
-// 2.7): each says when it came by the order its key first appeared in.
+// The dock shows one notice at a time, the newest of those that hold:
+// each says when it came by the order its key first appeared in.
 
 import { untrack } from 'svelte';
 

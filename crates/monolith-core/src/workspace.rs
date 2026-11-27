@@ -1,4 +1,4 @@
-//! Workspace types (ide §4.1, §9; roadmap W3-06a): the roots Monolith may serve and watch,
+//! Workspace types: the roots Monolith may serve and watch,
 //! what listing, stat and reads return, file kinds, change batches and the error codes the
 //! UI tells apart. The service itself is `monolith-workspace`; no IO here.
 //!
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ProjectId, RootId, SessionId};
 
-/// Where a root comes from (ide §4.1).
+/// Where a root comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +86,7 @@ pub struct RootPath {
     pub is_dir: bool,
 }
 
-/// What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
+/// What a file looks like to the viewers. Decided from the name; `fs_stat` sniffs
 /// the first bytes of names it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -147,7 +147,7 @@ pub struct FsListing {
     pub truncated: bool,
 }
 
-/// The version of a file a read saw; a later write compares it (W4-02).
+/// The version of a file a read saw; a later write compares it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -207,7 +207,7 @@ pub enum EncodingSource {
     Requested,
 }
 
-/// How a text file is encoded (ide §4.5); W4-02 saves it back the same way.
+/// How a text file is encoded; a save writes it back the same way.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -222,7 +222,7 @@ pub struct TextMeta {
     pub lossy: bool,
 }
 
-/// How a save encodes the text (W3-14): the encoding and BOM a read reported in its
+/// How a save encodes the text: the encoding and BOM a read reported in its
 /// [`TextMeta`]. Line breaks are not part of it: a save writes them exactly as the text
 /// carries them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,7 +234,7 @@ pub struct SaveEncoding {
     pub bom: bool,
 }
 
-/// Whether the editor may save a file (W3-14), as the write path would decide it.
+/// Whether the editor may save a file, as the write path would decide it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -250,7 +250,7 @@ pub enum FileAccess {
     ViewOnly,
     /// Agents read the file as they start (`.mcp.json`, `.claude/settings.json`,
     /// `.claude/settings.local.json`): only the user's own save writes it, never autosave,
-    /// replace in files, a language server or a file operation (files-editor.md 2.13).
+    /// replace in files, a language server or a file operation.
     Guarded,
     /// The file is reached through a symbolic link or a junction. Writes never pass through
     /// links, so it opens read-only.
@@ -313,7 +313,7 @@ pub struct TablePage {
     pub encoding: String,
 }
 
-/// What changed in a watched root, sent at most every 100 ms (ide §4.4; spike-ide 21-25).
+/// What changed in a watched root, sent at most every 100 ms.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -347,16 +347,16 @@ pub enum FsChangeKind {
     Changed,
 }
 
-/// Why a file operation failed; the UI words the message from it (ide §9).
+/// Why a file operation failed; the UI words the message from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum FsErrorCode {
-    /// Outside the roots, protected (brief §3.2, Monolith's own data) or not a valid path.
+    /// Outside the roots, protected (the files of hard constraint 2, Monolith's own data) or not a valid path.
     /// The UI does not say which.
     Denied,
     NotFound,
-    /// The file changed since the version the caller holds (W3-14's version-checked write).
+    /// The file changed since the version the caller holds (the version-checked write).
     Conflict,
     TooLarge,
     /// Not text.
@@ -369,7 +369,7 @@ pub enum FsErrorCode {
     Lossy,
     /// The target of a create, rename or copy exists already.
     Exists,
-    /// A preview (W5-05) found the file broken, cut off or not what its name says.
+    /// A preview found the file broken, cut off or not what its name says.
     Damaged,
     /// The file needs a password (an encrypted document or archive entry).
     Encrypted,
@@ -426,8 +426,8 @@ pub struct SavedAs {
     pub version: FileVersion,
 }
 
-/// Text a save does not hold yet, kept on this computer until it is saved or discarded
-/// (files-editor.md 2.13, 6.2): what `draft_put` writes.
+/// Text a save does not hold yet, kept on this computer until it is saved or discarded:
+/// what `draft_put` writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -459,7 +459,7 @@ pub struct DraftOf {
     /// text of a conflict view, the checkout's folder and the file's path in the repository.
     pub base: Option<String>,
     pub path: Option<String>,
-    /// The text typed into the file's conflict view and not marked resolved yet (git.md 2.10): it
+    /// The text typed into the file's conflict view and not marked resolved yet: it
     /// opens no tab, and comes back when that view opens again over the same version.
     pub merge: bool,
 }

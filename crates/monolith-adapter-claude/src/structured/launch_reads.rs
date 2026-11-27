@@ -1,4 +1,4 @@
-//! What a launch reads of its process after `initialize` (ADR 0009, the launch's grant): what the
+//! What a launch reads of its process after `initialize` (the launch's grant): what the
 //! CLI applies (`get_settings`), what its context holds (`get_context_usage`, `summary`), and how
 //! its MCP servers come up (`mcp_status`).
 //!

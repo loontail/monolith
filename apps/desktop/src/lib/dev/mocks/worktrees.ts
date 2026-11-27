@@ -1,4 +1,4 @@
-// DEV ONLY. Worktree chats in the dev mocks (W2-11; docs/design/worktrees.md): what
+// DEV ONLY. Worktree chats in the dev mocks: what
 // `worktree_plan` shows for the mock repository (branches, a post-checkout hook found through
 // core.hooksPath, .worktreeinclude files, a worktree the CLI made), the registry with one
 // seeded worktree chat, creation (refused before the project's trust), and the removal checks.
@@ -141,7 +141,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
 }
 
 const CLI_WORKTREES = [
-  // As EnterWorktree leaves it (V1): on `worktree-<name>`, locked.
+  // As EnterWorktree leaves it: on `worktree-<name>`, locked.
   { path: `${CHECKOUT}\\.claude\\worktrees\\quick-fix`, branch: 'worktree-quick-fix', locked: true },
 ];
 

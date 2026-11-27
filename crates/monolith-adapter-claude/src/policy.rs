@@ -1,9 +1,7 @@
-//! The read-only managed-policy reader (brief §A.10 and hard constraint 8, as amended by
-//! docs/research/verification-2026-11-22/amendments.md §A.10; roadmap W2-12; the key table
-//! is docs/design/policy.md). It is the only reader: later work packages add a row to
-//! [`RULES`] with its test, never a second reader (roadmap §2.2).
+//! The read-only managed-policy reader (hard constraint 8). It is the only reader: later
+//! work packages add a row to [`RULES`] with its test, never a second reader.
 //!
-//! Sources, all read-only, in rank order (first wins, amendments §A.10 SET-40):
+//! Sources, all read-only, in rank order (first wins):
 //!
 //! 1. server-managed settings (remote): never readable; the CLI's refusals show them;
 //! 2. `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (JSON in REG_SZ or REG_EXPAND_SZ);
@@ -26,7 +24,7 @@
 //! nothing here logs a value or a parser message. A `policyHelper` or an admin document
 //! that cannot be read makes the view "policy may apply" (`may_apply_unknown`).
 //!
-//! Never `.claude.json`, `.credentials.json` or another brief §3.2 name ([`is_never_read`]);
+//! Never `.claude.json`, `.credentials.json` or another credential file name ([`is_never_read`]);
 //! nothing here writes anything anywhere. The registry goes through [`PolicyRegistry`], so
 //! tests use a fake and never read the real registry or `C:\Program Files`.
 
@@ -42,7 +40,7 @@ use serde_json::Value;
 
 use crate::detect::Version;
 
-/// The machine's managed-settings folder (amendments §A.10).
+/// The machine's managed-settings folder.
 pub const MANAGED_DIR: &str = r"C:\Program Files\ClaudeCode";
 pub const MANAGED_SETTINGS: &str = "managed-settings.json";
 pub const DROP_IN_DIR: &str = "managed-settings.d";
@@ -55,11 +53,11 @@ pub const MAX_DOCUMENT_BYTES: u64 = 1 << 20;
 /// At most this many `managed-settings.d` drop-ins are read.
 pub const MAX_DROP_INS: usize = 64;
 
-/// File names the reader never opens, wherever they are (brief §3.2; B2 SET-64).
+/// File names the reader never opens, wherever they are (hard constraint 2).
 const NEVER_READ: &[&str] =
     &[".credentials.json", ".claude.json", ".config.json", "remote-settings", "policy-limits", ".oauth_refresh.lock"];
 
-/// True for a file name the reader must never open (brief §3.2).
+/// True for a file name the reader must never open (hard constraint 2).
 pub fn is_never_read(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     NEVER_READ.iter().any(|n| name.starts_with(n))
@@ -251,19 +249,19 @@ pub struct PolicyInputs<'a> {
 }
 
 // ---------------------------------------------------------------------------------------
-// The key table (docs/design/policy.md): one row per key path, in display order.
+// The key table: one row per key path, in display order.
 
 /// Which sources a key is read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scope {
     /// Managed sources only (the winning one, or the merged admin sources).
     Managed,
-    /// Admin sources only: HKLM and the managed files (B2 SET-63: "the MDM policy or the
+    /// Admin sources only: HKLM and the managed files ("the MDM policy or the
     /// managed settings file").
     Admin,
-    /// Managed sources and the profile's own settings (B2 SDK-56).
+    /// Managed sources and the profile's own settings.
     ManagedOrUser,
-    /// Every source, the strictest wins (B2 SET-54, SET-55).
+    /// Every source, the strictest wins.
     Any,
 }
 
@@ -283,7 +281,7 @@ enum Test {
     Set,
     /// `"disabled"` or `"disable"` (`browserExternalPageTools`).
     Disabled,
-    /// A version `x.y.z` (invalid values fail open, B2 CLO-22).
+    /// A version `x.y.z` (invalid values fail open).
     Version,
 }
 
@@ -314,7 +312,7 @@ const fn rule(key: &'static str, scope: Scope, test: Test, effect: PolicyEffect)
     Rule { key, scope, test, effect }
 }
 
-/// The core key table (roadmap W2-12). Version keys get their effect from
+/// The core key table. Version keys get their effect from
 /// [`version_effect`]; `managed-mcp.json` counts by its presence (not a row).
 const RULES: &[Rule] = &[
     rule("permissions.disableBypassPermissionsMode", Scope::Any, Test::Disable, PolicyEffect::BypassUnavailable),
@@ -414,7 +412,7 @@ fn load_registry(read: RegistryRead) -> Loaded {
 struct Tier {
     docs: Vec<Doc>,
     /// The tier counts as present: a document with at least one key, or one that exists
-    /// but cannot be read (it then blocks the lower tiers, amendments §A.10).
+    /// but cannot be read (it then blocks the lower tiers).
     present: bool,
 }
 
@@ -588,7 +586,7 @@ fn managed_mcp_file(config: &PolicyConfig) -> Option<PathBuf> {
 }
 
 /// The effect of the version-range keys for the CLI in use: blocked when it is outside the
-/// range, or when the range excludes Monolith's version gate (amendments §A.10 CLO-22).
+/// range, or when the range excludes Monolith's version gate.
 fn version_effect(min: Option<Version>, max: Option<Version>, cli: Option<Version>) -> PolicyEffect {
     let gate = Version::gate();
     let empty = matches!((min, max), (Some(a), Some(b)) if a > b);
@@ -733,7 +731,7 @@ fn rules_of(doc: &Value) -> Vec<crate::rules::Rule> {
 }
 
 // ---------------------------------------------------------------------------------------
-// MCP servers (W4-07): would the policy let this server be added?
+// MCP servers: would the policy let this server be added?
 
 /// A server as the MCP lists compare it (pages/managed-mcp.md "How a server is evaluated").
 /// Its command can hold secrets: compared in memory and dropped, so no `Debug`.
@@ -1073,7 +1071,7 @@ mod tests {
     use PolicyEffect as E;
     use PolicySourceKind as K;
 
-    // ---- One test per core key (roadmap W2-12 Accept) ----
+    // ---- One test per core key ----
 
     #[test]
     fn disable_bypass_permissions_mode_from_any_scope() {
@@ -1219,7 +1217,7 @@ mod tests {
                 ("browserExternalPageTools".into(), K::ManagedFile, E::BrowserRestricted),
             ]
         );
-        // Boolean true only (B2 SET-56); "disable" is the other spelling of the tools key.
+        // Boolean true only; "disable" is the other spelling of the tools key.
         let m = Machine::new();
         m.managed_file(r#"{ "disableBrowserExternalNavigation": "true", "browserExternalPageTools": "disable" }"#);
         assert_eq!(
@@ -1605,7 +1603,7 @@ mod tests {
         }
     }
 
-    // W4-07: the MCP lists, per server.
+    // The MCP lists, per server.
 
     fn verdict(m: &Machine, registry: FakeRegistry, server: McpCandidate<'_>) -> McpVerdict {
         let config = PolicyConfig::new(Some(m.managed()), Arc::new(registry));
@@ -1629,7 +1627,7 @@ mod tests {
         v.block.as_ref().map(|b| (b.code.as_str(), b.organization))
     }
 
-    /// Accept (W4-07): a server a policy blocks cannot be added. Every key of the MCP policy.
+    /// A server a policy blocks cannot be added. Every key of the MCP policy.
     #[test]
     fn each_mcp_policy_key_blocks_what_it_says() {
         let npx = ["npx".to_string(), "-y".to_string(), "@acme/w@1.0.0".to_string()];

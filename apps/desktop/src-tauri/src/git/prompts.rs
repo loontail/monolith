@@ -1,4 +1,4 @@
-//! The Prompt dialog's side in the core (docs/design/redesign/plan.md R7a): SSH's questions of an
+//! The Prompt dialog's side in the core: SSH's questions of an
 //! operation the user started, asked in the window that started it.
 //!
 //! An operation that reaches a remote opens a [`PromptSession`] for its runs: a token that is good

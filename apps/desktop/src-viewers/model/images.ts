@@ -1,4 +1,4 @@
-// What an image's first bytes say (W5-04): its type and its size, read before it is decoded,
+// What an image's first bytes say: its type and its size, read before it is decoded,
 // so a small file that decodes to gigabytes is refused by its header. Types not listed here
 // are not decoded.
 

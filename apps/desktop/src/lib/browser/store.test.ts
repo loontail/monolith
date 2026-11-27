@@ -286,7 +286,7 @@ afterEach(() => {
   useBrowserPort(notConnectedBrowser);
 });
 
-describe('browser tabs (W4-08b)', () => {
+describe('browser tabs', () => {
   it('starts nothing before the user goes somewhere', async () => {
     const e = engine();
     const { store, tabs } = make();
@@ -421,7 +421,7 @@ describe('browser tabs (W4-08b)', () => {
     expect(store.page(id)).toMatchObject({ tab: 2, ended: null });
   });
 
-  it('shows a refused start and a refused address, and never another identity (C5)', async () => {
+  it('shows a refused start and a refused address, and never another identity', async () => {
     const guard = { kind: 'refused' as const, code: 'browserGuard', message: 'MONOLITH_DEV_CDP is on' };
     const refused = engine({ open: async () => ({ status: 'error', error: guard }) });
     const { store } = make({ profiles: [HOME, WORK], ofProject: 'work' });
@@ -2012,7 +2012,7 @@ describe('the keyboard focus of a page', () => {
   });
 });
 
-describe("the pane's face (BR-3)", () => {
+describe("the pane's face", () => {
   it('closes menus and popovers when a page takes the keys', async () => {
     const e = engine();
     const { store, focused } = make();
@@ -2225,7 +2225,7 @@ describe("the pane's face (BR-3)", () => {
   });
 });
 
-describe('the pane offers no account on an error (C5) and no engine by name (ADR 0019)', () => {
+describe('the pane offers no account on an error and no engine by name', () => {
   const read = (name: string) =>
     readFileSync(new URL(`../components/browser/${name}`, import.meta.url), 'utf8').replace(
       /<!--.*?-->/gsu,

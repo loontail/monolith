@@ -1,4 +1,4 @@
-// The dock's one place (docs/design/redesign/chat.md 2.13, H6): a card that comes while the user types
+// The dock's one place: a card that comes while the user types
 // waits for a pause before it takes the composer's place, takes the focus only from the composer or
 // from nowhere, and gives it back to the composer after the answer.
 

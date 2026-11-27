@@ -1,7 +1,6 @@
-// Who is who: the colours and letters of accounts, Git and browser profiles, authors and hosts
-// (docs/design/redesign/design-system.md 2.3, "Identity colours"). They are data, not theme:
-// the same in Black and Fog, never the only carrier (a letter and a name stand beside them),
-// and away from the colours of states. Only #rrggbb ever reaches a style.
+// Who is who: the colours and letters of accounts, Git and browser profiles, authors and hosts.
+// They are data, not theme: the same in Black and Fog, never the only carrier (a letter and a
+// name stand beside them), and away from the colours of states. Only #rrggbb ever reaches a style.
 
 import { contrast, parseHex, type Rgb } from './palette';
 

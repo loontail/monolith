@@ -1,11 +1,11 @@
-// The event contract of the structured transport (docs/design/chat-structured.md 2), read
+// The event contract of the structured transport, read
 // from core events. This folder is the one place that knows event kind names and payload
-// field names: a rename in the transport is a change here only. Parsing is tolerant (brief
-// 12.3): a missing field gets a neutral value, an unknown kind is dropped, nothing throws.
+// field names: a rename in the transport is a change here only. Parsing is tolerant:
+// a missing field gets a neutral value, an unknown kind is dropped, nothing throws.
 // Everything here is data to show; nothing in an event ever authorizes an action
 // (constraint 11).
 //
-// Each area file (W2-00b) owns its kinds: its event variants and a parser map. A new area
+// Each area file owns its kinds: its event variants and a parser map. A new area
 // is one import and one line in AREAS below; ChatEvent follows from the parsers' types.
 
 import type { SessionEvent } from '$lib/runtime/types';

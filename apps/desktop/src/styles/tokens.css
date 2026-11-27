@@ -1,5 +1,5 @@
 /*
- * The colours, sizes and depths of the app (docs/design/redesign/design-system.md 2): Black
+ * The colours, sizes and depths of the app: Black
  * (`data-theme='dark'`, the default) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets
  * the attributes on <html>. Only styles/theme.css turns these into utilities, and only
  * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks
@@ -18,7 +18,7 @@
   --pressed: rgb(255 255 255 / 10%);
   --line: #232323;
   --line-strong: #3a3a3a;
-  /* The edge that makes a control: a field's border, a box, a ring, a switch's track (3:1, C9). */
+  /* The edge that makes a control: a field's border, a box, a ring, a switch's track (3:1). */
   --edge: #6b6b6b;
   --fg: #f5f5f5;
   --fg-nav: #d4d4d4;

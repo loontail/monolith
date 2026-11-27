@@ -1,5 +1,5 @@
-// Clone into this folder (docs/design/redesign/git.md 2.9) over the dev mocks: its profile button shows
-// the profile the core gives a clone of the address typed (git-profiles.md 6.6) until the user picks
+// Clone into this folder over the dev mocks: its profile button shows
+// the profile the core gives a clone of the address typed until the user picks
 // one, and the clone is made as the one it shows.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';

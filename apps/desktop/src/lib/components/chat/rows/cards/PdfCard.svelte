@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Read of a PDF (W3-06b): the file, which opens in its viewer, its size and pages, and the page
+  // A Read of a PDF: the file, which opens in its viewer, its size and pages, and the page
   // images the result carried (stored by hash, so a replayed chat shows them too).
   import { File as FileIcon } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One pending wakeup or cron (docs/design/redesign/agents-inbox.md 2.2): when it fires; its card
+  // One pending wakeup or cron: when it fires; its card
   // (next, how often, until when, who scheduled it); what it will ask; and "Cancel this schedule",
   // which sends Claude a message as the user's own on the click and then reads "Asked to cancel"
   // until the job is gone, or for a minute (the store's CANCEL_ASKED_MS); the focus it had goes to "All

@@ -1,6 +1,5 @@
-// English UI strings for Bypass permissions in a chat, in any folder (ADR 0011;
-// docs/design/redesign/chat.md 2.16): why the mode menu's Bypass row is off, its opt-in dialog and
-// the plan-mode hint while the chat is opted in.
+// English UI strings for Bypass permissions in a chat, in any folder: why the mode menu's Bypass row is
+// off, its opt-in dialog and the plan-mode hint while the chat is opted in.
 
 import { area } from './area';
 

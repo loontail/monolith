@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// When a language server starts (files-editor.md 2.15, 6.3): only for a language that is on, only in
+// When a language server starts: only for a language that is on, only in
 // a trusted folder, then at once (the switch is the consent), except a program inside the folder,
 // which waits for the user's Review; one per launch and folder. When it ends: its language is
 // switched off, its server is another one, its folder is no longer trusted. The host port is

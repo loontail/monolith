@@ -1,4 +1,4 @@
-//! Browser profiles (docs/design/redesign/browser.md 0.1): a name, a colour and a browser data
+//! Browser profiles: a name, a colour and a browser data
 //! folder of its own. They know nothing of AI accounts and Git profiles.
 
 use crate::ids::{BrowserProfileId, Timestamp};
@@ -18,7 +18,7 @@ pub struct BrowserProfile {
     pub label: String,
     /// One of [`COLORS`].
     pub color: String,
-    /// "Stay signed in": its data stays when Monolith closes. Off by default (D4).
+    /// "Stay signed in": its data stays when Monolith closes. Off by default.
     pub keep_data: bool,
     pub created_at: Timestamp,
 }

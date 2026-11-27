@@ -1,4 +1,4 @@
-//! Quick open and find in files (W4-05; files-editor.md 6.1): the commands over
+//! Quick open and find in files: the commands over
 //! `monolith-workspace`'s file index and search. Each takes a root id the core handed out;
 //! every file is read through the guard, and protected files are never indexed, listed or
 //! searched.

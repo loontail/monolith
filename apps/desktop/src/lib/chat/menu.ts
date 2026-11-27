@@ -1,4 +1,4 @@
-// The chat menu (docs/design/redesign/chat.md 2.3; plan R29) and what archiving would stop (2.15).
+// The chat menu and what archiving would stop.
 // Pure: the header's ChatMenu draws the entries, chatActions runs them. A chat has four items, an
 // archived one four too; an item that cannot run now stays and says why.
 

@@ -1,5 +1,5 @@
-// English UI strings for a chat session: why a start or a send was refused
-// (docs/design/redesign/chat.md 2.7), one sentence and at most one action each.
+// English UI strings for a chat session: why a start or a send was refused, one sentence and at most one
+// action each.
 
 import { area } from './area';
 

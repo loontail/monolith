@@ -8,7 +8,7 @@
 //! task-notification turn (a user message with `origin.kind: "task-notification"`, a
 //! reply, a `result` with the same origin). End of input delivers the notification at once,
 //! without the turn. With `FAKE_CLAUDE_TASK_PROGRESS_MS` the agent reports
-//! `system/task_progress` at that interval while it runs (W2-10: the host coalesces them).
+//! `system/task_progress` at that interval while it runs (the host coalesces them).
 //! A `stop_task` for it, or an interrupt without `perTaskStopAffordance` (the CLI "fails
 //! closed"), ends it `stopped` with no notification turn. The prompt word `nested` adds a
 //! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`), which shows no
@@ -57,7 +57,7 @@ pub(super) enum Kind {
     /// ([`Work`]).
     Agent,
     /// A Workflow run (`local_workflow`) with its `meta.name`. Its agents have no task id of
-    /// their own (orchestration.md §2.5), so it does no work of its own in the stream.
+    /// their own, so it does no work of its own in the stream.
     Workflow(&'static str),
 }
 
@@ -214,7 +214,7 @@ impl Chat {
         });
         if nested {
             // The background agent's own Agent call: a child task one level down, keyed by
-            // its parent's task id (orchestration.md §2.1).
+            // its parent's task id.
             let child_call = self.tool_id();
             let child = format!("a{}", self.s.rng.hex(16));
             let msg = self.agent_message(
@@ -267,7 +267,7 @@ impl Chat {
     }
 
     /// Where a task's output goes: `<CLAUDE_CODE_TMPDIR>\claude\<hash>\<session>\tasks\<id>.output`
-    /// (B2 BG-47; the hash is the fake's), the system temp folder without the variable.
+    /// (the hash is the fake's), the system temp folder without the variable.
     pub(in crate::chat) fn task_output_path(&self, task_id: &str) -> String {
         let tmp =
             std::env::var_os("CLAUDE_CODE_TMPDIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -421,7 +421,7 @@ impl Chat {
             (None, Kind::Agent) => (WORKING + OUTPUT * (1 + u64::from(b.spawned)), 1),
             (None, Kind::Workflow(_)) => (4_800, 3),
         };
-        // V1 (b3-background:41): the summary may be the agent's own answer, and says so.
+        // 2.1.331 (b3-background:41): the summary may be the agent's own answer, and says so.
         self.system(json!({
             "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id, "status": status,
             "output_file": b.output_file, "summary": report.unwrap_or(&summary), "summary_is_report": report.is_some(),
@@ -438,8 +438,8 @@ impl Chat {
     }
 
     /// The turn the CLI starts on its own to deliver a task notification to the model: an init
-    /// without uuids and a result that names the run. No user message is printed (V1,
-    /// b3-background:53-73).
+    /// without uuids and a result that names the run. No user message is printed
+    /// (b3-background:53-73).
     fn notification_turn(&mut self, b: &Background, status: &str, summary: &str) {
         let started = Instant::now();
         self.in_turn = true;

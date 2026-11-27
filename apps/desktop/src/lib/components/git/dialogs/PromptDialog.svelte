@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What SSH asks for an operation the user started (docs/design/redesign/plan.md R7a): an SSH key's
+  // What SSH asks for an operation the user started: an SSH key's
   // passphrase or a security key's PIN, or whether to trust a host it does not know. The answer goes to
   // SSH and nowhere else; Cancel is "no".
   import { Button, Dialog, Field, Input, MonoText } from '$lib/components/ui';

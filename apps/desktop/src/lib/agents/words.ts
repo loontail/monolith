@@ -1,7 +1,7 @@
-// What the Agents panel says of an agent, a command and a schedule (docs/design/redesign/
-// agents-inbox.md 2.1, 2.2): what an agent does now in plain words ("Reading lifecycle.rs",
+// What the Agents panel says of an agent, a command and a schedule:
+// what an agent does now in plain words ("Reading lifecycle.rs",
 // "Searching for size_for", "Waiting for 2 agents"), how it stands once it ended, and what a
-// schedule is called; and what a waiting chat asks, the Inbox's line 1 (2.3). Words of the model
+// schedule is called; and what a waiting chat asks, the Inbox's line 1. Words of the model
 // and of tools are text, never markup.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -94,7 +94,7 @@ export function scheduleWhen(node: Pick<ScheduleNode, 'job'>, t: T, moment: (ts:
     : t('agents.schedule.at', { time: moment(job.nextFireAt) });
 }
 
-// ---- What a waiting chat asks (the Inbox's line 1, 2.3) ----
+// ---- What a waiting chat asks (the Inbox's line 1) ----
 
 /** What a card asks in one line, and all of it (the line's tooltip when it says less). */
 export interface AskLine {
@@ -225,7 +225,7 @@ const COUNT_WORDS: Readonly<Record<number, MessageKey>> = {
 };
 
 /**
- * What a waiting chat asks, in one line (2.3): a permission as a question about its call, one
+ * What a waiting chat asks, in one line: a permission as a question about its call, one
  * question as itself, several by how many and what about, a plan, an MCP server's form. A card
  * whose request is not read yet: "Needs you". Words of the model and of tools are text.
  */

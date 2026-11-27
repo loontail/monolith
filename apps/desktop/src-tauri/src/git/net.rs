@@ -1,4 +1,4 @@
-//! The operations that reach a remote (docs/design/redesign/git.md 6.3, 6.4, 6.13), on the user's
+//! The operations that reach a remote, on the user's
 //! click, inside [`super::ops`]'s flow: checked, held, the repository's programs asked about, as
 //! the repository's identity with Monolith's own prompt for what SSH asks.
 //!
@@ -573,7 +573,7 @@ fn remove_made(target: &Path, made_folder: bool) {
     }
 }
 
-/// Clones `url` into the project's folder (6.12), as `profile` or the profile a new repository of
+/// Clones `url` into the project's folder, as `profile` or the profile a new repository of
 /// the project gets; the new repository has that profile at once.
 pub(super) fn clone(
     rt: &Arc<Runtime>,

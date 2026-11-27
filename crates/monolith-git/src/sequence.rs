@@ -1,4 +1,4 @@
-//! What takes commits from elsewhere or moves a branch (docs/design/redesign/git.md 6.4): merge,
+//! What takes commits from elsewhere or moves a branch: merge,
 //! rebase, cherry-pick, revert and how they go on, reset. On the user's click.
 //!
 //! Stopping on conflicts is a state, not an error: git leaves what is in progress in its folder.

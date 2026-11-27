@@ -1,5 +1,5 @@
-// Continue in another account and the hand-off (docs/design/redesign/accounts-settings.md 2.10-2.12,
-// 6.6, 6.7): the dialog of a move with what the core's preview says, the move itself on the dialog's
+// Continue in another account and the hand-off:
+// the dialog of a move with what the core's preview says, the move itself on the dialog's
 // Continue, its Undo, and the hand-off's summary that the user edits and sends to a new chat.
 //
 // Only the user's click in the account menu asks for a move (`ask`); only the dialogs' own buttons
@@ -59,7 +59,7 @@ export interface ContinueDeps {
    * pending move came from, or a chat whose conversation, all read, has no message.
    */
   quietly(id: SessionId, target: ProfileId): boolean;
-  /** What a new chat starts with (General › Permissions, A21). */
+  /** What a new chat starts with (General › Permissions). */
   newOptions(): ChatOptions;
   /** Starts the hand-off's chat and sends its summary on the same click. */
   launch(start: HandOffStart): Promise<Result<SessionId>>;

@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-  // A formula (W3-06b): its source until KaTeX has drawn it, and its source for good when
+  // A formula: its source until KaTeX has drawn it, and its source for good when
   // KaTeX refuses it (hostile or broken TeX). KaTeX fills its own element; Svelte never
   // renders children into it. `block`: a formula on lines of its own; `display`: drawn in
   // display style (also a `$$…$$` inside a paragraph).

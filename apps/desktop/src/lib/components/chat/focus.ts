@@ -8,7 +8,7 @@ import { focusInto } from '../shell/focus';
 
 /**
  * Branch (the chat menu's, or Branch from here): the new chat opens at once and its composer takes
- * the keys (chat.md 2.3), once the menu that had them (`close`) let go of them with the chat it
+ * the keys, once the menu that had them (`close`) let go of them with the chat it
  * belonged to.
  */
 export async function branchAndFocus(
@@ -57,7 +57,7 @@ const GONE_LOOKS = 200;
 /**
  * Call it in a click on a control whose action mostly removes it (a message goes out again, the line
  * is no longer the last, a move is undone): once the control went, which may be after the runtime
- * answered, a focus that fell to the page goes to the transcript (docs/design/redesign/chat.md 2.22).
+ * answered, a focus that fell to the page goes to the transcript.
  * A dialog or menu the action opened keeps it, and so does a control that stays.
  */
 export function staysInLog(event: Event): void {

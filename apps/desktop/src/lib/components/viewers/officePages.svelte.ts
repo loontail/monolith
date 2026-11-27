@@ -1,4 +1,4 @@
-// The pages of an office file (W5-05; files-editor.md 2.11): the user's own LibreOffice converts a
+// The pages of an office file: the user's own LibreOffice converts a
 // copy to PDF, on the click of "Show pages" only, and pdf.js shows it in its viewer frame. The PDF is
 // the tab's until it closes, converts again or goes back to the outline; a tab that shows again finds
 // the pages of the same version. A new version on disk goes back to the outline, which is read

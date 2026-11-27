@@ -1,4 +1,4 @@
-// The frameless window's own state and controls (docs/design/ui-v2.md 2.1). Outside the
+// The frameless window's own state and controls. Outside the
 // app (tests, a plain browser) every call is a no-op.
 
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
@@ -9,13 +9,13 @@ export class WindowStore {
   #document = $state(true);
   /** Whether a page of the browser pane has it (`followEngine`). */
   #engine: () => boolean = () => false;
-  /** The page is on screen (not minimized or hidden): open views may read (D1). */
+  /** The page is on screen (not minimized or hidden): open views may read. */
   visible = $state(true);
   #window: Window | null = null;
 
   /**
    * A page in the browser pane has the keyboard. Its window is the engine's own, inside this one: the
-   * document has lost the focus to it, and the toolkit says the window has (browser.md 2.0 rule 6).
+   * document has lost the focus to it, and the toolkit says the window has.
    */
   get engineFocused(): boolean {
     return this.#engine();
@@ -63,7 +63,7 @@ export class WindowStore {
       .onResized(() => void sync())
       .then((unlisten) => (disposed ? unlisten() : cleanups.push(unlisten)))
       .catch(() => {});
-    // The OS window's focus (W3-11): WebView2 keeps the page's focus while the window is
+    // The OS window's focus: WebView2 keeps the page's focus while the window is
     // minimized or another app is in front, so only the window's own events say it.
     this.#window
       .onFocusChanged(({ payload }) => (this.#document = payload))

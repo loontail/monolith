@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// Every restart or close of a chat's process that Monolith performs says this (L21).
+/// Every restart or close of a chat's process that Monolith performs says this.
 pub(super) const APPROVALS_ASKED_AGAIN: &str = "Approvals you gave in this chat will be asked again.";
 
 impl ChatShared {

@@ -1,4 +1,4 @@
-//! Brief 9.5, ADR 0003 T9: the bridge's log output (every tracing event, at TRACE) never
+//! The bridge's log output (every tracing event, at TRACE) never
 //! carries a token, a body or a header value. The subscriber is global for this test
 //! binary, so the other tests running meanwhile log into the same buffer and are covered
 //! too. It also fails on any event from another crate: if hyper's (or anything else's)

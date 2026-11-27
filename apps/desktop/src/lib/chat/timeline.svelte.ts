@@ -1,4 +1,4 @@
-// A chat's conversation built from its events (docs/design/chat-structured.md 2, 5): messages of
+// A chat's conversation built from its events: messages of
 // the user and from outside, text and thinking blocks, tool calls, subagents with their own items,
 // cards, the ends of turns, what changes the meaning of the conversation. What the transcript shows
 // of it is turns.ts. Structure changes (a new item) publish a new list once per batch; streamed
@@ -56,9 +56,9 @@ export class UserItem {
   pending = $state(false);
   /** The runtime reported that the line could not be written (`inputNotSent`). */
   notSent = $state(false);
-  /** Stop dropped it before its turn (`messagesCancelled`, BT-09). */
+  /** Stop dropped it before its turn (`messagesCancelled`). */
   cancelled = $state(false);
-  /** Take back or Send now is on its way for it (W3-08): its buttons wait. */
+  /** Take back or Send now is on its way for it: its buttons wait. */
   withdrawing = $state<'takeBack' | 'sendNow' | null>(null);
   /**
    * The runtime's id of its `userPrompt`, once known. State: a queued message's buttons wait for
@@ -91,12 +91,12 @@ export class InjectedItem {
 abstract class StreamedItem {
   readonly key: string;
   readonly parent: string | null;
-  /** When it began (a thinking block's exact start replaces the guess, CU-09). */
+  /** When it began (a thinking block's exact start replaces the guess). */
   startedAt = $state(0);
   text = $state('');
   streaming = $state(true);
   /**
-   * The CLI withdrew it (P13): the refused answer a fallback model replaced
+   * The CLI withdrew it: the refused answer a fallback model replaced
    * (`refusalFallback`), or a block a later one superseded.
    */
   retracted = $state<'refusalFallback' | 'superseded' | null>(null);
@@ -154,18 +154,18 @@ export class ToolItem {
   error = $state<string | null>(null);
   durationMs = $state<number | null>(null);
   /**
-   * Its input still streams (E3): the row reads "Writing <name>… 12 KB" until
+   * Its input still streams: the row reads "Writing <name>… 12 KB" until
    * `toolCallStarted` brings the input.
    */
   provisional = $state(false);
   /** Bytes of the streaming input so far. */
   inputBytes = $state(0);
-  /** A card asks about it (E8): "Waiting for approval" instead of "Running". */
+  /** A card asks about it: "Waiting for approval" instead of "Running". */
   waiting = $state(false);
-  /** The CLI denied it without asking (`permission_denied`, W2-05). */
+  /** The CLI denied it without asking (`permission_denied`). */
   denial = $state.raw<Denial | null>(null);
   /**
-   * Rows that ran inside it (a forked Skill's text and calls, G19): they attach here and
+   * Rows that ran inside it (a forked Skill's text and calls): they attach here and
    * never replace the row.
    */
   children = $state.raw<ChatItem[]>([]);
@@ -230,7 +230,7 @@ export class SubagentItem {
   readonly list: ChatItem[] = [];
   /**
    * Launched in the background (`async_launched`, `remote_launched`): it runs on after its
-   * call returned and the turn ended, until its task ends (CU-05 = BT-13).
+   * call returned and the turn ended, until its task ends.
    */
   background = $state(false);
   /** Its task id (the agent id), which a task's end may name instead of the call. */
@@ -385,7 +385,7 @@ export class HandOffItem {
   ) {}
 }
 
-/** A call the CLI denied without asking, when no row of the call is shown (W2-05). */
+/** A call the CLI denied without asking, when no row of the call is shown. */
 export class DenialItem {
   readonly kind = 'denial';
   constructor(
@@ -431,7 +431,7 @@ export interface UsageTotals {
   output: number;
   cacheRead: number;
   cacheWrite: number;
-  /** API-equivalent estimate, not what a subscription bills (brief 8.6). */
+  /** API-equivalent estimate, not what a subscription bills. */
   costUsd: number | null;
   turns: number;
   durationMs: number;
@@ -464,7 +464,7 @@ export class ChatTimeline {
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
   /** What the conversation used, by model, the running turn and its agents included. */
   readonly tokens = new ChatTokens();
-  /** The latest context breakdown an open Usage view asked for (D1), with its time. */
+  /** The latest context breakdown an open Usage view asked for, with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
   edits = $state.raw<ToolItem[]>([]);
@@ -507,11 +507,11 @@ export class ChatTimeline {
   #ended = $state(0);
   /**
    * Messages sent while a turn ran: shown after the conversation until that turn ends, so
-   * the turn's own text keeps streaming above them (CU-06).
+   * the turn's own text keeps streaming above them.
    */
   queued = $state.raw<UserItem[]>([]);
   /**
-   * The session goal the user set with a typed `/goal <condition>` (W3-08's goal chip),
+   * The session goal the user set with a typed `/goal <condition>` (the goal chip),
    * until `/goal clear` (or an alias) or `/clear`; null without one.
    */
   goal = $state<string | null>(null);
@@ -528,7 +528,7 @@ export class ChatTimeline {
   readonly #taskOf = new Map<string, string>();
   #live: readonly string[] = [];
   readonly #dirty = new Set<SubagentItem | ToolItem | null>();
-  /** The call each open card asks about (`payload.toolUseId`), by request id (E8). */
+  /** The call each open card asks about (`payload.toolUseId`), by request id. */
   readonly #cardTool = new Map<string, string>();
   /** Calls a card asks about before their row came. */
   readonly #waitingFor = new Set<string>();
@@ -601,7 +601,7 @@ export class ChatTimeline {
 
   /**
    * The runtime took the message and named its `userPrompt` (`session_send`'s item id): the
-   * bubble is confirmed by that id from now on, never by its text (W2-07a). When the event
+   * bubble is confirmed by that id from now on, never by its text. When the event
    * came first and confirmed another bubble with that id, this one was a duplicate.
    */
   bindLocal(item: UserItem, itemId: string): void {
@@ -683,7 +683,7 @@ export class ChatTimeline {
   }
 
   /**
-   * The subagent a card's call runs in (orchestration G12): the call's own row, else the
+   * The subagent a card's call runs in: the call's own row, else the
    * subagent of `parentToolUseId`, else the background subagent with that agent (task) id.
    */
   subagentOf(
@@ -767,7 +767,7 @@ export class ChatTimeline {
     const goal = goalAfter(e.text);
     if (goal !== undefined) this.goal = goal;
     // By its id first; a bubble whose send has not returned yet (no id) by its text. A bubble
-    // bound to another id is never taken by text (two sends of the same words, W2-07a).
+    // bound to another id is never taken by text (two sends of the same words).
     const pendingText = (x: ChatItem) =>
       x instanceof UserItem && x.pending && x.itemId === null && x.text === e.text;
     const known = e.itemId ? this.#byItemId.get(e.itemId) : undefined;
@@ -776,7 +776,7 @@ export class ChatTimeline {
       (this.#queued.find(pendingText) as UserItem | undefined) ??
       (this.#root.find(pendingText) as UserItem | undefined);
     const waiting = local !== undefined && this.#queued.includes(local);
-    // Queued behind a running turn: that turn's text keeps streaming above it (CU-06).
+    // Queued behind a running turn: that turn's text keeps streaming above it.
     const queued = e.queued && this.turnOpen && (local === undefined || waiting);
     const running = this.turnOpen;
     if (!queued) this.#finishStreaming();
@@ -869,7 +869,7 @@ export class ChatTimeline {
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
-          // Its own start and length (partial messages on): exact, also in a replay (CU-09).
+          // Its own start and length (partial messages on): exact, also in a replay.
           if (e.type === 'thinking' && e.startedAt !== null && e.startedAt > 0) {
             item.startedAt = e.startedAt;
             item.endedAt = e.durationMs !== null ? e.startedAt + Math.max(0, e.durationMs) : e.ts;
@@ -897,14 +897,14 @@ export class ChatTimeline {
         for (const id of e.itemIds) {
           const item = this.#byItemId.get(id);
           if (!item) continue;
-          // Taken back after the CLI's receipt (W3-08): the bubble goes, also in a replay.
+          // Taken back after the CLI's receipt: the bubble goes, also in a replay.
           if (e.reason !== null) this.#withdraw(item);
           else item.cancelled = true;
         }
         break;
       case 'started':
         // A message sent mid-turn that Claude reads now: it joins the conversation here,
-        // between what came before it and what answers it (E5).
+        // between what came before it and what answers it.
         for (const id of e.itemIds) {
           const item = this.#byItemId.get(id);
           const at = item ? this.#queued.indexOf(item) : -1;
@@ -930,7 +930,7 @@ export class ChatTimeline {
         break;
       case 'toolInput': {
         // The call's input streams (main conversation, live only): a provisional row with
-        // the bytes so far (E3). Agents, plans and questions wait for their call.
+        // the bytes so far. Agents, plans and questions wait for their call.
         if (e.kind === 'task' || e.kind === 'plan' || e.kind === 'question') break;
         const known = this.#byKey.get(e.toolUseId);
         if (!e.started) {
@@ -961,7 +961,7 @@ export class ChatTimeline {
       case 'toolStarted': {
         const known = this.#byKey.get(e.toolUseId);
         if (known instanceof ToolItem && known.provisional && e.kind !== 'task') {
-          // The streamed input is complete: the provisional row becomes the call (E3).
+          // The streamed input is complete: the provisional row becomes the call.
           known.complete(e.name, e.kind, e.input, e.mcpServer, e.ts);
           this.#lastStep = e.ts;
           this.#countTool(e.parent);
@@ -1047,7 +1047,7 @@ export class ChatTimeline {
         break;
       }
       case 'subagentBackgrounded': {
-        // The settle rule's input (W2-10): a subagent moved to the background (Ctrl+B) runs
+        // The settle rule's input: a subagent moved to the background (Ctrl+B) runs
         // on past its call's result and the turn's end, as a launched one does.
         const sub = this.#byKey.get(e.toolUseId);
         if (e.taskId) this.#taskOf.set(e.toolUseId, e.taskId);
@@ -1085,7 +1085,7 @@ export class ChatTimeline {
       case 'cardOpened': {
         const key = `card:${e.request.id}`;
         if (!this.#byKey.has(key)) this.#append(null, new CardItem(e.request.id, e.ts));
-        // The call it asks about waits for the answer (E8).
+        // The call it asks about waits for the answer.
         const asked = (e.request.payload as Record<string, Value> | null)?.toolUseId;
         if (typeof asked === 'string' && asked !== '') {
           this.#cardTool.set(e.request.id, asked);
@@ -1125,7 +1125,7 @@ export class ChatTimeline {
         this.#totals(e.modelUsage, false);
         this.#lastStep = e.ts;
         this.#endTurn(true);
-        // A queued message runs next: the chat keeps working (BT-09).
+        // A queued message runs next: the chat keeps working.
         if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
       }
@@ -1241,7 +1241,7 @@ export class ChatTimeline {
         this.compacting = false;
         break;
       case 'replayDone':
-        // The replay ended without a process: nothing it showed runs on (CU-04).
+        // The replay ended without a process: nothing it showed runs on.
         if (!e.running) {
           this.flush();
           this.#finishStreaming();
@@ -1280,7 +1280,7 @@ export class ChatTimeline {
    * The text or thinking item of a content block, created on its first delta, its start or
    * its final. Thinking without a start of its own is timed from the main conversation's
    * last visible step (a tool result, an answer, the prompt), not from the event just before
-   * it, which often shares its time (CU-09).
+   * it, which often shares its time.
    */
   #streamed(
     kind: 'text' | 'thinking',
@@ -1348,7 +1348,7 @@ export class ChatTimeline {
   #container(parent: string | null): { list: ChatItem[]; owner: SubagentItem | ToolItem | null } {
     if (parent === null) return { list: this.#root, owner: null };
     const known = this.#byKey.get(parent);
-    // Children of a call that is not a subagent (a forked Skill) attach to its row (G19).
+    // Children of a call that is not a subagent (a forked Skill) attach to its row.
     if (known instanceof ToolItem) return { list: known.list, owner: known };
     // A child seen before its Task call: the subagent block starts with it.
     const sub = known instanceof SubagentItem ? known : this.#subagent(parent, null, this.#lastTs);
@@ -1400,7 +1400,7 @@ export class ChatTimeline {
 
   /**
    * Nothing runs on: at a turn's end (`turnEnd`), everything the turn started except the
-   * subagents it launched in the background and their work (CU-05); at a process exit or
+   * subagents it launched in the background and their work; at a process exit or
    * at the end of a replay without a process, everything.
    */
   #settleRunning(phase: 'done' | 'failed', turnEnd = false): void {

@@ -1,4 +1,4 @@
-// Sign out, remove and sign in again over running chats (accounts-settings.md 6.5): the account's
+// Sign out, remove and sign in again over running chats: the account's
 // chats stop only with the answer of the dialog, never on the way to it; "No" stops nothing and
 // changes nothing; a failure stays in the dialog.
 import { describe, expect, it, vi } from 'vitest';

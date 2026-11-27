@@ -1,4 +1,4 @@
-// The viewer frames' pool and message routing (W4-01): a frame's messages reach only its own
+// The viewer frames' pool and message routing: a frame's messages reach only its own
 // lease, from its own window and the view origin; hidden frames stay; closed tabs give theirs
 // back; the cap evicts the least recently used hidden frame.
 

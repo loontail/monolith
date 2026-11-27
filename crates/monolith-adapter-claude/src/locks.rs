@@ -1,4 +1,4 @@
-//! Launch locks (brief §5.7, B2 CLN-19, CLN-102).
+//! Launch locks.
 //!
 //! - [`SessionLocks`]: one process per conversation (two processes on one conversation
 //!   lose messages) and a configurable per-profile cap on running sessions (concurrent
@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use monolith_core::ProfileId;
 
-/// The default per-profile cap on running sessions (brief §5.7; configurable).
+/// The default per-profile cap on running sessions (configurable).
 pub const DEFAULT_PROFILE_CAP: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Run a command with the Monolith spawn environment (docs/brief.md Appendix B).
+    Run a command with the Monolith spawn environment (docs/constraints.md Appendix B).
 
 .DESCRIPTION
     The child environment starts from the user's default environment block (what a
@@ -16,14 +16,14 @@
     this shell's own environment and location are not changed. Relative paths resolve
     against the caller's current location.
 
-    A real `claude` (brief 10.1) additionally requires -ProfileId, a real claude.exe at
+    A real `claude` additionally requires -ProfileId, a real claude.exe at
     or above the version gate (shims and launchers are refused; -AllowBelowGate only for
     --version and --help) and a working directory under %LOCALAPPDATA%\Monolith-dev\scratch
     without junctions or .claude settings files. Subcommands are allowlisted (auth status,
     agents --json, plugin validate/details/test/list, mcp list/get, doctor, purge, logs,
     stop, kill, rm); sign-in, install/update, remote-control and other hosting or cloud
     subcommands are refused. For a session the profile must be signed in with authMethod
-    claude.ai in its own config folder (brief 5.3), --bare is refused (brief 3.7), and an
+    claude.ai in its own config folder, --bare is refused (hard constraint 7), and an
     inline --settings guard pins cleanupPeriodDays and blanks provider variables
     (Appendix B.5); a --settings you pass is merged into it after the same checks.
 
@@ -78,9 +78,6 @@
 
 .EXAMPLE
     scripts\clean-env.ps1 -ProfileId spike-a -WorkingDirectory "$env:LOCALAPPDATA\Monolith-dev\scratch\MONOLITH-CANARY-1" -- claude -p "Reply with MONOLITH-CANARY-1" --model haiku --max-turns 2 --max-budget-usd 0.25
-
-.EXAMPLE
-    scripts\clean-env.ps1 -ProfileId spike-a -Harness -- cargo run --manifest-path spikes\pty-probe\Cargo.toml
 
 .EXAMPLE
     scripts\clean-env.ps1 -- pnpm dev
@@ -184,7 +181,7 @@ function Resolve-FromCaller([string]$Path) { return [IO.Path]::GetFullPath([IO.P
 
 $isClaude = Test-IsClaudeCommand $command
 if ($isClaude -and -not $profileId) {
-    throw 'A real claude needs a dev profile: add -ProfileId <id> (brief 10.1; never the default ~/.claude).'
+    throw 'A real claude needs a dev profile: add -ProfileId <id> (never the default ~/.claude).'
 }
 if ($harness -and (-not $profileId -or $isClaude)) {
     throw '-Harness needs -ProfileId and a program that starts claude itself (not claude).'
@@ -198,7 +195,7 @@ $scratchRoot = Join-Path (Get-MonolithDevRoot) 'scratch'
 if ($isClaude) {
     $kind = Get-ClaudeInvocationKind $commandArgs
     if ($kind -eq 'refused') {
-        throw "Refusing 'claude $($commandArgs[0])': sign-in, install/update, remote-control and other hosting or cloud subcommands are run by the user, or through a harness (brief 0.3, 0.4)."
+        throw "Refusing 'claude $($commandArgs[0])': sign-in, install/update, remote-control and other hosting or cloud subcommands are run by the user, or through a harness."
     }
     if ($allowBelowGate -and $kind -ne 'info') {
         throw '-AllowBelowGate is only for --version and --help; sessions and subcommands need a CLI at or above the gate.'
@@ -211,7 +208,7 @@ if ($isClaude) {
     $selected = Select-ClaudeExecutable -Environment $child.Variables -Preferred $preferred -AllowBelowGate:$allowBelowGate -WorkingDirectory $cwd -BaseDirectory $callerDirectory
     $exe = $selected.Path
     if ($kind -eq 'session') {
-        if (Test-BareFlag $commandArgs) { throw 'Refusing --bare: bare mode never uses the subscription login (brief 3.7).' }
+        if (Test-BareFlag $commandArgs) { throw 'Refusing --bare: bare mode never uses the subscription login.' }
         Assert-NoProjectSettings $cwd
         $split = Split-SettingsArgument $commandArgs $callerDirectory
         $guardJson = New-DevSettingsGuardJson $split.Settings

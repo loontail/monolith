@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Why a folder shows nothing (files-editor.md 2.1): the core refuses it as a root (Monolith's data
+  // Why a folder shows nothing: the core refuses it as a root (Monolith's data
   // folder, a protected place) or it is not there. The action that helps: Show in Explorer, or Try
   // again for a folder that is not available.
   import { EmptyState } from '$lib/components/ui';

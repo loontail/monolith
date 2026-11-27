@@ -118,7 +118,7 @@ const MCP_OAUTH_CODE: &str = "fake-mcp-oauth-code-value";
 /// text `signed-in`, never a token; only under an explicit `CLAUDE_CONFIG_DIR`), which a
 /// chat's `mcp_reconnect` reads. `FAKE_CLAUDE_LOGIN=tty` makes it exit 1 at once when
 /// stdin is not a console.
-// shape: every printed text is the fake's (V2 records the real browser-mode sign-in).
+// shape: every printed text is the fake's (the real browser-mode sign-in is unrecorded).
 pub fn mcp_login(name: &str, p: &Parsed) -> i32 {
     let console = crate::console::stdin_is_console();
     let no_browser = p.flag("no-browser");
@@ -165,7 +165,7 @@ pub fn mcp_login(name: &str, p: &Parsed) -> i32 {
 }
 
 /// `claude auth status`: JSON by default, `--text` for text; exit 0 when signed in, 1
-/// when not (cli-help.md CLI-H5). Driven by `FAKE_CLAUDE_AUTH`; a subscription names its plan
+/// when not. Driven by `FAKE_CLAUDE_AUTH`; a subscription names its plan
 /// (`FAKE_CLAUDE_PLAN`).
 pub fn auth_status(text: bool) -> i32 {
     // FAKE_CLAUDE_AUTH_DELAY_MS: a slow `auth status` (token refresh), for the tests of

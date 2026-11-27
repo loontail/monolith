@@ -1,11 +1,10 @@
-// W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
-// W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
+// A notification click only opens the chat or the card; the UI sends
 // no text for a notification (the core builds it from ids); "finished" is not sent while an agent
 // runs, and is sent while a dev server does; the sign-in warning starts 10 days before
-// `loginExpiresAt` and escalates after the earlier date. AI-4: the core is told how many chats
+// `loginExpiresAt` and escalates after the earlier date. The core is told how many chats
 // wait, whether something works and what is not saved; it alone decides whether the user is at the
 // window, so a limit's reset is a notice exactly when Windows did not say it; a click without a
-// chat opens the Inbox. Plus the W3-01b follow-up: after a reload the chats that still run are
+// chat opens the Inbox. After a reload the chats that still run are
 // attached, with reads only.
 
 import { describe, expect, it, vi } from 'vitest';
@@ -180,7 +179,7 @@ async function running(w: ReturnType<typeof world>, id: string) {
   w.emit(id, ev(id, 'processStarted', { pid: 1 }), status(id, 'idle'));
 }
 
-describe('notifications: needs you and finished (W3-11)', () => {
+describe('notifications: needs you and finished', () => {
   it('a card that opens notifies once, by ids only', async () => {
     const w = world();
     await running(w, 's1');
@@ -350,7 +349,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
   });
 });
 
-describe('a notification click only opens (brief 8.4, C4)', () => {
+describe('a notification click only opens', () => {
   it('opens the chat and shows the card; no answer, send or other call is reachable', async () => {
     const w = world();
     await running(w, 's1');
@@ -407,7 +406,7 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
   });
 });
 
-describe('what the core is told (W3-11, AI-4)', () => {
+describe('what the core is told', () => {
   it('counts the chats that need the user, as the Inbox lists them, not their cards', async () => {
     const w = world();
     await running(w, 's1');
@@ -485,7 +484,7 @@ describe('what the core is told (W3-11, AI-4)', () => {
   });
 });
 
-describe('a limit that has reset (AI-4, C5)', () => {
+describe('a limit that has reset', () => {
   const reset: LimitReset = {
     profileId: 'work1234',
     label: 'Claude Work',
@@ -531,7 +530,7 @@ describe('the next chat that needs you (Ctrl+J)', () => {
   });
 });
 
-describe('the CLI version (W2-04)', () => {
+describe('the CLI version', () => {
   it("a chat's live cliVersionChanged reads the CLI facts again", async () => {
     const changed = vi.fn();
     const w = world({ cliChanged: changed });

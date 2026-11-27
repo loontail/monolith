@@ -1,4 +1,4 @@
-// What a pick list and its field share (design-system.md 2.10): which row is highlighted, the keys
+// What a pick list and its field share: which row is highlighted, the keys
 // that move it, and what a screen reader hears. The field may stand outside the list (the
 // composer, the browser's address): it takes `{@attach control.field}` of a control that is handed
 // to `PickList.Root`.

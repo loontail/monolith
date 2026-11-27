@@ -1,7 +1,7 @@
-//! Extensions at the process boundary (W3-02a): the MCP server presets and their control
+//! Extensions at the process boundary: the MCP server presets and their control
 //! requests (`mcp_status`, `mcp_toggle`, `mcp_reconnect`), `claude mcp login` and its
 //! marker, the launch folder's `.mcp.json` and skills, `FAKE_CLAUDE_EXTENSIONS=rich`, and
-//! the `mcpcall` scenario; W3-02b: `claude plugin list --json`, the `--settings`
+//! the `mcpcall` scenario; `claude plugin list --json`, the `--settings`
 //! extension keys, the flag layer and the reload requests. Each test runs the built binary with a hermetic environment and
 //! a temporary `CLAUDE_CONFIG_DIR` and cwd.
 
@@ -370,7 +370,7 @@ fn mcp_login_refuses_without_a_console_an_unknown_name_or_a_stdio_server() {
     let help = dirs.mcp_login(&["--help"], &[]);
     assert_eq!(help.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&help.stdout).starts_with("Usage: claude mcp login"));
-    // `mcp list` is (W4-06); every other `mcp` command is not simulated.
+    // `mcp list` is simulated; every other `mcp` command is not.
     let list = dirs.cmd(&[]).args(["mcp", "list"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(list.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&list.stdout).starts_with("Checking MCP server health..."));

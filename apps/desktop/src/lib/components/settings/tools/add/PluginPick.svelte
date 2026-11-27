@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Add, Plugin (context-tools.md 2.8): the marketplaces' plugins, read when this kind was chosen, a
+  // Add, Plugin: the marketplaces' plugins, read when this kind was chosen, a
   // search over them, and a pick's plan with its publisher; a command the plugin's marketplace declares
   // is shown and asked once more. A marketplace is updated, removed or added from the menu beside its
   // select, each with its own plan.

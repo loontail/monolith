@@ -1,4 +1,4 @@
-// What the tools of a checkout say (docs/design/redesign/git.md 2.5, 6.7): Undo and Redo are off for the
+// What the tools of a checkout say: Undo and Redo are off for the
 // reasons the core gives with their step (`journal.rs` `state`), and then neither the tool, its key nor
 // Search runs them.
 

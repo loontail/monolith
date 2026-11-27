@@ -1,4 +1,4 @@
-// The W5-05 previews on this side: the framed bodies, the notes' words, the archive tree, the
+// The previews parsed in Rust, on this side: the framed bodies, the notes' words, the archive tree, the
 // grid's geometry and the font's character list. Plain data in and out (tested without a page).
 
 import type { ArchiveEntry, FontRange, PreviewNote } from '$lib/ipc/bindings';

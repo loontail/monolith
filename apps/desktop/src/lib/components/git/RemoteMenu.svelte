@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of the Remote tile's label (docs/design/redesign/git.md 2.11): Fetch and Prune of each
+  // The menu of the Remote tile's label: Fetch and Prune of each
   // remote, Add a remote, then what changes a remote: its rows with one remote, a submenu per remote
   // with several. Remove, the dangerous one, stands last.
   import { ContextMenu } from '$lib/components/ui';

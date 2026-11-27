@@ -1,4 +1,4 @@
-// DEV ONLY. Git profiles in the dev mocks (docs/design/redesign/git-profiles.md 5.3): the profiles
+// DEV ONLY. Git profiles in the dev mocks: the profiles
 // of the approved pictures (Personal, the machine's, with GitHub, GitLab and Forgejo; Work with its
 // own sign-ins on two hosts of the company; Open source with GitHub), in memory. Every control
 // works: profiles are made, changed and removed, hosts connect through a sign-in that walks its
@@ -64,7 +64,7 @@ const NAMES: Readonly<Record<HostKind, string>> = {
 
 let hostIds = 0;
 
-/** The addresses a host gives an account (6.11), as the core works them out. */
+/** The addresses a host gives an account, as the core works them out. */
 function commitEmailsOf(
   host: Pick<GitHostView, 'kind' | 'address' | 'username' | 'userId' | 'accountEmail'>,
 ): string[] {
@@ -202,7 +202,7 @@ const OTHER_KEYS: readonly OtherKey[] = [
     email: null,
   },
 ];
-/** What a kind signs in with on this pretend computer (6.9). */
+/** What a kind signs in with on this pretend computer. */
 /** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
 const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'codeberg.org'];
 
@@ -503,7 +503,7 @@ class MockProfiles {
     return this.profiles.flatMap((p) => p.hosts).find((h) => h.id === hostId);
   }
 
-  /** The keys a profile can sign with, as the core lists them (6.13). */
+  /** The keys a profile can sign with, as the core lists them. */
   #signingKeys(profile: GitProfileView): SigningKeyView[] {
     const email = profile.authorEmail.trim().toLowerCase();
     const all = [

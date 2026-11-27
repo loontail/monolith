@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One block of a conflict as a card in the text (docs/design/redesign/git.md 2.10): the current side and
+  // One block of a conflict as a card in the text: the current side and
   // the incoming one, each with its name and a Take, the base folded, and at the foot Take both and Edit.
   import type { EditorView } from '@codemirror/view';
   import { Button, Pressable } from '$lib/components/ui';

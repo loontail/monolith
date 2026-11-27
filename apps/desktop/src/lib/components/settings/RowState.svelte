@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A row of data the page reads itself (accounts-settings.md 2.1): on its way it has a spinner in the
+  // A row of data the page reads itself: on its way it has a spinner in the
   // control's place, and where it could not be read it says so, with the reason and "Try again".
   import { tick, type Snippet } from 'svelte';
   import { Button, SettingRow, Spinner } from '$lib/components/ui';

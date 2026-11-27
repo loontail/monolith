@@ -2,21 +2,21 @@
 //! itself (subagent prompts, synthetic and injected messages).
 //!
 //! A finished call carries its `tool_use_result` as a bounded, version-tagged
-//! `structured` projection when the shape is known (`results.rs`, W2-09), and its image
+//! `structured` projection when the shape is known (`results.rs`), and its image
 //! blocks (and a Read's image) as `result.attachments` references; the images themselves
 //! go to [`Mapped::attachments`] for the chat to store by hash.
 //!
 //! An Agent call that returns `tool_use_result.status` `async_launched` (a background
 //! subagent, the `-p` default) or `remote_launched` (a cloud session) has not ended: its
 //! `toolCallFinished` carries `background` and no `subagentStopped` follows; the
-//! subagent ends with its task's `system/task_notification` (`tasks.rs`, `taskEnded`;
-//! W2-13, CU-05 = BT-13). A `subagentBackgrounded` event follows its `toolCallFinished`
-//! (W2-10), as it does for a foreground Agent call the user moved to the background.
+//! subagent ends with its task's `system/task_notification` (`tasks.rs`, `taskEnded`).
+//! A `subagentBackgrounded` event follows its `toolCallFinished`,
+//! as it does for a foreground Agent call the user moved to the background.
 //!
 //! Main-thread scheduling results feed the schedule (`schedule.rs`) and TaskCreate,
 //! TaskUpdate and TaskList the checklist (`checklist.rs`). Turns a peer session or a channel
 //! injected arrive as `isReplay` user messages and become labelled `userMessage` events
-//! (`injected: true`, G13); Monolith's own messages echoed back stay dropped.
+//! (`injected: true`); Monolith's own messages echoed back stay dropped.
 
 use monolith_core::{EventKind, ItemId, Timestamp};
 use serde_json::{Value, json};
@@ -25,8 +25,8 @@ use super::tools::is_subagent_tool;
 use super::{MAX_RESULT_BYTES, Mapped, StreamMapper, clean_text, results, s, truncate};
 use crate::attachments::{MAX_IMAGES_PER_RESULT, NewAttachment, Origin};
 
-/// The note the CLI writes into the conversation when the user interrupts (V1, spike-v1.md
-/// F11, b1-main:157): its own text, not a message. The turn's end says it was interrupted.
+/// The note the CLI writes into the conversation when the user interrupts (b1-main:157):
+/// its own text, not a message. The turn's end says it was interrupted.
 fn is_interrupt_note(text: &str) -> bool {
     matches!(text.trim(), "[Request interrupted by user]" | "[Request interrupted by user for tool use]")
 }
@@ -218,7 +218,7 @@ impl StreamMapper {
     pub(super) fn user(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let origin = v.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str);
         // Replays: Monolith's own messages echoed back are dropped; a turn a peer session or
-        // a channel injected is shown, labelled (G13; TS:1858).
+        // a channel injected is shown, labelled (TS:1858).
         let injected = v.get("isReplay").and_then(Value::as_bool) == Some(true);
         if injected && !matches!(origin, Some("peer" | "channel")) {
             return;
@@ -296,7 +296,7 @@ mod tests {
         )
     }
 
-    /// F11 (spike-v1.md): the interruption note is no message of the user's.
+    /// The interruption note is no message of the user's.
     #[test]
     fn the_interrupt_note_is_dropped() {
         for text in [

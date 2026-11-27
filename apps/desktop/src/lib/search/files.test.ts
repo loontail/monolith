@@ -1,4 +1,4 @@
-// The rows that find a file (docs/design/redesign/shell.md 2.4): what is listed while nothing is
+// The rows that find a file: what is listed while nothing is
 // typed, and which part of a name matches.
 
 import { describe, expect, it } from 'vitest';

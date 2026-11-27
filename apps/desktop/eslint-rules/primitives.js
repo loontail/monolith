@@ -1,4 +1,4 @@
-// Primitives only (docs/design/redesign/design-system.md 5.8, rule B): what a component outside
+// Primitives only: what a component outside
 // components/ui must not do. eslint.config.js sets it for every component but the primitives and
 // their gallery.
 

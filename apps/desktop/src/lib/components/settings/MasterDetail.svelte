@@ -15,7 +15,7 @@
 </script>
 
 <script lang="ts" generics="T extends { readonly id: string }">
-  // A page that is a list and the thing chosen in it (accounts-settings.md 2.1: AI accounts, Git
+  // A page that is a list and the thing chosen in it (AI accounts, Git
   // profiles, Projects). The list is a vertical list of tabs: Up, Down, Home and End choose at once,
   // Enter and Right go into the page, F2 renames. Where the window is too narrow for both, the list is
   // one row over the page that opens it.

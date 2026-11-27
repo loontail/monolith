@@ -1,5 +1,5 @@
-// Short-lived notices for outcomes without a place of their own (docs/design/redesign/shell.md
-// 2.15): a chat that was archived, a folder that could not be opened, a limit that has reset. An
+// Short-lived notices for outcomes without a place of their own:
+// a chat that was archived, a folder that could not be opened, a limit that has reset. An
 // info goes after a while, an error stays until it is closed.
 
 export type NoticeKind = 'info' | 'error';

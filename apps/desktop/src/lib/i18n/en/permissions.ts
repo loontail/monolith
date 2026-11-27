@@ -1,4 +1,4 @@
-// English UI strings of Settings, Permissions (docs/design/redesign/context-tools.md 2.9). What it
+// English UI strings of Settings, Permissions. What it
 // shares with the other pages over settings files is tools.ts.
 
 import { area } from './area';

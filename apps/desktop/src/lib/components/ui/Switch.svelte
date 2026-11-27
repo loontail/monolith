@@ -1,5 +1,5 @@
 <script lang="ts">
-  // On or off, at once (design-system.md 2.10). With `onchange` it moves when `checked` does: what
+  // On or off, at once. With `onchange` it moves when `checked` does: what
   // could not be saved goes back by itself.
   import { mergeProps, Switch } from 'bits-ui';
   import type { UserEvent } from '$lib/gate.svelte';

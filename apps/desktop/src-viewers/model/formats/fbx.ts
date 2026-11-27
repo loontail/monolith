@@ -1,4 +1,4 @@
-// FBX (W5-04): ASCII 7.0 and later, binary 6400 and later, with three's FBXLoader. A walk over
+// FBX: ASCII 7.0 and later, binary 6400 and later, with three's FBXLoader. A walk over
 // the binary records first: their ends must move forward and stay in the file, and the arrays
 // they announce are summed against the caps (an array inflates under inflate.ts's caps too).
 

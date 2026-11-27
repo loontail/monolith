@@ -1,7 +1,6 @@
 //! Git identities: the profiles a user commits and pushes as, the hosts they sign in to, who
-//! commits and pushes in one repository, and what a chat's or a terminal's programs get of it
-//! (docs/design/redesign/git-profiles.md 6.2, 6.14). Nothing here is secret: no password and no
-//! token is in any of these types.
+//! commits and pushes in one repository, and what a chat's or a terminal's programs get of it.
+//! Nothing here is secret: no password and no token is in any of these types.
 
 use std::path::{Path, PathBuf};
 
@@ -265,7 +264,7 @@ pub enum AddressError {
     Invalid,
     /// `http://`: only https, or SSH.
     HttpsOnly,
-    /// A host no request of Monolith reaches (brief C12).
+    /// A host no request of Monolith reaches (hard constraint 12).
     Banned,
 }
 

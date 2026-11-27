@@ -1,7 +1,7 @@
 <script lang="ts">
   // A text of the conversation: Markdown, with a soft caret while its block streams. The item parses
   // its own blocks (complete ones once), so a frame only touches the growing tail. A typed
-  // `/context` or `/usage` answer shows its structured copy (W3-05).
+  // `/context` or `/usage` answer shows its structured copy.
   import { ContextMenu } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';

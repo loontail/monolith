@@ -1,4 +1,4 @@
-// The pages of a repository on its host (docs/design/redesign/git.md 5.1, 6.13). A pull request's page on
+// The pages of a repository on its host. A pull request's page on
 // its remote's host opens in Monolith's browser; every other one through the link dialog.
 
 import type { HostKind, RemoteView } from './api';

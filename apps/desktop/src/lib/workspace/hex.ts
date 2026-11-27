@@ -1,6 +1,6 @@
-// The hex view's model (W3-06b; ide-program §2.11): 16-byte rows over 64 KiB pages read
+// The hex view's model: 16-byte rows over 64 KiB pages read
 // with `fs_read_range`, offset and ASCII columns, and the data inspector's readings of the
-// bytes at the selected offset. View only (W4-02 edits).
+// bytes at the selected offset. View only.
 
 /** Bytes per row. */
 export const ROW_BYTES = 16;

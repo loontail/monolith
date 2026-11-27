@@ -1,5 +1,4 @@
-//! The per-session runtime folder: the bridge plugin and the `--settings` file (brief
-//! A.1-A.6, §9.3-§9.4, §9.8, corrected by B2 hooks.md, settings.md).
+//! The per-session runtime folder: the bridge plugin and the `--settings` file.
 //!
 //! Layout under `Paths::session_runtime(session)` (which inherits the protected DACL of
 //! `runtime\`):
@@ -11,9 +10,9 @@
 //! ```
 //!
 //! No generated file contains a token: hook headers reference `$MONOLITH_BRIDGE_TOKEN`,
-//! which the CLI interpolates from its own environment (§9.3). The settings never contain
+//! which the CLI interpolates from its own environment. The settings never contain
 //! allow rules, credential or login helpers, or keys that answer, skip or expire CLI dialogs
-//! (hard constraints 2-4, B2 SET-13).
+//! (hard constraints 2-4).
 
 use std::path::{Path, PathBuf};
 
@@ -28,28 +27,28 @@ pub const PLUGIN_ID: &str = "monolith-bridge@inline";
 /// The fixed manifest, embedded from the repository.
 pub const MANIFEST_TEMPLATE: &str = include_str!("../../../plugins/claude-bridge/.claude-plugin/plugin.json");
 
-/// The hooks a chat registers (ADR 0008, docs/design/chat-structured.md §3): the stream
+/// The hooks a chat registers: the stream
 /// already carries messages, tools, subagents, todos, compaction and the result, and the
 /// stdio permission host answers permissions, AskUserQuestion and ExitPlanMode. A
 /// `PermissionRequest` hook would race that host (hooks and a host run side by side and the
-/// first decision wins, B2 HOOK-99, SDK-53), so there is none: one approval route per
+/// first decision wins), so there is none: one approval route per
 /// session. MCP elicitations also come as `elicitation` control requests on the chat's own
-/// stdin when no hook settled them (W3-07); the hook stays only while [`ELICITATION_HOOK`] is
-/// on. Its request stays open until the user decides on the card (brief §8.4).
+/// stdin when no hook settled them; the hook stays only while [`ELICITATION_HOOK`] is
+/// on. Its request stays open until the user decides on the card.
 pub const HOOK_EVENTS: &[&str] = &["Elicitation"];
 
-/// Whether chats still register the plugin's `Elicitation` HTTP hook (ADR "Elicitation
-/// route", W3-07; the default of `AdapterConfig::elicitation_hook`). On until V2 (W3-09,
-/// protocol.md Q17) shows that the real CLI sends `elicitation` control requests to a stdio
-/// host without the hook (roadmap W3-07 Risks: otherwise the hook and `--plugin-dir` stay).
+/// Whether chats still register the plugin's `Elicitation` HTTP hook (the default of
+/// `AdapterConfig::elicitation_hook`). On until a check shows that the real CLI sends
+/// `elicitation` control requests to a stdio host without the hook (otherwise the hook and
+/// `--plugin-dir` stay).
 /// Off, a chat registers no HTTP hook and loads no plugin at all (`--plugin-dir` is not
-/// passed; roadmap L20): one route, no network endpoint. A managed `allowManagedHooksOnly` or
+/// passed): one route, no network endpoint. A managed `allowManagedHooksOnly` or
 /// `disableAllHooks` (`noHookRoute`) and the account's own `disableAllHooks` turn it off per launch
 /// already, since the plugin's hook would not run.
 pub const ELICITATION_HOOK: bool = true;
 
-/// Provider variables blanked in the settings env of subscription profiles (Appendix B.5
-/// with the B2 additions ENV-60..64, CLO-30).
+/// Provider variables blanked in the settings env of subscription profiles
+/// (docs/constraints.md Appendix B item 5, plus a few more).
 pub const PROVIDER_GUARD_NAMES: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -82,8 +81,8 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     "disabledMcpjsonServers",
 ];
 
-/// Keys that must never appear in the generated settings (brief §3.2-§3.4, §3.7; B2
-/// SET-13; scripts/lib/MonolithDev.psm1 ForbiddenSettingsKeys).
+/// Keys that must never appear in the generated settings (hard constraints 2-4 and 7;
+/// scripts/lib/MonolithDev.psm1 ForbiddenSettingsKeys).
 pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
     "apiKeyHelper",
     "awsAuthRefresh",
@@ -104,16 +103,16 @@ pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
 
 /// The feature switch a chat's settings env may carry besides the guards, with its only value:
 /// Claude's task tools (TaskCreate, TaskUpdate, TaskList, TaskGet) for the checklist, set only
-/// while the setting "Checklist" is on (amendments HOOK-89). It goes in the per-session
+/// while the setting "Checklist" is on. It goes in the per-session
 /// `--settings` env, never in the process env (an inherited value is stripped with every
-/// `CLAUDE_*` name, Appendix B step 2). It names a CLI feature, not the client (hard
+/// `CLAUDE_*` name, docs/constraints.md Appendix B item 2). It names a CLI feature, not the client (hard
 /// constraint 3).
 pub const CHECKLIST_ENV: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
 
 /// The only key allowed under `permissions` (restriction-only rules).
 pub const ALLOWED_PERMISSION_KEYS: &[&str] = &["deny"];
 
-/// Child environment additions of a session with the plugin (B2 MOD-70: no hot reload of
+/// Child environment additions of a session with the plugin (no hot reload of
 /// the fixed template).
 pub const PLUGIN_ENV_ADDITIONS: &[(&str, &str)] = &[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")];
 
@@ -134,7 +133,7 @@ pub enum PluginError {
     Json(#[from] serde_json::Error),
 }
 
-/// The session's own account files, denied to its file tools (brief §9.4; B2 CLM-18).
+/// The session's own account files, denied to its file tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnAccount<'a> {
     /// A Monolith profile: `<config_dir>\.credentials.json`, `.claude.json`, `.config.json`.
@@ -163,7 +162,7 @@ impl OwnAccount<'_> {
     }
 }
 
-/// A chat in a Monolith worktree (W2-11; amendments §6.7, BG-57): the checkout the
+/// A chat in a Monolith worktree: the checkout the
 /// project lives in, which the chat's file tools may not edit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MainCheckout<'a> {
@@ -172,7 +171,7 @@ pub struct MainCheckout<'a> {
     /// The worktree's root folder.
     pub worktree: &'a Path,
     /// The rules also go into `--settings` (`false` under a managed
-    /// `allowManagedPermissionRulesOnly`, which ignores settings rules; amendments CLO-26).
+    /// `allowManagedPermissionRulesOnly`, which ignores settings rules).
     pub in_settings: bool,
 }
 
@@ -191,11 +190,11 @@ pub struct SessionPlan<'a> {
     pub other_account_dirs: &'a [PathBuf],
     /// Other accounts' single files (the default login's `~\.claude.json`).
     pub other_account_files: &'a [PathBuf],
-    /// The bridge server port; `None` runs without the hook route (W3-07) or without a bridge
+    /// The bridge server port; `None` runs without the hook route or without a bridge
     /// (the sign-in terminal): no plugin and no hook, but the retention pin, the deny rules and
     /// the env guard stay.
     pub bridge_port: Option<u16>,
-    /// A managed `cleanupPeriodDays` applies; the pin is left out (brief A.1).
+    /// A managed `cleanupPeriodDays` applies; the pin is left out.
     pub managed_cleanup: bool,
     /// Per-handler timeout of the decision hooks, in seconds.
     pub decision_timeout_s: u64,
@@ -221,7 +220,7 @@ pub struct GeneratedSession {
     pub args: Vec<String>,
     /// Child environment additions (`ChildEnvSpec::additions`).
     pub env: Vec<(String, String)>,
-    /// The §9.4 restriction-only rules, also written into the settings file.
+    /// The restriction-only rules, also written into the settings file.
     pub deny_rules: Vec<String>,
     /// A worktree chat's main-checkout rules ([`main_checkout_rules`]): always on the
     /// command line, in the settings file unless policy ignores settings rules.
@@ -231,13 +230,13 @@ pub struct GeneratedSession {
 
 impl GeneratedSession {
     /// `--disallowedTools <rule>...` carrying the deny rules on the command line too, so
-    /// they still apply under a managed `allowManagedPermissionRulesOnly` (B2 SET-25,
-    /// HOOK-37). The flag is variadic: put another flag after it, never a prompt.
+    /// they still apply under a managed `allowManagedPermissionRulesOnly`.
+    /// The flag is variadic: put another flag after it, never a prompt.
     pub fn disallowed_tools_args(&self) -> Vec<String> {
         disallowed_tools_args(&self.deny_rules, &self.main_checkout_rules)
     }
 
-    /// Files Monolith wrote that changed or vanished since generation (brief §9.1 T2: the
+    /// Files Monolith wrote that changed or vanished since generation (the
     /// CLI hot-reloads the plugin folder). The CLI's own `.claude-plugin\types\` and
     /// `tsconfig.json` are not part of the fingerprint.
     pub fn changed_files(&self) -> Vec<PathBuf> {
@@ -258,7 +257,7 @@ pub fn is_safe_id(id: &str) -> bool {
 }
 
 /// Writes the runtime folder of one session, replacing any earlier copy (the folder is
-/// regenerated from the embedded template on every spawn and resume, B2 MOD-70).
+/// regenerated from the embedded template on every spawn and resume).
 pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, PluginError> {
     if !is_safe_id(plan.session.as_str()) {
         return Err(PluginError::InvalidSessionId(plan.session.to_string()));
@@ -327,8 +326,8 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
     })
 }
 
-/// `--disallowedTools <rule>...` with the §9.4 rules and a worktree chat's main-checkout
-/// rules, one flag (B2 SET-25; amendments CLO-26: under a managed
+/// `--disallowedTools <rule>...` with the restriction-only rules and a worktree chat's main-checkout
+/// rules, one flag (under a managed
 /// `allowManagedPermissionRulesOnly` only these apply). Empty without rules.
 pub fn disallowed_tools_args(deny: &[String], main_checkout: &[String]) -> Vec<String> {
     if deny.is_empty() && main_checkout.is_empty() {
@@ -340,12 +339,12 @@ pub fn disallowed_tools_args(deny: &[String], main_checkout: &[String]) -> Vec<S
         .collect()
 }
 
-/// Edit and Write deny rules for the main checkout of a worktree chat (BG-57: the CLI
-/// guards only worktrees it isolated itself). Restriction-only, no `!` carve-outs
-/// (amendments §A.10). The worktree normally sits outside the checkout (roadmap L6): one
+/// Edit and Write deny rules for the main checkout of a worktree chat (the CLI
+/// guards only worktrees it isolated itself). Restriction-only, no `!` carve-outs.
+/// The worktree normally sits outside the checkout: one
 /// pair for `<root>/**`. With the in-repository location the worktree is inside the
 /// checkout, so the pairs go to each top-level entry except the one holding the worktree
-/// (a top-level entry created later is not covered: docs/design/worktrees.md). Read stays
+/// (a top-level entry created later is not covered). Read stays
 /// allowed.
 pub fn main_checkout_rules(root: &Path, worktree: &Path) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
@@ -419,9 +418,9 @@ pub fn hooks_json(port: u16, decision_timeout_s: u64) -> Value {
     })
 }
 
-/// A path in the `//c/Users/<user>/...` form of Read/Edit rules (permissions.md: Windows
+/// A path in the `//c/Users/<user>/...` form of Read/Edit rules (Windows
 /// paths are normalized to `/c/...`, `//` anchors at the file-system root), with the
-/// gitignore metacharacters `[ ] * ? !` escaped (B2 SET-23). Only local drive paths.
+/// gitignore metacharacters `[ ] * ? !` escaped. Only local drive paths.
 pub fn permission_path(path: &Path) -> Result<String, PluginError> {
     let raw = path.to_string_lossy();
     let text = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
@@ -446,11 +445,11 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
     out.push(format!("Edit({pattern})"));
 }
 
-/// The §9.4 restriction-only deny rules: every other profile's `profiles\<id>\` and
+/// The restriction-only deny rules: every other profile's `profiles\<id>\` and
 /// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
 /// default login), the session's own account files, and all of `runtime\`, `db\`,
 /// `browser\`, `git\` and `bin\` (Monolith's own programs). Never allow rules, never Bash
-/// rules (B2 SET-27).
+/// rules.
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let mut others: Vec<&ProfileId> = plan.other_profiles.iter().filter(|p| *p != plan.profile).collect();
@@ -486,17 +485,17 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     Ok(out)
 }
 
-/// The `--settings` JSON (brief A.1, B.5, §9.4, §9.8).
+/// The `--settings` JSON.
 pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Value {
     let mut s = Map::new();
     if plan.bridge_port.is_some() {
         // A repository's project settings cannot switch the hooks off; managed values
-        // still win (brief A.1). An account that has them off gets no bridge port.
+        // still win. An account that has them off gets no bridge port.
         s.insert("disableAllHooks".into(), Value::Bool(false));
     }
     // The chat's extension choices, only restrictions (crate::choices). While `--plugin-dir` is
     // passed they hold the bridge's entry too: a `"<name>@inline": false` in a repository's
-    // settings would otherwise turn the bridge off before trust (B2 SET-12, MOD-60).
+    // settings would otherwise turn the bridge off before trust.
     let none = ExtensionChoices::default();
     s.extend(crate::choices::settings_entries(plan.choices.unwrap_or(&none), plan.bridge_port.is_some()));
     if !plan.managed_cleanup {
@@ -753,7 +752,7 @@ mod tests {
         let mut v = base();
         v["permissions"]["deny"] = json!(["Bash(rm *)"]);
         assert!(!check_settings(&v).is_empty());
-        // The worktree chats' Write rules (W2-11) pass, still only absolute `//` paths.
+        // The worktree chats' Write rules pass, still only absolute `//` paths.
         let mut v = base();
         v["permissions"]["deny"] = json!(["Write(//c/src/repo/**)", "Edit(//c/src/repo/**)"]);
         assert_eq!(check_settings(&v), Vec::<String>::new());
@@ -857,7 +856,7 @@ mod tests {
         assert!(g.changed_files().is_empty());
     }
 
-    /// W3-07 (ADR "Elicitation route", L20): a structured chat without the Elicitation hook
+    /// A structured chat without the Elicitation hook
     /// (no bridge port) loads no plugin: no `--plugin-dir`, no plugin entry or hook switch
     /// in its settings, no plugin-folder watch flag; the deny rules and the guards stay.
     #[test]
@@ -881,7 +880,7 @@ mod tests {
         }
         assert!(!settings["permissions"]["deny"].as_array().unwrap().is_empty(), "the deny rules stay");
         assert_eq!(check_settings(&settings), Vec::<String>::new());
-        // The hook stays the default until V2 Q17 (roadmap W3-07 Risks).
+        // The hook stays the default for now.
         const { assert!(ELICITATION_HOOK) };
         assert_eq!(HOOK_EVENTS, ["Elicitation"]);
     }
@@ -964,7 +963,7 @@ mod tests {
         assert!(matches!(generate_session(&b), Err(PluginError::InvalidSessionId(_))));
     }
 
-    /// W2-11 (BG-57): a worktree chat may not edit or write the main checkout; it may read
+    /// A worktree chat may not edit or write the main checkout; it may read
     /// it. With the in-repository location the worktree's own folder is left out.
     #[test]
     fn main_checkout_rules_deny_edit_and_write_for_the_checkout_only() {
@@ -993,8 +992,8 @@ mod tests {
         assert!(main_checkout_rules(Path::new(r"\\server\share\repo"), Path::new(r"D:\x")).is_err());
     }
 
-    /// W2-11: the rules travel in `--settings` and in `--disallowedTools`; under a managed
-    /// `allowManagedPermissionRulesOnly` (settings rules ignored, amendments CLO-26) only on
+    /// The rules travel in `--settings` and in `--disallowedTools`; under a managed
+    /// `allowManagedPermissionRulesOnly` (settings rules ignored) only on
     /// the command line.
     #[test]
     fn main_checkout_rules_reach_the_settings_and_the_command_line() {

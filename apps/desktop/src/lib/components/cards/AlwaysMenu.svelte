@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Always allow…" (docs/design/redesign/chat.md 2.13): per suggestion of the request its rule (or
+  // "Always allow…": per suggestion of the request its rule (or
   // "Mode", "Folder"), then the scopes the request offered for it, in the runtime's order. A row
   // saves and allows on its pick; saving for everyone in the repository asks once more first.
   import { Button, ConfirmDialog, Menu, MonoText } from '$lib/components/ui';

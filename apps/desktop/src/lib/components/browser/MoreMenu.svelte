@@ -1,5 +1,5 @@
 <script lang="ts">
-  // More (docs/design/redesign/browser.md 2.5): find in the page, its size, which changes while the menu
+  // More: find in the page, its size, which changes while the menu
   // stays open (over a live page the menu is a hole in it), the address or the file's path, the system
   // browser through the link dialog, and the developer tools. On a blank tab every row is off. A new
   // tab is the + menu's, the settings are Settings'.
@@ -39,7 +39,7 @@
 <Menu.Root kind="action" bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}
-      <!-- Open, it is in the text colour and has no ground (webm, browser.md 2.1). -->
+      <!-- Open, it is in the text colour and has no ground. -->
       <IconButton
         {...props}
         label={t('browser.bar.more')}

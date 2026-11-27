@@ -1,19 +1,19 @@
-// The editor's language-server features (W4-10), as CodeMirror extensions on an LSPClient.
+// The editor's language-server features, as CodeMirror extensions on an LSPClient.
 //
 // From `@codemirror/lsp-client` 6.3.1: completion (through the editor's one completion
 // source, `editorCompletion`), signature help, go to definition (F12) and implementation
 // (Ctrl+F12), document formatting (Shift+Alt+F) and diagnostics (with gutter marks).
 //
 // Monolith's own, over `LSPClient.request`:
-// - references (Shift+F12), listed in the Files panel (files-editor.md 2.3);
-// - hover, drawn by the safe Markdown renderer (no HTML string; brief §9.2);
+// - references (Shift+F12), listed in the Files panel;
+// - hover, drawn by the safe Markdown renderer (no HTML string);
 // - rename (F2) and code actions (Ctrl+.), whose edits become a preview the user applies
 //   (edits.ts), never a direct write; a code action's command runs with its
 //   `workspace/applyEdit` solicited (requests.ts);
 // - the client capabilities those need.
 //
-// Deferred (ide-program W4-10 "own extensions"): document symbols (outline, breadcrumbs),
-// workspace symbols (Ctrl+T, which W4-05's quick open owns) and inlay hints.
+// Deferred: document symbols (outline, breadcrumbs),
+// workspace symbols (Ctrl+T, which quick open owns) and inlay hints.
 
 import { completeAnyWord, type CompletionSource } from '@codemirror/autocomplete';
 import { lintGutter } from '@codemirror/lint';

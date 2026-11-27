@@ -1,4 +1,4 @@
-// A page beside the chat, by its keys (docs/design/redesign/browser.md 2.9, 2.12): each column keeps
+// A page beside the chat, by its keys: each column keeps
 // its own. Keys typed in the chat never reach the page, Ctrl+F there is not the page's, and nothing
 // that comes from the page, or is typed in its column, is the chat's: no key stops a turn, no chord
 // answers a card.

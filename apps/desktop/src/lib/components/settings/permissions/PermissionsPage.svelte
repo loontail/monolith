@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Permissions (docs/design/redesign/context-tools.md 2.9): the rules that allow, ask about
+  // Settings, Permissions: the rules that allow, ask about
   // and deny, of every project, of one project and of the organization. X takes a rule out of the file
   // it stands in; Undo puts it back. They are read from the files when the page opens. Until the
   // accounts are known it says so, and where they could not be read, why. Why the last read of the

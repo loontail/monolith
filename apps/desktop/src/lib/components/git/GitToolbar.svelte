@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Git tab's toolbar (docs/design/redesign/git.md 2.5): Repository and Branch over the refs, the
+  // The Git tab's toolbar: Repository and Branch over the refs, the
   // tools centred over the graph, nothing over the commit column.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {

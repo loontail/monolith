@@ -1,4 +1,4 @@
-//! monolith-core: the vendor-neutral heart of Monolith (docs/brief.md 6.2-6.4).
+//! monolith-core: the vendor-neutral heart of Monolith.
 //!
 //! Domain model, normalized events, interaction requests, the session handle, paths and log
 //! redaction. No IO: callers pass in environment values, time and randomness.

@@ -1,4 +1,4 @@
-// DEV ONLY. The W5-05 previews in the dev mocks: one canned answer per family (a spreadsheet, a
+// DEV ONLY. The previews in the dev mocks: one canned answer per family (a spreadsheet, a
 // database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
 // extension. Placeholders only; nothing here reads a file, and no process starts.

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The folders of other Windows users the user let Monolith's git work in, in the Trust card of a
-  // project's page (docs/design/redesign/git-profiles.md 2.5, git.md 6.12): one row each, with Remove,
+  // project's page: one row each, with Remove,
   // after which Monolith's git refuses the folder again, so the page's other cards read what git
   // still reads. Nothing shows while there is none.
   import { untrack } from 'svelte';

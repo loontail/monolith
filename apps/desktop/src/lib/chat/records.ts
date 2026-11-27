@@ -1,5 +1,5 @@
-// What was asked and how it was answered, as the conversation keeps it (docs/design/redesign/chat.md
-// 2.19): a question with its answers, a plan that was approved or not, a server's form, and what
+// What was asked and how it was answered, as the conversation keeps it:
+// a question with its answers, a plan that was approved or not, a server's form, and what
 // lapsed. A permission's answer stands in the step of its call. An open card is the dock's.
 
 import { cardHeadline, cardKind, elicitationPayload } from '$lib/cards/model';

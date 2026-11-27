@@ -1,4 +1,4 @@
-//! Settings, Tools (docs/design/redesign/context-tools.md 2.7, 6.10): an account's MCP servers,
+//! Settings, Tools: an account's MCP servers,
 //! skills, plugins and hooks, and what each row's switch changes. Read from files only, with no
 //! process and no chat:
 //!

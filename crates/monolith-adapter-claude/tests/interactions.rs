@@ -1,5 +1,4 @@
-//! Interaction cards from decision payloads and the exact response bodies of each answer
-//! (brief §8.4, A.2; B2 HOOK-34, HOOK-37, HOOK-40, HOOK-101, CLN-49, CLN-53).
+//! Interaction cards from decision payloads and the exact response bodies of each answer.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -80,7 +79,7 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
     assert_eq!(o("always-2").kind, OptionKind::AllowSession);
     assert_eq!(o("always-2").scope.as_deref(), Some("session"));
     assert_eq!(o("always-2").label, "Allow, and switch to Accept edits for this chat");
-    // A chat keeps an added folder in its Folders list (W2-06, cli-features B10).
+    // A chat keeps an added folder in its Folders list.
     assert_eq!(o("always-4").label, "Allow, and add this folder to the chat");
     assert_eq!(o("always-4").kind, OptionKind::AllowSession);
     assert_eq!(o("allow-once").kind, OptionKind::AllowOnce);
@@ -252,7 +251,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
     assert_eq!(answer(&p, &pick("decline"))["hookSpecificOutput"]["decision"]["behavior"], "deny");
 }
 
-/// V1 (spike-v1.md Constants, b1-main:67): on the stdio host the answer "Green" to a Red/Blue
+/// b1-main:67: on the stdio host the answer "Green" to a Red/Blue
 /// question reached Claude as given, so a question may be answered in the user's own words.
 #[test]
 fn a_question_takes_the_users_own_words() {

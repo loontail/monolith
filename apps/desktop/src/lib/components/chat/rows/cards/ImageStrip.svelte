@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The images a tool result carried (W2-09, W3-06b), as thumbnails; a click shows the original. With
+  // The images a tool result carried, as thumbnails; a click shows the original. With
   // `page` they are the pages of a document from that one on. A replayed chat shows the same.
   import { Pressable, Tip } from '$lib/components/ui';
   import type { ImageRef } from '$lib/chat/events';

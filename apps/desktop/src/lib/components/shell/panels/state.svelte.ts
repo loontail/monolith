@@ -1,5 +1,5 @@
 // The props of the earlier views of a chat that the Context panel shows until its own area draws
-// them (CT-1).
+// them.
 
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 

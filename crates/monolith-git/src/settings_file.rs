@@ -1,5 +1,4 @@
-//! Writing into a repository's own settings, and taking it back out
-//! (docs/design/redesign/git-profiles.md 6.4).
+//! Writing into a repository's own settings, and taking it back out.
 //!
 //! The user's git edits a copy, key by key; the result takes the file's place at once, under
 //! git's own lock (`config.lock`), and only while the file is what it was when it was read. So

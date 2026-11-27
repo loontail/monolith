@@ -1,10 +1,9 @@
-//! The viewer frames' origin, `http://monolith-view.localhost` (W4-01; ADR 0022; ADR 0003
-//! T17, T24; spike-ide recommendations 1-10).
+//! The viewer frames' origin, `http://monolith-view.localhost`.
 //!
 //! Hostile files (PDF, static HTML, 3D models; later office) are parsed in frames inside the main
 //! webview. On Windows every frame gets Tauri's `__TAURI_INTERNALS__` and the invoke key
 //! (wry ignores `for_main_frame_only`), and Tauri counts any host it serves as a custom
-//! protocol as a local IPC origin, with every command `main` has (S-IDE-1 2.1, 2.2). So the
+//! protocol as a local IPC origin, with every command `main` has. So the
 //! viewer pages come from a host Tauri does **not** register: this module answers it from our
 //! own WebView2 `WebResourceRequested` handler on the main webview, and Tauri classifies IPC
 //! from it as remote, which the ACL refuses (no capability lists remote URLs; pinned by the
@@ -13,7 +12,7 @@
 //! What it serves: only the files the viewers' own Vite build left in `src-viewers/dist/`,
 //! embedded by build.rs, under `/pdf/`, `/html/` and `/model/`. Each page has its own CSP, sent on
 //! **every** response (documents, module scripts, the pages' workers, wasm, fonts, errors),
-//! because a dedicated worker takes its policy from its own script response (S-IDE-1 2.4):
+//! because a dedicated worker takes its policy from its own script response:
 //!
 //! - no `ipc:` or `http://ipc.localhost` anywhere, so neither a page nor a worker can reach
 //!   the IPC transport;
@@ -26,7 +25,7 @@
 //! - `frame-ancestors` names the app origins, so only the UI can frame a viewer.
 //!
 //! GET and HEAD only; a service worker script is refused, so no page can install one.
-//! The WebView2 calls are in window.rs (docs/design/portability.md §2); this file only says what
+//! The WebView2 calls are in window.rs; this file only says what
 //! is served and where a frame may go. `https://` on the view and file hosts is answered here with a bare 404 (a CSP host
 //! source for `http:` also matches `https:`, and nothing else answers those URLs).
 
@@ -56,7 +55,7 @@ pub enum Page {
     /// The static HTML view: no wasm, no connections; the document itself shows in a nested
     /// frame without scripts.
     Html,
-    /// The 3D model view (W5-04): three.js and the wasm decoders in a worker from its folder;
+    /// The 3D model view: three.js and the wasm decoders in a worker from its folder;
     /// capability URLs. No images by URL (textures are decoded from bytes), no fonts.
     Model,
 }

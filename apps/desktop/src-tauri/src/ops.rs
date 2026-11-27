@@ -7,7 +7,7 @@
 //! |---|---|---|---|---|---|
 //! | Launch | yes | yes | yes | no | no |
 //! | Check | yes | yes | yes | yes | no |
-//! | Library (a CLI command of the extension library, W4-06) | yes | yes | yes | no | no |
+//! | Library (a CLI command of the extension library) | yes | yes | yes | no | no |
 //! | SignIn (terminal open, until its sign-in check is applied) | no | yes | no | no | no |
 //! | Logout / Remove | no | no | no | no | no |
 //!
@@ -218,7 +218,7 @@ mod tests {
         for op in [ProfileOp::Launch, ProfileOp::Check, ProfileOp::SignIn, ProfileOp::Logout] {
             assert_eq!(code(ops.begin(&p, op)).as_deref(), Some("profileOperationRunning"), "{op:?}");
         }
-        // W4-06: a library command runs beside launches and checks, never beside a sign-in
+        // A library command runs beside launches and checks, never beside a sign-in
         // (both can rewrite the account's login), a logout or a removal.
         drop(remove);
         let library = ops.begin(&p, ProfileOp::Library).unwrap();

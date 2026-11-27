@@ -1,5 +1,5 @@
-// Search lists Git's commands only where they apply to the project in view (docs/design/redesign/git.md
-// 5.1): while it is open, that project is watched and its checkout read, as an open view of it would be.
+// Search lists Git's commands only where they apply to the project in view: while it is open, that project is
+// watched and its checkout read, as an open view of it would be.
 // Nothing is written, and nothing is read while Search is closed.
 
 import type { GitProjects } from './projects.svelte';

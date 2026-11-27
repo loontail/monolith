@@ -1,11 +1,11 @@
 //! The main window. Its config lives in tauri.conf.json with `create: false`; it is built
 //! here so the webview gets Monolith's navigation, new-window and download policies and
-//! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
+//! its own data folder. WebView2's browser accelerator keys are off
 //! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
 //! reach the page and the terminal; devtools exist in debug builds only. Its form autofill is
 //! off, so nothing typed is written to the webview's own files. Its WebView2 environment is made
 //! here, so that crash reports stay on this computer (`main_environment`). The viewer frames'
-//! handler goes on the same webview (viewproto.rs, ADR 0022). While the window is hidden in the tray
+//! handler goes on the same webview (viewproto.rs). While the window is hidden in the tray
 //! the webview is invisible too (`set_webview_visible`, tray.rs), and every new taskbar button gets
 //! its overlay again (`taskbar_button`). A page whose process ended is loaded again (`page_process`):
 //! the app may be in the tray for days, and a page that is gone would say nothing any more.
@@ -77,7 +77,7 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         })
         .devtools(cfg!(debug_assertions))
         // WebView2 keeps what is typed into plain text fields in its own database on disk,
-        // `autocomplete="off"` or not (W4-07 saw it): a token in a URL or an argument must not
+        // `autocomplete="off"` or not: a token in a URL or an argument must not
         // get there. Passwords are never saved (WebView2's default).
         .general_autofill_enabled(false)
         .data_directory(data_dir)
@@ -88,7 +88,7 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         .with_webview(move |webview| {
             disable_browser_keys(&webview);
             follow_page_process(&webview, app);
-            // W4-01: the viewer frames' origin, answered by our own handler (viewproto.rs).
+            // The viewer frames' origin, answered by our own handler (viewproto.rs).
             viewproto::install(&webview, pages, &viewers);
         })
         .context("cannot reach the main webview")?;
@@ -150,7 +150,7 @@ fn follow_page_process(webview: &tauri::webview::PlatformWebview, app: AppHandle
     }
 }
 
-/// Not ported yet (ADR 0019): a page whose process ended stays as it is, and the log says so.
+/// Not ported yet: a page whose process ended stays as it is, and the log says so.
 #[cfg(not(windows))]
 fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHandle) {
     tracing::warn!("following the page's process is not ported to this platform yet");
@@ -228,7 +228,7 @@ fn page_visible(webview: &tauri::webview::PlatformWebview, visible: bool) {
     }
 }
 
-/// Not ported yet (ADR 0019): the page goes on as if it were on screen, and the log says so.
+/// Not ported yet: the page goes on as if it were on screen, and the log says so.
 #[cfg(not(windows))]
 fn page_visible(_webview: &tauri::webview::PlatformWebview, visible: bool) {
     tracing::warn!(visible, "showing and hiding the page is not ported to this platform yet");
@@ -314,7 +314,7 @@ mod taskbar_button {
     }
 }
 
-/// The main window's WebView2 environment (C12): WebView2 sends crash data to Microsoft by itself
+/// The main window's WebView2 environment (hard constraint 12): WebView2 sends crash data to Microsoft by itself
 /// unless the environment's `IsCustomCrashReportingEnabled` is TRUE, and neither wry nor Tauri can
 /// set it. So it is made here, with wry's own defaults otherwise, and handed over
 /// (`with_environment`). Crash dumps stay in the data folder; nothing sends them.
@@ -446,14 +446,14 @@ pub enum ViewerHandlerError {
     #[cfg(windows)]
     #[error("WebView2: {0}")]
     WebView2(String),
-    /// There is no implementation on this platform yet (ADR 0019: refused, never approximated).
+    /// There is no implementation on this platform yet (refused, never approximated).
     #[cfg(not(windows))]
     #[error("viewer frames are not ported to this platform yet")]
     Unsupported,
 }
 
-/// Answers the viewer origin on this webview and keeps its frames on it (W4-01, ADR 0022;
-/// what is served and allowed is viewproto.rs's). Runs on the UI thread.
+/// Answers the viewer origin on this webview and keeps its frames on it
+/// (what is served and allowed is viewproto.rs's). Runs on the UI thread.
 #[cfg(windows)]
 pub fn install_viewer_handler(
     webview: &tauri::webview::PlatformWebview,
@@ -649,7 +649,7 @@ mod tests {
 
     use super::main_environment::{inside, options};
 
-    /// C12: what WebView2 reads from the main window's options: no crash uploads, and otherwise
+    /// Hard constraint 12: what WebView2 reads from the main window's options: no crash uploads, and otherwise
     /// wry's defaults.
     #[test]
     fn the_main_environment_uploads_no_crash_reports() {

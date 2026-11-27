@@ -1,4 +1,4 @@
-// What Search finds in Settings (docs/design/redesign/accounts-settings.md 5.1): the sections, and the
+// What Search finds in Settings: the sections, and the
 // rows that can be opened at (`data-setting-row`), by their labels and by other words. An area that
 // draws its page adds its rows. A row that depends on what there is (a language the manager reports,
 // a card of an account or a project) is found only while some page has it: the page opens at a thing

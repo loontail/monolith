@@ -1,10 +1,10 @@
-// Markdown for chat messages and plan cards, rendered without any HTML string (brief 9.2). marked's lexer
+// Markdown for chat messages and plan cards, rendered without any HTML string. marked's lexer
 // turns the text into tokens; this file maps them to a small node tree that Svelte renders
 // as elements and text. Raw HTML stays visible text, images become their alt text and
 // address as text (nothing remote loads), and only http(s) links are links, which open
 // through the confirm dialog.
 //
-// W3-06b: an image is an `image` node; the view shows it only when a local path resolves
+// An image is an `image` node; the view shows it only when a local path resolves
 // inside the chat's or the file's roots (components/markdown/images.ts), else its alt text
 // and address as text, as before. `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are `math` nodes,
 // drawn by KaTeX in a lazy chunk ($lib/katex), or shown as their source when it refuses.
@@ -67,7 +67,7 @@ function numeric(cp: number): string {
 }
 
 /**
- * Resolves the character references marked leaves in text tokens (CU-18), as CommonMark
+ * Resolves the character references marked leaves in text tokens, as CommonMark
  * reads them: every HTML5 named reference with its ";" (`&copy;`, `&nbsp;`), decimal ones of
  * 1-7 digits and hex ones of 1-6. Anything else stays as written (`&bogus;`, `&copy`). A
  * control or bidirectional character, from a reference or one marked already resolved, shows
@@ -110,7 +110,7 @@ function inline(tokens: readonly Token[] | undefined): Inline[] {
         out.push({ t: 'text', text: (token as Tokens.Escape).text });
         break;
       case 'codespan':
-        // CommonMark: no references in code spans; the source as it is (CU-18).
+        // CommonMark: no references in code spans; the source as it is.
         out.push({ t: 'code', text: shownControls((token as Tokens.Codespan).text) });
         break;
       case 'strong':

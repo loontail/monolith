@@ -1,4 +1,4 @@
-// W2-09: stored images and structured tool results in the UI (roadmap W2-09 "Accept": a
+// Stored images and structured tool results in the UI (a
 // replayed chat shows its sent image; tool rows show screenshot thumbnails).
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -108,7 +108,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('image references (W2-09)', () => {
+describe('image references', () => {
   it('reads stored references only, by a valid hash, once each', () => {
     const refs = imageRefs(
       [
@@ -146,7 +146,7 @@ describe('image references (W2-09)', () => {
   });
 });
 
-describe('thumbnails (W2-09)', () => {
+describe('thumbnails', () => {
   it('come from the runtime as blob addresses, once per image', async () => {
     const calls = withThumbnails({ [HASH_A]: new Uint8Array([137, 80, 78, 71]) });
     const url = await thumbnailUrl('s-img', HASH_A);
@@ -184,7 +184,7 @@ describe('thumbnails (W2-09)', () => {
   });
 });
 
-describe('rows with images (W2-09)', () => {
+describe('rows with images', () => {
   it('a replayed user bubble asks for its thumbnail by hash; a new one shows its preview', () => {
     const replayed = new UserItem(
       'user:u1',
@@ -223,7 +223,7 @@ describe('rows with images (W2-09)', () => {
     expect(render(UserBubble, { props: { item: file } }).body).not.toContain('data-attachment');
   });
 
-  it('a new message’s PDF is a chip with its name, never a picture of its data (N1)', () => {
+  it('a new message’s PDF is a chip with its name, never a picture of its data', () => {
     const pdf = new UserItem(
       'local:2',
       1,
@@ -244,7 +244,7 @@ describe('rows with images (W2-09)', () => {
     expect(html).toContain('a.pdf');
   });
 
-  it('an opened step shows the images of its result, each a thumbnail (W3-06b)', () => {
+  it('an opened step shows the images of its result, each a thumbnail', () => {
     const timeline = new ChatTimeline(() => {});
     timeline.apply(events(...history()));
     const tool = timeline.items.find((i) => i instanceof ToolItem) as ToolItem;

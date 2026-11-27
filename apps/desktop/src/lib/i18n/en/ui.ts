@@ -1,4 +1,4 @@
-// English UI strings of the primitives themselves (components/ui, design-system.md 5.10). Every
+// English UI strings of the primitives themselves (components/ui). Every
 // other word a primitive shows comes to it as a prop.
 
 import { area } from './area';

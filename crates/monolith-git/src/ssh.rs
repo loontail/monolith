@@ -1,4 +1,4 @@
-//! SSH as git runs it (docs/design/redesign/git-profiles.md 6.12): the keys in the user's
+//! SSH as git runs it: the keys in the user's
 //! `.ssh` folder and agent, a new key, a host's key and whether it is known, and a test of a
 //! sign-in. Programs are git's own (`ssh-keygen`, `ssh-keyscan` beside its `ssh`); the test runs
 //! the SSH command line git would run, through git's own shell.

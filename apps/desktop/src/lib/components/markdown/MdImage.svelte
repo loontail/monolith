@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Markdown image (W3-06b): a local image file inside the roots loads through `monolith-fs` once
+  // A Markdown image: a local image file inside the roots loads through `monolith-fs` once
   // the view's resolver answers, and a click shows it large; anything else, and anything that fails
   // to load, is its alt text and address as text. Nothing remote is ever requested.
   import { Pressable } from '$lib/components/ui';

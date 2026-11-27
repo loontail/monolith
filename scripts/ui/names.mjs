@@ -1,6 +1,5 @@
-// Who reads the page instead of seeing it: the names in the accessibility tree
-// (docs/design/redesign/design-system.md 2.8). Every control and every mark that says something has
-// one, and says it once.
+// Who reads the page instead of seeing it: the names in the accessibility tree.
+// Every control and every mark that says something has one, and says it once.
 
 const NAMED = new Set([
   'alertdialog',

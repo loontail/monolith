@@ -145,7 +145,7 @@ describe('the world of the approved picture', () => {
 
     const atlas = { projectId: ATLAS, worktreeId: null };
     const preview = await hostPort().preview('rust', atlas);
-    // A trusted folder: the server starts without a question (FE-4).
+    // A trusted folder: the server starts without a question.
     expect(preview).toMatchObject({ data: { folder: 'C:\\src\\atlas', trusted: true, needsConfirm: false } });
     const replies: unknown[] = [];
     const started = await hostPort().start(

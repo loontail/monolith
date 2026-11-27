@@ -6,8 +6,7 @@
 //! reports, colour queries, mode and keyboard-protocol queries, XTVERSION, DECRQSS ...).
 //! The emulator would answer them again, and the answers would reach the running program
 //! as input nobody caused. [`QueryFilter`] passes every rendering sequence and drops the
-//! queries; live output is never filtered (the emulator must answer live queries, ADR 0003
-//! T7).
+//! queries; live output is never filtered (the emulator must answer live queries).
 //!
 //! The filter is a small streaming VT scanner (7-bit `ESC [`, `ESC ]`, `ESC P` and their
 //! C1 forms U+009B, U+009D, U+0090 in UTF-8). Long strings that are not queries pass

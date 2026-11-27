@@ -1,6 +1,6 @@
 <script lang="ts">
   // What is asked before an account is signed out, removed, signed in again while its chats run, or
-  // taken as another person's (docs/design/redesign/accounts-settings.md 2.5). What stops is said; a
+  // taken as another person's. What stops is said; a
   // failure stays here with the reason, and the action is the way to try again.
   import { Button, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

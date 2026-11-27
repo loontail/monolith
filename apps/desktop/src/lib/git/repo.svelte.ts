@@ -1,4 +1,4 @@
-// One checkout as the Git views show it (docs/design/redesign/git.md 5.1, 5.3): its state, refs and
+// One checkout as the Git views show it: its state, refs and
 // history, what is selected, the commit message, and every operation the user starts in it.
 //
 // - **Freshness without bursts.** One read of a kind runs, at most one more waits. A watch says what

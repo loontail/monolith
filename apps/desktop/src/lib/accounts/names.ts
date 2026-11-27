@@ -1,4 +1,4 @@
-// What an AI account is called (docs/design/redesign/accounts-settings.md 2.10): the name the user
+// What an AI account is called: the name the user
 // gave it, shown whole wherever there is room, a short one where there is none, and the plan the CLI
 // named. No e-mail is ever shown: the core sends none.
 

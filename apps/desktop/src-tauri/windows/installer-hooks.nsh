@@ -2,7 +2,7 @@
 ; tauri.bundle.conf.json).
 ;
 ; Why: Tauri's per-user NSIS template defaults $INSTDIR to $LOCALAPPDATA\${PRODUCTNAME},
-; which for Monolith is %LOCALAPPDATA%\Monolith: the release data root (brief 6.4). The
+; which for Monolith is %LOCALAPPDATA%\Monolith: the release data root. The
 ; program files must not land in the data root, and Tauri has no config key for the
 ; install folder, so these hooks move that one folder to %LOCALAPPDATA%\Programs\Monolith,
 ; the usual per-user program folder:
@@ -15,7 +15,7 @@
 ;     root folder that SetOutPath may have created is left alone: the app uses it.
 ; Any other folder (from the directory page or /D=) is kept as it is.
 ;
-; "Open when Windows starts" keeps two values in the registry (src/autostart.rs, ADR 0027): the
+; "Open when Windows starts" keeps two values in the registry (src/autostart.rs): the
 ; Run entry, and Windows' own on/off mark for it. An uninstall takes both back; a newer version
 ; keeps both:
 ;   - NSIS_HOOK_POSTUNINSTALL deletes them at the end, when the uninstall can no longer be

@@ -1,4 +1,4 @@
-// The searches of a project (files-editor.md 2.2): the last 20, newest first, without duplicates, in
+// The searches of a project: the last 20, newest first, without duplicates, in
 // `localStorage` `monolith.find.recent.<projectId>`. What cannot be read there is no history, quietly.
 
 export interface RecentSearch {

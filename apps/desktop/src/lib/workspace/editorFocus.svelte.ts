@@ -1,4 +1,4 @@
-// Who may put the focus into a file's tab (files-editor.md 5.1): what opens or activates one asks,
+// Who may put the focus into a file's tab: what opens or activates one asks,
 // and the view takes the request once it stands. Without a request the focus stays where it is: in
 // the tree, in a list of results, in the + menu's field.
 

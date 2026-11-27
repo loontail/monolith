@@ -1,4 +1,4 @@
-//! The extension library end to end against fake-claude (W4-06; roadmap "Accept"): the
+//! The extension library end to end against fake-claude: the
 //! CLI's own commands on the user's click, the second click for a declared command, secrets
 //! by stdin only, hostile output, the guards of the default login and of the managed policy,
 //! no network before a click, and the MCP probe behind the folder's trust.
@@ -50,7 +50,7 @@ fn library_argvs(h: &Harness) -> Vec<Vec<String>> {
     argvs(h).into_iter().filter(|a| matches!(a.first().map(String::as_str), Some("plugin" | "mcp"))).collect()
 }
 
-/// Accept: `-y` never appears in any argument list, checked on what actually ran.
+/// `-y` never appears in any argument list, checked on what actually ran.
 fn no_yes(h: &Harness) {
     for argv in library_argvs(h) {
         assert!(!argv.iter().any(|a| extcli::FORBIDDEN_ARGS.contains(&a.as_str())), "{argv:?}");
@@ -66,7 +66,7 @@ fn all_files_under(h: &Harness) -> String {
     text
 }
 
-/// Accept: no network and no catalog before opt-in. Opening reads files only (no process);
+/// No network and no catalog before opt-in. Opening reads files only (no process);
 /// listing an account without marketplaces asks the CLI and reaches nothing; the first
 /// network use is the user's click on "Add".
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -104,7 +104,7 @@ async fn nothing_reaches_a_catalog_before_the_users_click() {
     no_yes(&h);
 }
 
-/// Accept: an install with `shownCommand` needs a second click carrying the hash.
+/// An install with `shownCommand` needs a second click carrying the hash.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_declared_command_runs_only_after_a_second_click_with_its_hash() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LIBRARY_MARKETS", "acme/tools")).await;
@@ -174,7 +174,7 @@ async fn a_moved_catalog_shows_the_command_again() {
     no_yes(&h);
 }
 
-/// Accept: JSON only from the last line (a decoy that claims success is ignored), hostile
+/// JSON only from the last line (a decoy that claims success is ignored), hostile
 /// text is cleaned, and hidden characters of a command are visible.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn hostile_output_is_cleaned_and_decoys_are_ignored() {
@@ -198,7 +198,7 @@ async fn hostile_output_is_cleaned_and_decoys_are_ignored() {
     assert!(lists(&h.adapter, &p, &ExtFolder::Account).await.installed.is_empty());
 }
 
-/// Accept: secrets go by stdin only and never reach logs (or any file).
+/// Secrets go by stdin only and never reach logs (or any file).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn option_secrets_travel_by_stdin_only() {
     let logs = common_log_capture();
@@ -227,7 +227,7 @@ async fn option_secrets_travel_by_stdin_only() {
     assert!(text.contains("library options saved"), "the log capture saw the run: {text}");
 }
 
-/// Accept: the default login asks once more, before anything runs.
+/// The default login asks once more, before anything runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_login_is_changed_only_after_an_extra_confirmation() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LIBRARY_MARKETS", "acme/tools")).await;
@@ -265,7 +265,7 @@ async fn the_default_login_is_changed_only_after_an_extra_confirmation() {
     assert!(change(&h.adapter, &own, install("lint-rules@acme-tools", None)).await.ok);
 }
 
-/// Accept: items the managed policy owns are read-only.
+/// Items the managed policy owns are read-only.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_managed_policy_makes_every_change_read_only() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LIBRARY_MARKETS", "acme/tools")).await;
@@ -286,7 +286,7 @@ async fn a_managed_policy_makes_every_change_read_only() {
     assert!(change(&h.adapter, &p, install("lint-rules@acme-tools", None)).await.ok);
 }
 
-/// Project and local scopes run in the project folder, only while its trust matches (C10).
+/// Project and local scopes run in the project folder, only while its trust matches (hard constraint 10).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn project_scopes_need_the_projects_trust() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LIBRARY_MARKETS", "acme/tools")).await;
@@ -398,7 +398,7 @@ fn code(e: &CoreError) -> Option<&str> {
     monolith_adapter_claude::adapter::error_code(e)
 }
 
-/// Accept: the probe refuses an untrusted folder, and otherwise asks for the servers
+/// The probe refuses an untrusted folder, and otherwise asks for the servers
 /// without ever writing a message or leaving a process behind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_probe_needs_trust_writes_no_message_and_leaves_nothing_running() {

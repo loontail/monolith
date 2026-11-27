@@ -7,7 +7,7 @@
 //! <n bytes>
 //! ```
 //!
-//! Kept generic: W6-06's debug adapters use the same framing. The reader enforces a header
+//! Kept generic for debug adapters, which use the same framing. The reader enforces a header
 //! cap and a body cap, so a misbehaving server cannot make Monolith allocate without bound.
 
 use std::io::{self, BufRead, Write};

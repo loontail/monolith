@@ -1,4 +1,4 @@
-//! Previews through the guard (W5-05): one file per family opens by its content, protected
+//! Previews through the guard: one file per family opens by its content, protected
 //! files stay closed inside archives too, what a preview keeps goes with its tab or scope, and
 //! hostile files are codes.
 

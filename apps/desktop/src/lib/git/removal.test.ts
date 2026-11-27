@@ -1,4 +1,4 @@
-// A worktree Monolith did not make (docs/design/redesign/git.md 2.9): the core always asks with its
+// A worktree Monolith did not make: the core always asks with its
 // checks first, as `ops.rs` `worktree_remove` does; Remove answers them only when they are what the
 // dialog showed.
 

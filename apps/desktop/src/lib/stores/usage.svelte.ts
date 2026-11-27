@@ -1,5 +1,5 @@
-// The reads of an open Context panel (W3-05; D1, ADR 0009), a sub-store of the session store
-// (W2-00b). Nothing sends on its own: `viewReads` is called only by an open, visible Context
+// The reads of an open Context panel, a sub-store of the session store.
+// Nothing sends on its own: `viewReads` is called only by an open, visible Context
 // panel (`ContextReads`) and its "Try again". The plan limits of accounts are in
 // stores/limits.svelte.ts.
 
@@ -20,7 +20,7 @@ export class UsageStore {
   }
 
   /**
-   * The reads of an open Context panel (D1): the CLI's context breakdown and applied settings,
+   * The reads of an open Context panel: the CLI's context breakdown and applied settings,
    * answered as events. Only `ContextReads` and a "Try again" click (`again`) call it.
    */
   async viewReads(id: SessionId, again = false): Promise<void> {

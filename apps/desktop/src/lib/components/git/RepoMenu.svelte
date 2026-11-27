@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Choosing a repository (docs/design/redesign/git.md 2.2): a menu that only picks. A worktree that
+  // Choosing a repository: a menu that only picks. A worktree that
   // shows stands first, then the project's repositories. Opening it reads their brief states again.
   import type { Snippet } from 'svelte';
   import { Menu } from '$lib/components/ui';

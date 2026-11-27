@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A host of a Git profile (docs/design/redesign/git-profiles.md 2.1): its badge, its name, and
+  // A host of a Git profile: its badge, its name, and
   // whose and where it is, or that it is signed out or could not be reached. Opened, it says how it
   // signs in, with which account, which e-mail its commits carry and which key it uses, and offers to
   // sign in again or disconnect. Opening it checks the sign-in, at most every five minutes.
@@ -42,7 +42,7 @@
   const OTHER = '';
   /** The row "Default key": no fingerprint is empty, and an empty key is the one SSH chooses. */
   const DEFAULT_KEY = '';
-  /** The menus of an open row are as wide as a profile menu (2.1, 2.1.1). */
+  /** The menus of an open row are as wide as a profile menu. */
   const MENU = 322;
   /** The profile's own e-mail, which the core keeps as none (an empty patch). */
   const own = (email: string): boolean =>

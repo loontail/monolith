@@ -1,4 +1,4 @@
-//! Hook runs in a chat's event log (CT-2; docs/design/chat-structured.md §2): hooks run with
+//! Hook runs in a chat's event log: hooks run with
 //! every tool call, so a long chat would store them without end. Its log keeps the newest
 //! [`KEPT`] and is trimmed to them every [`TRIMMED_EVERY`] runs.
 

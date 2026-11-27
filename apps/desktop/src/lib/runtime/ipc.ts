@@ -1,5 +1,4 @@
-// The runtime over the desktop IPC (docs/design/session-runtime.md "IPC surface",
-// docs/design/chat-structured.md 4). Session events arrive in batches on a Channel that
+// The runtime over the desktop IPC. Session events arrive in batches on a Channel that
 // exists before the command is called, so nothing that arrives early is lost; a login's
 // bytes (the console fallback) arrive as raw ArrayBuffers on another, its events on a third.
 //
@@ -532,7 +531,7 @@ export const ipcRuntime: Runtime = {
       run(() => commands.permissionRuleRestore(profileId, undo, confirmed)),
     showFile: (profileId, file) => run(() => commands.toolsShowFile(profileId, file)),
   },
-  // W3-11, AI-4: notifications, the taskbar count and the tray icon; a click only opens the chat,
+  // Notifications, the taskbar count and the tray icon; a click only opens the chat,
   // the card or the Inbox.
   attention: {
     notify: (kind, sessionId, requestId) => run(() => commands.attentionNotify(kind, sessionId, requestId)),
@@ -566,7 +565,7 @@ export const ipcRuntime: Runtime = {
       ),
     onOpenInbox: (handler) => follow(() => events.openInbox.listen(() => handler())),
   },
-  // AI-4 (ADR 0027): start with Windows and the quit flow.
+  // Start with Windows and the quit flow.
   lifetime: {
     autostart: () => run(() => commands.autostartGet()),
     setAutostart: (on) => run(() => commands.autostartSet(on)),

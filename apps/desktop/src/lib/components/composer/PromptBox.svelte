@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The message box of New chat and of a chat (docs/design/redesign/chat.md 2.0, 2.1, 2.9, 2.11):
+  // The message box of New chat and of a chat:
   // the draft's files over its text, which grows to ten lines, and a row of Attach, the caller's
   // chips and its end (Stop, Send). Send and New line are the keymap's; Up in an empty box edits the
   // last queued message. `/` at the start opens the command list, `@` the file list; an open list
@@ -378,7 +378,7 @@
   bind:this={card}
   bind:contentRect={rect}
   class={cn(
-    // The app's main field: a field's edge (C9).
+    // The app's main field: a field's edge.
     '@container/composer relative grid gap-2.5 rounded-md border border-edge surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors',
     // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
     // attach" in place of the draft and the row.

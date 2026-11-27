@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Markdown, rendered (W3-06b; files-editor.md 2.11): the chat's safe node-tree renderer (no HTML
+  // Markdown, rendered: the chat's safe node-tree renderer (no HTML
   // string, raw HTML as text), formulas through KaTeX, and images relative to the file inside its
   // own root only, through `monolith-fs` (the guard checks each one). Remote images stay text; links
   // to the web go through the confirm dialog. A new version on disk is rendered in place, at the

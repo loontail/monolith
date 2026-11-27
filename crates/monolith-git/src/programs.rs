@@ -1,4 +1,4 @@
-//! The programs a repository itself brings to an operation (docs/design/redesign/git.md 6.10):
+//! The programs a repository itself brings to an operation:
 //! its hooks, and what its own settings name ([`crate::risky`]). Agents can write all of them; the
 //! caller runs an operation only with those the user accepted. The user's own global and system
 //! hooks and programs are theirs and not listed.

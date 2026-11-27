@@ -1,4 +1,4 @@
-// W3-05: context, usage and effective settings. How much context is left (one function for the
+// Context, usage and effective settings. How much context is left (one function for the
 // chat and the Context panel); the effort cap; plan limits are the account's (a chat's limit
 // events make no item of it, "Check" is Settings'); no cost in a turn's footer; the `/context`
 // and `/usage` answers as tables. The Context panel's own: context/*.test.ts.

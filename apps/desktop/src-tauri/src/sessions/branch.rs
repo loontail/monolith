@@ -1,5 +1,4 @@
-//! "Branch chat" (W3-12; roadmap W3-12, profiles.md §3.5, docs/design/chat-structured.md
-//! §20): a new chat of the same account that continues another chat's conversation. The
+//! "Branch chat": a new chat of the same account that continues another chat's conversation. The
 //! original stays as it is.
 //!
 //! - `session_branch` (the chat menu's Branch chat, or Branch from here on the latest user
@@ -10,8 +9,8 @@
 //!   seq as the fork point) and launches on the same click; its first launch passes
 //!   `--resume <parent conversation> --fork-session --session-id <own>` (the adapter's
 //!   init guard checks what the CLI made of it). A refused launch leaves no row. No account
-//!   is chosen and none is offered (C5); nothing is copied or staged (C2); nothing is written
-//!   to the CLI but the launch's handshake until the user sends a message (C4: the UI sends
+//!   is chosen and none is offered; nothing is copied or staged (hard constraint 2); nothing is written
+//!   to the CLI but the launch's handshake until the user sends a message (hard constraint 4: the UI sends
 //!   the first message on the same click only when the user typed one).
 //! - `session_lineage` and `session_lineage_events`: the parents a branch continues, oldest
 //!   first, and each one's stored events up to its fork point (by reference, never copied,
@@ -19,7 +18,7 @@
 //!   its title in the branch's origin, a stub for the divider.
 //!
 //! "Branch from here" on an earlier message needs a truncating resume (`--resume-session-at`,
-//! D7 (6): only after V3, W5-07), so it is refused with `branchPointUnavailable`.
+//! not used yet), so it is refused with `branchPointUnavailable`.
 
 use super::*;
 use lifecycle::{SessionStarted, chat_request, check_launchable_profile, eviction_candidate, is_cap, launch_refusal};
@@ -71,7 +70,7 @@ pub(super) struct BranchPlan {
 
 /// A source chat that is in the middle of something: a launch, a turn, an open card, or a
 /// control request on its way. Its transcript may be mid-write, and a fork of it could load
-/// it cut short (profiles.md §3.9 "Source busy").
+/// it cut short.
 pub(super) fn source_busy(live: &LiveSession) -> bool {
     matches!(live.chat.state(), "starting" | "working" | "needsYou")
         || live.chat.close_facts().is_some_and(|f| f.running && !f.quiet())
@@ -109,7 +108,7 @@ fn no_transcript() -> CommandError {
 }
 
 /// What the branch starts with: the source's options, except Bypass (a new chat never starts
-/// with the opt-in or in Bypass, D2).
+/// with the opt-in or in Bypass).
 pub(super) fn branch_options(source: &ChatOptions) -> ChatOptions {
     let mut o = source.clone();
     if o.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
@@ -130,7 +129,7 @@ pub(super) fn plan_branch(
     let source =
         db.get_session(source_id)?.ok_or_else(|| CommandError::not_found(format!("no session {source_id}")))?;
     let profile = get_profile(rt, &source.profile_id)?;
-    // T10: never continue a conversation under another sign-in of its account.
+    // Never continue a conversation under another sign-in of its account.
     if let Some(started) = &source.started_identity
         && super::identity::current(&profile).as_ref() != Some(started)
     {
@@ -152,7 +151,7 @@ pub(super) fn plan_branch(
     let project = db
         .get_project(&source.project_id)?
         .ok_or_else(|| CommandError::not_found(format!("no project {}", source.project_id)))?;
-    // A removed worktree's chat can only be read (W2-11).
+    // A removed worktree's chat can only be read.
     let worktree = source.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
     // The folder's trust (a refusal opens the gate), then what the fork launch is checked
     // against: the folder's, with the parent's session mods as the parent's chat trusted them.
@@ -255,7 +254,7 @@ pub async fn session_branch(
     };
     let live = register(&rt, chat, Some(on_events));
     // At the profile cap, the oldest idle chat of the same account makes room inside this
-    // click (as for session_start, BT-10); never a chat of another account (C5).
+    // click (as for session_start); never a chat of another account (hard constraint 5).
     let by = UserAction::clicked("session_branch");
     let mut launched = live.chat.launch().await;
     if is_cap(&launched)
@@ -526,7 +525,7 @@ mod tests {
         assert_eq!((fork.fork_point_seq, fork.kind, fork.failed), (2, ForkKind::Branch, false));
         assert_eq!(fork.parent_profile, w.profile.id, "the same account: no account is chosen (C5)");
         assert!(s.pending_fork().is_some());
-        // The options carry over, Bypass excepted (never a default, D2).
+        // The options carry over, Bypass excepted (never a default).
         assert_eq!(plan.options.model.as_deref(), Some("opus"));
         assert_eq!(plan.options.permission_mode.as_deref(), Some("default"));
         assert_eq!((plan.options.effort.as_deref(), plan.options.ultracode), (Some("high"), Some(true)));
@@ -558,7 +557,7 @@ mod tests {
         transcript(&w.config, "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c");
         let moved = Some("11111111-2222-4333-8444-555555555555".to_string());
         assert_eq!(code(plan_branch(&w.rt, &SessionId::new("s2"), moved, None)).as_deref(), Some("noTranscript"));
-        // T10: started under another sign-in of the account.
+        // Started under another sign-in of the account.
         let mut other = chat(&w.profile, "s3", PARENT_VENDOR);
         other.started_identity = Some("another-sign-in".into());
         db.upsert_session(&other).unwrap();

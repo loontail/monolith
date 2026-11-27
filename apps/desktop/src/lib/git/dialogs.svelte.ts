@@ -1,4 +1,4 @@
-// The dialog or popover a click in the Git views asked for (docs/design/redesign/git.md 2.9): one at a
+// The dialog or popover a click in the Git views asked for: one at a
 // time. The core's own questions are in `gitOps.ask` and stand before it.
 
 import type { GitOp, StashRef } from './api';

@@ -57,7 +57,7 @@ const ids = (store: LayoutStore) => store.tabs.map((t) => t.id);
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-describe('one strip per window (ADR 0030)', () => {
+describe('one strip per window', () => {
   it('starts with New chat, and shows the chat the user opens in the first tab', () => {
     const { store } = make();
     expect(ids(store)).toEqual([NEW_TAB]);
@@ -357,7 +357,7 @@ describe('closing asks the guard', () => {
 });
 
 describe('the project in view', () => {
-  it('is the composer’s while nothing is picked (B8)', () => {
+  it('is the composer’s while nothing is picked', () => {
     const { store } = make();
     expect(store.active.kind).toBe('new');
     const composer = composerProject(PROJECTS, CHATS, null)?.id;

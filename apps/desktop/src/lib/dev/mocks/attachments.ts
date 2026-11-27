@@ -1,4 +1,4 @@
-// DEV ONLY. Stored images in the dev mocks (W2-09; chat-structured.md 2.1): with `images`,
+// DEV ONLY. Stored images in the dev mocks: with `images`,
 // m1's history adds a message with a sent image and a screenshot tool call whose result
 // carries an image, both by hash as the runtime stores them; `sessions.thumbnail` draws
 // them here (nothing is read from disk). `images-gone` answers notFound, as for an image

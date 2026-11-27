@@ -1,6 +1,6 @@
 // What loads at its first use (lib/startLoad.test.ts) and then could not be loaded: the Git tab's
 // Diff, Blame and conflict views and the terminal panel say so where they would stand, and Try again
-// asks for their code again (quality.md 1.2: every panel has its error state).
+// asks for their code again: every panel has its error state.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

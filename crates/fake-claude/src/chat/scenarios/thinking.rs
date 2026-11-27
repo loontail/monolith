@@ -1,5 +1,5 @@
 //! `think`: a thinking block with `system/thinking_tokens` frames; its text is omitted, as
-//! on Opus 5.5 (protocol.md §0 item 2), unless `FAKE_CLAUDE_THINKING_DISPLAY=summarized`.
+//! on Opus 5.5, unless `FAKE_CLAUDE_THINKING_DISPLAY=summarized`.
 //! `ponder`: a long thinking block whose text is always omitted.
 
 use std::time::Duration;
@@ -42,7 +42,7 @@ impl Chat {
 mod tests {
     use super::thinking_omitted;
 
-    /// F2: thinking text is omitted unless the summarized display is asked for.
+    /// Thinking text is omitted unless the summarized display is asked for.
     #[test]
     fn f2_thinking_is_omitted_by_default() {
         assert!(thinking_omitted(None));

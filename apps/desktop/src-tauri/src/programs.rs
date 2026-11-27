@@ -1,5 +1,5 @@
-//! The programs Monolith works with, for Settings, About (docs/design/redesign/accounts-settings.md
-//! 2.9, 6.10): where each one is and which version it is. Monolith installs and updates none of
+//! The programs Monolith works with, for Settings, About:
+//! where each one is and which version it is. Monolith installs and updates none of
 //! them; the page of the vendor opens behind the link dialog, on the user's click.
 //!
 //! - Claude Code as the launches find it (`cli_status`), with their reason where they cannot start

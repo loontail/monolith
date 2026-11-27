@@ -1,4 +1,4 @@
-// Inflating with a cap (W5-04). A few KiB of deflate can hold gigabytes, so a 3MF's parts and
+// Inflating with a cap. A few KiB of deflate can hold gigabytes, so a 3MF's parts and
 // an FBX's arrays inflate in steps of 16 KiB of input (at most 16.5 MB of output each, the
 // format's 1032:1), and stop at the part's cap or the file's.
 //

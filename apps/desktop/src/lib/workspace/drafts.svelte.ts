@@ -1,4 +1,4 @@
-// Drafts (files-editor.md 2.13, 6.2; ADR 0035): the edits no save holds, kept by the core in its
+// Drafts: the edits no save holds, kept by the core in its
 // protected drafts folder so that neither a quit nor a crash loses them. Which edits: an unsaved
 // new file's text, and a file's edits that do not save themselves (autosave off, a conflict, a
 // read-only, guarded or managed file, a failed save, an agent writing the file, edits that came
@@ -6,12 +6,12 @@
 // quits, and deleted when the text is saved or discarded or its tab closes.
 //
 // At the next start every draft's tab comes back, in the background when it was not open, and
-// its text with it: a file's edits over the file as it is now with strip 5, or as a conflict
-// (strip 1) when the file changed in between; an unsaved new file's text silently. Edits of a file
+// its text with it: a file's edits over the file as it is now with the `restored` strip, or as a
+// conflict when the file changed in between; an unsaved new file's text silently. Edits of a file
 // that cannot take them any more (its folder is gone, it is no text now) come back as an unsaved new
 // file of its project. A rename or move in Files writes the draft again under the new place.
 //
-// The text typed into a conflict view and not marked resolved (git.md 2.10) is kept the same way
+// The text typed into a conflict view and not marked resolved is kept the same way
 // (`conflicts`): it opens no tab, and comes back when the view of that file opens again over the
 // version it was typed on; over another one it goes.
 //

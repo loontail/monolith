@@ -1,4 +1,4 @@
-// DEV ONLY. What the CLI tells a chat besides the conversation (W2-04): the CLI-version
+// DEV ONLY. What the CLI tells a chat besides the conversation: the CLI-version
 // notice, a notification, a refused answer that a fallback model answered, an interrupted
 // partial with its mark, and a queued message that Stop cancelled. Texts are the mocks'.
 

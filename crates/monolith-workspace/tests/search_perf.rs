@@ -1,7 +1,7 @@
-//! Quick open and find in files on a large tree (W4-05 Accept: quick open under 300 ms on a
-//! synthetic 200k-file tree; files-editor.md 6.1: the first results under 60 ms and a cancel
+//! Quick open and find in files on a large tree (quick open under 300 ms on a
+//! synthetic 200k-file tree; the first results under 60 ms and a cancel
 //! under 20 ms, with two lines of context), and on any folder named by
-//! `MONOLITH_SEARCH_BENCH_ROOT` (the report's numbers for this repository). Ignored by default: run with
+//! `MONOLITH_SEARCH_BENCH_ROOT` (numbers for this repository). Ignored by default: run with
 //! `cargo test --release -p monolith-workspace --test search_perf -- --ignored --nocapture`.
 
 #![cfg(windows)]

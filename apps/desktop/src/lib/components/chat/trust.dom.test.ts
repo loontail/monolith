@@ -1,4 +1,4 @@
-// The trust gate in a DOM (docs/design/redesign/chat.md 2.16): "Trust" takes a click only once the
+// The trust gate in a DOM: "Trust" takes a click only once the
 // list it applies to was on screen 700 ms: a list that arrives after the dialog opened, and one that
 // changed while it was open, settle again from there.
 
@@ -75,7 +75,7 @@ describe('the trust gate', { timeout: 20_000 }, () => {
     release?.(ok(status('fp1', 'lint.cmd')));
     await settle();
     expect($('[data-trust-dialog]').textContent).toContain('lint.cmd');
-    // A trust starts the language servers that are on too, and the dialog says so (ADR 0020).
+    // A trust starts the language servers that are on too, and the dialog says so.
     expect($('[data-trust-servers]').textContent).toContain('can run this folder’s code');
     expect(accept().disabled).toBe(true);
     await trusted(accept());

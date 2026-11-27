@@ -1,6 +1,5 @@
 // English UI strings for AI accounts: their page in Settings, linking and signing in, limits, the
-// chips and the menu, continuing a chat in another account and the hand-off
-// (docs/design/redesign/accounts-settings.md 2.5-2.14).
+// chips and the menu, continuing a chat in another account and the hand-off.
 
 import { area } from './area';
 
@@ -60,7 +59,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'account.useIt.text':
     '{account} is signed in as another account now. Its earlier chats stay readable and cannot continue here.',
 
-  // Linking and signing in (2.6).
+  // Linking and signing in.
   'link.account.title': 'Link an AI account',
   'link.account.agent': 'Agent',
   'link.account.name': 'Name',
@@ -82,7 +81,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'link.account.install': 'How to install',
   'link.account.update': 'How to update',
 
-  // Limits (2.5, 2.10): the account's own, and nothing about any other.
+  // Limits: the account's own, and nothing about any other.
   'limit.until': 'Limit until {time}',
   'limit.reached': 'Limit reached',
   'limit.left': '{percent}% left',
@@ -102,7 +101,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'limit.check': 'Check',
   'limit.failed': 'Limits could not be read: {reason}',
 
-  // Continue in another account (2.10-2.12): the menu, its dialog, Undo, the hand-off.
+  // Continue in another account: the menu, its dialog, Undo, the hand-off.
   'continue.in': 'Continue in',
   'continue.inAfter': 'Continue in, after this answer',
   'continue.summary': 'New chat with a summary',

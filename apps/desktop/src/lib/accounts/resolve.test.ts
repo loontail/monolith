@@ -1,4 +1,4 @@
-// The account of a new chat (accounts-settings.md A9): the draft's pick, the project's memory, the
+// The account of a new chat: the draft's pick, the project's memory, the
 // project's latest chat, the latest chat anywhere, the first signed-in account.
 import { describe, expect, it } from 'vitest';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -33,7 +33,7 @@ const base: ResolveInput<ProfileView> = {
 const id = (input: Partial<ResolveInput<ProfileView>>) =>
   resolveAccount({ ...base, ...input })?.profile.id ?? null;
 
-describe('the account of a new chat (A9)', () => {
+describe('the account of a new chat', () => {
   it('takes the first of: pick, memory, the project’s latest chat, the latest chat, the first signed in', () => {
     const chats = [chat('x', 'p2', 'c', 50), chat('y', 'p1', 'b', 10)];
     expect(id({ pick: 'a', memory: { p1: 'b' }, chats })).toBe('a');

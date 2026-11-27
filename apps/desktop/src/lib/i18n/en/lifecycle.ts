@@ -1,4 +1,4 @@
-// English UI strings for what a chat does (docs/design/redesign/chat.md 2.3, 2.14, 2.15): the chat
+// English UI strings for what a chat does: the chat
 // menu, why an item is off, the question before Archive stops work, the notices of Archive, Export and
 // Delete, the Delete and Compact dialogs, the goal line.
 

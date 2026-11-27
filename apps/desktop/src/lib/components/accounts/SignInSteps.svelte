@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Where the sign-in on screen is (docs/design/redesign/accounts-settings.md 2.5, 2.6): rows of the
+  // Where the sign-in on screen is: rows of the
   // card it stands in, in the dialogs and in the account's Sign-in card. Every way on is the user's
   // click.
   import { Button, Spinner } from '$lib/components/ui';
@@ -26,7 +26,7 @@
     refused: 'link.account.refused',
   };
 
-  /** An account's own sign-in that failed says what it came to, and why under it (2.5). */
+  /** An account's own sign-in that failed says what it came to, and why under it. */
   const FAILED: Readonly<Record<SignInFailure, MessageKey>> = {
     check: 'link.account.failed',
     unusable: 'account.signIn.unusable',
@@ -35,7 +35,7 @@
   let headline = $derived(
     link.state === 'failed' && link.kind === 'again' && link.failure !== null ? FAILED[link.failure] : null,
   );
-  // A link's failure, or a sign-in that did not start: the reason alone (2.6).
+  // A link's failure, or a sign-in that did not start: the reason alone.
   let text = $derived(
     headline !== null
       ? t(headline)

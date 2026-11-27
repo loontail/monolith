@@ -1,7 +1,7 @@
-// ANSI colours in the large-text and log viewer (W3-06b; ide §6, "Logs, huge text"): SGR
+// ANSI colours in the large-text and log viewer: SGR
 // sequences become runs of text with a colour and weight (the theme gives the colour its value); every other escape sequence (cursor
 // moves, OSC titles and links, …) is dropped, never interpreted. Other control and
-// bidirectional characters show as tokens (BT-06). Output is plain data for spans.
+// bidirectional characters show as tokens. Output is plain data for spans.
 
 import { token } from '$lib/cards/visibleText';
 import {

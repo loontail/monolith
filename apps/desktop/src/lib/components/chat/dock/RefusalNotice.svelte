@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A start or a send that was refused (docs/design/redesign/chat.md 2.7): one line, at most one
+  // A start or a send that was refused: one line, at most one
   // action, which runs only on its click. Nothing typed is lost: text and files went back into the
   // box. It names no account but the chat's own, and offers none (hard constraint 5); the cap stops
   // idle chats of the same account only.

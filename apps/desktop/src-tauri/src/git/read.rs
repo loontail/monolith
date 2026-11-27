@@ -1,4 +1,4 @@
-//! The Git views' reads (docs/design/redesign/git.md 6.5). A read changes no byte of the git
+//! The Git views' reads. A read changes no byte of the git
 //! folder, asks no remote and never runs a program the repository's settings name. It ends with
 //! the last view that looks ([`read_for_views`]).
 //!

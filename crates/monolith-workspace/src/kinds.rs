@@ -1,4 +1,4 @@
-//! File kinds and the content types the protocol serves (ide §5.3, §6, §9).
+//! File kinds and the content types the protocol serves.
 //!
 //! The kind decides the viewer; it comes from the name, and only for names this table does
 //! not know from the first bytes. The served content type is stricter than the kind: code,

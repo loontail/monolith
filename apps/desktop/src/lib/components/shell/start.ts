@@ -1,4 +1,4 @@
-// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards,
+// What the window reads when it starts: the core's facts, the cards,
 // the chats that still run after a reload, the unsaved text kept from last time, and how its tabs
 // follow the lists. Reads only.
 
@@ -10,7 +10,7 @@ import { drafts } from '$lib/workspace/files';
 
 /**
  * The window has its tabs: as they were left, or New chat alone when the core did not say which chats
- * and projects there are. Until then it loads: no tab, an empty centre (shell.md 2.17).
+ * and projects there are. Until then it loads: no tab, an empty centre.
  */
 export function ready(): boolean {
   return layout.restored || (app.loaded && app.lists === null);
@@ -49,11 +49,11 @@ export async function start(): Promise<void> {
       await installDevMocks(scenario);
     }
   }
-  // Quitting works from the first moment (the core asks here, ADR 0027).
+  // Quitting works from the first moment (the core asks here).
   quitFlow.listen();
   void keymap.load();
   await app.load();
-  // The edits no save held come back in their tabs (files-editor.md 2.13).
+  // The edits no save held come back in their tabs.
   void drafts.reopen();
   // Search finds the Git profiles, and the Git views know whose commits are the user's.
   void gitProfiles.ensure();

@@ -1,5 +1,5 @@
-// The parts of the Language Server Protocol (3.17) Monolith's client reads and writes itself
-// (W4-10). `@codemirror/lsp-client` brings its own types for what it handles; these cover the
+// The parts of the Language Server Protocol (3.17) Monolith's client reads and writes itself.
+// `@codemirror/lsp-client` brings its own types for what it handles; these cover the
 // own extensions: edits, diagnostics, hover, code actions and server requests.
 
 export interface Position {

@@ -48,7 +48,7 @@ setting_keys! {
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
     ChatChecklist = "chat.checklist",
-    /// The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+    /// The model and effort the last new chat picked: a new chat
     /// starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
     ChatDefaultsClaude = "chat.defaults.claude",
     /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
@@ -56,7 +56,7 @@ setting_keys! {
     GitPull = "git.pull",
     /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
     GitBackgroundFetch = "git.backgroundFetch",
-    /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+    /// The shell a new terminal starts: "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     TerminalDefaultShell = "terminal.defaultShell",
     /// "Save automatically": `true` (the default) or `false`.
@@ -75,7 +75,7 @@ setting_keys! {
     /// "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
     /// account's last refusing plan window resets (limits.rs), while the window is not focused.
     NotificationsLimitResets = "notifications.limitResets",
-    /// "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
+    /// "Keep working in the tray": `true` (the default; off in a development instance on
     /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
     /// on; Quit is in the tray menu and among Search's commands.
     WindowKeepInTray = "window.keepInTray",
@@ -292,7 +292,7 @@ mod tests {
         assert!(serde_json::from_str::<SettingKey>("\"ui.other\"").is_err());
         // No account is the default of every new chat.
         assert!(serde_json::from_str::<SettingKey>("\"ui.defaultProfile\"").is_err());
-        // The UI is English only (docs/design/ui-v2.md R12): the language key is gone.
+        // The UI is English only: the language key is gone.
         assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
     }
 

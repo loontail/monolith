@@ -1,4 +1,4 @@
-// English UI strings of the W5-05 viewers: spreadsheets and databases, archives, documents,
+// English UI strings of the document viewers: spreadsheets and databases, archives, documents,
 // books, notebooks and fonts, what a preview left out, and why a file is not shown.
 
 import { area } from './area';

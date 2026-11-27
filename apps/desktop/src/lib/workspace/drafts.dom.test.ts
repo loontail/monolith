@@ -1,4 +1,4 @@
-// Unsaved files, saving and drafts (files-editor.md 2.13, FE-3): edits that do not save themselves
+// Unsaved files, saving and drafts: edits that do not save themselves
 // are kept as drafts and come back after the app was killed; a quit keeps them without asking; a
 // guarded file changes only by the user's own save; an unsaved new file saves into its project and
 // its tab becomes the file's; what is typed into a conflict view waits in a draft too. The core is an
@@ -301,7 +301,7 @@ describe('drafts', () => {
       true,
     ]);
     expect(stripOf(doc(untitledId(1)))).toBeNull();
-    // The edits over the file as it is, with strip 5; they wait for the user.
+    // The edits over the file as it is, with the `restored` strip; they wait for the user.
     expect([text(fileTab('a.rs').id), stripOf(doc(fileTab('a.rs').id))]).toEqual([
       '// mine\nfn a() {}\n',
       'restored',
@@ -635,7 +635,7 @@ describe('a quit', () => {
   });
 });
 
-describe('what is typed into a conflict view (git.md 2.10)', () => {
+describe('what is typed into a conflict view', () => {
   const VERSION: FileVersion = { size: 44, mtimeMs: 1, tag: 't1', sha256: 'h1' };
   const FILE = '<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> side\n';
   const place = { project: 'p1', folder: 'C:\\proj', path: 'src/a.rs' };

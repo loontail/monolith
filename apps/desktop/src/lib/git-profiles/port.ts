@@ -1,4 +1,4 @@
-// The UI's way to the Git profiles of the core (docs/design/redesign/git-profiles.md 6.17): the
+// The UI's way to the Git profiles of the core: the
 // generated bindings behind a swappable target, so tests and the dev mocks can stand in. Nothing
 // here names a folder for the core to open: repositories are the ids the Git view handed out.
 

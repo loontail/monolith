@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The one strip under a file's header (files-editor.md 2.7): what keeps the file from being saved,
+  // The one strip under a file's header: what keeps the file from being saved,
   // read or shown as it is, and what can be done about it. It never closes by itself, and nothing is
   // written without a click.
   import { Button, Strip } from '$lib/components/ui';
@@ -22,7 +22,7 @@
   let server = $derived.by((): ServerStrip | null => {
     const state = activeLsp.clients?.stateOf(doc.key);
     switch (state?.kind) {
-      // Strip 12 is for a server that ran and stopped; one that never started has the popover's row.
+      // The stopped strip is for a server that ran and stopped; one that never started has the popover's row.
       case 'server':
         return state.server.status === 'crashed' || state.server.status === 'failed'
           ? { kind: 'stopped', name: state.server.name }

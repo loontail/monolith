@@ -1,4 +1,4 @@
-// The time things take to come, go and scroll (docs/design/redesign/design-system.md 2.7). Svelte's
+// The time things take to come, go and scroll. Svelte's
 // transitions run as Web Animations, which the reduced-motion rule of styles/theme.css does not
 // reach: they ask here, when they start.
 

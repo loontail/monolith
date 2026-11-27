@@ -1,4 +1,4 @@
-//! Chats on the structured transport end to end (ADR 0008, docs/design/chat-structured.md):
+//! Chats on the structured transport end to end:
 //! fake-claude in `-p` stream-json mode on pipes, the real bridge, the real locks. This
 //! file: start, init and a streamed reply, the transparent resume after an exit, the idle
 //! ceiling and its timer, the trust gate, the `apiKeySource` refusal, the environment and
@@ -19,7 +19,7 @@ use monolith_adapter_claude::vendor;
 use monolith_core::{EventKind, SendOutcome, SessionHandle};
 use serde_json::json;
 
-/// `session_send` returns the item id of the message's `userPrompt` (W2-07a): the composer
+/// `session_send` returns the item id of the message's `userPrompt`: the composer
 /// confirms its bubble by that id, also for a queued message with the same text.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_sent_message_returns_the_item_id_of_its_prompt() {
@@ -178,7 +178,7 @@ async fn the_idle_ceiling_ends_the_process_and_a_send_resumes() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_changes() {
-    // The trusted chat stops before its first message and is sent to later (BT-07).
+    // The trusted chat stops before its first message and is sent to later.
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, _rec) = h.open_chat(&h.adapter, &profile, None, None);
@@ -227,8 +227,8 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
-    // The send after the refusal starts the process again with `--resume` (BT-07). A CLI that
-    // reports it in `initialize` (2.1.331 does not, V1; the next test).
+    // The send after the refusal starts the process again with `--resume`. A CLI that
+    // reports it in `initialize` (2.1.331 does not; the next test).
     let h = Harness::new(
         Options::default()
             .knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")
@@ -243,7 +243,7 @@ async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
     assert_eq!(w.payload["apiKeySource"], "ANTHROPIC_API_KEY");
     rec.wait("error", |e| state(e, "error") && e.payload["reason"] == "apiKeySource").await;
     let exit = rec.wait_kind(EventKind::ProcessExited).await;
-    // BT-12: the exit says it was the refusal; BT-15: stdin closed first, no job kill.
+    // The exit says it was the refusal; stdin closed first, no job kill.
     assert_eq!(exit.payload["refused"], "apiKeySource");
     assert_eq!(exit.payload["exitCode"], 0, "it ended on its own after its input closed");
     assert!(chat.wait_stopped(Duration::from_secs(10)).await);
@@ -254,7 +254,7 @@ async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
     assert!(h.log_events("user_message").is_empty(), "no message ever reached the CLI");
 }
 
-/// F17 (V1, a1-control:2): 2.1.331's `initialize` has no `apiKeySource`; the first init, after
+/// 2.1.331's `initialize` has no `apiKeySource`; the first init, after
 /// the first message, does. The job ends that turn's process at once and the chat is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_in_the_first_init_stops_the_chat_at_once() {
@@ -397,7 +397,7 @@ async fn an_open_card_past_the_idle_deadline_does_not_spin_the_timer() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_id() {
-    // BT-07: no transcript yet, so the next launch passes the same id with --session-id.
+    // No transcript yet, so the next launch passes the same id with --session-id.
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let config = profile.home_dir.clone().unwrap();
@@ -427,7 +427,7 @@ async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_i
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// F14 (V1, a3-resume-missing): a conversation the CLI does not know refuses the start with a
+/// A conversation the CLI does not know refuses the start with a
 /// result that names no reason; the errors do, and the chat says so.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_resume_of_an_unknown_conversation_says_why_it_did_not_start() {
@@ -465,7 +465,7 @@ async fn a_resume_of_an_unknown_conversation_says_why_it_did_not_start() {
     drop(sent);
 }
 
-/// F6 (V1, b4-fork): a conversation resumed after background work sends an empty result
+/// A conversation resumed after background work sends an empty result
 /// before its first turn. It is no turn: no `turnCompleted` (so no footer and no "finished"),
 /// and the chat stays working until the user's own turn ends.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -497,7 +497,7 @@ async fn an_empty_result_before_a_resumed_chats_first_turn_is_no_turn() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn after_clear_and_an_idle_exit_the_resume_names_the_next_inits_id() {
-    // P20: `new_conversation_id` need not be the id of the messages after it (the fake
+    // `new_conversation_id` need not be the id of the messages after it (the fake
     // gives them another with FAKE_CLAUDE_CLEAR_ID=other); the next init's id is the one.
     let h = Harness::new(
         Options { chat_idle_exit: Some(Duration::from_millis(800)), ..Options::default() }
@@ -560,7 +560,7 @@ async fn after_clear_and_an_idle_exit_the_resume_names_the_next_inits_id() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn after_a_pin_change_the_resume_refuses_and_writes_nothing() {
-    // T10: "Use the new account" replaced the profile's pin; the chat started under the old one.
+    // "Use the new account" replaced the profile's pin; the chat started under the old one.
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;

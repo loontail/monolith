@@ -1,4 +1,4 @@
-// Git's marks in the tree of files (docs/design/redesign/git.md 5.1, files-editor.md 2.1): a letter per
+// Git's marks in the tree of files: a letter per
 // changed file, a dot per folder that has changes below it, and the deleted files git still tracks as
 // rows of their folders. A path belongs to the deepest repository that holds it. Pure: the projects'
 // store feeds it the changes of their repositories.

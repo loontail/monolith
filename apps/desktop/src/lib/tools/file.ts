@@ -1,4 +1,4 @@
-// A settings file in words (docs/design/redesign/context-tools.md 2.7, 5): which one, and why it cannot
+// A settings file in words: which one, and why it cannot
 // be read or written.
 
 import { visibleLine } from '$lib/cards/visibleText';

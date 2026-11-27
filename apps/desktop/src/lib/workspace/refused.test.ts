@@ -75,7 +75,7 @@ afterEach(async () => {
   useGitApi(gitBindings);
 });
 
-describe('a project folder that is not a workspace root (SEC-01)', () => {
+describe('a project folder that is not a workspace root', () => {
   it.each(REASONS)('Files and Git say why: %s', async (reason) => {
     answer = [{ kind: 'project', reason }];
     await refusals.check(id);

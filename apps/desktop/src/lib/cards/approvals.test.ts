@@ -1,4 +1,4 @@
-// The permission card (docs/design/redesign/chat.md 2.13; W2-06): it says what it asks and why, shows
+// The permission card: it says what it asks and why, shows
 // hidden characters as codes, never stalls on a big diff, offers only the scopes the request
 // offered, and answers only from deliberate input. Rendered on the server, as the app draws it.
 
@@ -58,7 +58,7 @@ const text = (markup: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-describe('a card says what it asks and why (P23, B13, G12)', () => {
+describe('a card says what it asks and why', () => {
   it('names an ask rule with its source, under the title', () => {
     const p = permissionPayload(ruleCard('s1', NOW));
     expect(p).toMatchObject({
@@ -132,7 +132,7 @@ describe('a card says what it asks and why (P23, B13, G12)', () => {
   });
 });
 
-describe('a card the user must answer himself (P23)', () => {
+describe('a card the user must answer himself', () => {
   const request = interactionCard('s1', NOW);
 
   it('opens on Deny, no key approves, and nothing is offered to remember', () => {
@@ -167,7 +167,7 @@ describe('a card the user must answer himself (P23)', () => {
   });
 });
 
-describe('hidden characters (BT-06)', () => {
+describe('hidden characters', () => {
   it('show as codes, say so, and open the card on Deny', () => {
     const request = hiddenCard('s1', NOW);
     expect(cardGuard(request)).toEqual({ keyApprove: false, denyFirst: true, why: ['hidden'] });
@@ -188,7 +188,7 @@ describe('hidden characters (BT-06)', () => {
   });
 });
 
-describe('big diffs (CU-21)', () => {
+describe('big diffs', () => {
   it('a 5000-line Write shows 400 rows until "Show all", in a block that scrolls', () => {
     const request = bigWriteCard('s1', NOW);
     const diffs = editDiffs('Write', permissionPayload(request).input);
@@ -242,7 +242,7 @@ describe('big diffs (CU-21)', () => {
   });
 });
 
-describe('no bare key answers a card (chat.md H5)', () => {
+describe('no bare key answers a card', () => {
   it('only Allow once names its keys; the card listens to no key of its own', async () => {
     const out = html(entry(permissionCard('s1', NOW)));
     expect(out.match(/aria-keyshortcuts="[^"]*"/g)).toEqual(['aria-keyshortcuts="Control+Enter"']);
@@ -261,7 +261,7 @@ describe('no bare key answers a card (chat.md H5)', () => {
   });
 });
 
-describe('Deny takes a reason (chat.md H7)', () => {
+describe('Deny takes a reason', () => {
   const groups = optionGroups(permissionCard('s1', NOW));
   const deny = groups.main.find((v) => v.option.id === 'deny');
   const allow = groups.main.find((v) => v.option.id === 'allow-once');
@@ -283,7 +283,7 @@ describe('Deny takes a reason (chat.md H7)', () => {
   });
 });
 
-describe('"Always allow…" (chat.md 2.13)', () => {
+describe('"Always allow…"', () => {
   it('offers each suggestion’s scopes in the runtime’s order, and nothing else', () => {
     const groups = alwaysGroups(permissionCard('s1', NOW));
     expect(groups).toHaveLength(1);
@@ -331,7 +331,7 @@ describe('"Always allow…" (chat.md 2.13)', () => {
   });
 });
 
-describe('plans (chat.md 2.18)', () => {
+describe('plans', () => {
   const request = planCard('s1', NOW);
 
   it('Approve goes on in the picked mode, with the CLI’s option when it has one', () => {
@@ -353,7 +353,7 @@ describe('plans (chat.md 2.18)', () => {
   });
 });
 
-describe('an answered permission stands in the step of its call (chat.md 2.19)', () => {
+describe('an answered permission stands in the step of its call', () => {
   it('as how it was answered, and never as a record of its own', () => {
     const t = new ChatTimeline((run) => run());
     const ev = (kind: string, payload: SessionEvent['payload'], seq: number) => {

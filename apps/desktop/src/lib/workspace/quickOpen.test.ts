@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseQuickQuery, recentFiles, rememberFile, RECENT_CAP, splitPath } from './quickOpen';
 
-describe('quick open queries (W4-05)', () => {
+describe('quick open queries', () => {
   it('reads files, lines and columns', () => {
     expect(parseQuickQuery(' main.rs ')).toEqual({
       kind: 'files',

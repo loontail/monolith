@@ -1,4 +1,4 @@
-// The repositories of the app's projects (docs/design/redesign/git.md 5.1, 5.3, 2.2): each project's list
+// The repositories of the app's projects: each project's list
 // and its folder's state, which repository the Changes panel and the Git tab show, and the watch that
 // keeps what shows fresh. What was known stays on screen while it is read again; a failure is said in
 // place and every look tries again.
@@ -90,7 +90,7 @@ interface Book {
   readonly waiting: (() => void)[];
 }
 
-/** Which diff a file's tab shows (files-editor.md 2.9): against the last commit unless a row said else. */
+/** Which diff a file's tab shows: against the last commit unless a row said else. */
 export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict';
 
 export interface TabSource {
@@ -313,7 +313,7 @@ export class GitProjects {
 
   /**
    * The host the repository's profile has to sign in to: as the Git profiles know it (they read a
-   * repository again when the core says its identity changed, git-profiles.md 6.18).
+   * repository again when the core says its identity changed).
    */
   signIn(view: RepoView): string | null {
     const repo = this.repo(view.id);
@@ -428,7 +428,7 @@ export class GitProjects {
     return id ? (this.#holding(id, path)?.repo ?? null) : null;
   }
 
-  /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge (git.md 2.10). */
+  /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge. */
   conflicted(id: string | null | undefined, path: string): boolean {
     const held = id ? this.#holding(id, path) : null;
     if (!held) return false;
@@ -578,7 +578,7 @@ export class GitProjects {
     }
   }
 
-  // ---- Marks of the tree (files-editor.md 2.1) ----
+  // ---- Marks of the tree ----
 
   /** The letters, folder marks and ghosts of a project's checkouts; none while none was read. */
   marks(id: string): Marks {
@@ -619,7 +619,7 @@ export class GitProjects {
     return [];
   }
 
-  // ---- A file of a tab (files-editor.md 2.9) ----
+  // ---- A file of a tab ----
 
   /** Which diff a file's tab shows. */
   diffSource(tabId: string): TabSource {

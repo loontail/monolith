@@ -1,4 +1,4 @@
-//! Quick open and find in files (roadmap W4-05; ide §4.3; files-editor.md 2.2, 6.1): what the
+//! Quick open and find in files: what the
 //! file index answers, what a search streams, and what a replace asks for, reports and undoes.
 //! The service is in `monolith-workspace` (`index.rs`, `search.rs`); no IO here.
 //!

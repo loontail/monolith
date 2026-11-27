@@ -97,7 +97,7 @@ fn output_passes_through_unparsed(source: &ConptySource) {
     assert!(find(&rec.output, b"monolith-title-2").is_some(), "{:?}", rec.text());
     assert!(find(&rec.output, b"\x07").is_some(), "{:?}", rec.text());
     if matches!(source, ConptySource::Bundled(_)) {
-        // The bundled console host passes sequences it does not know (S1).
+        // The bundled console host passes sequences it does not know.
         assert!(find(&rec.output, b"\x1b]7501;?\x1b\\").is_some(), "{:?}", rec.text());
         assert!(find(&rec.output, b"\x1b]7501;state=working\x1b\\").is_some(), "{:?}", rec.text());
     }

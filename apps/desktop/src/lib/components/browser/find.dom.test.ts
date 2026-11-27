@@ -1,4 +1,4 @@
-// The Find strip (docs/design/redesign/browser.md 2.7): it opens with the focus, its keys step and
+// The Find strip: it opens with the focus, its keys step and
 // close, and it never takes the focus back from the page.
 
 import { flushSync, mount, tick, unmount } from 'svelte';

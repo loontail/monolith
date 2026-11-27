@@ -32,7 +32,7 @@ const row = (value: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
   ...extra,
 });
 
-/** A catalog like 2.1.330's `initialize.models` (bugs-reported.md item 4). */
+/** A catalog like 2.1.330's `initialize.models`. */
 const catalog: ModelInfo[] = [
   row('default', { resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)' }),
   row('fable', {
@@ -81,7 +81,7 @@ describe('the model chip from the CLI catalog (no fixed list)', () => {
     expect(modelLabel([], null, null)).toBeNull();
   });
 
-  it('notes usage credits on the Fable rows, keyed on the alias and its ids (L18)', () => {
+  it('notes usage credits on the Fable rows, keyed on the alias and its ids', () => {
     const fable = findModel(catalog, 'fable') as ModelInfo;
     expect(billsCredits(catalog, fable)).toBe(true);
     expect(billsCredits(catalog, findModel(catalog, 'opus') as ModelInfo)).toBe(false);
@@ -140,7 +140,7 @@ describe('effort, Ultracode and Auto follow the model', () => {
     expect(ultracodeBlock(fable, ['Read', 'Workflow'])).toBeNull();
     expect(ultracodeBlock(fable, ['Read', 'Bash'])).toBe('workflows');
     expect(ultracodeBlock(findModel(catalog, 'haiku'), ['Workflow'])).toBe('model');
-    // F8: what the running CLI says about its model decides.
+    // What the running CLI says about its model decides.
     expect(ultracodeBlock(findModel(catalog, 'opus'), ['Workflow'], false)).toBe('unavailable');
     expect(ultracodeBlock(findModel(catalog, 'haiku'), ['Workflow'], true)).toBeNull();
     expect(ultracodeBlock(null, null, null)).toBe('unknownModel');
@@ -159,7 +159,7 @@ describe('effort, Ultracode and Auto follow the model', () => {
     expect(autoAvailable(null)).toBe(false);
   });
 
-  it('notes the model plan mode plans with on Haiku (F9)', () => {
+  it('notes the model plan mode plans with on Haiku', () => {
     expect(plansOnSonnet(findModel(catalog, 'haiku'))).toBe(true);
     expect(plansOnSonnet(findModel(catalog, 'claude-haiku-5-5'))).toBe(true);
     expect(plansOnSonnet(null, 'claude-haiku-5-5')).toBe(true);
@@ -179,7 +179,7 @@ describe('effort, Ultracode and Auto follow the model', () => {
   });
 });
 
-describe('model and mode names (CU-14, E6)', () => {
+describe('model and mode names', () => {
   it('reads ids, aliases and dates correctly', () => {
     expect(modelName('claude-opus-4-5-20251101')).toBe('Opus 4.5');
     expect(modelName('claude-opus-4-20250514')).toBe('Opus 4');

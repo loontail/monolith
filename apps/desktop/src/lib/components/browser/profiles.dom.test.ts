@@ -1,4 +1,4 @@
-// Browser profiles in the pane, in a DOM (docs/design/browser.md "Profiles"): whose sign-ins a tab
+// Browser profiles in the pane, in a DOM: whose sign-ins a tab
 // uses, and a page whose profile is gone. The settings of them: components/settings/browser.
 
 import { flushSync, mount, unmount } from 'svelte';

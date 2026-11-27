@@ -1,5 +1,5 @@
-//! A profile signs in to a host, on the user's click (docs/design/redesign/git-profiles.md 6.9,
-//! 6.10). One method at a time, each as the program that keeps the sign-in does it: Git
+//! A profile signs in to a host, on the user's click.
+//! One method at a time, each as the program that keeps the sign-in does it: Git
 //! Credential Manager (GitHub by its own accounts, other hosts by `get` and `store`), an access
 //! token handed to git's helpers, the GitHub or GitLab command line, an SSH key.
 //!

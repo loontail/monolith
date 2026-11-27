@@ -1,4 +1,4 @@
-// The mark of a chat (docs/design/redesign/agents-inbox.md 2.0): one function, one order.
+// The mark of a chat: one function, one order.
 
 import { describe, expect, it } from 'vitest';
 import type { LiveTask } from '$lib/chat/events';

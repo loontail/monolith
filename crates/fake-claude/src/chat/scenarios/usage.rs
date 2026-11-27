@@ -1,11 +1,11 @@
-//! Context and plan usage (W3-05): the replies to `get_context_usage` and `get_usage`, the
+//! Context and plan usage: the replies to `get_context_usage` and `get_usage`, the
 //! effort cap of `get_settings`, the `limits` scenario (`rate_limit_event`s near a limit)
 //! and the answers to a typed `/context` or `/usage` (an assistant message with the report
 //! as text and its structured copy, `context_usage` or `usage_report`).
 //!
 //! Shapes: `get_context_usage` and `context_usage` from TS:962-1102 and TS:2332-2420,
-//! `usage_report` from TS:2420-2480, `get_usage` from protocol.md §1.8 (sdk.d.ts
-//! 4610-4680), `rate_limit_event` from protocol.md §1.4. The numbers are the fake's own.
+//! `usage_report` from TS:2420-2480, `get_usage` from sdk.d.ts
+//! 4610-4680, `rate_limit_event` as the real CLI sends it. The numbers are the fake's own.
 
 use serde_json::{Value, json};
 
@@ -119,7 +119,7 @@ impl Chat {
         }))
     }
 
-    /// The `get_usage` reply (protocol.md §1.8): the CLI would call the plan-usage endpoint;
+    /// The `get_usage` reply: the CLI would call the plan-usage endpoint;
     /// the fake answers from fixed numbers. Logged with `skip_behaviors`.
     pub(in crate::chat) fn usage_reply(&self, req: &Value) -> Value {
         log("get_usage", json!({ "skip_behaviors": req.get("skip_behaviors") }));
@@ -138,9 +138,9 @@ impl Chat {
         })
     }
 
-    /// `limits`: the plan's windows near a limit, one `rate_limit_event` each (protocol.md
-    /// §1.4: `resetsAt` in seconds, `utilization` a fraction, absent while allowed). Every
-    /// event carries all windows in `unifiedWindows` (V1).
+    /// `limits`: the plan's windows near a limit, one `rate_limit_event` each (`resetsAt`
+    /// in seconds, `utilization` a fraction, absent while allowed). Every
+    /// event carries all windows in `unifiedWindows` (as in 2.1.331).
     pub(in crate::chat) fn plan_limits(&mut self, notes: &mut Vec<String>) {
         let now = crate::time::unix_ms() / 1000;
         let windows = json!({
@@ -162,7 +162,7 @@ impl Chat {
     }
 
     /// `loginsoon`: the turn's result says the login ends in two days
-    /// (`credential_expires_at`, 2.1.318+; W3-11's sign-in expiry warning).
+    /// (`credential_expires_at`, 2.1.318+; for the sign-in expiry warning).
     pub(in crate::chat) fn login_soon(&mut self, acc: &mut Acc, notes: &mut Vec<String>) {
         let hour = 3_600_000;
         let at = (crate::time::unix_ms() + 2 * 24 * hour) / hour * hour;

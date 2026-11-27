@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Archives (W5-05; files-editor.md 2.11): the zip family, tar, tar.gz, tar.xz, tar.zst, and single
+  // Archives: the zip family, tar, tar.gz, tar.xz, tar.zst, and single
   // gz, xz and zst files. Listed only, as a tree in a 220 px column (rows of 28, the keys of the
   // Files tree); the bar filters it by name. An entry is unpacked into the core's memory under a cap
   // and shown as text, a picture or bytes; nothing is written, so a path that climbs out of its

@@ -1,4 +1,4 @@
-// Settings, Save automatically (accounts-settings.md 2.8): off, an edited file stays as it is until
+// Settings, Save automatically: off, an edited file stays as it is until
 // the user saves it, also when the focus leaves it, and closing its tab asks; on again, what was
 // edited meanwhile saves itself after the pause.
 

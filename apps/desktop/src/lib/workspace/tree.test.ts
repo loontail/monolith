@@ -28,7 +28,7 @@ const folder = (...entries: FsEntry[]): Folder => ({
   truncated: false,
 });
 
-describe('the Files tree (files-editor.md 2.1)', () => {
+describe('the Files tree', () => {
   const folders = new Map<string, Folder>([
     ['', folder(entry('src', true), entry('README.md'), entry('.main.rs.1a2b3c4d.monolith-tmp'))],
     ['src', folder(entry('main.rs'), entry('lib.rs'))],
@@ -176,7 +176,7 @@ describe('the Files tree (files-editor.md 2.1)', () => {
   });
 });
 
-describe('the editor’s guesses (W3-14)', () => {
+describe('the editor’s guesses', () => {
   it('finds the language from the name, then the shebang', () => {
     expect(languageFor('src/main.rs')?.name).toBe('Rust');
     expect(languageFor('App.svelte')?.name).toBe('HTML');
@@ -199,7 +199,7 @@ describe('the editor’s guesses (W3-14)', () => {
     expect(detectIndent('no indent\nat all\n')).toEqual({ tabs: false, size: 4 });
   });
 
-  it('picks the size band (spike-ide recs 16-17)', () => {
+  it('picks the size band', () => {
     expect(bandFor(5 * 1024 * 1024, 200)).toBe('full');
     expect(bandFor(5 * 1024 * 1024 + 1, 200)).toBe('plain');
     expect(bandFor(1000, 128 * 1024 + 1)).toBe('plain');

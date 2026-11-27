@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The header of a chat (docs/design/redesign/chat.md 2.2; the new menu is CH-4's): its title, renamed
+  // The header of a chat: its title, renamed
   // in place with F2, a double click or the menu, the branch of its worktree, its account and the chat
   // menu. The four panel buttons are the shell's.
   import { tick, untrack } from 'svelte';

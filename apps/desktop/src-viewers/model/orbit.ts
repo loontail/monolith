@@ -1,4 +1,4 @@
-// The camera's orbit around the model (W5-04): turn, pan, zoom, fit. Plain numbers, no DOM:
+// The camera's orbit around the model: turn, pan, zoom, fit. Plain numbers, no DOM:
 // the worker has none, and three's OrbitControls wants one.
 
 import { MathUtils, Spherical, Vector3, type PerspectiveCamera } from 'three';

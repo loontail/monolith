@@ -1,4 +1,4 @@
-// The Context panel's Log (context-tools.md 2.6): one line per thing that happened to what the chat
+// The Context panel's Log: one line per thing that happened to what the chat
 // loaded, read from the chat's events. Replayed and live events go through the same projector, so a
 // reopened chat shows the log it showed live. Pure, capped, and it never keeps what a tool, a hook
 // or a server printed, nor any value of a variable, a header or an argument.

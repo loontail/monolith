@@ -1,4 +1,4 @@
-//! What the CLI tells the host besides the conversation (W2-04): `notify` (a
+//! What the CLI tells the host besides the conversation: `notify` (a
 //! `system/notification`), `refusal` (the model refuses, the CLI retries on a fallback
 //! model and retracts the refused message: `system/model_refusal_fallback`), `declined`
 //! (`system/model_refusal_no_fallback`) and `diskfull` (`system/session_writes_lost`).
@@ -21,7 +21,7 @@ impl Chat {
 
     /// `refusal`: a refused answer, then the fallback notice that retracts it; the closing
     /// reply is the fallback model's.
-    // shape: protocol.md §1.4 names the fields (`original_model`, `fallback_model`, `scope`,
+    // shape: the fields are the CLI's (`original_model`, `fallback_model`, `scope`,
     // `retracted_message_uuids`, `refused_user_message_uuid`, `content`); the order (the
     // refused message, then the notice, then the fallback's answer) and the texts are the
     // fake's.
@@ -49,7 +49,7 @@ impl Chat {
     }
 
     /// `declined`: the model refused and no fallback model answers.
-    // shape: protocol.md §1.4 (`original_model`, `content`, …); the text is the fake's.
+    // shape: the fields are the CLI's (`original_model`, `content`, …); the text is the fake's.
     pub(super) fn decline(&mut self) {
         emit(&json!({
             "type": "system", "subtype": "model_refusal_no_fallback", "original_model": self.s.model,
@@ -59,7 +59,7 @@ impl Chat {
     }
 
     /// `diskfull`: transcript lines could not be written (ENOSPC).
-    // shape: protocol.md §1.4 `{error_code, lost[], transcript_session_ids[]}`; the items
+    // shape: the CLI's `{error_code, lost[], transcript_session_ids[]}`; the items
     // of `lost` are the fake's guess.
     pub(super) fn disk_full(&mut self, _acc: &mut Acc) {
         emit(&json!({

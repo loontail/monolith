@@ -1,4 +1,4 @@
-// What states, notices, strips, decisions and code say, and to whom (design-system.md 2.10, 5.12).
+// What states, notices, strips, decisions and code say, and to whom.
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';

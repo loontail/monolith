@@ -1,4 +1,4 @@
-// Titles as the window shows them (docs/design/redesign/shell.md 2.3): files, pages and chats name
+// Titles as the window shows them: files, pages and chats name
 // themselves, so a title is text only.
 
 import { i18n } from '$lib/i18n/index.svelte';

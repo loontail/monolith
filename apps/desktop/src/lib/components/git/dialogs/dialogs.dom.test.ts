@@ -1,4 +1,4 @@
-// The dialogs of one field (docs/design/redesign/git.md 2.9): Rename opens on the name as it is, without
+// The dialogs of one field: Rename opens on the name as it is, without
 // saying it is taken; another name that is taken says so, and Rename waits for a new one.
 
 import { flushSync, mount, unmount } from 'svelte';

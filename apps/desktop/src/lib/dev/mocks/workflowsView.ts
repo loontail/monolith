@@ -1,11 +1,11 @@
-// DEV ONLY. W3-01c's scenes in the dev mocks, used by the `activity` area (mocks/activity.ts),
+// DEV ONLY. The workflow scenes in the dev mocks, used by the `activity` area (mocks/activity.ts),
 // which owns the flags and the runtime methods:
 // - `wf`: m1 runs the workflow `audit-routes` in the background (its card was answered
 //   earlier) with three planned phases and live progress, has a session cron every 5 minutes
 //   and a wakeup pending, and Claude's checklist from the task tools (ids #1-#4) half done;
 // - `wf-card`: with `wf`, a new turn in m1 asks to run a second workflow (the Workflow card:
 //   name, phases, the usage caution, Once / Always / Deny), and Ultracode is on for m1.
-// Stop on the workflow ends it as the CLI does. Shapes follow docs/design/activity.md.
+// Stop on the workflow ends it as the CLI does.
 
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
@@ -77,7 +77,7 @@ export function playWorkflows(world: MockWorld, m1: MockSession): void {
     'Audit every route for missing auth checks with a workflow, keep a checklist, and check the deploy every 5 minutes.',
   );
   s.status('working', 30);
-  // Claude's checklist from the task tools: ids from TaskCreate (orchestration G9).
+  // Claude's checklist from the task tools: ids from TaskCreate.
   CHECKLIST.forEach(([subject, activeForm], i) => {
     s.tool(
       'TaskCreate',

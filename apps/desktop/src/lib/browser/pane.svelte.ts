@@ -1,4 +1,4 @@
-// Where the pane is (docs/design/redesign/browser.md 2.0; docs/design/browser.md "Placing"). The page
+// Where the pane is. The page
 // lives in a window of the engine's over the app's own, so it covers whatever the UI draws there
 // (airspace). What floats over the app is in one registry ($lib/overlays.svelte): nothing here watches
 // the document, so a chat that streams beside the page costs the pane nothing.

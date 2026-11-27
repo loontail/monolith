@@ -1,4 +1,4 @@
-// The live line (docs/design/redesign/chat.md 2.6): what the running turn does now, in one line where
+// The live line: what the running turn does now, in one line where
 // its last stretch of work stands. Nothing is counted in it but the seconds until a retry.
 
 import type { Params, MessageKey } from '$lib/i18n/index.svelte';
@@ -37,7 +37,7 @@ export function liveState(f: LiveFacts): LiveState | null {
   if (f.retrying) return { kind: 'retrying', at: f.retrying.at ?? null };
   if (f.compacting) return { kind: 'compacting' };
   const agents = f.items.some((i) => i.kind === 'subagent' && !isPage(i) && i.phase === 'running');
-  // A checklist beside the agents is no work of its own (2.4: quiet steps).
+  // A checklist beside the agents is no work of its own (quiet steps).
   const call = f.items.findLast((i) => running(i) && !(agents && isQuiet(i)));
   if (call?.kind === 'tool') return { kind: 'call', item: call };
   const page = f.items.findLast(
@@ -48,7 +48,7 @@ export function liveState(f: LiveFacts): LiveState | null {
   // The text says it itself.
   if (last?.kind === 'text' && last.streaming) return null;
   if (last?.kind === 'thinking' && last.streaming) return { kind: 'thinking' };
-  // "Started agents" stands for agents alone, whatever came after them (2.4, 2.6).
+  // "Started agents" stands for agents alone, whatever came after them.
   return agents ? null : { kind: 'working' };
 }
 

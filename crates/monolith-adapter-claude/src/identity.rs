@@ -1,10 +1,10 @@
-//! Identity pins (brief §5.3, corrected by B2 ENV-69, ENV-74, CLM-03).
+//! Identity pins.
 //!
 //! A pin records what a profile's login looked like when the user signed in: the
 //! `authMethod`, the reported configuration folder, the organization id and a salted
 //! SHA-256 of the account e-mail, when `claude auth status` reports them. The raw e-mail
 //! is never stored: it is hashed the moment it is parsed. "The same account" means the
-//! same organization id and the same e-mail hash (B2 ENV-74); when either is missing,
+//! same organization id and the same e-mail hash; when either is missing,
 //! two profiles cannot be compared.
 //!
 //! Before every launch [`check_pin`] compares the fresh `auth status` with the pin, after
@@ -93,7 +93,7 @@ impl fmt::Display for PinMismatch {
 impl std::error::Error for PinMismatch {}
 
 /// Compares a fresh observation with the pin. Values the pin does not hold are not
-/// compared; a pinned value that is missing now counts as a mismatch (brief §5.3: refuse
+/// compared; a pinned value that is missing now counts as a mismatch (refuse
 /// on any mismatch and show why).
 pub fn check_pin(pin: &IdentityPin, observed: &ObservedIdentity) -> Result<(), PinMismatch> {
     if observed.status.method.as_deref() != Some(pin.auth_method.as_str()) {
@@ -117,8 +117,8 @@ pub fn check_pin(pin: &IdentityPin, observed: &ObservedIdentity) -> Result<(), P
 }
 
 /// True when two pins name the same account: both carry an organization id and an
-/// e-mail hash, and both match (B2 ENV-74). Used for the "two profiles, one account"
-/// warning (brief §5.3).
+/// e-mail hash, and both match. Used for the "two profiles, one account"
+/// warning.
 pub fn same_account(a: &IdentityPin, b: &IdentityPin) -> bool {
     match (&a.organization_id, &b.organization_id, &a.email_hash, &b.email_hash) {
         (Some(oa), Some(ob), Some(ea), Some(eb)) => oa == ob && ea == eb,

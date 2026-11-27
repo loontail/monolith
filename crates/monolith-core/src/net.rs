@@ -1,4 +1,4 @@
-//! Hosts no request of Monolith ever reaches (brief C12), for every client the app has: the
+//! Hosts no request of Monolith ever reaches (hard constraint 12), for every client the app has: the
 //! language-server manager, the MCP registries and the Git hosts' interfaces.
 
 /// The domains of the AI vendors: a host is one of them or below one.

@@ -1,4 +1,4 @@
-//! The deny list (ide §5.2 step 6; brief §3.2; roadmap L9). A path is denied when it is:
+//! The deny list (hard constraint 2). A path is denied when it is:
 //!
 //! - inside Monolith's data root, except its ordinary user files (the worktrees, the accounts'
 //!   skills, agents, commands, rules and instructions) and the attachments root of the chat that
@@ -43,7 +43,7 @@ pub struct DenyRulesSpec {
     pub names_anywhere: Vec<String>,
     /// The skip list for paths inside `config_dirs`.
     pub config_entry_protected: ConfigEntryProtected,
-    /// Trees that are read but never written (W3-14): the machine's managed-settings folder.
+    /// Trees that are read but never written: the machine's managed-settings folder.
     pub view_only_trees: Vec<PathBuf>,
 }
 
@@ -113,7 +113,7 @@ pub struct DenyRules {
 
 impl std::fmt::Debug for DenyRules {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Paths stay out of debug output too (brief §9.5).
+        // Paths stay out of debug output too.
         f.debug_struct("DenyRules")
             .field("denied_trees", &self.denied_trees.len())
             .field("config_dirs", &self.config_dirs.len())
@@ -122,7 +122,7 @@ impl std::fmt::Debug for DenyRules {
     }
 }
 
-/// `.config.json`, denied right inside the user's home (L9).
+/// `.config.json`, denied right inside the user's home.
 const HOME_CONFIG_JSON: &str = ".CONFIG.JSON";
 
 impl DenyRules {
@@ -160,7 +160,7 @@ impl DenyRules {
         self.names_anywhere.iter().any(|n| up.starts_with(n.as_str()))
     }
 
-    /// A path inside an archive names a credential or account file (W5-05).
+    /// A path inside an archive names a credential or account file.
     pub fn is_protected_entry(&self, path: &str) -> bool {
         path.split(['/', '\\']).any(|c| self.is_protected_name(c))
     }
@@ -217,7 +217,7 @@ impl DenyRules {
     }
 
     /// Whether an entry right inside the folder `dir` can be denied by its path rather than
-    /// only by its name (W4-05's walks): a protected place lies at or below `dir`, `dir` is
+    /// only by its name (the walks in `walk.rs`): a protected place lies at or below `dir`, `dir` is
     /// inside a config folder (its skip list), or `dir` is the user's home (`.config.json`).
     /// Everywhere else [`DenyRules::is_protected_name`] decides alone, so a walk of a large
     /// tree does not build every entry's path.

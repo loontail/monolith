@@ -1,4 +1,4 @@
-// The editor's look where a rule of its own draws it (files-editor.md 2.8): Rust's primitive types in
+// The editor's look where a rule of its own draws it: Rust's primitive types in
 // the keyword colour, as drawn on the screen `file`.
 
 import { EditorState } from '@codemirror/state';

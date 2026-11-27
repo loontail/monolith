@@ -1,7 +1,7 @@
-//! The language-server manager (ADR 0014; docs/design/lsp.md).
+//! The language-server manager.
 //!
-//! The user decided on 2026-11-24 that Monolith downloads and hosts language servers itself
-//! (ide-program U2). The rules, and where each one lives:
+//! The user decided on 2026-11-24 that Monolith downloads and hosts language servers itself.
+//! The rules, and where each one lives:
 //!
 //! - **One server per language** of a pinned [`catalog`]; its row in Settings installs it and
 //!   switches it on and off.
@@ -10,7 +10,7 @@
 //!   Monolith's own catalog; the app never asks for one.
 //! - **Official sources only:** the catalog (and its lockfiles) name every URL; the fetcher
 //!   ([`net`]) allows only the entry's hosts, https only, redirects checked hop by hop, never an
-//!   Anthropic or OpenAI host (C12). Go's server is built by the user's own Go from the module
+//!   Anthropic or OpenAI host (hard constraint 12). Go's server is built by the user's own Go from the module
 //!   proxy, checked against the checksum database ([`install::go_env`]).
 //! - **Every download is verified** before anything is extracted ([`verify`]): the catalog's
 //!   SHA-256 or the npm integrity, plus the publisher's own digest or signature where one exists.
@@ -22,7 +22,7 @@
 //! - **Hosting** ([`host`], [`launch`]): a pipe child in its own kill-on-close job, the user's
 //!   default environment without Claude or Monolith variables, Content-Length framing with
 //!   caps. The desktop starts it only in a folder the user trusted.
-//! - **Licences** ([`licence`]): every entry carries one; those outside brief §12.4 are flagged
+//! - **Licences** ([`licence`]): every entry carries one; those outside the `deny.toml` allow list are flagged
 //!   and never bundled.
 
 pub mod catalog;
@@ -136,7 +136,7 @@ pub struct Offer {
     pub version: String,
     /// SPDX.
     pub licence: String,
-    /// Licences of it that Monolith itself does not ship under (brief §12.4).
+    /// Licences of it that Monolith itself does not ship under.
     pub off_list: Vec<String>,
     /// Where it comes from (`the npm registry (basedpyright)`).
     pub source: String,

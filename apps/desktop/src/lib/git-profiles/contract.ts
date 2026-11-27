@@ -1,5 +1,5 @@
-// What the UI knows of Git profiles (docs/design/redesign/git-profiles.md 6.2, 6.17): profiles,
-// their repositories and what is pending (GP-1), and hosts, sign-ins and keys (GP-2), all as the
+// What the UI knows of Git profiles: profiles,
+// their repositories and what is pending, and hosts, sign-ins and keys, all as the
 // generated bindings give them.
 
 import type {
@@ -84,7 +84,7 @@ export interface ProfilePatch {
   authorEmail?: string;
 }
 
-/** The host and key commands (GP-2). A sign-in's id is a number of this run. */
+/** The host and key commands. A sign-in's id is a number of this run. */
 export interface HostsPort {
   options(profileId: string, kind: HostKind, address: string): Promise<Result<HostOptions>>;
   /** Starts a sign-in; its events come to `onEvent`. The answer is the sign-in's id. */

@@ -3,16 +3,15 @@
 //! and `conversation_reset`, the capabilities and version of each init (the profile's
 //! record and the CLI-version notice, [`crate::reports`]), and the two refusals: the
 //! `apiKeySource` one and a `settings_not_in_effect` that names Monolith's own `--settings`
-//! file (extensions.md G13).
+//! file.
 
 use super::*;
 
 /// How long a process refused at `initialize` may take to end after its stdin closed,
-/// before the job ends it (BT-15).
+/// before the job ends it.
 pub(super) const REFUSAL_GRACE: Duration = Duration::from_secs(2);
 
-/// What a fork launch's first init says about its conversation (W3-12, the init guard;
-/// profiles.md §4.2).
+/// What a fork launch's first init says about its conversation (the init guard).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ForkVerdict {
     /// The id Monolith assigned with `--session-id`: the fork is the chat's own conversation.
@@ -37,7 +36,7 @@ pub(crate) fn fork_verdict(init: Option<&str>, fork: &ForkLaunch) -> ForkVerdict
 }
 
 impl ChatShared {
-    /// The init guard (W3-12; accounts-settings.md 6.6.5): the first init (or reset) of a fork
+    /// The init guard: the first init (or reset) of a fork
     /// launch that names a conversation. True when the CLI kept the source's id: nothing of that
     /// init is adopted (its events lose their `vendorSessionId`, so no store records the source's
     /// id for this chat), the branch's fork or the chat's move is marked failed, and the caller
@@ -83,13 +82,13 @@ impl ChatShared {
         true
     }
 
-    /// The CLI did not fork (W3-12; accounts-settings.md 6.6.5): the process is stopped through
+    /// The CLI did not fork: the process is stopped through
     /// the job at once (its init kept the source's conversation), with `turnFailed` `forkFailed`
     /// for a branch and `continueFailed` for a moved chat; nothing more is written. The chat
     /// stays readable; its launches are refused from now on (a moved chat's until its move is
     /// undone).
-    // shape: with 2.1.330 the init comes after the first user message (protocol.md §1 item 1),
-    // so that message may already be in the source's transcript copy; V2 checks whether
+    // shape: with 2.1.330 the init comes after the first user message,
+    // so that message may already be in the source's transcript copy; not yet checked: whether
     // anything before it names the conversation.
     pub(super) async fn refuse_fork(&self, proc: &Arc<Proc>) {
         if proc.refused.swap(true, Ordering::AcqRel) {
@@ -167,7 +166,7 @@ impl ChatShared {
     /// the profile's record takes them, and a version the profile has not reported before
     /// (or, without a record, one newer than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
     /// a `cliVersionChanged` event, with one notice while it is newer than the verified one
-    /// (brief §8.2; once per profile and version).
+    /// (once per profile and version).
     pub(super) fn note_init(
         &self,
         proc: &Proc,
@@ -213,7 +212,7 @@ impl ChatShared {
     /// file: its path (or the chat's runtime folder), `--settings`, or the flag layer
     /// (`flagSettings`), which only Monolith's file fills. Not its bare file name: the
     /// user's own settings file has the same one.
-    // shape: the text is undocumented (extensions.md §8 item 12 asks V2 for it); these are
+    // shape: the text is undocumented; these are
     // the names it can use for the file.
     pub(super) fn names_own_settings(&self, proc: &Proc, text: &str) -> bool {
         let fold = |s: &str| s.replace('/', "\\").to_lowercase();
@@ -229,7 +228,7 @@ impl ChatShared {
 
     /// The CLI says Monolith's `--settings` file is not in effect: the retention pin and
     /// the deny rules it carries may not apply, so the chat is stopped with a warning,
-    /// writing nothing (the job ends the process; G13).
+    /// writing nothing (the job ends the process).
     pub(super) async fn refuse_settings(&self, proc: &Arc<Proc>, text: &str) {
         if proc.refused.swap(true, Ordering::AcqRel) {
             return;
@@ -256,10 +255,10 @@ impl ChatShared {
     }
 
     /// `apiKeySource` is not `none`: the session is stopped, writing nothing (an API-key or
-    /// helper login must not run a subscription chat, B2 SDK-70/71). `graceful` (the
+    /// helper login must not run a subscription chat). `graceful` (the
     /// `initialize` response, before any message): stdin closes first and the job ends the
     /// process only if it is still there after [`REFUSAL_GRACE`], since a kill mid-save can
-    /// empty `.claude.json` (BT-15, amendments CLN-102). From a `system/init`, a turn under
+    /// empty `.claude.json`. From a `system/init`, a turn under
     /// that key has started: the job ends it at once.
     pub(super) async fn refuse_api_key(&self, proc: &Arc<Proc>, source: &str, graceful: bool) {
         if proc.refused.swap(true, Ordering::AcqRel) {
@@ -302,7 +301,7 @@ impl ChatShared {
             Ok(r) => {
                 // `account` may carry the e-mail and the organization's name: only
                 // `apiKeySource` and the checked `subscriptionType` are read, nothing else is
-                // kept, logged or sent on (profiles.md T12, C2).
+                // kept, logged or sent on (hard constraint 2).
                 let source = r.get("account").and_then(|a| a.get("apiKeySource")).and_then(Value::as_str);
                 if let Some(source) = source
                     && source != "none"
@@ -312,7 +311,7 @@ impl ChatShared {
                     return;
                 }
                 proc.ready.send_replace(true);
-                // The account's plan, a hint for the kind the user confirms (W3-04): the
+                // The account's plan, a hint for the kind the user confirms: the
                 // desktop keeps it per profile.
                 if let Some(plan) = stream::account_plan(r.get("account")) {
                     out.push(Event::new(
@@ -333,8 +332,7 @@ impl ChatShared {
                         json!({ "commands": commands }),
                     ));
                 }
-                // What the chat can use beside its commands: agents and output styles
-                // (W3-02a, docs/design/extensions.md; bugs-reported E9).
+                // What the chat can use beside its commands: agents and output styles.
                 out.push(Event::new(
                     self.id.clone(),
                     now(),
@@ -379,7 +377,7 @@ impl ChatShared {
 mod tests {
     use super::*;
 
-    /// W3-12, the init guard's three cases (and an init without an id, which decides nothing).
+    /// The init guard's three cases (and an init without an id, which decides nothing).
     #[test]
     fn the_init_guard_tells_the_forks_conversation_from_the_parents() {
         let fork = ForkLaunch {

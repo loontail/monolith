@@ -1,9 +1,9 @@
-# cargo-deny 0.22 policy (docs/brief.md 12.4), run by scripts/check.ps1 as `cargo deny check`.
+# cargo-deny 0.22 policy, run by scripts/check.ps1 as `cargo deny check`.
 # scripts/check-npm-licenses.mjs reads [licenses].allow from this file, so the npm
 # production dependencies are held to the same allow list.
 
 [graph]
-# Monolith ships for Windows only until macOS/Linux arrive (brief 1, 10.9). Checking only
+# Monolith ships for Windows only until macOS/Linux arrive. Checking only
 # these triples keeps the Linux-only tauri stack (gtk-rs, webkit2gtk) out of the graph; add
 # the macOS/Linux triples when they become targets and review what they bring in (on
 # 2026-11-22 that was RUSTSEC-2024-0370, proc-macro-error unmaintained, and an unsound
@@ -18,14 +18,14 @@ no-default-features = false
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-# Every ignore needs { id = "...", reason = "..." } and a review note in an ADR.
+# Every ignore needs { id = "...", reason = "..." }.
 ignore = [
-    # paste: compile-time proc-macro reached only through specta 2.0.0-rc.28 (pinned); ADR 0006.
+    # paste: compile-time proc-macro reached only through specta 2.0.0-rc.28 (pinned).
     { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; compile-time only, through the pinned specta rc; see docs/adr/0006" },
 ]
 
 [licenses]
-# Exactly the brief 12.4 list. cargo-deny has no deny list: anything not listed (GPL,
+# cargo-deny has no deny list: anything not listed (GPL,
 # AGPL, LGPL, ...) is rejected. Add other licenses only as reviewed per-crate exceptions.
 allow = [
     "MIT",
@@ -46,7 +46,7 @@ confidence-threshold = 0.93
 # Reviewed per-crate exceptions: { crate = "name", allow = ["SPDX-ID"] } with a comment
 # saying why it is acceptable. None are needed today.
 exceptions = []
-# The list is policy, not a description of today's graph (B2 STK-72).
+# The list is policy, not a description of today's graph.
 unused-allowed-license = "allow"
 unused-license-exception = "deny"
 # Dev-dependencies are not shipped; build-dependencies are checked (default).

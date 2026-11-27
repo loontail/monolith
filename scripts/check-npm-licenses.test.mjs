@@ -12,7 +12,7 @@ import {
   readDenyAllowList,
 } from './check-npm-licenses.mjs';
 
-// docs/brief.md 12.4, verbatim.
+// The license policy's allow list.
 const BRIEF_ALLOW = [
   'MIT',
   'Apache-2.0',

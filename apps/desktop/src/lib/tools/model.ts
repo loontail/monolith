@@ -1,4 +1,4 @@
-// Settings, Tools as plain functions (docs/design/redesign/context-tools.md 2.7): the groups and their
+// Settings, Tools as plain functions: the groups and their
 // rows, the words of a row's scope and menu, why a switch cannot move. Nothing here calls anything.
 
 import { visibleLine } from '$lib/cards/visibleText';
@@ -114,7 +114,7 @@ export function twins(rows: readonly ToolRow[], row: ToolRow): boolean {
 }
 
 /** The account website's page where a connector or a synced skill is switched: a link-out after the
- * whole address is shown (C12). */
+ * whole address is shown (hard constraint 12). */
 export function accountSettingsUrl(row: Pick<ToolRow, 'group'>): string {
   return row.group === 'skill' ? SKILLS_SETTINGS_URL : CONNECTOR_SETTINGS_URL;
 }

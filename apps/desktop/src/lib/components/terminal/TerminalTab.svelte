@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One tab of the terminal panel (shell.md 2.8): what runs in it and where, and under the pointer the
+  // One tab of the terminal panel: what runs in it and where, and under the pointer the
   // mark that ends its shell. The panel hears its clicks and keys.
   import { TabClose } from '$lib/components/ui';
   import type { ShellTab } from '$lib/terminal/panel.svelte';

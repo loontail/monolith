@@ -1,9 +1,9 @@
 //! `FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT`: after the process's first `system/init`, a
-//! `system/informational` with `tag: "settings_not_in_effect"` (extensions.md G13). `flag`
+//! `system/informational` with `tag: "settings_not_in_effect"`. `flag`
 //! names the `--settings` file (its path only); `user` names the user settings file of
 //! `CLAUDE_CONFIG_DIR`, which a host must not treat as its own; `key:<name>` names the
 //! `--settings` file as `flag` does, but only when its JSON has the top-level key `<name>`
-//! (a CLI that rejects that key, W3-02b). The fake still applies the file.
+//! (a CLI that rejects that key). The fake still applies the file.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -59,7 +59,7 @@ fn settings_arg() -> Option<String> {
 
 impl Chat {
     /// The notice, once, when the knob asks for it.
-    // shape: the text is undocumented (extensions.md §8 item 12); the fake names the file
+    // shape: the text is undocumented; the fake names the file
     // by its path, as the CLI's settings errors do.
     pub(in crate::chat) fn settings_not_in_effect(&mut self) {
         let raw = std::env::var("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT").ok();

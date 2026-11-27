@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The registry of what floats over the app (docs/design/redesign/design-system.md 5.7).
+// The registry of what floats over the app.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';

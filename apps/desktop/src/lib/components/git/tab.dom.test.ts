@@ -1,4 +1,4 @@
-// Parts of the Git tab in a DOM (docs/design/redesign/git.md 2.1, 2.5, 5.4; quality.md 1.2, 1.3): Esc in
+// Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
 // block scroll with the files; the pill of several names lists them one a line.
 

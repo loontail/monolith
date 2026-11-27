@@ -1,6 +1,6 @@
 //! Profiles end to end with fake-claude: the login terminal (the CLI's own sign-in, driven
 //! by the user's keys), the sign-in without a console, "Check sign-in" with the identity pin and
-//! the plan, logout and removal (brief §5.1-§5.4).
+//! the plan, logout and removal.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -149,7 +149,7 @@ async fn the_terminals_login_spawns_without_a_config_dir() {
 
 /// Linking, the adapter's part: the folder has its marker from the first moment, the CLI's own
 /// sign-in runs for it without a console, the check says the plan; signing out and removing leave
-/// nothing (accounts-settings.md 6.4).
+/// nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_new_profile_is_a_link_until_it_is_stored() {
     let knobs = || Options::default().knob("FAKE_CLAUDE_AUTH", "folder").knob("FAKE_CLAUDE_PLAN", "team");

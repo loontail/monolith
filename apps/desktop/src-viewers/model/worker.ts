@@ -1,4 +1,4 @@
-// The model page's worker (W5-04; ADR 0022): one per opened file. It reads, parses, checks and
+// The model page's worker: one per opened file. It reads, parses, checks and
 // draws, all off the page's thread, so a file that loops or exhausts a parser costs this worker
 // and nothing else: the page ends it when it takes too long or the tab closes. Its policy is
 // the page's own, from its own script response (no network but the page's folder and the one

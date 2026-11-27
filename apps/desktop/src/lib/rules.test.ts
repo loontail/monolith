@@ -1,5 +1,5 @@
 // What ESLint does not read (stylesheets, editor themes) and what must stay true of the whole
-// tree (docs/design/redesign/design-system.md 5.12): no colour values outside the tokens, no text
+// tree: no colour values outside the tokens, no text
 // under 12 px, and no name of the palettes before the redesign.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';

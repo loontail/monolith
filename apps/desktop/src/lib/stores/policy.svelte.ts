@@ -1,7 +1,7 @@
-// The managed policy views the UI shows (docs/design/policy.md): one per profile, and per
+// The managed policy views the UI shows: one per profile, and per
 // profile and project for an open chat or the home composer. A view is read on first use
 // (`ensure`) and then follows the core's `policy-changed` events. Read-only: nothing here
-// writes a setting or offers another account (C5, C8).
+// writes a setting or offers another account (hard constraints 5, 8).
 
 import { SvelteMap } from 'svelte/reactivity';
 import { autoOff, rulesOff, viewKey } from '$lib/policy/model';

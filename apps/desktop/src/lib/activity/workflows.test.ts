@@ -1,6 +1,5 @@
-// W3-01c: workflows, schedules and the checklist (docs/design/activity.md "Workflows,
-// schedules and the checklist"). A Workflow call's plan comes from its input's literal
-// `meta` only; its permission card (chat.md 2.13) shows the name and the planned phases with the
+// Workflows, schedules and the checklist. A Workflow call's plan comes from its input's literal
+// `meta` only; its permission card shows the name and the planned phases with the
 // runtime's own options, answered only on a click; a workflow run and a cron appear in the
 // Agents panel and on their rows; "Cancel this schedule" asks Claude in the user's own message,
 // on the click only; the checklist keeps the task tools' ids, and its line above the composer

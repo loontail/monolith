@@ -1,5 +1,5 @@
-//! What a Git profile writes into a repository's own settings
-//! (docs/design/redesign/git-profiles.md 6.5). Pure and ordered; [`crate::settings_file`] writes
+//! What a Git profile writes into a repository's own settings.
+//! Pure and ordered; [`crate::settings_file`] writes
 //! it, [`crate::identity`] gives the app's own runs the same.
 //!
 //! A profile with hosts of its own signs in with them and nothing else: its sign-ins are in a

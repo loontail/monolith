@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file in place of the graph (docs/design/redesign/git.md 2.7, 2.10): its header (back, name, folder,
+  // A file in place of the graph: its header (back, name, folder,
   // Unified or Split, Blame, History) over its diff with the line strip, who wrote its lines, or the
   // commits that changed it. A file in conflict shows the conflict view with its own header. What does
   // not apply is left out: the layout of a diff that is no text, Blame and History of a submodule. A

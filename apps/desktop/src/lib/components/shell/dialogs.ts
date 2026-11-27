@@ -1,4 +1,4 @@
-// The dialogs over the window (docs/design/redesign/shell.md 5.5): each is mounted once and shows
+// The dialogs over the window: each is mounted once and shows
 // itself when its store asks. An area adds its own with one line; AppShell only loops.
 
 import type { Component } from 'svelte';

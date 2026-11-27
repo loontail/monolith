@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // One of a list that opens (design-system.md 2.10): a button with the choice on it, and a menu
+  // One of a list that opens: a button with the choice on it, and a menu
   // that only picks. It opens on the choice, with arrows, Home, End and typing to find a row.
   import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';

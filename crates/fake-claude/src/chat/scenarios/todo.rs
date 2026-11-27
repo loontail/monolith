@@ -1,7 +1,7 @@
 //! `todo`: Claude's checklist. 2.1.330 offers no todo tools on Opus 5.5 by default
 //! (TD:13-30; REAL's init), so by default the turn only says so.
 //!
-//! - With the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS`, `init::task_tools`; W3-01c's
+//! - With the task tools on (`CLAUDE_CODE_ENABLE_TODO_TOOLS`, `init::task_tools`; the
 //!   checklist switch): three TaskCreate calls (`{subject, description, activeForm}`, ids
 //!   counted per process from "1"), then TaskUpdate marks the first `completed` and the
 //!   second `in_progress`. Each result carries its `TaskCreateOutput` / `TaskUpdateOutput`.
@@ -51,9 +51,9 @@ impl Chat {
     }
 
     /// Three TaskCreate calls in one model call, then two TaskUpdate calls in the next.
-    // shape: the inputs of orchestration.md §2.8 (protocol.md P16, TOOLS:2800-2866); the
+    // shape: the inputs of sdk-tools.d.ts:2800-2866; the
     // tool_result texts follow the real CLI's ("Task #1 created successfully: …", "Updated
-    // task #1 status"), unconfirmed until V1.
+    // task #1 status"), unconfirmed.
     fn task_checklist(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let mut created: Vec<(String, String, &str)> = Vec::new();
         let mut blocks: Vec<Value> = Vec::new();

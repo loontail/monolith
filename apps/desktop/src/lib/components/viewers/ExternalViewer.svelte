@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file only its own app shows here (W3-06b; files-editor.md 2.11): a centred block that says what
+  // A file only its own app shows here: a centred block that says what
   // it is, with [Open in the default app] (only where the core opens it: never programs and
   // scripts), [Show in Explorer] and its bytes. Type and size are the file popover's.
   import { EmptyState } from '$lib/components/ui';

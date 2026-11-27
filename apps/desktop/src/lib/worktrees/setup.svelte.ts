@@ -1,5 +1,5 @@
-// What a project gives its new worktrees (Settings › Projects, the card "New worktree";
-// docs/design/redesign/git-profiles.md 2.5, 6.16): the files they copy (the patterns of
+// What a project gives its new worktrees (Settings › Projects, the card "New worktree"):
+// the files they copy (the patterns of
 // `.worktreeinclude`, with the file's version) and the command their first chat runs in a terminal.
 // Read when a project's page shows the card; written only by the Save of its two dialogs. The core
 // checks every pattern and the version again, and keeps the command where the repository cannot set it.

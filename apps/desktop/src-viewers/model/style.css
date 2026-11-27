@@ -1,4 +1,4 @@
-/* The 3D model page (W5-04). Colours follow the app's themes, Black and Fog (src/styles/tokens.css:
+/* The 3D model page. Colours follow the app's themes, Black and Fog (src/styles/tokens.css:
    ground, card, line, muted text, text, thumb; palette.test.ts); the canvas paints its own
    background (viewer.ts uses the same two). */
 

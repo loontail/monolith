@@ -25,9 +25,9 @@
 </script>
 
 <script lang="ts">
-  // The menu of a right click in the Files tree (files-editor.md 2.1): on a file, a folder, several
+  // The menu of a right click in the Files tree: on a file, a folder, several
   // rows, a deleted file, or the empty area. Every item works on the user's click only; Delete asks
-  // first. A file agents read as they start, or a managed one, has no Rename and no Delete (2.13).
+  // first. A file agents read as they start, or a managed one, has no Rename and no Delete.
   import { ContextMenu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { isViewOnly, parentOf } from '$lib/workspace/tree';

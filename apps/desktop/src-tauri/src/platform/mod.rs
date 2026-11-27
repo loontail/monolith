@@ -1,5 +1,5 @@
 //! OS glue behind a small, portable surface. Windows is the supported platform; the
-//! other targets only keep the crate compiling until they are ported (brief 1).
+//! other targets only keep the crate compiling until they are ported.
 
 #[cfg(windows)]
 mod windows;

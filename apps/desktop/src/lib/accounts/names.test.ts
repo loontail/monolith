@@ -24,7 +24,7 @@ describe('the letter of an account', () => {
   });
 });
 
-describe('names (accounts-settings.md 2.10)', () => {
+describe('names', () => {
   it('are short without the vendor word, while that names one account', () => {
     const all = [named('a', 'Claude Personal'), named('b', 'Claude Work'), named('c', 'Work')];
     expect(shortName(all[0] as never, all)).toBe('Personal');

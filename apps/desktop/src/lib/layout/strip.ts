@@ -1,4 +1,4 @@
-// The window's one tab strip (docs/design/redesign/shell.md 2.3, 5.1; ADR 0030): first the chat
+// The window's one tab strip: first the chat
 // that is open on the left, then the tabs the user opened, each carrying its project, then at
 // most one temporary tab (New chat or Inbox) that goes as soon as another tab shows. Without an
 // open chat the strip starts with New chat instead. Pure functions over plain data, so the model
@@ -85,7 +85,7 @@ export const MAX_CLOSED = 20;
 /** Tabs read back from storage: far more than a strip can come to hold, so none is cut off. */
 const MAX_STORED = 500;
 
-/** The tabs beside which the right panel can show (shell.md 2.6). */
+/** The tabs beside which the right panel can show. */
 const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'file', 'doc']);
 
 export const hasPanels = (kind: TabKind): boolean => WITH_PANELS.has(kind);
@@ -151,7 +151,7 @@ export function activate(s: Strip, id: string): Strip {
 
 /**
  * The chat the first tab shows becomes `id` and comes on screen. `stay`: the page beside the
- * chat keeps the focus, so the tab that is active stays it (browser.md 2.9).
+ * chat keeps the focus, so the tab that is active stays it.
  */
 export function showChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
   let next = s;
@@ -437,7 +437,7 @@ export function strangers(s: Strip, known: Known): { chats: SessionId[]; project
 
 // ---- Storage ----
 
-/** A web page's tab: its address is the page's, so it is never stored (browser.md 2.13). */
+/** A web page's tab: its address is the page's, so it is never stored. */
 const isWebPage = (tab: TabRef) => tab.kind === 'browser' && !tab.target;
 
 export type StoredStrip = Pick<Strip, 'chatId' | 'open' | 'active' | 'recent' | 'closed'>;

@@ -1,4 +1,4 @@
-//! Accounts on top of the CLI (brief §5.1-§5.4; B2 CLN-17, CLI-38, ENV-07, ENV-90): a profile
+//! Accounts on top of the CLI: a profile
 //! that is being linked, the login terminal's command, the no-console sign-in, "Check sign-in",
 //! logout and removal of Monolith-owned folders.
 //!
@@ -6,7 +6,7 @@
 //! its own sign-in in a terminal the user drives; Monolith never chooses a login method,
 //! never answers a screen and never reads credential or account files.
 //!
-//! **Linking** (docs/design/redesign/accounts-settings.md 6.4): a new profile's folder carries a
+//! **Linking**: a new profile's folder carries a
 //! marker ([`LINK_MARKER`]) from its first moment on, and the marker goes once the account is
 //! stored. A folder with a marker and no stored account is a link that did not end: the next start
 //! finds it ([`ClaudeAdapter::pending_links`]). A cancel says so in the marker before it does
@@ -113,8 +113,8 @@ fn join<T>(r: Result<T, tokio::task::JoinError>) -> Result<T, AdapterError> {
 
 impl ClaudeAdapter {
     /// A new profile that is being linked: an id, its folders under the protected `profiles\`
-    /// folder with the marker in them before anything else, and the retention pin (brief §5.2
-    /// steps 1-2). Not signed in yet.
+    /// folder with the marker in them before anything else, and the retention pin.
+    /// Not signed in yet.
     pub fn new_profile(&self, label: &str, color: &str, now: Timestamp) -> Result<Profile, AdapterError> {
         let label = check_label(label)?;
         check_color(color)?;
@@ -218,7 +218,7 @@ impl ClaudeAdapter {
 
     /// The login terminal's command (blocking: resolves the CLI). A first sign-in runs
     /// plain `claude` (the CLI shows its theme, trust and login screens); a re-login runs
-    /// `claude auth login` (B2 CLN-17). No method flag is passed: the CLI's own chooser
+    /// `claude auth login`. No method flag is passed: the CLI's own chooser
     /// stays (hard constraint 1). The environment is the profile's, without the bridge.
     ///
     /// Plain `claude` ends at the TUI prompt, where the user could start an agent, so it
@@ -273,10 +273,10 @@ impl ClaudeAdapter {
         self.config.paths.session_runtime(&login_runtime_id(id))
     }
 
-    /// The no-console sign-in (ADR 0008; docs/design/chat-structured.md §6): `claude auth
+    /// The no-console sign-in: `claude auth
     /// login` on pipes, with the profile's environment in `profiles\<id>\login\`, no
-    /// window, no input. No method flag is passed (claude.ai is the CLI's default,
-    /// cli-help.md; hard constraint 1). The CLI opens the browser itself. Its output is
+    /// window, no input. No method flag is passed (claude.ai is the CLI's default;
+    /// hard constraint 1). The CLI opens the browser itself. Its output is
     /// drained and dropped: never parsed, stored or logged (hard constraint 2); only the
     /// exit code counts, then "Check sign-in" decides. A CLI that needs a console (it asks
     /// for a method, or for a pasted code) fails here; the dialog then offers the console.
@@ -323,7 +323,7 @@ impl ClaudeAdapter {
             .filter(|p| !p.as_os_str().is_empty())
     }
 
-    /// "Check sign-in" (brief §5.2 steps 4-5): `auth status` with the profile's
+    /// "Check sign-in": `auth status` with the profile's
     /// environment; claude.ai in the profile's folder; compared with the pin if any.
     pub async fn check_sign_in(self: &Arc<Self>, profile: &Profile) -> Result<SignInCheck, AdapterError> {
         let cli = self.resolve_cli().await?;
@@ -342,7 +342,7 @@ impl ClaudeAdapter {
 
     /// `claude auth logout` with the profile's environment, on the user's click, then
     /// `auth status` to confirm. The CLI also removes the profile's MCP logins and plugin
-    /// secrets (B2 CLI-38); the UI says so before.
+    /// secrets; the UI says so before.
     ///
     /// Refused unless the environment carries the profile's own Monolith-created
     /// `CLAUDE_CONFIG_DIR` (`profiles\<id>\claude`): without it the CLI would sign out the
@@ -396,8 +396,8 @@ impl ClaudeAdapter {
         Ok(LogoutOutcome { exit_code: out.exit_code, signed_out: !status.logged_in })
     }
 
-    /// Deletes the folders Monolith created for a profile (brief §5.4: after logout; the
-    /// only operation allowed to delete a whole config folder, §3.2). Returns whether
+    /// Deletes the folders Monolith created for a profile (after logout; the
+    /// only operation allowed to delete a whole config folder). Returns whether
     /// anything was deleted. The default login's own folder (`~\.claude`, or a persisted
     /// `CLAUDE_CONFIG_DIR`) is never touched: only `profiles\default\` (temp and login
     /// folders) goes.
@@ -460,7 +460,7 @@ fn verdict(
 
 /// How the no-console sign-in runs: `claude auth login` on pipes in a kill-on-close job
 /// whose children break away silently, so the browser the CLI starts (when none was
-/// running) is not in the job and survives the sign-in's end and its Cancel (BT-11).
+/// running) is not in the job and survives the sign-in's end and its Cancel.
 pub fn login_pipe_config(
     program: std::path::PathBuf,
     env: Vec<(String, String)>,

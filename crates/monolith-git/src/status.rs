@@ -1,5 +1,4 @@
-//! The state of a checkout: its branch and its changes in three groups, with their line counts
-//! (docs/design/redesign/git.md 6.5).
+//! The state of a checkout: its branch and its changes in three groups, with their line counts.
 
 use std::collections::HashMap;
 use std::io::Read;

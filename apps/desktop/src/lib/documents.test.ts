@@ -1,4 +1,4 @@
-// The W5-05 viewers as markup (rendered to a string): hostile text stays text, remote pictures
+// The document viewers as markup (rendered to a string): hostile text stays text, remote pictures
 // have no <img>, a notebook's JavaScript is only named, SVG is a picture. Source checks: one
 // place starts LibreOffice, and it is a click.
 

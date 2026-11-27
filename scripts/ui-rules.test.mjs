@@ -1,5 +1,5 @@
-// The design system's lint rules (apps/desktop/eslint-rules; docs/design/redesign/design-system.md
-// 5.8), through ESLint with the app's parsers: `monolith/ui-tokens`, and what only the primitives may
+// The design system's lint rules (apps/desktop/eslint-rules),
+// through ESLint with the app's parsers: `monolith/ui-tokens`, and what only the primitives may
 // do (primitives.js).
 
 import assert from 'node:assert/strict';

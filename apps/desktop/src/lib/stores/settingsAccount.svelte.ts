@@ -1,4 +1,4 @@
-// The account Settings, Tools and Permissions are about (docs/design/redesign/context-tools.md 2.7): the
+// The account Settings, Tools and Permissions are about: the
 // open chat's when Settings opens, else the one picked last in this window, else the first. Picking
 // one changes what both pages show and nothing else.
 

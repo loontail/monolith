@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card "Git profile" of a project's page (docs/design/redesign/git-profiles.md 2.5): who commits
+  // The card "Git profile" of a project's page: who commits
   // in its repository, or in each of them where it holds several (nested ones and submodules too;
   // worktrees share their repository's settings and are not listed). A pick is written into the
   // repository's own settings by the core, as at the commit button; it shows at once and goes back

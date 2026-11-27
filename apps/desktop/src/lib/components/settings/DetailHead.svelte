@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The head of a thing in Settings (accounts-settings.md 2.1): its picture, its name and what it is,
+  // The head of a thing in Settings: its picture, its name and what it is,
   // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
   // Renaming edits the name in place, at its size, the line under it staying: Enter or leaving it
   // saves, Esc keeps the old one. What is wrong with the new one, or why it was not saved, stands in

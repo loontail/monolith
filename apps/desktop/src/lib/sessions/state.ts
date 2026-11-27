@@ -1,4 +1,4 @@
-// Why a start or a send was refused (docs/design/redesign/chat.md 2.7): one sentence and at most one
+// Why a start or a send was refused: one sentence and at most one
 // action, which runs only on the user's click. None names or offers another account (hard
 // constraint 5): the cap stops only idle chats of the same account, a changed sign-in names the
 // chat's own account and offers nothing.
@@ -46,13 +46,13 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   identityChanged: 'identity',
   identityFingerprintMismatch: 'identity',
   authFailed: 'identity',
-  // The chat started under another sign-in of its account (T10).
+  // The chat started under another sign-in of its account.
   chatIdentityChanged: 'chatIdentity',
   bridgeUnavailable: 'bridge',
   bridge: 'bridge',
   notSignedIn: 'notSignedIn',
   profileRemoved: 'removed',
-  // The profile cap (BT-10): with idle chats of that account to stop, or with none.
+  // The profile cap: with idle chats of that account to stop, or with none.
   profileCap: 'cap',
   profileBusy: 'profileBusy',
   conversationOpen: 'busy',
@@ -60,7 +60,7 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   apiKeySource: 'apiKey',
   apiKeyInUse: 'apiKey',
   policyVersionBlocked: 'policy',
-  // The chat's process outlives its input, finishing background work (BT-14).
+  // The chat's process outlives its input, finishing background work.
   backgroundWork: 'backgroundWork',
   worktreeRemoved: 'worktreeRemoved',
 };
@@ -84,7 +84,7 @@ const COPY: Readonly<Record<RefusalKind, { text: MessageKey; action: RefusalActi
   other: { text: 'refusal.other', action: 'retry' },
 };
 
-/** Every refusal code the runtime words (the C5 guard renders each one). */
+/** Every refusal code the runtime words (the hard constraint 5 test renders each one). */
 export const REFUSAL_CODES: readonly string[] = Object.keys(KIND_BY_CODE);
 
 export function refusalOf(error: CommandError): Refusal {
@@ -92,7 +92,7 @@ export function refusalOf(error: CommandError): Refusal {
   return { kind, ...COPY[kind], detail: error.message };
 }
 
-/** A start, send or resume the folder's trust gate refused (chat-structured.md 1). */
+/** A start, send or resume the folder's trust gate refused. */
 export function needsTrust(error: CommandError | null): boolean {
   // A folder that refuses chats (a project apiKeyHelper) shows the same list, with why.
   return (

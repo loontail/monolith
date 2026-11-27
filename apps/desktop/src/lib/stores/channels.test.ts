@@ -1,4 +1,4 @@
-// A chat's event channel lives as long as the chat (qa-perf): what it calls must hold nothing of the
+// A chat's event channel lives as long as the chat: what it calls must hold nothing of the
 // call that made it. A closure made inside `launch` or `branch` shares that call's scope, so it kept
 // the request, its `onStarted` or `onBranched`, and through it the whole view that sent it: every
 // chat started from New chat kept a New chat view of about 500 DOM nodes until the app ended.
@@ -59,7 +59,7 @@ async function released(use: (view: { name: string }) => Promise<unknown>): Prom
   return (ref as WeakRef<object> | null)?.deref() === undefined;
 }
 
-describe("a chat's event channel (qa-perf)", () => {
+describe("a chat's event channel", () => {
   it('keeps nothing of the view that started the chat', async () => {
     const { store, channels } = setup();
     const gone = await released((view) =>

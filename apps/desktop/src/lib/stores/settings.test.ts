@@ -1,5 +1,5 @@
 // The settings as the window has them: read once and tolerantly, saved one by one, a change that could
-// not be saved goes back and says why (docs/design/redesign/accounts-settings.md 2.1, 5.1).
+// not be saved goes back and says why.
 
 import { describe, expect, it, vi } from 'vitest';
 import type { SettingKey, Value } from '$lib/ipc/client';

@@ -75,7 +75,7 @@ function initPayload(id: string, cwd: string, servers: InitServers): Record<stri
 
 /**
  * The richer list the CLI reports for the `/` menu (`commandsChanged`), with the origin the
- * runtime adds (W3-02a): all Claude Code's own here.
+ * runtime adds: all Claude Code's own here.
  */
 const COMMANDS: Value = (
   [

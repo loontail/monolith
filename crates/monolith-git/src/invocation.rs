@@ -1,5 +1,4 @@
-//! The one place that builds git's arguments and environment
-//! (docs/design/redesign/git.md 6.2, 6.3).
+//! The one place that builds git's arguments and environment.
 //!
 //! The environment is the user's default block without [`SCRUBBED_VARIABLES`], then what the
 //! [`ProcessIdentity`] takes away and adds, then the fixed part: no prompt, no editor, no pager,

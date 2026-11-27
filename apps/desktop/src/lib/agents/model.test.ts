@@ -1,4 +1,4 @@
-// The Agents panel's model (docs/design/redesign/agents-inbox.md 2.1, 2.2, 5.1) and the store's
+// The Agents panel's model and the store's
 // controls behind it: the tree by parent (orphans, cycles, any depth, agents of the turn itself
 // without a task), what the live set names alone, what is never listed, how a row stands, what an
 // agent does now, its steps, the order Stop goes in, and when a command stops on its own. Stop
@@ -715,7 +715,7 @@ describe('Stop', () => {
     const { store, session, calls, emit } = await opened();
     emit([ev('userPrompt', { text: 'and explain it' }), ev('statusChanged', { state: 'working' })]);
     expect(session.parts.activity.perTaskStop).toBe(true);
-    // No confirm: the interrupt spares the background tasks (L4).
+    // No confirm: the interrupt spares the background tasks.
     expect(await store.interrupt('s1')).toBe(true);
     expect(calls).toEqual(['interrupt']);
     expect(session.parts.activity.confirm).toBeNull();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A server's form (docs/design/redesign/chat.md 2.18) from the JSON Schema subset of
+  // A server's form from the JSON Schema subset of
   // $lib/cards/schemaForm: text, a number, a switch, one choice of a list, several checks, in the
   // server's order. Labels, descriptions and choices are the request's, shown as text with hidden
   // characters as codes. The values are the card's draft, changed in place; they are never stored.

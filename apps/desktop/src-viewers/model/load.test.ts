@@ -1,4 +1,4 @@
-// One generated model of each format through the real loaders (W5-04): counts, sizes, units,
+// One generated model of each format through the real loaders: counts, sizes, units,
 // materials, and what happens to the files beside it.
 
 import { Box3, Mesh, MeshStandardMaterial, Points, SkinnedMesh, type Material, type Object3D } from 'three';

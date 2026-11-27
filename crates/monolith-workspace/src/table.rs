@@ -1,4 +1,4 @@
-//! CSV and TSV paging (ide §6): one pass that sniffs the delimiter and a header and keeps
+//! CSV and TSV paging: one pass that sniffs the delimiter and a header and keeps
 //! the byte offset of every 1024th record, then pages by seeking. Cells are decoded in the
 //! file's encoding; UTF-16 files are transcoded in memory first (up to 64 MiB).
 

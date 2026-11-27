@@ -1,4 +1,4 @@
-//! The user's own git identity as the first profile (docs/design/redesign/git-profiles.md 6.6):
+//! The user's own git identity as the first profile:
 //! once, from the user's own setup only. Nothing is written but rows, and no sign-in is read:
 //! of Git Credential Manager the names of its GitHub accounts, which it lists without asking.
 

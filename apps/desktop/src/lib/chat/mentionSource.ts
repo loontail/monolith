@@ -1,10 +1,10 @@
 // Where the composer's `@` picker gets its matches: the core's file index of the chat's or the
-// project's folder (W4-05: `ws_quick_open`, fuzzy over files and folders, protected files never
+// project's folder (`ws_quick_open`, fuzzy over files and folders, protected files never
 // indexed). An empty query, or one ending in `/`, lists that folder one level (`fs_list`), so a
 // picked folder shows its contents. The chat's CLI is not asked (its `file_suggestions` is
-// removed, W2-02f): it answers nothing for its first two seconds, and then also with absolute
+// removed): it answers nothing for its first two seconds, and then also with absolute
 // paths of the account's synced skills, whose folder names are the organization's and the
-// account's ids (V1, F7). So a match is always inside the folder ([`inside`]). Nothing here
+// account's ids. So a match is always inside the folder ([`inside`]). Nothing here
 // inserts anything.
 
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';

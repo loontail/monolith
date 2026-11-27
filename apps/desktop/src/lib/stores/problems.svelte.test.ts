@@ -1,4 +1,4 @@
-// The problems of the app (docs/design/redesign/shell.md 2.16): every warning the core can send has
+// The problems of the app: every warning the core can send has
 // words and a place, the strip has what needs the user now, About the rest.
 
 import { readFileSync } from 'node:fs';

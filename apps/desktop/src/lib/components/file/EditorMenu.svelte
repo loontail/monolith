@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The menu of a right click in the text (files-editor.md 2.8): what its language server offers, the
+  // The menu of a right click in the text: what its language server offers, the
   // clipboard, and what to do with the selection. "Add to message" only writes into the draft of the
-  // open chat; nothing is sent (C4).
+  // open chat; nothing is sent (hard constraint 4).
   import { EditorView } from '@codemirror/view';
   import { type Snippet, tick } from 'svelte';
   import { ContextMenu } from '$lib/components/ui';

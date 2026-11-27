@@ -1,4 +1,4 @@
-// The graph's lanes (docs/design/redesign/git.md 2.5, 5.4): one pass over the commits, newest first.
+// The graph's lanes: one pass over the commits, newest first.
 // A lane waits for a commit; the commit takes the lowest lane that waits for it and the others end
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
 // or to the first free one. Lane 0 belongs to the uncommitted changes and HEAD, so it is HEAD's line

@@ -1,4 +1,4 @@
-// Generated files for the viewer frames' live checks (W4-01): PDFs and static HTML pages,
+// Generated files for the viewer frames' live checks: PDFs and static HTML pages,
 // hostile and plain, written into a scratch project by `node scripts/frame-probe.mjs
 // --fixtures <dir>`. Everything is made here from scratch; the one borrowed piece is a Foxit
 // Type 1 font from pdfjs-dist (BSD-3-Clause), embedded in the hostile PDF so pdf.js parses a

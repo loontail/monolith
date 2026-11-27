@@ -1,4 +1,4 @@
-// What the strip of a checkout says (docs/design/redesign/git.md 2.9): one thing at a time, the most
+// What the strip of a checkout says: one thing at a time, the most
 // pressing first. Success says nothing.
 
 import type { GitFailure, GitOp, InProgress, OpNote, RepoDetail } from './api';

@@ -1,9 +1,7 @@
-//! Background work on the structured transport (docs/design/activity.md): a background
-//! agent outlives the turn that launched it and ends with its task (W2-13, CU-05 = BT-13);
-//! the task events, the per-task controls and the close rules (W2-10: BT-10 automatic part,
-//! BT-14, orchestration P0 gap 3, G10, G13, G16, D9); W3-01a's Accept lines that need the
-//! runtime (live counts, Esc with `perTaskStopAffordance`). fake-claude in `-p` stream-json
-//! mode.
+//! Background work on the structured transport: a background agent outlives the turn that
+//! launched it and ends with its task; the task events, the per-task controls and the close
+//! rules; what needs the runtime (live counts, Esc with `perTaskStopAffordance`). fake-claude
+//! in `-p` stream-json mode.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -89,14 +87,14 @@ async fn a_background_agent_outlives_its_turn_and_ends_with_its_task_status() {
         e.kind == EventKind::BackgroundTasksChanged && e.payload["tasks"].as_array().is_some_and(Vec::is_empty)
     })
     .await;
-    // The CLI's own turn that delivers the notification to the model, labelled (G13).
+    // The CLI's own turn that delivers the notification to the model, labelled.
     let turn = rec.next_kind(ended_at, EventKind::TurnCompleted).await;
     assert_eq!(turn.payload["origin"]["kind"], "task-notification");
     assert!(rec.seen.iter().all(|e| e.kind != EventKind::SubagentStopped || e.payload["toolUseId"] != call.as_str()));
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// Roadmap W2-10 Accept: an `async_launched` agent's task events arrive with the right ids
+/// An `async_launched` agent's task events arrive with the right ids
 /// and the nested tree follows `parent_task_id`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn task_events_carry_the_ids_and_the_nested_tree() {
@@ -184,9 +182,9 @@ async fn stop_task_goes_out_only_on_the_click_and_the_task_ends_stopped() {
     chat.terminate().await.unwrap();
 }
 
-/// W3-01a Accept: Esc leaves background agents running. `initialize` declares
-/// `forwardSubagentText` and, with the visible per-task Stop, `perTaskStopAffordance` (L4,
-/// L5), so the interrupt ends the turn only (the CLI "fails closed" without it). The
+/// Esc leaves background agents running. `initialize` declares
+/// `forwardSubagentText` and, with the visible per-task Stop, `perTaskStopAffordance`,
+/// so the interrupt ends the turn only (the CLI "fails closed" without it). The
 /// agent then stops only on its own Stop click.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn esc_leaves_background_agents_running_with_per_task_stop() {
@@ -231,7 +229,7 @@ async fn esc_leaves_background_agents_running_with_per_task_stop() {
     chat.terminate().await.unwrap();
 }
 
-/// W3-01a Accept: a background agent and a background shell appear with live counts (the
+/// A background agent and a background shell appear with live counts (the
 /// agent's tool uses and tokens grow from `task_progress`; the shell is in the CLI's set
 /// with its call), and none of it writes to the CLI.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -298,7 +296,7 @@ async fn the_idle_ceiling_waits_for_a_wakeup_and_resumes_after_it_fires_or_expir
         .wait_from(at, "the fired job", |e| e.kind == EventKind::ScheduleChanged && e.payload["reason"] == "fired")
         .await;
     assert_eq!(fired.payload["jobs"], serde_json::json!([]));
-    // F2 (V1): its result names nothing; the lifecycle frame does, and the footer reads it.
+    // Its result names nothing; the lifecycle frame does, and the footer reads it.
     let woken = rec
         .wait_from(at, "the wakeup's turn", |e| {
             e.kind == EventKind::TurnCompleted && e.payload["origin"]["kind"] == "wakeup"
@@ -321,7 +319,7 @@ async fn the_idle_ceiling_waits_for_a_wakeup_and_resumes_after_it_fires_or_expir
     drop(chat);
 }
 
-/// F2 (V1, d1-wallclock): a one-shot cron fires from its lifecycle frame alone, so the chat
+/// A one-shot cron fires from its lifecycle frame alone, so the chat
 /// may close right after its turn.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_one_shot_cron_is_marked_fired_by_its_turn() {
@@ -380,7 +378,7 @@ async fn background_work_watchers_and_crons_are_never_idle_closed_or_evicted() {
     }
 }
 
-/// Automatic eviction (BT-10): inside the user's launch that met the cap, the oldest idle
+/// Automatic eviction: inside the user's launch that met the cap, the oldest idle
 /// chat of the account closes (no stdin bytes) with a note that carries the approvals
 /// sentence, and the launch goes through on the retry.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -409,14 +407,14 @@ async fn eviction_closes_an_idle_chat_with_its_note_and_the_launch_goes_through(
     fifth.terminate().await.unwrap();
 }
 
-/// BT-14: a process whose input closed but that runs on: the next send says Claude Code is
+/// A process whose input closed but that runs on: the next send says Claude Code is
 /// finishing background work after about 2 s (not 20 s, not `conversationOpen`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_process_that_outlives_its_input_is_finishing_background_work() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_EOF_LINGER_MS", "15000")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec, _) = after_turn(&h, &profile, "hello").await;
-    // The CLI's `idle` may arrive after the turn's result (P15), and until then the chat is
+    // The CLI's `idle` may arrive after the turn's result, and until then the chat is
     // busy (`cli_busy`), so `close_idle` waits for it. The only turn's `running` comes first.
     rec.wait_from(0, "the CLI's idle state", |e| {
         e.kind == EventKind::SessionStateChanged && e.payload["state"] == "idle"
@@ -432,7 +430,7 @@ async fn a_process_that_outlives_its_input_is_finishing_background_work() {
     chat.terminate().await.unwrap();
 }
 
-/// D1 (a): a task's output from a passive tail of its file (no write), else
+/// A task's output from a passive tail of its file (no write), else
 /// `get_task_output` at most every 2 s (sooner: the last read again); agents have none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn task_output_tails_the_file_or_asks_the_cli_at_its_rate() {
@@ -486,7 +484,7 @@ async fn task_output_tails_the_file_or_asks_the_cli_at_its_rate() {
     chat.terminate().await.unwrap();
 }
 
-/// D1 (a), ADR 0009: with only the composer on screen (no view asking), nothing is written
+/// With only the composer on screen (no view asking), nothing is written
 /// while background work runs and reports progress.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn nothing_is_written_while_background_work_runs_with_only_the_composer() {
@@ -509,7 +507,7 @@ async fn nothing_is_written_while_background_work_runs_with_only_the_composer() 
     chat.terminate().await.unwrap();
 }
 
-/// D9: transient task frames are coalesced into frames at least 16 ms apart, the latest
+/// Transient task frames are coalesced into frames at least 16 ms apart, the latest
 /// value per task.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn task_progress_is_coalesced_into_frames_of_at_least_16_ms() {
@@ -538,8 +536,8 @@ async fn task_progress_is_coalesced_into_frames_of_at_least_16_ms() {
     chat.terminate().await.unwrap();
 }
 
-/// G13: a turn another session injected is labelled, not dropped; G16: the session state
-/// arrives with the env (D7 (1)).
+/// A turn another session injected is labelled, not dropped; the session state arrives
+/// with the env.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn injected_turns_are_labelled_and_the_session_state_arrives() {
     let h = Harness::new(Options::default()).await;

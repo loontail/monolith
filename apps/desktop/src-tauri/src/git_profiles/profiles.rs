@@ -1,4 +1,4 @@
-//! The commands of the Git profiles page (docs/design/redesign/git-profiles.md 6.17). Each change
+//! The commands of the Git profiles page. Each change
 //! is the user's click.
 
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ pub struct GitHostView {
     pub host: GitHost,
     /// What it is called.
     pub name: String,
-    /// The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+    /// The addresses commits to it may carry besides the profile's: the host's own
     /// for the account, its no-reply ones.
     pub commit_emails: Vec<String>,
 }

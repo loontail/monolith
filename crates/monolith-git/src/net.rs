@@ -1,4 +1,4 @@
-//! What reaches a remote (docs/design/redesign/git.md 6.4): fetch, prune, pull, push (also with a
+//! What reaches a remote: fetch, prune, pull, push (also with a
 //! lease), deleting and pushing a remote's names, fetching a pull request's head, clone and
 //! submodules. On the user's click only (or the background fetch the user turned on), as the
 //! identity of the operation says; nothing here asks the user anything itself, and nothing tries

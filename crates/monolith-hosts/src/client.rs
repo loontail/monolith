@@ -1,5 +1,4 @@
-//! The one HTTPS client for Git hosts' interfaces (docs/design/redesign/git-profiles.md 6.11;
-//! brief C12).
+//! The one HTTPS client for Git hosts' interfaces (hard constraint 12).
 //!
 //! - HTTPS only, over the system's TLS stack and roots; no cookies, no compression, the user
 //!   agent `Monolith/<version>`, the headers `Accept` and, for a sign-in, `Authorization`.

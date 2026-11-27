@@ -1,4 +1,4 @@
-// English UI strings of a file's tab (files-editor.md 5.6): its header, popover, strips, states and
+// English UI strings of a file's tab: its header, popover, strips, states and
 // editor, the close prompt, and the Files tree's file operations.
 
 import { area } from './area';

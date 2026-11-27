@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A file's diff (docs/design/redesign/git.md 2.4, 2.7): the changed lines with three around each change,
+  // A file's diff: the changed lines with three around each change,
   // longer runs folded into a row that opens, unified or the two sides beside each other. Lines are picked
   // on their numbers; the picked lines, else the current run of changes, are staged, unstaged or
   // discarded from the Git tab's line strip (`tools: 'strip'`) or from a small bar over the picked lines
@@ -375,7 +375,7 @@
     if (row && row.kind !== 'fold') open(lineOf(row, sideOf(event.target)));
   }
 
-  // ---- Keys (2.13) ----
+  // ---- Keys ----
 
   function onkeydown(event: KeyboardEvent): void {
     const ctrl = event.ctrlKey || event.metaKey;
@@ -479,7 +479,7 @@
 
   /**
    * A line action of the bar that failed: the file tab says why itself, where no strip of the checkout
-   * may show (2.12). It is the checkout's failure: closed here, it is gone there too.
+   * may show. It is the checkout's failure: closed here, it is gone there too.
    */
   let failed = $derived.by(() => {
     const at = repo?.failure;

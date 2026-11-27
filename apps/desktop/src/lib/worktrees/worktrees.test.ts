@@ -107,8 +107,8 @@ function removal(items: RemovalItem[]): RemovalCheck {
   };
 }
 
-describe('worktree model (W2-11)', () => {
-  it('Remove needs no blocking check and every unknown one ticked (BG-56)', () => {
+describe('worktree model', () => {
+  it('Remove needs no blocking check and every unknown one ticked', () => {
     const clean = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
     expect(canRemove(clean, [])).toBe(false);
     expect(canRemove(clean, ['outsideSessions'])).toBe(true);
@@ -296,7 +296,7 @@ const request = (extra = {}) => ({
   ...extra,
 });
 
-describe('WorktreesStore (W2-11; chat.md 2.10)', () => {
+describe('WorktreesStore', () => {
   it('lists the worktrees a new chat of a project can start in', async () => {
     const rt = worktreeRuntime({
       list: vi.fn(async () =>
@@ -465,7 +465,7 @@ describe('WorktreesStore (W2-11; chat.md 2.10)', () => {
   });
 });
 
-describe('a new chat in a worktree and the trust gate (W2-11)', () => {
+describe('a new chat in a worktree and the trust gate', () => {
   it('asks for the worktree folder’s own trust and continues the start in it', async () => {
     const trust = (trusted: boolean): TrustStatus => ({
       trusted,
@@ -504,7 +504,7 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
     expect(await store.start(request({ worktreeId: 'w1' }))).toBeNull();
     expect(start).toHaveBeenCalledWith('p1', 'a1', DEFAULT_OPTIONS, expect.any(Function), 'w1');
     await settle();
-    // No setup before the worktree's own trust (git-profiles.md 6.16).
+    // No setup before the worktree's own trust.
     expect(hooks.setupDue).not.toHaveBeenCalled();
     expect(store.trust).toMatchObject({ projectId: 'p1', worktreeId: 'w1', then: 'start' });
     expect(rt.trust.status).toHaveBeenCalledWith('p1', null, 'w1');
@@ -533,7 +533,7 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
   });
 });
 
-describe('the worktree dev mocks (W2-11)', () => {
+describe('the worktree dev mocks', () => {
   const world = (...flags: string[]) => new MockWorld(new Set(flags), Object.values(MOCK_AREAS));
 
   it('seed a worktree chat whose folder is trusted apart from its project', async () => {

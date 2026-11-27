@@ -128,7 +128,7 @@ fn a_below_normal_child_runs_like_any_other() {
     assert_eq!(child.wait(Some(TIMEOUT)), Some(5));
 }
 
-/// While another spawn of the app holds the lock nothing starts here (ADR 0002 requirement 7).
+/// While another spawn of the app holds the lock nothing starts here.
 #[test]
 fn a_spawn_waits_for_the_apps_spawn_lock() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,7 +171,7 @@ fn the_processes_of_the_job_are_listed() {
 
 #[test]
 fn with_silent_breakaway_only_the_child_ends_with_the_job() {
-    // BT-11: the sign-in's job; a browser the CLI starts is a plain CreateProcess child.
+    // The sign-in's job; a browser the CLI starts is a plain CreateProcess child.
     let dir = tempfile::tempdir().unwrap();
     let mut c = config(dir.path(), &["grandchild"]);
     c.silent_breakaway = true;

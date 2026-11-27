@@ -1,4 +1,4 @@
-// The unsaved texts of open editors one search takes in place of their files (files-editor.md 2.2),
+// The unsaved texts of open editors one search takes in place of their files,
 // within the core's limits: 64 texts and 8 MiB of UTF-8 in all (`OVERLAY_CAP`, `OVERLAY_BYTES`). The
 // core refuses the whole search over them, so a text that does not fit is left out here and its
 // file is searched on the disk instead.

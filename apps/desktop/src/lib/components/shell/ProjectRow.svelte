@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A project in the side bar (shell.md 2.5): its name folds its chats away, and folded it shows the
+  // A project in the side bar: its name folds its chats away, and folded it shows the
   // strongest mark of them. Only the name is pressed: nothing lights up but the line under it. What
   // can be done with a project is in Settings.
   import { fullText, Pressable, StateMark } from '$lib/components/ui';

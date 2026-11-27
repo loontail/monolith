@@ -1,5 +1,5 @@
 //! Submodules: the work in them that is not committed there, and those that stayed behind
-//! (docs/design/redesign/git.md 2.9, 6.5) because the repository's last move changed the commit
+//! because the repository's last move changed the commit
 //! it records for them.
 //!
 //! A read of a repository never lets git look into its submodules (`--ignore-submodules=dirty`):

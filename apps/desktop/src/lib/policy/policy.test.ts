@@ -54,7 +54,7 @@ describe('policy model', () => {
   });
 });
 
-describe("the organization's rules at an account (accounts-settings.md 6.5)", () => {
+describe("the organization's rules at an account", () => {
   const rules = (v: PolicyView | null) => orgRules(v).map((r) => translate('en', r.text, r.params));
 
   it('are the managed keys only, one line each, in the drawn words', () => {

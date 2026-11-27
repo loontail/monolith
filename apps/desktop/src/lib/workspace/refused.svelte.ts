@@ -1,5 +1,5 @@
 // Why a project's own folder shows no files: the core refuses some folders as workspace roots
-// (Monolith's data folder, protected places; ADR 0012) and leaves out one that is gone. The
+// (Monolith's data folder, protected places) and leaves out one that is gone. The
 // project views ask here and say it, instead of showing nothing.
 
 import type { RootRefusal } from '$lib/ipc/bindings';

@@ -1,4 +1,4 @@
-//! MCP sign-in (W3-02a; docs/design/extensions.md "MCP sign-in"): the CLI's own
+//! MCP sign-in: the CLI's own
 //! `claude mcp login <name>`, started on the user's click, with the profile's environment.
 //! Monolith never sees a token: the CLI opens the system browser, waits for its own
 //! localhost callback and keeps the token in the profile's credential store (hard
@@ -9,7 +9,7 @@
 //! - **Where it runs.** A server of the `project` or `local` scope needs the project's
 //!   configuration, so the login runs in the chat's folder, and only once Monolith's trust
 //!   for that folder matches what it runs now: the folder's `.mcp.json` `headersHelper` can
-//!   run (C10). Every other server runs in the profile's Monolith-owned `login` folder,
+//!   run (hard constraint 10). Every other server runs in the profile's Monolith-owned `login` folder,
 //!   which holds no project files.
 //! - **Browser mode** ([`ClaudeAdapter::mcp_login_process`]): on pipes, no console, stdin
 //!   closed, stdout and stderr drained and dropped (never parsed, stored or logged); only
@@ -155,7 +155,7 @@ mod tests {
         assert!(!needs_project_folder(None, None));
     }
 
-    /// C10: an untrusted folder (or one whose files changed) is refused.
+    /// Hard constraint 10: an untrusted folder (or one whose files changed) is refused.
     #[test]
     fn an_untrusted_project_folder_is_refused() {
         let tmp = tempfile::tempdir().unwrap();

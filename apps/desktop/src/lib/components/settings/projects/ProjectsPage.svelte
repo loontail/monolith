@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // Settings, Projects (docs/design/redesign/accounts-settings.md 2.7): the projects by name, and what is
+  // Settings, Projects: the projects by name, and what is
   // kept about the chosen one.
   import { onMount, untrack } from 'svelte';
   import { Button } from '$lib/components/ui';

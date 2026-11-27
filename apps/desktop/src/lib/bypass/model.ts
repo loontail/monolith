@@ -1,4 +1,4 @@
-// Bypass permissions in a chat, in any folder (ADR 0011, W3-03, W3-03b; brief 3.7 as amended
+// Bypass permissions in a chat, in any folder (hard constraint 7 as amended
 // by the user on 2026-11-24): pure rules for the mode menu's Bypass row, the badges and the
 // plan-mode hint. The runtime decides for real (the adapter checks the opt-in, a removed
 // worktree and the policy at every launch); these rules only decide what the UI offers, and
@@ -93,7 +93,7 @@ export function isBypassChat(
 }
 
 /**
- * What the opt-in dialog says (docs/design/redesign/chat.md 2.16), four short lines: commands run and
+ * What the opt-in dialog says, four short lines: commands run and
  * files change without asking, the user's own ask rules still ask, this chat only, and the chat
  * restarts with the next message.
  */
@@ -106,7 +106,7 @@ export const DIALOG_POINTS: readonly MessageKey[] = [
 
 /**
  * Plan mode's hint. With the opt-in on, the CLI runs with bypass available, and then plan
- * mode does not block edits (amendments SET-59): the hint must not claim it does.
+ * mode does not block edits: the hint must not claim it does.
  */
 export function planHint(optIn: boolean): MessageKey {
   return optIn ? 'bypass.planHint' : 'mode.plan.hint';

@@ -21,7 +21,7 @@ const tab = (over: Partial<TabRef>): TabRef => ({
 const chat = { id: 'c1', projectId: 'p1', worktree: null };
 const none = () => null;
 
-describe('the folder of the Files panel (files-editor.md 2.1)', () => {
+describe('the folder of the Files panel', () => {
   it('follows the tab on screen', () => {
     const file = tab({
       kind: 'file',
@@ -106,7 +106,7 @@ describe('the words of a replace', () => {
   });
 });
 
-describe('References (files-editor.md 2.3)', () => {
+describe('References', () => {
   it('lists the references of the newest request only', () => {
     const retry = () => {};
     const foo = filesPanel.looking('foo', retry);

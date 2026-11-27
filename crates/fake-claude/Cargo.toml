@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only test double of the Claude Code CLI at the process boundary (docs/brief.md 12.2)"
+description = "Dev-only test double of the Claude Code CLI at the process boundary"
 
 [[bin]]
 name = "fake-claude"
@@ -22,7 +22,7 @@ windows.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-# The conformance test (W2-02) maps real fixtures and fake frames with the product's mapper.
+# The conformance test maps real fixtures and fake frames with the product's mapper.
 monolith-adapter-claude.workspace = true
 monolith-core.workspace = true
 

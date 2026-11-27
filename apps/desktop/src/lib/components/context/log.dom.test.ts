@@ -1,4 +1,4 @@
-// Context, Log in a DOM (context-tools.md 2.6): lines that arrive while it shows are drawn, the
+// Context, Log in a DOM: lines that arrive while it shows are drawn, the
 // Problems filter and Copy see them, and it follows the bottom while it is near it.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The four buttons of the right panel (shell.md 2.6): in the header of the tab while no panel is
+  // The four buttons of the right panel: in the header of the tab while no panel is
   // open, else in the panel's own, always 8 px from the same corner.
   import { PanelButton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -1,4 +1,4 @@
-//! Proofs of what allows something (C11, C12; the pattern of `monolith_lsp_manager::grant`).
+//! Proofs of what allows something (hard constraints 11 and 12; the pattern of `monolith_lsp_manager::grant`).
 //!
 //! - [`BrowserClick`]: the user clicked in the window. Only the desktop's `#[tauri::command]`
 //!   handlers create one; it is never stored. Approving a site, revoking one, answering a page's
@@ -32,7 +32,7 @@ impl BrowserClick {
 
 /// What the host's start guard returns when nothing stands in the way of a second browser
 /// environment. The desktop implements it for `webview_env::SecondaryEnvironmentCleared` and
-/// nothing else (a source scan there checks it; ADR 0003 T20, T21).
+/// nothing else (a source scan there checks it).
 pub trait GuardProof {}
 
 /// The start guard passed. Made from the guard's own token, which it consumes; get it right

@@ -1,8 +1,8 @@
-//! What a page asks the user, and the answers (docs/design/browser.md "What a page asks for").
+//! What a page asks the user, and the answers.
 //!
 //! The engine holds the page's question open and reports a [`Prompt`]; the pane's own UI shows
 //! it; [`crate::BrowserEngine::answer`] takes the user's click ([`crate::BrowserClick`]).
-//! Nothing on any other route answers one (ADR 0003 T39). A prompt nobody answers is refused
+//! Nothing on any other route answers one. A prompt nobody answers is refused
 //! when the page goes away.
 
 use serde::{Deserialize, Serialize};

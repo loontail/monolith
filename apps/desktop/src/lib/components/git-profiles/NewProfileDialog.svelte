@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "New Git profile" (docs/design/redesign/git-profiles.md 2.1): a name, and the author its commits
+  // "New Git profile": a name, and the author its commits
   // carry, prefilled with the first profile's (or the repository's own, from the commit menu). The
   // new profile is shown, and is Clone's pick when Clone asked for it. Mounted once over the window
   // (shell/dialogs.ts), over Settings and over Clone alike.

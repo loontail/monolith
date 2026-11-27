@@ -1,4 +1,4 @@
-# Monolith's language-server catalog (W4-12, ADR 0014). Embedded in the binary; changed only
+# Monolith's language-server catalog. Embedded in the binary; changed only
 # through a reviewed commit. `node scripts/update-lsp-catalog.mjs` (dev only, real network)
 # reads the sources and prints what changed for review; nothing in the gate touches the network.
 #
@@ -182,7 +182,7 @@ checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/typescript/6
 # Svelte, HTML, CSS, JSON, ESLint, YAML, shell (npm, from the lockfiles in catalog/npm)
 
 # Its lockfile gives the server Svelte 5 in place of the Svelte 4 it depends on: it must not load
-# the project's own compiler (repository code, C10), and only Svelte 5 reads both syntaxes.
+# the project's own compiler (repository code, hard constraint 10), and only Svelte 5 reads both syntaxes.
 [[server]]
 id = "svelte-language-server"
 name = "Svelte Language Server"
@@ -460,8 +460,8 @@ checks = [
 ]
 
 # ---------------------------------------------------------------------------------------------
-# Licences outside brief §12.4: offered as separate programs the user downloads from their
-# publishers; flagged in Settings; never bundled (ADR 0014).
+# Licences outside the `deny.toml` allow list: offered as separate programs the user downloads from their
+# publishers; flagged in Settings; never bundled.
 
 [[server]]
 id = "texlab"

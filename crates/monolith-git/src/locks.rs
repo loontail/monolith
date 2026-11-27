@@ -1,5 +1,4 @@
-//! Git's lock files: what a killed run left behind, and how long one stands
-//! (docs/design/redesign/git.md 6.2).
+//! Git's lock files: what a killed run left behind, and how long one stands.
 //!
 //! A lock does not say whose it is, and git closes the file long before it lets go of it: while the
 //! editor or a hook of `git commit -a` runs, its `index.lock` can be deleted, and with it what the

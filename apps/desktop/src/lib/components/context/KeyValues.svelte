@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The key/value lines of a detail in the Context panel (context-tools.md 2.0, Detail): a 72 px key
+  // The key/value lines of a detail in the Context panel: a 72 px key
   // and its value; a file opens on its click. Names, paths and commands are cut with the whole in
   // their tip; free text (why something failed) wraps, as the Log's does.
   import { fullText, Pressable, type Tone } from '$lib/components/ui';

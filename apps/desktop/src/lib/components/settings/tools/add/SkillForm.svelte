@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Add, Skill (context-tools.md 2.8): its name, what it is for, and where it goes. "Create" writes its
+  // Add, Skill: its name, what it is for, and where it goes. "Create" writes its
   // SKILL.md and opens it; "From a folder" copies a folder that holds one.
   import { CardList, Input, SettingRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

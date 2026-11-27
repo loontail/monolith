@@ -1,4 +1,4 @@
-// What New chat cannot start without (docs/design/redesign/shell.md 2.11): a row with one action for
+// What New chat cannot start without: a row with one action for
 // each missing thing, a check for what came, the composer's focus when nothing is missing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

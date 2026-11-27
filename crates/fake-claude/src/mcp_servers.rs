@@ -1,6 +1,5 @@
-//! `claude mcp add-json`, `mcp remove` and `mcp logout` (W4-07, docs/design/extensions.md "MCP
-//! servers and registries"; README "MCP servers (W4-07)"): the servers Monolith's library adds
-//! and removes. Nothing is fetched, started or signed in.
+//! `claude mcp add-json`, `mcp remove` and `mcp logout` (README "Library MCP servers"): the servers Monolith's
+//! library adds and removes. Nothing is fetched, started or signed in.
 //!
 //! - **State:** `<CLAUDE_CONFIG_DIR>\fake-mcp-servers.json`, only under an explicit
 //!   `CLAUDE_CONFIG_DIR`. Per server: the name, the scope, the project, the transport, the
@@ -12,7 +11,7 @@
 //! - The servers join the MCP set (`chat/mcp.rs`): chats, `mcp list` and `mcp login` know them.
 //! - The log holds names, flags and counts only.
 //!
-//! Every printed text is the fake's unless a page is named (V2 records 2.1.330's own).
+//! Every printed text is the fake's unless a page is named (2.1.330's own are unrecorded).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

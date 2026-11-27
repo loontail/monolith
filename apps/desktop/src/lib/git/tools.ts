@@ -1,5 +1,5 @@
-// What each tool of a checkout would do, whether there is something for it, and why it cannot
-// (docs/design/redesign/git.md 2.5). The toolbar, the panel, the menus and Search ask the same.
+// What each tool of a checkout would do, whether there is something for it, and why it cannot.
+// The toolbar, the panel, the menus and Search ask the same.
 
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type { RefsView, RepoDetail } from './api';

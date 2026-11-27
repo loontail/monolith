@@ -1,5 +1,5 @@
-// What the scenes of scripts/ui/<area>.mjs share (scripts/ui-snapshot.mjs runs them;
-// docs/design/redesign/shell.md 5.8). An area's file exports `scenes`:
+// What the scenes of scripts/ui/<area>.mjs share (scripts/ui-snapshot.mjs runs them).
+// An area's file exports `scenes`:
 //
 //   export const scenes = {
 //     name: async (page, tools) => {},                    the running app, as it is
@@ -99,7 +99,7 @@ export const openLink = async (page) => {
 
 /**
  * A double-click on a button that leads to "Change your own setup?" must stop at that question,
- * as one gesture, with a slower click in the same place and with Enter held afterwards (D5).
+ * as one gesture, with a slower click in the same place and with Enter held afterwards.
  * `asks` is the dialog at the question. Throws otherwise.
  */
 export const expectQuestionStays = async (page, button, asks) => {
@@ -177,7 +177,7 @@ export const openFiles = async (page) => {
 
 /** New chat's message box, found by its label. */
 export const homeBox = (page) => page.locator('textarea[aria-label="Task"]');
-/** The chat's message box (chat.md 2.9). */
+/** The chat's message box. */
 export const chatBox = (page) => page.locator('textarea[aria-label="Message"]');
 export const typeInComposer = async (page, text) => {
   await chatBox(page).click();
@@ -260,7 +260,7 @@ export const longestFrame = async (page, run, ms = 1000) => {
   await pause(page, ms);
   return page.evaluate(() => Math.max(...window.__frames.slice(1)));
 };
-/** Scrolls the windowed conversation up from its end until `locator` is rendered (W3-06b). */
+/** Scrolls the windowed conversation up from its end until `locator` is rendered. */
 export const findInChat = async (page, locator) => {
   for (const at of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0]) {
     if ((await locator.count()) > 0) break;
@@ -413,7 +413,7 @@ export const openLiveChat = async (page, worktree) => {
   throw new Error(`no chat ${worktree ? 'in' : 'outside'} a worktree`);
 };
 /**
- * W4-04: a chat of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then the Changes
+ * A chat of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then the Changes
  * panel's repositories. Nothing is typed or sent.
  */
 export const openGitPanel = async (page) => {
@@ -457,7 +457,7 @@ export const redactUser = async (page) => {
         el.setAttribute(name, swap(el.getAttribute(name) ?? ''));
   }, name);
 };
-/** W4-10: the scratch project's file in the editor, from the Files panel. */
+/** The scratch project's file in the editor, from the Files panel. */
 export const openEditorFile = async (page, path) => {
   await openLatestChat(page);
   await openPanel(page, 'files');

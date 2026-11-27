@@ -1,4 +1,4 @@
-//! File operations (W3-14; ide §4.3): New File, New Folder, Rename and move inside one
+//! File operations: New File, New Folder, Rename and move inside one
 //! root, Duplicate, and Delete to the Recycle Bin. Each holds its chains as the write path
 //! does (`write.rs`: no link is followed, the root's own folders included), refuses
 //! protected and view-only names on both ends, and refuses to move or remove a folder that

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Compare (files-editor.md 2.8): the disk on the left, read-only, and the text on the right, to
+  // Compare: the disk on the left, read-only, and the text on the right, to
   // edit, side by side with `@codemirror/merge`. The arrows take a piece from the disk. Back and Keep
   // mine put the right side into the text as one undoable edit; nothing is written before Keep mine.
   import { syntaxHighlighting } from '@codemirror/language';
@@ -20,7 +20,7 @@
   const t = i18n.t;
   let host: HTMLDivElement | undefined = $state();
 
-  // The diff's colours (design-system.md 2.3): the disk's side is what goes, the text's what comes;
+  // The diff's colours: the disk's side is what goes, the text's what comes;
   // the changed words stronger. The text keeps the editor's colours on both, except on the changed
   // words: there the strong tint lies over the line's, and only the text colour keeps 4.5:1.
   const theme = EditorView.theme({

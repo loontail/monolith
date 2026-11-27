@@ -1,4 +1,4 @@
-// Where a repository's pages open (docs/design/redesign/git.md 6.13).
+// Where a repository's pages open.
 
 import { describe, expect, it } from 'vitest';
 import { pageOnHost } from './urls';

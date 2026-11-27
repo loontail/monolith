@@ -1,5 +1,5 @@
-// Where the keyboard goes after Search, a row of the side bar or a key opened something
-// (docs/design/redesign/shell.md 2.9): into the tab it opened, once that shows and no dialog is
+// Where the keyboard goes after Search, a row of the side bar or a key opened something:
+// into the tab it opened, once that shows and no dialog is
 // over it.
 
 import { tick } from 'svelte';

@@ -1,5 +1,5 @@
-//! Making, copying and removing skills from Settings, Tools (docs/design/redesign/context-tools.md
-//! 2.8, 6.10), in the account's settings folder or a project's `.claude`:
+//! Making, copying and removing skills from Settings, Tools, in the account's settings folder or a
+//! project's `.claude`:
 //!
 //! - **Create** writes `skills\<name>\SKILL.md`: a frontmatter with the name and the description, and
 //!   one heading. Nothing that is there is replaced.

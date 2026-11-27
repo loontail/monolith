@@ -1,23 +1,23 @@
-// What a chat's CLI is doing besides the conversation, a sub-store of the session store
-// (W2-00b): API retries shown on the Working row, the runtime's warning codes of this run,
-// its background work (docs/design/activity.md), and what the conversation's live region
-// announces (CU-22: a finished turn, a card that asks; live events only, never a replay).
+// What a chat's CLI is doing besides the conversation, a sub-store of the session store:
+// API retries shown on the Working row, the runtime's warning codes of this run,
+// its background work, and what the conversation's live region
+// announces (a finished turn, a card that asks; live events only, never a replay).
 //
-// Background work (W2-10): every task the chat's CLI reported (by task id: shells, agents,
+// Background work: every task the chat's CLI reported (by task id: shells, agents,
 // workflows, monitors, with their run, parent, usage and end), the CLI's live set (what runs
-// comes from it, never from start and end pairs, brief §8.5), the pending wakeups and crons,
+// comes from it, never from start and end pairs), the pending wakeups and crons,
 // the CLI's own session state and the last "held open" note. What an agent was asked, its
 // model, its answer, why it failed and whether it waits out an API error are kept with its
 // task, and what its responses used per call (`agentUsage`, stored, so a reload keeps the
 // tokens of a running agent). `agentsRunning` is the work that makes a chat not finished:
 // agents, not a dev server. Events only update what is shown.
 //
-// The Agents panel (docs/design/redesign/agents-inbox.md 2.1, 2.2; lib/agents/model.ts) reads
+// The Agents panel (lib/agents/model.ts) reads
 // it. Its controls run only on the user's click: Stop on a task, "Stop all" of the panel after
 // its dialog (`stopMany`, each task its own Stop), the output of a command while its view shows,
 // and "Cancel this schedule", which sends Claude a message as the user's own (no control request
 // cancels a cron or a wakeup). The confirm that the composer's Stop and the chat menu's Stop open
-// while background work runs writes nothing until "Stop all" (orchestration P0 gap 3; L4).
+// while background work runs writes nothing until "Stop all".
 
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -38,8 +38,8 @@ import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
 /**
- * `initialize.perTaskStopAffordance` (the runtime's `PER_TASK_STOP_AFFORDANCE`, L4): on
- * since W3-01a's visible Stop, so an interrupt spares background agents and workflows. The
+ * `initialize.perTaskStopAffordance` (the runtime's `PER_TASK_STOP_AFFORDANCE`): on
+ * since the visible Stop came, so an interrupt spares background agents and workflows. The
  * chat follows what its process's `processStarted` says; this is the value until it did.
  */
 export const PER_TASK_STOP_AFFORDANCE = true;
@@ -77,7 +77,7 @@ export interface BackgroundTask {
   ambient: boolean;
   /**
    * `running` until its task ends, then how it ended; `ended` when the CLI's live set no longer
-   * lists it and no end of it came (`stopped` is said only by a task's end, V1 F10).
+   * lists it and no end of it came (`stopped` is said only by a task's end).
    */
   status: 'running' | TaskEndStatus | 'ended';
   /** The task's summary from its end (a line while it runs, when the CLI sends one). */
@@ -125,7 +125,7 @@ export interface TaskOutputState {
   loading: boolean;
 }
 
-/** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
+/** What the chat's polite live region says; `n` makes a repeat a new message. */
 export interface Announcement {
   n: number;
   kind: 'finished' | 'card';
@@ -149,7 +149,7 @@ export class SessionActivity {
   tasks = $state.raw<ReadonlyMap<string, BackgroundTask>>(new Map());
   /** The CLI's live set: the listed task ids and how many ambient tasks it has. */
   live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
-  /** The live set's rows (their kinds give the counts, brief §8.5). */
+  /** The live set's rows (their kinds give the counts). */
   liveTasks = $state.raw<readonly LiveTask[]>([]);
   /** What the responses inside a call used, by the call; a task's are under its `toolUseId`. */
   readonly agentUsage = new SvelteMap<string, AgentUsage>();
@@ -169,7 +169,7 @@ export class SessionActivity {
   confirm = $state.raw<StopConfirm | null>(null);
   /**
    * Task ids whose Stop was clicked and whose end has not come ("Stopping…"). The CLI answers
-   * `stop_task` with `{}` for anything (V1 F10): only the task's end says that it stopped.
+   * `stop_task` with `{}` for anything: only the task's end says that it stopped.
    */
   stopping = $state.raw<readonly string[]>([]);
   /** Why a task's last Stop did not take, by task id, until its next Stop. */
@@ -189,7 +189,7 @@ export class SessionActivity {
    */
   taskTools = $state<boolean | null>(null);
 
-  /** The background tasks that still run (W2-13's list; ambient ones included). */
+  /** The background tasks that still run (ambient ones included). */
   get running(): BackgroundTask[] {
     return [...this.tasks.values()].filter((t) => t.status === 'running');
   }
@@ -281,7 +281,7 @@ export class ActivityStore implements SessionPart {
 
   onEvent(session: LiveSession, event: ChatEvent): void {
     const activity = session.parts.activity;
-    // Live news only: a replay rebuilds the view, it is not news (CU-22).
+    // Live news only: a replay rebuilds the view, it is not news.
     if (!session.replaying && (event.type === 'turnCompleted' || event.type === 'cardOpened'))
       activity.announcement = {
         n: (activity.announcement?.n ?? 0) + 1,
@@ -489,7 +489,7 @@ export class ActivityStore implements SessionPart {
     const activity = session.parts.activity;
     const tasks = activity.backgroundRunning;
     if (action === 'interrupt') {
-      // With `perTaskStopAffordance` the interrupt spares them: nothing to confirm (L4).
+      // With `perTaskStopAffordance` the interrupt spares them: nothing to confirm.
       if (activity.perTaskStop || tasks.length === 0) return null;
       return { action, tasks, jobs: [], watchers: 0, busy: false };
     }
@@ -608,7 +608,7 @@ export class ActivityStore implements SessionPart {
 
   /**
    * Reads a command's output for its view: `visible: false` for the click that opened it (the
-   * passive tail where it can be), `visible: true` while the view shows (ADR 0009's `ViewOpen`
+   * passive tail where it can be), `visible: true` while the view shows (the `ViewOpen`
    * grant; the runtime keeps the rate). A read asked again too soon keeps the last one.
    */
   async readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
@@ -678,7 +678,7 @@ export class ActivityStore implements SessionPart {
     return true;
   }
 
-  /** Take back a queued message on the click (W3-08's control). */
+  /** Take back a queued message on the click. */
   cancelQueued(id: SessionId, itemId: string) {
     return this.#rt('cancelQueued', (rt) => rt.sessions.cancelQueued(id, itemId));
   }

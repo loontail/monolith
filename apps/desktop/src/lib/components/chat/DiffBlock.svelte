@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A change of one file (docs/design/redesign/chat.md 2.8): its name, which opens it at the first
+  // A change of one file: its name, which opens it at the first
   // changed line, the lines it gained and lost, the rows. A finished edit is the CLI's own patch with
   // the file's line numbers; a proposed one is built from the request's strings alone, with unchanged
   // stretches folded. An edit too big to compare here is shown plain until a worker has compared it.

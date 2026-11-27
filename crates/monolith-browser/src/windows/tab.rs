@@ -29,7 +29,7 @@ pub fn too_old(e: &windows::core::Error) -> EngineError {
     EngineError::Os(format!("a guard cannot be armed (0x{:08X})", e.code().0))
 }
 
-/// The settings every tab gets before anything loads (browser.md §2.2, spike-s8 1.5).
+/// The settings every tab gets before anything loads.
 pub fn configure(
     controller: &ICoreWebView2Controller,
     core: &ICoreWebView2,

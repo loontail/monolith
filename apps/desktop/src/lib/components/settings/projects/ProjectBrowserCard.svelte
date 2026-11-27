@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The browser profile a project's new tabs open as (docs/design/redesign/browser.md 0.1, plan R27):
+  // The browser profile a project's new tabs open as:
   // "Last used", or one of the browser profiles. Browser profiles are a kind of their own: nothing here
   // knows Git profiles or AI accounts. The choice is the user's pick in this menu.
   import { untrack } from 'svelte';

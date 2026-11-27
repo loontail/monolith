@@ -1,4 +1,4 @@
-// The order of the results (files-editor.md 2.2): by path, folders before the files beside them, case
+// The order of the results: by path, folders before the files beside them, case
 // aside. The core's threads find files in any order and send them in batches; a batch is sorted
 // (it is small) and merged into the list in one pass, so a long list never sorts again.
 

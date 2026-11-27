@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A label over its control, for stacked forms (design-system.md 2.10). The control takes the id and
+  // A label over its control, for stacked forms. The control takes the id and
   // the description it is handed: `{#snippet children({ id, describedby, invalid })}<Input {id}
   // aria-describedby={describedby} {invalid} …/>{/snippet}`.
   import { cn } from '$lib/utils';

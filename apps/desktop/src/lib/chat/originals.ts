@@ -1,4 +1,4 @@
-// The original of a stored image (W3-06b): the chat's attachments root, served read-only by
+// The original of a stored image: the chat's attachments root, served read-only by
 // `monolith-fs` (`<attachments>\<hash>`, its type sniffed from the bytes). The lightbox shows
 // it at full size; when it is not kept (only the thumbnail is), the thumbnail shows instead.
 

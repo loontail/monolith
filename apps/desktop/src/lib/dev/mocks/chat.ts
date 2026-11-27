@@ -540,7 +540,7 @@ export const chat: MockArea = {
           status: { state: 'starting' },
           minutesAgo: 0,
           ...(worktreeId ? { worktreeId } : {}),
-          // A hand-off names its source only (accounts-settings.md 6.7).
+          // A hand-off names its source only.
           ...(source
             ? {
                 fork: {
@@ -641,7 +641,7 @@ export const chat: MockArea = {
           return new Promise(() => {});
         const replay = s.events.filter((e) => e.seq > afterSeq);
         onEvents(replay);
-        // The end of the replay, as the runtime marks it (chat-structured.md 4).
+        // The end of the replay, as the runtime marks it.
         onEvents([
           {
             seq: 0,

@@ -1,4 +1,4 @@
-// How the controls behave: what a press, a key and a refusal do (design-system.md 2.10, 5.12). The
+// How the controls behave: what a press, a key and a refusal do. The
 // walk with a real keyboard through the gallery is scripts/ui/design.mjs.
 
 import { createRawSnippet, flushSync, mount, tick, unmount, type Component } from 'svelte';
@@ -563,7 +563,7 @@ describe('a select', () => {
   });
 
   it('has the edge of a field, and writes its choice in 400', () => {
-    // It stands among fields (C9): an outline button's 1.7:1 edge would not match theirs.
+    // It stands among fields: an outline button's 1.7:1 edge would not match theirs.
     const button = one(show(Select, { label: 'Keep for', items: CHOICES, value: 'b' }), 'button');
     expect(button.classList).toContain('border-edge');
     expect(button.classList).toContain('font-normal');

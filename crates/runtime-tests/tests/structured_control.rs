@@ -51,7 +51,7 @@ async fn interrupt_ends_the_turn_and_keeps_the_process() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn model_and_mode_changes_use_control_requests_while_running() {
-    // The chat stops before its first message and is sent to later (BT-07).
+    // The chat stops before its first message and is sent to later.
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
@@ -142,7 +142,7 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     chat.terminate().await.unwrap();
 }
 
-/// F8 (V1, a2-haiku45-modes): where the model has no Ultracode the request succeeds and stays
+/// Where the model has no Ultracode the request succeeds and stays
 /// off; the readback of the same click says so, and a model change reads it again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn ultracode_on_a_model_without_it_is_reported_unavailable() {
@@ -215,7 +215,7 @@ async fn auto_mode_runs_where_the_model_has_it_and_is_refused_elsewhere() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(rec.seen[from..].iter().all(|e| e.kind != EventKind::InteractionOpened));
     assert_eq!(h.log_events("auto_approved").len(), 1);
-    // A model without Auto: the CLI drops to Manual, and Auto is refused by its code (F15).
+    // A model without Auto: the CLI drops to Manual, and Auto is refused by its code.
     chat.set_model(Some("claude-haiku-4-5-20251001".into())).await.unwrap();
     rec.wait("manual", |e| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == "default").await;
     let err = chat.set_permission_mode("auto").await.unwrap_err();
@@ -294,8 +294,8 @@ async fn an_offered_request_is_written_and_a_cli_error_reply_is_a_refusal() {
 use monolith_core::SendOutcome;
 
 // ---------------------------------------------------------------------------------------
-// W2-04: Default while running (E4), changes during a launch (BT-04), the queue and Stop
-// (BT-09), gating before the first init, the thinking display (E1)
+// Default while running, changes during a launch, the queue and Stop, gating before the
+// first init, the thinking display
 // ---------------------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -319,15 +319,15 @@ async fn default_while_running_resets_the_model_and_a_resume_names_it() {
     let from = rec.mark();
     chat.stop().await.unwrap();
     rec.next_kind(from, EventKind::ProcessExited).await;
-    // A resume restores the transcript's model: Default is named (P21).
+    // A resume restores the transcript's model: Default is named.
     let from = rec.mark();
     chat.send(text("again")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     let starts = h.chat_starts();
     assert_eq!(argv_after(starts.last().unwrap(), "--model").as_deref(), Some("default"));
     assert!(argv_after(&starts[0], "--model").is_none(), "a new conversation needs no flag for it");
-    // E1: with the setting on, every launch passes the thinking display flag (V1 verified
-    // it), and none with the setting off.
+    // With the setting on, every launch passes the thinking display flag (verified on the
+    // real CLI), and none with the setting off.
     for start in &starts {
         assert_eq!(argv_after(start, "--thinking-display").as_deref(), Some("summarized"), "{start}");
     }
@@ -398,7 +398,7 @@ async fn a_queued_message_keeps_the_chat_working_and_stop_drops_it() {
     let end = rec.seen.iter().position(|e| e.seq == second.seq && e.kind == EventKind::TurnCompleted).unwrap();
     let idle = rec.seen[at..end].iter().find(|e| state(e, "idle"));
     assert!(idle.is_none(), "working until the count is 0 (BT-09): {idle:?}");
-    // E5: Claude reads it when its lifecycle says `started`, and only then.
+    // Claude reads it when its lifecycle says `started`, and only then.
     let prompt = rec.seen.iter().find(|e| e.kind == EventKind::UserPrompt && e.payload["queued"] == true).unwrap();
     let started: Vec<&monolith_core::Event> = rec.seen.iter().filter(|e| is_other(e, "messagesStarted")).collect();
     assert_eq!(started.len(), 1, "only a message that was queued");
@@ -479,14 +479,14 @@ async fn an_answer_names_its_call_and_an_approved_call_is_timed_from_the_answer(
     let from = rec.mark();
     chat.send(text("perm please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
-    // The user takes a while to decide: that time is not the tool's (P28).
+    // The user takes a while to decide: that time is not the tool's.
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     chat.answer(request_id(&opened), pick("allow-once")).await.unwrap();
     let finished = rec.next_kind(from, EventKind::ToolCallFinished).await;
     let ms = finished.payload["durationMs"].as_i64().unwrap();
     assert!(ms < 1000, "timed from the answer: {ms} ms");
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    // P24: the answer carries `toolUseID` and how the user decided.
+    // The answer carries `toolUseID` and how the user decided.
     let answer = h.log_events("permission_answer").pop().unwrap();
     assert_eq!(answer["names_call"], true);
     assert_eq!(answer["classification"], "user_temporary");

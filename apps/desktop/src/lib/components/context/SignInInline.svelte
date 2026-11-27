@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A server's sign-in, in its detail (context-tools.md 2.2): Claude Code's own `claude mcp login`,
+  // A server's sign-in, in its detail: Claude Code's own `claude mcp login`,
   // started by the row's Sign in click. The CLI opens the browser and keeps what it gets; Monolith
   // never sees it. "In a console" runs the same sign-in in a console the user drives; Esc and its
   // Cancel end it there, and once the CLI ended the focus goes to Close. When it ends with 0 the

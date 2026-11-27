@@ -1,4 +1,4 @@
-//! The guard against the hostile corpus (roadmap W3-06a acceptance; ide §5.2): junctions,
+//! The guard against the hostile corpus: junctions,
 //! symbolic links, hard links to credential files, 8.3 aliases, alternate data streams,
 //! device names, UNC paths, long paths, mixed case, traversal, the data root, config folders.
 //! Every denied case is tried through every read the service offers.

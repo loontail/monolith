@@ -1,4 +1,4 @@
-// Settings, Tools as state (docs/design/redesign/context-tools.md 2.7, 2.8, 6.10): a switch on the
+// Settings, Tools as state: a switch on the
 // click alone, put back with "Try again" when it failed; the user's own setup asked once per run; the
 // trust dialog and the change after it; Remove; a plugin's declared command asked twice; Add's kinds.
 

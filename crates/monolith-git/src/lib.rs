@@ -1,5 +1,4 @@
-//! monolith-git: the user's own `git.exe` (ADR 0028; docs/design/redesign/git.md;
-//! docs/design/worktrees.md for the worktrees Monolith makes for chats).
+//! monolith-git: the user's own `git.exe`.
 //!
 //! **Running git.**
 //! - [`locate`] finds `git.exe` once, as an absolute path: the first `git.exe` in the
@@ -28,7 +27,7 @@
 //! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
 //!   a walk with no git process; [`remote_url`]: addresses, pure.
 //!
-//! **Operations** (docs/design/redesign/git.md 6.4, 6.7). Each is one or a few git commands that
+//! **Operations.** Each is one or a few git commands that
 //! change nothing when they refuse.
 //! - [`index`] (stage, unstage, restore), [`patch`] (lines), [`commit`], [`branch`] (and tags),
 //!   [`sequence`] (merge, rebase, cherry-pick, revert, reset, conflicts), [`stash`], [`remotes`],
@@ -36,7 +35,7 @@
 //! - [`snapshot`] keeps files as they are before something replaces them; [`undo`] takes
 //!   operations back.
 //!
-//! **Identity** (docs/design/redesign/git-profiles.md; ADR 0029).
+//! **Identity.**
 //! - [`keys`]: what a Git profile writes into a repository's own settings, pure;
 //!   [`settings_file`] writes it there and takes it out again, byte for byte.
 //! - [`identity`]: what the app's own runs get, whatever those settings say; [`risky`]: what the

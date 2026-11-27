@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The window (docs/design/redesign/shell.md 2.1; ADR 0030): the title bar with the one tab strip,
+  // The window: the title bar with the one tab strip,
   // then the side bar and the content: the centre with the active tab, the terminal panel under it,
   // and the right panel beside both, which floats over them under 1100 px.
   import { onMount, untrack } from 'svelte';
@@ -102,7 +102,7 @@
   });
 
   // Settings that could not be read are read once the core answers again (after a load, or a "Try
-  // again"), and the keys with them (accounts-settings.md 5.1).
+  // again"), and the keys with them.
   $effect(() => {
     if (!app.loaded || app.loading || app.unreachable || !settings.loaded || settings.known) return;
     untrack(() => {
@@ -133,8 +133,8 @@
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
-    // A page, its bar and its tab keep their own keys (shell.md 2.14); beside a chat only those that
-    // came from the page or are typed in its column (browser.md 2.12).
+    // A page, its bar and its tab keep their own keys; beside a chat only those that
+    // came from the page or are typed in its column.
     const fromPage = browser.pageKeys.has(event);
     if (
       layout.active.kind === 'browser' &&

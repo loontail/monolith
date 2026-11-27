@@ -1,5 +1,5 @@
 //! The session transcript, `<config>/projects/<sanitized cwd>/<session-id>.jsonl`. The
-//! real format is internal and changes between versions (brief A.11); these lines only
+//! real format is internal and changes between versions; these lines only
 //! resemble it: `type` user/assistant, `message`, `uuid`, `parentUuid`, `sessionId`,
 //! `timestamp`, `cwd`, `version`.
 

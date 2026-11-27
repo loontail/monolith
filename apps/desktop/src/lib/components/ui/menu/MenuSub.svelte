@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A row that opens a menu of its own beside it (design-system.md 2.10, the chevron of a next step):
+  // A row that opens a menu of its own beside it (the chevron of a next step):
   // `Menu.SubTrigger` is its row, `Menu.SubContent` the menu. Only menus of actions have them.
   import { DropdownMenu } from 'bits-ui';
   import type { Snippet } from 'svelte';

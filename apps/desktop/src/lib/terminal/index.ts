@@ -1,4 +1,4 @@
-// The terminal panel's instance (W3-15), wired to the shell port, the open chat's folder
+// The terminal panel's instance, wired to the shell port, the open chat's folder
 // and the default-shell setting, and the setups of new worktrees. The sign-in console uses
 // ./controller.ts directly.
 
@@ -18,7 +18,7 @@ export const shellPanel = new ShellPanelStore({
   typing: () => ui.terminalFocused,
 });
 
-// A new worktree's setup opens here once its first chat started (git-profiles.md 6.16).
+// A new worktree's setup opens here once its first chat started.
 worktrees.onSetup((worktreeId, projectId) => {
   const project = app.project(projectId)?.name ?? projectId;
   void openSetup(shellPanel, worktreeId, i18n.t('shell.terminal.setup', { project }));

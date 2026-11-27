@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A tab's place for its viewer frame (W4-01): it takes the tab's frame from the pool and
+  // A tab's place for its viewer frame: it takes the tab's frame from the pool and
   // tells the host where to show it. The frame itself lives in ViewerFrames.svelte, so it
   // survives the tab being hidden. `onlease` hands the lease to the viewer, which talks to
   // the frame through it.

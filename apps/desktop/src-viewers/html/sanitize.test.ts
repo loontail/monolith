@@ -1,4 +1,4 @@
-// The static HTML view's preparation (W4-01; ide I8): hostile pages lose every script and
+// The static HTML view's preparation: hostile pages lose every script and
 // remote address before anything loads; the root's own resources come in as data: addresses.
 // linkedom parses here; the live probe (scripts/frame-probe.mjs) checks the real WebView2.
 

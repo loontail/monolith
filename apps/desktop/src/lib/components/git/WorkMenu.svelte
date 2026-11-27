@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of the uncommitted changes (docs/design/redesign/git.md 2.11).
+  // The menu of the uncommitted changes.
   import { ContextMenu } from '$lib/components/ui';
   import { gitDialogs } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';

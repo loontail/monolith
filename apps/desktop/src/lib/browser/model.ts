@@ -1,4 +1,4 @@
-// The browser pane's data model (W4-08b; docs/design/browser.md "UI"): what a tab shows of its
+// The browser pane's data model: what a tab shows of its
 // page, as pure functions over the engine's reports. Everything a page says (titles, dialog
 // texts, file names) is shown as the page's words, never as Monolith's.
 
@@ -77,7 +77,7 @@ export function hostOf(address: string): string {
 }
 
 /**
- * The address as the bar shows it at rest (browser.md 2.2): the site (with its port) stands out, the
+ * The address as the bar shows it at rest: the site (with its port) stands out, the
  * rest is faint. `https://` and, for this computer, `http://` are not shown; another site without
  * encryption keeps its `http://`, which the bar marks.
  */
@@ -107,7 +107,7 @@ export function fileParts(path: string): { dir: string; name: string } {
   return { dir: slashes.slice(0, at + 1), name: slashes.slice(at + 1) };
 }
 
-/** What the mark before the address says of the page that is there (browser.md 2.2). */
+/** What the mark before the address says of the page that is there. */
 export type SiteState = 'https' | 'http' | 'certificate' | 'loopback' | 'file' | 'none';
 
 /**
@@ -494,7 +494,7 @@ export function sizeDone(received: number, total: number): string {
 }
 
 /**
- * Whether the pane's own keys act on an event (browser.md 2.12): one that came from a page, or one
+ * Whether the pane's own keys act on an event: one that came from a page, or one
  * typed in the browser's view, or any while the page stands alone. Beside a chat the chat's column
  * keeps its keys.
  */
@@ -505,7 +505,7 @@ export function paneHasKeys(beside: boolean, fromPage: boolean): boolean {
 }
 
 /**
- * Whether an Esc of the app's own stops the loading page of the view `id` (browser.md 2.12): the
+ * Whether an Esc of the app's own stops the loading page of the view `id`: the
  * focus is in that view, or nowhere, as after going from the address. An Esc on a control elsewhere,
  * the side bar's or the tabs', is that control's.
  */

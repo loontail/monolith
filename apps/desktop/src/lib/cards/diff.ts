@@ -1,8 +1,8 @@
-// Line diffs for edit-like permission cards (brief 8.4: "a proposed edit shown as a diff
-// built from the full tool_input"). Only the strings in the request are compared; the file
+// Line diffs for edit-like permission cards (a proposed edit shown as a diff
+// built from the full tool_input). Only the strings in the request are compared; the file
 // on disk is never read. Everything is rendered as text.
 //
-// The main thread never runs a big comparison (CU-21): above MAX_SYNC_CELLS line pairs an
+// The main thread never runs a big comparison: above MAX_SYNC_CELLS line pairs an
 // interactive view gets a plain line diff (old lines out, new lines in) at once, and the
 // longest common subsequence, up to MAX_DIFF_CELLS, is computed in a worker
 // (lib/diff/worker.ts) that refines the view when it is done. Views show DIFF_ROW_CAP rows

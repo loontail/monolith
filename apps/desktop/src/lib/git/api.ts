@@ -1,4 +1,4 @@
-// The UI's way to git (docs/design/redesign/git.md 6.15): the generated bindings behind a
+// The UI's way to git: the generated bindings behind a
 // swappable target, so tests and the dev mocks can stand in. Every command takes a repository
 // id the core handed out; nothing here names a folder for the core to open. What a click starts
 // (`gitOp` and its neighbours) is called from event handlers only.

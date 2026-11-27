@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The model chip and its menu (docs/design/redesign/chat.md 2.10): one row per model of the
+  // The model chip and its menu: one row per model of the
   // account's catalog with the catalog's own description, the account's default marked "Default".
   // The catalog is the CLI's (`initialize.models`), never a fixed list. A pick on its way shows a
   // spinner on the chip; a refused one leaves the chip on what runs.

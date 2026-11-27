@@ -1,5 +1,5 @@
-//! The CLI's own commands behind Settings, Tools (docs/design/redesign/context-tools.md 2.7, 2.8,
-//! 6.10; D5): the plugin lists of Add, Plugin, a change's plan and its run, a plugin's options, and
+//! The CLI's own commands behind Settings, Tools:
+//! the plugin lists of Add, Plugin, a change's plan and its run, a plugin's options, and
 //! "Check" of the MCP servers. The rows and switches are `tools.rs`.
 //!
 //! - `library_preview` says exactly what a click would run (no process).
@@ -120,7 +120,7 @@ pub async fn library_lists(
     Ok(extcli::lists(raw, &auto, monolith_adapter_claude::session::now()))
 }
 
-/// Exactly what a click on `action` will run, and where (no process; D5).
+/// Exactly what a click on `action` will run, and where (no process).
 #[tauri::command]
 #[specta::specta]
 pub async fn library_preview(
@@ -242,7 +242,7 @@ pub async fn library_options_save(
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct McpProbeView {
-    /// `McpServerView` rows (docs/design/extensions.md), never a server's `config`.
+    /// `McpServerView` rows, never a server's `config`.
     pub servers: Vec<Value>,
     /// Some servers were still connecting when the probe ended.
     pub pending: bool,
@@ -281,7 +281,7 @@ mod tests {
         LibraryAction::Install { id: "f@m".into(), scope, accept_sha256: None }
     }
 
-    /// D5 and research §4.6 rule 5: a project install only with the explicit share.
+    /// A project install only with the explicit share.
     #[test]
     fn a_project_install_needs_the_explicit_share() {
         let e = check_share(&install(LibraryScope::Project), false).unwrap_err();

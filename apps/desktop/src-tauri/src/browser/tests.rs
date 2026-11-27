@@ -453,7 +453,7 @@ fn data_is_kept_only_when_the_user_said_so() {
     state.shutdown();
 }
 
-/// The tray (ADR 0027): the pages are off while the window is minimized or hidden, and on again only
+/// The tray: the pages are off while the window is minimized or hidden, and on again only
 /// when it is neither.
 #[test]
 fn the_pages_are_off_while_the_window_is_minimized_or_in_the_tray() {
@@ -1348,7 +1348,7 @@ fn the_apps_ports_are_the_bridge_and_the_dev_server() {
     assert!(app_ports(None, None).is_empty());
 }
 
-/// C8: the managed keys reach the URL policy; a setting of the user's own does not.
+/// Hard constraint 8: the managed keys reach the URL policy; a setting of the user's own does not.
 #[test]
 fn managed_keys_are_mirrored() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1376,7 +1376,7 @@ fn managed_keys_are_mirrored() {
         read(r#"{ "browserExternalPageTools": "disabled" }"#),
         ManagedBrowser { block_external: false, external_tools_off: true }
     );
-    // JSON true only (policy.md).
+    // JSON true only.
     assert_eq!(read(r#"{ "disableBrowserExternalNavigation": "true" }"#), ManagedBrowser::default());
 
     let shared = SharedPolicy::default();
@@ -1513,7 +1513,7 @@ fn the_chords_follow_the_user_and_the_pane_keeps_its_own() {
     assert!(state.chords.contains(&f9) && !state.chords.contains(&ctrl(letter('M'))));
 }
 
-/// The pane's own keys (docs/design/redesign/browser.md 2.12), with the main keys and the numeric
+/// The pane's own keys, with the main keys and the numeric
 /// ones.
 #[test]
 fn the_pane_has_its_own_chords() {
@@ -1600,7 +1600,7 @@ fn settings_reach_the_engine() {
     let store = store();
     let engine = Arc::new(Counting::default());
     let state = plain_state(&paths(tmp.path()), Arc::clone(&store), guard(&[], &[]));
-    // D4, C12, L14: SmartScreen off, no search engine before the user picks one; the runtime's
+    // Hard constraint 12: SmartScreen off, no search engine before the user picks one; the runtime's
     // component downloads on (the lead's default).
     let defaults = BrowserSettings { smart_screen: false, component_updates: true, search: SearchEngine::Ask };
     assert_eq!((state.settings(), BrowserSettings::default()), (defaults.clone(), defaults));
@@ -2159,7 +2159,7 @@ fn every_environment_goes_through_the_guard() {
     assert!(engine < open.find(".open_tab(").unwrap());
 }
 
-/// C12: the app makes one environment, the main window's, and the engine crate one kind, every
+/// Hard constraint 12: the app makes one environment, the main window's, and the engine crate one kind, every
 /// identity's. Each is made from the options of one function, and that function says that crash
 /// reports are the app's own. (What WebView2 reads from them: window.rs, `live.rs`.)
 #[test]
@@ -2202,7 +2202,7 @@ fn the_main_environment_and_every_identitys_have_the_crash_switch() {
 }
 
 /// A click is made in the command that bears its name, and nowhere else: nothing that is not
-/// the user's click in the window can answer a page, change a choice or delete data (C11).
+/// the user's click in the window can answer a page, change a choice or delete data (hard constraint 11).
 #[test]
 fn clicks_are_made_by_their_own_commands() {
     let mut all = Vec::new();
@@ -2258,7 +2258,7 @@ fn logs_carry_no_addresses() {
     assert!(seen > 10, "{seen}");
 }
 
-/// Plan R27: browser profiles, Git profiles and AI accounts are three kinds of their own. Neither the
+/// Browser profiles, Git profiles and AI accounts are three kinds of their own. Neither the
 /// pane nor the engine names one of the others' stores. (What ends a profile's browser is the
 /// pane's own: `retire` is not seen outside it.)
 #[test]

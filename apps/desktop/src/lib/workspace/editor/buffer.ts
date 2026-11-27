@@ -1,4 +1,4 @@
-// An open file's text (W3-14): its CodeMirror state, the version the disk had when it was
+// An open file's text: its CodeMirror state, the version the disk had when it was
 // read or saved, and the save, reload and conflict paths. A buffer outlives its view: the
 // tab strip unmounts hidden tabs, and the state (undo history included) waits here until
 // the tab shows again.
@@ -9,8 +9,8 @@
 // - Disk changes (the watcher): a clean buffer reloads by diff (`reload.ts`) with the
 //   changed lines lit for a moment; a dirty one keeps its text and raises the strip (Keep mine,
 //   Use the disk version, Compare). Keep mine is a version-checked write, only on the click.
-// - Drafts (FE-3, drafts.svelte.ts): last time's edits come back over the file as it is now
-//   (strip 5), or as a conflict when it changed in between. A guarded file is written only by
+// - Drafts (drafts.svelte.ts): last time's edits come back over the file as it is now
+//   (the `restored` strip), or as a conflict when it changed in between. A guarded file is written only by
 //   the user's own save (`byUser`).
 // - An unsaved new file has no file: the user's save asks the system's save dialog for a place
 //   in its project (`ws_save_as`), and the tab becomes that file's.
@@ -442,7 +442,7 @@ export class Buffer implements BufferHandle {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // Format on save, where it is on (W4-10): the user's own Ctrl+S and Save All, and the save when
+    // Format on save, where it is on: the user's own Ctrl+S and Save All, and the save when
     // the focus leaves the file. What fails there costs the formatting, never the save.
     if (options.format)
       for (const service of BUFFER_SERVICES)

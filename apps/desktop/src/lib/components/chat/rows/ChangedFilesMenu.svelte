@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Changed files" of a turn (chat.md 2.6): one file opens its tab in Diff against the last commit,
+  // "Changed files" of a turn: one file opens its tab in Diff against the last commit,
   // several are a list that opens each the same way. Where git shows no change of a file (no
   // repository, committed since) it opens in Edit at the first line the turn changed (the line its
   // patch numbers, else the one that holds what it wrote). The numbers are the turn's own patches. A

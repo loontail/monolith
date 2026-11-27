@@ -1,5 +1,5 @@
-//! The browser process of an identity: tied to the app by a kill-on-close job (spike-s8 3.10: a
-//! page no window owns keeps the browser alive after the app and locks the profile), waited
+//! The browser process of an identity: tied to the app by a kill-on-close job (a page
+//! no window owns would keep the browser alive after the app and lock the profile), waited
 //! for at a stop, and its command line checked after the start.
 
 use std::ffi::OsString;

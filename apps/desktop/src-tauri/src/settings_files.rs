@@ -1,4 +1,4 @@
-//! Monolith's own edits of Claude Code's settings files (ADR 0032), around the adapter's writer
+//! Monolith's own edits of Claude Code's settings files, around the adapter's writer
 //! ([`monolith_adapter_claude::settings_edit`]): which file a page means, the checks before one, and
 //! what belongs to an edit besides the file.
 //!

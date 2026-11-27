@@ -1,5 +1,5 @@
 //! EPUB books: the metadata, the reading order with the table of contents, and one chapter as
-//! HTML for W4-01's static viewer frame. The chapter is rebuilt from its XML, so scripts,
+//! HTML for the static viewer frame. The chapter is rebuilt from its XML, so scripts,
 //! frames, forms, handlers, refreshes and remote addresses are gone before the frame's own
 //! three layers (its sanitizer, `sandbox=""` and its CSP) see it. Encrypted (DRM) parts are
 //! refused.

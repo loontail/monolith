@@ -500,7 +500,7 @@ fn session_references_are_checked_and_the_profile_is_fixed() -> TestResult {
     Ok(())
 }
 
-/// accounts-settings.md 6.6.1: only `move_session` changes a chat's account, in one transaction
+/// Only `move_session` changes a chat's account, in one transaction
 /// with its event, and only from the account the caller expects.
 #[test]
 fn a_move_writes_the_account_and_its_event_together() -> TestResult {
@@ -714,7 +714,7 @@ fn events_round_trip_and_page_in_order() -> TestResult {
     Ok(())
 }
 
-/// W3-12: a branch reads its parent's history up to the fork point, names the parent's last
+/// A branch reads its parent's history up to the fork point, names the parent's last
 /// seq as that point, and finds the parent's latest user message.
 #[test]
 fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
@@ -746,7 +746,7 @@ fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
     Ok(())
 }
 
-/// W3-12: the fork origin rides in the session's JSON (no column of its own); the parent
+/// The fork origin rides in the session's JSON (no column of its own); the parent
 /// column names the same parent and outlives the parent's delete.
 #[test]
 fn a_fork_origin_round_trips_and_outlives_its_parent() -> TestResult {
@@ -1090,7 +1090,7 @@ fn index_text_replaces_strips_markers_and_needs_the_event() -> TestResult {
 
 // Retention
 
-/// CT-2: a hook may run in an idle chat (a settings change, a watched file); the chat list
+/// A hook may run in an idle chat (a settings change, a watched file); the chat list
 /// neither moves the chat nor dates it by that.
 #[test]
 fn a_hook_run_is_no_activity_of_its_chat() -> TestResult {
@@ -1112,7 +1112,7 @@ fn a_hook_run_is_no_activity_of_its_chat() -> TestResult {
     Ok(())
 }
 
-/// CT-2: a chat's hook runs are trimmed to the newest ones; nothing else goes with them.
+/// A chat's hook runs are trimmed to the newest ones; nothing else goes with them.
 #[test]
 fn a_kind_is_capped_to_its_newest_events() -> TestResult {
     let store = seeded()?;
@@ -1147,7 +1147,7 @@ fn a_kind_is_capped_to_its_newest_events() -> TestResult {
     Ok(())
 }
 
-// Performance (brief 10.5 3c: search across accounts in under 200 ms over 1 000 chats)
+// Performance (search across accounts in under 200 ms over 1 000 chats)
 
 struct Lcg(u64);
 
@@ -1269,7 +1269,7 @@ fn search_over_1000_sessions_is_fast() -> TestResult {
     Ok(())
 }
 
-/// Search (shell.md 2.9): while a word is typed, also its first letters and the words that are
+/// Search: while a word is typed, also its first letters and the words that are
 /// everywhere. Run with `cargo test -p monolith-store -- --ignored --nocapture`.
 #[test]
 #[ignore = "indexes 100,000 texts"]
@@ -1297,7 +1297,7 @@ fn worktree(id: &str, project: &str, path: &str, created: i64) -> Worktree {
     }
 }
 
-/// W2-11: the worktree registry: one live worktree per folder, removed rows kept for their
+/// The worktree registry: one live worktree per folder, removed rows kept for their
 /// chats, chats found by their worktree.
 #[test]
 fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
@@ -1333,7 +1333,7 @@ fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
     Ok(())
 }
 
-// Attachment index (W2-09)
+// Attachment index
 
 fn image(session: &str, hash_seed: &str, origin: AttachmentOrigin, original: u64, at: i64) -> AttachmentRow {
     use std::fmt::Write as _;
@@ -1406,7 +1406,7 @@ fn the_attachment_index_refuses_bad_hashes_and_unknown_chats() -> TestResult {
     Ok(())
 }
 
-/// Nothing purges by age (brief 5.6 as amended): a chat's images go with the chat.
+/// Nothing purges by age: a chat's images go with the chat.
 #[test]
 fn attachments_follow_chat_deletion() -> TestResult {
     let store = seeded()?;

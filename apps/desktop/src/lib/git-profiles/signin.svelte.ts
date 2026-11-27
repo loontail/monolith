@@ -1,5 +1,5 @@
-// The Connect dialog's state (docs/design/redesign/git-profiles.md 2.2): which host, how it signs
-// in, and where a running sign-in is. One flow at a time; its events come from the core (GP-2), the
+// The Connect dialog's state: which host, how it signs
+// in, and where a running sign-in is. One flow at a time; its events come from the core, the
 // user's answers go back to it. A token typed here is handed over once and forgotten.
 
 import type {

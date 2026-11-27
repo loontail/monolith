@@ -1,10 +1,10 @@
-// The language-server manager as the UI sees it (docs/design/lsp.md). The desktop IPC implements
+// The language-server manager as the UI sees it. The desktop IPC implements
 // it; `notConnectedLsp` answers everything with `unavailable` (tests, a page outside the app); debug
 // builds can swap in the dev mocks (`useLspPort`, called only from $lib/dev).
 //
-// C12: `install` is the only call that reaches the network. The store calls it only from a click (a
-// trusted UI event, lsp/store.svelte.ts), never on load, on a timer or when a view opens. Downloads
-// run in Rust; nothing here fetches.
+// Hard constraint 12: `install` is the only call that reaches the network. The store calls it only
+// from a click (a trusted UI event, lsp/store.svelte.ts), never on load, on a timer or when a view
+// opens. Downloads run in Rust; nothing here fetches.
 
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';

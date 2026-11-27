@@ -1,5 +1,5 @@
-// What a permission rule says, as Settings, Permissions shows it (docs/design/redesign/
-// context-tools.md 2.9): a command is the command, a file its path, a page its host, a server its tool.
+// What a permission rule says, as Settings, Permissions shows it: a command is the command, a file
+// its path, a page its host, a server its tool.
 // Only forms whose meaning the words keep are read; every other rule is shown as it is written, and the
 // tooltip has that in any case. Hidden characters and line breaks show as tokens.
 

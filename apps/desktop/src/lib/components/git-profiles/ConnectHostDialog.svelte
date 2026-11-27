@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Connect a host" and "Sign in to {name}" (docs/design/redesign/git-profiles.md 2.2): the kind of
+  // "Connect a host" and "Sign in to {name}": the kind of
   // host, its address and how it signs in; then where the sign-in is, step by step, as the core says.
   // Over Settings and over the window alike (an entry of the shell's dialogs). Esc and Cancel end a
   // running sign-in first. A typed token is handed over once.

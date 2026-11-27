@@ -1,4 +1,4 @@
-//! The vendor-neutral domain model (brief 6.3). No secrets are ever part of it.
+//! The vendor-neutral domain model. No secrets are ever part of it.
 
 use std::path::PathBuf;
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ItemId, ProfileId, ProjectId, ProviderId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
 
-/// One signed-in vendor identity with its own config folder (brief 5.1).
+/// One signed-in vendor identity with its own config folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -17,13 +17,13 @@ pub struct Profile {
     /// A CSS colour such as "#4f9fd5".
     pub color: String,
     /// The vendor config folder (CLAUDE_CONFIG_DIR); `None` for the adopted default login,
-    /// which spawns with the variable unset (brief 5.1).
+    /// which spawns with the variable unset.
     pub home_dir: Option<PathBuf>,
     pub identity_pin: Option<IdentityPin>,
     pub created_at: Timestamp,
 }
 
-/// What a profile's login looked like when it was added (brief 5.3).
+/// What a profile's login looked like when it was added.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -56,7 +56,7 @@ pub struct RepoInfo {
     pub head: Option<String>,
 }
 
-/// A git worktree Monolith created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+/// A git worktree Monolith created for chats.
 /// Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -73,12 +73,12 @@ pub struct Worktree {
     /// The commit `base` named at creation: commits past the base count from it.
     pub base_commit: Option<String>,
     /// The checkout the project lives in (its git top level). Chats in the worktree may
-    /// not edit it (deny rules, BG-57).
+    /// not edit it (deny rules).
     pub main_checkout: PathBuf,
     /// The project folder relative to `main_checkout` (empty at the top level): chats run
     /// in the same place inside the worktree ([`Worktree::chat_dir`]).
     pub subdir: String,
-    /// The worktree's own port range, passed to its chats as `PORT` (BG-55).
+    /// The worktree's own port range, passed to its chats as `PORT`.
     pub ports: Option<PortRange>,
     pub created_at: Timestamp,
     /// When "Remove worktree…" removed the folder; its chats stay readable.
@@ -146,7 +146,7 @@ pub enum SessionStatus {
 }
 
 /// One vendor conversation of a Monolith session; a chat can move on to another one
-/// (brief A.9), and to another account (docs/design/redesign/accounts-settings.md 6.6).
+/// and to another account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -160,7 +160,7 @@ pub struct VendorSessionRef {
     pub profile_id: Option<ProfileId>,
 }
 
-/// Where a move to another account stands (accounts-settings.md 6.6).
+/// Where a move to another account stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -173,7 +173,7 @@ pub enum MoveState {
     Failed,
 }
 
-/// "Continue in <account>" (accounts-settings.md 6.6.1, ADR 0033): the chat goes on in another
+/// "Continue in <account>": the chat goes on in another
 /// account in place, the same row; its first launch there continues the conversation it had.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -216,14 +216,14 @@ pub struct Session {
     pub archived: bool,
     /// The fingerprint of the profile's identity pin when the chat first launched (method,
     /// organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+    /// another fingerprint is refused (`chatIdentityChanged`). `None` when
     /// the profile had no pin.
     pub started_identity: Option<String>,
-    /// Where this chat continues another one from (W3-12 "Branch chat"), or the chat a summary
+    /// Where this chat continues another one from ("Branch chat"), or the chat a summary
     /// was handed off from. `None` for every other chat. `parent_session_id` names the same
     /// parent.
     pub fork: Option<ForkOrigin>,
-    /// The accounts the chat went on in, oldest first (accounts-settings.md 6.6); the row's
+    /// The accounts the chat went on in, oldest first; the row's
     /// `profile_id` is the last one's `to`.
     #[serde(default)]
     pub moves: Vec<AccountMove>,
@@ -234,14 +234,14 @@ pub struct Session {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ForkKind {
-    /// "Branch chat": a new chat of the same account (W3-12).
+    /// "Branch chat": a new chat of the same account.
     Branch,
-    /// A new chat started with a summary of another one (accounts-settings.md 6.7): nothing of
+    /// A new chat started with a summary of another one: nothing of
     /// the parent's conversation is forked and none of its events are shown.
     HandOff,
 }
 
-/// The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). A branch's first launch
+/// The parent a chat continues from. A branch's first launch
 /// forks the parent's Claude Code conversation (`--resume <parent conversation>
 /// --fork-session --session-id <own>`), and its view shows the parent's stored events up to
 /// `fork_point_seq` by reference, never copied (the parent's retention still applies). A
@@ -301,13 +301,13 @@ impl Session {
         r.profile_id.as_ref().unwrap_or(&self.profile_id)
     }
 
-    /// The vendor conversation the session currently follows (the latest one, A.9).
+    /// The vendor conversation the session currently follows (the latest one).
     pub fn current_vendor_session(&self) -> Option<&VendorSessionRef> {
         self.vendor_sessions.last()
     }
 
     /// Records a vendor conversation the CLI reported in `profile`'s folder, keeping every
-    /// transcript path seen (amendments §A.11, BG-02: a conversation's folder moves with `/cd`
+    /// transcript path seen (a conversation's folder moves with `/cd`
     /// and the CLI's own worktree tools). A new id, or a known id with a transcript path other
     /// than the latest one recorded for it, is appended, so the latest path wins and the
     /// earlier ones stay. Returns whether anything changed. `id` must already be checked.
@@ -341,7 +341,7 @@ impl Session {
         true
     }
 
-    /// The chat goes on in `to` (accounts-settings.md 6.6.3 step 10): every conversation it had
+    /// The chat goes on in `to`: every conversation it had
     /// names the account it lives in, the one assigned in `to` follows, and the identity is
     /// `to`'s. The move is pending until the CLI takes it; its `seq` is its stored event's.
     pub fn move_account(&mut self, to: Moving) {
@@ -373,7 +373,7 @@ impl Session {
         self.profile_id = to.to;
     }
 
-    /// Takes the last move back (6.6.4): the account, identity and conversations as they were
+    /// Takes the last move back: the account, identity and conversations as they were
     /// before it. Only a pending or failed move; whether a message followed is the caller's
     /// check. Returns the move taken back.
     pub fn undo_move(&mut self) -> Option<AccountMove> {
@@ -617,7 +617,7 @@ pub struct Item {
     pub id: ItemId,
     pub turn_id: Option<TurnId>,
     pub kind: ItemKind,
-    /// Tolerant, vendor-shaped content (brief 12.3).
+    /// Tolerant, vendor-shaped content.
     pub payload: serde_json::Value,
 }
 
@@ -654,7 +654,7 @@ pub struct BackgroundTask {
     pub kind: BackgroundTaskKind,
     pub title: String,
     pub state: TaskState,
-    /// Only where the transport reports it (brief 8.5).
+    /// Only where the transport reports it.
     pub can_cancel: bool,
 }
 
@@ -666,14 +666,14 @@ pub struct Workflow {
     pub session_id: SessionId,
     pub name: String,
     pub status: String,
-    /// Only when a documented source carries them (brief 8.5).
+    /// Only when a documented source carries them.
     pub phases: Option<Vec<String>>,
     pub agent_count: u32,
     pub tokens: Option<u64>,
 }
 
 /// Token and cost counters. Cost is an API-equivalent estimate, not billed on a
-/// subscription (brief 8.6).
+/// subscription.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -723,7 +723,7 @@ pub struct AccountPlan {
     pub kind: PlanKind,
 }
 
-/// One vendor CLI install found on the machine (brief A.12).
+/// One vendor CLI install found on the machine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

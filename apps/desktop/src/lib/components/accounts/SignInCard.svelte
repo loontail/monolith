@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An account's sign-in, in Settings (docs/design/redesign/accounts-settings.md 2.5): until when, or
+  // An account's sign-in, in Settings: until when, or
   // what is the matter with it, and the way to sign in. While it signs in again, its steps stand here.
   import { signInRow } from '$lib/accounts/signin';
   import { Button, CardList, SettingRow } from '$lib/components/ui';

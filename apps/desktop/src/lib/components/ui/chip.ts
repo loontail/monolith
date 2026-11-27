@@ -1,4 +1,4 @@
-// The look of a pill of `Chips` and of a `ChipToggle` (design-system.md 2.10): 22 high, padding 2 9,
+// The look of a pill of `Chips` and of a `ChipToggle`: 22 high, padding 2 9,
 // 12/18, a full radius, an inset line; on, the selected ground, the strong line and `fg`.
 
 import { cn } from '$lib/utils';

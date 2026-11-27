@@ -1,5 +1,4 @@
-//! Finding the user's installed `claude.exe` (brief §6.5, A.12, corrected by B2 CLI-80,
-//! CLI-82, CLI-83, CLN-14; ported from scripts/lib/MonolithDev.psm1).
+//! Finding the user's installed `claude.exe` (ported from scripts/lib/MonolithDev.psm1).
 //!
 //! Candidates, in this order: `claude.exe` in each PATH entry of the user's default
 //! environment; for a PATH entry with an npm `claude.cmd` shim, the package's real
@@ -22,11 +21,11 @@ use monolith_core::{InstallCandidate, Installation};
 use crate::env::ChildEnv;
 use crate::runner::{CommandRunner, RunRequest};
 
-/// Hard version gate (brief A.12 raised to 2.1.330 by B2 CLN-14).
+/// Hard version gate.
 pub const GATE: &str = "2.1.330";
 /// A real claude.exe is a large native binary; launchers and shims are small.
 pub const MIN_EXE_BYTES: u64 = 20 * 1024 * 1024;
-/// `--version` has no side effect and exits at once (B2 CLI-104).
+/// `--version` has no side effect and exits at once.
 pub const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -73,7 +72,7 @@ impl fmt::Display for Version {
     }
 }
 
-/// Parses `claude --version` output: a line `<x.y.z> (Claude Code)` (cli-help.md).
+/// Parses `claude --version` output: a line `<x.y.z> (Claude Code)`.
 pub fn parse_version_output(stdout: &str) -> Option<Version> {
     stdout.lines().find_map(|line| Version::parse(line.trim().strip_suffix("(Claude Code)")?))
 }
@@ -86,7 +85,7 @@ pub enum CandidateSource {
     Npm,
     /// `%USERPROFILE%\.local\bin\claude.exe` (native installer).
     Native,
-    /// A WinGet package folder (does not auto-update, B2 CLI-82).
+    /// A WinGet package folder (does not auto-update).
     WinGet,
     /// The legacy local npm install under `%USERPROFILE%\.claude\local\`.
     LegacyLocal,
@@ -229,7 +228,7 @@ pub struct FileStamp {
     pub len: u64,
 }
 
-/// The file checks of A.12 / §6.5 (no process is started).
+/// The file checks (no process is started).
 pub fn check_launchable(path: &Path, roots: &SearchRoots) -> Result<FileStamp, Rejection> {
     check_launchable_with(path, roots, MIN_EXE_BYTES)
 }
@@ -275,7 +274,7 @@ pub fn check_launchable_with(path: &Path, roots: &SearchRoots, min_exe_bytes: u6
 }
 
 /// A reparse point of any kind (symbolic link, junction, mount point, cloud placeholder); the
-/// one place of the adapter's link checks outside `structured/tasks.rs` (portability.md 2).
+/// one place of the adapter's link checks outside `structured/tasks.rs`.
 #[cfg(windows)]
 pub(crate) fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;

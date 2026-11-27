@@ -1,4 +1,4 @@
-// Whether a chip's name shows less than it holds (docs/design/redesign/chat.md 2.9): a chip that gives
+// Whether a chip's name shows less than it holds: a chip that gives
 // way in a narrow row, or whose name is longer than its room, keeps the name in its tooltip.
 
 import type { Attachment } from 'svelte/attachments';

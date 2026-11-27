@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A tag at a commit (docs/design/redesign/git.md 2.9): with a message it is an annotated one.
+  // A tag at a commit: with a message it is an annotated one.
   import { Button, Dialog, Field, Input, Textarea } from '$lib/components/ui';
   import { validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';

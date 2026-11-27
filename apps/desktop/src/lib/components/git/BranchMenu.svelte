@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Finding a branch to switch to, or making one (docs/design/redesign/git.md 2.9). `pick` only chooses:
+  // Finding a branch to switch to, or making one. `pick` only chooses:
   // "Cherry-pick onto".
   import { PickList, Popover } from '$lib/components/ui';
   import { Branch, Check, Folder } from '$lib/components/ui/icons';

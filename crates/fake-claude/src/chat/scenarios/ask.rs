@@ -1,6 +1,6 @@
 //! `ask`: an AskUserQuestion call answered through `can_use_tool` (only with
 //! `--permission-prompt-tool stdio`); it needs the user's interaction, so it asks in every
-//! mode but `dontAsk` (agent-sdk permissions.md).
+//! mode but `dontAsk`.
 
 use serde_json::{Value, json};
 

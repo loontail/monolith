@@ -1,6 +1,6 @@
-// A file's outline from its Lezer syntax tree (W4-05; ide-program §1 row 9): the definitions
-// and headings of the file on screen, for quick open's `@`. No language server is involved
-// (W4-10 adds its symbols); a language without a Lezer grammar, and the plain band, have none.
+// A file's outline from its Lezer syntax tree: the definitions
+// and headings of the file on screen, for quick open's `@`. No language server is involved;
+// a language without a Lezer grammar, and the plain band, have none.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';

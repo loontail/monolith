@@ -24,7 +24,7 @@ pub struct SendAttachment {
     pub data_base64: String,
 }
 
-/// One composer message (spec §4 `session_send`).
+/// One composer message (`session_send`).
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SendMessage {
@@ -43,7 +43,7 @@ pub struct SendResult {
     /// Why it was held: "internalError".
     pub reason: Option<String>,
     /// The item id of the message's `userPrompt` event: the composer's bubble is confirmed
-    /// by it (W2-07a). `None` when nothing was written (`held`).
+    /// by it. `None` when nothing was written (`held`).
     pub item_id: Option<String>,
 }
 
@@ -105,7 +105,7 @@ pub(super) fn chat_request(
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
-        // A chat opens without the bypass opt-in (D2: never a default); a reopen restores
+        // A chat opens without the bypass opt-in (never a default); a reopen restores
         // the stored one (`open_or_reopen`).
         bypass_opt_in: false,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
@@ -134,14 +134,14 @@ pub(super) fn start_request(
 }
 
 /// Starts a new chat of `profile_id` in `project_id`, in the Monolith worktree
-/// `worktree_id` when given (W2-11: the chat's cwd is its place in the worktree): refused
+/// `worktree_id` when given (the chat's cwd is its place in the worktree): refused
 /// with `trustRequired` when the folder (the worktree's own, for a worktree chat) is not
 /// trusted (or what it runs changed), with `worktreeRemoved` / `worktreeMissing` /
 /// `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
 /// when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 /// identity check fails or a limit is reached. Events arrive on `on_events` in batches;
 /// each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
-/// with (accounts-settings.md 6.7; its own project and worktree, under the organization gate
+/// with (its own project and worktree, under the organization gate
 /// `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
 /// `handedOff` divider.
 #[tauri::command]
@@ -157,7 +157,7 @@ pub async fn session_start(
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
-    // Bypass needs the chat's own opt-in, which only an open chat can get (W3-03, D2).
+    // Bypass needs the chat's own opt-in, which only an open chat can get.
     if options.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
         return Err(CommandError::invalid("a new chat cannot start in Bypass permissions; turn it on in the chat"));
     }
@@ -201,7 +201,7 @@ pub async fn session_start(
                 parent_session_id: fork.as_ref().map(|f| f.parent.clone()),
                 created_at: ts,
                 archived: false,
-                // T10: the identity this chat starts under (the launch checks the sign-in
+                // The identity this chat starts under (the launch checks the sign-in
                 // against the same pin).
                 started_identity: super::identity::current(&profile),
                 fork,
@@ -215,7 +215,7 @@ pub async fn session_start(
     };
     let id = session.id.clone();
     let target = profile.clone();
-    // A new chat never starts with the bypass opt-in (D2: never a default).
+    // A new chat never starts with the bypass opt-in (never a default).
     let opened =
         rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
     let chat = match opened {
@@ -229,7 +229,7 @@ pub async fn session_start(
     };
     let live = register(&rt, chat, Some(on_events));
     // At the profile cap, the oldest idle chat of the same account makes room, inside this
-    // click, and the launch runs once more (automatic eviction, BT-10, L19).
+    // click, and the launch runs once more (automatic eviction).
     let by = UserAction::clicked("session_start");
     let mut launched = live.chat.launch().await;
     if is_cap(&launched)
@@ -276,10 +276,10 @@ pub(crate) async fn open_or_reopen(
             let project = db
                 .get_project(&session.project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
-            // A chat in a removed worktree can only be read (W2-11).
+            // A chat in a removed worktree can only be read.
             let worktree =
                 session.worktree_id.as_ref().map(|w| crate::worktrees::usable(&rt, &project, w)).transpose()?;
-            // The folder's trust, and the session mods' when the user trusted them (SDK-30).
+            // The folder's trust, and the session mods' when the user trusted them.
             let trusted = crate::trust::trusted_for(&rt, &project, &session);
             Ok((session, profile, project, worktree, trusted))
         })
@@ -304,7 +304,7 @@ pub(crate) async fn open_or_reopen(
     Ok(register(rt, chat, None))
 }
 
-/// One composer message (spec §4): text and attachments (images as image blocks, PDFs and
+/// One composer message: text and attachments (images as image blocks, PDFs and
 /// text files as documents). A user action only. Starts the CLI (resuming the
 /// conversation) when no process runs; while a turn runs or a card is open the CLI queues
 /// it (`queued`).
@@ -329,8 +329,8 @@ pub async fn session_send(
         let profile = live.chat.profile_id().clone();
         check_launchable_profile(&rt, &profile)?;
         let op = rt.profile_ops.begin(&profile, ProfileOp::Launch)?;
-        // W3-12: a branch that still forks its parent needs the parent quiet. A chat that moved
-        // to this account has its conversation's copy here (6.6.3), copied again when it went.
+        // A branch that still forks its parent needs the parent quiet. A chat that moved
+        // to this account has its conversation's copy here, copied again when it went.
         {
             let (rt, id) = (Arc::clone(&rt), session_id.clone());
             tauri::async_runtime::spawn_blocking(move || {
@@ -355,7 +355,7 @@ pub async fn session_send(
     rt.check_not_ending()?;
     // At the profile cap (the send had to start the CLI; nothing was written), the oldest
     // idle chat of the same account makes room inside this click and the send runs once
-    // more (automatic eviction, BT-10, L19).
+    // more (automatic eviction).
     let mut sent = live.chat.send_message(msg.clone()).await;
     if is_cap(&sent)
         && let Some(victim) = eviction_candidate(&rt, &profile, &session_id)
@@ -409,15 +409,15 @@ pub(super) fn is_cap<T>(r: &Result<T, monolith_core::CoreError>) -> bool {
     r.as_ref().err().and_then(monolith_adapter_claude::adapter::error_code) == Some("profileBusy")
 }
 
-/// The chat automatic eviction closes for a launch of `profile` the cap refused (BT-10,
-/// L19): the oldest chat of that same account that passes the shared close predicate
+/// The chat automatic eviction closes for a launch of `profile` the cap refused:
+/// the oldest chat of that same account that passes the shared close predicate
 /// (`may_close`: no turn, card, pending request, background task, watcher, wakeup or cron),
-/// never the chat that needs the room. Never a chat of another account (C5).
+/// never the chat that needs the room. Never a chat of another account (hard constraint 5).
 pub(super) fn eviction_candidate(rt: &Runtime, profile: &ProfileId, except: &SessionId) -> Option<Arc<LiveSession>> {
     idle_chats(rt, profile).into_iter().find(|c| &c.session_id != except).and_then(|c| rt.sessions.find(&c.session_id))
 }
 
-/// The profile cap refused the user's launch (`profileBusy`, BT-10): when chats of that
+/// The profile cap refused the user's launch (`profileBusy`): when chats of that
 /// same account may be closed (`may_close`), the refusal says so (`profileCap`) and the
 /// UI lists them (`profile_idle_chats`) with "Stop idle chats of <account>"; otherwise it
 /// stays `profileBusy`. Nothing closes here: only the user's click does.
@@ -467,7 +467,7 @@ fn idle_chats(rt: &Runtime, profile: &ProfileId) -> Vec<IdleChat> {
 }
 
 /// The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
-/// refusal shows them, all checked). Never chats of another account (C5).
+/// refusal shows them, all checked). Never chats of another account (hard constraint 5).
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_idle_chats(
@@ -489,12 +489,12 @@ pub struct StopIdleResult {
     pub skipped: Vec<SessionId>,
 }
 
-/// "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+/// "Stop idle chats of <account>" on the cap refusal (the user's click): closes
 /// the stdin of each checked chat of `profile_id` that still passes the close predicate
 /// (an end of input; nothing is written), all at once, and waits for them to end (the job
-/// ends what outlives the grace, F19). The UI then retries its launch once, on the same
+/// ends what outlives the grace). The UI then retries its launch once, on the same
 /// click. Approvals given in those chats are asked again when they resume (the dialog says
-/// so, L21).
+/// so).
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_stop_idle_chats(

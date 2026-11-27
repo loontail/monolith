@@ -1,4 +1,4 @@
-// The commands Search lists (docs/design/redesign/shell.md 2.9, 5.5). An area adds its own here;
+// The commands Search lists. An area adds its own here;
 // one that does not apply now is not listed. No command names or offers another account.
 
 import type { IconComponent } from '$lib/components/ui';
@@ -223,7 +223,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.quit',
     icon: LogOut,
     words: 'exit close',
-    // Closing the window may only hide it (ADR 0027); this ends the app, as the tray menu's Quit.
+    // Closing the window may only hide it; this ends the app, as the tray menu's Quit.
     run: () => void call(() => runtime().lifetime.requestQuit()),
   },
 ];

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A read-only document of a chat, by its name (`doc:<chat>:<name>`): its plan
-  // (docs/design/redesign/chat.md 2.18). A name this build does not know says it is gone.
+  // A read-only document of a chat, by its name (`doc:<chat>:<name>`): its plan.
+  // A name this build does not know says it is gone.
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';

@@ -1,4 +1,4 @@
-// The right panel's frame and its four buttons (docs/design/redesign/shell.md 2.6, 2.13): where the
+// The right panel's frame and its four buttons: where the
 // buttons stand, what they and the keys do, and where the focus goes.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

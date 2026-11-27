@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One shell terminal (shell.md 2.8; ADR 0013): xterm.js in the app's look, bound to the tab's shell
+  // One shell terminal: xterm.js in the app's look, bound to the tab's shell
   // through its input gate, so every byte it writes names the user's key, paste or pointer event (or
   // is the emulator's reply to a query). Addresses open only through the confirm dialog; OSC 52 may
   // set the clipboard, never read it. A restart builds a new view.

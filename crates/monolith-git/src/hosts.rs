@@ -1,4 +1,4 @@
-//! Which of a profile's hosts a remote is on (docs/design/redesign/git-profiles.md 6.5). Pure;
+//! Which of a profile's hosts a remote is on. Pure;
 //! nothing here reaches a host.
 
 use monolith_core::{GitHost, HostKind, RemoteProtocol, SignInMethod};

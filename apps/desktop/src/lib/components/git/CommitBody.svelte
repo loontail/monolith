@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The body of a commit's message (docs/design/redesign/git.md 2.6): text only, its web addresses through
+  // The body of a commit's message: text only, its web addresses through
   // the link dialog, twelve lines until more is asked for.
   import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

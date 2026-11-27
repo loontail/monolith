@@ -1,6 +1,6 @@
-//! monolith-bridge: Monolith's loopback endpoints for the vendor CLI (brief 9.3, A.1-A.6).
+//! monolith-bridge: Monolith's loopback endpoints for the vendor CLI.
 //!
-//! CONTRACT (owned by the lead; implemented in Phase 2 from spikes/bridge-probe):
+//! CONTRACT:
 //! - One HTTP/1.1 server per app on 127.0.0.1:0, with one route: POST /hooks/{event}, for
 //!   the decision hooks the generated plugin registers (`BridgeConfig::decision_events`) and
 //!   no other event.
@@ -65,7 +65,7 @@
 #![forbid(unsafe_code)]
 
 // hyper logs request heads when built with its unstable `tracing` feature, which needs
-// this cfg (brief 9.5: never log header values).
+// this cfg (never log header values).
 #[cfg(hyper_unstable_tracing)]
 compile_error!("monolith-bridge must not be built with hyper_unstable_tracing: hyper would log request heads");
 
@@ -84,7 +84,7 @@ use monolith_core::{RequestId, SessionId};
 /// handler are gone and everything queued was read.
 pub type BridgeReceiver = tokio::sync::mpsc::UnboundedReceiver<BridgeMessage>;
 
-/// Environment variable that carries the session's token into the child (brief 9.3).
+/// Environment variable that carries the session's token into the child.
 pub const ENV_BRIDGE_TOKEN: &str = "MONOLITH_BRIDGE_TOKEN";
 
 /// Extra time `shutdown` allows the server task beyond `shutdown_grace` before it aborts
@@ -195,7 +195,7 @@ pub enum BridgeMessage {
     Rejected { reason: String, session: Option<SessionId> },
 }
 
-/// The answer to an open decision hook; built only from a user click (brief 8.4, A.2).
+/// The answer to an open decision hook; built only from a user click.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DecisionResponse {
     /// Empty 2xx: no decision; the CLI answers on its own.

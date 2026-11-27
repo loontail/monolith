@@ -1,4 +1,4 @@
-// Publish after the host said it has the name (docs/design/redesign/git.md 2.9, 6.13): the dialog says so
+// Publish after the host said it has the name: the dialog says so
 // only of that name of that owner on that host, and another owner publishes.
 
 import { flushSync, mount, unmount } from 'svelte';

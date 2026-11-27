@@ -1,4 +1,4 @@
-// Page thumbnails for the PDF viewer (W4-01): one button per page, drawn when it scrolls into
+// Page thumbnails for the PDF viewer: one button per page, drawn when it scrolls into
 // view (at most a few at a time), redrawn after a rotation.
 
 import type * as pdfjsLib from 'pdfjs-dist';

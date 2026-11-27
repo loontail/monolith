@@ -1,7 +1,7 @@
-// Thumbnails of stored images (W2-09): `attachment_thumbnail` returns raw bytes, shown
+// Thumbnails of stored images: `attachment_thumbnail` returns raw bytes, shown
 // through `blob:` addresses (CSP img-src allows blob:). One request per image and chat; the
 // addresses of the least recently used ones are revoked past MAX_URLS. Bytes only ever come
-// from the runtime, never from a path or a remote address (brief 9.2).
+// from the runtime, never from a path or a remote address.
 
 import { runtime } from '$lib/runtime';
 

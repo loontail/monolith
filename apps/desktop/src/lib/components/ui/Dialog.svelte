@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A dialog over the dimmed app (design-system.md 2.10). The parent decides when it closes: Esc, a
+  // A dialog over the dimmed app. The parent decides when it closes: Esc, a
   // click outside and nothing else ask for it (`onclose`), and neither does while it is `busy`. The
   // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
   // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where what it asks

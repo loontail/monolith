@@ -1,5 +1,5 @@
 //! `outside`: a Read of a file in a folder beside the project (`<cwd>\..\outside-notes`),
-//! which asks as the real CLI does for a path outside the working folders (V1, b2-resume:21):
+//! which asks as the real CLI does for a path outside the working folders (b2-resume:21):
 //! `workingDir`, the path as its description and one suggestion, a session read rule for the
 //! folder. No `addDirectories` and no `blocked_path`; those come on a Bash card
 //! (`touchbeside`, `bash.rs`).

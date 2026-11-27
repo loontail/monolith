@@ -1,4 +1,4 @@
-//! Hook runs (CT-2; docs/design/chat-structured.md §2). With `--include-hook-events` the CLI
+//! Hook runs. With `--include-hook-events` the CLI
 //! reports the hooks it runs: `system/hook_started`, `hook_progress` (quiet) and
 //! `hook_response` (the Agent SDK reference; Notification, SessionEnd, PreCompact and
 //! PostCompact hooks are never reported, SessionStart and Setup ones always are).

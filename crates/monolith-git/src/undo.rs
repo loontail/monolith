@@ -1,4 +1,4 @@
-//! Taking operations back (docs/design/redesign/git.md 6.7): HEAD moved without touching anybody's
+//! Taking operations back: HEAD moved without touching anybody's
 //! work, and what HEAD's reflog says was done outside.
 //!
 //! Never `--hard`, never `clean`. Git itself refuses where somebody worked on a file that would

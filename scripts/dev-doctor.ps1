@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Check the Monolith development environment (brief B1) and the user checkpoint U1.
+    Check the Monolith development environment.
 
 .DESCRIPTION
     Prints one line per item with OK / MISSING / WARN:

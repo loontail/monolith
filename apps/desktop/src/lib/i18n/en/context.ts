@@ -1,5 +1,4 @@
-// English UI strings of the Context panel (context-tools.md 2.0 to 2.6). `{program}` is the CLI's
-// name (`ctx.program`).
+// English UI strings of the Context panel. `{program}` is the CLI's name (`ctx.program`).
 
 import { area } from './area';
 

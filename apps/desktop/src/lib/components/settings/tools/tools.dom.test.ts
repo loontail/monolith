@@ -1,5 +1,5 @@
-// Settings, Tools in a DOM (docs/design/redesign/context-tools.md 2.7, 2.8): the groups as the picture
-// draws them, every state of the page, a switch that failed and its "Try again", the menu and Remove,
+// Settings, Tools in a DOM: the groups,
+// every state of the page, a switch that failed and its "Try again", the menu and Remove,
 // "Check", a file that cannot be read, and Add on its kinds.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

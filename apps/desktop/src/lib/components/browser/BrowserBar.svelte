@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The pane's bar (docs/design/redesign/browser.md 2.1): back, forward, reload or stop, the address,
+  // The pane's bar: back, forward, reload or stop, the address,
   // the page beside the chat, whose sign-ins (not for a file), and More. 46 px, one line. Its tooltips
   // open upwards: the page covers what is below.
   import type { Attachment } from 'svelte/attachments';

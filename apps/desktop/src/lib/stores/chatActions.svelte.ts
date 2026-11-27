@@ -1,9 +1,9 @@
-// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
-// once (W3-12), Export with "Show in Explorer", Archive at once with Undo (only the user archives a
+// What a chat does on the user's click: Branch at
+// once, Export with "Show in Explorer", Archive at once with Undo (only the user archives a
 // chat), Unarchive, and Delete after its dialog. Archive asks first while work runs ("Stop and
 // archive?") and lists it. Also the compact dialog (Context's), the goal's Clear and the queue's
-// Edit, Remove and Send now (2.11). Every method runs on the user's click; the session commands go
-// out as the user's visible message (C4). Nothing here offers another account (C5): a branch runs
+// Edit, Remove and Send now. Every method runs on the user's click; the session commands go
+// out as the user's visible message (hard constraint 4). Nothing here offers another account: a branch runs
 // under the chat's own.
 
 import { SvelteSet } from 'svelte/reactivity';
@@ -31,7 +31,7 @@ export interface ChatActionsDeps {
   forgetLive(id: SessionId): void;
   /** Sends a session command as the user's visible message (`sessions.sendText`). */
   sendText(id: SessionId, text: string): Promise<boolean>;
-  /** Take back: W2-10's cancel (`session_cancel_queued`). */
+  /** Take back (`session_cancel_queued`). */
   cancelQueued(id: SessionId, itemId: string): Promise<Result<null>>;
   openChatId(): string | null;
   /**
@@ -43,7 +43,7 @@ export interface ChatActionsDeps {
   notify(kind: NoticeKind, text: string, options?: NoticeOptions): number;
   dismissNotice(id: number): void;
   t(key: MessageKey, params?: Params): string;
-  /** Branch (W3-12): `sessions.branch`. */
+  /** Branch: `sessions.branch`. */
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
   /** Opens a chat's view. */
   openChat(id: SessionId, projectId: string): void;
@@ -348,7 +348,7 @@ export class ChatActionsStore {
   }
 
   /**
-   * Takes a queued message back from the CLI (W2-10's cancel); its row goes when the events say so.
+   * Takes a queued message back from the CLI; its row goes when the events say so.
    * Its files as they were sent, while this run has them.
    */
   async #takeBack(id: SessionId, item: UserItem): Promise<readonly DraftAttachment[] | null> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Git profile's ring (docs/design/redesign/git-profiles.md 2.0): its letters in a ring of its
+  // A Git profile's ring: its letters in a ring of its
   // colour. Without a colour the ring is the neutral one of a repository's own identity. Its label
   // stands beside it or is the name of the button it is in.
   import { ProfileRing, StateMark } from '$lib/components/ui';

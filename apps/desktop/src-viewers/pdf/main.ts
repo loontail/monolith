@@ -1,4 +1,4 @@
-// The PDF viewer page (W4-01; ADR 0022; ide-program §2.6). pdf.js 6.5.438, pinned, runs here,
+// The PDF viewer page. pdf.js 6.5.438, pinned, runs here,
 // in a frame of the viewer origin with no IPC; the parent sends the bytes (transferred) or,
 // above 64 MiB, a capability URL for this one file, and commands from its toolbar.
 //
@@ -9,7 +9,7 @@
 // never runs: no scripting manager, no QuickJS sandbox in the build, XFA off. Links open
 // nothing here: a click on a web or mail link asks the parent, which shows its link dialog.
 // Fonts: the embedded ones, the Foxit standard fonts (BSD-3) and system fonts; no Liberation
-// fonts are bundled (GPL-2.0 with a font exception, L12).
+// fonts are bundled (GPL-2.0 with a font exception).
 
 import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';

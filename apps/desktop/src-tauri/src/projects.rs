@@ -1,4 +1,4 @@
-//! Projects (docs/design/ui-v2.md 2.3): folders Monolith knows. Adding a folder
+//! Projects: folders Monolith knows. Adding a folder
 //! canonicalizes and deduplicates its path; its name starts as the folder name and can be
 //! renamed. What Settings keeps about one, and its removal, is project_settings.rs.
 
@@ -231,7 +231,7 @@ pub(crate) fn is_within(path: &Path, dir: &Path) -> bool {
 // Commands
 // ---------------------------------------------------------------------------------------
 
-/// Projects known to Monolith (docs/design/ui-v2.md 2.3), ordered by folder.
+/// Projects known to Monolith, ordered by folder.
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_list(state: State<'_, AppState>) -> Result<Vec<ProjectItem>, IpcError> {

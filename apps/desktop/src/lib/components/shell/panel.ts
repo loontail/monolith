@@ -1,4 +1,4 @@
-// What the right panel and its buttons share (docs/design/redesign/shell.md 2.6).
+// What the right panel and its buttons share.
 
 import { tick } from 'svelte';
 import { app, layout, sessions } from '$lib/stores';

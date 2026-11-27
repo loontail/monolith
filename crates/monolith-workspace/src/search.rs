@@ -1,5 +1,4 @@
-//! Find and replace in files (W4-05; ide §4.3; files-editor.md 2.2, 6.1): ripgrep's own crates
-//! over a parallel walk.
+//! Find and replace in files: ripgrep's own crates over a parallel walk.
 //!
 //! - **What is searched:** what the walk lists (`walk.rs`: protected and denied paths never,
 //!   links never entered, `.gitignore` and generated folders unless asked), narrowed by the
@@ -52,7 +51,7 @@ use crate::walk::{Found, NOT_LOCAL, VCS, Walk, glob_set, read_small};
 use crate::watch::{NOISE_ANYWHERE, NOISE_TOP, is_save_temp};
 use crate::{FsResult, TEXT_CAP, Workspace, filetime_ms, guard, paths, sha256_hex, text, version_tag, win, write};
 
-/// Batches of results go out at least this far apart (ide §4.3).
+/// Batches of results go out at least this far apart.
 pub const BATCH_EVERY: Duration = Duration::from_millis(16);
 /// The longest pattern.
 const PATTERN_CAP: usize = 4096;
@@ -559,7 +558,7 @@ fn case_of_one(matched: &str, with: &str) -> String {
     head + chars.as_str()
 }
 
-/// `with` in the case of what it replaces (files-editor.md 2.2): an all-upper match gives an
+/// `with` in the case of what it replaces: an all-upper match gives an
 /// all-upper replacement, all-lower all-lower, a capitalised one a capitalised one; parts split
 /// at `-` or `_` follow the same rule when both sides have the same number of them. The UI's
 /// `preserveCase` does the same; both test files hold the same table.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Minimize, maximize or restore, and close of the frameless window (shell.md 2.2): three cells of
+  // Minimize, maximize or restore, and close of the frameless window: three cells of
   // 44 x 44. Close turns red under the pointer, as everywhere in Windows.
   import { Pressable, Tip, type IconComponent } from '$lib/components/ui';
   import { WindowMax, WindowMin, WindowRestore, X } from '$lib/components/ui/icons';

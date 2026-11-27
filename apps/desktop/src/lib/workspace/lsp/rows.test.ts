@@ -1,4 +1,4 @@
-// Every state of a language's row (accounts-settings.md 2.8).
+// Every state of a language's row.
 
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Git: <project>" (docs/design/redesign/git.md 2.5, 2.8): the toolbar, the refs, the graph and the commit
+  // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself.
   import { tick, untrack } from 'svelte';
@@ -22,7 +22,7 @@
   const t = i18n.t;
 
   let projectId = $derived(tab.projectId ?? '');
-  // A tab that opens shows the graph with the uncommitted changes selected (2.5), unless the click that
+  // A tab that opens shows the graph with the uncommitted changes selected, unless the click that
   // opened it asked for a commit or a file of it.
   untrack(() => {
     const opened = git.shown(tab.projectId ?? '', 'tab');

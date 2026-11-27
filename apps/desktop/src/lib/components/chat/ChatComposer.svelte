@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A chat's composer (docs/design/redesign/chat.md 2.9, 2.10, 2.12): the box with Attach, the model,
+  // A chat's composer: the box with Attach, the model,
   // permission and effort chips, the context figure, Stop and Send. While a turn runs Send queues and
   // Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that nothing
   // ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI takes

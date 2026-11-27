@@ -1,4 +1,4 @@
-//! Quick open and find in files (W4-05; files-editor.md 6.1) on the hostile corpus: protected
+//! Quick open and find in files on the hostile corpus: protected
 //! files are never indexed, listed or searched; ignored and generated files stay out unless
 //! asked; the index follows the watcher; search options, encodings, caps and cancel; overlays,
 //! `only` and context; replace only over the version the search showed, and its undo only over

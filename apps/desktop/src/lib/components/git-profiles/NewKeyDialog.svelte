@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "New SSH key" (docs/design/redesign/git-profiles.md 6.12): a name, and the key is made in the
+  // "New SSH key": a name, and the key is made in the
   // user's ~/.ssh by ssh-keygen, which asks for its passphrase itself. Never over a file. Made for a
   // profile, the key's comment is the profile's e-mail.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';

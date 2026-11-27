@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only: sanitizes recorded Claude Code payloads before they become fixtures (docs/brief.md 10.1, 12.5)"
+description = "Dev-only: sanitizes recorded Claude Code payloads before they become fixtures"
 
 [dependencies]
 regex.workspace = true

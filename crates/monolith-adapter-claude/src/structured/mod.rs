@@ -1,7 +1,7 @@
-//! A chat on the structured transport (ADR 0008; docs/design/chat-structured.md §1-§4):
+//! A chat on the structured transport:
 //! `claude -p --input-format stream-json --output-format stream-json --verbose
 //! --include-partial-messages --include-hook-events --permission-prompt-tool stdio` on pipes,
-//! inside the kill-on-close job, with the Appendix B environment.
+//! inside the kill-on-close job, with the docs/constraints.md Appendix B environment.
 //!
 //! A [`ChatSession`] lives as long as the chat is open in the app and outlives its
 //! processes: one long-lived process at a time, each user message one stdin line. After
@@ -14,18 +14,18 @@
 //! 4, 9 and 11). A card has no expiry: it waits for the user's answer, and one that is open
 //! when the process ends is closed (the CLI denies the call); nothing is ever answered on a
 //! timer, and nothing is ever approved by the app. MCP elicitations arrive as
-//! `elicitation` control requests (W3-07), or, while the plugin still registers it, as its
+//! `elicitation` control requests, or, while the plugin still registers it, as its
 //! `Elicitation` hook, and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
 //! the launch the user started (its `initialize` request and its bounded read-only requests,
-//! [`launch_reads`]) and a view the user opened (decision D1: `get_context_usage
+//! [`launch_reads`]) and a view the user opened (`get_context_usage
 //! {detail:"summary"}` and `get_settings`, on open and at most once per finished turn, and once
 //! more on the user's Try again after one Claude Code did not answer, [`ChatSession::view_reads`];
 //! `mcp_status` on open and every 5 s while a server is pending, [`ChatSession::mcp_view`]). A
 //! model, mode or effort change made while a launch runs waits inside the same call until the
-//! process is ready and then goes out (BT-04); the launch also re-reads the mode and model just
+//! process is ready and then goes out; the launch also re-reads the mode and model just
 //! before it builds its arguments. The only other writes are refusals: an error reply to a
 //! control request Monolith does not serve, and the denial of a request that cannot be shown in
 //! full or that arrives (or is open) once the chat's runtime files changed or it hit an
@@ -89,7 +89,7 @@ use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all, stop_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
-/// Flags every structured launch passes (spec §1), before the session's own.
+/// Flags every structured launch passes, before the session's own.
 pub const STREAM_FLAGS: &[&str] = &[
     "-p",
     "--input-format",
@@ -103,16 +103,16 @@ pub const STREAM_FLAGS: &[&str] = &[
     "stdio",
 ];
 
-/// Flags no structured launch ever passes (hard constraint 7; B2 SDK-13, SDK-56).
+/// Flags no structured launch ever passes (hard constraint 7).
 /// `--allow-dangerously-skip-permissions` is not here: it is the opt-in's flag, passed only
 /// for a chat the user opted in where policy allows ([`crate::bypass::check_args`]
-/// refuses it on every other launch; ADR 0011).
+/// refuses it on every other launch).
 pub const FORBIDDEN_FLAGS: &[&str] =
     &["--bare", "--dangerously-skip-permissions", "--permission-prompts", "--no-session-persistence"];
 
 /// Monolith's own environment additions for structured launches ([`crate::env::STRUCTURED_ADDITIONS`]):
-/// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
-/// reports its session state (D7 (1), P15).
+/// a refused start writes a result naming the reason, and the CLI
+/// reports its session state.
 pub const STREAM_ENV: &[(&str, &str)] = crate::env::STRUCTURED_ADDITIONS;
 
 /// Largest message text one send takes (the input box's cap).
@@ -156,7 +156,7 @@ pub struct ChatRequest {
     /// ([`trust::launch_fingerprint`]).
     pub trusted_fingerprint: Option<String>,
     /// The conversation was started in an earlier app run (its cost before this run is
-    /// unknown). Whether a launch resumes depends on its transcript (BT-07).
+    /// unknown). Whether a launch resumes depends on its transcript.
     pub resume: bool,
     /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
     pub ultracode: bool,
@@ -168,7 +168,7 @@ pub struct ChatRequest {
     /// [`ChatSession::set_bypass_opt_in`]): a launch passes the bypass flag only with it,
     /// in any folder, where policy allows ([`crate::bypass`]). `false` for a new chat.
     pub bypass_opt_in: bool,
-    /// The chat's extension choices as stored (W3-02b): every launch writes them into its
+    /// The chat's extension choices as stored: every launch writes them into its
     /// generated settings ([`crate::choices`]); they change only on the user's click
     /// ([`ChatSession::choose`]).
     pub extensions: monolith_core::ExtensionChoices,
@@ -225,7 +225,7 @@ pub struct EffectiveSettings {
     pub effort: Option<String>,
     /// Ultracode is on (asked for and available).
     pub ultracode: Option<bool>,
-    /// The running model has it (`applied.ultracodeAvailable`, 2.1.331; V1 F8): without it
+    /// The running model has it (`applied.ultracodeAvailable`, 2.1.331): without it
     /// `apply_flag_settings {ultracode: true}` succeeds and Ultracode stays off.
     pub ultracode_available: Option<bool>,
     /// The layers the CLI reads settings from, in its order (names only): `account`, `project`,
@@ -381,7 +381,7 @@ pub struct MessageParts {
 }
 
 /// [`content_blocks`] and the images to keep: each image that sniffs as one becomes a
-/// [`NewAttachment`] and its `userPrompt` entry carries the `hash` (W2-09).
+/// [`NewAttachment`] and its `userPrompt` entry carries the `hash`.
 pub fn message_parts(msg: &ChatMessage) -> Result<MessageParts, CoreError> {
     if msg.text.len() > MAX_TEXT_BYTES {
         return Err(invalid(format!("the text is longer than {} KiB", MAX_TEXT_BYTES >> 10)));
@@ -485,9 +485,9 @@ struct Proc {
     /// What the launch may still read ([`ReadGrant::launch`]).
     launch_reads: Mutex<launch_reads::LaunchReads>,
     /// The turn rate of a Usage view's reads: what was read since which finished turn
-    /// ([`ChatSession::view_reads`], D1).
+    /// ([`ChatSession::view_reads`]).
     view_reads: Mutex<control::ViewLedger>,
-    /// An open Context view's `mcp_status` schedule ([`ChatSession::mcp_view`], D1).
+    /// An open Context view's `mcp_status` schedule ([`ChatSession::mcp_view`]).
     mcp_watch: Mutex<extensions::McpWatch>,
     /// The `capabilities` of this process's latest `system/init` (`None` before the first);
     /// the control client gates subtypes on them.
@@ -496,9 +496,9 @@ struct Proc {
     capture: Option<Capture>,
     /// What this process's launch did about bypass: the opt-in it saw and whether it passed
     /// the flag. A process whose opt-in differs from the chat's is restarted at the next
-    /// message sent while it may close (ADR 0011).
+    /// message sent while it may close.
     bypass: crate::bypass::BypassLaunch,
-    /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
+    /// The launch registered the plugin's `Elicitation` hook; without it nothing on
     /// the bridge becomes a card.
     hook_route: bool,
     /// The folder it works in, and what that folder's Git profile changed in its environment.
@@ -512,8 +512,8 @@ struct Proc {
     /// The account's tools as this process was launched with them
     /// ([`ClaudeAdapter::tools_epoch`]).
     tools_epoch: u64,
-    /// A fork launch: the conversation it continues in its own (a branch's parent, W3-12, or a
-    /// move's copy, accounts-settings.md 6.6.3). The first init that names a conversation is
+    /// A fork launch: the conversation it continues in its own (a branch's parent or a
+    /// move's copy). The first init that names a conversation is
     /// checked against both ([`init::fork_verdict`]).
     fork: Option<ForkLaunch>,
     fork_checked: AtomicBool,
@@ -544,11 +544,11 @@ struct ChatState {
     start: StartSession,
     trusted: Option<String>,
     /// The conversation the next launch continues (a canonical UUID): `--resume` when its
-    /// transcript exists, else `--session-id` with the same id (BT-07).
+    /// transcript exists, else `--session-id` with the same id.
     vendor: Option<String>,
     /// The permission mode the user asked for: the next launch passes it (whitelisted).
     /// A mode the CLI reports replaces it, except while a mode change of the user is still
-    /// on its way (`mode_pending`; BT-04).
+    /// on its way (`mode_pending`).
     mode: String,
     /// `set_permission_mode` calls that run (waiting for a launch, or for the CLI's
     /// answer): reported modes (init, `system/status`) do not overwrite the requested one
@@ -574,20 +574,20 @@ struct ChatState {
     /// how many of it are ambient.
     background: usize,
     ambient: usize,
-    /// Backgrounded tasks the CLI started in this process that have not ended (W2-10).
+    /// Backgrounded tasks the CLI started in this process that have not ended.
     running_tasks: usize,
-    /// When this process's pending wakeups and crons expire (W2-10, BT-14).
+    /// When this process's pending wakeups and crons expire.
     schedule: Vec<Timestamp>,
     /// A scheduling result Monolith could not read (or one from a subagent): a job may be
     /// pending, so the chat counts as busy until the process ends.
     schedule_unknown: bool,
-    /// The CLI's own session state (`session_state_changed`, P15) says it runs or waits for
+    /// The CLI's own session state (`session_state_changed`) says it runs or waits for
     /// an answer: a cross-check that keeps the chat busy.
     cli_busy: bool,
     /// The idle-ceiling note went out for the current hold (once per hold).
     held_noted: bool,
     /// The messages sent while a turn ran that no turn answered yet, oldest first
-    /// (`session_cancel_queued`, W3-08's Send now; [`actions::QueuedMessage`]).
+    /// (`session_cancel_queued`, Send now; [`actions::QueuedMessage`]).
     queued: Vec<actions::QueuedMessage>,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
@@ -598,7 +598,7 @@ struct ChatState {
     hold_error: bool,
     /// The conversation started in this app run: its first result's total is its cost.
     cost_known: bool,
-    /// Take back and Send now (W3-08, [`actions`]).
+    /// Take back and Send now ([`actions`]).
     queue: actions::QueueState,
 }
 
@@ -611,20 +611,20 @@ pub(crate) struct ChatShared {
     /// One launch or send at a time (a send may start the process first).
     launch_lock: tokio::sync::Mutex<()>,
     /// One model, mode or effort change at a time, in the order the user made them (a
-    /// change during a launch waits for it, BT-04).
+    /// change during a launch waits for it).
     options_lock: tokio::sync::Mutex<()>,
     options: SessionOptions,
     seq: AtomicU64,
     cli_version: Mutex<String>,
     /// How often the timer woke the chat's task (tests: a past deadline must not spin).
     timer_wakeups: AtomicU64,
-    /// The managed policy read at the latest launch (W2-12, docs/design/policy.md).
+    /// The managed policy read at the latest launch.
     policy: Mutex<Option<PolicyView>>,
-    /// Transient task progress waiting for its frame (W2-10).
+    /// Transient task progress waiting for its frame.
     progress: Mutex<stream::ProgressFrames>,
-    /// `system/commands_changed` lists waiting to be folded into one (F12).
+    /// `system/commands_changed` lists waiting to be folded into one.
     commands: Mutex<stream::extensions::CommandFold>,
-    /// The last output read per task and when (the tail and `get_task_output` rates, D1).
+    /// The last output read per task and when (the tail and `get_task_output` rates).
     outputs: Mutex<HashMap<String, (Timestamp, TaskOutput)>>,
     /// When each rate-bounded read-only request last went out (`ControlClient::read`).
     read_rates: Mutex<HashMap<String, Timestamp>>,
@@ -647,7 +647,7 @@ impl std::fmt::Debug for ChatSession {
     }
 }
 
-/// The status the chat reports (`statusChanged.state`, spec §2) and the stored
+/// The status the chat reports (`statusChanged.state`) and the stored
 /// [`SessionStatus`].
 fn derive(st: &ChatState) -> (&'static str, SessionStatus) {
     if st.launching {
@@ -719,7 +719,7 @@ impl ChatShared {
     }
 
     /// Stores the images `events` reference in the chat's attachment folder before they
-    /// are published, and marks the references with what was stored (W2-09).
+    /// are published, and marks the references with what was stored.
     async fn keep_attachments(&self, items: Vec<NewAttachment>, events: &mut [Event]) {
         if items.is_empty() {
             return;
@@ -876,7 +876,7 @@ impl ChatSession {
         self.shared.current().is_some_and(|p| !*p.exited.borrow())
     }
 
-    /// `starting`, `idle`, `working`, `needsYou`, `error` or `exited` (spec §2).
+    /// `starting`, `idle`, `working`, `needsYou`, `error` or `exited`.
     pub fn state(&self) -> &'static str {
         lock(&self.shared.state).status
     }
@@ -1009,7 +1009,7 @@ mod tests {
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
     }
 
-    /// W3-06b: the composer attaches PDFs and UTF-8 text (JSON included) as document
+    /// The composer attaches PDFs and UTF-8 text (JSON included) as document
     /// blocks with their names; the event lists them as files, without their data.
     #[test]
     fn pdf_and_json_attachments_are_sent_as_document_blocks() {
@@ -1090,7 +1090,7 @@ mod tests {
         assert_eq!(effective_settings(&json!({})), EffectiveSettings::default());
     }
 
-    /// F8 (spike-v1.md, a2-haiku45-modes:9): on a model without Ultracode the request succeeds
+    /// a2-haiku45-modes:9: on a model without Ultracode the request succeeds
     /// and only the readback says that it is off and why.
     #[test]
     fn ultracode_where_the_model_lacks_it_reads_as_unavailable() {

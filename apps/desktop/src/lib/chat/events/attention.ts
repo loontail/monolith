@@ -1,4 +1,4 @@
-// Attention (W3-11, docs/design/attention.md): the CLI-version event W2-04 stores with its
+// Attention: the CLI-version event stored with its
 // notice, read for the status bar. Shown only: nothing here acts (constraint 11).
 
 import { str, text } from './read';

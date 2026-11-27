@@ -1,4 +1,4 @@
-// "Open with" and Copy path (W3-06b): what did not happen is an error notice, which stays until it
+// "Open with" and Copy path: what did not happen is an error notice, which stays until it
 // is closed; what did is an info that goes by itself.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

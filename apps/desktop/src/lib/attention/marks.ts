@@ -1,4 +1,4 @@
-// The mark of a chat (docs/design/redesign/agents-inbox.md 2.0): one function for the side bar,
+// The mark of a chat: one function for the side bar,
 // the project row, the tab and the Inbox, so they always agree. Marks mean one thing: the
 // spinner works, amber needs the user, green is a new result, red failed.
 

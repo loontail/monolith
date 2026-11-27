@@ -1,4 +1,4 @@
-//! One watcher per root (ide §4.4; spike-ide recommendations 21-27).
+//! One watcher per root.
 //!
 //! - notify's own `ReadDirectoryChangesW` watcher, one recursive watch per root, and no
 //!   debouncer: notify-debouncer-full's Windows file-ID cache walks every root through
@@ -108,7 +108,7 @@ fn noise(rel_up: &[String]) -> bool {
         // ReadDirectoryChangesW may report an 8.3 name (`CREDEN~1.JSO`), which the name rules
         // cannot see through and the handler may not open to expand: dropped.
         || rel_up.iter().any(|c| NOISE_ANYWHERE.contains(&c.as_str()) || looks_short(c))
-        // The save path's temp file (W3-14, `write.rs`) lives for the few milliseconds of a
+        // The save path's temp file (`write.rs`) lives for the few milliseconds of a
         // save; the change that matters is the target's.
         || rel_up.last().is_some_and(|c| is_save_temp(c))
 }

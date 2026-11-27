@@ -1,5 +1,4 @@
-//! Adding, signing out of and removing MCP servers through the CLI's own commands (W4-07;
-//! docs/design/extensions.md "MCP servers and registries"; extensions research §4.2; D5).
+//! Adding, signing out of and removing MCP servers through the CLI's own commands.
 //!
 //! - **Add:** `claude mcp add-json <name> - --scope <s>` with the server's JSON on stdin, so
 //!   no value is ever on a command line. A pre-registered OAuth client's secret goes in that
@@ -12,7 +11,7 @@
 //!   refused unless it is exactly that, once (`planNotShown`).
 //! - **Guards before anything runs:** the server's own checks (`reservedName`,
 //!   `literalSecret` in project scope, `mcpUrl`, …), the managed policy per server
-//!   ([`crate::policy::mcp_verdict`]; `policyLocked`, which no confirmation overrides, C8),
+//!   ([`crate::policy::mcp_verdict`]; `policyLocked`, which no confirmation overrides, hard constraint 8),
 //!   `shareRequired` for the project's shared file, `ownSetupConfirm` for the adopted default
 //!   login, `needsProject` and `trustRequired`.
 //! - **Nothing typed is kept.** Values live in the request only. What the CLI prints is

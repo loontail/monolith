@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The `@` list (docs/design/redesign/chat.md 2.11): files and folders of the chat's folder that
+  // The `@` list: files and folders of the chat's folder that
   // match the word after the `@`. A pick writes `@path` into the box; a folder's goes into it.
   import { PickList, type PickControl } from '$lib/components/ui';
   import { File, Folder } from '$lib/components/ui/icons';

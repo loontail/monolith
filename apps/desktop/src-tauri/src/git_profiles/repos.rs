@@ -1,5 +1,5 @@
-//! The profile of a repository: the commands of the commit button and of a project's settings
-//! (docs/design/redesign/git-profiles.md 6.17). Every command opens the repository through the
+//! The profile of a repository: the commands of the commit button and of a project's settings.
+//! Every command opens the repository through the
 //! guard, by the id it was registered with; a change is the user's pick.
 
 use std::sync::Arc;
@@ -177,8 +177,8 @@ pub async fn git_identity_set(
     done
 }
 
-/// The profile a clone of `url` into the project gets unless the user picks another (git-profiles.md
-/// 6.6): Clone's profile button shows it while the address is typed. None without a profile.
+/// The profile a clone of `url` into the project gets unless the user picks another:
+/// Clone's profile button shows it while the address is typed. None without a profile.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_clone_profile(

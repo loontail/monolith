@@ -323,7 +323,7 @@ fn agents_json_echoes_the_configured_file() {
     assert!(o.status.success());
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), listing);
 
-    // Nothing may come before `agents` (cli-help.md CLI-H6).
+    // Nothing may come before `agents`.
     let o = f.run(&["--settings", "{}", "agents", "--json"], &[], "");
     assert_eq!(o.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&o.stderr).contains("unknown option '--settings'"));
@@ -439,7 +439,7 @@ fn chat_capabilities_knob_and_an_unknown_control_subtype() {
         let init = lines.iter().find(|l| l["type"] == "system" && l["subtype"] == "init").unwrap();
         init["capabilities"].clone()
     };
-    // Init comes with a user message (2.1.330), and lists the 23 capabilities of 2.1.331 (V1).
+    // Init comes with a user message (2.1.330), and lists the 23 capabilities of 2.1.331.
     let hello =
         concat!(r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#, "\n");
     let default = init_capabilities(&f.run(&args, &[], hello));

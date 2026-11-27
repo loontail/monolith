@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Add, MCP server (context-tools.md 2.8): one field for a search of the registries or a paste of a
+  // Add, MCP server: one field for a search of the registries or a paste of a
   // command, an address or JSON; the form; then exactly what it runs. Values are masked until their eye
   // is pressed, and are gone once they were handed over. An Edit keeps the name and marks what Monolith
   // never read as "Type it again".

@@ -1,4 +1,4 @@
-// What the user chose for a model's tab (W5-04), by file and version, for this run: a tab that
+// What the user chose for a model's tab, by file and version, for this run: a tab that
 // hides and shows again keeps its units and does not ask about a large file again. (What the
 // frame draws, the frame keeps.)
 

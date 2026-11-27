@@ -1,5 +1,5 @@
-// The files a turn changed ("Changed files" under its answer, docs/design/redesign/chat.md 2.6,
-// files-editor.md 5.4): its finished edits and writes, its agents' too, by file in the order first
+// The files a turn changed ("Changed files" under its answer):
+// its finished edits and writes, its agents' too, by file in the order first
 // touched, each change one hunk of the CLI's own patch (`structuredPatch`). The numbers are the
 // turn's own patches, not the repository's. Pure functions over plain data.
 //

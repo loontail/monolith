@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Delete… of an archived chat (docs/design/redesign/chat.md 2.15): the chat, its history and its
+  // Delete… of an archived chat: the chat, its history and its
   // attachments leave Monolith on the click of Delete; its process and terminal end first. The CLI
   // keeps its own copy until its cleanup removes it. A failure stays in the dialog.
   import { ConfirmDialog } from '$lib/components/ui';

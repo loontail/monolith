@@ -1,5 +1,5 @@
 <script lang="ts">
-  // STEP, IGES and BREP (W5-04; files-editor.md 2.11; L12, U5): drawing them needs a CAD kernel, and
+  // STEP, IGES and BREP: drawing them needs a CAD kernel, and
   // the free one is LGPL, so Monolith has none. A centred block says so and offers, on a click, the
   // user's own FreeCAD when one is installed, Explorer, or the file's bytes (the default app is the
   // file popover's).

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A tab's close mark (design-system.md 2.1 rule 10, 2.6): the 20 px icon button's look in the
+  // A tab's close mark: the 20 px icon button's look in the
   // tab's own colour, pressed within 24 px, for the pointer only. A tab is one control to the keyboard and to a screen reader,
   // which close it with Delete (`aria-keyshortcuts` on the tab): a button inside it would be a
   // control in a control (axe `nested-interactive`), so the mark is no button and no part of the

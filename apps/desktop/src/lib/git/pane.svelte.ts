@@ -1,4 +1,4 @@
-// Which files of a pane are selected (docs/design/redesign/git.md 2.0, 2.1): a click selects one, Ctrl and
+// Which files of a pane are selected: a click selects one, Ctrl and
 // Shift extend. What is not listed any more is not selected.
 
 import { SvelteSet } from 'svelte/reactivity';

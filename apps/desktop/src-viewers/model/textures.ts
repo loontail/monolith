@@ -1,4 +1,4 @@
-// A model's textures (W5-04): requested by its materials, read beside the model or from
+// A model's textures: requested by its materials, read beside the model or from
 // inside it, checked by their header, decoded within the budget. A texture that cannot be
 // used is listed; a colour map then shows a checker, any other map is left out.
 

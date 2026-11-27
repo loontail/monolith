@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  // A file in conflict (docs/design/redesign/git.md 2.10): its text with every block of markers as a card
+  // A file in conflict: its text with every block of markers as a card
   // of its two sides, or, for a file without markers, one sentence and the two ways out. Mark resolved
   // writes the text (checked against the version that was read) and stages it. In the Git tab it has
   // its own header; the file tab brings its own. What is typed and not marked resolved is kept as a

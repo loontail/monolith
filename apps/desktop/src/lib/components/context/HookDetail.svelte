@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A hook's detail (context-tools.md 2.1, Hooks): how its last run ended and, while the process that
+  // A hook's detail: how its last run ended and, while the process that
   // ran it lives, why; when it ran, what it matches, what it runs and where it is set. No buttons.
   import { hookDetail, type HookItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -1,4 +1,4 @@
-// DEV ONLY. Find and replace in files over the dev mocks' trees (files-editor.md 2.2, 6.1), as the
+// DEV ONLY. Find and replace in files over the dev mocks' trees, as the
 // core answers them: a literal or a regular expression (the browser's engine), case and whole word,
 // lines around the matches, the unsaved text of editors, `only`, the line cap, the reasons of a bad
 // pattern or glob, replace with the case kept and one undo, and the replace of a text.

@@ -1,4 +1,4 @@
-// What keeps a long chat still (docs/design/redesign/chat.md 5.1): the rows of a finished turn are
+// What keeps a long chat still: the rows of a finished turn are
 // kept while nothing they were made of changed, and opening one line makes the rows of its turn
 // alone anew. Runs in the browser build: there deriveds are cached and effects run.
 

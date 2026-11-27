@@ -3,7 +3,7 @@
 //! entry per tab's state and download, one per kind of refusal, and an upper bound on the rest.
 //! Questions are never left out; the engine keeps them few. Nor is what the user does in a page (a
 //! chord, Tab out of it), which a page cannot make, or where the keyboard focus is: the UI keeps the
-//! window focused by it (browser.md 2.0 rule 6), so the focus events that wait are joined into as
+//! window focused by it, so the focus events that wait are joined into as
 //! few as say the same, never more than one per tab and one more.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};

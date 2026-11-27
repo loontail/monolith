@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A document's blocks as elements and text only (W5-05): no HTML string, nothing remote. A
+  // A document's blocks as elements and text only: no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
   import { fullText, Pressable, scrollStop } from '$lib/components/ui';

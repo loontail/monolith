@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Finds a file of a project (shell.md 2.4): a field, the rows that match, and "New file". With
+  // Finds a file of a project: a field, the rows that match, and "New file". With
   // nothing typed it lists the open files, earlier picks, or the folder's own. `name:42` opens at a
   // line; `:42` and `@name` go to a line and to a definition of the file on screen.
   import { PickList } from '$lib/components/ui';

@@ -1,4 +1,4 @@
-//! End to end against fake-claude (docs/design/extensions.md "Per-chat choices"): what the user
+//! Per-chat choices end to end against fake-claude: what the user
 //! turned off for one chat reaches its generated `--settings` at the next start. Servers and
 //! plugins apply with one restart at the user's next message; a skill also on the next turn of
 //! the running process. A busy chat is never restarted, and neither is one without a message.

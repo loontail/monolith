@@ -5,7 +5,7 @@
 .DESCRIPTION
     Creates %LOCALAPPDATA%\Monolith-dev\profiles\<id>\ (protected DACL; claude\ and tmp\),
     writes the profile's settings.json (cleanupPeriodDays 3650) when it is missing, builds
-    the clean spawn environment (docs/brief.md Appendix B) with
+    the clean spawn environment (docs/constraints.md Appendix B) with
     CLAUDE_CONFIG_DIR=...\profiles\<id>\claude and CLAUDE_CODE_TMPDIR=...\profiles\<id>\tmp,
     and starts the real claude.exe (at or above the version gate) in a scratch folder so
     you can sign in with Claude Code's own flow. Afterwards it shows `claude auth status`
@@ -16,7 +16,7 @@
     session and asks you to type the profile id before it starts. These checks stop
     accidental runs from an agent's or harness's shell; they are no barrier against a
     same-user process that deliberately hosts a pseudo console. The rule that counts is
-    the agent rule (brief 0.2, 0.4, 10.1): agents never run this script or /login.
+    the agent rule: agents never run this script or /login.
 
 .NOTES
     Usage:
@@ -53,7 +53,7 @@ if (-not $profileId) { throw "Missing profile id. $usage" }
 Assert-DevProfileId $profileId
 if ($profileId -ceq (Get-SandboxProfileId)) { throw "'$profileId' is reserved for indirect runs; pick another id." }
 
-# Sign-in needs a human at an interactive console (brief 0.4). These checks catch
+# Sign-in needs a human at an interactive console. These checks catch
 # accidental runs from an agent's shell; they are not a security boundary.
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
     throw 'Run this script yourself in an interactive PowerShell window.'

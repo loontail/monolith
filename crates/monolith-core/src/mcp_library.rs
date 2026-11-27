@@ -1,4 +1,4 @@
-//! MCP servers in the extension library (W4-07; docs/design/extensions.md "MCP servers"):
+//! MCP servers in the extension library:
 //! what the user asks to add, remove or sign in to, what a registry lists, and exactly what a
 //! click will run.
 //!
@@ -1031,7 +1031,7 @@ pub struct McpBlock {
     pub organization: bool,
 }
 
-/// Exactly what a click will run, shown before it does (D5).
+/// Exactly what a click will run, shown before it does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -1094,7 +1094,7 @@ pub struct McpOutcome {
 // Registries
 // ---------------------------------------------------------------------------------------
 
-/// One registry the library knows. Off until the user turns it on (D5).
+/// One registry the library knows. Off until the user turns it on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

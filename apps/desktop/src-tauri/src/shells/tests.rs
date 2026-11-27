@@ -289,8 +289,8 @@ fn parse_set_output(raw: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Appendix B / C3 for shells: with a poisoned parent environment the shell's environment
-/// is exactly the user's default block plus TERM_PROGRAM=Monolith and what its folder adds.
+/// docs/constraints.md Appendix B / hard constraint 3 for shells: with a poisoned parent environment
+/// the shell's environment is exactly the user's default block plus TERM_PROGRAM=Monolith and what its folder adds.
 #[cfg(windows)]
 #[test]
 fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
@@ -448,7 +448,7 @@ fn closing_all_shells_leaves_no_process_behind() {
 }
 
 // ---------------------------------------------------------------------------------------
-// A setup's command (git-profiles.md 6.16)
+// A setup's command
 // ---------------------------------------------------------------------------------------
 
 /// What the setup of each shell runs: quotes, `&&`, a folder with spaces and the worktree's port. It

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The searches of the project (files-editor.md 2.2): under the field, as wide, the last ones first.
+  // The searches of the project: under the field, as wide, the last ones first.
   // Enter or a click takes the whole search back (text, switches, filters); Del forgets one; the last
   // row forgets them all. The field keeps the focus and hands the arrows over.
   import { PickList, PickControl, Popover } from '$lib/components/ui';

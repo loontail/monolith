@@ -1,4 +1,4 @@
-//! Worktree chats (roadmap W2-11, docs/design/worktrees.md) with fake-claude on the
+//! Worktree chats with fake-claude on the
 //! structured transport: the chat runs at the project's place inside the worktree (the
 //! fake reports its cwd), its file tools may not edit the main checkout (deny rules in
 //! `--settings` and in `--disallowedTools`, only the latter under a managed
@@ -122,7 +122,7 @@ async fn a_worktree_chat_runs_in_the_worktree_and_cannot_edit_the_main_checkout(
     stop_and_check(&h, &chat, &mut rec).await;
 
     // The organization allows managed permission rules only: settings rules are ignored,
-    // so the rules travel on the command line alone (amendments CLO-26).
+    // so the rules travel on the command line alone.
     std::fs::write(h.managed_dir().join("managed-settings.json"), r#"{ "allowManagedPermissionRulesOnly": true }"#)
         .unwrap();
     let from = rec.mark();

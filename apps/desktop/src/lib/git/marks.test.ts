@@ -4,7 +4,7 @@ import { folderAt, ghostsAt, letterAt, marksOf, pathKey } from './marks';
 
 const TOP = 'C:\\src\\atlas';
 
-describe('marks of the tree (files-editor.md 2.1)', () => {
+describe('marks of the tree', () => {
   it('gives each changed file its letter, both sides as one', () => {
     const marks = marksOf([
       {

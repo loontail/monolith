@@ -1,4 +1,4 @@
-// A click that was meant (docs/design/redesign/design-system.md 2.10, `settleMs`).
+// A click that was meant (`settleMs`).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clicked, Gate, READ_MS } from './gate.svelte';

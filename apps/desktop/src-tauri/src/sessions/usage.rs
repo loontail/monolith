@@ -1,5 +1,4 @@
-//! Context usage of a chat and plan limits of an account (W3-05; docs/design/chat-structured.md
-//! §14; docs/design/redesign/accounts-settings.md 6.5).
+//! Context usage of a chat and plan limits of an account.
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
 //!   Context panel's Usage and Loaded tabs, and their Try again): on open, and at most once after
@@ -243,7 +242,7 @@ fn remember(rt: &Runtime, profile: &ProfileId, fresh: Report, session: Option<&S
     rt.account_events.limits(profile);
 }
 
-/// The reads of an open Usage view (the Context panel; D1): called when it opens, and at
+/// The reads of an open Usage view (the Context panel): called when it opens, and at
 /// most once after each finished turn while it stays open and visible; `again` is its Try
 /// again after a read Claude Code did not answer, which may read that kind once more. The
 /// runtime sends `get_context_usage {detail:"summary"}` and `get_settings` only within its
@@ -475,7 +474,7 @@ mod tests {
         }
     }
 
-    /// F4 (spike-v1.md): 2.1.331 reports every window with its use in one event.
+    /// 2.1.331 reports every window with its use in one event.
     #[test]
     fn a_rate_limit_event_fills_every_window_it_reports() {
         let e = event(
@@ -520,7 +519,7 @@ mod tests {
         assert_eq!(merged(PlanLimits::default(), report_of(&lots)).windows.len(), MAX_WINDOWS);
     }
 
-    /// S5: a fraction is a fraction, however large; S6: extra usage is kept, the latest word wins.
+    /// A fraction is a fraction, however large; extra usage is kept, the latest word wins.
     #[test]
     fn extra_usage_and_large_fractions_are_kept_as_reported() {
         let tmp = tempfile::tempdir().unwrap();

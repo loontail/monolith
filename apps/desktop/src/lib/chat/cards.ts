@@ -1,4 +1,4 @@
-// Rich tool cards from W2-09's structured results (W3-06b; ide §8.1): what a Read showed with
+// Rich tool cards from structured results: what a Read showed with
 // its real line numbers, an Edit's or a Write's own patch with old and new line numbers,
 // the commit, push, branch and pull-request chips of a shell call, an Agent's facts and an
 // MCP call's resource links. Pure data from `toolCallFinished.structured` and the result

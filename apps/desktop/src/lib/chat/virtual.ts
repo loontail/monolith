@@ -1,4 +1,4 @@
-// The math of the windowed message list (docs/design/chat-structured.md 5: long chats are
+// The math of the windowed message list (long chats are
 // windowed). Rows have measured heights, or an estimate until they were shown once.
 
 /** Row tops: `tops[i]` is where row i starts, `tops[n]` the total height. */

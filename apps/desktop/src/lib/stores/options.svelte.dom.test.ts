@@ -1,4 +1,4 @@
-// An account's model catalog (docs/design/redesign/chat.md 2.10): read once where a view asks for it
+// An account's model catalog: read once where a view asks for it
 // in an effect, also when the read finds nothing or fails; again only when the user asks.
 
 import { flushSync } from 'svelte';

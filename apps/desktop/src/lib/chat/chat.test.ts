@@ -44,7 +44,7 @@ function manual(): { timeline: ChatTimeline; frame: () => void; queued: () => nu
   };
 }
 
-describe('turns of edits (W4-03)', () => {
+describe('turns of edits', () => {
   it('numbers the turns and gives each edit the turn it was called in', () => {
     const { timeline } = manual();
     const call = (id: string) => [
@@ -81,7 +81,7 @@ describe('turns of edits (W4-03)', () => {
   });
 });
 
-describe('event adapter (chat-structured.md 2)', () => {
+describe('event adapter', () => {
   it('reads kinds as variants or as `other` names', () => {
     expect(kindName({ kind: { type: 'agentText' } })).toBe('agentText');
     expect(kindName({ kind: { type: 'other', value: 'agentTextDelta' } })).toBe('agentTextDelta');

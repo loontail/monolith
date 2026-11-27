@@ -1,5 +1,5 @@
-// lsp-client's pluggable `Workspace` over Monolith's open files (W4-10; ide-program W4-10 point
-// 4). A file is open on the server while its buffer lives, not while a view shows it: the tab
+// lsp-client's pluggable `Workspace` over Monolith's open files.
+// A file is open on the server while its buffer lives, not while a view shows it: the tab
 // strip unmounts hidden tabs, and closing the file on every tab switch would drop its
 // diagnostics. So:
 //

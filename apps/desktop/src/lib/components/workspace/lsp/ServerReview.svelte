@@ -1,6 +1,6 @@
 <script lang="ts">
-  // "Start {server}?" (files-editor.md 2.7, strip 14): a language server whose program lies in the
-  // folder itself is repository code (C10). The dialog shows exactly what would run and where; its
+  // "Start {server}?": a language server whose program lies in the folder itself is repository code
+  // (hard constraint 10). The dialog shows exactly what would run and where; its
   // Start, a single click of the user's once it was on screen for 700 ms, records the confirmation
   // for exactly that command line and folder and starts it. Cancel starts nothing.
   import { Button, Dialog } from '$lib/components/ui';

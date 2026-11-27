@@ -1,4 +1,4 @@
-// How a tool call reads (docs/design/redesign/chat.md 2.5): one table of verbs for the transcript,
+// How a tool call reads: one table of verbs for the transcript,
 // the live line and the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test",
 // "Looked for **/*.rs"), what its result says in a word ("in 3 files"), and which calls in a row
 // are one step. Everything is text.
@@ -124,7 +124,7 @@ export function firstUrl(text: string): string | null {
   return m ? safeHref(m[0].replace(/[.,;:!?]+$/u, '')) : null;
 }
 
-/** What a `web-fetch` subagent fetches (orchestration G18): from its prompt or description. */
+/** What a `web-fetch` subagent fetches: from its prompt or description. */
 export function fetchTarget(input: Value): { host: string; url: string } | null {
   const f = obj(input);
   for (const field of [f?.prompt, f?.description]) {
@@ -140,7 +140,7 @@ export interface WebLink {
 }
 
 /**
- * The result links of a WebSearch (cli-features D6): the CLI's text carries them as
+ * The result links of a WebSearch: the CLI's text carries them as
  * `Links: [{"title": …, "url": …}, …]`. Only http(s) addresses, at most 20.
  */
 export function webLinks(text: string): WebLink[] {

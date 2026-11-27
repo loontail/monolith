@@ -1,4 +1,4 @@
-// Hostile models (W5-04): each either shows without its bad parts, counted, or is refused with
+// Hostile models: each either shows without its bad parts, counted, or is refused with
 // what it has too much of, in a moment and without allocating what it claims. What cannot be
 // decided by counting (a parser that loops) is the page's time limit, checked live.
 

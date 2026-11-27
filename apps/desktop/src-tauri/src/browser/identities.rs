@@ -1,4 +1,4 @@
-//! Whose sign-ins a tab uses (docs/design/browser.md "Identities"), and what happens to each
+//! Whose sign-ins a tab uses, and what happens to each
 //! identity's folder.
 //!
 //! - An identity whose profile is not listed ([`super::profiles`]) opens nothing, and its folder

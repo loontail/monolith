@@ -1,4 +1,4 @@
-//! Git: the commands behind the Git views (docs/design/redesign/git.md 6.15; ADR 0028). The
+//! Git: the commands behind the Git views. The
 //! engine is `monolith-git`, which runs the user's own `git.exe`.
 //!
 //! - [`state`]: that git, with what the user chose per folder; who writes where; the operations

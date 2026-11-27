@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The title bar of the frameless window (shell.md 2.2): the side bar's toggle and the brand over
+  // The title bar of the frameless window: the side bar's toggle and the brand over
   // the side bar, the one tab strip, a gap that always drags the window, the terminal's toggle and
   // the window's own controls. Nothing else lives here. The whole bar drags the window (Tauri's
   // `deep`): buttons and tabs opt out by themselves, a double click on free space maximizes.

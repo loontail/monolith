@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The permission chip and its menu (docs/design/redesign/chat.md 2.10): the modes in their words
+  // The permission chip and its menu: the modes in their words
   // with what each does, and in a chat Bypass after a divider. A mode that cannot be had stays in
-  // the menu with the reason. Bypass is per chat, behind its dialog (brief 3.7): a chat that is not
+  // the menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is not
   // opted in opens the dialog with it; New chat never offers it.
   import { Button, Menu, Tip } from '$lib/components/ui';
   import { Shield, ShieldOff } from '$lib/components/ui/icons';

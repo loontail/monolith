@@ -1,4 +1,4 @@
-//! The browser pane's host (roadmap W4-08a, W4-08b; docs/design/browser.md): the engine of
+//! The browser pane's host: the engine of
 //! `monolith-browser` placed in the main window, its IPC, and what only the app knows: the start
 //! guard, the app's own ports, the managed policy, the browser profiles.
 //!
@@ -6,8 +6,8 @@
 //!   nothing runs before the first one. Every open passes the start guard
 //!   ([`crate::webview_env::check_secondary_environment`]) right before it, and on a refusal
 //!   nothing is created.
-//! - **Commands come from the main webview** (the app ACL, ADR 0003 T16). The pane has no Tauri
-//!   webview, so no page and no agent can call one. Agent tools (W5-01) get their own route,
+//! - **Commands come from the main webview** (the app ACL). The pane has no Tauri
+//!   webview, so no page and no agent can call one. Agent tools get their own route,
 //!   with `monolith_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
 //!   user chose that its profile stays signed in (`profiles`). When the database is not available
@@ -79,10 +79,10 @@ impl Default for Waits {
     }
 }
 
-/// The language the engine asks sites for: the UI's (docs/design/ui-v2.md R12).
+/// The language the engine asks sites for: the UI's.
 const LANGUAGE: &str = "en-US";
 
-/// The one thing that proves the start guard passed (ADR 0003 T20, T21).
+/// The one thing that proves the start guard passed.
 impl GuardProof for SecondaryEnvironmentCleared {}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -92,7 +92,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The start guard: the proof, or every reason against (tests pass their own).
 type StartGuard = Box<dyn Fn() -> Result<EnvironmentCleared, Vec<String>> + Send + Sync>;
 
-/// The app's guard: the W3-00 check, its token spent on the proof.
+/// The app's guard: the secondary environment check, its token spent on the proof.
 fn start_guard() -> StartGuard {
     Box::new(|| match crate::webview_env::check_secondary_environment() {
         Ok(cleared) => Ok(EnvironmentCleared::new(cleared)),
@@ -538,7 +538,7 @@ fn app_ports(bridge: Option<u16>, dev_server: Option<u16>) -> BTreeSet<u16> {
     ports
 }
 
-/// The managed keys the pane mirrors, from a policy view (C8). Both are read from managed
+/// The managed keys the pane mirrors, from a policy view. Both are read from managed
 /// sources only, so the same for every account.
 fn managed_browser(view: &PolicyView) -> ManagedBrowser {
     let has = |name: &str| view.keys_with(PolicyEffect::BrowserRestricted).any(|k| k.key == name);

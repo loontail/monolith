@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A row of the card "Author" (docs/design/redesign/git-profiles.md 2.1): its value at the right;
+  // A row of the card "Author": its value at the right;
   // a click or Enter makes the value a field with its text selected. Enter or leaving it saves, Esc
   // keeps the old one; what is wrong stands under the label. While it is saved a spinner stands by
   // the new value, and a value that could not be saved comes back as a field with the reason.

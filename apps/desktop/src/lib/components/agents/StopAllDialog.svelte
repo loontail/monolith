@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-  // "Stop all" asks first (docs/design/redesign/agents-inbox.md 2.7.1, D2): it lists what stops and
+  // "Stop all" asks first: it lists what stops and
   // writes nothing before the click. While the Stops go out the button reads "Stopping…"; when some
   // refuse, one line says how many and why, and the dialog stays. Esc and a click outside cancel.
   import { Button, CardList, Dialog, ItemRow, type MarkState } from '$lib/components/ui';

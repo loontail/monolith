@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of a row of the refs (docs/design/redesign/git.md 2.11). What does not apply is left out.
+  // The menu of a row of the refs. What does not apply is left out.
   import { ContextMenu } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';

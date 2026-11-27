@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A picture over the dimmed app (docs/design/redesign/chat.md 2.8): as large as it is, at most 92 %
+  // A picture over the dimmed app: as large as it is, at most 92 %
   // of the window, the pictures beside it by the arrows. Esc and a click outside close it. What can be
   // done with it is the caller's.
   import { Dialog } from 'bits-ui';

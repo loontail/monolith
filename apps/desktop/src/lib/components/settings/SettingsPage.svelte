@@ -1,6 +1,5 @@
 <script lang="ts">
-  // A page of the Settings window: its title with its actions, and its groups (accounts-settings.md
-  // 2.1). It scrolls on its own. Without a title it is the detail of a list (`MasterDetail`).
+  // A page of the Settings window: its title with its actions, and its groups. It scrolls on its own. Without a title it is the detail of a list (`MasterDetail`).
   import type { Snippet } from 'svelte';
   import { settings } from '$lib/stores';
   import { cn } from '$lib/utils';

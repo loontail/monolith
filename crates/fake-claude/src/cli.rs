@@ -46,12 +46,11 @@ const fn var(names: &'static [&'static str], key: &'static str, meta: &'static s
 }
 
 /// `--permission-mode` choices (help of 2.1.330), plus `default`, the documented alias of
-/// `manual` (cli-help.md).
+/// `manual`.
 pub const PERMISSION_MODES: &[&str] =
     &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan", "default"];
 
-/// Root options fake-claude simulates: the flags Monolith passes (brief 12.2 and
-/// verification-2026-11-22/cli-help.md CLI-H14).
+/// Root options fake-claude simulates: the flags Monolith passes.
 const ROOT: &[Spec] = &[
     val(&["--plugin-dir"], "plugin-dir", "<path>"),
     val(&["--settings"], "settings", "<file-or-json>"),
@@ -79,7 +78,7 @@ const ROOT: &[Spec] = &[
     flag(&["--forward-subagent-text"], "forward-subagent-text"),
     flag(&["--include-hook-events"], "include-hook-events"),
     val(&["--permission-prompt-tool"], "permission-prompt-tool", "<tool>"),
-    // Hidden in 2.1.330's help; the SDKs pass it (protocol.md §1.1).
+    // Hidden in 2.1.330's help; the SDKs pass it.
     choice(&["--thinking-display"], "thinking-display", "<display>", &["summarized", "omitted"]),
     val(&["--max-turns"], "max-turns", "<turns>"),
     val(&["--max-budget-usd"], "max-budget-usd", "<amount>"),
@@ -110,7 +109,7 @@ const AGENTS: &[Spec] = &[
     flag(&["-h", "--help"], "help"),
 ];
 
-/// Options of `claude auth login` (help of 2.1.330, cli-help.md).
+/// Options of `claude auth login` (help of 2.1.330).
 const AUTH_LOGIN: &[Spec] = &[
     flag(&["--claudeai"], "claudeai"),
     flag(&["--console"], "console"),
@@ -120,16 +119,15 @@ const AUTH_LOGIN: &[Spec] = &[
 ];
 
 /// Options of `claude mcp login`.
-// shape: `--no-browser` as the task names it; 2.1.330's `mcp login --help` is not recorded
-// (extensions.md §8 item 8, V2).
+// shape: `--no-browser` as the task names it; 2.1.330's `mcp login --help` is not recorded.
 const MCP_LOGIN: &[Spec] = &[flag(&["--no-browser"], "no-browser"), flag(&["-h", "--help"], "help")];
 
-/// Options of `claude plugin list` (help of 2.1.330, extensions-cli-help.md; `--data-size`
+/// Options of `claude plugin list` (help of 2.1.330; `--data-size`
 /// is not simulated).
 const PLUGIN_LIST: &[Spec] =
     &[flag(&["--json"], "json"), flag(&["--available"], "available"), flag(&["-h", "--help"], "help")];
 
-// Options of the library subcommands (help of 2.1.330, extensions-cli-help.md; W4-06).
+// Options of the library subcommands (help of 2.1.330).
 const PLUGIN_INSTALL: &[Spec] = &[
     val(&["--accept-command"], "accept-command", "<sha256>"),
     val(&["--config"], "config", "<key=value>"),
@@ -184,8 +182,7 @@ const MARKETPLACE_UPDATE: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "-
 /// Options of `claude mcp list`.
 const MCP_LIST: &[Spec] = &[flag(&["-h", "--help"], "help")];
 
-// Options of `claude mcp add-json`, `mcp remove` and `mcp logout` (help of 2.1.330,
-// extensions-cli-help.md; W4-07).
+// Options of `claude mcp add-json`, `mcp remove` and `mcp logout` (help of 2.1.330).
 const MCP_ADD_JSON: &[Spec] = &[
     flag(&["--client-secret"], "client-secret"),
     flag(&["-h", "--help"], "help"),
@@ -200,7 +197,7 @@ const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "tex
 
 /// Real 2.1.330 root options that fake-claude deliberately does not simulate. Passing one
 /// is an error, so a Monolith test notices when the app passes something it should not
-/// (for example `--bare`, brief §3.7).
+/// (for example `--bare`, hard constraint 7).
 const REAL_UNSIMULATED: &[&str] = &[
     "--agent",
     "--agents",
@@ -320,15 +317,15 @@ pub enum Invocation {
     McpList {
         parsed: Parsed,
     },
-    /// `mcp add-json [-s <scope>] [--client-secret] <name> <json|->` (W4-07).
+    /// `mcp add-json [-s <scope>] [--client-secret] <name> <json|->`.
     McpAddJson {
         parsed: Parsed,
     },
-    /// `mcp remove [-s <scope>] <name>` (W4-07).
+    /// `mcp remove [-s <scope>] <name>`.
     McpRemove {
         parsed: Parsed,
     },
-    /// `mcp logout <name>` (W4-07).
+    /// `mcp logout <name>`.
     McpLogout {
         parsed: Parsed,
     },
@@ -336,7 +333,7 @@ pub enum Invocation {
     PluginList {
         parsed: Parsed,
     },
-    /// A library subcommand: `plugin install`, `plugin marketplace add`, ... (W4-06).
+    /// A library subcommand: `plugin install`, `plugin marketplace add`, ...
     Library {
         command: crate::library::Command,
         parsed: Parsed,
@@ -365,7 +362,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
     let rest = &argv[at + 1..];
     match name {
         "agents" => {
-            // cli-help.md CLI-H6: options placed before `agents` fail with "unknown option".
+            // In the real CLI, options placed before `agents` fail with "unknown option".
             if let Some(first) = root.typed.first() {
                 return Err(unknown(first));
             }
@@ -398,7 +395,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
         },
         "mcp" => match rest.first().map(String::as_str) {
             Some("login") => {
-                // shape: like `agents` (CLI-H6), an option placed before `mcp` is refused.
+                // shape: like `agents`, an option placed before `mcp` is refused.
                 if let Some(first) = root.typed.first() {
                     return Err(unknown(first));
                 }
@@ -448,7 +445,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
         },
         "plugin" | "plugins" => match rest.first().map(String::as_str) {
             Some("list") => {
-                // shape: like `agents` (CLI-H6), an option placed before `plugin` is refused.
+                // shape: like `agents`, an option placed before `plugin` is refused.
                 if let Some(first) = root.typed.first() {
                     return Err(unknown(first));
                 }
@@ -524,7 +521,7 @@ fn marketplace_spec(action: &str) -> Option<Grammar> {
 
 /// Parses a library subcommand's own options and positionals (`--help` needs none).
 fn library(g: Grammar, root: &Parsed, rest: &[String], action: &str) -> Result<Invocation, CliError> {
-    // shape: like `agents` (CLI-H6), an option placed before `plugin` is refused.
+    // shape: like `agents`, an option placed before `plugin` is refused.
     if let Some(first) = root.typed.first() {
         return Err(unknown(first));
     }

@@ -1,4 +1,4 @@
-//! File previews (roadmap W5-05; docs/design/ide-program.md §2.3-§2.10): the plain models the
+//! File previews: the plain models the
 //! UI renders for spreadsheets, databases, documents, notebooks, archives and fonts. The
 //! readers are in `monolith-preview` (bytes in, models out) and reach files through
 //! `monolith-workspace`'s guard; no IO here.

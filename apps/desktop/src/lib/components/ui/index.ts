@@ -1,4 +1,4 @@
-// The design system's primitives (docs/design/redesign/design-system.md 2.10). Nothing outside this
+// The design system's primitives. Nothing outside this
 // folder renders a <button> or an <input>, makes a pill, a spinner or a tooltip of its own, or
 // imports bits-ui (eslint `monolith/ui-classes` and the rules beside it). Icons: `./icons`.
 

@@ -1,5 +1,4 @@
-//! Branches, remote branches, tags, worktrees and stashes, in the order they are shown
-//! (docs/design/redesign/git.md 2.5, 6.5).
+//! Branches, remote branches, tags, worktrees and stashes, in the order they are shown.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;

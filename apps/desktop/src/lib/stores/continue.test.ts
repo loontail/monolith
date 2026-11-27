@@ -1,4 +1,4 @@
-// Continue in another account and the hand-off (accounts-settings.md 2.11, 6.6, 6.7): the dialog shows
+// Continue in another account and the hand-off: the dialog shows
 // what the preview says; only Continue moves, with the preview's token; a chat that said nothing moves
 // without a dialog; a stale token reads again and keeps the dialog; a refusal stays in it; Undo; the
 // hand-off's summary, its refusals, and a start that keeps the text when it fails.

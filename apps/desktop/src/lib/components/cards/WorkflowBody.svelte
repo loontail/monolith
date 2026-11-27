@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a Workflow call would run (docs/design/redesign/chat.md 2.13): its name and description, its
+  // What a Workflow call would run: its name and description, its
   // planned phases as rows, where it comes from (a saved name, a file), and the script and input on a
   // click. Only what the call's input says; the card's buttons answer it.
   import { CardList, CodeBlock, MonoText, Pressable } from '$lib/components/ui';

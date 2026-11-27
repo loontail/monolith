@@ -1,11 +1,11 @@
-//! "Export as Markdown" (W3-08): a chat's conversation from its stored events into a file
+//! "Export as Markdown": a chat's conversation from its stored events into a file
 //! the user picks in the system save dialog. Only the UI's click reaches it, and the path
 //! comes from the dialog, never from the UI. Nothing reaches a CLI.
 //!
 //! What goes in: a header (title, project, account, Claude Code session id, the export
 //! time), each user message as a quote with its attachment names, the main conversation's
 //! text, one line per tool call (its name and target), the compactions, and what the user
-//! answered on a card as its record keeps it (chat.md 6.1): questions with their answers,
+//! answered on a card as its record keeps it: questions with their answers,
 //! denials with their reasons, a plan approved or kept with its feedback. Thinking, tool
 //! results, the cards themselves and subagent output stay out. No hidden characters: every character
 //! of the shared hidden set (`stream::hidden`, `fixtures/unicode/hidden-chars.json`) is

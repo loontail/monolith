@@ -1,11 +1,11 @@
-// Edits from a language server (W4-10: rename, code actions, `workspace/applyEdit`). A server
+// Edits from a language server (rename, code actions, `workspace/applyEdit`). A server
 // never writes: its `WorkspaceEdit` becomes a plan, the user sees the plan as a preview list,
 // and only their Apply click writes it.
 //
 // - Planning maps every URI into the folder's roots through the core's guard (`fs_resolve`).
 //   One URI outside them, a file operation (create, rename, delete), a read-only or lossy file
 //   or a malformed edit list refuses the whole edit: nothing of it is applied.
-// - Open files get the edits as one undoable change in their buffer (saved by W3-14's
+// - Open files get the edits as one undoable change in their buffer (saved by the
 //   version-checked save, or autosave). Other files are read when the plan is made and
 //   written with `fs_write_text` against that version: a file that changed since the preview
 //   is not written (`conflict`).

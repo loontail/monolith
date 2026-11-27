@@ -1,4 +1,4 @@
-// Menus (design-system.md 2.10): a menu that picks only picks.
+// Menus: a menu that picks only picks.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';

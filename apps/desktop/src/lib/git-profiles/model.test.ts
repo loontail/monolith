@@ -1,4 +1,4 @@
-// What the faces of Git profiles work out (docs/design/redesign/git-profiles.md 2.0-2.3, 6.9, 6.19):
+// What the faces of Git profiles work out:
 // letters, whose an address is, the chip and the rows of a repository's menu, addresses, commit
 // e-mails, fields, and a word for every code of the core.
 
@@ -520,7 +520,7 @@ describe('words', () => {
       'repoUnknown',
       'repoRefused',
       'gitBusy',
-      // The hosts' and keys' own (GP-2's report).
+      // The hosts' and keys' own.
       'methodUnavailable',
       'accountUnknown',
       'keyInAgent',

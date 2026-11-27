@@ -1,4 +1,4 @@
-// Scenes of Settings, Permissions (docs/design/redesign/context-tools.md 2.9): as the reference draws
+// Scenes of Settings, Permissions: as the reference draws
 // it, every state of the list and of a row, the question before the user's own setup, and a walk with
 // the keyboard.
 

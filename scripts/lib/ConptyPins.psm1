@@ -1,9 +1,9 @@
-# Pinned files of the bundled ConPTY (ADR 0002): the NuGet package
+# Pinned files of the bundled ConPTY: the NuGet package
 # Microsoft.Windows.Console.ConPTY (MIT) and the files Monolith takes from it.
 #
 # Shared by scripts\fetch-conpty.ps1 (download and cache verification) and
 # scripts\prepare-native.ps1 (re-hash after every copy). When the package version changes,
-# update every value here and re-run the S1 checks (ADR 0002).
+# update every value here and re-run the ConPTY tests in crates/monolith-pty.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
 
 Set-StrictMode -Version 3.0

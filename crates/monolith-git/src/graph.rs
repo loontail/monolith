@@ -1,5 +1,4 @@
-//! The commits of the graph, streamed while git prints, and finding one of them
-//! (docs/design/redesign/git.md 6.5).
+//! The commits of the graph, streamed while git prints, and finding one of them.
 
 use std::ops::ControlFlow;
 use std::path::Path;

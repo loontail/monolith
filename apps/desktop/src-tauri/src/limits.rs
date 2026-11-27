@@ -1,4 +1,4 @@
-//! The limit watch (docs/design/attention.md "Limit resets"): says when an account's plan limit has
+//! The limit watch: says when an account's plan limit has
 //! reset. It only informs (hard constraint 5): nothing is written to any CLI, no chat goes on by
 //! itself, and no text names or offers another account.
 //!
@@ -372,8 +372,7 @@ mod tests {
         LimitKind::Model(name.into())
     }
 
-    /// The account's windows count together; the cases the UI's `limitState` has too
-    /// (accounts-settings.md 2.10).
+    /// The account's windows count together; the cases the UI's `limitState` has too.
     #[test]
     fn the_account_is_blocked_until_its_last_refusing_window_resets() {
         use LimitKind::General;

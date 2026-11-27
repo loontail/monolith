@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Settings › Browser (docs/design/redesign/browser.md 2.11): where words that are not an address go,
+  // Settings › Browser: where words that are not an address go,
   // what the sites were allowed, and what the engine sends Microsoft. The profiles have a section of
-  // their own (0.1). Opening it starts nothing and asks nobody; every change is a click, and what could
+  // their own. Opening it starts nothing and asks nobody; every change is a click, and what could
   // not be stored says so under its row.
   import { ENGINES } from '$lib/browser/address.svelte';
   import { errorKey } from '$lib/browser/model';

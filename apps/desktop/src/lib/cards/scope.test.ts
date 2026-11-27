@@ -1,4 +1,4 @@
-// The "Save for" picker of "always" rules (chat-structured.md 3; user decision 2026-11-23):
+// The "Save for" picker of "always" rules:
 // the CLI's suggestion is the default, and only a scope the card offers is ever sent.
 import { describe, expect, it } from 'vitest';
 import type { InteractionRequest } from '$lib/runtime/types';

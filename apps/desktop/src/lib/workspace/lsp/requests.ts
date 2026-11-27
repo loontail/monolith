@@ -1,4 +1,4 @@
-// Requests a language server sends the client (W4-10). Monolith answers them itself, from the
+// Requests a language server sends the client. Monolith answers them itself, from the
 // user's actions only:
 //
 // - `workspace/applyEdit` is applied only inside a command the user started (a code action's

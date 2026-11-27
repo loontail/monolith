@@ -1,5 +1,4 @@
-// What a paste fills in, what an Edit knows of a server, and the words of Settings, Tools' rows
-// (docs/design/redesign/context-tools.md 2.7, 2.8).
+// What a paste fills in, what an Edit knows of a server, and the words of Settings, Tools' rows.
 
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';

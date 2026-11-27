@@ -1,4 +1,4 @@
-// Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
+// Scenes of the design system: the gallery of
 // primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
 // scaled displays, with reduced motion, forced colours and more contrast; what opens over the page
 // (./layers.mjs); a walk with the keyboard through every control; whether its focus is seen; the
@@ -75,7 +75,7 @@ async function forceStates(page) {
 }
 
 /**
- * Where a control at rest does not draw its edge in `--edge` (C9, 3:1 on every surface): the frame
+ * Where a control at rest does not draw its edge in `--edge` (3:1 on every surface): the frame
  * of a field, a text area or the card that is one, a select's button, a box, a ring, a switch that
  * is off. In both halves; before any state is forced.
  */

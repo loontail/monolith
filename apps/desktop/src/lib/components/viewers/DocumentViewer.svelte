@@ -1,5 +1,5 @@
 <script lang="ts">
-  // DOCX, PPTX, ODT and ODP (W5-05; files-editor.md 2.11): parsed in Rust into an outline of text,
+  // DOCX, PPTX, ODT and ODP: parsed in Rust into an outline of text,
   // lists, tables and pictures, shown as elements and text. Remote pictures stay an address; macros,
   // scripts and embedded objects are not read. The bar: Contents (a 220 px column of the headings or
   // slides; a click goes there) and Show pages, the user's LibreOffice on that click, which then shows

@@ -1,4 +1,4 @@
-//! `previews` (W3-06b): the calls the chat's rich cards and links show, each with the
+//! `previews`: the calls the chat's rich cards and links show, each with the
 //! documented `tool_use_result`. A Read of lines 3-22 of the project's `src/main.rs` (or
 //! its README) with the CLI's own line numbers; an Edit of the README with its
 //! `structuredPatch` and `gitDiff` counts; a Write of a new `notes/plan.md` (the fake writes

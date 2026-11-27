@@ -1,4 +1,4 @@
-// The edge between two parts of the window (design-system.md 2.10, ResizeHandle): the keys move it by
+// The edge between two parts of the window (ResizeHandle): the keys move it by
 // 16 px within its limits, Home and End go to the ends, a double click puts it back; what it says to
 // assistive technology; and that the end of a move is told once, only when something moved.
 

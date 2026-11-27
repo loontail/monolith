@@ -14,7 +14,7 @@ export interface SettingsView {
   focus: SettingsFocus | null;
 }
 
-/** Search's scopes (shell.md 2.9), in their order. */
+/** Search's scopes, in their order. */
 export const SEARCH_SCOPES = ['all', 'chats', 'files', 'commands', 'settings'] as const;
 export type SearchScope = (typeof SEARCH_SCOPES)[number];
 export interface SearchView {
@@ -79,7 +79,7 @@ export class UiStore {
   agentsAsked = $state.raw<{ chatId: SessionId; keys: readonly string[] } | null>(null);
   /** The project New chat starts a chat in, when the user picked one. */
   composerProjectId = $state<ProjectId | null>(null);
-  /** A terminal has the keyboard focus: its keys belong to the program in it (brief 8.7). */
+  /** A terminal has the keyboard focus: its keys belong to the program in it. */
   terminalFocused = $state(false);
   expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
   /**

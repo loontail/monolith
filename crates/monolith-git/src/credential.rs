@@ -1,5 +1,4 @@
-//! Sign-ins as git's credential helpers keep them (docs/design/redesign/git-profiles.md 6.7,
-//! 6.10, 6.11).
+//! Sign-ins as git's credential helpers keep them.
 //!
 //! - [`Secret`]: a password or a token, inside one call only. It is never cloned, serialized,
 //!   logged or shown; its bytes are zeroed when it goes. Only this file makes one.

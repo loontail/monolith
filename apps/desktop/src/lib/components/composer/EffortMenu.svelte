@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The effort chip and its menu (docs/design/redesign/chat.md 2.10): Default, the model's levels in
+  // The effort chip and its menu: Default, the model's levels in
   // its order, and Ultracode last where the model has it. Picking a level turns Ultracode off. The
   // chip says what the CLI applies ("Medium"); a picked level it caps says so in the tooltip ("High,
   // capped"). Not shown for a model without levels.

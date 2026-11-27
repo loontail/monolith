@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hasSource, LARGE_TEXT, mayNotPlay, viewerOf } from './preview';
 import { encodePath, fileUrl, thumbUrl, useFileUrls } from './index';
 
-describe('which view opens a file (W3-06b)', () => {
+describe('which view opens a file', () => {
   it('picks a viewer by name', () => {
     expect(viewerOf('a/shot.PNG')).toBe('image');
     expect(viewerOf('logo.svg')).toBe('svg');
@@ -14,7 +14,7 @@ describe('which view opens a file (W3-06b)', () => {
     expect(viewerOf('build.log')).toBe('lines');
     expect(viewerOf('events.ndjson')).toBe('lines');
     expect(viewerOf('tool.exe')).toBe('hex');
-    // PDF and static HTML: W4-01's viewer frames (a second origin, no IPC).
+    // PDF and static HTML: viewer frames (a second origin, no IPC).
     expect(viewerOf('a.PDF')).toBe('pdf');
     for (const name of ['page.html', 'b.HTM', 'c.xhtml']) expect(viewerOf(name), name).toBe('html');
     expect(viewerOf('blob', { kind: 'pdf', size: 10 })).toBe('pdf');
@@ -31,7 +31,7 @@ describe('which view opens a file (W3-06b)', () => {
       true,
     );
     expect(hasSource('model', 'a.glb') || hasSource('model', 'a.stl')).toBe(false);
-    // Office files, archives and the like are parsed in Rust (W5-05; previewData.test.ts); what
+    // Office files, archives and the like are parsed in Rust (previewData.test.ts); what
     // has no reader opens with its own app.
     for (const name of ['b.heic', 'c.7z', 'd.rar', 'e.bz2']) expect(viewerOf(name), name).toBe('external');
     // Code and text: the file tab.

@@ -1,4 +1,4 @@
-//! What a project gives its new worktrees (docs/design/redesign/git-profiles.md 2.5, 6.16; the
+//! What a project gives its new worktrees (the
 //! card "New worktree" of Settings › Projects):
 //!
 //! - **Copy files**: the patterns of `.worktreeinclude` at the root of the checkout the project is
@@ -14,7 +14,7 @@
 //!   default shell in the chat's folder with the command as its argument (the shells' own
 //!   `open_setup`) and marks the setup started, so it runs once. A worktree made before the command
 //!   was set never runs it. The command text never comes from the window, and nothing is typed into
-//!   a shell (C4).
+//!   a shell (hard constraint 4).
 //!
 //! Every change is the user's click in Settings.
 

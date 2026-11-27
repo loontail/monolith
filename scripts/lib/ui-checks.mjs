@@ -1,7 +1,6 @@
-// What scripts/ui-snapshot.mjs checks on every capture, in the page itself
-// (docs/design/redesign/design-system.md 2.1 rule 8, 2.8): no text under 12 px, with --contrast no
-// text under 4.5:1 on the ground it stands on, and with --focus no control whose focus cannot be
-// seen. Text is what stands in the page, what `::before` and `::after` write, and what a field
+// What scripts/ui-snapshot.mjs checks on every capture, in the page itself: no text under 12 px, with
+// --contrast no text under 4.5:1 on the ground it stands on, and with --focus no control whose focus
+// cannot be seen. Text is what stands in the page, what `::before` and `::after` write, and what a field
 // shows: its value, or its placeholder.
 
 /** Text whose size or colour is not the app's: formulas, and documents drawn as their authors made them. */
@@ -337,7 +336,7 @@ export function hiddenFocus(page) {
 }
 
 /**
- * What axe-core finds of serious or critical impact (design-system.md 8, DS-4), with all of its
+ * What axe-core finds of serious or critical impact, with all of its
  * rules: one line per rule and element. Under forced colours the system paints text and ground, so
  * axe's colour contrast says nothing there and is left out. Its source is evaluated over CDP, which
  * the page's CSP does not hold; it changes nothing in the page but a global `axe`.
@@ -358,7 +357,7 @@ export async function axeFindings(page, source) {
 }
 
 /**
- * What still moves where less motion is asked for (design-system.md 2.7): every animation and
+ * What still moves where less motion is asked for: every animation and
  * transition that runs, one line per element and kind. Reduced motion ends them at once; a spinner
  * stands still.
  * @param {import('playwright-core').Page} page

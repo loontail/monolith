@@ -1,4 +1,4 @@
-// DEV ONLY. Settings, Tools (docs/design/redesign/context-tools.md 2.7, 2.8): each account's servers,
+// DEV ONLY. Settings, Tools: each account's servers,
 // skills, plugins and hooks kept in memory, switched, removed and added as the core does it; the plugin
 // marketplaces, a registry's answer and the plans. With `ref` the rows are the approved picture's.
 // Nothing here is real data; paths use placeholders.

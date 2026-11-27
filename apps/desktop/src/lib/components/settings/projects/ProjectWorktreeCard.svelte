@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card "New worktree" of a project's page (docs/design/redesign/git-profiles.md 2.5), only for a
+  // The card "New worktree" of a project's page, only for a
   // project in a repository: the files a new worktree copies (`.worktreeinclude`, which the CLI's own
   // worktrees read too) and the command its first chat runs in a terminal tab. Each is changed in its
   // dialog, and only there. Until the core says the project is in a repository the card takes no

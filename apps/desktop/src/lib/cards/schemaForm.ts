@@ -190,7 +190,7 @@ function fieldOf(key: string, raw: Value, required: boolean): FormField {
 /** The fields of an object schema, in property order. */
 /**
  * The form of a schema. `order` is the server's own field order (an elicitation's
- * `propertyOrder`, W3-07: the runtime's schema arrives with sorted keys); keys it lists
+ * `propertyOrder`: the runtime's schema arrives with sorted keys); keys it lists
  * come first, in its order, the others after them as the schema has them.
  */
 export function formModel(schema: Value | null | undefined, order?: readonly string[] | null): FormModel {

@@ -1,4 +1,4 @@
-// Scenes of the chat (docs/design/redesign/chat.md): the transcript as the reference draws it, opened
+// Scenes of the chat: the transcript as the reference draws it, opened
 // work and its steps, the lines a turn ends with, the dock's checklist and queue, a long turn and its
 // frames, a fold that keeps what is read in place; and the chat's menu, branches and states.
 
@@ -51,7 +51,7 @@ async function wheelScroll(page, scroller, by, steps) {
 }
 const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${max.toFixed(1)} ms (${frames} frames)`;
 
-// ---- The reference (chat.md 2.0, 2.4 to 2.7, 2.17) ----
+// ---- The reference ----
 
 const LOG = '[role="log"][aria-label="Conversation"]';
 /** The transcript as drawn: a 700 px column, the first message, the lines; the foot of a turn. */
@@ -143,7 +143,7 @@ export const scenes = {
     await pause(page, 400);
     await scrollChat(page, 1);
   }),
-  // Copy stands under the chat's last answer, with nothing pointed at (H19).
+  // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
     await pause(page, 700);
     const seen = await page
@@ -211,7 +211,7 @@ export const scenes = {
   'chat-queue': mock('ref,chat-queue,open:working', (page) => pause(page, 700)),
 
   // A turn of 2,000 steps is one line; it opens without a long frame, and its frames while it scrolls
-  // are told (docs/perf/qa-perf-2026-11-27.md).
+  // are told.
   'chat-long': mock('ref,chat-long,open:done', async (page) => {
     await pause(page, 900);
     const line = page.locator(`${LOG} [data-work][aria-expanded="false"]`).last();
@@ -219,13 +219,13 @@ export const scenes = {
     const longest = await longestFrame(page, () => line.click());
     console.log(`ui-snapshot: opening 2,000 steps, longest frame ${longest.toFixed(1)} ms`);
     if (longest > 50) throw new Error(`opening 2,000 steps took a frame of ${longest.toFixed(1)} ms`);
-    // chat.md 2.22: no frame over 16 ms while it scrolls. Down: the opened work is at the top of the chat.
+    // No frame over 16 ms while it scrolls. Down: the opened work is at the top of the chat.
     const scroller = page.getByRole('log', { name: 'Conversation' });
     for (const [how, by, steps] of SPEEDS)
       console.log(`ui-snapshot: scrolling 2,000 steps, ${how}: ${said(await wheelScroll(page, scroller, by, steps))}`);
   }),
 
-  // chat.md 2.22: a chat of 5,000 items opens under 150 ms of script.
+  // A chat of 5,000 items opens under 150 ms of script.
   'chat-open-5k': mock('long-5k,open:m2', async (page) => {
     await pause(page, 1200);
     const row = page.locator('[data-side-list] [data-chat-row="m1"]');
@@ -240,7 +240,7 @@ export const scenes = {
     console.log(`ui-snapshot: opening 5,000 items, ${script.toFixed(0)} ms of script, shown in ${shown} ms`);
   }),
 
-  // brief 11: a timeline of 10,000 items scrolls at 60 fps, up from its end.
+  // A timeline of 10,000 items scrolls at 60 fps, up from its end.
   'chat-scroll-10k': mock('long-10k,open:m1', async (page) => {
     await pause(page, 1500);
     const scroller = page.getByRole('log', { name: 'Conversation' });
@@ -386,7 +386,7 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.15; plan R29).
+  // The chat menu, renaming, and what its items do.
   'chat-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
@@ -471,8 +471,8 @@ export const scenes = {
     await scrollChat(page, 1);
   }),
 
-  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms), and what one event
-  // batch costs in a chat of 4,000 items (chat.md 2.22: under 4 ms over 2,000 items). The mocks deliver
+  // The frame budget while a long chat streams fast (rAF p95 < 16 ms), and what one event
+  // batch costs in a chat of 4,000 items (under 4 ms over 2,000 items). The mocks deliver
   // each delta as a batch of its own, from a timer; the timeline takes it there and applies what came
   // in the next animation frame.
   perf: mock('perf,open:m1', async (page) => {

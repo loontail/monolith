@@ -15,7 +15,7 @@ const event = (kind: string, payload: SessionEvent['payload'] = {}): SessionEven
   raw: null,
 });
 
-describe('event parser registry (W2-00b)', () => {
+describe('event parser registry', () => {
   it('covers every kind the chat reads, each in one area', () => {
     expect([...EVENT_PARSERS.keys()].sort()).toEqual(
       [
@@ -38,10 +38,10 @@ describe('event parser registry (W2-00b)', () => {
         'notification',
         'modelRefusal',
         'messagesCancelled',
-        // W2-02f: a queued message Claude reads now (E5).
+        // A queued message Claude reads now.
         'messagesStarted',
         'messagesRetracted',
-        // CH-1: a message from outside, and a chat that changed its account.
+        // A message from outside, and a chat that changed its account.
         'userMessage',
         'accountMoved',
         'accountMoveUndone',
@@ -57,7 +57,7 @@ describe('event parser registry (W2-00b)', () => {
         'subagentStopped',
         'taskListChanged',
         'taskEnded',
-        // W2-10 (docs/design/activity.md).
+        // Background work.
         'taskStarted',
         'taskUpdated',
         'taskProgress',
@@ -65,7 +65,7 @@ describe('event parser registry (W2-00b)', () => {
         'subagentBackgrounded',
         'toolProgress',
         'scheduleChanged',
-        // W3-11 (docs/design/attention.md).
+        // Attention.
         'cliVersionChanged',
         'sessionStateChanged',
         'idleCeilingHeld',
@@ -73,10 +73,10 @@ describe('event parser registry (W2-00b)', () => {
         'interactionOpened',
         'interactionAnswered',
         'interactionClosed',
-        // W3-07: a URL-mode elicitation confirmed.
+        // A URL-mode elicitation confirmed.
         'elicitationCompleted',
         'usageUpdated',
-        // AI-1: the usage of a subagent's response.
+        // The usage of a subagent's response.
         'agentUsage',
         'contextUsageReported',
         'modelChanged',
@@ -87,13 +87,13 @@ describe('event parser registry (W2-00b)', () => {
         'effortChanged',
         'commandsChanged',
         'bypassChanged',
-        // W3-02a (docs/design/extensions.md).
+        // What the CLI has loaded.
         'mcpStatusChanged',
         'sessionCatalogChanged',
-        // CT-1 (context-tools.md 6.4): the chat's own choices, and a failed plugin's Reload.
+        // The chat's own choices, and a failed plugin's Reload.
         'extensionChoicesChanged',
         'pluginsReloaded',
-        // CT-2 (context-tools.md 6.1): hook runs, and the live reason of one that failed.
+        // Hook runs, and the live reason of one that failed.
         'hookRun',
         'hookProblem',
       ].sort(),

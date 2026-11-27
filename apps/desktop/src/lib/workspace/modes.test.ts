@@ -1,4 +1,4 @@
-// What a file's tab can show, and what it opens in (files-editor.md 2.5).
+// What a file's tab can show, and what it opens in.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileKind } from '$lib/ipc/bindings';

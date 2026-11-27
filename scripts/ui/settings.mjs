@@ -1,4 +1,4 @@
-// Scenes of Settings (docs/design/redesign/accounts-settings.md 2.1-2.4, 2.7-2.9): its window, General,
+// Scenes of Settings: its window, General,
 // Appearance, Keyboard, Projects, Editor and terminal and About as the reference draws them, every
 // state of their rows, and a walk with the keyboard. The sections of other areas are in their own
 // files.

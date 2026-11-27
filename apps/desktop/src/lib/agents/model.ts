@@ -1,4 +1,4 @@
-// The Agents panel's model (docs/design/redesign/agents-inbox.md 2.1, 2.2, 5.1): who works for a
+// The Agents panel's model: who works for a
 // chat, on what, right now. It joins the CLI's task registry (not its own housekeeping, not page
 // fetches), the rows of its live set the registry does not know (`stop_task` takes those too), and
 // the chat's subagents of any depth that have no task, into a tree by parent: Working (agents,
@@ -33,8 +33,7 @@ export const STEPS_MAX = 100;
 
 /**
  * Background commands stop after 30 minutes in `-p`, which counts as unattended, or at their
- * call's own `timeout` when that is longer, up to 2 hours (tools-reference "Bash tool behavior";
- * orchestration §2.2).
+ * call's own `timeout` when that is longer, up to 2 hours (tools-reference "Bash tool behavior").
  */
 export const BACKGROUND_LIMIT_MS = 30 * 60_000;
 export const BACKGROUND_LIMIT_MAX_MS = 2 * 60 * 60_000;
@@ -567,7 +566,7 @@ export function stopOrder(view: AgentsView, nodes: readonly (AgentNode | Command
  * Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command, as
  * the panel lists them. A watcher alone waits for something to happen, and a schedule for its time:
  * neither works. A subagent a task stands for works as long as its task does (the CLI's live set,
- * never its start and end, brief §8.5).
+ * never its start and end).
  */
 export function agentsBusy(source: AgentsSource): boolean {
   const activity = source.parts.activity;

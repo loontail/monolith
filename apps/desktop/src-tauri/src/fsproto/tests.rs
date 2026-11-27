@@ -1,6 +1,6 @@
-//! The protocol handler with synthetic requests (ide §9 "protocol handler tests"), and the
+//! The protocol handler with synthetic requests, and the
 //! webview-label check on the app built with its real config on Tauri's mock runtime
-//! (the W3-00 style of `ipc/acl.rs`).
+//! (the style of `ipc/acl.rs`).
 //!
 //! The mock runtime does not route custom-protocol requests, so the label test builds the
 //! app with `register` and asks `handle` with the labels its webviews carry; the closure

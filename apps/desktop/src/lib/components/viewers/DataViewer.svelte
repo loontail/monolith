@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Spreadsheets (XLSX, XLSM, XLSB, XLS, ODS), SQLite databases and Parquet files (W5-05;
-  // files-editor.md 2.11): parsed in Rust, rows paged 500 at a time. The bar picks the sheet or table
+  // Spreadsheets (XLSX, XLSM, XLSB, XLS, ODS), SQLite databases and Parquet files:
+  // parsed in Rust, rows paged 500 at a time. The bar picks the sheet or table
   // where there are several (a 220 px column would take the room of the columns). Formulas are not
   // evaluated; a database is read with one fixed query per table and from a copy in memory, so
   // nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A new

@@ -1,4 +1,4 @@
-//! A 1 GB log is indexed in under a second (roadmap W3-06a acceptance). It writes 1 GiB to
+//! A 1 GB log is indexed in under a second. It writes 1 GiB to
 //! the temp folder and deletes it again, so it is ignored by default; run it with
 //! `cargo test -p monolith-workspace --release --test big_log -- --ignored --nocapture`.
 

@@ -1,7 +1,7 @@
-//! The chat actions of W3-08 that reach a running CLI (docs/design/chat-structured.md §15):
+//! The chat actions that reach a running CLI:
 //! the user's rename as the CLI's own title (`rename_session {title, source: "host"}`) and
 //! Send now on a queued message (take it back, then the same message again with
-//! `priority: "now"`, one click). Take back itself is W2-10's [`ChatSession::cancel_queued`]:
+//! `priority: "now"`, one click). Take back itself is [`ChatSession::cancel_queued`]:
 //! both go through the one `cancel_async_message` path, [`ChatShared::withdraw_queued`]
 //! (tasks.rs), and the one record of queued messages, [`ChatState`] `queued`. Each request
 //! is a [`UserRequest`] sent with the [`UserAction`] of the click (hard constraint 4).
@@ -86,7 +86,7 @@ pub(super) fn mark_send_now(events: &mut [Event]) {
     }
 }
 
-/// The `messagesCancelled` event of a withdrawn message (W2-04's event, with a reason).
+/// The `messagesCancelled` event of a withdrawn message (with a reason).
 pub(super) fn withdrawn(session: &SessionId, uuid: &str, reason: &str) -> Event {
     app_event(session, EventKind::Other("messagesCancelled".into()), json!({ "itemIds": [uuid], "reason": reason }))
 }

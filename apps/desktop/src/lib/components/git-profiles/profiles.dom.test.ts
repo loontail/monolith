@@ -1,4 +1,4 @@
-// Git profiles in a DOM (docs/design/redesign/git-profiles.md 2.1-2.3, 2.8) over the dev mocks: the
+// Git profiles in a DOM over the dev mocks: the
 // page's list, head, author and hosts, their keys, New profile, and the profile of a commit that
 // shows a pick at once and goes back when it cannot be written.
 

@@ -1,4 +1,4 @@
-//! Which programs of a repository an operation may run (docs/design/redesign/git.md 6.10; plan R24):
+//! Which programs of a repository an operation may run:
 //! accepted ones only. Hooks of a trusted project are accepted at first sight; anything new or
 //! changed, and every program the repository's own settings name, is asked about once and
 //! remembered (`git_folders.programs`) until it changes.

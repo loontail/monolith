@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One row of the refs (docs/design/redesign/git.md 2.5): its name, and at the right what there is to
+  // One row of the refs: its name, and at the right what there is to
   // push or pull, where it is checked out, or how a pull request stands.
   import { fullText, Spinner, Tip } from '$lib/components/ui';
   import { Folder, Lock, Plus } from '$lib/components/ui/icons';

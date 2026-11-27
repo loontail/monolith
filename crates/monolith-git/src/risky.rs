@@ -1,6 +1,6 @@
 //! What a repository's own settings would make git do that nobody looked at: the programs they
-//! name, and where and how they send what the user pushes
-//! (docs/design/redesign/git-profiles.md 6.8). Agents can write these settings; they count from
+//! name, and where and how they send what the user pushes.
+//! Agents can write these settings; they count from
 //! the moment the user accepted them.
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-// The Inbox (docs/design/redesign/agents-inbox.md 2.3, 2.8): the chats that wait for the user and
+// The Inbox: the chats that wait for the user and
 // their order, the chats that work, what a waiting chat asks in one line, and what "Stop all" ends.
 
 import { describe, expect, it } from 'vitest';

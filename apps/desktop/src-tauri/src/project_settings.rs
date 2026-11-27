@@ -1,4 +1,4 @@
-//! Settings, Projects (docs/design/redesign/accounts-settings.md 2.7, 6.8): the folders a project
+//! Settings, Projects: the folders a project
 //! gives its chats, its trust as it is now, another place for a project whose folder moved, and
 //! its removal with its chats. The page's list, names and the folder itself are projects.rs.
 //!
@@ -111,7 +111,7 @@ fn folder_error(e: FolderError) -> CommandError {
 }
 
 /// `raw` as a folder chats may be given: existing, canonical, on a drive of this computer, and
-/// neither Monolith's data nor an account's folder (§3.2).
+/// neither Monolith's data nor an account's folder (hard constraint 2).
 fn checked_folder(rt: &Runtime, ws: &Workspace, raw: &str) -> Result<PathBuf, CommandError> {
     let paths = &rt.adapter.config().paths;
     let folder = projects::canonical_folder(raw, &crate::paths::all_dirs(paths)).map_err(folder_error)?;
@@ -389,7 +389,7 @@ fn running_in(rt: &Runtime, id: &ProjectId) -> Result<u32, CommandError> {
 
 /// Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
 /// dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
-/// removed (`chatsRunning`). Its drafts of unsaved text go with it (files-editor.md 6.2).
+/// removed (`chatsRunning`). Its drafts of unsaved text go with it.
 #[tauri::command]
 #[specta::specta]
 pub async fn project_remove(

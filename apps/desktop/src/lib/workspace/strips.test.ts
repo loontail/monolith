@@ -25,7 +25,7 @@ const CALM: StripState = {
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
 
-/** The table of files-editor.md 2.7. */
+/** The strips' table. */
 const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [
     { conflict: 'changed', isDirty: true },

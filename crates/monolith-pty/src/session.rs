@@ -1,4 +1,4 @@
-//! The threads behind a [`crate::PtySession`] (brief 6.2, ADR 0002 requirement 6).
+//! The threads behind a [`crate::PtySession`].
 //!
 //! - **reader** (`pty-reader-<pid>`): a blocking ReadFile loop on the output pipe. Each chunk
 //!   goes to the frames thread over a channel, unparsed, so the reader never waits for the
@@ -14,7 +14,7 @@
 //!   output (when the reader reached EOF, or [`DRAIN_TIMEOUT`] after the exit if it did not),
 //!   and then drops the sink.
 //! - **exit** (`pty-exit-<pid>`): waits on the process handle, closes the pseudo console
-//!   (ConPTY keeps the output pipe open until then, S1) and reports the exit code.
+//!   (ConPTY keeps the output pipe open until then) and reports the exit code.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -270,7 +270,7 @@ fn send_chunk(tx: &Sender<Msg>, shared: &Shared, output: Vec<u8>) -> bool {
 fn watch_exit(shared: &Shared, tx: &Sender<Msg>) {
     let code = shared.process.wait(None);
     tracing::debug!(pid = shared.pid, ?code, "pty: child exited");
-    // ConPTY keeps the output pipe open until the pseudo console is closed (S1 part 2).
+    // ConPTY keeps the output pipe open until the pseudo console is closed.
     shared.close();
     let _ = tx.send(Msg::ProcessExited(code));
 }

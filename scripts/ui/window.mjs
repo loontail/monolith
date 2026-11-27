@@ -1,4 +1,4 @@
-// Scenes of the window's life (ADR 0027, docs/design/attention.md): "Window" and "Notify when" in
+// Scenes of the window's life: "Window" and "Notify when" in
 // Settings with what Windows says, a limit's notice, the tray's Inbox, Quit among the commands, and
 // the quit dialog with chats, with a file that neither a save nor a draft holds, and with both.
 

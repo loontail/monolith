@@ -1,7 +1,6 @@
-// What the faces of Git profiles show, worked out without a store (docs/design/redesign/git-profiles.md
-// 2.0-2.4, 6.2, 6.9, 6.11, 6.19): letters, whose an author is, the rows of the profile menu, the
-// chip of a repository, addresses and their defaults, the commit e-mails of a host, and the words
-// of the core's codes.
+// What the faces of Git profiles show, worked out without a store: letters, whose an author is, the
+// rows of the profile menu, the chip of a repository, addresses and their defaults, the commit e-mails
+// of a host, and the words of the core's codes.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type {
@@ -35,7 +34,7 @@ export function profileLetters(label: string): string {
 }
 
 /**
- * A person's letters (git.md 2.0): the first letters of the first and the last word; of one word its
+ * A person's letters: the first letters of the first and the last word; of one word its
  * first two letters ("Ki"); "?" for none.
  */
 export function personLetters(name: string): string {
@@ -571,7 +570,7 @@ const CODE_WORDS: Readonly<Record<string, MessageKey>> = {
   repoUnknown: 'gitProfiles.error.repoUnknown',
   repoRefused: 'gitProfiles.error.repoUnknown',
   gitBusy: 'gitProfiles.error.gitBusy',
-  // The hosts' and keys' own (GP-2).
+  // The hosts' and keys' own.
   methodUnavailable: 'gitProfiles.error.methodUnavailable',
   accountUnknown: 'gitProfiles.error.accountUnknown',
   keyInAgent: 'gitProfiles.error.keyInAgent',

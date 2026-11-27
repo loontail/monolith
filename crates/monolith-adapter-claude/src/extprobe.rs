@@ -1,4 +1,4 @@
-//! The MCP probe (W4-06; extensions research §3.2 "MCP servers" (2), §7, §8 item 7): the
+//! The MCP probe: the
 //! servers an account has (in a project, or with no project), asked from the CLI itself
 //! because the user and local scopes live in `.claude.json`, which Monolith never reads
 //! (hard constraint 2).
@@ -11,14 +11,14 @@
 //!   unchanged. Nothing is stored: the session is never in the database and its events have no
 //!   reader. No user message and no answer is ever written: `initialize`, the launch's one
 //!   `get_settings` readback and `mcp_status` are all it sends, and all of them only read.
-//! - **Trust (C10).** A project folder runs only while Monolith's trust matches
+//! - **Trust (hard constraint 10).** A project folder runs only while Monolith's trust matches
 //!   (`trustRequired`). Without a project it runs in the account's own folder, and only when
 //!   the trust gate finds nothing there or above it that would run: Monolith owns that
 //!   folder but never trusts anything in it for the user.
 //! - **Bounded.** At most [`PROBE_WINDOW`], then the process is closed whatever it said.
 //!
-//! V2 has to confirm that a run without a message writes no transcript, which hooks fire
-//! and what it fetches (extensions research §8 item 7).
+//! Unverified against the real CLI: whether a run without a message writes no transcript,
+//! which hooks fire and what it fetches.
 
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -1,4 +1,4 @@
-// Lifecycle events of a chat's process (chat-structured.md 2, 4): the init event, the
+// Lifecycle events of a chat's process: the init event, the
 // state, the process starting and exiting, the end of a replay, warnings and API retries.
 
 import type { Value } from '$lib/ipc/client';
@@ -9,7 +9,7 @@ import { initServersOf, loadedOf, type LoadedInit, type McpServer } from './exte
 import { num, obj, str, strings, text, type Obj } from './read';
 import type { EventParsers } from './registry';
 
-/** A chat's state as the UI shows it (chat-structured.md 5). */
+/** A chat's state as the UI shows it. */
 export type ChatState = 'starting' | 'idle' | 'working' | 'needsYou' | 'error' | 'exited';
 
 export type LifecycleEvent =
@@ -26,7 +26,7 @@ export type LifecycleEvent =
       mcpServers: McpServer[];
       apiKeySource: string | null;
       effort: string | null;
-      /** Plugins, load errors, skills, agents, output style (W3-02a). */
+      /** Plugins, load errors, skills, agents, output style. */
       loaded: LoadedInit;
     }
   | { type: 'status'; state: ChatState; reason: string | null }
@@ -43,10 +43,10 @@ export type LifecycleEvent =
       effort: string | null;
       /** The folders it was given besides its own. */
       addDirs: string[];
-      /** What the launch did about bypass (W3-03): the opt-in it saw and its flag. */
+      /** What the launch did about bypass: the opt-in it saw and its flag. */
       bypass?: { optIn: boolean; flag: boolean };
       /**
-       * `initialize` declared `perTaskStopAffordance` (L4, W3-01a): an interrupt spares the
+       * `initialize` declared `perTaskStopAffordance`: an interrupt spares the
        * background tasks. Absent when the event does not say.
        */
       perTaskStop?: boolean;
@@ -63,7 +63,7 @@ export type LifecycleEvent =
       idleExit: boolean;
       /** A cleaned excerpt of what the CLI printed, for an unexpected exit. */
       error: string | null;
-      /** Monolith's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
+      /** Monolith's refusal ended it (`apiKeySource`, `settingsNotInEffect`). */
       refused: string | null;
       /** Monolith itself ended while it ran (the startup pass says so). */
       appExit: boolean;
@@ -80,17 +80,17 @@ export type LifecycleEvent =
       lastSeq: number;
       running: boolean;
       options: ChatOptions | null;
-      /** The chat's bypass opt-in (W3-03; never part of the options), when the runtime said. */
+      /** The chat's bypass opt-in (never part of the options), when the runtime said. */
       bypassOptIn?: boolean;
     };
 
-/** The state of a `statusChanged` payload: the spec's `{state}`, or a stored SessionStatus. */
+/** The state of a `statusChanged` payload: a bare `{state}`, or a stored SessionStatus. */
 export function stateOf(p: Obj): ChatState | null {
   const raw = str(p.state) ?? str(obj(p.status)?.state);
   return raw ? chatStateOf(raw) : null;
 }
 
-/** Any status word (the spec's ChatState, or the stored SessionStatus states) as a ChatState. */
+/** Any status word (a ChatState, or the stored SessionStatus states) as a ChatState. */
 export function chatStateOf(state: string): ChatState | null {
   switch (state) {
     case 'starting':
@@ -131,7 +131,7 @@ export function optionsOf(v: Value | undefined): ChatOptions | null {
     permissionMode: CHAT_MODES.includes(mode as ChatMode) ? (mode as ChatMode) : null,
     effort: isEffort(o.effort) ? o.effort : null,
     ultracode: typeof o.ultracode === 'boolean' ? o.ultracode : null,
-    // The chat's Folders, when it has a list (W2-06).
+    // The chat's Folders, when it has a list.
     ...(Array.isArray(o.addDirs)
       ? { addDirs: o.addDirs.filter((d): d is string => typeof d === 'string') }
       : {}),

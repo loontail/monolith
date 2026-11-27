@@ -1,4 +1,4 @@
-//! A chat's own extension choices (docs/design/extensions.md "Per-chat choices"): what the user
+//! A chat's own extension choices: what the user
 //! turned off for one chat, without editing the user's or the project's files. They are
 //! restrictions of what the chat's account already has, never allow rules: plugins, skills and
 //! MCP servers off. The adapter writes them at each launch into the chat's generated settings.

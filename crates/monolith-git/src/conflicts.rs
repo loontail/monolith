@@ -1,4 +1,4 @@
-//! A file in conflict: its sides, and what they are called (docs/design/redesign/git.md 6.9).
+//! A file in conflict: its sides, and what they are called.
 
 use crate::checkout::Checkout;
 use crate::checks::plain_path;

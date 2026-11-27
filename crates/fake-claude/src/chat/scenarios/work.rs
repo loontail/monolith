@@ -1,5 +1,5 @@
-//! Work that outlives the turn, for the host's close predicate (W2-03 `may_close`) and its
-//! task controls (W2-10):
+//! Work that outlives the turn, for the host's close predicate (`may_close`) and its
+//! task controls:
 //!
 //! - `bgshell`: a Bash call run in the background (`run_in_background: true`): its task
 //!   starts (`system/task_started`, `local_bash`), joins the live set
@@ -12,7 +12,7 @@
 //! - `wakeup`: a ScheduleWakeup call (`ScheduleWakeupOutput`); the wakeup fires while the
 //!   chat is idle after `FAKE_CLAUDE_WAKEUP_S` (600; the word `soon`: 3 s): a turn without a
 //!   user message and without `origin`, named by its `command_lifecycle` frames only
-//!   (`wakeup_source: "loop_wakeup"`, `scheduled_for`; V1, d1-wallclock.ndjson);
+//!   (`wakeup_source: "loop_wakeup"`, `scheduled_for`; d1-wallclock.ndjson);
 //! - `cron`: a CronCreate call (`CronCreateOutput`: a recurring session cron, every 5
 //!   minutes, ending after 30 days; it never fires in the fake); with `oneshot`, a one-shot
 //!   cron that fires like the wakeup (`wakeup_source: "schedule_wakeup"`);
@@ -20,8 +20,8 @@
 //! - `peer`: a turn another session injected (`isReplay`, `origin.kind: "peer"`).
 //!
 //! A background shell that still runs keeps the process alive after the end of input, silent
-//! (V1, d2-stdin-closed: 22 minutes and more; here at most 60 s), and
-//! `FAKE_CLAUDE_EOF_LINGER_MS` does so without one (BT-14).
+//! (d2-stdin-closed: 22 minutes and more; here at most 60 s), and
+//! `FAKE_CLAUDE_EOF_LINGER_MS` does so without one.
 //!
 //! shape: `background_tasks_changed` carries the full live set,
 //! `tasks: [{task_id, task_type, description, subagent_type?, ambient?}]` (TS:5876-5909);
@@ -141,7 +141,7 @@ impl Chat {
             json!(format!("Wakeup scheduled in {} seconds.", delay.as_secs())),
             false,
             None,
-            // V1 (d1-wallclock:45): no `stopped` or `cancelledWakeups` while nothing was.
+            // 2.1.331 (d1-wallclock:45): no `stopped` or `cancelledWakeups` while nothing was.
             json!({ "scheduledFor": at, "clampedDelaySeconds": delay.as_secs(), "wasClamped": false }),
         );
         if !stale {
@@ -178,7 +178,7 @@ impl Chat {
         Ok(())
     }
 
-    /// `cron oneshot`: a one-shot session cron (V1, d1-wallclock:72-76). `humanSchedule` reads
+    /// `cron oneshot`: a one-shot session cron (d1-wallclock:72-76). `humanSchedule` reads
     /// like a recurring one, as the real CLI's does.
     fn schedule_oneshot(&mut self, lower: &str, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let id = self.tool_id();
@@ -222,7 +222,7 @@ impl Chat {
     /// The earliest wakeup fires: a turn the CLI starts without a user message (2.1.330
     /// fires only while the process is idle, scheduled-tasks.md). Only its `command_lifecycle`
     /// frames name it: `started` before the init, `completed` after the result, which has
-    /// neither `origin` nor uuids (V1, d1-wallclock:88-124).
+    /// neither `origin` nor uuids (d1-wallclock:88-124).
     pub(in crate::chat) fn fire_wakeup(&mut self) {
         let Some(at) = self.wakeups.iter().enumerate().min_by_key(|(_, w)| w.due).map(|(i, _)| i) else { return };
         let w = self.wakeups.remove(at);

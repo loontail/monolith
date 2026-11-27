@@ -1,4 +1,4 @@
-//! Settings, Tools against fake-claude (docs/design/redesign/context-tools.md 8, CT-4): a switch writes
+//! Settings, Tools against fake-claude: a switch writes
 //! exactly its key, and the CLI follows it at the next launch (the fake layers the settings files as
 //! the real CLI does, `FAKE_CLAUDE_SETTINGS_LAYERS`).
 
@@ -75,7 +75,7 @@ async fn switch(h: &Harness, profile: &Profile, name: &str, on: bool) {
     assert!(matches!(target, Target::Server { .. } | Target::Skill { .. }));
 }
 
-/// Accept: a `.mcp.json` server and a skill switched off are gone at the next launch, and back after
+/// A `.mcp.json` server and a skill switched off are gone at the next launch, and back after
 /// on; each switch wrote its own key and nothing else.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switch_is_followed_at_the_next_launch() {
@@ -119,7 +119,7 @@ async fn a_switch_is_followed_at_the_next_launch() {
     assert!(servers.contains(&"issue-tracker".to_string()) && skills.contains(&"triage".to_string()));
 }
 
-/// Accept: a hook taken out of its file runs no more at the next launch, and runs again once it is
+/// A hook taken out of its file runs no more at the next launch, and runs again once it is
 /// back; the file is then as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_hook_out_of_its_file_does_not_run() {

@@ -1,4 +1,4 @@
-// The Git profiles as the window knows them (docs/design/redesign/git-profiles.md 5.2): the list
+// The Git profiles as the window knows them: the list
 // of Settings, who an author is, the profile of each repository with a pick that shows at once and
 // goes back when it cannot be written, and the dialogs of the page. Everything here is started by a
 // click; the core says what changed with `git-profiles-changed`.
@@ -394,7 +394,7 @@ export class GitProfilesStore {
     else this.flow.connect(profile, asked);
   }
 
-  // ---- Hosts and keys (GP-2) ----
+  // ---- Hosts and keys ----
 
   get #hosts() {
     return this.#port().hosts;

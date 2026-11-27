@@ -1,4 +1,4 @@
-// How the Context panel writes times, durations and token counts (context-tools.md 2.0, Numbers).
+// How the Context panel writes times, durations and token counts.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 

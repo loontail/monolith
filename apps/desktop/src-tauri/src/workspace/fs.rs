@@ -1,4 +1,4 @@
-//! The workspace read commands (W3-06a): listings, stat, path resolution, text, byte
+//! The workspace read commands: listings, stat, path resolution, text, byte
 //! ranges, line indexes, table pages, capability URLs and `open_external`. Each takes a
 //! root id and a relative path, and every one goes through `monolith-workspace`'s guard.
 
@@ -104,7 +104,7 @@ impl specta::Type for FsBytes {
     }
 }
 
-/// The editor's header of `fs_open_text` (W3-14): what `fs_read_text` returns besides the
+/// The editor's header of `fs_open_text`: what `fs_read_text` returns besides the
 /// text, plus whether a save may write the file.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,7 +114,7 @@ struct OpenTextHeader {
     access: monolith_core::workspace::FileAccess,
 }
 
-/// A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+/// A text file for the editor in one raw body: a little-endian `u32` length, that
 /// many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
 /// goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
 /// JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
@@ -298,7 +298,7 @@ fn default_app_answers(names: &[String]) -> Result<Vec<bool>, CommandError> {
     Ok(names.iter().map(|name| external::default_app_allowed(name)).collect())
 }
 
-/// The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it.
+/// The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CadStatus {

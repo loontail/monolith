@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One row of Settings, Tools (context-tools.md 2.7): what it is, whose it is, its switch and its
+  // One row of Settings, Tools: what it is, whose it is, its switch and its
   // menu. The switch moves at once and comes back when the change failed; the row then says why, with
   // "Try again". The organization's rows keep their switch, off, with the reason. A row without a switch
   // or a menu keeps their places, so every row's columns and height are the same.

@@ -1,5 +1,5 @@
 // DEV ONLY. The event builder of the dev mocks: conversations as the structured transport
-// would report them (docs/design/chat-structured.md 2), with the pace a CLI has. Nothing
+// would report them, with the pace a CLI has. Nothing
 // here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';

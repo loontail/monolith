@@ -1,4 +1,4 @@
-//! Monolith desktop shell: commands, channels, windows (brief 6.1). All state and IO live
+//! Monolith desktop shell: commands, channels, windows. All state and IO live
 //! in the workspace crates; this crate wires them to Tauri.
 //!
 //! Startup order matters: the WebView2 environment is settled while the process has one
@@ -158,15 +158,15 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     export_dev_bindings(&specta);
 
     let webview_dir = paths::ui_webview_dir(&paths);
-    // The workspace service (W3-06a): its deny rules know the stored profiles.
+    // The workspace service: its deny rules know the stored profiles.
     let workspace = workspace::create(&paths, &store.list_profiles().unwrap_or_default());
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
-    // The language-server manager (W4-12): local only here; the opt-in update check, off by
+    // The language-server manager: local only here; the opt-in update check, off by
     // default, is the only request it may make without a click.
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
-    // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
+    // The browser pane: nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
     let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
     browser.startup();
@@ -185,7 +185,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     }));
     let exit_shells = Arc::clone(&shells);
 
-    // Office files as PDF through the user's LibreOffice (W5-05): started only by a click.
+    // Office files as PDF through the user's LibreOffice: started only by a click.
     let office = Arc::new(office::Office::new());
     office.sweep();
     let exit_office = Arc::clone(&office);
@@ -194,7 +194,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
     let profiles = (Arc::clone(&runtime), Arc::clone(&git_view));
 
-    // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
+    // The viewer frames' handler: installed on the main webview in window.rs.
     let viewers = Arc::new(viewproto::ViewerHost::default());
     let viewer_host = Arc::clone(&viewers);
 
@@ -204,12 +204,12 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(viewers)
         .manage(Arc::clone(&runtime))
         .manage(workspace)
-        // Unsaved text, kept until it is saved or discarded (files-editor.md 2.13).
+        // Unsaved text, kept until it is saved or discarded.
         .manage(Arc::new(workspace::drafts::Drafts::new(drafts_dir)))
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
-        // MCP registries (W4-07): off until the user turns one on; a request is a click.
+        // MCP registries: off until the user turns one on; a request is a click.
         .manage(Arc::new(registry::Registries::default()))
         // "Check for updates": only where the build has a feed, only on a click.
         .manage(Arc::new(updates::Updates::default()))
@@ -295,7 +295,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
 
 /// The custom protocols Tauri serves: `monolith-fs` only. The viewer origin is deliberately
 /// not one of them (viewproto.rs): a host Tauri serves is a local IPC origin, and frames
-/// there would reach every command `main` has (ADR 0003 T17). The ACL tests build the app
+/// there would reach every command `main` has. The ACL tests build the app
 /// through this function (ipc/acl.rs).
 fn protocols<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
@@ -319,7 +319,7 @@ fn context<R: tauri::Runtime>() -> tauri::Context<R> {
     tauri::generate_context!()
 }
 
-/// Debug builds keep `src/lib/ipc/bindings.ts` in step with the commands (brief 7).
+/// Debug builds keep `src/lib/ipc/bindings.ts` in step with the commands.
 #[cfg(debug_assertions)]
 fn export_dev_bindings(specta: &tauri_specta::Builder<tauri::Wry>) {
     match ipc::bindings::export(specta, std::path::Path::new(ipc::bindings::PATH)) {

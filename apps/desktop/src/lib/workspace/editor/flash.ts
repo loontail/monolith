@@ -1,4 +1,4 @@
-// A short highlight of the lines a link opened at, or an outside change wrote (files-editor.md 2.8).
+// A short highlight of the lines a link opened at, or an outside change wrote.
 
 import { StateEffect, StateField, type Extension, type Text } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';

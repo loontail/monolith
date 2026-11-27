@@ -2,18 +2,18 @@
 //!
 //! `rateLimitUpdated` names the window that decided (`rateLimitType`, its `status`,
 //! `utilization` and `resetsAt`) and, since 2.1.331, every window the CLI reported
-//! (`windows`, from `unifiedWindows`; V1, spike-v1.md F4: `utilization` is only there).
+//! (`windows`, from `unifiedWindows`; `utilization` is only there).
 //! Of the extra usage only whether it is in use is kept (`usingExtra`).
 //!
 //! An empty result (a success without a model call, an answered message, a local command or
 //! text) is no turn: the real CLI sends one before the first turn of a conversation resumed
-//! after background work (V1, spike-v1.md F6). It gives no event, only
+//! after background work. It gives no event, only
 //! [`Signal::EmptyResult`].
 //!
 //! A failed result before the process's first init is a refused start (nothing ran):
 //! `turnFailed` says `startFailed`, and `startupFailureReason` is the CLI's
-//! `startup_failure_reason` or, where it sends none (a conversation it does not know, V1
-//! F14), [`start_reason`] of the errors.
+//! `startup_failure_reason` or, where it sends none (a conversation it does not know),
+//! [`start_reason`] of the errors.
 //!
 //! A failed turn nobody interrupted says why in one word, `cause` (`failure.rs`): `limit`, `auth`,
 //! `overloaded`, `contextFull`, `modelNotFound`, `network`, `maxTurns`, `budget`, `start` or
@@ -21,19 +21,19 @@
 //!
 //! Both turn events carry what the result says about the turn beyond its outcome:
 //! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …; an `aborted_*`
-//! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
+//! turn was interrupted: `turnFailed` says `interrupted` and has no error text),
 //! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
-//! stays working while it is above 0, BT-09) and `userMessageIds` (the uuids of the
+//! stays working while it is above 0) and `userMessageIds` (the uuids of the
 //! messages the turn answered, which are the `userPrompt` item ids), and `modelUsage`, the
 //! CLI's running totals per model (all calls, subagents included; left out when it has
 //! none). `turnCompleted` adds `contextWindow`, the window of the main conversation's model
-//! (its `modelUsage` row; W3-05: the context ring measures `contextTokens` against it). Both
-//! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
+//! (its `modelUsage` row; the context ring measures `contextTokens` against it). Both
+//! carry `origin` (`{kind, runId?}`: what started the turn: `human`,
 //! `task-notification`, `peer`, `channel`, `auto-continuation`; `wakeup` or `cron` when its
-//! `command_lifecycle` frame named one, V1), or null when nothing names it.
+//! `command_lifecycle` frame named one), or null when nothing names it.
 //! Both carry `credentialExpiresAt` (ms) when the result has `credential_expires_at`
 //! (2.1.318+, success and error results): like `auth status`'s `loginExpiresAt`, the
-//! latest expected end of the login, which can end up to 3 days earlier (B2 CLN-13; W3-11
+//! latest expected end of the login, which can end up to 3 days earlier (Monolith
 //! keeps it as the profile's login expiry). Absent or unreadable, the key is left out.
 
 use monolith_core::{Event, EventKind, EventSource, Timestamp};
@@ -42,12 +42,12 @@ use serde_json::{Value, json};
 use super::failure::Failed;
 use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, truncate, u, usage};
 
-/// What starts an internal diagnostic the CLI puts into `errors` (V1, spike-v1.md F5); it is
+/// What starts an internal diagnostic the CLI puts into `errors`; it is
 /// never shown, stored or logged.
 const DIAGNOSTIC: &str = "[ede_diagnostic]";
 
 /// Why a start was refused, from the errors of a result without `startup_failure_reason`
-/// (V1, a3-resume-missing:2): `conversationNotFound`; `None` for anything else (the errors
+/// (a3-resume-missing:2): `conversationNotFound`; `None` for anything else (the errors
 /// are the message).
 fn start_reason(errors: &[String]) -> Option<&'static str> {
     errors.iter().any(|e| e.starts_with("No conversation found with session ID")).then_some("conversationNotFound")
@@ -58,7 +58,7 @@ const MAX_MODEL_ROWS: usize = 20;
 /// Plan windows listed in one `rateLimitUpdated` at most.
 const MAX_WINDOWS: usize = 24;
 
-/// Seconds or milliseconds since the epoch, tolerantly (B2 SDK-49), as milliseconds.
+/// Seconds or milliseconds since the epoch, tolerantly, as milliseconds.
 fn resets_ms(v: &Value) -> Option<i64> {
     let at = v.get("resetsAt").or_else(|| v.get("resets_at")).and_then(Value::as_f64)?;
     Some(if at < 1e11 { (at * 1000.0) as i64 } else { at as i64 })
@@ -153,14 +153,14 @@ impl StreamMapper {
         let queued = v.get("queued_turn_count").and_then(Value::as_u64).unwrap_or(0);
         let terminal = s(v, "terminal_reason").map(|r| clean_text(truncate(r, 64).0));
         let answered = user_message_ids(v);
-        // A wakeup's or cron's turn: its result names nothing (V1, spike-v1.md F2).
+        // A wakeup's or cron's turn: its result names nothing.
         let woken = self.woken_origin();
         let origin = match (origin(v.get("origin")), woken) {
             (Value::Null, Some(kind)) if answered.is_empty() => json!({ "kind": kind }),
             (o, _) => o,
         };
         let answered_ids: Vec<String> = answered.iter().filter_map(Value::as_str).map(str::to_string).collect();
-        // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt` (V1 records it).
+        // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt`.
         let credential_expires = v.get("credential_expires_at").and_then(crate::auth::parse_timestamp);
         let empty = !failed
             && v.get("num_turns").and_then(Value::as_u64) == Some(0)
@@ -340,8 +340,8 @@ mod tests {
         assert_eq!(api.events[0].payload["subtype"], "api_error");
     }
 
-    /// protocol.md §1.4 (`result`: `terminal_reason`, `queued_turn_count`,
-    /// `user_message_uuid(s)`, `modelUsage`) and BT-09.
+    /// `result`: `terminal_reason`, `queued_turn_count`,
+    /// `user_message_uuid(s)`, `modelUsage`.
     #[test]
     fn results_carry_the_queue_the_answered_messages_and_the_model_totals() {
         let mut m = mapper();
@@ -381,7 +381,7 @@ mod tests {
             vec![Signal::TurnEnded { failed: true, total_cost_usd: None, queued: 1, answered: vec!["u-2".into()] }]
         );
         assert!(cut.events[0].payload.get("modelUsage").is_none(), "it had none");
-        // G13: what started the turn.
+        // What started the turn.
         let note = m.map(
             &json!({ "type": "result", "subtype": "success", "result": "x", "origin": { "kind": "task-notification", "runId": "r\u{202e}1" } }),
             Timestamp(4),
@@ -393,7 +393,7 @@ mod tests {
         assert!(old.events[0].payload["terminalReason"].is_null());
         assert!(old.events[0].payload.get("modelUsage").is_none());
     }
-    /// V1 (b1-main:158, b3-background:110): an interrupted turn's result has the running totals
+    /// b1-main:158, b3-background:110: an interrupted turn's result has the running totals
     /// too; `/clear`'s result has none (b1-main:170, an empty object).
     #[test]
     fn a_failed_turn_carries_the_model_totals() {
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(b3[2].1.as_ref().unwrap()[0]["outputTokens"], 621);
     }
 
-    /// W3-11 (B2 CLN-13): `credential_expires_at` on success and error results becomes
+    /// `credential_expires_at` on success and error results becomes
     /// `credentialExpiresAt` in ms; absent or unreadable, the key is left out.
     #[test]
     fn results_carry_the_login_expiry_when_the_cli_sends_it() {
@@ -449,7 +449,7 @@ mod tests {
         assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
     }
 
-    /// F14 (spike-v1.md, a3-resume-missing:2): a refused start names no reason; the errors do.
+    /// a3-resume-missing:2: a refused start names no reason; the errors do.
     #[test]
     fn a_refused_start_takes_its_reason_from_the_errors() {
         let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a3-resume-missing.ndjson");
@@ -474,7 +474,7 @@ mod tests {
         assert!(turn.events[0].payload.get("startupFailureReason").is_none());
     }
 
-    /// F6 (spike-v1.md, b4-fork:8): the empty result of a resumed conversation is no turn; the
+    /// b4-fork:8: the empty result of a resumed conversation is no turn; the
     /// real turn after it is. `/clear`'s result (b1-main:170) names its local command.
     #[test]
     fn an_empty_result_is_no_turn() {
@@ -515,7 +515,7 @@ mod tests {
         assert_eq!(kinds(&m.map(&failed, Timestamp(1))), vec![EventKind::TurnFailed]);
     }
 
-    /// F5 (spike-v1.md, b1-main:158, b3-background:110): an interrupted turn's `errors` hold an
+    /// b1-main:158, b3-background:110: an interrupted turn's `errors` hold an
     /// internal diagnostic. It never reaches an event; `terminal_reason` decides.
     #[test]
     fn an_interrupted_turn_shows_no_diagnostic_text() {
@@ -553,7 +553,7 @@ mod tests {
         assert!(other.events[0].payload.get("interrupted").is_none());
     }
 
-    /// F4 (spike-v1.md, b1-main:21): the plan's windows with their use come only in
+    /// b1-main:21: the plan's windows with their use come only in
     /// `unifiedWindows`; there is no top-level `utilization`.
     #[test]
     fn rate_limits_read_the_unified_windows() {
@@ -598,7 +598,7 @@ mod tests {
         assert_eq!(old.events[0].payload["windows"], json!([]));
     }
 
-    /// W3-05: the window of the main conversation's model, for the context ring.
+    /// The window of the main conversation's model, for the context ring.
     #[test]
     fn a_turn_names_the_window_of_the_main_model() {
         let mut m = mapper();
@@ -608,7 +608,7 @@ mod tests {
             "modelUsage": { "claude-haiku-5-5": row(200_000), "claude-opus-5-5": row(1_000_000) } });
         let ok = m.map(&two, Timestamp(2));
         assert_eq!(ok.events[0].payload["contextWindow"], 1_000_000, "the main model's row, not a subagent's");
-        // F9 (V1, b1-main:180-347): plan mode on Haiku plans with Sonnet, then answers with
+        // b1-main:180-347: plan mode on Haiku plans with Sonnet, then answers with
         // Haiku: the window is the last response's model's.
         m.map(&json!({ "type": "assistant", "message": { "id": "b", "model": "claude-haiku-5-5", "content": [], "usage": { "input_tokens": 9 } } }), Timestamp(3));
         assert_eq!(m.map(&two, Timestamp(4)).events[0].payload["contextWindow"], 200_000);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The lanes of one row of the graph (docs/design/redesign/git.md 2.5, 5.4).
+  // The lanes of one row of the graph.
   import type { Piece } from '$lib/git/graph/layout';
   import {
     columnWidth,

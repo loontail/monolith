@@ -1,5 +1,5 @@
-// What was asked and how it was answered, as the conversation keeps it (docs/design/redesign/chat.md
-// 2.19): a question with its answers, a plan approved or not, a server's form, what lapsed; a
+// What was asked and how it was answered, as the conversation keeps it:
+// a question with its answers, a plan approved or not, a server's form, what lapsed; a
 // permission's answer stands in its step, an open card is the dock's. Old chats without records
 // still read.
 

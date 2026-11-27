@@ -1,4 +1,4 @@
-// W3-06b: paths in a chat become links only once the core found them in the chat's roots;
+// Paths in a chat become links only once the core found them in the chat's roots;
 // a tool path opens a preview tab at its line; images and data open their viewers.
 
 import { render } from 'svelte/server';
@@ -56,7 +56,7 @@ const paths: ChatPaths = {
 const html = (component: unknown, props: object) =>
   render(PathsHarness, { props: { component: component as Component<never>, props, paths } }).body;
 
-describe('paths in a chat (W3-06b)', () => {
+describe('paths in a chat', () => {
   it('a code span is a link only when the file is in the chat’s roots', () => {
     expect(html(CodeSpan, { text: 'src/main.rs' })).toContain('data-path-link');
     const outside = html(CodeSpan, { text: 'D:\\other\\x.rs' });
@@ -123,7 +123,7 @@ describe('paths in a chat (W3-06b)', () => {
   });
 });
 
-describe('opening a path (W3-06b)', () => {
+describe('opening a path', () => {
   beforeEach(() => layout.forceClose(layout.tabs.map((tab) => tab.id)));
 
   it('a link with a line opens the source there; images and data open their viewers', () => {

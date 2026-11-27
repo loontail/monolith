@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The terminal panel's place under the centre (shell.md 2.8): sized at its top edge, hidden at every
+  // The terminal panel's place under the centre: sized at its top edge, hidden at every
   // start. It is mounted when it is first shown and keeps its state while it is hidden. Opening it
   // focuses its shell; hiding it gives the focus back. The panel and its terminal emulator are a chunk
   // of their own, loaded at that first showing: the start loads neither. A chunk that could not be

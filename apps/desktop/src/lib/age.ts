@@ -1,5 +1,5 @@
-// How long ago something was, in as few letters as a column of a list has (docs/design/redesign/
-// git.md 2.0): the graph, the refs, stashes and Blame say it the same way.
+// How long ago something was, in as few letters as a column of a list has:
+// the graph, the refs, stashes and Blame say it the same way.
 
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 

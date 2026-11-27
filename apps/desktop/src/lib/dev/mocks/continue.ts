@@ -1,5 +1,4 @@
-// DEV ONLY. Continue in another account and the hand-off in the dev mocks (accounts-settings.md
-// 2.10-2.12, 6.6, 6.7): the preview with its lines, the move in place with its event, Undo, the
+// DEV ONLY. Continue in another account and the hand-off in the dev mocks: the preview with its lines, the move in place with its event, Undo, the
 // summary of a chat, and the organization gate's switches. With `ref`, Claude Work's chats may go on
 // in the other two accounts (the picture's dialog); `cont-off` has them off. As in the core, a
 // continue from a chat whose move is pending starts where that move came from (its gate, its lines),

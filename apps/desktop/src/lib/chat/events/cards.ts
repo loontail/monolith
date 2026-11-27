@@ -1,5 +1,5 @@
-// Interaction cards (chat-structured.md 3): a request opens, is answered or closes; an
-// MCP server confirms a URL-mode elicitation (W3-07).
+// Interaction cards: a request opens, is answered or closes; an
+// MCP server confirms a URL-mode elicitation.
 // Nothing in these events answers anything (constraint 11).
 
 import type { Value } from '$lib/ipc/client';
@@ -7,7 +7,7 @@ import type { InteractionRequest } from '$lib/runtime/types';
 import { list, obj, str } from './read';
 import type { EventParsers } from './registry';
 
-/** What the user answered (docs/design/redesign/chat.md 6.1): form values are never in it. */
+/** What the user answered: form values are never in it. */
 export type AnswerRecord =
   | {
       kind: 'permission';
@@ -32,7 +32,7 @@ export type CardEvent =
   | { type: 'cardOpened'; request: InteractionRequest }
   | { type: 'cardAnswered'; requestId: string; optionId: string | null; record: AnswerRecord | null }
   | { type: 'cardClosed'; requestId: string; reason: string | null }
-  /** An MCP server confirmed a URL-mode elicitation (`system/elicitation_complete`, W3-07). */
+  /** An MCP server confirmed a URL-mode elicitation (`system/elicitation_complete`). */
   | { type: 'elicitationCompleted'; server: string | null; elicitationId: string };
 
 function isRequest(v: Value | undefined): boolean {

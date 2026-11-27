@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks that a production build of the desktop UI carries none of the dev mocks
-// (apps/desktop/src/lib/dev, docs/design/ui-sessions.md "Dev mocks") and not the gallery of
+// (apps/desktop/src/lib/dev) and not the gallery of
 // primitives (lib/dev/gallery). Both load only behind `import.meta.env.DEV` plus a flag in the
 // address (`?devMocks=`, `?gallery`); Vite drops that branch from production builds, and this
 // script proves it on the built files.

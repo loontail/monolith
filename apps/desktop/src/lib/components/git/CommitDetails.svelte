@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A commit (docs/design/redesign/git.md 2.6): its message, who and when, its files, and what can be done
+  // A commit: its message, who and when, its files, and what can be done
   // with it. The subject is there at once, from the graph.
   import {
     Button,

@@ -1,6 +1,6 @@
-// Hard constraint 5 (accounts are identities, not capacity; roadmap 2.1 "C5 in every
-// note"): no refusal, limit, credits, error or denial line offers another account or an
-// account action, and none names another account. Each work package that adds such a line
+// Hard constraint 5 (accounts are identities, not capacity):
+// no refusal, limit, credits, error or denial line offers another account or an
+// account action, and none names another account. Each change that adds such a line
 // extends the rendered cases or SCANNED below. accounts/c5.test.ts renders every refusal
 // code, the plan limits, and where "Continue in another account…" and the global default
 // may live.
@@ -99,7 +99,7 @@ const markup = (line: LineData, act = true) =>
     props: { line, account: 'Main', model: 'opus', movedTo: null, act: act ? () => {} : undefined },
   }).body;
 
-describe('C5: lines offer no account', () => {
+describe('hard constraint 5: lines offer no account', () => {
   it('every failure, refusal and rerouted model renders no account action', () => {
     const all = lines();
     expect(all.filter((l) => l.kind === 'failed')).toHaveLength(FAIL_CAUSES.length);
@@ -161,14 +161,14 @@ describe('C5: lines offer no account', () => {
   });
 });
 
-/** The limit, error, refusal, denial and note components (roadmap 2.1). A WP that adds one lists it here. */
+/** The limit, error, refusal, denial and note components. A change that adds one lists it here. */
 const SCANNED =
   /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextLeft|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|EffortMenu)|ChatView|context\/(UsageTab|LoadedTab|LogTab|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
 
-describe('C5: the line components import no account picker or fork entry', () => {
+describe('hard constraint 5: the line components import no account picker or fork entry', () => {
   const sources = import.meta.glob('./components/**/*.svelte', {
     query: '?raw',
     import: 'default',
@@ -177,9 +177,9 @@ describe('C5: the line components import no account picker or fork entry', () =>
 
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));
-    // CH-1: the transcript's lines, steps, records, dividers; CH-3: the dock's parts and the composer;
-    // AI-2: the Agents panel; CT-1: the Context panel's tabs and its server detail with the sign-in;
-    // SH-3: Search, the notices, the problems and the first steps.
+    // The transcript's lines, steps, records, dividers; the dock's parts and the composer; the Agents
+    // panel; the Context panel's tabs and its server detail with the sign-in; Search, the notices, the
+    // problems and the first steps.
     expect(scanned.length).toBeGreaterThanOrEqual(53);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);

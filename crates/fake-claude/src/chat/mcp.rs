@@ -1,4 +1,4 @@
-//! MCP servers (W3-02a, docs/design/extensions.md "fake-claude"): the set a chat loaded,
+//! MCP servers: the set a chat loaded,
 //! each server's status over time, and the control requests `mcp_status`, `mcp_toggle`
 //! and `mcp_reconnect`; also the sign-in marker that `claude mcp login` writes
 //! (`commands.rs`) and the `FAKE_CLAUDE_EXTENSIONS` switch of the richer init lists
@@ -21,7 +21,7 @@
 //!   OAuth server (http, sse, claudeai-proxy) is connected when that marker existed at the
 //!   start or at its last `mcp_reconnect`, else `needs-auth`.
 //!
-//! - **Left out** (W3-02b, `extensions.rs`): `--settings` `deniedMcpServers`,
+//! - **Left out** (`extensions.rs`): `--settings` `deniedMcpServers`,
 //!   `disabledMcpjsonServers` (project servers) and `disableClaudeAiConnectors` keep
 //!   servers out of the set for the whole process, and a plugin that is not loaded takes
 //!   its `plugin:<plugin>:<server>` servers with it until a `reload_plugins` loads it.
@@ -227,7 +227,7 @@ impl Server {
     }
 }
 
-/// What `--settings` leaves out of the MCP set (W3-02b, `chat/extensions.rs`).
+/// What `--settings` leaves out of the MCP set (`chat/extensions.rs`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct LeftOut {
     /// `deniedMcpServers[].serverName`: any source.
@@ -242,7 +242,7 @@ impl LeftOut {
     /// Whether `s` is left out.
     // shape: the fake leaves a denied server out of the set (absent from init and
     // `mcp_status`); the real CLI may instead list it `failed` with a "Blocked by ..."
-    // text (V2 checks).
+    // text.
     fn leaves_out(&self, s: &Server) -> bool {
         self.denied.contains(&s.name)
             || (s.source == "project" && self.mcpjson.contains(&s.name))
@@ -289,7 +289,7 @@ fn mixed(pending: bool) -> Vec<Server> {
         json!({ "name": "comment", "description": "Comment on an issue" }),
     ])
     .pending(pending);
-    // shape: the scope a plugin server reports is unverified (V2); `user` until then.
+    // shape: the scope a plugin server reports is unverified; `user` until then.
     let mut link = tool("link", "Link an issue to a pull request", None);
     link["_meta"] = json!({ "ui": { "resourceUri": "ui://tracker/link" } });
     let tracker = server(
@@ -356,7 +356,7 @@ fn project_servers(cwd: &Path) -> Vec<Server> {
 /// A stdio server has `command` or `type: "stdio"`; an HTTP one `type` `http` or `sse`,
 /// or a `url`. Each is pending first and has one tool, `ping`.
 // shape: `config` echoes the entry as the file has it; whether the real CLI adds a
-// default `type` is unverified (V2).
+// default `type` is unverified.
 fn parse_project(text: &str) -> Vec<Server> {
     let Ok(doc) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return Vec::new() };
     let Some(entries) = doc.get("mcpServers").and_then(Value::as_object) else { return Vec::new() };
@@ -427,7 +427,7 @@ impl Mcp {
     pub(crate) fn from_env(cwd: &Path) -> Mcp {
         let var = |name: &str| std::env::var(name).ok();
         let (config, explicit) = crate::paths::config_dir();
-        // W4-07: the servers `mcp add-json` added here, and the preset's `mcp remove` took out.
+        // The servers `mcp add-json` added here, and the preset's `mcp remove` took out.
         let state = crate::mcp_servers::Servers::load();
         let mut extra: Vec<Server> = state.in_folder(cwd).into_iter().map(added_server).collect();
         extra.extend(project_servers(cwd));
@@ -574,9 +574,9 @@ impl Mcp {
 
     /// One `McpServerStatus` row: `serverInfo` only when connected, `error` only when
     /// failed, `tools` empty unless connected.
-    // shape: TS:5275-5309 and protocol.md §1.6 (`{name, status, serverInfo?, error?, config,
+    // shape: TS:5275-5309 (`{name, status, serverInfo?, error?, config,
     // scope, source, tools[{name, description?, annotations?, _meta?}]}`); whether the CLI
-    // keeps `serverInfo` and `tools` of a server that is not connected is unverified (V2).
+    // keeps `serverInfo` and `tools` of a server that is not connected is unverified.
     fn row(&self, s: &Server, elapsed_ms: u64) -> Value {
         let (status, error) = self.status_at(s, elapsed_ms);
         let connected = status == "connected";
@@ -608,7 +608,7 @@ impl Mcp {
             json!({ "servers": self.names().len(), "pending": self.pending_at(elapsed), "refused": self.refuse_status }),
         );
         if self.refuse_status {
-            // shape: the fake's text; the CLI's own refusals are V2's.
+            // shape: the fake's text; the CLI's own refusals are not recorded.
             return Err("fake-claude: mcp_status is refused (FAKE_CLAUDE_MCP_STATUS=refuse)".into());
         }
         Ok(self.status_reply_at(elapsed))
@@ -644,8 +644,8 @@ impl Mcp {
     /// `needs-auth` server connects when the marker exists now and stays `needs-auth`
     /// otherwise; a failed server stays failed; the others connect (a pending stdio server
     /// settles as `FAKE_CLAUDE_MCP_SETTLE` says). Returns the status after.
-    // shape: what the real CLI answers for a server that still needs sign-in is unknown
-    // (V2); the fake answers `{}` and leaves it `needs-auth`.
+    // shape: what the real CLI answers for a server that still needs sign-in is unknown;
+    // the fake answers `{}` and leaves it `needs-auth`.
     fn reconnect_at(&mut self, name: &str, elapsed_ms: u64) -> Result<&'static str, String> {
         let i = self.find(name).ok_or_else(|| format!("Server not found: {name}"))?;
         if self.servers[i].disabled {
@@ -660,13 +660,13 @@ impl Mcp {
         Ok(self.status_at(&self.servers[i], elapsed_ms).0)
     }
 
-    /// The lines of `claude mcp list` (W4-06), one per server of the set, and the names of
+    /// The lines of `claude mcp list`, one per server of the set, and the names of
     /// the stdio servers it "health-checks" (the real command starts them). A stdio line
     /// is its command and arguments; `fake-mcp` shows the token argument
     /// [`crate::library::MCP_LIST_SECRET`], so a host can test that the text is never
     /// logged. A remote line is its URL with the transport.
     // shape: the line layout follows the docs' `mcp list` excerpts; the status words are
-    // the fake's (V2 records 2.1.330's text).
+    // the fake's.
     pub(crate) fn list_lines(&self) -> (Vec<String>, Vec<String>) {
         let mut lines = Vec::new();
         let mut stdio = Vec::new();
@@ -700,7 +700,7 @@ impl Mcp {
 
     /// Whether `claude mcp login <name>` may sign in: a server of the set that uses OAuth
     /// (http, sse, claudeai-proxy). `Err` is the CLI's message.
-    // shape: both texts are the fake's (V2 records the real ones).
+    // shape: both texts are the fake's.
     pub(crate) fn login_check(&self, name: &str) -> Result<(), String> {
         let i = self.find(name).ok_or_else(|| format!("No MCP server found with name: {name}"))?;
         if self.servers[i].link != Link::OAuth {
@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(dir, std::path::Path::new("cfg").join("fake-mcp-auth"));
     }
 
-    /// W3-02b: `deniedMcpServers` (any source), `disabledMcpjsonServers` (project servers
+    /// `deniedMcpServers` (any source), `disabledMcpjsonServers` (project servers
     /// only) and `disableClaudeAiConnectors` leave servers out of every list.
     #[test]
     fn settings_leave_servers_out_of_the_set() {
@@ -980,7 +980,7 @@ mod tests {
         assert_eq!(Mcp::with(Preset::Mixed, vec![], None).leave_out(&LeftOut::default()), 0);
     }
 
-    /// W3-02b: an unloaded plugin's servers leave the set and come back with it; the
+    /// An unloaded plugin's servers leave the set and come back with it; the
     /// cache-impact names ignore whether the plugin is loaded, not the settings.
     #[test]
     fn plugin_servers_follow_their_plugin() {

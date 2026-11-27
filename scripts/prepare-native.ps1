@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     Monolith starts every terminal in the bundled ConPTY (conpty.dll with x64\ and arm64\
-    OpenConsole.exe, ADR 0002), and gives git's SSH monolith-relay.exe as SSH_ASKPASS for an
-    operation the user started (the Prompt dialog, plan R7a). Both must sit next to
+    OpenConsole.exe), and gives git's SSH monolith-relay.exe as SSH_ASKPASS for an
+    operation the user started (the Prompt dialog). Both must sit next to
     monolith.exe, built for the same machine.
 
     0. The target is TAURI_ENV_TARGET_TRIPLE (set by the Tauri CLI) or the rustc host
@@ -59,7 +59,7 @@ $outDir = Join-Path $targetRoot $profileName
 $tauriDir = Join-Path $repo 'apps\desktop\src-tauri'
 
 # Supported targets: the PE machine of their binaries and the cache path of their conpty.dll.
-# Both OpenConsole.exe builds ship for either target (ADR 0002).
+# Both OpenConsole.exe builds ship for either target.
 $targets = @{
     'x86_64-pc-windows-msvc'  = [pscustomobject]@{ Arch = 'x64'; Machine = 0x8664; ConptyDll = 'conpty.dll' }
     'aarch64-pc-windows-msvc' = [pscustomobject]@{ Arch = 'arm64'; Machine = 0xAA64; ConptyDll = 'win-arm64\conpty.dll' }

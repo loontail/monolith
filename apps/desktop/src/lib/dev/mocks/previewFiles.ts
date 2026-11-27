@@ -1,4 +1,4 @@
-// DEV ONLY. Files of the mock project for the preview viewers (W3-06b): a chart and a logo
+// DEV ONLY. Files of the mock project for the preview viewers: a chart and a logo
 // (SVG, the logo with a script that must never run), a guide in Markdown with formulas and
 // images, JSON, CSV, a log with ANSI colours and a few bytes of a binary. Placeholders only;
 // nothing here touches a disk. Images load from `data:` addresses in the mocks (the real app
@@ -96,9 +96,9 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/files.csv': CSV,
   'docs/previews/server.log': LOG,
   'docs/previews/tool.bin': BINARY,
-  // W4-08b: a page for the browser pane.
+  // A page for the browser pane.
   'docs/previews/page.html': '<!doctype html><title>Benchmark report</title><h1>Benchmark report</h1>',
-  // W5-05: the core's answers for these are in previewDocs.ts; the text is never shown.
+  // The core's answers for these are in previewDocs.ts; the text is never shown.
   'docs/previews/budget.xlsx': 'PK budget',
   'docs/previews/people.sqlite': 'SQLite format 3 people',
   'docs/previews/events.parquet': 'PAR1 events',
@@ -112,7 +112,7 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/sans.ttf': 'font',
   'docs/previews/scan.tiff': CHART,
   'docs/previews/ci.yaml': 'name: ci\n',
-  // FE-4: what the viewer frames and the player show; without the core's viewer origin and the
+  // What the viewer frames and the player show; without the core's viewer origin and the
   // file protocol the mocks show their states (frames not available, a file that does not play).
   'docs/previews/intro.mp4': 'mp4',
   'docs/previews/spec.pdf': '%PDF-1.7',

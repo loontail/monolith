@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A new branch at a commit, checked out (docs/design/redesign/git.md 2.9). Uncommitted changes come
+  // A new branch at a commit, checked out. Uncommitted changes come
   // along, as git carries them.
   import { Button, Input, Popover } from '$lib/components/ui';
   import { dashed, validName } from '$lib/git/names';

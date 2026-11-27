@@ -1,5 +1,5 @@
-// The model catalog the CLI reports (`initialize.models`, chat-structured.md 2
-// `modelsChanged`) and what follows from it for the composer: the model's name, its
+// The model catalog the CLI reports (`initialize.models`, `modelsChanged`)
+// and what follows from it for the composer: the model's name, its
 // effort levels, whether Auto mode and Ultracode are available. Nothing here is a fixed
 // model list: an empty catalog offers only the account's default and the chat's model.
 
@@ -62,8 +62,8 @@ export function defaultModel(catalog: readonly ModelInfo[]): ModelInfo | null {
 
 /**
  * The catalog row for a chat's model: its chosen value (null = the default row), else the
- * row whose id the running CLI reported. An exact `value` wins over a `resolvedModel` match
- * (W2-04 note): the default row resolves to the same id as its model's own row, and a chosen
+ * row whose id the running CLI reported. An exact `value` wins over a `resolvedModel` match:
+ * the default row resolves to the same id as its model's own row, and a chosen
  * id names that model, not "Default".
  */
 export function findModel(
@@ -88,7 +88,7 @@ function rowOf(catalog: readonly ModelInfo[], model: string): ModelInfo | null {
 }
 
 /**
- * Whether an account's catalog offers a model (T13: a new chat's account is checked against
+ * Whether an account's catalog offers a model (a new chat's account is checked against
  * the draft's model). The default (null) always is; an empty catalog (no chat of the
  * account ran yet) is not known to refuse anything.
  */
@@ -97,7 +97,7 @@ export function modelOffered(catalog: readonly ModelInfo[], model: string | null
 }
 
 /**
- * Whether plan mode plans with another model than this one (V1 F9: 2.1.331 plans a Haiku
+ * Whether plan mode plans with another model than this one (2.1.331 plans a Haiku
  * chat with Sonnet, then builds with Haiku; the turn's `modelUsage` has both).
  */
 export function plansOnSonnet(info: ModelInfo | null, running: string | null = null): boolean {
@@ -122,7 +122,7 @@ const FAMILY: Readonly<Record<string, string>> = {
 /**
  * A model id or alias as people say it: "Opus 4.5", "Sonnet 3.5", "Fable 5.2", "Opus plan",
  * "Opus 5.5 (1M)"; the input itself when it is not a known form; null for no model. Dates
- * in ids (`-20250514`) are not versions (CU-14).
+ * in ids (`-20250514`) are not versions.
  */
 export function modelName(model: string | null): string | null {
   if (!model) return null;
@@ -222,11 +222,11 @@ export function autoAvailable(info: ModelInfo | null): boolean {
 }
 
 // ---------------------------------------------------------------------------------------
-// Fable (roadmap L18, ux-audit P0-5, amendments CLN-23): in `-p` Claude Code bills a Fable
+// Fable: in `-p` Claude Code bills a Fable
 // request that needs usage credits without asking. Monolith notes it in the menu and asks
 // once per chat and per home draft. Both are keyed on the `fable` alias and the ids the
 // catalog lists for it, never on the description's wording. Monolith never offers an action
-// that buys or turns on usage credits (amendments 3.4).
+// that buys or turns on usage credits.
 
 /** The alias (and its 1M variant) the CLI takes for Fable. */
 const FABLE_ALIAS = /^fable(?:\[1m\])?$/iu;

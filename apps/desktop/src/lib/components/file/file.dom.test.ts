@@ -1,4 +1,4 @@
-// A file's tab in a DOM (files-editor.md 2.6 to 2.10): what its strip, its popover, its find bar and
+// A file's tab in a DOM: what its strip, its popover, its find bar and
 // the Git area's Diff and Blame in it, with their states, do with the keys and the clicks. The scenes
 // of scripts/ui/file.mjs show how they look.
 

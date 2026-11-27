@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The chat menu (docs/design/redesign/chat.md 2.3; plan R29): Rename, Branch, Export, Archive; of
+  // The chat menu: Rename, Branch, Export, Archive; of
   // an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now stays and
   // says why. Branch keeps the menu open with its spinner until the new chat opened.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';

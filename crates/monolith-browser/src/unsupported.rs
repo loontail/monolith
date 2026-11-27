@@ -1,4 +1,4 @@
-//! The engine of platforms without an implementation (ADR 0019: refuse, never approximate).
+//! The engine of platforms without an implementation (refuse, never approximate).
 //! Every capability is off and every call that would do something refuses with
 //! [`EngineError::Unsupported`].
 

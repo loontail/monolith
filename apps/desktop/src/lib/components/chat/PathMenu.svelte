@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The path menu of a chat (docs/design/redesign/chat.md 2.8; a right click or Shift+F10 on a path
-  // link): Open, Open in browser (an HTML file), Add to message (an `@path` in this chat's draft;
-  // nothing is sent, C4; not in an archived chat, which takes no message), then Show in Explorer,
+  // The path menu of a chat (a right click or Shift+F10 on a path link): Open, Open in browser (an
+  // HTML file), Add to message (an `@path` in this chat's draft; nothing is sent, hard constraint 4;
+  // not in an archived chat, which takes no message), then Show in Explorer,
   // Copy path and Copy relative path. A path outside the chat's folders can only be copied. Every
   // entry is the user's click.
   import { appendMention, mentionPath } from '$lib/chat/mentions';
@@ -21,7 +21,7 @@
   let absolute = $derived(resolved?.display ?? item?.path ?? '');
   let name = $derived(absolute.split(/[\\/]/u).pop() ?? absolute);
   let archived = $derived(app.chat(sessionId)?.session.archived ?? false);
-  // W4-08b: whether an HTML file can open in the browser pane (nothing starts).
+  // Whether an HTML file can open in the browser pane (nothing starts).
   $effect(() => {
     if (menu.open && resolved && isPage(name)) void browser.ensure();
   });

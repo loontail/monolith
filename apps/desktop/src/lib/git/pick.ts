@@ -1,4 +1,4 @@
-// Cherry-pick, on the user's click (docs/design/redesign/git.md 2.6): a commit HEAD does not contain goes
+// Cherry-pick, on the user's click: a commit HEAD does not contain goes
 // onto the current branch; for one it has, the user picks the branch.
 
 import type { RepoState } from './repo.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Tool output with its links (W3-06b): web addresses open through the confirm dialog, paths
+  // Tool output with its links: web addresses open through the confirm dialog, paths
   // (`src/a.rs`, a grep hit's `src/a.rs:12`) become links once the core found them in the chat's
   // roots. The text is never rewritten; past the first 200 KB or 300 candidates it stays plain.
   import { Pressable, Tip } from '$lib/components/ui';

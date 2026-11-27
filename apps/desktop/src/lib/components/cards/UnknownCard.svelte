@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A request this build cannot show as a card of its kind (docs/design/redesign/chat.md 2.18): what it
+  // A request this build cannot show as a card of its kind: what it
   // holds, in full, and Deny. Nothing approves it.
   import { Button, CodeBlock, DecisionFrame } from '$lib/components/ui';
   import { prettyJson } from '$lib/cards/model';

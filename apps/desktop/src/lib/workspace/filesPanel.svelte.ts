@@ -1,4 +1,4 @@
-// The Files panel's model (files-editor.md 2.1-2.3, 5.2): which folder its tree shows for the tab on
+// The Files panel's model: which folder its tree shows for the tab on
 // screen, which list it shows (the tree, Problems, References), the searches of each folder with
 // what they need of the app (open editors, notices, the history), and the keys that walk the
 // results from anywhere (F4, Shift F4).
@@ -42,8 +42,8 @@ export interface ChatPlace {
 const CHAT_ROOTS: readonly RootKind[] = ['worktree', 'chatCwd', 'project'];
 
 /**
- * The folder whose tree shows (2.1). The panel shows beside chats, files and documents only
- * (shell.md 2.6): a file tab's root; a chat's worktree, else its working folder when that is a root,
+ * The folder whose tree shows. The panel shows beside chats, files and documents only:
+ * a file tab's root; a chat's worktree, else its working folder when that is a root,
  * else the project's; an unsaved new file keeps the last one shown.
  */
 export function wantOf(

@@ -1,4 +1,4 @@
-//! One install, start to end (ADR 0014): download every asset into `.partial`, verify it
+//! One install, start to end: download every asset into `.partial`, verify it
 //! (the catalog's or the lockfile's hash, then each publisher check) and extract it with caps, or
 //! have the user's Go build the module; write install.json and rename the folder into place. Any
 //! failure, a cancel included, leaves nothing installed and nothing in `.partial` (the staging

@@ -1,4 +1,4 @@
-// Types of the session runtime's IPC surface (docs/design/session-runtime.md), from the
+// Types of the session runtime's IPC surface, from the
 // generated bindings. The UI uses the `_Serialize` shapes (what the core sends); the few
 // local additions are marked and disappear when the generator emits them.
 
@@ -108,18 +108,18 @@ export type PendingLinkView = PendingLinkView_Serialize;
 export type TerminalEvent = TerminalEvent_Serialize;
 /** A core event of one session (the timeline channel delivers them in batches). */
 export type SessionEvent = Event_Serialize;
-/** One page of a parent's events above a branch's divider (W3-12). */
+/** One page of a parent's events above a branch's divider. */
 export type LineagePage = LineagePage_Serialize;
-/** What "Continue in <account>" would do and say (accounts-settings.md 2.11, 6.6). */
+/** What "Continue in <account>" would do and say. */
 export type ContinuePreview = ContinuePreview_Serialize;
 export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
 export type RuntimeWarning = RuntimeWarning_Serialize;
-/** The managed policy of a profile, and of a project folder when `projectId` is set
- * (docs/design/policy.md): key names, sources and effects, never values. */
+/** The managed policy of a profile, and of a project folder when `projectId` is set:
+ * key names, sources and effects, never values. */
 export type PolicyView = PolicyView_Serialize;
-/** A git worktree Monolith created for chats (docs/design/worktrees.md); removed ones keep
+/** A git worktree Monolith created for chats; removed ones keep
  * their row (`removedAt`) so their chats still show the branch. */
 export type Worktree = Worktree_Serialize;
 /** What "New chat in a worktree" would do in a project (a read: no hook runs). */
@@ -129,12 +129,12 @@ export type WorktreeBase = BaseOption_Serialize;
 export type ForeignWorktree = ForeignWorktree_Serialize;
 export type WorktreeCreated = WorktreeCreated_Serialize;
 export type { WorktreeBranch } from '$lib/ipc/bindings';
-/** The BG-56 checks before "Remove worktree…". */
+/** The checks before "Remove worktree…". */
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
 
 /**
- * The permission rules of an account, from its settings files (docs/design/permissions.md). A rule's
+ * The permission rules of an account, from its settings files. A rule's
  * text is verbatim and may hold hidden characters: show it through `visibleText`.
  */
 export type RulesView = RulesView_Serialize;
@@ -142,13 +142,13 @@ export type RuleRow = RuleRow_Serialize;
 /** A settings file that cannot be read. */
 export type FileProblem = FileProblem_Serialize;
 
-/** "Open when Windows starts" as the system has it (ADR 0027). */
+/** "Open when Windows starts" as the system has it. */
 export type AutostartView = AutostartView_Serialize;
-/** A limit of an account has reset; it names that account only (C5). */
+/** A limit of an account has reset; it names that account only (hard constraint 5). */
 export type LimitReset = LimitReset_Serialize;
 
 // ---------------------------------------------------------------------------------------
-// The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
+// The structured transport, as the UI uses it.
 // $lib/runtime/ipc maps the generated bindings onto these, one place each.
 
 /**
@@ -160,7 +160,7 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
 /**
- * Bypass permissions (brief 3.7, ADR 0011): only for a chat the user opted in through
+ * Bypass permissions (hard constraint 7): only for a chat the user opted in through
  * Monolith's dialog, in any folder, where policy allows; the runtime checks all of it.
  */
 export const BYPASS_MODE = 'bypassPermissions';
@@ -168,7 +168,7 @@ export const BYPASS_MODE = 'bypassPermissions';
 export type ChatMode = PermissionMode | typeof BYPASS_MODE;
 export const CHAT_MODES: readonly ChatMode[] = [...PERMISSION_MODES, BYPASS_MODE];
 
-/** `--effort` levels (B2 CLI-14); null is the model's own default. */
+/** `--effort` levels; null is the model's own default. */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -181,7 +181,7 @@ export interface ChatOptions {
   /** Ultracode on (null and false: off). */
   ultracode: boolean | null;
   /**
-   * The chat's Folders: passed as `--add-dir` on every start (W2-06); added only from the
+   * The chat's Folders: passed as `--add-dir` on every start; added only from the
    * user's answer on an "Add this folder to the chat" card, removed only by the user.
    */
   addDirs?: string[] | null;
@@ -214,13 +214,13 @@ export interface EffectiveSettings {
   effort: Effort | 'ultracode' | null;
   /** Ultracode is on (asked for and available). */
   ultracode: boolean | null;
-  /** The running model has Ultracode; false: a request for it stays off (V1 F8). Unknown without it. */
+  /** The running model has Ultracode; false: a request for it stays off. Unknown without it. */
   ultracodeAvailable?: boolean | null;
 }
 
 /**
- * One plan window as a chat of the account reported it (W3-05): a `rate_limit_event`, or
- * the answer to "Check plan usage". It only informs: nothing picks an account from it (C5).
+ * One plan window as a chat of the account reported it: a `rate_limit_event`, or the answer to
+ * "Check plan usage". It only informs: nothing picks an account from it (hard constraint 5).
  */
 export interface PlanWindow {
   /** The CLI's window: "five_hour", "seven_day", "seven_day_opus", …, "model_scoped". */
@@ -277,7 +277,7 @@ export interface ChatSendResult {
   /** Not written (`held`, an internal error): the text goes back to the draft. */
   held: boolean;
   reason: string | null;
-  /** The item id of the message's `userPrompt`: the bubble is confirmed by it (W2-07a). */
+  /** The item id of the message's `userPrompt`: the bubble is confirmed by it. */
   itemId: string | null;
 }
 
@@ -294,7 +294,7 @@ export interface ApplyOutcome {
   options: ChatOptions | null;
 }
 
-/** One thing a folder runs or loads (the trust gate, chat-structured.md 1). */
+/** One thing a folder runs or loads (the trust gate). */
 export type TrustItemKind =
   | 'hook'
   | 'env'
@@ -317,7 +317,7 @@ export type TrustItemKind =
   | 'other';
 
 /**
- * When an item applies (amendments 4.4): `now` in chats without any trust, or `cliTrust`
+ * When an item applies: `now` in chats without any trust, or `cliTrust`
  * only once Claude Code itself trusts the folder (for example from a terminal session).
  */
 export type TrustApplies = 'now' | 'cliTrust';

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    The Monolith quality gate (docs/brief.md 12.7). CI runs this same script.
+    The Monolith quality gate. CI runs this same script.
 
 .DESCRIPTION
     Runs these steps in order, prints one PASS/FAIL/SKIP line per step with its time and
@@ -224,9 +224,9 @@ function Invoke-ScanSensitive {
 }
 
 function Invoke-PluginValidate {
-    # Brief 12.7: validate the bridge template with an at-gate CLI. Runs only the
-    # `plugin validate` subcommand (never a session) with the Appendix B environment, the
-    # never-signed-in sandbox profile and a cwd under the dev scratch folder (brief 10.1).
+    # Validate the bridge template with an at-gate CLI. Runs only the `plugin validate`
+    # subcommand (never a session) with the docs/constraints.md Appendix B environment, the
+    # never-signed-in sandbox profile and a cwd under the dev scratch folder.
     $plugin = Join-Path $repo 'plugins\claude-bridge'
     if (-not (Test-Path -LiteralPath $plugin -PathType Container)) {
         return (New-Result 'SKIP' 'no bridge plugin template at plugins/claude-bridge yet')
@@ -269,7 +269,7 @@ function Invoke-Step([string]$Name) {
         'gitleaks' {
             # --config explicitly: a GITLEAKS_CONFIG variable would otherwise replace the repository's rules.
             $gitleaksArgs = @('git', '--redact', '--no-banner', '--config', (Join-Path $repo '.gitleaks.toml'), '.')
-            return (Invoke-Tool 'gitleaks' $gitleaksArgs 'gitleaks is not installed (brief 12.5); install it, e.g. winget install Gitleaks.Gitleaks')
+            return (Invoke-Tool 'gitleaks' $gitleaksArgs 'gitleaks is not installed; install it, e.g. winget install Gitleaks.Gitleaks')
         }
         'scan-sensitive' { return (Invoke-ScanSensitive) }
         'plugin-validate' { return (Invoke-PluginValidate) }

@@ -1,4 +1,4 @@
-// "Show all" goes with its own click: the keys go to what it opened, never to the page (chat.md 2.22).
+// "Show all" goes with its own click: the keys go to what it opened, never to the page.
 // A long message, a command's output, a Read's excerpt and a code block of an answer.
 
 import type { Component } from 'svelte';

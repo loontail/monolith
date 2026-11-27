@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Why a file is not shown (W5-05; files-editor.md 2.11): a centred block with one action, its
+  // Why a file is not shown: a centred block with one action, its
   // default app (only where the core opens it: never programs and scripts), or else its bytes.
   // Explorer and the other apps are in the file popover.
   import { EmptyState, ErrorState } from '$lib/components/ui';

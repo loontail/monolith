@@ -1,5 +1,5 @@
 //! `editfile [<path>]`: an Edit of a project file that really changes it on disk, for
-//! W3-14's editor (autosave waits while the edit is in flight; a clean tab reloads after
+//! the editor (autosave waits while the edit is in flight; a clean tab reloads after
 //! it). The target is the token right after the word when it is a plain relative path (no
 //! `..`, no drive, no leading slash), else `README.md`, under the session's cwd; a missing
 //! file is created with one line first. The Edit replaces the first line with itself, the

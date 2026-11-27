@@ -1,7 +1,7 @@
-// What the timeline's rows of one chat know about its extensions (W3-02c): the chat's MCP
+// What the timeline's rows of one chat know about its extensions: the chat's MCP
 // server rows (init, then `mcp_status`) and the latest context breakdown a Usage view read.
 // The chat view provides it once; every row below it (nested ones too) reads it for its
-// source chips. Reads only: nothing here asks the CLI for anything (D1).
+// source chips. Reads only: nothing here asks the CLI for anything.
 
 import { getContext, setContext } from 'svelte';
 import type { ContextReport } from '$lib/chat/events';

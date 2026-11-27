@@ -1,5 +1,5 @@
 //! Placeholder host for platforms without a PTY implementation yet (macOS/Linux arrive
-//! later, ADR 0002 "More Information"). It keeps the crate compiling; spawning fails.
+//! later). It keeps the crate compiling; spawning fails.
 
 #![allow(dead_code)]
 

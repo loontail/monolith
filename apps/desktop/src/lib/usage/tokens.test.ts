@@ -1,4 +1,4 @@
-// AI-1: tokens counted once (docs/design/redesign/agents-inbox.md 2.0). The real conversations
+// Tokens counted once. The real conversations
 // b1 (with /clear), b2 (b1 resumed) and b3 (a background agent) go through the event parsers and
 // the timeline, from the events the adapter's mapper gives for them
 // (crates/monolith-adapter-claude/tests/usage_events.rs writes them); at every turn end the
@@ -150,7 +150,7 @@ describe("a chat's tokens on the real conversations", () => {
       { counted: 0, reported: null },
       { counted: 40_069, reported: 40_069 },
     ]);
-    // Plan mode on Haiku plans with Sonnet (V1 F9): a row per model, most first.
+    // Plan mode on Haiku plans with Sonnet: a row per model, most first.
     expect(timeline.tokens.models.map((m) => [modelName(m.model), m.tokens])).toEqual([
       ['Haiku 5.5', 21_191],
       ['Sonnet 5.5', 18_878],

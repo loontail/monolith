@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
-exclude = ["spikes"]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,13 +23,13 @@ monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
 monolith-preview = { path = "crates/monolith-preview" }
 monolith-browser = { path = "crates/monolith-browser" }
 monolith-hosts = { path = "crates/monolith-hosts" }
-# SSH's askpass for an operation the user started: the Prompt dialog's program (plan R7a).
+# SSH's askpass for an operation the user started: the Prompt dialog's program.
 monolith-relay = { path = "crates/monolith-relay" }
 # Dev-only stand-ins for the programs beside git, and the Git hosts' fixture (never shipped).
 fake-git-tools = { path = "crates/fake-git-tools" }
 
-# Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
-# tray-icon: "Keep working in the tray" (ADR 0027); its plugin commands are not in the capability.
+# Shell (exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
+# tray-icon: "Keep working in the tray"; its plugin commands are not in the capability.
 tauri = { version = "=2.12.7", features = ["tray-icon"] }
 tauri-build = { version = "=2.7.6", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
@@ -55,29 +54,28 @@ regex = "1.13.2"
 getrandom = "0.4.3"
 sha2 = "0.11.1"
 # The trust gate's YAML frontmatter (skills, commands, agents): an event parser only, so the
-# loader keeps its own node budget (W2-08).
+# loader keeps its own node budget.
 saphyr-parser = { version = "0.4.0", default-features = false }
-# Attachment thumbnails (W2-09): decoders for the four image types Claude Code takes, and
+# Attachment thumbnails: decoders for the four image types Claude Code takes, and
 # the PNG and JPEG encoders; no default formats, no rayon.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-# Bridge (hyper as served by axum in spikes/bridge-probe, now driven directly so the
-# bridge owns its timers and connection limits)
+# Bridge (hyper driven directly, so the bridge owns its timers and connection limits)
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 http-body-util = "0.1.5"
 bytes = "1.12.2"
 subtle = "2.6.1"
 tempfile = "3.27.0"
-# The workspace service (W3-06a; ide 4-5): one watcher per root on notify's raw
+# The workspace service: one watcher per root on notify's raw
 # ReadDirectoryChangesW watcher (no debouncer: its Windows file-ID cache walks every root
-# through junctions, spike-ide 4.5-4.11); text decoding; .gitignore matching; CSV paging; SVG
+# through junctions); text decoding; .gitignore matching; CSV paging; SVG
 # thumbnails without text, raster images or svgz (no fonts loaded, no other files read).
 notify = { version = "=9.0.0", default-features = false }
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
 ignore = "0.4.35"
-# Quick open and find in files (W4-05, ide 4.3): ripgrep's own crates (Unlicense OR MIT) for
-# the search, and frizbee (MIT, L9: not nucleo-matcher's MPL-2.0) for the fuzzy ranking.
+# Quick open and find in files: ripgrep's own crates (Unlicense OR MIT) for
+# the search, and frizbee (MIT, not nucleo-matcher's MPL-2.0) for the fuzzy ranking.
 # grep-* 0.1.18/0.1.15/0.1.10 need Rust 1.96: these are the last ones for the workspace's 1.91.
 globset = "0.4.22"
 grep-matcher = "0.1.9"
@@ -88,7 +86,7 @@ csv = "1.4.0"
 memchr = "2.8.3"
 infer = { version = "0.22.0", default-features = false, features = ["alloc"] }
 resvg = { version = "0.50.0", default-features = false }
-# The language-server manager (W4-12, ADR 0014): HTTPS over the OS TLS stack (SChannel through
+# The language-server manager: HTTPS over the OS TLS stack (SChannel through
 # native-tls; no webpki root bundle, no C build), no cookies, no gzip, redirects handled by the
 # manager itself; zip and tar.gz extraction with deflate only; the embedded TOML catalog; zls's
 # minisign signatures.
@@ -98,7 +96,7 @@ tar = { version = "0.4.46", default-features = false }
 flate2 = "1.1.11"
 toml = { version = "1.2.2", default-features = false, features = ["std", "serde", "parse"] }
 minisign-verify = "0.3.0"
-# File previews (W5-05), exact pins. calamine reads XLSX and XLSB; snap and ruzstd Parquet
+# File previews, exact pins. calamine reads XLSX and XLSB; snap and ruzstd Parquet
 # pages and .zst; lzma-rust2 .xz; brotli-decompressor (already in the tree through Tauri)
 # WOFF2. quick-xml is the version plist already brings.
 calamine = { version = "=0.38.0", default-features = false }
@@ -108,7 +106,7 @@ lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std",
 quick-xml = { version = "=0.42.0", default-features = false }
 brotli-decompressor = { version = "=6.3.2", default-features = false, features = ["std"] }
 base64 = "0.23.1"
-# The browser pane's URL policy (W4-08a): the WHATWG parser tauri itself uses, so hosts are
+# The browser pane's URL policy: the WHATWG parser tauri itself uses, so hosts are
 # read the way the engine reads them.
 url = "2.5.9"
 # Test-only TLS for the manager's fixture HTTPS server (dev-dependencies; never shipped).
@@ -117,7 +115,7 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 # Test-only minisign signatures (Ed25519 over BLAKE2b-512) for the manager's fixture releases.
 ring = "0.17.14"
 blake2 = "0.11.0"
-# The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses (brief 7).
+# The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
@@ -137,7 +135,7 @@ windows = { version = "0.62", features = [
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# monolith-bridge refuses to build with hyper's unstable tracing (brief 9.5).
+# monolith-bridge refuses to build with hyper's unstable tracing.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(hyper_unstable_tracing)"] }
 
 [workspace.lints.clippy]
@@ -180,7 +178,7 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.usvg]
 opt-level = 3
-# The editor (W3-14) hashes every file it reads and saves (the version check), and a 5 MB
+# The editor hashes every file it reads and saves (the version check), and a 5 MB
 # file crosses IPC as one JSON string: optimized in debug builds too, so opening a large
 # file in the dev build stays near the release numbers.
 [profile.dev.package.sha2]
@@ -188,7 +186,7 @@ opt-level = 3
 [profile.dev.package.serde_json]
 opt-level = 3
 
-# The preview readers (W5-05) unpack and parse whole files: optimized in debug builds too.
+# The preview readers unpack and parse whole files: optimized in debug builds too.
 [profile.dev.package.monolith-preview]
 opt-level = 3
 [profile.dev.package.quick-xml]

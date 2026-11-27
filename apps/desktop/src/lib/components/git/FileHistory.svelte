@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The commits that changed a file, newest first and through its renames (docs/design/redesign/git.md
-  // 2.7): its subject, who and when; 200 at a time. A click shows what that commit changed in the file;
+  // The commits that changed a file, newest first and through its renames: its subject, who and when;
+  // 200 at a time. A click shows what that commit changed in the file;
   // the list stays (hidden) meanwhile, so that it comes back with its pages and where it was scrolled.
   import { tick } from 'svelte';
   import { Button, ErrorState, EmptyState, LoadingState, Pressable, Tip } from '$lib/components/ui';

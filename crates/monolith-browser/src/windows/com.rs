@@ -38,7 +38,7 @@ pub fn wide(s: &str) -> HSTRING {
     HSTRING::from(s)
 }
 
-/// E_UNEXPECTED: a controller on a folder another process holds exclusively (spike-s8 2.5).
+/// E_UNEXPECTED: a controller on a folder another process holds exclusively.
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 /// HRESULT_FROM_WIN32(ERROR_INVALID_STATE): the same, opened with other options.
 const E_INVALID_STATE: i32 = 0x8007_139F_u32 as i32;
@@ -200,7 +200,7 @@ impl Drop for Region {
 }
 
 /// Gives a tab's window its shape: in a hole the window below it is seen and gets the mouse, also
-/// through what the engine draws (spike-s8 5.14). `false`: it keeps the one it had.
+/// through what the engine draws. `false`: it keeps the one it had.
 pub fn shape_window(hwnd: HWND, shape: &Shape) -> bool {
     if shape.holes.is_empty() {
         // SAFETY: as in `Region::give`; no region: the whole window.

@@ -1,4 +1,4 @@
-//! "Open when Windows starts" (ADR 0027; docs/design/attention.md): a value under the current
+//! "Open when Windows starts": a value under the current
 //! user's `Run` key, the quoted path of this executable.
 //!
 //! - **Windows' own switch** (Task Manager, Settings › Startup apps) keeps its mark beside it, under
@@ -277,7 +277,7 @@ mod tests {
         let shown = command_error(e);
         assert_eq!((shown.kind, shown.code), (CommandErrorKind::Platform, None));
         assert_eq!(read(&fake, EXE).unwrap(), OFF);
-        // Systems without an implementation say so (ADR 0019).
+        // Systems without an implementation say so.
         let shown = command_error(io::Error::from(io::ErrorKind::Unsupported));
         assert_eq!((shown.kind, shown.code.as_deref()), (CommandErrorKind::Unavailable, Some("unsupported")));
     }

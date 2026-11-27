@@ -1,8 +1,8 @@
-// Formulas (W3-06b; ide §6 "Math", ide-program §2.2): KaTeX 0.19.1 (MIT) draws TeX as DOM
+// Formulas: KaTeX 0.19.1 (MIT) draws TeX as DOM
 // nodes it builds itself (`katex.render` appends elements; no HTML string, no {@html}).
 // It is loaded lazily, with its stylesheet and fonts, the first time a formula shows.
 //
-// Hostile TeX (brief 9.2): nothing is trusted, so a formula can make no link, load nothing
+// Hostile TeX: nothing is trusted, so a formula can make no link, load nothing
 // and set no class, id or style. A formula that asks for any of that (\href, \url,
 // \includegraphics, the \html* commands) is not drawn at all: it shows as its source text.
 // `maxExpand` and `maxSize` stop macro bombs and huge boxes; any error (`throwOnError`)

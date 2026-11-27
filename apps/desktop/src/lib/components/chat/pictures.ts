@@ -1,4 +1,4 @@
-// Pictures of a conversation in the lightbox (docs/design/redesign/chat.md 2.8): the images results
+// Pictures of a conversation in the lightbox: the images results
 // carried, stored by hash, and images of the project. A picture is shown from its own address and
 // copied from its own bytes, which the workspace reads (the window may not fetch them).
 

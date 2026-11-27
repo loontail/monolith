@@ -1,4 +1,4 @@
-// The link dialog in a DOM (docs/design/redesign/browser.md 2.10): its three forms, what has the focus,
+// The link dialog in a DOM: its three forms, what has the focus,
 // and that nothing opens without a click.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

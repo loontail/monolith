@@ -1,4 +1,4 @@
-//! Quitting (brief §6.6; review finding 13; ADR 0027; docs/design/session-runtime.md "Exit").
+//! Quitting.
 //!
 //! Every quit goes through the UI: the window's close button without the tray (tray.rs), Quit in
 //! the tray menu and Search's command ([`app_quit_request`]) all end in [`request`], which
@@ -8,7 +8,7 @@
 //! answers with [`app_quit`]: `asking` (its dialog is open, the user takes their time), `cancel`, or
 //! `quit` with the chats the user was asked about. A quit interrupts the chats whose turn runs (the
 //! user's choice in that dialog), closes every chat's stdin at once, waits up to [`EXIT_GRACE`] in
-//! total, ends what is left with the job objects and exits (BT-15).
+//! total, ends what is left with the job objects and exits.
 //!
 //! **Only what was asked about ends.** The list is of the moment the user quit; a chat that began to
 //! work since then is not in it. The answer is checked against the chats as they are, with every

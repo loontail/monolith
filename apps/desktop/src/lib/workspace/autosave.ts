@@ -1,4 +1,4 @@
-// Autosave (W3-14, roadmap L11): on by default (Settings, Save automatically), after 1 s without
+// Autosave: on by default (Settings, Save automatically), after 1 s without
 // edits and when the editor loses focus (the tab switches, the window blurs; that save formats the
 // file where the user has it so). It never saves across a conflict, and
 // never while an agent writes the same file (an Edit, Write, MultiEdit or NotebookEdit that
@@ -8,7 +8,7 @@
 // While a quit asks about unsaved files it is held: the user's answer decides about them, and
 // nothing that waited (an agent's write is over, the window lost the focus) saves before it.
 // What it does not save (switched off, an unsaved new file, a guarded file, text from last time)
-// a draft holds (drafts.svelte.ts, files-editor.md 2.13).
+// a draft holds (drafts.svelte.ts).
 
 import { SvelteMap } from 'svelte/reactivity';
 

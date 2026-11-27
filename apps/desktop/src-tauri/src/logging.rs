@@ -1,4 +1,4 @@
-//! Tracing setup (brief 9.5, 12.7): stdout in debug builds and a daily file in
+//! Tracing setup: stdout in debug builds and a daily file in
 //! `<MONOLITH_HOME>\logs\`, both through `monolith_core::redact`, filtered by RUST_LOG,
 //! with retention and size caps.
 //!
@@ -70,7 +70,7 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
 
     let mut filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter()));
     // After RUST_LOG, so it cannot turn them back on: libraries under the workspace service
-    // log file paths at debug and trace level (brief 9.5).
+    // log file paths at debug and trace level.
     for directive in monolith_workspace::LOG_DIRECTIVES {
         if let Ok(d) = directive.parse() {
             filter = filter.add_directive(d);
@@ -83,7 +83,7 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
 
     // Panic messages go through the same redacting writers instead of raw stderr.
     std::panic::set_hook(Box::new(|info| {
-        // A preview reader's panic message may quote the file (brief 9.5): its place only.
+        // A preview reader's panic message may quote the file: its place only.
         if monolith_workspace::reading_a_preview() {
             let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
             tracing::warn!(target: "panic", at, "a preview reader gave up on a file");

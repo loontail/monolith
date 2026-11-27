@@ -1,4 +1,4 @@
-// DEV ONLY. Git in the dev mocks (docs/design/redesign/git.md 5.5): the repositories of the approved
+// DEV ONLY. Git in the dev mocks: the repositories of the approved
 // picture's first project in memory, with their commits, changes, refs and stashes. Operations change them,
 // so every control works in pictures; Undo and Redo go through copies. Nothing runs git and nothing is
 // read from a disk; names and paths are made up.
@@ -556,7 +556,7 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-behind')) main.content.behind = 2;
-    // Diffs that are not text, of each kind (2.4).
+    // Diffs that are not text, of each kind.
     if (on('git-diff-states'))
       main.content.files = [
         ...main.content.files,
@@ -875,7 +875,7 @@ class MockGit {
     return this.files.diff(repo.view.id, source, context, IMAGE.test(source.path));
   }
 
-  /** The sides' names of a conflict: as the operation in progress names them (6.9). */
+  /** The sides' names of a conflict: as the operation in progress names them. */
   #sides(c: Content): [string, string] {
     const op = c.op;
     if (op?.kind === 'rebase') return [op.onto, op.subject ?? ''];

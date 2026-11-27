@@ -1,4 +1,4 @@
-//! Interaction requests: approvals, questions, plan approvals, elicitations (brief 6.3, 8.4).
+//! Interaction requests: approvals, questions, plan approvals, elicitations.
 //!
 //! An answer leaves Monolith only after an explicit user click on the full card (hard
 //! constraints 9 and 11). `option_id = None` denies.
@@ -44,8 +44,8 @@ pub struct InteractionOption {
     pub detail: Option<String>,
     /// The scopes the user may pick for this "always" option instead of `scope` (the
     /// first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
-    /// the other rule destinations here on the user's request (docs/design/chat-structured.md
-    /// §3); nothing is ever saved to a scope the user did not pick.
+    /// the other rule destinations here on the user's request; nothing is ever saved to a scope
+    /// the user did not pick.
     #[serde(default)]
     pub scopes: Vec<String>,
 }
@@ -95,8 +95,8 @@ impl InteractionAnswer {
     }
 }
 
-/// What the user answered on a card, as the conversation keeps it (docs/design/redesign/chat.md
-/// 6.1): stored with the `interactionAnswered` event, shown in the transcript and written by the
+/// What the user answered on a card, as the conversation keeps it: stored with the
+/// `interactionAnswered` event, shown in the transcript and written by the
 /// export. The adapter builds it from the card and the answer; texts are cleaned and capped, and an
 /// elicitation's form values are never in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

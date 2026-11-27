@@ -1,4 +1,4 @@
-// Reload on an outside change (W3-14; spike-ide rec 18, S-IDE-2 rows 3.7-3.8): a clean
+// Reload on an outside change: a clean
 // buffer takes the disk's text by a bounded diff, so the cursor, the selection, folds and
 // the scroll position survive. Never the diff's defaults (48 s on a re-indented 5 MB file)
 // and never a plain whole-document replace (it loses the cursor). When the bounded diff
@@ -21,7 +21,6 @@ import {
 import { EditorView } from '@codemirror/view';
 import { type EolKind, eolMapOf, setEols } from './eol';
 
-/** spike-ide rec 18. */
 export const RELOAD_DIFF = { scanLimit: 500, timeout: 100 } as const;
 export const RELOAD_EVENT = 'reload.external';
 

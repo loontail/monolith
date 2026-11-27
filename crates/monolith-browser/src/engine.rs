@@ -1,6 +1,6 @@
 //! The engine behind the pane: [`BrowserEngine`], its capability flags, its errors and its
-//! events. The Windows implementation is `windows` (own WebView2 controllers, spike-s8 option
-//! C); every other platform has [`crate::unsupported`], which refuses.
+//! events. The Windows implementation is `windows` (own WebView2 controllers);
+//! every other platform has [`crate::unsupported`], which refuses.
 //!
 //! The calls are neutral (open, navigate, place, capture); nothing here takes a DevTools method
 //! name, a script or a switch. Every call blocks with a deadline and must come from a worker
@@ -23,7 +23,7 @@ use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 use crate::sites::SiteBook;
 use crate::zoom::ZoomBook;
 
-/// The most tabs an engine keeps, popups included (browser.md §2.3).
+/// The most tabs an engine keeps, popups included.
 pub const MAX_TABS: usize = 12;
 /// The longest address and title handed to the host.
 pub const MAX_SHOWN_URL: usize = 2048;
@@ -36,7 +36,7 @@ pub const MAX_SHOWN_TITLE: usize = 256;
 pub struct TabId(pub u32);
 
 /// What an engine can do. A feature whose flag is off is not offered; the flags an agent tool
-/// needs are on only once the engine implements them (W5-01).
+/// needs are on only once the engine implements them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -75,7 +75,7 @@ pub struct EngineCapabilities {
     pub context_menu: bool,
     /// The servers on this machine can be listed ([`crate::listeners`]).
     pub local_servers: bool,
-    /// Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
+    /// Agents: trusted input, the accessibility tree, the network log, response bodies
     /// on session-local sites, an isolated script world.
     pub trusted_input: bool,
     pub ax_tree: bool,
@@ -235,11 +235,10 @@ pub enum TabContent {
 /// environment starts; what of them reaches a running one is [`BrowserEngine::set_choices`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EngineChoices {
-    /// SmartScreen (D4: off by default).
+    /// SmartScreen (off by default).
     pub smart_screen: bool,
-    /// The runtime's own services (component downloads). On by default (the lead's default
-    /// after spike-s8; the user may turn them off); tests turn them off, so they make no
-    /// request.
+    /// The runtime's own services (component downloads). On by default (the user may turn them off);
+    /// tests turn them off, so they make no request.
     pub runtime_services: bool,
 }
 
@@ -585,15 +584,13 @@ pub trait BrowserEngine: Send + Sync {
 
     /// Puts the pane at `rect`, without `holes`, and shows `active` there (a suspended tab starts
     /// again); `None` for either hides the pane. A tab shows once something of its page has
-    /// arrived ([`TabInfo::ready`]). A hidden tab hides only its window, so it keeps rendering
-    /// (spike-s8 5.2, 5.3).
+    /// arrived ([`TabInfo::ready`]). A hidden tab hides only its window, so it keeps rendering.
     fn place(&self, rect: Option<PixelRect>, active: Option<TabId>, holes: &[PixelHole]) -> EngineResult<()>;
 
     /// The main window moved.
     fn window_moved(&self);
 
-    /// The main window was minimized or restored: the engine does not pause by itself
-    /// (spike-s8 5.7).
+    /// The main window was minimized or restored: the engine does not pause by itself.
     fn window_minimized(&self, minimized: bool);
 
     /// Moves the keyboard focus into a tab (a user action in the host's UI).
@@ -807,7 +804,7 @@ mod tests {
         assert_eq!(EngineError::Blocked(BlockReason::Vendor).to_string(), "the address is blocked: vendor");
         assert_eq!(EngineError::Unsupported.code(), "browserUnsupported");
         assert_eq!(EngineError::NoPrompt.code(), "noPrompt");
-        // On by default (the lead's default after spike-s8); SmartScreen is off (D4).
+        // On by default; SmartScreen is off.
         let choices = EngineChoices::default();
         assert!(choices.runtime_services && !choices.smart_screen);
     }

@@ -1,4 +1,4 @@
-// KHR_draco_mesh_compression (W5-04), decoded in the model's own worker by the bundled wasm
+// KHR_draco_mesh_compression, decoded in the model's own worker by the bundled wasm
 // (three's examples/jsm/libs/draco/gltf, Apache-2.0). three's DRACOLoader would make workers
 // from blobs, which the page's policy forbids; this is its decode, with the counts checked
 // before anything is allocated for them.

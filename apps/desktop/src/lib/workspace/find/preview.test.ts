@@ -23,7 +23,7 @@ const PRESERVE_CASES: readonly (readonly [string, string, string])[] = [
 
 const OPTIONS = { pattern: '', regex: false, caseSensitive: false };
 
-describe('a result line (files-editor.md 2.2)', () => {
+describe('a result line', () => {
   it('keeps the case as the core does', () => {
     for (const [match, text, want] of PRESERVE_CASES) expect(preserveCase(match, text), match).toBe(want);
   });

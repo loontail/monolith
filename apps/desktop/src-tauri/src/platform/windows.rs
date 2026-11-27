@@ -1,4 +1,4 @@
-//! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, plain files, opening
+//! Win32 glue: the protected DACL, the LocalAppData known folder, plain files, opening
 //! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
 //! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
 //! AppUserModelID lookups of the WebView2 guard (webview_env.rs), the two registry values that
@@ -153,7 +153,7 @@ fn full_control(sid: PSID, trustee_type: TRUSTEE_TYPE) -> EXPLICIT_ACCESS_W {
 }
 
 /// Replaces the DACL of `dir` with "current user + SYSTEM: full control", inherited by
-/// everything below it, and turns inheritance from the parent off (brief 9.4).
+/// everything below it, and turns inheritance from the parent off.
 pub fn protect_dir(dir: &Path) -> io::Result<()> {
     let user = UserSid::current()?;
     let system = SystemSid::new()?;
@@ -382,8 +382,8 @@ pub fn pick_save_file(
 
 /// Opens Explorer on an existing folder. The folder is checked first, and the shell is
 /// told to treat the path as a folder (class "Folder", verb "explore"), so even a path
-/// swapped for a program after the check is never run (brief 9.2; docs/design/ui-v2.md
-/// 2.3). Blocking: call it off the UI thread.
+/// swapped for a program after the check is never run.
+/// Blocking: call it off the UI thread.
 pub fn open_folder(dir: &Path) -> io::Result<()> {
     if !std::fs::metadata(dir)?.is_dir() {
         return Err(io::Error::other("not a folder"));

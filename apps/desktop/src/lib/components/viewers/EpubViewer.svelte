@@ -1,6 +1,6 @@
 <script lang="ts">
-  // EPUB (W5-05; files-editor.md 2.11): the core lists the book and rebuilds a chapter as HTML without
-  // anything active or remote; the chapter then shows in W4-01's static HTML frame (its sanitizer, a
+  // EPUB: the core lists the book and rebuilds a chapter as HTML without
+  // anything active or remote; the chapter then shows in the static HTML frame (its sanitizer, a
   // nested `sandbox=""` frame and its CSP). The book's own pictures, style sheets and fonts come from
   // the book, through the core, by the chapter's relative names. The bar: Contents (a 220 px column
   // of the chapters), previous and next. Author and chapter go to the file popover. A new version on

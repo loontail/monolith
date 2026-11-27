@@ -1,4 +1,4 @@
-// The 3D viewer's tab (W5-04): its lengths and units, its time limit against the frame's own,
+// The 3D viewer's tab: its lengths and units, its time limit against the frame's own,
 // its caps, and that three.js stays in the frame.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';

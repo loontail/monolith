@@ -1,4 +1,4 @@
-// The user's shells over the desktop IPC (W3-15; src-tauri/src/shells/). A shell's bytes
+// The user's shells over the desktop IPC (src-tauri/src/shells/). A shell's bytes
 // arrive as raw ArrayBuffers on one channel and its exit on another; both exist before
 // `shell_open` is called, so nothing that arrives early is lost. Writes carry the user
 // event behind them (./input.ts); a write without one is never sent.

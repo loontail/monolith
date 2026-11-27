@@ -1,10 +1,10 @@
-//! The workspace write commands (W3-14): the editor's save, the save of an unsaved new file
+//! The workspace write commands: the editor's save, the save of an unsaved new file
 //! (the system's save dialog, then a place in the project), and the Files view's New, Rename
 //! and move, Duplicate and Delete. Each goes through `monolith-workspace`'s write path, which
 //! never follows a link, refuses protected and managed names and writes a guarded one only
 //! for the user's own save, and checks the version a save was edited from. They run only
 //! from the user's own action in the window: a save of the user's edits (Ctrl+S, autosave
-//! of those edits, Keep mine) or a click in Files. Nothing here writes to a chat (C4).
+//! of those edits, Keep mine) or a click in Files. Nothing here writes to a chat (hard constraint 4).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -57,7 +57,7 @@ pub async fn fs_write_text(
     .await
 }
 
-/// Saves an unsaved new file (files-editor.md 2.13): the system's save dialog, modal to the
+/// Saves an unsaved new file: the system's save dialog, modal to the
 /// window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
 /// before it replaces a file. The place must lie in a writable folder of the project
 /// (`outside` otherwise; nothing is written and the text stays in its tab); then the normal

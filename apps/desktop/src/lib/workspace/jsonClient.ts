@@ -1,4 +1,4 @@
-// One JSON viewer's worker (W3-06b): a worker per open viewer, ended with it. Without
+// One JSON viewer's worker: a worker per open viewer, ended with it. Without
 // workers (tests, a worker that failed) the same job runs on the page.
 
 import { handle, type JsonState } from './json.worker';

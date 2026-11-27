@@ -1,7 +1,7 @@
-// English UI strings for the app's own lifetime (ADR 0027, docs/design/attention.md): the rows
-// "Window" and "Notify when" of Settings, a limit's reset, and the quit dialog. The Windows
-// notifications' own text is built by the core (notifications.rs). No string offers or names
-// another account (C5); a limit's names its own.
+// English UI strings for the app's own lifetime: the rows "Window" and "Notify when" of Settings, a
+// limit's reset, and the quit dialog. The Windows notifications' own text is built by the core
+// (notifications.rs). No string offers or names another account (hard constraint 5); a limit's names
+// its own.
 
 import { area } from './area';
 

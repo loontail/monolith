@@ -1,5 +1,5 @@
-//! Watching a project's repositories while a Git view shows them
-//! (docs/design/redesign/git.md 5.3, 6.6). One watch per project, shared by its views; it starts
+//! Watching a project's repositories while a Git view shows them.
+//! One watch per project, shared by its views; it starts
 //! with the first view and ends with the last one. With nobody watching, nothing runs.
 
 use std::collections::HashMap;

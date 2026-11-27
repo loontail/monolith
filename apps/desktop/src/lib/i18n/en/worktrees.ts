@@ -1,6 +1,5 @@
-// English UI strings for worktrees (docs/design/worktrees.md, docs/design/redesign/git.md 2.9): the
-// dialog of a new worktree (Git's and New chat's project menu) and the removal dialog with its checks
-// (BG-56).
+// English UI strings for worktrees: the dialog of a new worktree (Git's and New chat's project menu) and
+// the removal dialog with its checks.
 
 import { area } from './area';
 

@@ -1,4 +1,4 @@
-//! Roots (ide §4.1): folders, or one picked file, that Monolith may serve and watch. They
+//! Roots: folders, or one picked file, that Monolith may serve and watch. They
 //! are built only here, from paths the shell takes from its store or from a native dialog;
 //! the webview never names a path. Each root has a `RootId` for IPC and a random 128-bit
 //! token for protocol URLs, both new every app run.
@@ -143,7 +143,7 @@ fn final_form(_verbatim: &str) -> Option<String> {
 }
 
 /// The deny rules below a folder that is not a root itself: the work tree of a repository
-/// (the Git view, SEC-01).
+/// (the Git view).
 pub struct Below {
     rules: Arc<DenyRules>,
     /// The folder's final path, or its given one.

@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-  // A header in a row of headers: 46 px with its lines (design-system.md 2.1 rule 5). Under another
+  // A header in a row of headers: 46 px with its lines. Under another
   // bar it has no line above.
   import { cn } from '$lib/utils';
   import { fullText } from './text';

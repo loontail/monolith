@@ -1,4 +1,4 @@
-// A file's diff as the rows of `DiffView` (docs/design/redesign/git.md 2.4, 2.7): the changed lines with
+// A file's diff as the rows of `DiffView`: the changed lines with
 // three lines around each change, longer runs of unchanged lines folded into one row that opens, the
 // notes of a rename, a mode or a cut, and for Split the old and the new side beside each other. Pure: the
 // view windows what this gives.

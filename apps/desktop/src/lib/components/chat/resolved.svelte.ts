@@ -1,4 +1,4 @@
-// Where a path of a chat row is (W3-06b): what the chat's resolver already knows, at once
+// Where a path of a chat row is: what the chat's resolver already knows, at once
 // (also when rendered on the server in tests), else its answer once the batch that holds
 // this path came back. Called while a component is set up.
 

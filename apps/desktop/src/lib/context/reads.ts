@@ -1,4 +1,4 @@
-// When the Context panel asks the chat's CLI for anything (context-tools.md 2.4; D1, ADR 0009): one
+// When the Context panel asks the chat's CLI for anything: one
 // schedule for Loaded and Usage. Nothing while the panel is closed, the window hidden, or on the
 // Log tab. The settings files (no process involved) are read when the panel opens, the window
 // comes back, the chat's process changes, or Monolith changed one of the chat's account or project
@@ -117,7 +117,7 @@ export class ContextReads {
   /**
    * Monolith changed a settings file of `profileId` (`tools-changed`): of one project when
    * `projectId` is set, else the account's own. The shown chat's files are read again when they are
-   * among them: the CLI picks up hooks and skill states from the files at once (2.7).
+   * among them: the CLI picks up hooks and skill states from the files at once.
    */
   toolsChanged(profileId: string, projectId: string | null): void {
     const view = this.#view;

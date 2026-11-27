@@ -1,4 +1,4 @@
-// The rules of Settings, Permissions (docs/design/redesign/context-tools.md 2.9): the groups, and what
+// The rules of Settings, Permissions: the groups, and what
 // stays of the list when it changes. A rule that was removed stays where it stood until the page goes,
 // so that Undo is where the click was.
 

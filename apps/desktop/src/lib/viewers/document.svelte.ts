@@ -1,4 +1,4 @@
-// One document in a viewer frame, as its tab sees it (W4-01): when to open it, what it last
+// One document in a viewer frame, as its tab sees it: when to open it, what it last
 // said, and what happens when the frame does not answer. The PDF and the HTML viewer share it.
 //
 // The tab's component is made and destroyed as the tab shows and hides; the frame stays. So a

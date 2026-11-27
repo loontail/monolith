@@ -54,7 +54,7 @@ webview2-com.workspace = true
 # dialog) and the known-folder lookup for %LOCALAPPDATA% (UI_Shell), COM (Com),
 # SHELLEXECUTEINFOW's class key field (Registry), SW_SHOWNORMAL (UI_WindowsAndMessaging);
 # item id lists for Show in Explorer and the save dialog's file types (UI_Shell_Common);
-# Windows notifications and their click (UI_Notifications, Data_Xml_Dom, Foundation; W3-11);
+# Windows notifications and their click (UI_Notifications, Data_Xml_Dom, Foundation);
 # the main webview's language (Globalization; window.rs); the work area of a screen, for the place a
 # maximized window goes back to (Graphics_Gdi; window_state.rs); deleting a removed Git profile's
 # entries of Windows Credential Manager by name (Security_Credentials; git_profiles/hosts.rs).

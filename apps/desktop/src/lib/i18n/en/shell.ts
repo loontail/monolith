@@ -1,11 +1,11 @@
-// English UI strings for the window (docs/design/redesign/shell.md 5.7): tabs, panels, keys and
+// English UI strings for the window: tabs, panels, keys and
 // commands. No string here names another account or an account action but "Link an AI account".
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const shell = area(['shell.'], {
-  // The tab strip (2.3).
+  // The tab strip.
   'shell.tab.new': 'New chat',
   'shell.tab.inbox': 'Inbox',
   'shell.tab.git': 'Git: {project}',
@@ -24,12 +24,12 @@ export const shell = area(['shell.'], {
   'shell.tab.copyPath': 'Copy path',
   'shell.tab.notCopied': 'The path could not be copied.',
 
-  // The title bar (2.2).
+  // The title bar.
   'shell.window.side': 'Hide or show the sidebar',
   'shell.window.terminal': 'Terminal',
   'shell.window.terminalSize': 'Height of the terminal',
 
-  // The side bar (2.5).
+  // The side bar.
   'shell.side.label': 'Sidebar',
   'shell.side.inbox': 'Inbox',
   'shell.side.inboxOne': 'Inbox, 1 chat needs you',
@@ -42,7 +42,7 @@ export const shell = area(['shell.'], {
   'shell.side.failed': 'Chats and projects could not be read',
   'shell.side.settings': 'Settings',
 
-  // The right panel (2.6).
+  // The right panel.
   'shell.panel.agents': 'Agents',
   'shell.panel.changes': 'Changes',
   'shell.panel.files': 'Files',
@@ -52,7 +52,7 @@ export const shell = area(['shell.'], {
   'shell.panel.noChat': 'No chat is open.',
   'shell.panel.noProject': 'No project is open.',
 
-  // The terminal panel (2.8).
+  // The terminal panel.
   'shell.terminal.tabs': 'Terminals',
   'shell.terminal.new': 'New terminal',
   'shell.terminal.close': 'Close',
@@ -72,7 +72,7 @@ export const shell = area(['shell.'], {
   'shell.terminal.setup': 'Setup, {project}',
   'shell.terminal.loadFailed': 'The terminal could not be loaded.',
 
-  // The + menu (2.4).
+  // The + menu.
   'shell.plus.open': 'Open',
   'shell.plus.file': 'File',
   'shell.plus.project': 'Project',
@@ -87,12 +87,12 @@ export const shell = area(['shell.'], {
   'shell.plus.noScreen': 'No file is on screen',
   'shell.plus.noSymbols': 'No symbol matches',
 
-  // The chat's header (2.1a; its menu's items are the lifecycle's).
+  // The chat's header (its menu's items are the lifecycle's).
   'shell.chat.title': 'Chat title',
   'shell.chat.menu': 'Chat menu',
   'shell.chat.worktreeRemoved': 'The worktree was removed',
 
-  // Settings, Keyboard (2.14): the words of the picture.
+  // Settings, Keyboard: the words of the picture.
   'shell.key.newChat': 'New chat',
   'shell.key.search': 'Search',
   'shell.key.leftSide': 'Left side',
@@ -108,7 +108,7 @@ export const shell = area(['shell.'], {
   'shell.key.deny': 'Deny',
   'shell.key.stop': 'Stop',
 
-  // What New chat cannot start without (2.11).
+  // What New chat cannot start without.
   'shell.first.label': 'First steps',
   'shell.first.program': 'No agent program is installed',
   'shell.first.old': 'Claude Code {version}, needs {required}',
@@ -117,7 +117,7 @@ export const shell = area(['shell.'], {
   'shell.first.project': 'Add a project',
   'shell.first.add': 'Add',
 
-  // Problems of the app (2.16): the strip over the content, and Settings, About.
+  // Problems of the app: the strip over the content, and Settings, About.
   'shell.problem.start': 'Monolith could not start',
   'shell.problem.unreachable': 'The app core does not answer.',
   'shell.problem.storageFailed': 'The database could not be opened. Chats and settings are not kept.',
@@ -145,7 +145,7 @@ export const shell = area(['shell.'], {
     'Debug override: chats load no Elicitation hook. MCP requests for input come on the chat itself.',
   'shell.problem.other': 'Runtime warning {code}: {detail}',
 
-  // Search (2.9) and its commands.
+  // Search and its commands.
   'shell.search.title': 'Search',
   'shell.search.placeholder': 'Search chats, files, commands and settings',
   'shell.search.scope': 'Search in',

@@ -1,4 +1,4 @@
-//! Pseudo-console spawns with the bundled ConPTY and the inbox fallback (ADR 0002).
+//! Pseudo-console spawns with the bundled ConPTY and the inbox fallback.
 //!
 //! The bundled `conpty.dll` with its `OpenConsole.exe` is preferred: it is current and passes
 //! every sequence through. When the files are missing or the bundled spawn fails, the inbox
@@ -19,7 +19,7 @@ pub enum ConptyPreference {
 }
 
 impl ConptyPreference {
-    /// The shipped layout next to the running executable (brief §7, monolith-pty README).
+    /// The shipped layout next to the running executable (monolith-pty README).
     pub fn beside_current_exe() -> ConptyPreference {
         match ConptySource::beside_current_exe() {
             Ok(ConptySource::Bundled(dll)) => ConptyPreference::Bundled(dll),

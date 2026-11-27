@@ -1,4 +1,4 @@
-// Draws a checked model (W5-04): the scene around it (light, grid, axes, background), the
+// Draws a checked model: the scene around it (light, grid, axes, background), the
 // camera, and one frame whenever something changed. Nothing draws while nothing changes, and
 // no frame is submitted before the last one is done on the card (pacer.ts).
 //

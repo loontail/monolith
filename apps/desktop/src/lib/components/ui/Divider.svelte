@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A line between things (design-system.md 2.10): across, upright between the groups of a bar, or
+  // A line between things: across, upright between the groups of a bar, or
   // with words in it ("Continued in Claude Personal, 19:42").
   import { cn } from '$lib/utils';
   import type { DividerProps } from './types';

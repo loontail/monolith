@@ -1,4 +1,4 @@
-// The Agents panel in a page (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): its states, the
+// The Agents panel in a page: its states, the
 // list and one agent's view by keys and pointer, Stop of a parent and "Stop all" (nothing is written
 // before the click), a command's output read for the click, and "Cancel this schedule". The focus
 // stays in the panel when what holds it gives way, so Esc and the keys go on working.

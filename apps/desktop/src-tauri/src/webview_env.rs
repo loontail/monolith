@@ -4,19 +4,19 @@
 //! WebView2 reads `WEBVIEW2_*` overrides from the process environment. An inherited value
 //! could open the privileged UI webview to remote debugging or a script debugger, swap its
 //! browser binary or move its data folder, so they are removed. The one exception is the dev
-//! loop (brief 12.7): a debug build started with `MONOLITH_DEV_CDP=1` exposes the main
+//! loop: a debug build started with `MONOLITH_DEV_CDP=1` exposes the main
 //! webview over CDP on 127.0.0.1 for `scripts/ui-snapshot.mjs`, on port 9222 or on the port
-//! in `MONOLITH_DEV_CDP_PORT` (a second app beside the user's, roadmap 2.1). A port value that
+//! in `MONOLITH_DEV_CDP_PORT` (a second app beside the user's). A port value that
 //! is not a port leaves CDP off rather than falling back to the user app's 9222. Never in
 //! release builds.
 //!
 //! WebView2 applies that variable, and its registry policies, to every environment the
 //! process creates, not only to the main webview's (WebView2 IDL,
 //! `CreateCoreWebView2EnvironmentWithOptions`). So [`check_secondary_environment`] refuses
-//! any other environment (the browser pane, W4-08a) while the dev loop's CDP or an override
-//! is present (browser 2.4; ADR 0003 T20, T21).
+//! any other environment (the browser pane) while the dev loop's CDP or an override
+//! is present.
 //!
-//! Crash reports (C12): WebView2 sends crash data to Microsoft by itself unless the environment
+//! Crash reports (hard constraint 12): WebView2 sends crash data to Microsoft by itself unless the environment
 //! says the app handles it (`IsCustomCrashReportingEnabled`). No environment of this process may
 //! be without it: the main window's is made in window.rs, the browser pane's in the engine crate.
 
@@ -188,7 +188,7 @@ impl std::fmt::Display for Refusal {
 #[must_use]
 pub struct SecondaryEnvironmentCleared(());
 
-/// The guard for every WebView2 environment other than the main webview's (W4-08a's
+/// The guard for every WebView2 environment other than the main webview's (the
 /// browser pane is the first). Refuses while `MONOLITH_DEV_CDP` or a `WEBVIEW2_*` variable
 /// is set, or while a WebView2 policy for this app adds browser arguments, swaps the browser
 /// binary or moves the data folder. Returns every reason, for the UI to say why and for the
@@ -290,7 +290,7 @@ mod tests {
         );
     }
 
-    /// C12: no WebView2 environment of this process sends crash reports. Every one is made from
+    /// Hard constraint 12: no WebView2 environment of this process sends crash reports. Every one is made from
     /// options that say so, in the app and in the browser pane's engine.
     #[test]
     fn every_environment_keeps_its_crash_reports() {

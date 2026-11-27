@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A picture's change (docs/design/redesign/git.md 2.7): the old picture and the new one side by side on a
+  // A picture's change: the old picture and the new one side by side on a
   // checkerboard, each fitted, with its size. A side that is not there (a new or a deleted picture) is left
   // out. The repository's pictures come as bytes (16 MiB at most); the work tree's from its root's file
   // address. An SVG is a picture: its scripts never run.

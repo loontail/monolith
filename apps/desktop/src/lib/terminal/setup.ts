@@ -1,5 +1,5 @@
-// A new worktree's setup in the terminal panel (docs/design/redesign/shell.md 2.8, git-profiles.md
-// 6.16): one tab "Setup, <project>", whose default shell the core starts in the worktree's chat folder
+// A new worktree's setup in the terminal panel:
+// one tab "Setup, <project>", whose default shell the core starts in the worktree's chat folder
 // with the project's command as its argument (`shell_open_setup`). The panel opens without taking the
 // focus; the chat does not wait for it. The command never passes through here, and nothing is typed
 // into the shell.

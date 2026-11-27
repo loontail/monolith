@@ -1,4 +1,4 @@
-// The open path menu of one chat view (W3-06b): what it is for and where the pointer was.
+// The open path menu of one chat view: what it is for and where the pointer was.
 // The menu itself (PathMenu.svelte) loads the first time it opens.
 
 import type { PathMenuItem } from './paths';

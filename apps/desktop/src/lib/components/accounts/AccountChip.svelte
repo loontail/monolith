@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The account of a chat, in its header (docs/design/redesign/accounts-settings.md 2.10): its name,
+  // The account of a chat, in its header: its name,
   // what is left of it when that is little, and the menu. At the limit it says nothing: the line in
   // the transcript does. An account that was removed says so, and its menu still links another. In a
   // narrow header only the avatar is left.

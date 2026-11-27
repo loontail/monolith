@@ -1,9 +1,9 @@
-//! Drafts (files-editor.md 2.13, 6.2; ADR 0035): text that no save holds yet, kept on this
+//! Drafts: text that no save holds yet, kept on this
 //! computer so that neither a quit nor a crash loses it. The editor writes one 500 ms after an
 //! edit that has no safe place on disk (an unsaved new file, autosave off, a conflict, a
 //! read-only or guarded file, a failed save) and at a quit; it deletes it once the text is
 //! saved or discarded, and reads them back at the next start. The text typed into a conflict
-//! view and not marked resolved yet is kept the same way (`merge`, git.md 2.10).
+//! view and not marked resolved yet is kept the same way (`merge`).
 //!
 //! - **Where.** `<MONOLITH_HOME>\drafts` (`Paths::drafts`): a protected folder (current user
 //!   and SYSTEM) under the data root, which the workspace guard refuses to every `fs_*` read,

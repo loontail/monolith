@@ -1,4 +1,4 @@
-// The Settings window in a DOM (docs/design/redesign/accounts-settings.md 2.1-2.4, 2.9): its keys, what
+// The Settings window in a DOM: its keys, what
 // closes it, where the focus goes, the row a link opens at, pages that break, the keys that are
 // recorded, and that About asks nobody without a click.
 

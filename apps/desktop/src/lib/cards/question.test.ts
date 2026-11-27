@@ -1,4 +1,4 @@
-// A question card's model (docs/design/redesign/chat.md 2.18): the questions, the choices and the
+// A question card's model: the questions, the choices and the
 // user's own words, which go with Answer like any choice; a skipped question is left out.
 
 import { describe, expect, it } from 'vitest';

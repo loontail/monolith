@@ -1,4 +1,4 @@
-//! The sign-in flows of docs/design/redesign/git-profiles.md 6.10 and 6.11 against the
+//! The Git profiles' sign-in flows and their verification against the
 //! stand-ins and the hosts' fixture: every method, two profiles on one host, signing out without
 //! taking another folder's sign-in along, Cancel, another account on every way, keys and signing.
 

@@ -1,5 +1,5 @@
-//! Structured tool results: bounded projections of a `user` message's `tool_use_result`
-//! (protocol.md P18), stored as `toolCallFinished.structured` (roadmap W2-09; ide.md §8.1).
+//! Structured tool results: bounded projections of a `user` message's `tool_use_result`,
+//! stored as `toolCallFinished.structured`.
 //!
 //! - **Version-tagged.** Every projection is `{ v: STRUCTURED_VERSION, kind, tool, ... }`.
 //!   `v` names this projection schema, not the CLI version; a reader that sees a newer `v`
@@ -16,9 +16,9 @@
 //!   notebook files), base64 data (images are stored by hash, `crate::attachments`), prompts
 //!   (Agent, Cron), `transcriptDir`, `outputDir`, stdout (it is the text result already).
 //!
-//! No V1 fixtures exist yet (W2-02 adds them per CLI version); each shape names its source
-//! in a `// shape:` comment: TS is the cached `pages/agent-sdk__typescript.md` of 2026-11-22
-//! (protocol.md source table), with line numbers.
+//! No captured fixtures exist yet; each shape names its source
+//! in a `// shape:` comment: TS is the cached `pages/agent-sdk__typescript.md` of 2026-11-22,
+//! with line numbers.
 
 use serde_json::{Map, Value, json};
 
@@ -610,7 +610,7 @@ mod tests {
     use super::*;
 
     /// The fixture shapes: each one built from the typings named in its `// shape:`
-    /// comment above (no V1 capture exists yet).
+    /// comment above (no capture exists yet).
     fn fixture(name: &str) -> Value {
         match name {
             "read_text" => json!({ "type": "text", "file": {

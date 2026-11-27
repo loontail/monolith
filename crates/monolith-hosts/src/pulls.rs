@@ -1,4 +1,4 @@
-//! The open pull requests of a repository (docs/design/redesign/git.md 6.13): 50 at most, the one
+//! The open pull requests of a repository: 50 at most, the one
 //! updated last first, with the one word of how each stands.
 //!
 //! | Host | Asked | How it stands |

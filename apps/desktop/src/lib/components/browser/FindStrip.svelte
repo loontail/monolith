@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Find in page (docs/design/redesign/browser.md 2.7): a strip under the bar, so it never lies over
+  // Find in page: a strip under the bar, so it never lies over
   // the page. The engine searches; nothing is put into the page.
   import { untrack } from 'svelte';
   import { MAX_FIND } from '$lib/browser/model';
@@ -47,7 +47,7 @@
   data-measure="browser-find"
 >
   <Search size={15} class="shrink-0 text-muted" />
-  <!-- Among the strip's buttons its focus is the line under the text (design-system.md 2.10). -->
+  <!-- Among the strip's buttons its focus is the line under the text. -->
   <Input
     bind:ref={input}
     value={find.text}

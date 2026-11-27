@@ -1,5 +1,5 @@
 //! `editpair [<a> [<b>]]`: four Edits that really change two project files, two each, for
-//! W4-03's review queue (hunks in two files of one turn). The targets are the plain relative
+//! the review queue (hunks in two files of one turn). The targets are the plain relative
 //! paths right after the word (no `..`, no drive, no leading slash), else `notes\alpha.txt`
 //! and `notes\beta.txt`, under the session's cwd; a missing file is created with twelve lines
 //! `<name> line <n>` first. In each file the first Edit appends ` (changed by fake-claude)`

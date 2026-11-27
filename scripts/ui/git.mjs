@@ -1,4 +1,4 @@
-// Scenes of Git (docs/design/redesign/git.md 2.16, 5.5): the Changes panel and the Git tab as the
+// Scenes of Git: the Changes panel and the Git tab as the
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
@@ -324,7 +324,7 @@ export const scenes = {
     await page.locator('[data-ref-row="prsSignIn"]').hover();
     await pause(page, 900);
   }),
-  // The row signs in to the host of the requests for the repository's profile (git-profiles.md 2.2).
+  // The row signs in to the host of the requests for the repository's profile.
   'git-prs-signin-click': tab('git-prs:signin', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').click();
     const dialog = page.locator('[role="dialog"]');

@@ -1,4 +1,4 @@
-// The window's focus (docs/design/redesign/browser.md 2.0 rule 6, 9 row 7): a page of the browser pane
+// The window's focus: a page of the browser pane
 // that has the keyboard is the user in this window, though the document lost the focus to it.
 
 import type { Component } from 'svelte';

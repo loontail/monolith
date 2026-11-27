@@ -1,6 +1,5 @@
-//! Windows helpers: the protected DACL of Monolith's data folders (brief §9.4), the
-//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting (ported from
-//! spikes/pty-probe/src/conpty.rs), and a file opened as itself (no link followed, one name only).
+//! Windows helpers: the protected DACL of Monolith's data folders, the
+//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting, and a file opened as itself (no link followed, one name only).
 //!
 //! The DACL rule (ported from scripts/lib/MonolithDev.psm1 Initialize-ProtectedDirectory):
 //! exactly two allow entries, the current user's SID and SYSTEM, each with full control,
@@ -38,7 +37,7 @@ pub struct DaclInfo {
 }
 
 impl DaclInfo {
-    /// True when this is exactly the protected DACL for `user_sid` (brief §9.4).
+    /// True when this is exactly the protected DACL for `user_sid`.
     pub fn is_protected_for(&self, user_sid: &str) -> bool {
         let Some(entries) = &self.entries else {
             return false;

@@ -1,4 +1,4 @@
-// Which format a model file is (W5-04): its first bytes where they say so, else its name.
+// Which format a model file is: its first bytes where they say so, else its name.
 
 import type { ModelFormat } from '../../src/lib/viewers/protocol';
 import { ModelError, invalid } from './limits';

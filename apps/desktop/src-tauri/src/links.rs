@@ -1,4 +1,4 @@
-//! External links (brief 3.2, 9.2): only http(s) URLs with a host, no credentials, no
+//! External links (hard constraint 2): only http(s) URLs with a host, no credentials, no
 //! control characters, bounded length. The UI shows the full URL and asks first; this
 //! is the second check, on the Rust side.
 

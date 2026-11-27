@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The keys of a shortcut (design-system.md 2.10): caps in Settings and tooltips, plain text beside
+  // The keys of a shortcut: caps in Settings and tooltips, plain text beside
   // a row ("Ctrl K").
   import { cn } from '$lib/utils';
   import type { KeysProps } from './types';

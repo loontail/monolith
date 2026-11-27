@@ -1,4 +1,4 @@
-//! The identities' data folders (brief §9.4, §9.5, §9.6; D4; docs/design/browser.md "Data").
+//! The identities' data folders.
 //!
 //! `<MONOLITH_HOME>\browser\<identity>\` is one engine data folder per identity. The parent has
 //! the protected DACL (paths.rs in the desktop) and the agent deny rules.
@@ -11,7 +11,7 @@
 //! - **Kept:** nothing is deleted but crash reports: those older than a week, and the oldest
 //!   beyond [`MAX_CRASH_REPORTS`].
 //! - **Gone:** the folder of a browser profile that no longer exists is deleted whole.
-//! - **Crash reports** stay in the identity's folder and are never uploaded (C12; the
+//! - **Crash reports** stay in the identity's folder and are never uploaded (hard constraint 12; the
 //!   environment's options say so). Clearing the identity's data deletes them.
 //!
 //! Only folders whose name is an identity's are touched, links are never followed, and a
@@ -27,7 +27,7 @@ use crate::identity::Identity;
 /// The engine's folder inside a data folder.
 pub const ENGINE_DIR: &str = "EBWebView";
 
-/// The runtime's component folders (spike-s8 2.3 and the W4-08a listing): downloaded by the
+/// The runtime's component folders: downloaded by the
 /// runtime, the same for every user, without site data.
 pub const COMPONENTS: &[&str] = &[
     "AutoLaunchProtocolsComponent",
@@ -44,7 +44,7 @@ pub const COMPONENTS: &[&str] = &[
     "hyphen-data",
 ];
 
-/// Crash reports of a kept identity are deleted after this (brief §9.5).
+/// Crash reports of a kept identity are deleted after this.
 pub const CRASH_REPORT_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// The most an identity's crash reports may take together; the oldest go first.
 pub const MAX_CRASH_REPORTS: u64 = 32 << 20;
@@ -393,7 +393,7 @@ mod tests {
         assert!(!dir.join("EBWebView/Crashpad/reports/a.dmp").exists());
     }
 
-    /// C12: crash reports stay in the identity's folder, in a bounded amount, and go with its
+    /// Hard constraint 12: crash reports stay in the identity's folder, in a bounded amount, and go with its
     /// data. (The environment's option that keeps them here is checked in `windows`.)
     #[test]
     fn crash_reports_are_bounded_and_go_with_the_data() {

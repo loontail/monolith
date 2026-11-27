@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Copy files" (docs/design/redesign/git-profiles.md 2.5): the patterns of `.worktreeinclude`, one
+  // "Copy files": the patterns of `.worktreeinclude`, one
   // `.gitignore` pattern per line; a new worktree gets a copy of each ignored file they match. Save
   // (Ctrl+Enter) writes the file at the checkout root from the version it was read at: when it changed
   // on disk meanwhile, nothing is written and the dialog offers the new file or to save anyway.

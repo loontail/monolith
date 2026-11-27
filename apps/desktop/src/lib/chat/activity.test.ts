@@ -1,4 +1,4 @@
-// W2-10: background work in the UI (docs/design/activity.md). The task events reach the
+// Background work in the UI. The task events reach the
 // activity sub-store; Esc and Stop confirm what ends and write nothing until "Stop all";
 // a background agent's block has a Stop; the "finishing background work" refusal has a
 // Stop behind the same confirm; the held and evicted notes render as notices with the
@@ -40,7 +40,7 @@ const events = (...list: SessionEvent[]): ChatEvent[] =>
 
 const placeholder = { text: 'Async agent launched successfully.', truncated: false, bytes: 34 };
 
-/** A background agent's launch as W2-10's runtime reports it. */
+/** A background agent's launch as the runtime reports it. */
 function launched(): SessionEvent[] {
   return [
     ev('processStarted', { pid: 1 }),
@@ -126,7 +126,7 @@ async function opened() {
   return { ...r, store, session };
 }
 
-describe('task events (W2-10)', () => {
+describe('task events', () => {
   it('reads every task frame tolerantly', () => {
     const [started, updated, progress, set, moved, heartbeat, schedule, state, bad] = events(
       ev('taskStarted', { taskId: 'a1', kind: 'shell', parentTaskId: 'p', depth: 2, background: true }),
@@ -199,10 +199,10 @@ describe('task events (W2-10)', () => {
   });
 });
 
-describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
+describe('Esc and Stop confirm what ends', () => {
   it('Esc with a background agent opens the confirm and writes nothing until Stop all', async () => {
     const { store, session, calls, emit } = await opened();
-    // W3-01a turned `perTaskStopAffordance` on; a process that did not declare it (its
+    // `perTaskStopAffordance` is on; a process that did not declare it (its
     // `processStarted` says so) still ends background agents on an interrupt, so Esc asks.
     expect(PER_TASK_STOP_AFFORDANCE).toBe(true);
     expect(session.parts.activity.perTaskStop).toBe(true);
@@ -378,7 +378,7 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
   });
 });
 
-describe('notes and the settle rule (W2-10)', () => {
+describe('notes and the settle rule', () => {
   it('a held chat and an evicted chat show notes; the eviction note carries the approvals sentence', () => {
     const [held, evicted, unnamed] = events(
       ev('idleCeilingHeld', { reasons: ['schedule', 'background'], until: 5 }),
@@ -397,7 +397,7 @@ describe('notes and the settle rule (W2-10)', () => {
     expect((unnamed as { message: string }).message).toContain(
       'Approvals you gave in this chat will be asked again.',
     );
-    // They render as notice rows in the timeline (no other account is named, C5).
+    // They render as notice rows in the timeline (no other account is named, hard constraint 5).
     const timeline = new ChatTimeline((run) => run());
     timeline.apply(events(ev('chatEvicted', { forTitle: 'Fix the build' })));
     expect(timeline.items.at(-1)).toMatchObject({

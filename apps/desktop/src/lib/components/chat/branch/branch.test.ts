@@ -1,5 +1,5 @@
-// W3-12, CH-4: the parts of Branch that render (the lineage dividers, Branch from here in a bubble's
-// menu; Branch in the chat menu runs on the click, chat.md 2.3 and H12), and C5 for all of it: a
+// The parts of Branch that render (the lineage dividers, Branch from here in a bubble's
+// menu; Branch in the chat menu runs on the click), and hard constraint 5 for all of it: a
 // branch runs under the chat's own account, and nothing in its UI offers, picks or names another one
 // (source scan and markup).
 
@@ -29,7 +29,7 @@ const text = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** Words that offer another account, a switch or a move (the C5 guard's list). */
+/** Words that offer another account, a switch or a move (the hard constraint 5 guard's list). */
 const ACCOUNT_ACTIONS =
   /another account|other account|switch account|move to|continue in|use account|new chats use|add an account|add account|default for new chats/iu;
 
@@ -42,7 +42,7 @@ const branched = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-describe('lineage dividers (W3-12)', () => {
+describe('lineage dividers', () => {
   it('name the parent as a link to it, and keep a stub for a deleted one', () => {
     const opened: string[] = [];
     const parent = show(ChatDivider, { divider: branched(), onOpen: (id: string) => opened.push(id) });
@@ -62,7 +62,7 @@ describe('lineage dividers (W3-12)', () => {
   });
 });
 
-describe('Branch from here (W3-12)', () => {
+describe('Branch from here', () => {
   it('is an item of the bubble’s menu, only where the bubble is given it', () => {
     expect(bubbleSource).toMatch(
       /\{#if onBranch\}\s*<ContextMenu\.Item onselect=\{onBranch\}>\{t\('user\.branch'\)\}/u,
@@ -72,7 +72,7 @@ describe('Branch from here (W3-12)', () => {
   });
 });
 
-describe('C5: Branch chat offers no account (W3-12)', () => {
+describe('hard constraint 5: Branch chat offers no account', () => {
   const sources: Record<string, string> = {
     'header/ChatMenu.svelte': menuSource,
     'ChatDivider.svelte': dividerSource,

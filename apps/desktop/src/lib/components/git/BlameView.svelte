@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Who wrote each line last (docs/design/redesign/git.md 2.7, files-editor.md 2.9, 2.10): the saved file's
+  // Who wrote each line last: the saved file's
   // text (or the text at a commit) with a 104 px cell before the numbers that says "Sam 3 d" on the first
   // line of each run; lines that are not committed have none. Its card comes on hover after 300 ms, on
   // focus, or on a click (Space at the line of the keys), which puts the focus into it. The lines are one

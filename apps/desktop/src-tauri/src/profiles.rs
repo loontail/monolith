@@ -1,4 +1,4 @@
-//! AI accounts and their sign-in (brief §5.1-§5.4; linking a new one: link.rs).
+//! AI accounts and their sign-in (linking a new one: link.rs).
 //!
 //! - Sign in: a login terminal runs the CLI's own sign-in with the account's environment;
 //!   the user completes every screen there. When it ends (or on "Check sign-in"),
@@ -9,7 +9,7 @@
 //!   click, under the operation's guard and only once nothing else refuses it (no chat is stopped
 //!   for a sign-out that cannot happen). Removing an account signs it out, then deletes the
 //!   folders Monolith created and
-//!   what is kept of it. An account with chats keeps its store row (read-only history, brief §5.4)
+//!   what is kept of it. An account with chats keeps its store row (read-only history)
 //!   and is marked removed; one without is deleted. Nothing makes the profile `default` (the
 //!   login of the user's own terminal) any more; the guards stay: it is never signed out, and
 //!   its folder is never deleted.
@@ -17,10 +17,10 @@
 //! The sign-in state lives next to the profile in the settings table (`profile.state.<id>`); the
 //! store has no column for it yet.
 //!
-//! Login expiry (W3-11; B2 CLN-13): `loginExpiresAt` of each `auth status` check replaces
+//! Login expiry: `loginExpiresAt` of each `auth status` check replaces
 //! the stored value (null clears it), so a re-login re-reads it; a chat's result that
 //! carries `credential_expires_at` updates it too ([`note_credential_expiry`]). Only these
-//! output fields are read, never a credential file (C2). The UI shows the range from the
+//! output fields are read, never a credential file (hard constraint 2). The UI shows the range from the
 //! value minus 3 days to the value, and warns from 10 days before it.
 
 use std::sync::Arc;
@@ -83,11 +83,10 @@ pub struct ProfileView {
     pub message: Option<String>,
     /// With `signIn: mismatch`: signed in with an API key, not a subscription.
     pub wrong_kind: bool,
-    /// `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
-    /// B2 CLN-13).
+    /// `loginExpiresAt` from the last check (the login can end up to ~3 days earlier).
     pub login_expires_at: Option<Timestamp>,
     pub checked_at: Option<Timestamp>,
-    /// Other profiles signed in to the same account (brief §5.3 warning).
+    /// Other profiles signed in to the same account (shown as a warning).
     pub same_account_as: Vec<ProfileId>,
     /// Removed: its history stays readable, it cannot start sessions.
     pub removed: bool,
@@ -100,8 +99,8 @@ pub struct ProfileView {
     pub pending_identity: Option<String>,
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
-    /// An organization's account: the accounts its chats may continue in (the user's switches,
-    /// accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+    /// An organization's account: the accounts its chats may continue in (the user's switches);
+    /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
 }
 
@@ -226,8 +225,8 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     Ok(accepted)
 }
 
-/// A chat's result reported the login's latest expected end (`credential_expires_at`,
-/// B2 CLN-13): the stored expiry follows it while the profile is signed in. Nothing else
+/// A chat's result reported the login's latest expected end (`credential_expires_at`):
+/// the stored expiry follows it while the profile is signed in. Nothing else
 /// of the profile changes. Returns whether the stored value changed.
 pub(crate) fn note_credential_expiry(rt: &Runtime, id: &ProfileId, at: Timestamp) -> bool {
     let mut st = load_state(rt, id);
@@ -263,8 +262,8 @@ pub async fn profiles_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<ProfileVie
     .map_err(CommandError::join)?
 }
 
-/// Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
-/// docs/design/chat-structured.md §6), with the account's environment in a Monolith-owned
+/// Starts the CLI's own sign-in for `profile_id` on the user's click,
+/// with the account's environment in a Monolith-owned
 /// folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
 /// cancels it, `terminal_attach` re-attaches after a UI reload). With `stopChats` the account's
 /// running chats end first, once nothing else refuses the sign-in; without it they refuse it
@@ -383,11 +382,11 @@ struct End {
 
 type HeldOp = Arc<std::sync::Mutex<Option<OpGuard>>>;
 
-/// An account's sign-ins never overlap (the lead's decision on W3-02a), and a sign-out or a
+/// An account's sign-ins never overlap, and a sign-out or a
 /// removal waits for them: not while another sign-in of the account runs, whether its own
 /// (`signInRunning`) or an MCP server's `claude mcp login` (`mcpSignInRunning`; that one runs
 /// after its chat stopped too, so the running-chats check alone misses it; a logout would also
-/// delete its MCP sign-ins, amendments 5.4). `session_mcp_sign_in` checks the other direction.
+/// delete its MCP sign-ins). `session_mcp_sign_in` checks the other direction.
 fn sign_ins_running(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     if rt.terminals.login_of(id).is_some() {
         return Err(CommandError::refused("signInRunning", "a sign-in is already running for this account"));
@@ -497,7 +496,7 @@ async fn login_console(
         let profile = sink_profile.clone();
         let end = sink_end.clone();
         // The sign-in terminal's output is not parsed (no title, bell or status events):
-        // the bytes go to the view only (brief §3.2).
+        // the bytes go to the view only (hard constraint 2).
         Box::new(move |event| match event {
             monolith_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
             monolith_pty::PtyEvent::Exited(code) => {
@@ -630,7 +629,7 @@ fn still_signed_in() -> CommandError {
     CommandError::refused("stillSignedIn", "Claude Code still reports a sign-in after signing out")
 }
 
-/// Removes an account (brief §5.4): signed out first, then Monolith's folders for it and what is
+/// Removes an account: signed out first, then Monolith's folders for it and what is
 /// kept of it. The history stays readable when it has chats; the login of the user's own terminal
 /// is only forgotten (never signed out, its folder never deleted). `stopChats` as for a sign-out.
 #[tauri::command]
@@ -779,7 +778,7 @@ mod tests {
         }
     }
 
-    /// W3-11 (B2 CLN-13): each check re-reads `loginExpiresAt` (a re-login replaces it, a
+    /// Each check re-reads `loginExpiresAt` (a re-login replaces it, a
     /// null clears it), and a chat's `credential_expires_at` updates it only while signed in.
     #[test]
     fn the_login_expiry_is_re_read_and_follows_results() {
@@ -810,7 +809,7 @@ mod tests {
         assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
     }
 
-    /// Review finding 9: accepting a changed identity needs the fingerprint of the account
+    /// Accepting a changed identity needs the fingerprint of the account
     /// the fresh check saw; a different account in between is not accepted.
     #[test]
     fn a_new_identity_is_accepted_only_with_its_fingerprint() {
@@ -840,7 +839,7 @@ mod tests {
         assert!(v.pending_identity.is_none());
     }
 
-    /// Review finding 14: a check that finishes after the profile was removed does not
+    /// A check that finishes after the profile was removed does not
     /// store it again.
     #[test]
     fn a_late_check_never_resurrects_a_removed_profile() {
@@ -855,7 +854,7 @@ mod tests {
         assert!(rt.db().unwrap().get_profile(&id).unwrap().unwrap().identity_pin.is_none());
     }
 
-    /// Review findings 14 and 15: the guards stay although nothing makes a `default` profile
+    /// The guards stay although nothing makes a `default` profile
     /// any more: it is never logged out (only forgotten), and a removal waits for running
     /// operations.
     #[test]
@@ -879,7 +878,7 @@ mod tests {
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
     }
 
-    /// W3-02b (the open follow-up of W3-02a): an account's sign-ins never overlap. The
+    /// An account's sign-ins never overlap. The
     /// account sign-in is refused while an MCP server's sign-in of the same account runs,
     /// also when no chat of it runs; another account's MCP sign-in does not block it, and an
     /// ended one does not either. Logout and removal wait for it too.
@@ -911,7 +910,7 @@ mod tests {
         assert!(sign_ins_running(&rt, &a).is_ok());
     }
 
-    /// 6.4: the user's "yes" ends the account's chats only for a sign-out, removal or sign-in
+    /// The user's "yes" ends the account's chats only for a sign-out, removal or sign-in
     /// that can then happen: whatever else refuses it is said first, with the chats still
     /// running. The guard is taken before they stop, so no chat of the account starts between
     /// the stop and the operation, and a chat that still runs then refuses it.

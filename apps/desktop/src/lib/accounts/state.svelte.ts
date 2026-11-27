@@ -1,4 +1,4 @@
-// What one account is at the moment, in a word or two (docs/design/redesign/accounts-settings.md 2.10):
+// What one account is at the moment, in a word or two:
 // the chips and the menu say the same. It only informs: nothing orders, hides or disables an account by
 // it (hard constraint 5).
 

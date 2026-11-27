@@ -43,7 +43,7 @@ impl Chat {
         let Some(mut ask) = self.rule_ask("Read", path) else {
             return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
         };
-        // V1 (b2-resume:21): the path is the description.
+        // 2.1.331 (b2-resume:21): the path is the description.
         ask.description = Some(path.to_string());
         ask.agent_id = agent_id.map(str::to_string);
         self.permission("Read", input, json!([]), tool_use_id, ask)

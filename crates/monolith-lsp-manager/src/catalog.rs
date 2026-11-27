@@ -1,4 +1,4 @@
-//! The pinned catalog (`catalog/servers.toml`, embedded in the binary; ADR 0014).
+//! The pinned catalog (`catalog/servers.toml`, embedded in the binary).
 //!
 //! Every entry names its official source, the pinned version, what it is installed from (one or
 //! more assets per platform with the expected SHA-256 or npm `integrity`, a reviewed npm lockfile,
@@ -9,7 +9,7 @@
 //!
 //! The catalog changes only through a reviewed commit (`scripts/update-lsp-catalog.mjs`
 //! proposes the changes). [`Catalog::validate`] is the load-time check; the tests over the real
-//! catalog add the host table ([`official_hosts`]) and the C12 host ban.
+//! catalog add the host table ([`official_hosts`]) and the host ban (hard constraint 12).
 
 use std::collections::BTreeSet;
 
@@ -89,7 +89,7 @@ pub struct Server {
     pub licence_url: String,
     /// A note shown with the licence (Node.js bundles third-party code under other licences).
     pub licence_note: Option<String>,
-    /// Licences of the packages an npm lockfile install brings that are not on brief §12.4's
+    /// Licences of the packages an npm lockfile install brings that are not on Monolith's licence
     /// list (the dev script reads them from the lockfile; a test checks them).
     #[serde(default)]
     pub dependency_licences: Vec<String>,
@@ -427,7 +427,7 @@ pub fn official_hosts(kind: SourceKind) -> &'static [&'static str] {
     }
 }
 
-/// Hosts no request of Monolith ever reaches (C12), whatever a catalog says.
+/// Hosts no request of Monolith ever reaches (hard constraint 12), whatever a catalog says.
 pub use monolith_core::net::banned_host;
 
 impl Catalog {
@@ -459,7 +459,7 @@ impl Catalog {
     }
 
     /// The load-time checks: ids, versions, hashes, URLs against the entry's hosts, launch and
-    /// licence. Host provenance and the C12 ban are checked here too.
+    /// licence. Host provenance and the host ban of hard constraint 12 are checked here too.
     pub fn validate(&self) -> Result<(), CatalogError> {
         if self.schema != SCHEMA {
             return Err(CatalogError::Schema(self.schema));
@@ -649,7 +649,7 @@ impl Server {
     }
 
     /// The licence (and every dependency licence an npm install brings) is one Monolith itself
-    /// ships under (brief §12.4).
+    /// ships under.
     pub fn licence_on_list(&self) -> bool {
         licence::allowed(&self.licence).unwrap_or(false)
             && self.dependency_licences.iter().all(|l| licence::allowed(l).unwrap_or(false))

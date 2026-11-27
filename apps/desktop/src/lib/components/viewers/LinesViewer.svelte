@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Large texts and logs (W3-06b; files-editor.md 2.11): the core indexes the lines (`fs_line_index`,
+  // Large texts and logs: the core indexes the lines (`fs_line_index`,
   // a 1 GB log in well under a second) and hands out 500 at a time (`fs_read_lines`); only the lines
   // in view are in the page. ANSI colours are drawn, every other escape sequence is dropped. The bar:
   // Follow keeps the end in view, a line to go to, Wrap breaks long lines (their height is reckoned

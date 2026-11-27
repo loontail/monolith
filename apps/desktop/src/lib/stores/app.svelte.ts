@@ -107,7 +107,7 @@ export class AppStore {
   /**
    * Live facts of a running chat (status, title, open cards) between list reloads. `ts` is
    * the time of the event behind them: the row's last activity follows it and never moves
-   * back, so opening (replaying) an older chat does not move it up (CU-07).
+   * back, so opening (replaying) an older chat does not move it up.
    */
   patchSession(
     id: string,
@@ -116,7 +116,7 @@ export class AppStore {
       title?: string;
       openInteractions?: number;
       ts?: number;
-      /** Archived or back (W3-08); not a sign of activity. */
+      /** Archived or back; not a sign of activity. */
       archived?: boolean;
     },
   ): void {
@@ -137,7 +137,7 @@ export class AppStore {
     this.sessions = this.sessions.with(index, next);
   }
 
-  /** A deleted chat leaves the list (W3-08). */
+  /** A deleted chat leaves the list. */
   removeSession(id: string): void {
     this.sessions = this.sessions.filter((s) => s.session.id !== id);
   }

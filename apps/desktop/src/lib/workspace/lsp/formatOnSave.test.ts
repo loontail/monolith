@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Format on save with the real fake-lsp (W4-10): off unless the user turned it on, never in a
+// Format on save with the real fake-lsp: off unless the user turned it on, never in a
 // read-only file, and never over text typed while the server worked.
 
 import { EditorState, type TransactionSpec } from '@codemirror/state';

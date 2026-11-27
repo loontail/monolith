@@ -1,4 +1,4 @@
-// What CardDock gives each card (docs/design/redesign/chat.md 2.13): the gate a click and a key wait
+// What CardDock gives each card: the gate a click and a key wait
 // for, the project's name, and the parts of the title's row it draws (the way to the other cards, the
 // time left). A card gives back the two things a key may do.
 

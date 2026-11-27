@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Context, Usage (context-tools.md 2.5): how full the context is, with "Compact now"; where it goes;
+  // Context, Usage: how full the context is, with "Compact now"; where it goes;
   // the tokens by model. Plan limits live at the account.
   import {
     BarRow,
@@ -92,7 +92,7 @@
   {/if}
 </CardList>
 
-<!-- Shares of a whole, not how full something is: no attention tone (2.5). -->
+<!-- Shares of a whole, not how full something is: no attention tone. -->
 <CardList label={t('ctx.usage.where')} data-group="where">
   {#each where as line (line.key)}
     <BarRow name={line.name} percent={line.percent} value={line.value} tone="muted" data-where={line.key} />

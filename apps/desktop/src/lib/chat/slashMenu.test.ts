@@ -1,4 +1,4 @@
-// W3-02c: the `/` menu over the 96-command fixture (the runtime's `commandsChanged` payload,
+// The `/` menu over the 96-command fixture (the runtime's `commandsChanged` payload,
 // parsed as the chat parses it): grouped by source, fuzzy on name, aliases and description,
 // recently sent commands first, terminal-only commands hidden; a pick only fills the draft.
 
@@ -56,7 +56,7 @@ const opts = (more: SlashOptions = {}): SlashOptions => ({
 });
 const names = (rows: readonly Value[]) => rows.map((r) => (r as { name: string }).name);
 
-describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () => {
+describe('the `/` menu groups the 96 fixture commands by source', () => {
   it('lists all 96, each once, in its group, groups in order and names sorted', () => {
     expect(commands).toHaveLength(100);
     const menu = slashMenu(commands, '', opts());
@@ -77,7 +77,7 @@ describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () =>
     }
   });
 
-  it('renders the groups as labelled groups of 96 options (chat.md 2.11)', () => {
+  it('renders the groups as labelled groups of 96 options', () => {
     const view = slashMenu(commands, '', opts());
     const html = render(SlashList, {
       props: { control: new PickControl({ tab: true }), view, query: '', onpick: () => {} },
@@ -136,7 +136,7 @@ describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () =>
     expect(commandPrefix('clear')).toBe('');
   });
 
-  it('keeps the 200-row cap across groups (CU-10)', () => {
+  it('keeps the 200-row cap across groups', () => {
     const many = Array.from({ length: 230 }, (_, i) => ({
       name: `kit${i % 3}:cmd-${String(i).padStart(3, '0')}`,
       description: null,
@@ -148,7 +148,7 @@ describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () =>
   });
 });
 
-describe('the `/` menu finds a command by what it does (W3-02c)', () => {
+describe('the `/` menu finds a command by what it does', () => {
   it('a description word finds its command', () => {
     expect(slashMatches(commands, 'spreadsheet', opts())[0]).toBe('anthropic-skills:xlsx');
     expect(slashMatches(commands, 'flame', opts())).toContain('perf-kit:flamegraph');
@@ -190,7 +190,7 @@ describe('the `/` menu finds a command by what it does (W3-02c)', () => {
   });
 });
 
-describe('recently used commands come first (W3-02c)', () => {
+describe('recently used commands come first', () => {
   afterEach(() => {
     globalThis.localStorage?.clear();
   });
@@ -232,7 +232,7 @@ describe('recently used commands come first (W3-02c)', () => {
   });
 });
 
-describe('terminal-only commands are hidden (W3-02c)', () => {
+describe('terminal-only commands are hidden', () => {
   it('never lists init’s terminal commands, also when typed in full', () => {
     const shown = slashMatches(commands, '', opts());
     for (const name of TERMINAL_ONLY) {

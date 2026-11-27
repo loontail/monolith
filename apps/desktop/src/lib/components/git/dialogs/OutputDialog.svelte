@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What an operation printed (docs/design/redesign/git.md 2.9): text only. A commit a hook stopped can be
+  // What an operation printed: text only. A commit a hook stopped can be
   // made without the hooks from here, this once.
   import { Button, copied, Dialog, LoadingState } from '$lib/components/ui';
   import { Check, Copy } from '$lib/components/ui/icons';

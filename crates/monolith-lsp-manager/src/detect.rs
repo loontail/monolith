@@ -1,4 +1,4 @@
-//! Servers and runtimes installed outside Monolith (ADR 0014). Detection only looks at files:
+//! Servers and runtimes installed outside Monolith. Detection only looks at files:
 //! it never starts a program and never touches the network. A found server is used only once
 //! the user switched its language on.
 //!
@@ -9,7 +9,7 @@
 //! - folders the entry names (`{ProgramFiles}\LLVM\bin`);
 //! - the global npm folder (`%APPDATA%\npm\node_modules\<package>`), run with Node.
 //!
-//! A project-local binary (`node_modules\.bin`) is repository code (C10): it is never found
+//! A project-local binary (`node_modules\.bin`) is repository code (hard constraint 10): it is never found
 //! here.
 //!
 //! A runtime ([`runtime`]) is taken when it is new enough: Node.js by the version in the program's

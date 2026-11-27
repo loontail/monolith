@@ -1,4 +1,4 @@
-// Find and replace in the editor (files-editor.md 2.8): matches, counting, the moves, replacing.
+// Find and replace in the editor: matches, counting, the moves, replacing.
 
 import { history, undo } from '@codemirror/commands';
 import { EditorSelection, EditorState } from '@codemirror/state';

@@ -1,4 +1,4 @@
-// 3MF (W5-04): our own reader over inflate.ts's capped ZIP. three's 3MFLoader needs the DOM's
+// 3MF: our own reader over inflate.ts's capped ZIP. three's 3MFLoader needs the DOM's
 // XML parser, which workers do not have, and inflates the whole package without a cap. This
 // one walks the XML's tags once and writes numbers straight into typed arrays: no document,
 // no entities beyond XML's five and the numeric ones, no DTD.

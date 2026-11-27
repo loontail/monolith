@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Browser profiles (docs/design/redesign/browser.md 0.1): each profile's own sign-ins,
+  // Settings › Browser profiles: each profile's own sign-ins,
   // storage and site answers, in the user's order. A row is moved with its handle, or with the arrows
   // while the handle has the focus; it is edited in place, cleared and removed from its menu. Every
   // change is a click; opening this starts nothing. What could not be done is said under its row.

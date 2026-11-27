@@ -1,8 +1,8 @@
-// Worktree chats (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): the registry the chat header and
-// New chat's project menu read (docs/design/redesign/chat.md 2.10, H16), the dialog of a new
+// Worktree chats: the registry the chat header and
+// New chat's project menu read, the dialog of a new
 // worktree and the removal dialog. Reads (the plan, the list, the removal checks) run when the user
 // opens a menu or a dialog. Every write is a method a click calls: create (git runs the repository's
-// hooks, only after the project's trust, C10), remove (after the BG-56 checks) and Open folder (C4).
+// hooks, only after the project's trust, hard constraint 10), remove (after its checks) and Open folder.
 // Nothing here fetches, commits or pushes.
 
 import { SvelteMap } from 'svelte/reactivity';
@@ -203,7 +203,7 @@ export class WorktreesStore {
   }
 
   // -------------------------------------------------------------------------------------
-  // The setup of a new worktree (git-profiles.md 6.16)
+  // The setup of a new worktree
 
   /**
    * The first chat of a worktree started and its project has a command for new worktrees: what opens

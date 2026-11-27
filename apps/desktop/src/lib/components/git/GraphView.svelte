@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The history of a checkout (docs/design/redesign/git.md 2.5): the uncommitted changes, then every commit
+  // The history of a checkout: the uncommitted changes, then every commit
   // the names reach, with its lanes. Rows are drawn as they are seen; older commits are read on the way
   // down, and new ones leave the view where it is.
   import { tick, untrack } from 'svelte';

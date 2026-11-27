@@ -1,9 +1,9 @@
-// The editor's extensions (U1, L8; files-editor.md 2.8): CodeMirror 6 with the app's theme, the size
-// bands of spike-ide recs 16-17, and the extension registry other areas add to.
+// The editor's extensions: CodeMirror 6 with the app's theme, the size
+// bands, and the extension registry other areas add to.
 //
 // Bands: "full" has highlighting, folding, bracket matching and auto-close; "plain" (above 5 MB, or a
 // line over 128 KiB) has none of them and no wrapping, which keeps typing at about 7 ms per key up to
-// 21 MB (S-IDE-2 rows 3.2, 3.3, 3.6).
+// 21 MB.
 
 import {
   autocompletion,
@@ -42,11 +42,11 @@ import { appHighlight, darkExtension, editorTheme, textTheme } from './theme';
 
 export type Band = 'full' | 'plain';
 
-/** Everything up to this size gets the full editor (spike-ide rec 16). */
+/** Everything up to this size gets the full editor. */
 export const FULL_MAX_BYTES = 5 * 1024 * 1024;
-/** Above this size the file does not open in the editor (rec 16). */
+/** Above this size the file does not open in the editor. */
 export const EDIT_MAX_BYTES = 20 * 1024 * 1024;
-/** A longer line turns highlighting and wrapping off (rec 17). */
+/** A longer line turns highlighting and wrapping off. */
 export const LONG_LINE = 128 * 1024;
 
 /** The band for a file of `bytes` whose longest line has `longest` characters. */
@@ -76,7 +76,7 @@ export interface EditorContext {
 }
 
 /**
- * The editor's extension registry (ide-program §4.2): each entry gets its own compartment. An area
+ * The editor's extension registry: each entry gets its own compartment. An area
  * adds one line here and never edits CodeEditor.svelte.
  */
 export interface EditorExtension {
@@ -150,7 +150,7 @@ export interface SetupOptions {
   wrap: boolean;
   whitespace: boolean;
   name: string;
-  /** Tauri's style nonce, when the page has one (spike-ide rec 19). */
+  /** Tauri's style nonce, when the page has one. */
   nonce: string | null;
 }
 
@@ -167,7 +167,7 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
     history(),
     drawSelection(),
     dropCursor(),
-    // The last line can be scrolled up to the top, as `file` draws it (2.8).
+    // The last line can be scrolled up to the top, as `file` draws it.
     scrollPastEnd(),
     EditorState.allowMultipleSelections.of(true),
     rectangularSelection(),

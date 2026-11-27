@@ -1,7 +1,7 @@
-// Opening a file of a root (files-editor.md 5.1): the one way for the tree, the + menu, Search, path
+// Opening a file of a root: the one way for the tree, the + menu, Search, path
 // links, tool rows, problems and definitions. One tab per file; what it shows is asked for or comes
-// from its kind (modes.ts). An HTML file opens as a page in the browser, offline (plan.md R6).
-// Opening is a tab only: nothing is written to a chat (C4).
+// from its kind (modes.ts). An HTML file opens as a page in the browser, offline.
+// Opening is a tab only: nothing is written to a chat (hard constraint 4).
 
 import { tick } from 'svelte';
 import type { FsStat, ProjectId, RootInfo } from '$lib/ipc/bindings';
@@ -101,7 +101,7 @@ function pageShows(): boolean {
 
 /**
  * A resolved path link: text in Edit at its line, other kinds in their viewer, an HTML file as its
- * source (chat.md 2.8). Folders do nothing here (they show in Files).
+ * source. Folders do nothing here (they show in Files).
  */
 export function openResolved(r: Resolved, line: number | null, o: OpenOptions = {}): void {
   if (r.isDir) return;

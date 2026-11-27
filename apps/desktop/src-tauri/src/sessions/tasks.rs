@@ -1,8 +1,8 @@
-//! Background work of a chat (W2-10, docs/design/activity.md): the per-task controls
+//! Background work of a chat: the per-task controls
 //! `session_stop_task`, `session_background`, `session_task_output` and
 //! `session_cancel_queued`. Each is the user's click in the window (hard constraint 4) and
 //! creates its proof here; `session_task_output` with `visible` is the refresh of an output
-//! expander the user opened, while it shows (decision D1 (a), ADR 0009), bounded by the
+//! expander the user opened, while it shows, bounded by the
 //! adapter's rates. The adapter refuses an unknown or ended task, a call that is not
 //! running in the foreground and a message that no longer waits, without writing anything;
 //! an error answer from the CLI is `notAvailable`.
@@ -66,7 +66,7 @@ pub async fn session_background(
 }
 
 /// A shell's or monitor's latest output: on the user's click (`visible: false`), or as the
-/// refresh of the output expander the user opened while it shows (`visible: true`, D1 (a)).
+/// refresh of the output expander the user opened while it shows (`visible: true`).
 /// The CLI's output file is tailed where it can be (no stdin write); otherwise
 /// `get_task_output`, at most every 2 s per task (sooner, the last read comes back
 /// `cached`). Refused with `unknownTask`, `notAvailable` (an agent, or the CLI does not

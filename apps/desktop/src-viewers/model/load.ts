@@ -1,4 +1,4 @@
-// Opens a model file (W5-04): its format, its loader, its textures, the check. Everything here
+// Opens a model file: its format, its loader, its textures, the check. Everything here
 // runs in the model's own worker, which the page ends when it takes too long.
 
 import type { Object3D } from 'three';

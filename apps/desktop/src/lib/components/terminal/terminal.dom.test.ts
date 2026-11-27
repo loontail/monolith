@@ -1,4 +1,4 @@
-// The terminal panel's head (docs/design/redesign/shell.md 2.8): its tabs' names while their shells
+// The terminal panel's head: its tabs' names while their shells
 // start, no tip on a tab, the + where no shell was found, and a row of tabs that does not fit. The
 // store is tested over a fake port in lib/terminal/shells.test.ts; the terminals themselves, the
 // keys and the pictures are scenes (scripts/ui/terminal.mjs).

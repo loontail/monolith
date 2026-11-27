@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, General, "Window" (ADR 0027): "Open when Windows starts", which shows what Windows has
+  // Settings, General, "Window": "Open when Windows starts", which shows what Windows has
   // (its own switch can keep the entry from starting), and "Keep working in the tray". Both apply at
   // once. Read again when the user comes back from Windows' settings.
   import { tick } from 'svelte';

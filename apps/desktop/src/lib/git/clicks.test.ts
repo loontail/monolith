@@ -1,4 +1,4 @@
-// docs/design/redesign/git.md 6.15: what changes a repository, a folder's trust or a worktree, and
+// What changes a repository, a folder's trust or a worktree, and
 // what reaches a remote, starts from the user's click or key. This reads the sources: those
 // commands are called in the Git area only, and there never from an effect, a timer or a watch.
 

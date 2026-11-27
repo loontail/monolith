@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// The live viewer-frame probe (W4-01; ADR 0022; ADR 0003 T17, T24; spike-ide recommendation
-// 2). It runs against a dev app (debug build, MONOLITH_DEV_CDP=1) and plays hostile content
-// inside the real viewer frames of the real WebView2, then writes the record that
+// The live viewer-frame probe. It runs against a dev app (debug build, MONOLITH_DEV_CDP=1) and
+// plays hostile content inside the real viewer frames of the real WebView2, then writes the record that
 // `viewproto::tests::the_frame_probe_ran_on_this_tauri_stack` holds against Cargo.lock: on a
 // Tauri, wry or webview2-com upgrade that test fails until this probe runs again.
 //
@@ -25,7 +24,7 @@
 //  - a 100 MB ArrayBuffer is transferred (the sender's copy detaches);
 //  - a hostile static HTML page runs no script and makes no request;
 //  - a PDF over 64 MiB streams through its capability URL;
-//  - the 3D page and its worker (W5-04): no IPC, no code from text, no blob workers, no request
+//  - the 3D page and its worker: no IPC, no code from text, no blob workers, no request
 //    outside the page's folder for a model that names remote files, and a model made to stall
 //    the graphics card leaves the window answering.
 // The record names versions and outcomes only: no paths, keys or tokens.
@@ -473,8 +472,8 @@ try {
     ls,
     `(() => { const f = document.querySelector('iframe'); try { return f.contentDocument && f.contentDocument.getElementById('stage') ? 'loaded' : 'blocked'; } catch (e) { return 'blocked (' + e.name + ')'; } })()`,
   );
-  // The page's frame-src reports these (in `tauri dev` the Vite server sends the policy,
-  // SEC-01); the core's frame-navigation guard (viewproto.rs) stops them even without it.
+  // The page's frame-src reports these (in `tauri dev` the Vite server sends the policy);
+  // the core's frame-navigation guard (viewproto.rs) stops them even without it.
   const appTarget = (await cdp.send('Target.getTargets')).targetInfos.find(
     (t) => t.type === 'page' && t.url === page.url(),
   );

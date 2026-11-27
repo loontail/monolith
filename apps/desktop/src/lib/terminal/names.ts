@@ -1,4 +1,4 @@
-// How the panel names a shell and a tab (docs/design/redesign/shell.md 2.8).
+// How the panel names a shell and a tab.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { pathKey } from '$lib/layout/strip';

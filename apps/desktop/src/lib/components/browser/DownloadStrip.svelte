@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A download the user let in (docs/design/redesign/browser.md 2.6): while it is saved, its share as a
+  // A download the user let in: while it is saved, its share as a
   // hairline and Cancel; when it is saved, where it went and the way to it; when it was not, that. The
   // file's name is the page's word. It shows in whichever browser tab is on screen.
   import { downloadShare, sizeDone, sizeText, type DownloadInfo } from '$lib/browser/model';

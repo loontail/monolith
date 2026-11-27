@@ -1,6 +1,6 @@
 <script lang="ts">
   // What keeps the app from working as it should and needs the user now, over the content
-  // (shell.md 2.16; `stores/problems`): the core or its database does not answer, or a setting is
+  // (`stores/problems`): the core or its database does not answer, or a setting is
   // not kept. Each is a fact with one action, closed for this run until it goes and comes back. The
   // rest of the problems are listed in Settings › About. A core that never answered at all is the
   // centre's own state (`noCore`), not a strip over it.

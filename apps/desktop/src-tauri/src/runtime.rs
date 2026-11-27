@@ -1,7 +1,7 @@
-//! The session runtime's app state (brief §6.2-§6.6): one `ClaudeAdapter`, the app-wide
+//! The session runtime's app state: one `ClaudeAdapter`, the app-wide
 //! bridge, the session and terminal registries and the store.
 //!
-//! Startup order (brief §6.4): the stale-runtime sweep has run in `lib.rs`; here the
+//! Startup order: the stale-runtime sweep has run in `lib.rs`; here the
 //! interactions left open by a previous run are expired and sessions recorded as running are
 //! marked exited, and only then is the bridge started and any launch possible. A bridge that
 //! fails to start is an app warning; sessions then refuse to start with that reason.
@@ -31,7 +31,7 @@ const SALT_KEY: &str = "identity.salt";
 #[cfg(debug_assertions)]
 const DEV_CLI_OVERRIDE: &str = "MONOLITH_DEV_CLAUDE_EXE";
 /// Debug builds only: `0` launches structured chats without the plugin's Elicitation hook,
-/// as V2 Q17 would make the default (ADR 0016), so the stdio elicitation route can be tried
+/// as the default would be once the stdio route is verified, so the stdio elicitation route can be tried
 /// in the dev app before then.
 #[cfg(debug_assertions)]
 const DEV_ELICITATION_HOOK: &str = "MONOLITH_DEV_ELICITATION_HOOK";
@@ -40,7 +40,7 @@ const DEV_ELICITATION_HOOK: &str = "MONOLITH_DEV_ELICITATION_HOOK";
 #[cfg(any(debug_assertions, test))]
 const DEV_FAKE_KNOB_PREFIX: &str = "FAKE_CLAUDE_";
 
-/// SSH's prompt for an operation the user started (plan R7a), next to `monolith.exe` (bundle
+/// SSH's prompt for an operation the user started, next to `monolith.exe` (bundle
 /// `externalBin`; `pnpm dev` and `cargo build` put the workspace build there). At start it is
 /// copied to `<MONOLITH_HOME>\bin\` ([`install_relay`]) and git's SSH is given that copy.
 pub const RELAY_FILE: &str = "monolith-relay.exe";
@@ -243,7 +243,7 @@ impl Runtime {
         let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), String::new());
         config.identity_salt = salt;
         config.conpty = conpty;
-        // The machine's managed-policy sources, read-only (policy.rs; brief §A.10).
+        // The machine's managed-policy sources, read-only (policy.rs).
         config.policy = monolith_adapter_claude::policy::PolicyConfig::system();
         #[cfg(debug_assertions)]
         if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
@@ -337,7 +337,7 @@ impl Runtime {
             account_events: Default::default(),
             continue_edits: Mutex::new(()),
         });
-        // Moves to another account the last run left half done (accounts-settings.md 6.6.4).
+        // Moves to another account the last run left half done.
         crate::sessions::continue_in::recover(&rt);
         rt
     }
@@ -378,7 +378,7 @@ impl Runtime {
 
     /// While the privileged webview is open to CDP (debug builds, `MONOLITH_DEV_CDP=1`),
     /// anything a CDP client could drive must not reach a real CLI: sessions and sign-in
-    /// terminals run only with the fake-claude override (review finding 19).
+    /// terminals run only with the fake-claude override.
     pub fn check_cdp(&self) -> Result<(), CommandError> {
         if self.cdp && !self.adapter.config().exe_override.as_deref().is_some_and(is_fake_cli) {
             return Err(CommandError::refused(
@@ -420,8 +420,8 @@ impl Runtime {
     /// On app exit. A quit the user confirmed has already ended the chats (`app_quit`,
     /// quit.rs). Any other exit writes nothing to a chat (no user asked for it, hard
     /// constraint 4): every stdin closes at once (an end of input), then the job objects
-    /// end what is left after `EXIT_GRACE` in total (BT-15; a kill mid-save can empty
-    /// `.claude.json`, amendments CLN-102). Sign-in terminals are closed.
+    /// end what is left after `EXIT_GRACE` in total (a kill mid-save can empty
+    /// `.claude.json`). Sign-in terminals are closed.
     pub fn shutdown_blocking(self: &Arc<Self>) {
         let chats: Vec<_> = self.sessions.all().into_iter().map(|s| Arc::clone(&s.chat)).collect();
         for t in self.terminals.all() {
@@ -470,7 +470,7 @@ fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(Stri
 /// Startup pass over the store: expire cards left open, mark sessions that were running
 /// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
 /// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
-/// ends as it really did instead of "Working" with answerable cards (CU-04).
+/// ends as it really did instead of "Working" with answerable cards.
 fn startup_pass(db: &Store) {
     let ts = monolith_adapter_claude::session::now();
     let append = |session: &monolith_core::SessionId, kind: EventKind, payload: serde_json::Value| {
@@ -637,8 +637,8 @@ pub struct CliInfo {
     pub candidates: Vec<monolith_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
-    /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-    /// (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
+    /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`.
+    /// While false, the setting "Thinking summaries" is off and says which version it needs.
     pub thinking_display: bool,
     /// The Claude Code version this build was verified with.
     pub verified_version: String,
@@ -739,7 +739,7 @@ mod tests {
         assert_eq!(json, serde_json::json!({ "kind": "refused", "code": "x", "message": "y" }));
     }
 
-    /// Review finding 19: with CDP on, sessions and sign-in terminals need the fake CLI.
+    /// With CDP on, sessions and sign-in terminals need the fake CLI.
     #[test]
     fn cdp_allows_only_the_fake_cli() {
         let tmp = tempfile::tempdir().unwrap();
@@ -783,7 +783,7 @@ mod tests {
         assert!(has_fake_knob_prefix("fake_claude_x") && !has_fake_knob_prefix("FAKE_CLAUD"));
     }
 
-    /// Review finding 7: the salt is created only when none is stored; a read error or an
+    /// The salt is created only when none is stored; a read error or an
     /// unreadable value refuses identity operations and never overwrites it.
     #[test]
     fn the_identity_salt_is_never_overwritten() {

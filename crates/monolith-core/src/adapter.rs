@@ -1,4 +1,4 @@
-//! The handle of a running chat, and what starts one (brief 6.3).
+//! The handle of a running chat, and what starts one.
 
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -60,11 +60,11 @@ pub trait SessionHandle: Send + Sync {
     async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> Result<()>;
     /// Ends the running turn.
     async fn interrupt(&self) -> Result<()>;
-    /// Graceful stop on a user action (brief 6.5): the vendor's own exit sequence, sent
+    /// Graceful stop on a user action: the vendor's own exit sequence, sent
     /// once, then a bounded wait.
     async fn stop(&self) -> Result<()>;
     /// Ends the process tree at once (the second click after a graceful stop that did not
-    /// finish, B2 CLN-92). Defaults to `stop`.
+    /// finish). Defaults to `stop`.
     async fn terminate(&self) -> Result<()> {
         self.stop().await
     }

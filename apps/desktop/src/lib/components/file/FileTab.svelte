@@ -36,9 +36,9 @@
 </script>
 
 <script lang="ts">
-  // One file of a root, in one tab (files-editor.md 2.5): the header with its name, folder and the
+  // One file of a root, in one tab: the header with its name, folder and the
   // chips of what it can show, at most one strip, and under them Preview, Edit, Diff or Blame. An
-  // unsaved new file (2.13) is text only: no folder and no chips until Ctrl+S gives it a place.
+  // unsaved new file is text only: no folder and no chips until Ctrl+S gives it a place.
   import { untrack } from 'svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -66,8 +66,8 @@
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
 
-  // A picture has its Diff only where a repository holds it (2.5): the deepest one, also in a folder
-  // outside the project's (2.9), asked for each time the tab shows; a checkout the project lists
+  // A picture has its Diff only where a repository holds it: the deepest one, also in a folder
+  // outside the project's, asked for each time the tab shows; a checkout the project lists
   // answers at once.
   let picture = $derived(doc !== null && doc.untitled === null && isPicture(doc.name, doc.stat));
   let located = $state(false);
@@ -131,7 +131,7 @@
     if (visible && doc && isPage(doc.name)) void browser.ensure();
   });
 
-  // A file in conflict: its Diff chip reads Merge (git.md 2.10). The project's repositories are
+  // A file in conflict: its Diff chip reads Merge. The project's repositories are
   // read, and the checkout that holds the file is kept up to date while the tab shows. The watch
   // follows only whether the tab shows and has a Diff: what the reading changes in the Git state, a
   // list it reads or a new version of the file would otherwise end it and start the next one, which

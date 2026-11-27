@@ -1,4 +1,4 @@
-// How large the next frame may be (W5-04). A file can draw a million full-screen layers in a
+// How large the next frame may be. A file can draw a million full-screen layers in a
 // few hundred kilobytes; at full size one such frame holds the graphics card for seconds, and
 // Windows then resets it, for every window. So the first frame of a model is tiny, its time on
 // the card is measured, and the size grows only while the measured time says the next step

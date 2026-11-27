@@ -1,4 +1,4 @@
-// Scenes of the cards in a chat (docs/design/redesign/chat.md 2.13, 2.16, 2.18): the permission card
+// Scenes of the cards in a chat: the permission card
 // as the reference draws it, every kind of card in place of the composer, "Always allow…", a reason,
 // a question walked through, a plan and its document, a server's form; the trust dialog; refusals.
 
@@ -10,7 +10,7 @@ const expectThat = async (page, what, check, arg) => {
   if (said !== true) throw new Error(`${what}: ${said}`);
 };
 
-/** A card takes a click or a key only after it was on screen this long (chat.md H6). */
+/** A card takes a click or a key only after it was on screen this long. */
 const SETTLED = 800;
 /** The card is there, and was on screen long enough to take an answer. */
 const settled = async (page) => {
@@ -29,7 +29,7 @@ const DECISION = {
 
 /**
  * Tab from the card's primary button through its controls goes the way the rows read: each stop is on
- * the row of the one before it or under it (chat.md 2.21: narrow, the reason takes a row of its own).
+ * the row of the one before it or under it (narrow, the reason takes a row of its own).
  */
 const expectTabRows = async (page, stops) => {
   await page.locator('[data-dock] [data-card-allow]').focus();
@@ -85,7 +85,7 @@ export const scenes = {
     await page.locator('[data-card-reason]').fill('Run only the unit tests of the bridge');
     await pause(page);
   }),
-  // The chat beside a page in a window 1200 wide (chat.md 2.21): the reason takes a row of its own,
+  // The chat beside a page in a window 1200 wide: the reason takes a row of its own,
   // and Deny stays at the right where its row wraps.
   'card-narrow': mock('ref,open:decide,split,tabs:git=atlas+browser=localhost:5173', async (page, { resize }) => {
     await resize(1200, 800);
@@ -212,7 +212,7 @@ export const scenes = {
     await scrollToTop(page, '[data-decision="permission"]');
   }),
   'card-edit-huge': mock('card-edit-huge,open:m2', async (page) => {
-    // The long-task check (CU-21): nothing on the main thread runs 50 ms or more while the
+    // The long-task check: nothing on the main thread runs 50 ms or more while the
     // 5000 × 5000 card renders and shows all 10,000 rows.
     await page.evaluate(() => {
       window.__longTasks = [];
@@ -253,7 +253,7 @@ export const scenes = {
   }),
   'policy-card': mock('policy,card-permission,open:m2', (page) => settled(page)),
 
-  // The trust gate (chat.md 2.16): what the folder runs, and Trust after its settle time.
+  // The trust gate: what the folder runs, and Trust after its settle time.
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-dialog-light': mock('trust,theme:light', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-changed': mock('trust-changed', (page) => startFromHome(page, 'Add a Usage pane', 900)),
@@ -264,7 +264,7 @@ export const scenes = {
     await startFromHome(page, 'Add a Usage pane', 900);
     await scrollToTop(page, '[data-trust-section="cliTrust"]');
   }),
-  // A send in a chat whose resume loads mods from its own mods folder (SDK-30).
+  // A send in a chat whose resume loads mods from its own mods folder.
   'trust-mods': mock('trust,trust-mods,open:m3', async (page) => {
     await typeInComposer(page, 'Continue');
     await pause(page, 400);
@@ -276,7 +276,7 @@ export const scenes = {
     await pause(page, 1800);
   }),
 
-  // Refusals (chat.md 2.7): one line, at most one action
+  // Refusals: one line, at most one action
   'refusal-cli': mock('refusal-cli,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-gate': mock('refusal-gate,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-identity': mock('refusal-identity,open:m3', (page) => typeInComposer(page, 'Continue')),
@@ -284,8 +284,8 @@ export const scenes = {
   'refusal-signin': mock('refusal-signin,open:m3', (page) => typeInComposer(page, 'Continue')),
   'home-refusal': mock('refusal-signin', (page) => startFromHome(page, 'Add a Usage pane', 700)),
 
-  // The profile cap (W2-03, BT-10): idle chats of the same account to stop, or none; a chat
-  // whose account signed in as someone else (T10).
+  // The profile cap: idle chats of the same account to stop, or none; a chat
+  // whose account signed in as someone else.
   'refusal-cap': mock('refusal-cap,open:m1', async (page) => {
     await typeInComposer(page, 'Continue');
     await pause(page, 400);

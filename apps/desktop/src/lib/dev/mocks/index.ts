@@ -7,7 +7,7 @@
 // own: WINDOW_FLAGS and the ones with a value in VALUES below. Timers here only simulate the CLI's
 // own pace (a reply that streams, a sign-in that finishes in the browser); there is no process.
 //
-// One file per area (registry.ts, W2-00b), listed in areas.ts. `ref` is the world of the
+// One file per area (registry.ts), listed in areas.ts. `ref` is the world of the
 // approved picture (reference.ts).
 
 import { useApi } from '$lib/ipc/client';
@@ -62,7 +62,7 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
 
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
-  /** `theme:light`, `text:large`, `font:consolas` (design-system.md 2.5). */
+  /** `theme:light`, `text:large`, `font:consolas`. */
   theme: (value) => void settings.set('ui.theme', readSetting('ui.theme', value) ?? settings.theme),
   text: (value) => void settings.set('ui.textSize', readSetting('ui.textSize', value) ?? settings.textSize),
   font: (value) => void settings.set('ui.codeFont', readSetting('ui.codeFont', value) ?? settings.codeFont),
@@ -163,7 +163,7 @@ export async function installDevMocks(scenario: string): Promise<void> {
   useApi(world.api());
   useRuntime(world.runtime());
   useWorkspace(world.workspace());
-  // W3-06b: mock images as data addresses (the real app serves monolith-fs ones).
+  // Mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
   if (flags.has('bare')) layout.setSideBar(false);
   if (flags.has('split')) layout.setSplit(true);

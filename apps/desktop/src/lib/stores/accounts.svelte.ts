@@ -1,4 +1,4 @@
-// The AI accounts (docs/design/redesign/accounts-settings.md 2.5-2.14): the core's views of them, read
+// The AI accounts: the core's views of them, read
 // again whenever it says one changed, what the user does with them, and the account a new chat starts
 // under. Accounts are identities, never capacity: nothing here reads a limit, and no action is offered
 // because of one or of an error (hard constraint 5).
@@ -122,7 +122,7 @@ export class AccountsStore {
     this.#settled = true;
   }
 
-  /** The account a new chat in `project` starts under (A9); `pick`: the draft's own. */
+  /** The account a new chat in `project` starts under; `pick`: the draft's own. */
   resolve(
     pick: ProfileId | null,
     project: ProjectId | null,
@@ -155,7 +155,7 @@ export class AccountsStore {
   }
 
   /**
-   * "Chats may continue in" of an organization's account (A5): the user's switch for one target.
+   * "Chats may continue in" of an organization's account: the user's switch for one target.
    * What the core said when it did not take it.
    */
   async setContinue(from: ProfileId, to: ProfileId, on: boolean): Promise<CommandError | null> {

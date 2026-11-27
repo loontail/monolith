@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One permission rule (context-tools.md 2.9): what it allows, asks about or denies, whose it is, and
+  // One permission rule: what it allows, asks about or denies, whose it is, and
   // the X that takes it out of its file, on the user's own click. A removed rule stays where it stood,
   // with Undo. Its tooltip is the rule as written and its file, a line each: a line break of the rule's
   // own shows as a token.

@@ -1,8 +1,8 @@
-// Interaction cards (brief 8.4, docs/design/redesign/chat.md 2.13, 2.18): what a request holds and
+// Interaction cards: what a request holds and
 // which answer a click sends. Options are exactly the ones the runtime supplied, in its order;
 // "always" options carry the scopes they were offered with. Nothing here picks an answer: answers
 // are built only for the option the user clicked. There is no approve-all, and in structured chats
-// no hand-back to a terminal (docs/design/chat-structured.md 3): a request nobody answers is denied.
+// no hand-back to a terminal: a request nobody answers is denied.
 
 import { workflowPlan } from '$lib/activity/workflow';
 import type { Value } from '$lib/ipc/client';
@@ -43,7 +43,7 @@ export type CardStatus =
   /** Nobody answered in time: the call was denied. */
   | 'expired'
   | 'sessionEnded'
-  /** A URL-mode elicitation the MCP server confirmed while it was open (W3-07). */
+  /** A URL-mode elicitation the MCP server confirmed while it was open. */
   | 'completed';
 
 // ---------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ export function optionGroups(
     const isAllow =
       option.kind === 'allowOnce' || option.kind === 'allowSession' || option.kind === 'allowAlways';
     let tone: OptionTone;
-    // "Keep planning" refuses nothing dangerous: a neutral button (ux-audit P1-6).
+    // "Keep planning" refuses nothing dangerous: a neutral button.
     if (option.kind === 'deny' && option.id === 'keep-planning') tone = 'outline';
     else if (option.kind === 'deny') tone = 'danger';
     else if (option.kind === 'cancel') tone = 'ghost';
@@ -319,7 +319,7 @@ export type GuardWhy = 'hidden' | 'interaction' | 'defaultToNo';
  * the user's own interaction or came with `default_to_no` opens on Deny (Deny is its default
  * button) and no key approves it; so does a plan that holds hidden characters or that the CLI
  * suggests not to approve (every plan asks for the user's own interaction: that alone leaves its
- * key, chat.md 2.18). On a question or a server's form the user's own choices are the answer: the
+ * key). On a question or a server's form the user's own choices are the answer: the
  * primary key may send them.
  */
 export interface CardGuard {
@@ -379,7 +379,7 @@ export function suggestedMode(option: Pick<InteractionOption, 'detail'>): string
   }
 }
 
-/** The modes a plan can continue in after Approve (ux-audit P1-6). */
+/** The modes a plan can continue in after Approve. */
 export type PlanMode = 'default' | 'acceptEdits' | 'auto';
 export const PLAN_MODES: readonly PlanMode[] = ['default', 'acceptEdits', 'auto'];
 
@@ -492,7 +492,7 @@ export interface ElicitationPayload {
   mode: string;
   url: string | null;
   /**
-   * Which channel the request came on (W3-07): `elicitation` for the chat's own stdin (the
+   * Which channel the request came on: `elicitation` for the chat's own stdin (the
    * `elicitation` control request), `hook` for the bridge's Elicitation hook.
    */
   route: 'elicitation' | 'hook';
@@ -537,15 +537,15 @@ export function cardHeadline(
 ): string {
   switch (cardKind(request.kind)) {
     case 'permission': {
-      // The CLI's own sentence ("Claude wants to read foo.txt", B13), else the tool (a
-      // Workflow with the name its input gives, W3-01c).
+      // The CLI's own sentence ("Claude wants to read foo.txt"), else the tool (a
+      // Workflow with the name its input gives).
       const p = permissionPayload(request);
       if (p.displayTitle) return p.displayTitle;
       const name = p.tool === 'Workflow' ? workflowPlan(p.input).name : '';
       return name || p.tool;
     }
     case 'question': {
-      // Not the first question itself: the form shows it right below (ux-audit P1-6).
+      // Not the first question itself: the form shows it right below.
       const props = asObj(asObj(request.form ?? null)?.properties);
       const fields = props ? Object.values(props).map((v) => asObj(v)) : [];
       const first = fields[0] ?? null;

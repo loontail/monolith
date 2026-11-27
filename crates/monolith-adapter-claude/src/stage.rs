@@ -1,4 +1,4 @@
-//! Continue in another account (docs/design/redesign/accounts-settings.md 6.6.2; ADR 0033): the
+//! Continue in another account: the
 //! copy of one conversation's transcript from one account's config folder into another's, so the
 //! first launch there can fork it with `--resume <id> --fork-session --session-id <own>`, every
 //! process staying inside its own account's folder.
@@ -8,7 +8,7 @@
 //! relative paths under `<target>\projects\<the same folder>` (the folder name encodes the working
 //! folder, which is the same). Nothing else in either account folder is opened: credentials,
 //! `.claude.json`, settings, memory, mods and history are never touched (hard constraint 2), and a
-//! brief §3.2 name anywhere refuses the copy.
+//! credential file name (hard constraint 2) anywhere refuses the copy.
 //!
 //! Rules: regular files only and no reparse point in any component; every file is read through a
 //! handle opened on the name itself (a link is never followed) that names a file with one name
@@ -48,8 +48,8 @@ pub const MAX_DEPTH: usize = 3;
 const SIDE_FOLDERS: [&str; 2] = ["subagents", "tool-results"];
 /// How the temporary file of a copy under way starts (`<prefix><pid>-<n>.tmp`).
 const TEMP_PREFIX: &str = ".monolith-stage-";
-/// Whether a fork's transcript resumes without the file it was forked from (the S4 run decides;
-/// `spikes/s3-s4/run-s4.ps1` step 3). Until then a staged copy stays as long as its chat.
+/// Whether a fork's transcript resumes without the file it was forked from (not verified yet).
+/// Until then a staged copy stays as long as its chat.
 pub const STAGED_COPY_SELF_CONTAINED: bool = false;
 
 /// Why no single transcript was found.
@@ -87,7 +87,7 @@ pub enum StageError {
 }
 
 impl StageError {
-    /// The refusal code (accounts-settings.md 6.6.6).
+    /// The refusal code.
     pub fn code(&self) -> &'static str {
         match self {
             StageError::Find(FindError::None) => "noTranscript",
@@ -391,7 +391,7 @@ fn survey(source: &Path, id: &str) -> Result<Survey, StageError> {
     }
     let mut files: Vec<(PathBuf, u64)> = vec![(PathBuf::from(format!("{id}.jsonl")), size)];
     files.extend(side_files(&folder_path, id)?);
-    // Never a §3.2 name, wherever it is.
+    // Never a credential file name (hard constraint 2), wherever it is.
     for (rel, _) in &files {
         let below_config = Path::new("projects").join(&folder).join(rel);
         if is_protected_entry(&below_config) {
@@ -878,7 +878,7 @@ mod tests {
         let staged = stage(&w.a, &w.b, ID).unwrap();
         let took = started.elapsed();
         assert!(staged.files[0].bytes >= 49 << 20);
-        // accounts-settings.md 8 (AS-3): a 50 MB transcript in under a second.
+        // A 50 MB transcript in under a second.
         assert!(took < std::time::Duration::from_secs(1), "{took:?}");
     }
 }

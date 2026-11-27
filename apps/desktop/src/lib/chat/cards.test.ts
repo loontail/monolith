@@ -19,7 +19,7 @@ import type { Value } from '$lib/ipc/client';
 
 const s = (v: Record<string, Value>) => structuredOf({ v: 1, ...v }) as StructuredResult;
 
-describe('rich tool cards from structured results (W3-06b)', () => {
+describe('rich tool cards from structured results', () => {
   it('a Read keeps the file’s own line numbers and opens at its first line', () => {
     expect(readExcerpt('     3\tfn main() {\n     4\t}\r\n')).toEqual([
       { n: 3, text: 'fn main() {' },

@@ -1,4 +1,4 @@
-// DEV ONLY. The browser pane in the dev mocks (docs/design/redesign/browser.md 5.5): an engine in memory
+// DEV ONLY. The browser pane in the dev mocks: an engine in memory
 // behind its own port (`useBrowserPort`). A page is a plain box put over the app at the pane's place,
 // above everything, as the real engine's window is: what the UI draws under it is covered, so the
 // freeze and the holes (a clip path) are seen. Nothing is fetched and no page runs. In the reference's

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Replace in 12 files?" (files-editor.md 2.2): what is replaced by what, the first six files with
+  // "Replace in 12 files?": what is replaced by what, the first six files with
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
   import { visibleText } from '$lib/cards/visibleText';

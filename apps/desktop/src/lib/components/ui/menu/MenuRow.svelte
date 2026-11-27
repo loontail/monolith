@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a row of a menu holds (design-system.md 2.10): a mark, the name over a second line, and at
+  // What a row of a menu holds: a mark, the name over a second line, and at
   // the right a state mark, the check of what is picked, keys, or the way to a next step.
   import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';

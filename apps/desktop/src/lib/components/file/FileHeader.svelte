@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The header of a file's tab (files-editor.md 2.5): the name, which opens what there is to know of
+  // The header of a file's tab: the name, which opens what there is to know of
   // the file, its folder, what its saving waits for, its problems, and the chips of what the tab
   // shows. A narrow header leaves out the folder, then all chips but the one that is on.
   import { Chips, Pressable, Tip } from '$lib/components/ui';
@@ -21,7 +21,7 @@
     /** The chips. */
     modes: readonly FileMode[];
     mode: FileMode;
-    /** Their words: Diff reads Merge for a file in conflict (git.md 2.10). */
+    /** Their words: Diff reads Merge for a file in conflict. */
     labels: Readonly<Record<FileMode, string>>;
     /** The id of what they switch. */
     controls: string;

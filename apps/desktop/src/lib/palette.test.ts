@@ -1,5 +1,5 @@
 // The stylesheet and the copy of it that JavaScript needs say the same, and every colour that
-// carries a meaning has the contrast design-system.md 2.4 promises, on every ground it stands on.
+// carries a meaning has the contrast it needs, on every ground it stands on.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -237,7 +237,7 @@ describe('contrast', () => {
   });
 
   it('the edge of a control has 3:1 on every ground it stands on, and so has a switch’s knob on it', () => {
-    // A field's border, a box, a ring and a switch's track (C9); a selected row holds no field.
+    // A field's border, a box, a ring and a switch's track; a selected row holds no field.
     for (const theme of themes) {
       const t = TOKENS[theme];
       expectReadable(t.edge, grounds(t), 3, `edge (${theme})`);

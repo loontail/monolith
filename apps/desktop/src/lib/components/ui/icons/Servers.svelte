@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Tools: an MCP server, two racks (context-tools.md 2.7; lucide's is wider and rounded).
+  // Settings, Tools: an MCP server, two racks (lucide's is wider and rounded).
   import RawIcon from './RawIcon.svelte';
   import type { IconProps } from './types';
 

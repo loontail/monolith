@@ -1,4 +1,4 @@
-// W2-13: background subagents (CU-05 = BT-13; bugs-chatui.md, inverted). An Agent call that
+// Background subagents. An Agent call that
 // only launched its subagent in the background keeps the block running through the turn's
 // end; its task's end closes it with its status.
 import { describe, expect, it, vi } from 'vitest';
@@ -58,7 +58,7 @@ function launched(): SessionEvent[] {
   ];
 }
 
-describe('background subagents (CU-05 = BT-13)', () => {
+describe('background subagents', () => {
   it('reads both event shapes tolerantly', () => {
     const [finished, ended, unknown] = events(
       ev('toolCallFinished', {
@@ -142,7 +142,7 @@ describe('background subagents (CU-05 = BT-13)', () => {
     exited.apply(events(...launched()));
     exited.apply(events(ev('processExited', { exitCode: 0, stopRequested: true })));
     expect(exited.get('task1')).toMatchObject({ phase: 'failed', taskStatus: null });
-    // A replay without a process also ends it (CU-04).
+    // A replay without a process also ends it.
     const replayed = new ChatTimeline((run) => run());
     replayed.apply(events(...launched()));
     replayed.settle(false);
@@ -167,7 +167,7 @@ describe('background subagents (CU-05 = BT-13)', () => {
   });
 });
 
-describe('the activity sub-store keeps the background tasks (W2-13 minimum)', () => {
+describe('the activity sub-store keeps the background tasks', () => {
   function runtime() {
     let handler: EventsHandler = () => {};
     const rt: Runtime = {
@@ -204,7 +204,7 @@ describe('the activity sub-store keeps the background tasks (W2-13 minimum)', ()
     emit([ev('taskEnded', { taskId: 'a5c2', toolUseId: 'task1', status: 'completed', summary: 'done' })]);
     expect(activity?.running).toEqual([]);
     expect(activity?.tasks.get('a5c2')).toMatchObject({ status: 'completed', summary: 'done' });
-    // A task this chat never saw launched is left to W2-10's task events.
+    // A task this chat never saw launched is left to the task events.
     emit([ev('taskEnded', { taskId: 'bash1', status: 'completed' })]);
     expect(activity?.tasks.size).toBe(1);
   });

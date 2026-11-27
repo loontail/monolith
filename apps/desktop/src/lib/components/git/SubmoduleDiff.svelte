@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A submodule's change (docs/design/redesign/git.md 2.4): its path, the commits it moved between, and the
+  // A submodule's change: its path, the commits it moved between, and the
   // way to its own repository, which the Changes panel and the Git tab then show.
   import { Button } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';

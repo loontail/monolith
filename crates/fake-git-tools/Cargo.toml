@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only stand-ins for the programs beside git that sign in, and the Git hosts' fixture (docs/design/redesign/git-profiles.md 6.1)"
+description = "Dev-only stand-ins for the programs beside git that sign in, and the Git hosts' fixture"
 
 [lib]
 path = "src/lib.rs"

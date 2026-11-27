@@ -1,4 +1,4 @@
-//! Local pages' files: the workspace guard (ADR 0012) behind `monolith_browser::LocalFiles`.
+//! Local pages' files: the workspace guard behind `monolith_browser::LocalFiles`.
 //!
 //! A page is served from the folder its HTML file lies in and the folders below it, read-only,
 //! through the same root, deny rules, link walk and handle-based read as every other file view.

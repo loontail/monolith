@@ -1,4 +1,4 @@
-// How a view keeps a file's diff (docs/design/redesign/git.md 2.4, 6.8): the whole file while it is small,
+// How a view keeps a file's diff: the whole file while it is small,
 // three lines of context when it is not, nothing changes while the same lines changed, picked lines stay
 // where they still are, and lines a view acts on carry the rev they were read with.
 

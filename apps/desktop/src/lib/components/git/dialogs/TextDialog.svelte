@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A dialog of one field (docs/design/redesign/git.md 2.9): a new name, an address, a message.
+  // A dialog of one field: a new name, an address, a message.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { untrack } from 'svelte';

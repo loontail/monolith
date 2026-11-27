@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Search (shell.md 2.9; Ctrl+K, the side bar): one dialog for chats, files, commands and settings.
+  // Search (Ctrl+K, the side bar): one dialog for chats, files, commands and settings.
   // What it finds it only opens. Where a row brought a tab the keyboard goes into it; Esc and a click
   // outside give the focus back.
   import { Dialog } from '$lib/components/ui';

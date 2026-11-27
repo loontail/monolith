@@ -1,4 +1,4 @@
-// What keys do (docs/design/redesign/shell.md 2.14, 5.4): every action with its default chord.
+// What keys do: every action with its default chord.
 // The two groups are the Keyboard page's, in its order, and can be bound to other chords
 // (stores/keymap.svelte.ts). The rest are fixed and not listed there.
 
@@ -41,7 +41,7 @@ export type FixedId =
   | `tab${TabDigit}`
   | FileActionId;
 
-/** What a file's tab answers to (files-editor.md 2.5). */
+/** What a file's tab answers to. */
 export type FileActionId =
   | 'save'
   | 'modePreview'
@@ -109,7 +109,7 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   // Search with `>`: the commands.
   { id: 'commands', group: null, chord: 'Ctrl+Shift+KeyP' },
   { id: 'settings', group: null, chord: 'Ctrl+Comma' },
-  // The Files panel (files-editor.md 2.16): find and replace in files, the tree, Problems, and the
+  // The Files panel: find and replace in files, the tree, Problems, and the
   // results one by one from anywhere but a terminal.
   { id: 'findInFiles', group: null, chord: 'Ctrl+Shift+KeyF' },
   { id: 'replaceInFiles', group: null, chord: 'Ctrl+Shift+KeyH' },
@@ -125,7 +125,7 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   { id: 'prevTab', group: null, chord: 'Ctrl+PageUp' },
   { id: 'chatTab', group: null, chord: 'Ctrl+Digit1' },
   ...DIGITS.map((n): FixedAction => ({ id: `tab${n}`, group: null, chord: `Ctrl+Digit${n}` })),
-  // A file's tab (files-editor.md 2.16).
+  // A file's tab.
   { id: 'save', group: null, chord: 'Ctrl+KeyS', file: true },
   { id: 'modePreview', group: null, chord: 'Alt+Digit1', file: true },
   { id: 'modeEdit', group: null, chord: 'Alt+Digit2', file: true },

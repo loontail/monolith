@@ -1,4 +1,4 @@
-// F8 and Shift+F8 (files-editor.md 2.8): the next and the previous problem of the file, with its
+// F8 and Shift+F8: the next and the previous problem of the file, with its
 // message in the card that a hover shows.
 
 import { forEachDiagnostic, nextDiagnostic, previousDiagnostic } from '@codemirror/lint';

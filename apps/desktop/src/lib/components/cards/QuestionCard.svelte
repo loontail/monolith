@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A question card (docs/design/redesign/chat.md 2.18): one question at a time, its header over it,
+  // A question card: one question at a time, its header over it,
   // the choices the CLI offered as rows and "Something else" in the user's own words, which go with
   // Answer like any choice and never need a refusal. Next and Back walk the questions, Skip leaves one
   // without an answer; Answer sends the answered ones (none answered: the card is declined). Arrows

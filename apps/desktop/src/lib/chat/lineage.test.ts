@@ -1,4 +1,4 @@
-// W3-12: the lineage view's rows (the parents' history by reference above dividers), the
+// The lineage view's rows (the parents' history by reference above dividers), the
 // bubble that offers Branch from here, and the chat menu's Branch chat item.
 
 import { describe, expect, it } from 'vitest';
@@ -52,7 +52,7 @@ const section = (l: LineageLink, items: ChatItem[] = []): LineageSection => ({
   error: null,
 });
 
-describe('the lineage view (W3-12)', () => {
+describe('the lineage view', () => {
   it('shows each parent’s history above its Branched divider, read-only', () => {
     const parent = timeline(
       ev('userPrompt', { text: 'remember the word lantern', attachments: [] }, 'u1'),
@@ -84,7 +84,7 @@ describe('the lineage view (W3-12)', () => {
     expect(lineageRows([])).toEqual([]);
   });
 
-  it('names the chat a summary came from, without any of its history (accounts-settings.md 2.11)', () => {
+  it('names the chat a summary came from, without any of its history', () => {
     const rows = lineageRows([section(link('src', { kind: 'handOff', upToSeq: 0 }))]);
     expect(rows.map((r) => r.kind === 'divider' && r.divider)).toEqual([
       { kind: 'handedFrom', sessionId: 'src', title: 'Chat src', exists: true, at: 1_800_000_000_000 },
@@ -141,7 +141,7 @@ describe('the lineage view (W3-12)', () => {
   });
 });
 
-describe('Branch from here (W3-12)', () => {
+describe('Branch from here', () => {
   const facts = { working: false, turnOpen: false, queued: 0 };
   const items = timeline(
     ev('userPrompt', { text: 'first', attachments: [] }, 'u1'),

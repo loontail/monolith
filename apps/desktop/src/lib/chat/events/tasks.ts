@@ -1,8 +1,8 @@
-// Background work (docs/design/activity.md, W2-10): the CLI's task registry (started,
+// Background work: the CLI's task registry (started,
 // updated, progress, ended), its live set, the subagents moved to the background, tool
 // heartbeats, scheduled wakeups and crons, the CLI's session state, and the notes of a
 // chat held open by background work or closed to make room for another (both render as
-// notice rows). W2-13 started the minimal end of a background agent here.
+// notice rows). The minimal end of a background agent is here too.
 
 import { i18n } from '$lib/i18n/index.svelte';
 import type { ConversationEvent } from './conversation';
@@ -293,7 +293,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       code: 'idleCeilingHeld',
     };
   },
-  // This idle chat was closed to make room for another chat of its account (BT-10).
+  // This idle chat was closed to make room for another chat of its account.
   chatEvicted: ({ p, base }) => {
     const chat = text(p.forTitle).trim();
     return {

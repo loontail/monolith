@@ -12,8 +12,8 @@
 </script>
 
 <script lang="ts">
-  // What stands in a file's Diff or Blame while git has no view of it, and why: the folder states of
-  // git.md 2.3, with "Create repository" where the file is in the project's own folder.
+  // What stands in a file's Diff or Blame while git has no view of it, and why: the folder states,
+  // with "Create repository" where the file is in the project's own folder.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { GitError } from '$lib/git/api';

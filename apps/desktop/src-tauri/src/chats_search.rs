@@ -1,4 +1,4 @@
-//! Search in what was written in the chats (docs/design/redesign/shell.md 2.9, 6.1): the prompts and
+//! Search in what was written in the chats: the prompts and
 //! the final answers, in every chat, archived ones too. It reads the index the store keeps of them
 //! and nothing else; what is typed and what is found are not logged.
 

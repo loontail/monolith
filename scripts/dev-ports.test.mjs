@@ -1,5 +1,5 @@
-// Unit tests for scripts/lib/dev-ports.mjs and the clean-env allowlist of the dev-loop ports
-// (roadmap 2.1, W2-00b). Run: node --test scripts/
+// Unit tests for scripts/lib/dev-ports.mjs and the clean-env allowlist of the dev-loop ports.
+// Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

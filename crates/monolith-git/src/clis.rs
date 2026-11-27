@@ -1,8 +1,7 @@
-//! The GitHub and GitLab command lines as sign-ins (docs/design/redesign/git-profiles.md 6.9,
-//! 6.10): each run names the folder whose sign-in it is (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`; the
-//! user's own one when none is given), never takes a token from the environment, and asks
-//! nothing on a terminal: a sign-in prints its one-time code and its page, which come back as a
-//! [`Code`].
+//! The GitHub and GitLab command lines as sign-ins: each run names the folder whose sign-in it is
+//! (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`; the user's own one when none is given), never takes a token
+//! from the environment, and asks nothing on a terminal: a sign-in prints its one-time code and its
+//! page, which come back as a [`Code`].
 //!
 //! What their key stores keep, by their source: gh keeps a token per host and login, shared by
 //! every folder that has signed in with that login; glab keeps one per host on a computer.

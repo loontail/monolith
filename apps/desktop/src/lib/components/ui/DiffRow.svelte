@@ -10,7 +10,7 @@
   };
   /**
    * The numbers are faint, and muted on the tints, where faint is under 4.5:1 on a card
-   * (design-system.md 2.3: 6.9 and 5.6).
+   * (muted: 6.9:1 in Black, 5.6:1 in Fog).
    */
   const NUMBER = {
     context: 'w-(--diff-gutter,24px) shrink-0 text-right text-faint tabular-nums select-none',
@@ -26,7 +26,7 @@
 </script>
 
 <script lang="ts">
-  // One row of a diff (design-system.md 2.10): as drawn, plain text on its tint, the numbers at the
+  // One row of a diff: as drawn, plain text on its tint, the numbers at the
   // left. What was added and removed is also said, and shown as a sign where there are no numbers.
   import { i18n } from '$lib/i18n/index.svelte';
   import Pressable from './Pressable.svelte';

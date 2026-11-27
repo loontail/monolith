@@ -1,4 +1,4 @@
-// English UI strings of the Files panel (files-editor.md 2.1-2.3): the tree and its file operations,
+// English UI strings of the Files panel: the tree and its file operations,
 // find and replace in files, and the Problems and References lists.
 
 import { area } from './area';

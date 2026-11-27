@@ -1,10 +1,10 @@
 <script lang="ts">
-  // "Stop all" in the Agents panel's header (docs/design/redesign/agents-inbox.md 2.1): only while the
+  // "Stop all" in the Agents panel's header: only while the
   // chat's process runs and something in the list can be stopped (a row that reads "Stopping…" is
   // stopped already). It asks first with the list of what stops, in the panel's order; on the click
   // every running row of Working and Background gets its own Stop, children before parents, and
   // reads "Stopping…" until its end. The chat's own turn and its schedules stay. The view of one
-  // agent, command or schedule has no "Stop all" (2.2): it has its own Stop.
+  // agent, command or schedule has no "Stop all": it has its own Stop.
   import {
     agentsView,
     firstLine,

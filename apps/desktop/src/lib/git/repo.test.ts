@@ -1,6 +1,6 @@
-// What a checkout's state does with the core's answers (docs/design/redesign/git.md 2.1, 2.4, 2.9, 5.2,
-// 6.6): staging shows at once and is taken back on a refusal, reads come together, a watch waits for
-// Monolith's own operation, the message is kept, and a worktree's chat shows its worktree (G9).
+// What a checkout's state does with the core's answers: staging shows at once and is taken back on a refusal,
+// reads come together, a watch waits for Monolith's own operation, the message is kept, and a worktree's chat
+// shows its worktree.
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
@@ -255,7 +255,7 @@ describe('the message', () => {
   });
 });
 
-describe('a project whose folder is not watched any more (5.3)', () => {
+describe('a project whose folder is not watched any more', () => {
   it('asks for its list again whenever it shows, and on the focus', async () => {
     const lists: boolean[] = [];
     const projects = new GitProjects({
@@ -285,7 +285,7 @@ describe('a project whose folder is not watched any more (5.3)', () => {
   });
 });
 
-describe('a chat in a worktree (G9)', () => {
+describe('a chat in a worktree', () => {
   it('shows its worktree in the panel, and the project its own repository', async () => {
     const tree = repoView({
       id: 'wt',

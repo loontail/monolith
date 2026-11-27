@@ -1,4 +1,4 @@
--- 0001: the first tables (brief 6.2, 6.3, 8.2, 8.4, 8.6).
+-- 0001: the first tables.
 --
 -- Domain structs are kept whole as JSON in `data`/`request`; the columns next to them are
 -- denormalized copies for filtering, ordering and joins, written by the same statement.
@@ -41,7 +41,7 @@ CREATE TABLE sessions (
     created_at        INTEGER NOT NULL,
     last_seq          INTEGER NOT NULL DEFAULT 0, -- highest event seq ever assigned (survives purges)
     last_event_at     INTEGER,                    -- latest event ts, hook runs left out
-    started_identity  TEXT,            -- copy of data.startedIdentity (profiles.md T10): hashed, never the e-mail
+    started_identity  TEXT,            -- copy of data.startedIdentity: hashed, never the e-mail
     data              TEXT NOT NULL    -- Session JSON, vendor_sessions included
 ) STRICT;
 CREATE INDEX sessions_profile ON sessions (profile_id);
@@ -49,7 +49,7 @@ CREATE INDEX sessions_project ON sessions (project_id);
 CREATE INDEX sessions_parent ON sessions (parent_session_id) WHERE parent_session_id IS NOT NULL;
 CREATE INDEX sessions_recent ON sessions (archived, last_event_at);
 
--- The append-only per-session event log (brief 6.2).
+-- The append-only per-session event log.
 CREATE TABLE events (
     session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
     seq        INTEGER NOT NULL,
@@ -65,7 +65,7 @@ CREATE TABLE events (
 ) STRICT;
 CREATE INDEX events_session_ts ON events (session_id, ts);
 
--- Interaction projection: the Inbox and the cards (brief 8.2, 8.4).
+-- Interaction projection: the Inbox and the cards.
 CREATE TABLE interactions (
     id         TEXT PRIMARY KEY NOT NULL,
     session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,

@@ -1,4 +1,4 @@
-//! The repositories of projects (docs/design/redesign/git.md 6.6, 6.15).
+//! The repositories of projects.
 //!
 //! - **They come from the store, never from a path the webview names.** A project's repositories
 //!   are the one its folder is in, those found below it (four levels) and every worktree of
@@ -7,7 +7,7 @@
 //! - **The list is there at once**: what this run knows, else what the last walk of the folder
 //!   found, else the folder's own repository. The walk goes on behind it and its result goes to
 //!   the project's watches.
-//! - **The workspace guard decides** (SEC-01, ADR 0012): a repository is listed, and answers by
+//! - **The workspace guard decides**: a repository is listed, and answers by
 //!   its id, only while the guard would let Monolith show its folder, the work tree git uses for
 //!   it and the git folders its state comes from. Every command asks again; a refused id is
 //!   forgotten.

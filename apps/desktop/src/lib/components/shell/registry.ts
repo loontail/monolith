@@ -1,4 +1,4 @@
-// The window's registries (docs/design/redesign/shell.md 5.5; ADR 0030): what a tab of each kind
+// The window's registries: what a tab of each kind
 // shows, and the right panel's four views. An area fills or replaces its part here with one
 // line. The types are complete records, so nothing can be listed without a view.
 

@@ -1,10 +1,10 @@
-//! The one live download (W4-12; W4-10's layout check): OFF unless `MONOLITH_LSP_LIVE=1` is
+//! The one live download: OFF unless `MONOLITH_LSP_LIVE=1` is
 //! set. It installs one server from the real catalog (ZLS by default: GitHub releases, about
 //! 5 MB, checked with the pinned SHA-256, GitHub's digest and the publisher's minisign
 //! signature) with what it needs, then resolves its launch, which shows the real archive layout,
 //! and prints every installed file.
 //!
-//! - `MONOLITH_LSP_LIVE_SERVER=<id>` picks another catalog server (W4-10 ran `rust-analyzer`).
+//! - `MONOLITH_LSP_LIVE_SERVER=<id>` picks another catalog server.
 //! - `MONOLITH_LSP_LIVE_DIR=<lsp folder>` installs into that store instead of a temporary one
 //!   (a dev data root's `lsp` folder, so a dev app uses the install; never the user's own).
 //!

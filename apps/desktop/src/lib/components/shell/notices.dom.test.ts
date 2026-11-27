@@ -1,4 +1,4 @@
-// The notices (docs/design/redesign/shell.md 2.15): what they look like by their kind, what closes
+// The notices: what they look like by their kind, what closes
 // them, where they stand, and that their stack never grows past its place.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

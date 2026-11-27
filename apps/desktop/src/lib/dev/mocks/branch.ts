@@ -1,4 +1,4 @@
-// DEV ONLY. Branch chat in the dev mocks (W3-12): `session_branch` makes a new chat of the same
+// DEV ONLY. Branch chat in the dev mocks: `session_branch` makes a new chat of the same
 // account that continues the source (its first message on the same click comes as a normal
 // send), and `session_lineage` / `session_lineage_events` read the parents' stored events up
 // to each fork point. The `branched` flag seeds m7, a branch of m1 with an exchange of its own;

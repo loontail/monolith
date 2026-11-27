@@ -1,4 +1,4 @@
-// What a rule says in Settings, Permissions (docs/design/redesign/context-tools.md 2.9).
+// What a rule says in Settings, Permissions.
 
 import { describe, expect, it } from 'vitest';
 import { describeRule } from './describe';

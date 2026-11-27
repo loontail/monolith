@@ -1,7 +1,7 @@
 //! Path forms. Opening uses verbatim paths (`\\?\C:\…`, `\\?\UNC\server\share\…`), so long
 //! paths work and nothing is normalized behind the guard's back. Comparisons use
 //! components: the verbatim prefix dropped, `UNC` first for shares, each component in
-//! upper case, so they are component-wise and case-insensitive (ide §5.2 step 4).
+//! upper case, so they are component-wise and case-insensitive.
 
 use std::path::Path;
 

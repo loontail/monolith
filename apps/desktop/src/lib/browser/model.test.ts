@@ -37,7 +37,7 @@ import {
   type Blocked,
 } from './model';
 
-describe('addresses (W4-08b)', () => {
+describe('addresses', () => {
   it('names the connection and the site as the engine spells it', () => {
     expect(siteOf('https://example.org/a')).toEqual({ host: 'example.org', connection: 'secure' });
     expect(siteOf('http://example.org/a')).toEqual({ host: 'example.org', connection: 'plain' });
@@ -70,7 +70,7 @@ describe('addresses (W4-08b)', () => {
       expect(hostOf(none), none).toBe('');
   });
 
-  it('shows the site apart from the rest, and http:// only where it means something (2.2)', () => {
+  it('shows the site apart from the rest, and http:// only where it means something', () => {
     expect(displayAddress('https://example.org/a?b#c')).toEqual({
       scheme: '',
       host: 'example.org',
@@ -165,7 +165,7 @@ describe('what was blocked', () => {
     expect(errorKey(null)).toBe('browser.error.failed');
   });
 
-  it('says an error in one sentence without a full stop: it can be the heading of a page (5.4)', () => {
+  it('says an error in one sentence without a full stop: it can be the heading of a page', () => {
     // The two that say what happens next, and the lines under a profile's name field, are sentences.
     const SENTENCES = new Set([
       'notCleared',

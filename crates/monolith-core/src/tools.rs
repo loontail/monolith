@@ -1,5 +1,5 @@
 //! What the settings of an account's tools and rules have in common: the files they are in, whose
-//! they are, and why one cannot be read (docs/adr/0032).
+//! they are, and why one cannot be read.
 
 use serde::{Deserialize, Serialize};
 
@@ -91,7 +91,7 @@ pub struct FileProblem {
 }
 
 // ---------------------------------------------------------------------------------------
-// Settings, Tools (docs/design/redesign/context-tools.md 2.7, 6.10)
+// Settings, Tools
 // ---------------------------------------------------------------------------------------
 
 /// The groups of Settings, Tools, in their order.

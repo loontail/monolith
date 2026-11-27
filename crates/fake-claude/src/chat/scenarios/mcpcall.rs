@@ -1,11 +1,11 @@
 //! `mcpcall`: a call of the plugin MCP server's tool `mcp__plugin_issue-kit_tracker__search`
-//! (W3-02a: the host names the call's server from `mcp_status`'s tool lists, which a
+//! (the host names the call's server from `mcp_status`'s tool lists, which a
 //! first-segment split gets wrong for `plugin:<plugin>:<server>`). It runs when the server
 //! `plugin:issue-kit:tracker` is connected (`FAKE_CLAUDE_MCP=mixed`, or `pending` once it
 //! settled); disabled, pending or absent, the call gets the CLI's unknown-tool error.
 //!
 //! shape: the error text "No such tool available: <name>" is the CLI's for a tool it does
-//! not offer (unverified for a disabled or pending server, V2); the result's
+//! not offer (unverified for a disabled or pending server); the result's
 //! `tool_use_result` follows the MCP shape of `screenshot` (`{content}`).
 
 use serde_json::{Value, json};

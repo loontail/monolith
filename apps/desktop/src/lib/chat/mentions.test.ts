@@ -15,7 +15,7 @@ import {
   worktreeMentions,
 } from './mentionSource';
 
-describe('the @ picker (W3-06b)', () => {
+describe('the @ picker', () => {
   it('finds the query at the caret', () => {
     expect(atQuery('look at @src/ma', 15)).toEqual({ start: 8, query: 'src/ma' });
     expect(atQuery('@', 1)).toEqual({ start: 0, query: '' });
@@ -97,7 +97,7 @@ describe('the @ picker (W3-06b)', () => {
       'src/main.rs',
     ]);
     listed.length = 0;
-    // The index, fuzzy over files and folders (W4-05).
+    // The index, fuzzy over files and folders.
     expect((await chatMentions('c1').suggest('mai')).map((m) => [m.path, m.from])).toEqual([
       ['src/main.rs', 'index'],
       ['src/', 'index'],
@@ -150,7 +150,7 @@ describe('the @ picker (W3-06b)', () => {
     expect(roots).toEqual(['w1-app']);
   });
 
-  it('asks the index only, never the chat’s CLI (F7), also for a running chat', async () => {
+  it('asks the index only, never the chat’s CLI, also for a running chat', async () => {
     useWorkspace(fake);
     useRuntime({ ...runtime(), available: true } as Runtime);
     expect('fileSuggestions' in notConnected.sessions).toBe(false);
@@ -161,8 +161,8 @@ describe('the @ picker (W3-06b)', () => {
     expect(queried).toEqual([['ma', true]]);
   });
 
-  it('lists nothing outside the folder: no path with account or organization ids (F7)', async () => {
-    // What V1's `file_suggestions` answered beside the project's files.
+  it('lists nothing outside the folder: no path with account or organization ids', async () => {
+    // What the CLI's `file_suggestions` answered beside the project's files.
     const synced = 'C:\\p\\claude\\skills\\synced\\org-11111111\\acct-22222222\\pptx\\SKILL.md';
     const item = (path: string) => ({ path, isDir: false, positions: [] });
     useWorkspace({
@@ -212,7 +212,7 @@ describe('the @ picker (W3-06b)', () => {
   });
 });
 
-describe('document attachments (W3-06b)', () => {
+describe('document attachments', () => {
   it('PDFs and text files attach beside images; others do not', () => {
     expect(draftKind({ name: 'a.png', type: 'image/png' })).toEqual({
       kind: 'image',

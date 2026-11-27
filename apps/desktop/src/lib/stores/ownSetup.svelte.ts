@@ -1,4 +1,4 @@
-// The question before something changes the user's own setup (docs/design/redesign/context-tools.md 2.8):
+// The question before something changes the user's own setup:
 // an account that uses the setup of the user's own command line changes it for that too. It is asked
 // once per account and run of the app; the core refuses such a change until the user confirmed it
 // (`ownSetup` from the settings writer, `ownSetupConfirm` from the CLI's commands). The one dialog is

@@ -1,4 +1,4 @@
-// English UI strings of the Agents panel (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): its
+// English UI strings of the Agents panel: its
 // list, the view of one agent, workflow, command or schedule, what an agent does now, and the
 // question of "Stop all".
 

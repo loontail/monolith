@@ -1,4 +1,4 @@
-// Scenes of the browser pane on the dev mocks (docs/design/redesign/browser.md 2.14, 5.5): its part of
+// Scenes of the browser pane on the dev mocks: its part of
 // every browser screen of the reference, and the states the pictures do not draw. The mock page is a box
 // over the app, as the engine's window is: it is frozen under a dialog and has holes for menus. The real
 // engine needs a desktop.
@@ -30,7 +30,7 @@ async function manage(page) {
   if (seen < 100) throw new Error(`the profiles are out of view (${seen} px seen)`);
 }
 
-// ---- What the pictures measure (browser.md 2.1-2.6) ----
+// ---- What the pictures measure ----
 
 const BAR = {
   'browser-bar': { h: 46 },
@@ -382,7 +382,7 @@ export const scenes = {
       await pause(page, 500);
     },
   ),
-  // An address longer than the field beside the chat (browser.md 2.2): the rest of it gives way
+  // An address longer than the field beside the chat: the rest of it gives way
   // first, then the site, each with an ellipsis, in the field.
   'browser-long-address': checked(
     'browser-long-address',

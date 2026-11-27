@@ -1,8 +1,7 @@
 //! How the app starts git: a child on pipes in a kill-on-close job, with a handle allowlist,
 //! under the app's spawn lock and without a window (`monolith_pty::process`). Cancel and
 //! quitting end the whole tree; after a normal end what a hook left running lives on. Git's
-//! housekeeping is in no job: it goes on when the app ends
-//! (docs/design/redesign/git.md 6.2).
+//! housekeeping is in no job: it goes on when the app ends.
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::{self, Read, Write};

@@ -1,12 +1,12 @@
-// New chat's draft and its start (docs/design/redesign/chat.md 2.1), a sub-store of the session
+// New chat's draft and its start, a sub-store of the session
 // store: one click or Enter starts the chat and sends its first message, text, files or both; a
-// refused start keeps text and files and says why. Nothing starts later on its own (C4).
+// refused start keeps text and files and says why. Nothing starts later on its own (hard constraint 4).
 //
 // The draft (text, files and the chips' picks) lives here, not in the component, so it survives
-// opening a chat and coming back. The first pick of a model that bills usage credits asks once
-// (L18); a chat started from a confirmed draft counts as confirmed.
+// opening a chat and coming back. The first pick of a model that bills usage credits asks once;
+// a chat started from a confirmed draft counts as confirmed.
 //
-// The account's and the worktree's picks belong to the draft too (accounts-settings.md A9): they
+// The account's and the worktree's picks belong to the draft too: they
 // choose for this one chat in this one project, and end when the project changes or the chat starts.
 
 import type { DraftAttachment } from '$lib/chat/composer';
@@ -34,9 +34,9 @@ export interface StartRequest {
   options: ChatOptions;
   text: string;
   attachments: DraftAttachment[];
-  /** Start in this Monolith worktree (W2-11): its folder asks for its own trust. */
+  /** Start in this Monolith worktree: its folder asks for its own trust. */
   worktreeId?: WorktreeId | null;
-  /** The chat whose summary this one starts with (the hand-off, accounts-settings.md 6.7). */
+  /** The chat whose summary this one starts with (the hand-off). */
   handoffFrom?: SessionId | null;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
@@ -50,13 +50,13 @@ export class HomeStore {
   /** The start that was refused (its account names the cap refusal; it can run once more). */
   refused = $state.raw<StartRequest | null>(null);
 
-  /** The draft's text (CU-16). */
+  /** The draft's text. */
   draft = $state('');
   /** The draft's images. */
   attachments = $state.raw<DraftAttachment[]>([]);
   /** The draft's chips: what the chat starts with. */
   options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
-  /** The user confirmed Fable once for this draft (L18). */
+  /** The user confirmed Fable once for this draft. */
   fableConfirmed = $state(false);
   /** A Fable pick that waits for the user's confirmation: its model value. */
   fableAsk = $state.raw<{ model: string | null } | null>(null);
@@ -185,7 +185,7 @@ export class HomeStore {
   }
 
   /**
-   * The chosen account does not offer the draft's model (its CLI's catalog, T13): the draft
+   * The chosen account does not offer the draft's model (its CLI's catalog): the draft
    * starts on the account's default model, and a note says so.
    */
   dropModel(account: string, model: string): void {
@@ -264,7 +264,7 @@ export class HomeStore {
     try {
       const result = await this.launch(request);
       if (result.status === 'error') {
-        // A worktree's own folder asks for its own trust (W2-11).
+        // A worktree's own folder asks for its own trust.
         if (needsTrust(result.error))
           this.#ctx.askTrust(request.projectId, 'start', () => this.start(request), null, worktreeId);
         else {
@@ -326,9 +326,9 @@ export class HomeStore {
   }
 
   /**
-   * "Stop idle chats of <account>" on a refused start (BT-10, the user's click): the checked
+   * "Stop idle chats of <account>" on a refused start (the user's click): the checked
    * chats of the refused start's account end, then that start runs once more, on the same
-   * click. Nothing closes or retries otherwise (C4).
+   * click. Nothing closes or retries otherwise (hard constraint 4).
    */
   async stopIdleAndStart(chats: SessionId[]): Promise<SessionId | null> {
     const request = this.refused;

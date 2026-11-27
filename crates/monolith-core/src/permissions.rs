@@ -1,7 +1,6 @@
-//! The permission rules of an account as Settings, Permissions lists them (docs/adr/0032;
-//! docs/design/permissions.md): what the settings files on disk say, read without the CLI and
-//! without a running chat. The rules of one process (the session's grants, Monolith's own launch
-//! protections) end with it and are not listed.
+//! The permission rules of an account as Settings, Permissions lists them: what the settings files
+//! on disk say, read without the CLI and without a running chat. The rules of one process (the
+//! session's grants, Monolith's own launch protections) end with it and are not listed.
 
 use serde::{Deserialize, Serialize};
 

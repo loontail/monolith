@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Remove {label}?" (docs/design/redesign/git-profiles.md 2.1): the repositories that go back to
+  // "Remove {label}?": the repositories that go back to
   // their own Git settings, and for a profile with sign-ins of its own whether they go too (the
   // addresses the core lists). The machine profile's sign-ins belong to the user's other tools and
   // are never offered.

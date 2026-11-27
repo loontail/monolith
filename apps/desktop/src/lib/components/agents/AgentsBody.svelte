@@ -124,7 +124,7 @@
   {/if}
 </div>
 {#if pathMenu.used}
-  <!-- The path menu loads the first time it opens (W3-06b). -->
+  <!-- The path menu loads the first time it opens. -->
   {#await import('../chat/PathMenu.svelte') then m}
     <m.default menu={pathMenu} sessionId={id} {cwd} />
   {/await}

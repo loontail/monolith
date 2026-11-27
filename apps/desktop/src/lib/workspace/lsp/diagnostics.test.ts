@@ -1,4 +1,4 @@
-// A server's pushed and pulled diagnostics (files-editor.md 2.15; LSP 3.17): pulled a moment after
+// A server's pushed and pulled diagnostics (LSP 3.17): pulled a moment after
 // the server is told of a file, only from a server that offers it, both lists shown together, an
 // unchanged answer keeps what is shown, an older answer says nothing, a closed file's pulled list goes.
 

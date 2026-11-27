@@ -1,4 +1,4 @@
-//! "Keep working in the tray" (ADR 0027; docs/design/attention.md): the tray icon, and the main
+//! "Keep working in the tray": the tray icon, and the main
 //! window hidden and shown again.
 //!
 //! - **The icon** is there only while the setting is on: the app icon, with an amber dot while a

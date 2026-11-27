@@ -1,4 +1,4 @@
-// What a chat's state keeps of the views that showed it (qa-perf). The state lives as long as the app;
+// What a chat's state keeps of the views that showed it. The state lives as long as the app;
 // a reactive part of it made while a component runs keeps that component's context, and with it
 // everything the component gave its rows: once every chat kept the first chat view that opened it.
 
@@ -33,7 +33,7 @@ function store(): SessionsStore {
 
 afterEach(cleanup);
 
-describe("a chat's state (qa-perf)", () => {
+describe("a chat's state", () => {
   it('keeps nothing of the view that opened it once that view is gone', async () => {
     const sessions = store();
     let ref: WeakRef<object> | null = null;

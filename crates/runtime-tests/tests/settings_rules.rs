@@ -1,4 +1,4 @@
-//! The settings writer end to end against fake-claude (ADR 0032): a rule taken out of a settings
+//! The settings writer end to end against fake-claude: a rule taken out of a settings
 //! file is gone for the chat that runs, at its next call, and is there again after the undo; the
 //! folder's trust stands, and nothing is written to the chat.
 
@@ -67,7 +67,7 @@ async fn a_running_chat_follows_a_rule_that_is_removed_and_put_back() {
             .filter(|l| l["type"] == "control_request")
             .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
             .collect();
-        // The launch's own reads go out together, in no fixed order (ADR 0009, CT-1 amendment).
+        // The launch's own reads go out together, in no fixed order.
         asked_of_it[1..].sort();
         assert_eq!(
             asked_of_it,

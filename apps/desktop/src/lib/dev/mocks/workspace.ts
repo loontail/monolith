@@ -1,18 +1,18 @@
-// DEV ONLY. The workspace commands in the dev mocks (W3-13 phase B): the projects'
+// DEV ONLY. The workspace commands in the dev mocks: the projects'
 // folders as roots, a small fake tree for the Files view, file texts for file tabs, and
 // path resolution inside the roots for the chat's path links. Nothing here touches a disk;
 // paths use the mocks' placeholder folders.
 //
-// W3-06b: the preview viewers' reads (byte ranges, line indexes, table pages) over the
+// The preview viewers' reads (byte ranges, line indexes, table pages) over the
 // files of previewFiles.ts, the chat's `@` matches, and data addresses for mock images.
 //
-// W3-14: the editor's read (`fs_open_text`), writes and file operations on the in-memory
+// The editor's read (`fs_open_text`), writes and file operations on the in-memory
 // tree, with change batches for the watcher (`watchRoot`).
 //
-// W4-05, FE-2: quick open (subsequence matches), and find and replace in files over the same tree
+// Quick open (subsequence matches), and find and replace in files over the same tree
 // (find.ts).
 //
-// FE-3: guarded files written only with the user's own save, the save of an unsaved new file (the
+// Guarded files written only with the user's own save, the save of an unsaved new file (the
 // suggested name in the project's folder, as if the dialog took it), and drafts in memory.
 
 import type {

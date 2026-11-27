@@ -1,6 +1,6 @@
-// Managed policy in the UI (docs/design/policy.md; brief A.10, constraint 8): what a PolicyView turns
+// Managed policy in the UI (hard constraint 8): what a PolicyView turns
 // off, and the organization's rules as Settings lists them at the account. Read-only: nothing here
-// changes a setting, and nothing offers another account (C5).
+// changes a setting, and nothing offers another account (hard constraint 5).
 
 import { PROGRAM } from '$lib/accounts/names';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -86,7 +86,7 @@ const RULES: readonly [effect: PolicyEffect, text: MessageKey][] = [
   ['signInEnforced', 'policy.org.signInEnforced'],
 ];
 
-/** The organization's rules for an account (accounts-settings.md 6.5), from managed sources only. */
+/** The organization's rules for an account, from managed sources only. */
 export function orgRules(view: PolicyView | null | undefined): OrgRule[] {
   if (!view) return [];
   const managed = view.keys.filter((k) => isManaged(k.source.kind));

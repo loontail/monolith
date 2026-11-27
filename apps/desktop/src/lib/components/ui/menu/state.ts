@@ -1,5 +1,5 @@
 // What the parts of one menu share. A `pick` menu only picks: in development a part that does
-// something else throws in it (design-system.md 2.1 rule 1, 2.10).
+// something else throws in it.
 
 import { getContext, setContext } from 'svelte';
 

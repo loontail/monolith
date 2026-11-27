@@ -1,4 +1,4 @@
-// The uncommitted changes of a checkout (docs/design/redesign/git.md 2.1, 2.13): the groups, the row's
+// The uncommitted changes of a checkout: the groups, the row's
 // button and the keys, what the centre shows, the message, Amend and Commit.
 
 import type { Component } from 'svelte';

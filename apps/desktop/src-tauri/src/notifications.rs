@@ -1,4 +1,4 @@
-//! Attention (W3-11, AI-4; brief §8.4, §8.8; docs/design/attention.md): Windows notifications
+//! Attention: Windows notifications
 //! when a chat needs the user or finished while the user is not at the window, and when a limit has
 //! reset; the taskbar overlay with the number of chats that wait.
 //!
@@ -16,7 +16,7 @@
 //!   such a chat is "Chat in <project>".
 //! - **A click** only brings the window forward and emits [`AttentionActivated`] with the chat and
 //!   the card (or without a chat: the Inbox); the UI opens them. Nothing here answers a card, writes
-//!   to a CLI or changes a setting (brief §8.4: no approve from a toast; hard constraints 4 and 11).
+//!   to a CLI or changes a setting (no approve from a toast; hard constraints 4 and 11).
 //! - **What the UI sees** ([`attention_state`]): how many chats wait, whether something works and
 //!   how many files are not saved. It drives the overlay ([`badge_icon`]; 0, or "A chat needs you"
 //!   off, clears it), the tray icon (tray.rs) and what a quit asks about (quit.rs). Windows drops
@@ -56,7 +56,7 @@ const MAX_NAME: usize = 60;
 const MAX_TOOL: usize = 48;
 /// The size of the taskbar overlay icon (Windows scales it to the small-icon size).
 const BADGE: u32 = 32;
-/// `attentionFill` and `onAttention` (docs/design/redesign, tokens): the overlay and the tray's dot.
+/// `attentionFill` and `onAttention` (design tokens): the overlay and the tray's dot.
 pub(crate) const ATTENTION_FILL: [u8; 3] = [0xf0, 0xb0, 0x3f];
 const ON_ATTENTION: [u8; 3] = [0x1c, 0x13, 0x03];
 /// Windows PowerShell's AppUserModelID (debug builds; see the module docs).
@@ -415,7 +415,7 @@ fn activated(app: &AppHandle, attention: &Attention, id: u64) {
 }
 
 /// The user is at the main window: it, or something of it, is in the foreground and on screen. Where
-/// the system cannot be asked yet (ADR 0019), the toolkit's own flag.
+/// the system cannot be asked yet, the toolkit's own flag.
 pub(crate) fn in_front(app: &AppHandle) -> bool {
     app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
         platform::in_front(window_handle(&window)).unwrap_or_else(|_| window.is_focused().unwrap_or(false))
@@ -758,7 +758,7 @@ mod tests {
 
     const NAMED: ChatName<'static> = ChatName { title: "Release notes", renamed: true, project: "monolith" };
 
-    /// Roadmap W3-11 Accept: the text carries no command, path or prompt text, only the
+    /// The text carries no command, path or prompt text, only the
     /// chat's name and the tool.
     #[test]
     fn toast_text_names_only_the_chat_and_the_tool() {
@@ -812,7 +812,7 @@ mod tests {
         assert!(t.body.chars().count() <= MAX_TOOL + " needs your approval".len());
     }
 
-    /// Roadmap W3-11 Accept: a click only opens the chat or the card. The handler's code
+    /// A click only opens the chat or the card. The handler's code
     /// reaches no answer, CLI write or setting: scanned here, comments left out.
     #[test]
     fn a_click_reaches_no_answer_path() {

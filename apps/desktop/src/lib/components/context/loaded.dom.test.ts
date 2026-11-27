@@ -1,4 +1,4 @@
-// Context, Loaded in a DOM (context-tools.md 2.1, 2.2, 2.7, 2.11): "Manage tools" opens Settings,
+// Context, Loaded in a DOM: "Manage tools" opens Settings,
 // Tools on the chat's account; a server's sign-in in place, from the click to the reconnect; the
 // focus after a click that changes what a detail offers.
 

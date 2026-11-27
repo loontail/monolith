@@ -1,6 +1,6 @@
 //! What a chat launch refuses and what it never passes on: the identity check, the version
 //! gate, the conversation lock and the per-account cap, the Appendix B environment, resume
-//! targets, and a bridge without a token (brief §5.3, §5.7, §9.3, Appendix B).
+//! targets, and a bridge without a token (docs/constraints.md Appendix B).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -217,7 +217,7 @@ async fn resume_runs_only_assigned_or_verified_conversations() {
     assert_eq!(path.code(), "invalid", "{path}");
 }
 
-/// Start in the Context panel (`wake`, context-tools.md 6.7): the launch of a send without the
+/// Start in the Context panel (`wake`): the launch of a send without the
 /// message. The launch's own reads follow, nothing else is written, a second Start on a running
 /// chat starts nothing, and the idle ceiling ends the process like any other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

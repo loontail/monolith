@@ -1,8 +1,7 @@
 <script lang="ts">
-  // "Sign commits" and, while it is on, "Signing key" (docs/design/redesign/git-profiles.md 2.1,
-  // 6.13). Switching it on without exactly one key that fits opens the key menu at once; closing it
-  // without a choice turns the switch back off. A key is tried once when it is chosen, so a wrong
-  // or locked one is found before the first commit.
+  // "Sign commits" and, while it is on, "Signing key". Switching it on without exactly one key that
+  // fits opens the key menu at once; closing it without a choice turns the switch back off. A key is
+  // tried once when it is chosen, so a wrong or locked one is found before the first commit.
   import { Button, Select, SettingRow, Switch, type Choice } from '$lib/components/ui';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';

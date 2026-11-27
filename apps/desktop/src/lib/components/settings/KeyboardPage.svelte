@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, Keyboard (docs/design/redesign/accounts-settings.md 2.4): the actions whose keys can be
+  // Settings, Keyboard: the actions whose keys can be
   // chosen, in the keymap's order, with their keys as they are now. A click on the keys records new
   // ones; "Reset" is the one way back to the defaults, and "Shortcuts reset" with Undo stands under the
   // title until the next change, inside the window, where the keyboard reaches it. The keymap decides

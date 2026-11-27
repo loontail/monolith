@@ -1,5 +1,4 @@
-//! A repository's open pull requests, and the hosts it can be published to
-//! (docs/design/redesign/git.md 2.5, 2.9, 6.13).
+//! A repository's open pull requests, and the hosts it can be published to.
 //!
 //! The list is of the remote the branch follows, else `origin`, else the only remote, and of a
 //! second remote called `upstream` on a connected host. It is asked of a host only through the

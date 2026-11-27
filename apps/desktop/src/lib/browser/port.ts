@@ -1,9 +1,9 @@
-// The browser pane's engine as the UI sees it (W4-08b; docs/design/browser.md): the desktop IPC
+// The browser pane's engine as the UI sees it: the desktop IPC
 // implements it; `notConnectedBrowser` refuses everything (tests, a page outside the app);
 // debug builds can swap in the dev mocks (`useBrowserPort`, called only from $lib/dev).
 //
 // The UI talks to these calls and the engine's capability flags only: nothing here names the
-// engine (ADR 0019). Every call that answers a page or changes a choice is made from a click.
+// engine. Every call that answers a page or changes a choice is made from a click.
 
 import { commands, events } from '$lib/ipc/bindings';
 import type {
@@ -63,7 +63,7 @@ export interface BrowserPort {
   ): Promise<BrowserResult<null>>;
   /** The page, or (null) the app's own UI. */
   focus(tab: number | null): Promise<BrowserResult<null>>;
-  /** The app's chords a page hands over; they replace the last ones (browser.md 6.4). */
+  /** The app's chords a page hands over; they replace the last ones. */
   setChords(chords: Chord[]): Promise<BrowserResult<null>>;
   /** The colours pages are asked for. */
   setTheme(scheme: ColorScheme): Promise<BrowserResult<null>>;

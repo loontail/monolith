@@ -1,4 +1,4 @@
-// What Search lists (docs/design/redesign/shell.md 2.9): the chats, commands and settings in which
+// What Search lists: the chats, commands and settings in which
 // every word that is typed occurs, best first, and the chats in which it was written. Pure; the
 // files are search/files.ts, the core is asked by search/messages.svelte.ts and search/finder.
 

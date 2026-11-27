@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Git profile in Settings (docs/design/redesign/git-profiles.md 2.1): its ring and name with
+  // A Git profile in Settings: its ring and name with
   // Rename and Remove, its author, what is not written yet, and its hosts.
   import { tick } from 'svelte';
   import { Button, Menu, Notice, Tip } from '$lib/components/ui';

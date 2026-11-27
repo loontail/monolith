@@ -19,7 +19,7 @@ import {
 } from './jsonTree';
 import { columnWidths } from './table';
 
-describe('hex view (W3-06b)', () => {
+describe('hex view', () => {
   it('rows of 16 bytes with offsets and ASCII', () => {
     const page = new Uint8Array(40).map((_, i) => (i === 5 ? 0x41 : i));
     expect(rowOf(page, 0, 0, 40)?.bytes).toHaveLength(16);

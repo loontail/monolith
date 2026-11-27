@@ -1,4 +1,4 @@
-// DEV ONLY. W3-06b's rich tool cards and links in the dev mocks: with `previews`, m1's
+// DEV ONLY. Rich tool cards and links in the dev mocks: with `previews`, m1's
 // history adds a turn with a Read (its excerpt and real line numbers), an Edit and a Write
 // (the CLI's own patch), a commit and a push (git chips, an output with a path and a web
 // address), a Read of a PDF (its page images), and an answer with file code spans, a local

@@ -35,7 +35,7 @@
 </script>
 
 <script lang="ts">
-  // What a chat, an agent or a tool is doing (design-system.md 2.10): a spinner works, amber needs
+  // What a chat, an agent or a tool is doing: a spinner works, amber needs
   // the user, green is a new result or done, red failed, a ring is known but idle. Never by colour
   // alone: it has a name, a tooltip and a place.
   import { i18n } from '$lib/i18n/index.svelte';

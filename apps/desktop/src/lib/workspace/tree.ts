@@ -1,4 +1,4 @@
-// The Files tree's model (files-editor.md 2.1): the visible rows of a lazily listed folder tree, the
+// The Files tree's model: the visible rows of a lazily listed folder tree, the
 // ghosts of deleted files git still tracks, the names a file operation accepts before asking the
 // core, Duplicate's name, where tabs go after a rename or move, and the keys' moves. Pure functions,
 // so the tree is tested without a window. The core's guard has the last word on every name and path.
@@ -129,7 +129,7 @@ export function nameProblem(name: string): 'empty' | 'invalid' | null {
 
 /**
  * A file agents read as they start (`.mcp.json`, `.claude/settings.json` and `settings.local.json`) or
- * the machine's managed settings: nothing here renames, moves or deletes it (files-editor.md 2.13),
+ * the machine's managed settings: nothing here renames, moves or deletes it,
  * as the core's `is_view_only` refuses it.
  */
 export function isViewOnly(path: string): boolean {

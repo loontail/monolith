@@ -1,6 +1,6 @@
 <script lang="ts">
   // DEV ONLY: every primitive of the design system in every variant and state, Black and Fog side by
-  // side (docs/design/redesign/design-system.md 5.11). Opened with `?gallery` in debug builds;
+  // side. Opened with `?gallery` in debug builds;
   // routes/+page.svelte drops it from production builds (scripts/check-dev-mocks.mjs proves it by
   // the marker below). `?gallery=<flags>` sets the look of the page as the dev mocks' flags do:
   // `theme:light` (what opens over the page), `text:small`, `text:large`.

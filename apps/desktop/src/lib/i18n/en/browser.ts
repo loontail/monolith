@@ -1,4 +1,4 @@
-// English UI strings for the browser pane (docs/design/redesign/browser.md 5.4): its bar, the address
+// English UI strings for the browser pane: its bar, the address
 // and its list, the site popover, whose sign-ins, More, Find, what pages ask, downloads, what the slot
 // says without a page, the link dialog, and Settings › Browser and Browser profiles. Text of a page
 // (titles, dialogs, file names) is shown as the page's own and never mixed into these.

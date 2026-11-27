@@ -1,4 +1,4 @@
-// A card in place of the composer (docs/design/redesign/chat.md 2.13, 2.18): which card a request is,
+// A card in place of the composer: which card a request is,
 // its title, the lines under it and what "Always allow…" offers. Pure: the cards of components/cards
 // draw it, and nothing here answers anything. Every answer is built for the option the user clicked
 // (model.ts `answerFor`), after the card was on screen SETTLE_MS (CardDock's gate).
@@ -97,7 +97,7 @@ function editedFiles(input: Value): string[] {
   return path ? [path] : [];
 }
 
-/** A permission card's title (2.13 table). */
+/** A permission card's title. */
 export function askTitle(request: Pick<InteractionRequest, 'payload' | 'title'>): Words {
   const p = permissionPayload(request);
   switch (askKind(request)) {
@@ -145,7 +145,7 @@ export function askTitle(request: Pick<InteractionRequest, 'payload' | 'title'>)
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
- * A card's title as it shows (chat.md 2.13, 2.18), hidden characters as codes: what a permission
+ * A card's title as it shows, hidden characters as codes: what a permission
  * asks, the question shown first, "Approve this plan?", a server's own title. The live region says
  * it when a card opens.
  */
@@ -203,7 +203,7 @@ export interface LineFacts {
   agent: string | null;
 }
 
-/** The lines of a permission card (2.13), in the order they show; a plan's are its guards'. */
+/** The lines of a permission card, in the order they show; a plan's are its guards'. */
 export function cardLines(
   request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>,
   facts: LineFacts,
@@ -226,7 +226,7 @@ export function cardLines(
   return out;
 }
 
-/** A guard's line under a card's title (2.13). */
+/** A guard's line under a card's title. */
 export function guardText(why: GuardWhy, t: Translate): string {
   if (why === 'hidden') return t('card.line.hidden');
   return t(why === 'interaction' ? 'card.line.interaction' : 'card.line.defaultToNo', {

@@ -1,4 +1,4 @@
-// English UI strings for the chat's previews (W3-06b): the preview tab's viewers, the path menu
+// English UI strings for the chat's previews: the preview tab's viewers, the path menu
 // and the document attachments.
 
 import { area } from './area';

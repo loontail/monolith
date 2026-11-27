@@ -1,9 +1,9 @@
-// The problems of the app (docs/design/redesign/shell.md 2.16): what keeps it from working as it
+// The problems of the app: what keeps it from working as it
 // should, each worded and given its place. What needs the user now stands in the strip over the
 // content; the rest is listed in Settings › About, the debug overrides of a debug build there too.
 // Each has at most one action. A strip that is closed stays closed for this run, unless what it says
 // goes and comes back. A setting that was not saved has its strip only while Settings is closed: in
-// Settings its row says so (accounts-settings.md 5.1).
+// Settings its row says so.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';

@@ -1,8 +1,8 @@
-// Which extension did what, as the timeline's rows show it (W3-02c; extensions §5 E;
-// docs/design/extensions.md): the MCP server and its source on an MCP tool row, the plugin
+// Which extension did what, as the timeline's rows show it:
+// the MCP server and its source on an MCP tool row, the plugin
 // (or other source) of a used skill, the source of a subagent. Pure helpers over what the
 // chat already received (init, `mcp_status`, a context breakdown a Usage view read); a
-// source nothing reported is left out, never guessed. Neutral words (C6).
+// source nothing reported is left out, never guessed. Neutral words (hard constraint 6).
 
 import type { ContextReport } from '$lib/chat/events';
 import type { MessageKey } from '$lib/i18n/index.svelte';

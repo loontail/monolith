@@ -1,6 +1,6 @@
-// W2-05 in the session store: a failed attach and its Reload (CU-20), an exit that never
-// replaces an error (BT-12), the live region's announcements for live events only (CU-22),
-// and a tool row that waits while its card is open (E8).
+// In the session store: a failed attach and its Reload, an exit that never replaces an error,
+// the live region's announcements for live events only, and a tool row that waits while its
+// card is open.
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -149,7 +149,7 @@ describe('the live region (CU-22)', () => {
       request: { title: 'Bash' },
       n: 1,
     });
-    // The row the card asks about waits (E8).
+    // The row the card asks about waits.
     const row = chat(s).timeline.get('t1') as ToolItem;
     const mark = () => stepMark({ kind: 'call', key: 't1', item: row }, s.cardForTool('t1'));
     expect(mark()).toBe('waits');

@@ -1,6 +1,6 @@
-// The pane's face (docs/design/redesign/browser.md 2.2-2.8, 2.12): the address field by its keys, the
+// The pane's face: the address field by its keys, the
 // four answers of a question and its 500 ms, the words of every state, whose sign-ins, and More on a
-// blank tab. No state, strip or menu offers another account (C5).
+// blank tab. No state, strip or menu offers another account (hard constraint 5).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { escInView, paneHasKeys, type BrowserStatus, type Prompt, type TabInfo } from '$lib/browser/model';

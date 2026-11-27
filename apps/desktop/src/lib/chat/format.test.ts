@@ -1,4 +1,4 @@
-// How the app says a moment that may be on another day (docs/design/redesign/agents-inbox.md 2.0).
+// How the app says a moment that may be on another day.
 
 import { describe, expect, it } from 'vitest';
 import { formatDateTime, formatMoment, formatSpan, formatStamp } from './format';

@@ -1,4 +1,4 @@
-// Format on save runs for the user's own saves and when the focus leaves the file (W4-10): those ask
+// Format on save runs for the user's own saves and when the focus leaves the file: those ask
 // the buffer services first; the autosave of a pause never does (it would reformat while the user
 // types).
 

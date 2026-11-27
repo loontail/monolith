@@ -1,9 +1,9 @@
-//! The identity a chat started under (profiles.md T10): `Session.started_identity` is the
+//! The identity a chat started under: `Session.started_identity` is the
 //! fingerprint of its profile's identity pin at the chat's first launch
 //! (`identity::pin_fingerprint`: method, organization id and e-mail hash, hashed). The
 //! adapter refuses a launch under a pin with another fingerprint (`chatIdentityChanged`),
 //! so "Use the new account" never moves the profile's older chats silently. Only stored
-//! values are used: nothing new is read from the CLI or the profile folder (C2).
+//! values are used: nothing new is read from the CLI or the profile folder (hard constraint 2).
 
 use monolith_adapter_claude::identity::pin_fingerprint;
 use monolith_core::Profile;

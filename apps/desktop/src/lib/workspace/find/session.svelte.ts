@@ -1,4 +1,4 @@
-// Find in files of one folder (files-editor.md 2.2): what is typed and switched, the results as they
+// Find in files of one folder: what is typed and switched, the results as they
 // stream, what the user folded and dismissed, and the replace with its undo. One session per folder
 // path, kept for the run, so the results, folds, dismissals and scroll outlive the panel.
 //

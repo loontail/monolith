@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the viewer pages into dist/ (W4-01): one Vite build per page (`pdf/`, `html/`,
+// Builds the viewer pages into dist/: one Vite build per page (`pdf/`, `html/`,
 // `model/`), then pdf.js's worker, cmaps, standard fonts, wasm decoders, ICC profiles and
 // annotation icons and the model page's licences from the reviewed lists in assets.mjs, then
 // the checks of `verifyDist`. The app embeds dist/ (src-tauri/build.rs) and serves each folder

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A repository's Git profile in Settings › Projects (docs/design/redesign/git-profiles.md 2.5): the
+  // A repository's Git profile in Settings › Projects: the
   // select button with the profile's ring, and the compact menu, then Git's own settings. A pick is
   // the one of the commit button (IdentityPicker): the core writes it into the repository's own
   // settings; it shows at once and goes back when it could not be written. The dot on the ring and
-  // the state line of the current row are 2.3's.
+  // the state line of the current row are the commit button's.
   import { Button, Menu } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import { chipFace, drifted, menuRows } from '$lib/git-profiles/model';
@@ -81,7 +81,7 @@
         data-profile-select={face.kind}
         data-measure="profile-select"
       >
-        <!-- The select button of 2.0: the ring 8 from the label, in the weight of the text. -->
+        <!-- The select button: the ring 8 from the label, in the weight of the text. -->
         <span class="flex min-w-0 items-center gap-2">
           <GitProfileMark
             letters={face.kind === 'profile'

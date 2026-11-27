@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One tab of the strip (shell.md 2.3): a mark or an icon, the name, and for what can be closed a
+  // One tab of the strip: a mark or an icon, the name, and for what can be closed a
   // close mark on the active tab and under the pointer. Unsaved edits show a dot in its place. It is
   // `role="tab"`, so it never drags the window; the strip hears its clicks and keys.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';

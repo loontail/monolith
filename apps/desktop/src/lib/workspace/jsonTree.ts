@@ -1,4 +1,4 @@
-// The JSON viewer's model (W3-06b; ide-program §2.2: a tree, parsed in a worker, up to
+// The JSON viewer's model (a tree, parsed in a worker, up to
 // 50 MB). JSONC loses its comments and trailing commas before parsing; the parsed value
 // stays in the worker and the view asks for one node's children at a time, a page at a
 // time, so a large file never crosses into the page as a whole.

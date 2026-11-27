@@ -1,5 +1,5 @@
 // DEV ONLY. What a project gives its new worktrees, in the dev mocks (Settings › Projects, the card
-// "New worktree"; docs/design/redesign/git-profiles.md 2.5): the pictures' atlas copies `.env` and
+// "New worktree"): the pictures' atlas copies `.env` and
 // runs `pnpm install`. The patterns live in memory with a version that every save moves on; the
 // command is the world's (`world.runs`), which the mock of a chat's start and of the terminal read.
 // Only the picture's first project is in a repository (as in mocks/git.ts), and with `worktree` the
@@ -11,7 +11,7 @@ import { mockProjectRepos } from './git';
 import { ATLAS } from './reference';
 import { okData, wait, type MockArea } from './registry';
 
-/** The brief's protected names, as the core refuses them in a pattern. */
+/** The protected names of hard constraint 2, as the core refuses them in a pattern. */
 const PROTECTED = ['.credentials.json', '.claude.json', '.config.json', '.oauth_refresh.lock'];
 
 const refused = (code: string, message: string) => ({

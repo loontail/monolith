@@ -1,4 +1,4 @@
-// What the language-server features show and wait for (W4-10): the edit preview (rename,
+// What the language-server features show and wait for: the edit preview (rename,
 // code actions, a solicited `applyEdit`), the code-action menu and the Output dialog. A
 // preview applies only from a click the browser marks as the user's (`isTrusted`).
 

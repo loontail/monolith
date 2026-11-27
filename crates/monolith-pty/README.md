@@ -1,6 +1,6 @@
 # monolith-pty
 
-The ConPTY host of Monolith (ADR 0002, `docs/research/s1-conpty-2026-11-22.md`). It starts a
+The ConPTY host of Monolith. It starts a
 program in a pseudo console, coalesces its output into frames and reports the exit. Nothing of
 the output is parsed: the terminal panel and the sign-in terminals show it as it is. The public
 API is the contract in `src/lib.rs`.
@@ -9,7 +9,7 @@ API is the contract in `src/lib.rs`.
 
 Monolith ships the ConPTY from the NuGet package `Microsoft.Windows.Console.ConPTY`
 1.25.261109001 (MIT, Microsoft-signed), because the bundled `OpenConsole.exe` is current and
-passes every sequence through (S1). The files sit next to `monolith.exe`:
+passes every sequence through. The files sit next to `monolith.exe`:
 
 ```
 <install dir>\monolith.exe
@@ -23,7 +23,7 @@ The caller passes `ConptySource::Bundled(<install dir>\conpty.dll)`;
 
 - requires an absolute `conpty.dll` path and loads it with `LoadLibraryExW(path,
   LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`: no DLL search order for
-  the DLL or its imports (ADR 0003 T13);
+  the DLL or its imports;
 - requires `OpenConsole.exe` next to `conpty.dll` or in its `<native arch>\` folder (the two
   places `conpty.dll` looks, chosen by `IsWow64Process2`), and fails with `PtyError::Conpty`
   otherwise. Without this check `conpty.dll` would fall back to the inbox `conhost.exe`
@@ -33,7 +33,7 @@ The caller passes `ConptySource::Bundled(<install dir>\conpty.dll)`;
 10/11 itself. `PtySession::console_host()` names the ConPTY and
 console host a session uses, for logs and Settings.
 
-Signature checks of the shipped files belong to the build and packaging step (T13):
+Signature checks of the shipped files belong to the build and packaging step:
 `scripts/prepare-native.ps1` (run by `pnpm dev` and the installer build) takes the files only
 from the cache that `scripts/fetch-conpty.ps1` verifies by pinned SHA-256 and Authenticode on
 every run; the tests below verify the same files the same way.
@@ -45,8 +45,8 @@ every run; the tests below verify the same files the same way.
   The environment is the complete, explicit block from `PtyConfig::env`: nothing is inherited;
   names must be non-empty, without `=` or NUL, and unique (case-insensitively). Validation
   errors never echo environment values. `CreatePseudoConsole` gets no flags. Every spawn holds
-  `spawn_lock()`; the rest of the app takes the same lock around its own process spawns
-  (ADR 0002 requirement 7), and must not hold it while calling `PtySession::spawn`.
+  `spawn_lock()`; the rest of the app takes the same lock around its own process spawns,
+  and must not hold it while calling `PtySession::spawn`.
 - **Job Object.** With `job` (default) the child joins a kill-on-close job at creation
   (`PROC_THREAD_ATTRIBUTE_JOB_LIST`). Every CreateProcess descendant is in the job from its
   first instruction; processes that brokers start on the child's behalf (WMI
@@ -80,7 +80,7 @@ every run; the tests below verify the same files the same way.
 ## Pipe processes
 
 `process::PipeChild` starts a program on three anonymous pipes instead of a pseudo console:
-the structured transport (`claude -p` stream-json, ADR 0008) and the no-console sign-in use
+the structured transport (`claude -p` stream-json) and the no-console sign-in use
 it. The spawn rules are the pseudo console's: the absolute program through
 `lpApplicationName`, the complete explicit environment block (nothing inherited), the same
 validation, `spawn_lock()`, and a kill-on-close Job Object joined at creation. Only the three
@@ -114,8 +114,8 @@ pipes (`pipes`, `env` and `grandchild` modes).
   pass; set `MONOLITH_REQUIRE_BUNDLED_CONPTY=1` (CI) to make that a failure. A hash or
   signature mismatch always fails.
 - **Both sources.** Every session behaviour runs as `<test>::inbox` and `<test>::bundled`. That
-  sequences no terminal knows pass through is asserted on the bundled source only (S1).
+  sequences no terminal knows pass through is asserted on the bundled source only.
 
 When the package version changes: update the version and every pinned hash in
-`scripts/lib/ConptyPins.psm1`, re-run these tests and the S1 checks (ADR 0002), and update
+`scripts/lib/ConptyPins.psm1`, re-run these tests, and update
 THIRD_PARTY_NOTICES.

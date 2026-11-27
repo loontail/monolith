@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What a viewer left out or turned off (files-editor.md 2.11): one line at its bottom, 32 px,
+  // What a viewer left out or turned off: one line at its bottom, 32 px,
   // 12.5 px in `textMuted`, with its one action when there is one. Several notes share the line; a
   // line that is cut shows all of it on hover.
   import { Button, fullText } from '$lib/components/ui';

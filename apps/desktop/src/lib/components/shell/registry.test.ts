@@ -1,4 +1,4 @@
-// The window's registries (docs/design/redesign/shell.md 5.5; ADR 0030): what tabs, panels,
+// The window's registries: what tabs, panels,
 // commands and dialogs there are, what they are called and what they do.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

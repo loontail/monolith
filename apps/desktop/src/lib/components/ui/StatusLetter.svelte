@@ -2,7 +2,7 @@
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import type { FileStatus } from './types';
 
-  // Git's letters (design-system.md 2.10). An untracked file is shown as the added one it will be.
+  // Git's letters. An untracked file is shown as the added one it will be.
   const LOOK: Readonly<Record<FileStatus, { shows: string; color: string; name: MessageKey }>> = {
     M: { shows: 'M', color: 'text-attention', name: 'ui.status.modified' },
     T: { shows: 'T', color: 'text-attention', name: 'ui.status.typeChanged' },

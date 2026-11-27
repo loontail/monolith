@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Captures what the Monolith UI shows (brief 12.7). Debug builds only: start the app with
+// Captures what the Monolith UI shows. Debug builds only: start the app with
 // MONOLITH_DEV_CDP=1 so its main webview listens for CDP on 127.0.0.1:9222, then run
 //
 //   node scripts/ui-snapshot.mjs [--port=<cdp port>] [--name=<prefix>] [--wait=<ms>] [--no-reload]
@@ -27,7 +27,7 @@
 // Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
 // --port picks the CDP port of an app started with MONOLITH_DEV_CDP_PORT (a second app beside
-// the user's, roadmap 2.1); the default is 9222, the user app's.
+// the user's); the default is 9222, the user app's.
 //
 // Writes to target/ui/ (git-ignored):
 //   <prefix>screenshot.png  the window content
@@ -366,7 +366,7 @@ try {
     const aria = await page.locator('body').ariaSnapshot();
     writeFileSync(join(outDir, `${prefix}aria.txt`), `${aria}\n`);
     const csp = await page.evaluate(() => window.__monolithCsp ?? []);
-    // W3-14 (spike-ide rec 19): CodeMirror's styles must apply under the CSP. When an editor
+    // CodeMirror's styles must apply under the CSP. When an editor
     // is on screen its scroller computes `overflow-x: auto`; anything else means style-mod's
     // <style> was blocked (Tauri adds a nonce once the page has an inline style).
     const editorStyles = await page.evaluate(() =>

@@ -1,4 +1,4 @@
-// What a 3D model may cost (W5-04; ide-program §2.8; ADR 0022): the caps the model page
+// What a 3D model may cost: the caps the model page
 // holds before it parses, while it parses and before it draws. A model over a cap is refused
 // with the cap and the model's own number, never shown in part, except textures: a refused
 // texture leaves its material without it and is listed.

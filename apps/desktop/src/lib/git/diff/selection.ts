@@ -1,4 +1,4 @@
-// Which lines of a diff the user means (docs/design/redesign/git.md 2.4, 2.7, 6.8): the lines picked on
+// Which lines of a diff the user means: the lines picked on
 // the numbers, else the current run of changes. What is sent is their numbers on the side they are on:
 // removed lines by their old number, added lines by their new one. Pure.
 

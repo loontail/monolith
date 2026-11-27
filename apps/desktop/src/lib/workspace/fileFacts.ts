@@ -1,4 +1,4 @@
-// What the header and the file popover say of a file (files-editor.md 2.5, 2.6): its folder, and the
+// What the header and the file popover say of a file: its folder, and the
 // facts of a text or of what a preview shows. Pure over plain data.
 
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -104,7 +104,7 @@ const SERVER: Readonly<Record<ServerStatus, MessageKey | null>> = {
 };
 
 /**
- * The popover's Language server row (2.6): the server's name only while it runs, else Starting,
+ * The popover's Language server row: the server's name only while it runs, else Starting,
  * Stopped, Off, Not installed or Folder is not trusted. `language` is what Settings says of the file's
  * language; no row without it.
  */

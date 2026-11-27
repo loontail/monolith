@@ -55,7 +55,7 @@ pub struct Options {
     pub chat_input_wait: Option<Duration>,
     /// Chats: how long a control request waits for its response (the app's default unless set).
     pub chat_control_timeout: Option<Duration>,
-    /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
+    /// Chats: register the plugin's Elicitation hook (the app's default unless set).
     pub elicitation_hook: Option<bool>,
 }
 
@@ -226,7 +226,7 @@ impl Harness {
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
-            // The identity the chat starts under (T10): the profile's pin now.
+            // The identity the chat starts under: the profile's pin now.
             started_identity: profile.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint),
             fork: None,
             moves: Vec::new(),

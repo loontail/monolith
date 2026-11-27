@@ -1,4 +1,4 @@
-// W3-06b: formulas, Markdown images and the viewers' safety (brief 9.2): math nodes and what
+// Formulas, Markdown images and the viewers' safety: math nodes and what
 // stays text, hostile TeX rendering as text, remote images never loading, KaTeX in its own
 // lazy chunk, SVG only ever as <img>, and no HTML string anywhere in the new code.
 
@@ -136,7 +136,7 @@ describe('the new code builds no HTML string and loads KaTeX lazily', () => {
       expect(c, file).not.toMatch(
         /innerHTML|outerHTML|DOMParser|\{@html|insertAdjacentHTML|createContextualFragment/u,
       );
-      // The one frame element is W4-01's viewer frame host (checked below).
+      // The one frame element is the viewer frame host (checked below).
       if (file !== './components/viewers/ViewerFrames.svelte')
         expect(c, file).not.toMatch(/<object\b|<embed\b|<iframe\b|<svg\b[^>]*\bxmlns:xlink/u);
     }

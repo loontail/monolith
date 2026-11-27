@@ -1,4 +1,4 @@
-//! A chat's bypass opt-in (ADR 0011, roadmap W3-03, W3-03b; in any folder since the user's
+//! A chat's bypass opt-in (in any folder since the user's
 //! decision of 2026-11-24): stored per chat
 //! (`chat.bypass.<sessionId>`), set only by `session_set_bypass_opt_in`, the click on
 //! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"). It is never part of
@@ -24,7 +24,7 @@ fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandErro
     Ok(())
 }
 
-/// A chat that goes on in another account starts there without the opt-in (ADR 0011: it is
+/// A chat that goes on in another account starts there without the opt-in (it is
 /// never carried over; the user's dialog asks again).
 pub(crate) fn forget_bypass(rt: &Runtime, id: &SessionId) -> Result<(), CommandError> {
     rt.store.setting_delete(&bypass_key(id))?;

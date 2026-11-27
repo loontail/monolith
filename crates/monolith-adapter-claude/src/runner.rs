@@ -6,7 +6,7 @@
 //! device (or, for a request that carries [`Stdin`], those bytes and then end of file),
 //! captured stdout and stderr, no console window, and a deadline. The spawn
 //! itself is serialized with every other spawn in the app through
-//! [`monolith_pty::spawn_lock`] (ADR 0002 requirement 7).
+//! [`monolith_pty::spawn_lock`].
 
 use std::fmt;
 use std::io::Read;
@@ -19,7 +19,7 @@ use crate::locks::{CliGuard, HeldLock};
 /// Captured output is cut at this many bytes per stream (the rest is drained and dropped).
 pub const MAX_CAPTURE: usize = 1 << 20;
 
-/// Bytes a command reads on stdin (W4-06: plugin option values, which may be secrets, go
+/// Bytes a command reads on stdin (plugin option values, which may be secrets, go
 /// to the CLI this way and never on its command line). Never shown by `Debug` or logged;
 /// the buffer is overwritten when the last clone is dropped.
 #[derive(Clone)]
@@ -61,8 +61,7 @@ pub struct RunRequest {
     pub cwd: PathBuf,
     pub timeout: Duration,
     /// Kill the process when the deadline passes. `false` lets it finish on its own
-    /// (`claude auth status` takes part in token refresh and is never killed early,
-    /// B2 CLI-H5, CLN-19).
+    /// (`claude auth status` takes part in token refresh and is never killed early).
     pub kill_on_timeout: bool,
     /// The profile's CLI lock: when the deadline passes and the process is not killed,
     /// the runner keeps the lock until the process exits ([`HeldLock::detach`]).
@@ -72,7 +71,7 @@ pub struct RunRequest {
 }
 
 impl fmt::Debug for RunRequest {
-    /// Variable names only, never values (brief §9.5).
+    /// Variable names only, never values.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names: Vec<&str> = self.env.iter().map(|(k, _)| k.as_str()).collect();
         f.debug_struct("RunRequest")
@@ -344,7 +343,7 @@ mod tests {
         assert_eq!(out.stdout.trim(), "visible");
     }
 
-    /// W4-06: stdin bytes reach the command and its end of file; `Debug` shows a count only.
+    /// Stdin bytes reach the command and its end of file; `Debug` shows a count only.
     #[cfg(windows)]
     #[test]
     fn system_runner_writes_stdin_then_closes_it() {

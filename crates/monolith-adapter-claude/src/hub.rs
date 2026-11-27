@@ -1,4 +1,4 @@
-//! The app-wide bridge and its dispatcher (brief §9.3, hard constraint 11).
+//! The app-wide bridge and its dispatcher (hard constraint 11).
 //!
 //! One [`monolith_bridge::Bridge`] serves every session. The hub owns its message
 //! receiver and routes each message to the session its token names. Sessions come and
@@ -26,8 +26,8 @@ use crate::plugin::HOOK_EVENTS;
 /// still be read).
 pub type SessionMessages = UnboundedReceiver<BridgeMessage>;
 
-/// A request the bridge refused (a reason code only; brief §9.3 "log 401/404/413 as bridge
-/// faults").
+/// A request the bridge refused (a reason code only; 401/404/413 are logged as bridge
+/// faults).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BridgeFault {
     pub reason: String,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A table's rows as a grid (W3-06b, W5-05; files-editor.md 2.11): CSV and TSV, sheets, database
+  // A table's rows as a grid: CSV and TSV, sheets, database
   // tables. Only the rows in view are in the page, so millions of rows scroll like a few. Cells are
   // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text.
   import { fullText, scrollStop } from '$lib/components/ui';

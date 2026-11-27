@@ -1,4 +1,4 @@
-//! The stash (docs/design/redesign/git.md 6.4), on the user's click. An entry is named by its
+//! The stash, on the user's click. An entry is named by its
 //! commit: its place changes with every push and drop of anybody.
 
 use std::collections::BTreeSet;

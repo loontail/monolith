@@ -1,4 +1,4 @@
-// The dev server's Content-Security-Policy (SEC-01). `tauri dev` loads the page from the Vite
+// The dev server's Content-Security-Policy. `tauri dev` loads the page from the Vite
 // server, and on desktop Tauri adds no CSP there (neither `csp` nor `devCsp`), so the user's
 // daily app, a dev build, had no page policy. Vite sends it instead: the `csp` of
 // tauri.conf.json, plus the HMR websocket, plus the hashes of the inline scripts in the page

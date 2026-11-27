@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The files of a commit or a stash (docs/design/redesign/git.md 2.6, 2.9b): a click shows the diff in
+  // The files of a commit or a stash: a click shows the diff in
   // place of the graph.
   import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';

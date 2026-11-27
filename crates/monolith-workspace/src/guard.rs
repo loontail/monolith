@@ -1,4 +1,4 @@
-//! The path guard (ide §5.2). Every file operation goes through [`resolve`]:
+//! The path guard. Every file operation goes through [`resolve`]:
 //!
 //! 1. **Input.** A root plus a relative path with `/`: no empty, `.` or `..` components;
 //!    no `:` (drives, alternate data streams), `\`, wildcards, quotes, NUL or control

@@ -1,4 +1,4 @@
-// The Inbox in a page (docs/design/redesign/agents-inbox.md 2.3): what waits and what works over every
+// The Inbox in a page: what waits and what works over every
 // chat, a row that opens its chat at its card or its agent, the keys, the states of both groups, and
 // "Stop all": it asks first and writes nothing before the click, then interrupts each turn that runs
 // and stops each agent, children first, and never a background command or a schedule.

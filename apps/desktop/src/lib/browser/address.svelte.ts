@@ -1,4 +1,4 @@
-// The address field's own rules (docs/design/redesign/browser.md 2.2): which rows its list offers for
+// The address field's own rules: which rows its list offers for
 // what is typed, and what Enter and Esc do when no row took them. Pure: the field renders it, the
 // design system's pick list moves the highlight, the store goes where the user asked.
 

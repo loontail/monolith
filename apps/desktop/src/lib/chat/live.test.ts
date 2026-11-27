@@ -1,6 +1,6 @@
-// The live line (docs/design/redesign/chat.md 2.6): what the running turn does, by precedence, in
-// the words of the one verb table; "Run in background" after 2 s; the line after an approval
-// (BT-18); live thinking; queued messages (CU-06); replays (CU-04).
+// The live line: what the running turn does, by precedence, in
+// the words of the one verb table; "Run in background" after 2 s; the line after an approval;
+// live thinking; queued messages; replays.
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';

@@ -1,4 +1,4 @@
-//! One commit, and the commits of one file (docs/design/redesign/git.md 2.6, 2.7, 6.5).
+//! One commit, and the commits of one file.
 
 use std::path::Path;
 
